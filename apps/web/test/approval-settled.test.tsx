@@ -3,9 +3,11 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { keys, useHiddenApprovals } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { useState } from "react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, settle } from "./render";
+import { renderApp, renderPage, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -81,4 +83,55 @@ describe("a settled approval leaves the conversation (doug-0046)", () => {
     expect(at.pathname).toBe(`/org/${ORG_ID}/approvals`);
     expect(at.search).toMatchObject({ open: "ap-merge" });
   });
+});
+
+test("an unchanged page never recomputes settled cards on unrelated renders and a new pending item restores its row", async () => {
+  const state = conversation(ran);
+  const first = state.approvals[0];
+  if (!first) throw Error("missing approval");
+  let reads = 0;
+  const approvals = Array.from({ length: 64 }, (_, i) => ({
+    ...first,
+    id: String(i),
+    messageId: `card${i}`,
+    get status() {
+      reads++;
+      return ran.status;
+    },
+  }));
+  const messages = approvals.map((a) => ({ id: a.messageId, meta: { approvalId: a.id } }));
+  const api = createFakeApi(state);
+  api.approvals.list = async () => approvals;
+  function Probe() {
+    const [tick, set] = useState(0);
+    const hidden = useHiddenApprovals(ORG_ID, { showActivity: false }, messages);
+    return (
+      <button type="button" id="probe" onClick={() => set(tick + 1)}>
+        {tick}:{hidden.size}
+      </button>
+    );
+  }
+  const { services, container } = await renderPage(<Probe />, { api });
+  await settle(6);
+  const button = container.querySelector("#probe");
+  if (!button) throw Error("probe missing");
+  expect(button.textContent).toBe("0:64");
+  reads = 0;
+  for (let i = 0; i < 5; i++) fireEvent.click(button);
+  expect(button.textContent).toBe("5:64");
+  expect(reads).toBe(0);
+  const extra = {
+    ...first,
+    id: "extra",
+    messageId: "card3",
+    status: "pending" as const,
+    decidedAt: null,
+    result: null,
+  };
+  services.queryClient.setQueryData(keys.approvals(ORG_ID), [...approvals, extra]);
+  await settle(5);
+  expect(button.textContent).toBe("5:63");
+  services.queryClient.setQueryData(keys.approvals(ORG_ID), approvals);
+  await settle(5);
+  expect(button.textContent).toBe("5:64");
 });

@@ -1,6 +1,7 @@
 import {
   addDays,
   type CalItem,
+  calendarEntries,
   collapseRoutines,
   type DayEntry,
   dayEntries,
@@ -58,8 +59,9 @@ export function agendaGroups(
   days: readonly Date[],
   filter: AgendaFilter = "all",
 ): { day: Date; list: DayEntry[] }[] {
-  const collapsed = collapseRoutines(filterAgendaItems(items, filter), [...days]);
-  return days.map((day) => ({ day, list: dayEntries(collapsed, day) })).filter((g) => g.list.length > 0);
+  const selected = filterAgendaItems(items, filter);
+  const collapsed = filter === "schedule" ? selected : collapseRoutines(selected, days);
+  return calendarEntries(collapsed, days).filter((g) => g.list.length > 0);
 }
 
 /** Today at a glance: how many things it has, and the next one still to come (else its first). */

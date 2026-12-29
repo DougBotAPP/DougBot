@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { orgTopic } from "@dougbot/adapters";
 import { testConfig } from "@dougbot/config";
 import { desc, eq, schema, sql } from "@dougbot/db";
+import { waitForCommitHorizon } from "@dougbot/db/testing";
 import {
   countComposio,
   countToolCall,
@@ -752,6 +753,7 @@ test("the workspace's computer in standby: said and taken back, its wake in the 
     expect((await own())?.standby).toBe(true);
     // A run wants it asleep: the feed says so, for the operator to wake it.
     await wantMachine(t.db, machineId, "run");
+    await waitForCommitHorizon(t.db);
     const { events } = await body<{ events: { type: string; orgId: string | null; data: unknown }[] }>(
       await op("/events?limit=1000"),
     );
@@ -1181,6 +1183,7 @@ test("a workspace's deletion: its hold set and let go in silence, both in its de
     expect((await op(`/orgs/${orgId}`)).status).toBe(404);
     expect((await put(`/orgs/${orgId}/deletion-hold`, { held: true })).status).toBe(404);
 
+    await waitForCommitHorizon(t.db);
     const { events } = await body<{ events: { type: string; orgId: string | null; userId: string | null }[] }>(
       await op("/events?limit=1000"),
     );

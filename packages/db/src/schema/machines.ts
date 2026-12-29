@@ -9,12 +9,12 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -231,12 +231,8 @@ export interface MachineDisconnect {
 export const machines = pgTable(
   "machines",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     kind: text().$type<MachineKind>().notNull().default("connected"),
     pairedByUserId: text().references(() => users.id, { onDelete: "set null" }),
@@ -269,7 +265,7 @@ export const machines = pgTable(
      * past `paused_until` means it is no longer paused.
      */
     paused: boolean().notNull().default(false),
-    pausedUntil: timestamp({ withTimezone: true }),
+    pausedUntil: timestamptz(),
     /** Who paused it from the apps (`REMOTE_PAUSE_PROTOCOL`); null when paused on the computer itself. */
     pausedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** Folders and tools the machine allows (protocol 10); null: its runner doesn't report them. */
@@ -316,7 +312,7 @@ export const machines = pgTable(
      */
     egressShare: boolean().notNull().default(true),
     /** When it was last turned on or picked: the newest online one carries the traffic. Null: since it was paired. */
-    egressShareAt: timestamp({ withTimezone: true }),
+    egressShareAt: timestamptz(),
     /**
      * A computer that borrows (`borrowsInternet`): the lent computer that carried its last connection, and when (written
      * at most once a minute per server process). The apps say whose internet it uses while that is recent. `since`:
@@ -327,7 +323,7 @@ export const machines = pgTable(
      * A lending computer (`connected`): when it last carried a lent connection, whoever borrowed (written at most once
      * a minute per server process). Its page says "In use now" while that is recent.
      */
-    egressLentAt: timestamp({ withTimezone: true }),
+    egressLentAt: timestamptz(),
     /**
      * A computer paired before people could lend their internet (ADR 0237): its owner hasn't been told it lends yet.
      * A server that lends tells them once at its start (`noticeLendingComputers`) and clears it
@@ -338,22 +334,22 @@ export const machines = pgTable(
     online: boolean().notNull().default(false),
     /** The server process holding its socket. */
     connectedReplica: text(),
-    lastSeenAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamptz(),
     /** Its runner's last sockets that closed, newest first (at most `MACHINE_DISCONNECTS_KEPT`): why it went offline. */
     disconnects: jsonb().$type<MachineDisconnect[]>().notNull().default([]),
     /**
      * The operator put the workspace's own computer (`managed`) in standby (ADR 0161): asleep by design, it is woken
      * when something wants it. Its runner's next hello clears it.
      */
-    standbyAt: timestamp({ withTimezone: true }),
+    standbyAt: timestamptz(),
     /**
      * The operator says the workspace's own computer's agents wait for their way out (`PUT …/egress-waiting`): where
      * its network sends them only through a proxy, none works now, so their connections are refused for a while. The
      * apps show a line; null: they don't wait.
      */
-    egressWaitingAt: timestamp({ withTimezone: true }),
+    egressWaitingAt: timestamptz(),
     /** Last time a run or a person wanted this computer (written at most every 30 s per server process). */
-    wantedAt: timestamp({ withTimezone: true }),
+    wantedAt: timestamptz(),
     /**
      * The coding CLIs' own MCP servers turned off for the workspace's turns here, per engine (`claude`, `codex`,
      * `opencode`), by the ids the runner lists (docs/adr/doug-0152-cli-mcps.md). The computer's files are never edited
@@ -362,9 +358,9 @@ export const machines = pgTable(
     cliMcpDisabled: jsonb().$type<MachineCliMcpDisabled>().notNull().default({}),
     /** The last `cli_mcp.list` the runner answered, checked (`parseCliMcpSnapshot`); null: never listed. */
     cliMcpSnapshot: jsonb().$type<Record<string, unknown>>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     unique().on(t.orgId, t.id),
@@ -394,15 +390,15 @@ export const machineProvisioning = pgTable("machine_provisioning", {
   stage: text(),
   reason: text(),
   /** With `preparing`: the earliest ready time this wait was told (already past: it runs over). */
-  expectedReadyAt: timestamp({ withTimezone: true }),
+  expectedReadyAt: timestamptz(),
   /** When people started waiting: set when the computer is taken away; null: since the workspace was created. */
-  requestedAt: timestamp({ withTimezone: true }),
+  requestedAt: timestamptz(),
   /** The wait was said to take over a minute: the owners were told they'd get the ready email. */
   emailWhenReady: boolean().notNull().default(false),
   specs: jsonb().$type<{ cpus: number; memoryGb: number; diskGb: number }>(),
   /** When this state (and step or reason) began. */
-  since: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  since: timestampNow(),
+  updatedAt: timestampNow(),
 });
 
 /**
@@ -418,9 +414,7 @@ export const machineAccounts = pgTable(
   "machine_accounts",
   {
     id: uuid().notNull(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     machineId: uuid().notNull(),
     /** `claude_code` or `codex` (validated in code). */
     kind: text().notNull(),
@@ -499,11 +493,11 @@ export const machineAccounts = pgTable(
     providerOrgId: text(),
     /** Why its last turn failed (a `ProviderFailureCause`), and when; and when a turn last succeeded. */
     lastFailureCause: text(),
-    lastFailureAt: timestamp({ withTimezone: true }),
-    lastSuccessAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastFailureAt: timestamptz(),
+    lastSuccessAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    lastUsedAt: timestamptz(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.id] }),
@@ -531,7 +525,7 @@ export const claudeAuthSettings = pgTable(
       .default("selected"),
     orgIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     /** When it last changed; null: never. */
-    changedAt: timestamp({ withTimezone: true }),
+    changedAt: timestamptz(),
   },
   (t) => [
     check("claude_auth_settings_one_row", sql`${t.id} = 1`),
@@ -551,9 +545,7 @@ export const claudeAuthSettings = pgTable(
 export const machineDeviceCodes = pgTable(
   "machine_device_codes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** The organization chosen on confirm; null until then. */
     orgId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     deviceCodeHash: text().notNull().unique(),
@@ -585,10 +577,10 @@ export const machineDeviceCodes = pgTable(
     machineId: uuid(),
     /** The connect link the computer came with (`machine_connect_links`): only that link's maker may approve it. */
     linkId: uuid(),
-    lastPolledAt: timestamp({ withTimezone: true }),
-    decidedAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastPolledAt: timestamptz(),
+    decidedAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("machine_device_codes_pending_user_code").on(t.userCode).where(sql`${t.status} = 'pending'`),
@@ -604,19 +596,15 @@ export const machineDeviceCodes = pgTable(
 export const machineRpc = pgTable(
   "machine_rpc",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     machineId: uuid().notNull(),
     request: jsonb().$type<Record<string, unknown>>().notNull(),
     reply: jsonb().$type<Record<string, unknown>>(),
     /** `pending`, `done` or `failed`. */
     status: text().notNull().default("pending"),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    repliedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    repliedAt: timestamptz(),
   },
   (t) => [index().on(t.createdAt)],
 );
@@ -628,15 +616,11 @@ export const machineRpc = pgTable(
 export const machineMcpCalls = pgTable(
   "machine_mcp_calls",
   {
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    machineId: cascadeUuid(() => machines.id),
     callId: text().notNull(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     result: jsonb().$type<Record<string, unknown>>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.machineId, t.callId] }), index().on(t.createdAt)],
 );
@@ -649,17 +633,13 @@ export const machineFilePulls = pgTable(
   "machine_file_pulls",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    machineId: cascadeUuid(() => machines.id),
     storageConfigId: uuid(),
     blobKey: text().notNull(),
     size: integer().notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.machineId, t.expiresAt), index().on(t.orgId)],
 );
@@ -699,12 +679,8 @@ export interface MachinePhoneHolder {
 export const machinePhones = pgTable(
   "machine_phones",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     machineId: uuid(),
     /** `android` or `ios`. */
     platform: text().$type<"android" | "ios">().notNull(),
@@ -727,14 +703,14 @@ export const machinePhones = pgTable(
     audienceMode: text().$type<"everyone" | "people" | "owner">().notNull().default("owner"),
     audienceUserIds: text().array().notNull().default(sql`'{}'::text[]`),
     audienceRoleIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
-    lastSeenAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamptz(),
     /** Since when `state` and `reason` hold as they are: every report bumps `updated_at`, a change only this. */
-    stateSince: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    stateSince: timestampNow(),
     /** A setup step that stayed stuck since `state_since` was reported (once): cleared when the state or reason moves. */
-    stuckReportedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    stuckReportedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     uniqueIndex("machine_phones_serial").on(t.orgId, t.platform, t.serial),
@@ -752,23 +728,17 @@ export const machinePhones = pgTable(
 export const machineConnectLinks = pgTable(
   "machine_connect_links",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    createdByUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    createdByUserId: cascadeText(() => users.id),
     codeHash: text().notNull().unique(),
     /** `server` (a system install, each agent its own user) or `computer` (one person's). */
     kind: text().$type<"server" | "computer">().notNull().default("server"),
     /** The device code of the computer that used it; null until one did. */
     deviceCodeId: uuid(),
-    usedAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
 );
@@ -780,18 +750,12 @@ export const machineConnectLinks = pgTable(
 export const deviceAccessRequests = pgTable(
   "device_access_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The computer, or the phone's host when `phone_id` is set. */
     machineId: uuid(),
     phoneId: uuid(),
-    requesterUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    requesterUserId: cascadeText(() => users.id),
     agentId: uuid(),
     runId: uuid(),
     /** What the agent wants to do there, in its words. */
@@ -799,9 +763,9 @@ export const deviceAccessRequests = pgTable(
     /** `pending`, `once`, `always`, `denied` or `expired`. */
     status: text().notNull().default("pending"),
     decidedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.requesterUserId, t.status), index().on(t.orgId, t.machineId)],
 );
@@ -816,26 +780,16 @@ export const deviceAccessRequests = pgTable(
 export const accountMachineLinks = pgTable(
   "account_machine_links",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** The workspace the computer is brought into. */
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The workspace the computer is paired to. */
-    sourceOrgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    sourceMachineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
-    ownerUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    sourceOrgId: cascadeUuid(() => organizations.id),
+    sourceMachineId: cascadeUuid(() => machines.id),
+    ownerUserId: cascadeText(() => users.id),
     /** A name of its own here; null: the computer's. */
     label: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique("account_machine_links_org_machine").on(t.orgId, t.sourceMachineId),

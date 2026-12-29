@@ -17,14 +17,15 @@ import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
   errors,
   json,
   MULTIPART_SLACK_BYTES,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  pathUuid,
+  returns,
+  scalar,
 } from "./context";
 
 /**
@@ -40,39 +41,37 @@ export const PICTURE_STARTS_PER_PERSON = { limit: 12, windowMs: 60_000 };
 const Mood = z.enum(PICTURE_MOODS);
 const Picture = z
   .object({
-    id: z.string(),
+    id: scalar.text,
     kind: z.enum(["portrait", "mood"]),
     mood: Mood.nullable(),
     style: z.enum(PORTRAIT_STYLES).nullable(),
-    credits: z.number().int(),
+    credits: scalar.integer,
     status: z.enum(["running", "succeeded", "failed"]),
-    error: z.string().nullable(),
-    url: z.string().nullable(),
-    createdAt: z.string(),
+    error: scalar.nullableText,
+    url: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("AgentPicture");
 const Studio = z
   .object({
-    available: z.boolean(),
-    portraitCredits: z.number().int().nullable(),
-    mood: z.object({ credits: z.number().int(), seconds: z.number() }).nullable(),
-    upload: z.object({ moving: z.boolean(), maxBytes: z.number().int() }),
+    available: scalar.boolean,
+    portraitCredits: scalar.nullableInteger,
+    mood: z.object({ credits: scalar.integer, seconds: scalar.number }).nullable(),
+    upload: z.object({ moving: scalar.boolean, maxBytes: scalar.integer }),
     portraits: z.array(Picture),
     moods: z.object({ idle: Picture, working: Picture, waiting: Picture, sleeping: Picture }).partial(),
   })
   .openapi("AgentPictureStudio");
-const AgentParams = OrgParams.extend({ agentId: z.uuid().openapi({ param: { name: "agentId", in: "path" } }) });
+const AgentParams = OrgParams.extend({ agentId: pathUuid("agentId") });
 const PictureParams = AgentParams.extend({
-  pictureId: z.uuid().openapi({ param: { name: "pictureId", in: "path" } }),
+  pictureId: pathUuid("pictureId"),
 });
 const ClientId = z.string().min(8).max(64);
 const MoodParams = AgentParams.extend({ mood: Mood.openapi({ param: { name: "mood", in: "path" } }) });
 
 export function agentPictureRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
   const avatarGif = createFfmpegAvatarGif();
   const pictures = (): AgentPictureDeps => ({
@@ -97,35 +96,28 @@ export function agentPictureRoutes(deps: AppDeps) {
     return limit.allowed ? null : apiError(c, 429, "rate_limited", "Muitas gerações de uma vez. Espere um minuto.");
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/pictures",
+  workspace.get(
+    "/agents/{agentId}/pictures",
     {
       summary:
         "The agent's picture studio: prices, portraits to pick from and its animated states (who edits its look)",
-      request: { params: AgentParams },
-      responses: { 200: json(Studio), ...errors },
+      params: AgentParams,
+      responses: returns.ok(Studio),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await agentPictureStudio(pictures(), c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, userId) => c.json(await agentPictureStudio(pictures(), userId, orgId, agentId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/pictures/portrait",
+  workspace.post(
+    "/agents/{agentId}/pictures/portrait",
     {
       summary:
         "Draw a portrait of the agent in a look, from its name and role, on Muse Images, paid from the wallet (who edits its look)",
-      request: {
-        params: AgentParams,
-        body: body(
-          z.object({
-            style: z.enum(PORTRAIT_STYLES),
-            details: z.string().trim().max(500).optional(),
-            clientId: ClientId,
-          }),
-        ),
-      },
+      params: AgentParams,
+      body: objectBody({
+        style: z.enum(PORTRAIT_STYLES),
+        details: z.string().trim().max(500).optional(),
+        clientId: ClientId,
+      }),
       responses: {
         200: json(Picture),
         402: errorResponse("Not enough credits (`media.no_credits`)"),
@@ -134,8 +126,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }) => {
       const user = c.get("user");
       const limited = await tooMany(c, user.id);
       if (limited) return limited;
@@ -155,28 +146,24 @@ export function agentPictureRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/pictures/{pictureId}/use",
+  workspace.post(
+    "/agents/{agentId}/pictures/{pictureId}/use",
     {
       summary: "Make a finished portrait the agent's photo (who edits its look)",
-      request: { params: PictureParams },
-      responses: { 200: json(z.object({ photo: z.string() })), ...errors },
+      params: PictureParams,
+      responses: returns.object({ photo: scalar.text }),
     },
-    async (c) => {
-      const { orgId, agentId, pictureId } = c.req.valid("param");
-      return c.json(await pickAgentPortrait(pictures(), c.get("user").id, orgId, agentId, pictureId), 200);
-    },
+    async (c, { orgId, agentId, pictureId }, userId) =>
+      c.json(await pickAgentPortrait(pictures(), userId, orgId, agentId, pictureId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/pictures/moods",
+  workspace.post(
+    "/agents/{agentId}/pictures/moods",
     {
       summary:
         "Animate the agent's photo in each state asked, one clip each, paid from the wallet (who edits its look)",
-      request: {
-        params: AgentParams,
-        body: body(z.object({ moods: z.array(Mood).min(1).max(PICTURE_MOODS.length), clientId: ClientId })),
-      },
+      params: AgentParams,
+      body: objectBody({ moods: z.array(Mood).min(1).max(PICTURE_MOODS.length), clientId: ClientId }),
       responses: {
         200: json(z.object({ started: z.array(Picture) })),
         402: errorResponse("Not enough credits (`media.no_credits`)"),
@@ -185,8 +172,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }) => {
       const user = c.get("user");
       const limited = await tooMany(c, user.id);
       if (limited) return limited;
@@ -212,19 +198,17 @@ export function agentPictureRoutes(deps: AppDeps) {
       ? bodyLimit({ maxSize: MOOD_UPLOAD_MAX_BYTES + MULTIPART_SLACK_BYTES, onError: fileTooLarge })(c, next)
       : next(),
   );
-  endpoints.put(
-    "/organizations/{orgId}/agents/{agentId}/pictures/moods/{mood}",
+  workspace.put(
+    "/agents/{agentId}/pictures/moods/{mood}",
     {
       summary:
         "The person's own picture, GIF or short video for one state, made small on the server (who edits its look)",
-      request: {
-        params: MoodParams,
-        body: {
-          required: true,
-          content: {
-            "multipart/form-data": {
-              schema: z.object({ file: z.any().openapi({ type: "string", format: "binary" }) }),
-            },
+      params: MoodParams,
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({ file: z.any().openapi({ type: "string", format: "binary" }) }),
           },
         },
       },
@@ -235,8 +219,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId, agentId, mood } = c.req.valid("param");
+    async (c, { orgId, agentId, mood }) => {
       const user = c.get("user");
       const limited = await tooMany(c, user.id);
       if (limited) return limited;
@@ -248,16 +231,15 @@ export function agentPictureRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/agents/{agentId}/pictures/moods",
+  workspace.delete(
+    "/agents/{agentId}/pictures/moods",
     {
       summary: "Back to the still photo in every state (who edits its look)",
-      request: { params: AgentParams },
+      params: AgentParams,
       responses: { 204: { description: "Done" }, ...errors },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      await clearAgentMoods(pictures(), c.get("user").id, orgId, agentId);
+    async (c, { orgId, agentId }, userId) => {
+      await clearAgentMoods(pictures(), userId, orgId, agentId);
       return c.body(null, 204);
     },
   );

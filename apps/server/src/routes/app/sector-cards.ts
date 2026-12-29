@@ -10,20 +10,22 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
-  createAppRouter,
+  described,
   errors,
   json,
-  requireSession,
+  organizationRoutes,
+  pathUuid,
+  returns,
   routineConnectorDeps,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 
 const tags = ["Right hand"];
 
 const AgentParams = z.object({
-  orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }),
-  agentId: z.uuid().openapi({ param: { name: "agentId", in: "path" } }),
+  orgId: pathUuid("orgId"),
+  agentId: pathUuid("agentId"),
 });
 
 const SectorParams = AgentParams.extend({
@@ -31,8 +33,8 @@ const SectorParams = AgentParams.extend({
 });
 
 const ActParams = z.object({
-  orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }),
-  artifactId: z.uuid().openapi({ param: { name: "artifactId", in: "path" } }),
+  orgId: pathUuid("orgId"),
+  artifactId: pathUuid("artifactId"),
   act: z
     .string()
     .regex(/^[A-Za-z_]\w{0,63}$/)
@@ -42,7 +44,7 @@ const ActParams = z.object({
 const SectorPill = z
   .object({
     sector: z.enum(SECTORS),
-    count: z.number().int().openapi({ description: "What waits there; 0: a pill with no number (the agenda)." }),
+    count: described.integer("What waits there; 0: a pill with no number (the agenda)."),
   })
   .openapi("SectorPill");
 
@@ -51,9 +53,7 @@ const SectorPill = z
  * conversation with it, a pill pressed (its sector's card, now), and a card's button that runs on the server.
  */
 export function sectorCardRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const cards = (): SectorCardDeps => {
     const a = deps.extras?.artifacts;
     if (!a) throw new Error("artifacts are not configured on this server");
@@ -67,34 +67,30 @@ export function sectorCardRoutes(deps: AppDeps) {
     };
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/sector-pills",
+  workspace.get(
+    "/agents/{agentId}/sector-pills",
     {
       summary: "The sectors with something for me, as pills above the composer in my conversation with the right hand",
       description:
         "The agenda's pill shows whenever a Google Calendar connection the right hand may read exists; the calendar is read only when it is pressed.",
-      request: { params: AgentParams },
-      responses: { 200: json(z.object({ pills: z.array(SectorPill) })), ...errors },
+      params: AgentParams,
+      responses: returns.object({ pills: z.array(SectorPill) }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json({ pills: await sectorPills(cards(), c.get("user").id, orgId, agentId) }, 200);
-    },
+    async (c, { orgId, agentId }, userId) => c.json({ pills: await sectorPills(cards(), userId, orgId, agentId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/sector-cards/{sector}",
+  workspace.post(
+    "/agents/{agentId}/sector-cards/{sector}",
     {
       summary: "A pill pressed: the right hand shows that sector's card in my conversation with it, now",
-      request: { params: SectorParams },
+      params: SectorParams,
       responses: {
-        201: json(z.object({ id: z.string() }), "Created"),
+        201: json(z.object({ id: scalar.text }), "Created"),
         ...errors,
         429: errorResponse("Too many at once (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, agentId, sector } = c.req.valid("param");
+    async (c, { orgId, agentId, sector }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`sector-card:${user.id}`, { limit: 10, windowMs: 30_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -116,12 +112,9 @@ export function sectorCardRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
-            act: z.string(),
+            act: scalar.text,
             done: z.literal(true),
-            messageId: z
-              .string()
-              .nullable()
-              .openapi({ description: "The person's message it sent, when it sent one." }),
+            messageId: described.nullableText("The person's message it sent, when it sent one."),
           }),
         ),
         ...errors,

@@ -412,7 +412,8 @@ describe("the presence badge (ADR 0084)", () => {
     expect(sm?.querySelector(".ac-avatar__badge")?.getAttribute("title")).toBe("Ocupado");
     // An agent is its DougBot (IDENTIDADE.md §7): its state is drawn in the bot, and its small dot says it too.
     expect(agent?.querySelector(".ac-avatar__badge [data-presence='online']")).toBeTruthy();
-    expect(agent?.getAttribute("data-estado")).toBe("ok");
+    expect(agent?.getAttribute("data-state")).toBe("idle");
+    expect(agent?.getAttribute("data-estado")).toBe(PIXEL_ART ? null : "ok");
     expect(none?.querySelector(".ac-avatar__badge")).toBeNull();
   });
 

@@ -1,4 +1,5 @@
-import { bigint, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, index, integer, jsonb, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { artifacts } from "./storage";
 import { organizations } from "./tenancy";
 
@@ -15,9 +16,7 @@ export const liveDocs = pgTable(
     artifactId: uuid()
       .primaryKey()
       .references(() => artifacts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** `spreadsheet` | `slides` | `canvas`: the artifact's kind, kept beside the document it shapes. */
     kind: text().notNull(),
     state: text().notNull(),
@@ -26,7 +25,7 @@ export const liveDocs = pgTable(
     compactedSeq: bigint({ mode: "number" }).notNull().default(0),
     preview: jsonb().$type<Record<string, unknown>>(),
     /** The last change stored (people's, agents' or the server's own). */
-    editedAt: timestamp({ withTimezone: true }),
+    editedAt: timestamptz(),
     /**
      * Who made that last change (`person` | `agent` | `system`), their id and an agent's run: the author of a version
      * written after a quiet spell, and the Drive's "last edited by" once the changes themselves are compacted away.
@@ -35,10 +34,10 @@ export const liveDocs = pgTable(
     editedById: text(),
     editedRunId: uuid(),
     /** The last version written of it (`artifact_versions`), and the change it was written at. */
-    checkpointAt: timestamp({ withTimezone: true }),
+    checkpointAt: timestamptz(),
     checkpointSeq: bigint({ mode: "number" }).notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -51,12 +50,8 @@ export const liveDocs = pgTable(
 export const liveDocUpdates = pgTable(
   "live_doc_updates",
   {
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    artifactId: cascadeUuid(() => artifacts.id),
+    orgId: cascadeUuid(() => organizations.id),
     seq: bigint({ mode: "number" }).notNull(),
     /** Base64 of the merged Yjs update. */
     update: text().notNull(),
@@ -65,7 +60,7 @@ export const liveDocUpdates = pgTable(
     actorType: text().notNull(),
     actorId: text(),
     runId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.artifactId, t.seq] }), index().on(t.orgId)],
 );
@@ -81,12 +76,8 @@ export const liveAssets = pgTable(
     id: uuid()
       .notNull()
       .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    artifactId: cascadeUuid(() => artifacts.id),
     /** The storage it was written to (null = platform). */
     storageConfigId: uuid(),
     blobKey: text().notNull(),
@@ -107,7 +98,7 @@ export const liveAssets = pgTable(
     createdByType: text(),
     createdById: text(),
     runId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.artifactId, t.id] }), index().on(t.orgId)],
 );

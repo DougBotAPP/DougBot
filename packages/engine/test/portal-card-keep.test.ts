@@ -2,12 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import { cancelPortalTask, portalTaskOf, syncPortalTasks } from "../src";
 import { listFor, weekOfName } from "../src/portal-card-keep";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const item = (over: Partial<PortalItem> = {}): PortalItem => ({
   client: "aurora",
@@ -34,7 +31,7 @@ const item = (over: Partial<PortalItem> = {}): PortalItem => ({
 
 describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", () => {
   test("a card gone at the portal comes back in its list and place, tied to its post and its task", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal({ items: [item()] });
     const week = await portal.createList("aurora", "SEMANA 23/11 ate 27/11");
@@ -75,7 +72,7 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
   });
 
   test("a card a person deleted stays deleted", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     await portal.createCard("aurora", { title: "Fica" });
@@ -88,7 +85,7 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
   });
 
   test("gone as it was sent, the card the pass gave its post takes the old task and the week", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal({ items: [item()] });
     const week = await portal.createList("aurora", "Semana 23 a 27/11");
@@ -114,7 +111,7 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
   });
 
   test("a post older than its task is still its card's, and is never given a second card", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const old = new Date(Date.now() - 60 * 60_000).toISOString();
     const portal = createFakeApprovalPortal({ items: [item({ createdAt: old })] });
@@ -131,7 +128,7 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
   });
 
   test("a portal that answers a client with no cards at all is not believed", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard("aurora", { title: "Único" });

@@ -4,7 +4,7 @@ import { zoneOf } from "./context";
 import { isRightHandId, rightHandReader } from "./right-hand";
 import { type RunUsageRow, runsUsage, runUsageDetail } from "./run-usage";
 import type { ToolDefinition, ToolSource } from "./tools/types";
-import { checkUsageCap } from "./usage-caps";
+import { capPeriodEnd, teamCapStates } from "./usage-caps";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
 const { agents, usageRecords } = schema;
@@ -68,7 +68,7 @@ export async function agentTokenTotals(
     month_write: N;
     month_plan: N;
   };
-  const today = sql`u.created_at >= ${day}::timestamptz`;
+  const today = sql`u.created_at >= ${day}::timestamptz and u.created_at < ${capPeriodEnd("day", now).toISOString()}::timestamptz`;
   const plan = sql`u.billed_to = 'plan'`;
   const which =
     "person" in only
@@ -80,18 +80,19 @@ export async function agentTokenTotals(
         coalesce(sum(case when ${today} then u.output_tokens else 0 end), 0) as day_out,
         coalesce(sum(case when ${today} then u.cache_read_tokens else 0 end), 0) as day_read,
         coalesce(sum(case when ${today} then u.cache_write_tokens else 0 end), 0) as day_write,
-        coalesce(sum(case when ${today} and ${plan} then u.input_tokens + u.output_tokens else 0 end), 0) as day_plan,
+        coalesce(sum(case when ${today} and ${plan} then u.input_tokens::bigint + u.output_tokens else 0 end), 0) as day_plan,
         coalesce(sum(u.input_tokens), 0) as month_in,
         coalesce(sum(u.output_tokens), 0) as month_out,
         coalesce(sum(u.cache_read_tokens), 0) as month_read,
         coalesce(sum(u.cache_write_tokens), 0) as month_write,
-        coalesce(sum(case when ${plan} then u.input_tokens + u.output_tokens else 0 end), 0) as month_plan
+        coalesce(sum(case when ${plan} then u.input_tokens::bigint + u.output_tokens else 0 end), 0) as month_plan
       from ${agents} a
       left join ${usageRecords} u on u.org_id = a.org_id and u.agent_id = a.id
-        and u.created_at >= ${month}::timestamptz and u.provider <> ${WEB_USAGE_PROVIDER}
+        and u.created_at >= ${month}::timestamptz and u.created_at < ${capPeriodEnd("month", now).toISOString()}::timestamptz
+        and u.provider <> ${WEB_USAGE_PROVIDER}
       where a.org_id = ${orgId}::uuid and ${which}
       group by a.id, a.name, a.handle
-      order by coalesce(sum(u.input_tokens + u.output_tokens), 0) desc, a.name`),
+      order by coalesce(sum(u.input_tokens::bigint + u.output_tokens), 0) desc, a.name`),
   );
   const kindsOf = (input: N, output: N, read: N, write: N, plans: N): TokenKinds => ({
     input: Number(input),
@@ -115,18 +116,21 @@ const kinds = (k: TokenKinds) =>
 async function overview(db: Database, orgId: string, person: string, now: Date) {
   const team = await agentTokenTotals(db, orgId, { person }, now);
   if (team.length === 0) return "You see no agents in this workspace.";
-  const lines = await Promise.all(
-    team.map(async (a) => {
-      const cap = await checkUsageCap(db, orgId, { agentId: a.id, personWaiting: true, now }).catch(() => null);
-      const caps = (cap?.states ?? [])
-        .filter((s) => s.scope === "agent" && s.unit === "tokens")
-        .map(
-          (s) =>
-            `${s.period === "day" ? "daily" : "monthly"} cap ${fmt(s.used)} / ${fmt(s.limit)}${s.reached ? " (reached)" : ""}`,
-        );
-      return `- ${a.name} (@${a.handle}): today ${kinds(a.day)}; this month ${kinds(a.month)}.${caps.length > 0 ? ` Usage caps: ${caps.join("; ")}.` : ""}`;
-    }),
-  );
+  const states = await teamCapStates(
+    db,
+    orgId,
+    team.map((a) => a.id),
+    now,
+  ).catch(() => null);
+  const lines = team.map((a) => {
+    const caps = (states?.get(a.id) ?? [])
+      .filter((s) => s.scope === "agent" && s.unit === "tokens")
+      .map(
+        (s) =>
+          `${s.period === "day" ? "daily" : "monthly"} cap ${fmt(s.used)} / ${fmt(s.limit)}${s.reached ? " (reached)" : ""}`,
+      );
+    return `- ${a.name} (@${a.handle}): today ${kinds(a.day)}; this month ${kinds(a.month)}.${caps.length > 0 ? ` Usage caps: ${caps.join("; ")}.` : ""}`;
+  });
   return [
     "Tokens per agent, today and this month (UTC days and months, as the usage caps count them: every model call made for the agent, its own and the ones that routed or judged its work). Fresh input plus output is what the caps count; the prompt cache is apart (its reads are cheap but many). get_my_usage reads the same numbers.",
     ...lines,

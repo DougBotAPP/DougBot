@@ -33,13 +33,13 @@ import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
-  createAppRouter,
+  described,
   errors,
-  json,
-  noContent,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 
 /**
@@ -58,169 +58,170 @@ const CommentParams = CardParams.extend({
     .openapi({ param: { name: "commentId", in: "path" } }),
 });
 
-const Author = z.object({ type: z.enum(["person", "agent"]), id: z.string() });
-const Label = z.object({ id: z.string(), name: z.string(), color: z.string() });
-const CheckItem = z.object({ id: z.string(), text: z.string(), done: z.boolean() });
-const Comment = z.object({ id: z.string(), by: Author, text: z.string(), at: z.number() });
-const FieldOption = z.object({ id: z.string(), label: z.string(), color: z.string().optional() });
+const Author = z.object({ type: z.enum(["person", "agent"]), id: scalar.text });
+const Label = z.object({ id: scalar.text, name: scalar.text, color: scalar.text });
+const CheckItem = z.object({ id: scalar.text, text: scalar.text, done: scalar.boolean });
+const Comment = z.object({ id: scalar.text, by: Author, text: scalar.text, at: scalar.number });
+const FieldOption = z.object({ id: scalar.text, label: scalar.text, color: scalar.optionalText });
 const FieldDef = z.object({
-  id: z.string(),
-  name: z.string(),
+  id: scalar.text,
+  name: scalar.text,
   type: z.enum(KANBAN_FIELD_TYPES),
   options: z.array(FieldOption).optional(),
-  currency: z.string().optional(),
-  required: z.boolean().optional(),
-  showOnCard: z.boolean().optional(),
+  currency: scalar.optionalText,
+  required: scalar.optionalBoolean,
+  showOnCard: scalar.optionalBoolean,
 });
 const ViewDef = z.object({
-  id: z.string(),
-  name: z.string(),
+  id: scalar.text,
+  name: scalar.text,
   kind: z.enum(["board", "table", "calendar"]),
-  filters: z.record(z.string(), z.unknown()).optional(),
-  sort: z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional(),
-  columns: z.array(z.string()).optional(),
+  filters: z.record(scalar.text, z.unknown()).optional(),
+  sort: z.object({ field: scalar.text, dir: z.enum(["asc", "desc"]) }).optional(),
+  columns: z.array(scalar.text).optional(),
 });
 const Audience = z.object({
   mode: z.enum(KANBAN_AUDIENCE_MODES),
-  userIds: z.array(z.string()),
-  roleIds: z.array(z.string()),
+  userIds: z.array(scalar.text),
+  roleIds: z.array(scalar.text),
 });
 const CardLink = z.object({
   kind: z.enum(KANBAN_LINK_KINDS),
-  id: z.string(),
-  label: z.string().optional(),
+  id: scalar.text,
+  label: scalar.optionalText,
 });
-const CardValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]);
+const CardValue = z.union([scalar.text, scalar.number, scalar.boolean, z.array(scalar.text), z.null()]);
 const CardContactSummary = z.object({
-  id: z.string(),
-  name: z.string(),
-  email: z.string().nullable(),
-  phone: z.string().nullable(),
-  companyId: z.string().nullable(),
-  companyName: z.string().nullable(),
+  id: scalar.text,
+  name: scalar.text,
+  email: scalar.nullableText,
+  phone: scalar.nullableText,
+  companyId: scalar.nullableText,
+  companyName: scalar.nullableText,
 });
 const CardCompanySummary = z.object({
-  id: z.string(),
-  name: z.string(),
-  domain: z.string().nullable(),
+  id: scalar.text,
+  name: scalar.text,
+  domain: scalar.nullableText,
 });
 
 const Card = z
   .object({
-    id: z.string(),
-    boardId: z.string(),
-    listId: z.string(),
-    title: z.string(),
-    description: z.string(),
-    position: z.number().int(),
-    due: z.string().nullable().openapi({ description: "YYYY-MM-DD" }),
-    labels: z.array(z.string()).openapi({ description: "Ids of the board's labels." }),
+    id: scalar.text,
+    boardId: scalar.text,
+    listId: scalar.text,
+    title: scalar.text,
+    description: scalar.text,
+    position: scalar.integer,
+    due: described.nullableText("YYYY-MM-DD"),
+    labels: z.array(scalar.text).openapi({ description: "Ids of the board's labels." }),
     members: z.array(Author),
     checklist: z.array(CheckItem),
     comments: z.array(Comment),
-    done: z.boolean(),
-    values: z.record(z.string(), CardValue),
-    stageEnteredAt: z.string(),
-    archivedAt: z.string().nullable(),
-    contactId: z.string().nullable(),
-    companyId: z.string().nullable(),
+    done: scalar.boolean,
+    values: z.record(scalar.text, CardValue),
+    stageEnteredAt: scalar.text,
+    archivedAt: scalar.nullableText,
+    contactId: scalar.nullableText,
+    companyId: scalar.nullableText,
     links: z.array(CardLink),
     contact: CardContactSummary.nullable().optional(),
     company: CardCompanySummary.nullable().optional(),
     createdBy: Author,
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("KanbanCard");
 
 const List = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    position: z.number().int(),
+    id: scalar.text,
+    name: scalar.text,
+    position: scalar.integer,
     stageKind: z.enum(KANBAN_STAGE_KINDS).nullable(),
-    wipLimit: z.number().int().nullable(),
-    staleAfterHours: z.number().int().nullable(),
+    wipLimit: scalar.nullableInteger,
+    staleAfterHours: scalar.nullableInteger,
+    cardCount: scalar.integer,
     cards: z.array(Card),
   })
   .openapi("KanbanList");
 
-const FieldMetric = z.object({ sum: z.number(), avg: z.number().nullable(), count: z.number().int() });
+const FieldMetric = z.object({ sum: scalar.number, avg: scalar.nullableNumber, count: scalar.integer });
 const ListAggregation = z.object({
-  listId: z.string(),
-  count: z.number().int(),
-  doneCount: z.number().int(),
-  staleCount: z.number().int(),
-  wipExceeded: z.boolean(),
-  fields: z.record(z.string(), FieldMetric),
+  listId: scalar.text,
+  count: scalar.integer,
+  doneCount: scalar.integer,
+  staleCount: scalar.integer,
+  wipExceeded: scalar.boolean,
+  fields: z.record(scalar.text, FieldMetric),
 });
-const StageKindTotal = z.object({ count: z.number().int(), fields: z.record(z.string(), z.number()) });
+const StageKindTotal = z.object({ count: scalar.integer, fields: z.record(scalar.text, scalar.number) });
 const FieldAggregation = z.object({
-  fieldId: z.string(),
-  fieldName: z.string(),
+  fieldId: scalar.text,
+  fieldName: scalar.text,
   type: z.enum(["currency", "number"]),
-  currency: z.string().optional(),
-  sum: z.number(),
-  avg: z.number().nullable(),
-  count: z.number().int(),
+  currency: scalar.optionalText,
+  sum: scalar.number,
+  avg: scalar.nullableNumber,
+  count: scalar.integer,
 });
 const BoardAggregations = z.object({
-  totalCards: z.number().int(),
-  archivedCount: z.number().int(),
-  staleCount: z.number().int(),
-  byList: z.record(z.string(), ListAggregation),
+  totalCards: scalar.integer,
+  archivedCount: scalar.integer,
+  staleCount: scalar.integer,
+  byList: z.record(scalar.text, ListAggregation),
   byStageKind: z.object({ open: StageKindTotal, won: StageKindTotal, lost: StageKindTotal }),
   fields: z.array(FieldAggregation),
 });
 
 const Board = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    description: z.string(),
+    id: scalar.text,
+    name: scalar.text,
+    description: scalar.text,
     kind: z.enum(KANBAN_BOARD_KINDS),
     labels: z.array(Label),
     fields: z.array(FieldDef),
     views: z.array(ViewDef),
     audience: Audience,
-    canManageAccess: z.boolean(),
+    canManageAccess: scalar.boolean,
     aggregations: BoardAggregations,
     lists: z.array(List),
     createdBy: Author,
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("KanbanBoard");
 
 const BoardSummary = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    description: z.string(),
+    id: scalar.text,
+    name: scalar.text,
+    description: scalar.text,
     kind: z.enum(KANBAN_BOARD_KINDS),
     fields: z.array(FieldDef),
     views: z.array(ViewDef),
     audience: Audience,
-    canManageAccess: z.boolean(),
-    lists: z.number().int(),
-    cards: z.number().int(),
-    done: z.number().int(),
+    canManageAccess: scalar.boolean,
+    lists: scalar.integer,
+    cards: scalar.integer,
+    done: scalar.integer,
     createdBy: Author,
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("KanbanBoardSummary");
 
 const CardActivity = z
   .object({
-    id: z.string(),
-    boardId: z.string(),
-    cardId: z.string(),
+    id: scalar.text,
+    boardId: scalar.text,
+    cardId: scalar.text,
     actorType: z.enum(["person", "agent", "system"]),
-    actorId: z.string(),
-    kind: z.string(),
-    diff: z.record(z.string(), z.unknown()),
-    createdAt: z.string(),
+    actorId: scalar.text,
+    kind: scalar.text,
+    diff: z.record(scalar.text, z.unknown()),
+    createdAt: scalar.text,
   })
   .openapi("KanbanCardActivity");
 
@@ -236,42 +237,40 @@ const FieldInput = z.object({
   type: z.enum(KANBAN_FIELD_TYPES),
   options: z
     .array(
-      z.object({ id: z.string().max(64).optional(), label: z.string().min(1).max(160), color: z.string().optional() }),
+      z.object({ id: z.string().max(64).optional(), label: z.string().min(1).max(160), color: scalar.optionalText }),
     )
     .max(KANBAN_LIMITS.fieldOptions)
     .optional(),
   currency: z.string().max(8).optional(),
-  required: z.boolean().optional(),
-  showOnCard: z.boolean().optional(),
+  required: scalar.optionalBoolean,
+  showOnCard: scalar.optionalBoolean,
 });
 const ViewInput = z.object({
   id: z.string().max(64),
   name: z.string().min(1).max(160),
   kind: z.enum(["board", "table", "calendar"]),
-  filters: z.record(z.string(), z.unknown()).optional(),
-  sort: z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional(),
-  columns: z.array(z.string()).max(50).optional(),
+  filters: z.record(scalar.text, z.unknown()).optional(),
+  sort: z.object({ field: scalar.text, dir: z.enum(["asc", "desc"]) }).optional(),
+  columns: z.array(scalar.text).max(50).optional(),
 });
 const AudienceInput = z.object({
   mode: z.enum(KANBAN_AUDIENCE_MODES),
   userIds: z.array(z.string().max(120)).max(KANBAN_AUDIENCE_MAX).optional(),
-  roleIds: z.array(z.uuid()).max(KANBAN_AUDIENCE_MAX).optional(),
+  roleIds: z.array(scalar.uuid).max(KANBAN_AUDIENCE_MAX).optional(),
 });
-const ListInput = z.union([
-  name,
-  z.object({
-    name,
-    stageKind: z.enum(KANBAN_STAGE_KINDS).nullable().optional(),
-    wipLimit: z.number().int().min(1).max(1000).nullable().optional(),
-    staleAfterHours: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 365)
-      .nullable()
-      .optional(),
-  }),
-]);
+const stageSettings = {
+  stageKind: z.enum(KANBAN_STAGE_KINDS).nullable().optional(),
+  wipLimit: z.number().int().min(1).max(1000).nullable().optional(),
+  staleAfterHours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 365)
+    .nullable()
+    .optional(),
+};
+const ListInput = z.union([name, z.object({ name, ...stageSettings })]);
+const listFields = { position: z.number().int().min(0).optional(), ...stageSettings };
 const CardPatch = z.object({
   title: z.string().min(1).max(2000).optional(),
   description: z
@@ -285,13 +284,13 @@ const CardPatch = z.object({
     .max(KANBAN_LIMITS.members)
     .optional(),
   checklist: z
-    .array(z.object({ id: z.string().max(64).optional(), text: z.string().max(2000), done: z.boolean().optional() }))
+    .array(z.object({ id: z.string().max(64).optional(), text: z.string().max(2000), done: scalar.optionalBoolean }))
     .max(KANBAN_LIMITS.checklist)
     .optional(),
-  done: z.boolean().optional(),
-  listId: z.uuid().optional(),
+  done: scalar.optionalBoolean,
+  listId: scalar.optionalUuid,
   position: z.number().int().min(0).optional(),
-  values: z.record(z.string(), z.unknown()).optional(),
+  values: z.record(scalar.text, z.unknown()).optional(),
   contactId: z.uuid().nullable().optional(),
   companyId: z.uuid().nullable().optional(),
   links: z
@@ -304,7 +303,7 @@ const CardPatch = z.object({
     )
     .max(KANBAN_LIMITS.links)
     .optional(),
-  archived: z.boolean().optional(),
+  archived: scalar.optionalBoolean,
 });
 
 const boolQuery = z
@@ -313,145 +312,114 @@ const boolQuery = z
   .optional();
 
 export function kanbanRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const { db } = deps;
   const kd: KanbanDeps = { db, pubsub: deps.adapters.pubsub };
   const me = (userId: string): KanbanActor => ({ type: "person", userId });
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban",
+  workspace.get(
+    "/kanban",
     {
       summary: "The workspace's visible boards, the last changed first",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ boards: z.array(BoardSummary) })), ...errors },
+      responses: returns.object({ boards: z.array(BoardSummary) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ boards: await listBoards(db, me(c.get("user").id), orgId) }, 200);
-    },
+    async (c, { orgId }, userId) => c.json({ boards: await listBoards(db, me(userId), orgId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/kanban",
+  workspace.post(
+    "/kanban",
     {
       summary: "Make a board or CRM pipeline, with the lists and fields it starts with",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            name,
-            description: z
-              .string()
-              .max(KANBAN_LIMITS.description * 2)
-              .optional(),
-            kind: z.enum(KANBAN_BOARD_KINDS).optional(),
-            lists: z.array(ListInput).max(KANBAN_LIMITS.lists).optional(),
-            labels: z.array(LabelInput).max(KANBAN_LIMITS.labels).optional(),
-            fields: z.array(FieldInput).max(KANBAN_LIMITS.fields).optional(),
-            views: z.array(ViewInput).max(KANBAN_LIMITS.views).optional(),
-            audience: AudienceInput.optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(Board, "Created"), ...errors },
+      body: objectBody({
+        name,
+        description: z
+          .string()
+          .max(KANBAN_LIMITS.description * 2)
+          .optional(),
+        kind: z.enum(KANBAN_BOARD_KINDS).optional(),
+        lists: z.array(ListInput).max(KANBAN_LIMITS.lists).optional(),
+        labels: z.array(LabelInput).max(KANBAN_LIMITS.labels).optional(),
+        fields: z.array(FieldInput).max(KANBAN_LIMITS.fields).optional(),
+        views: z.array(ViewInput).max(KANBAN_LIMITS.views).optional(),
+        audience: AudienceInput.optional(),
+      }),
+      responses: returns.created(Board),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createBoard(kd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, userId) => c.json(await createBoard(kd, me(userId), orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban/{boardId}",
+  workspace.get(
+    "/kanban/{boardId}",
     {
       summary: "A board with its lists, custom fields, aggregations and cards",
-      request: {
-        params: BoardParams,
-        query: z.object({ includeArchived: boolQuery }),
-      },
-      responses: { 200: json(Board), ...errors },
+      params: BoardParams,
+      query: z.object({ includeArchived: boolQuery }),
+      responses: returns.ok(Board),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      return c.json(await getBoard(db, me(c.get("user").id), orgId, boardId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId, boardId }, userId) =>
+      c.json(await getBoard(db, me(userId), orgId, boardId, c.req.valid("query")), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/kanban/{boardId}",
+  workspace.patch(
+    "/kanban/{boardId}",
     {
       summary: "Update board metadata, labels, custom fields, saved views, or access audience",
-      request: {
-        params: BoardParams,
-        body: body(
-          z.object({
-            name: name.optional(),
-            description: z
-              .string()
-              .max(KANBAN_LIMITS.description * 2)
-              .optional(),
-            kind: z.enum(KANBAN_BOARD_KINDS).optional(),
-            labels: z.array(LabelInput).max(KANBAN_LIMITS.labels).optional(),
-            fields: z.array(FieldInput).max(KANBAN_LIMITS.fields).optional(),
-            views: z.array(ViewInput).max(KANBAN_LIMITS.views).optional(),
-            audience: AudienceInput.optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(Board), ...errors },
+      params: BoardParams,
+      body: objectBody({
+        name: name.optional(),
+        description: z
+          .string()
+          .max(KANBAN_LIMITS.description * 2)
+          .optional(),
+        kind: z.enum(KANBAN_BOARD_KINDS).optional(),
+        labels: z.array(LabelInput).max(KANBAN_LIMITS.labels).optional(),
+        fields: z.array(FieldInput).max(KANBAN_LIMITS.fields).optional(),
+        views: z.array(ViewInput).max(KANBAN_LIMITS.views).optional(),
+        audience: AudienceInput.optional(),
+      }),
+      responses: returns.ok(Board),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      return c.json(await updateBoard(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, boardId }, userId) =>
+      c.json(await updateBoard(kd, me(userId), orgId, boardId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/kanban/{boardId}",
+  workspace.delete(
+    "/kanban/{boardId}",
     {
       summary: "Delete a board with its lists and cards",
-      request: { params: BoardParams },
-      responses: { 204: noContent[204], ...errors },
+      params: BoardParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      await deleteBoard(kd, me(c.get("user").id), orgId, boardId);
+    async (c, { orgId, boardId }, userId) => {
+      await deleteBoard(kd, me(userId), orgId, boardId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban/{boardId}/cards",
+  workspace.get(
+    "/kanban/{boardId}/cards",
     {
       summary: "Search, filter, and sort cards on a board with pagination",
-      request: {
-        params: BoardParams,
-        query: z.object({
-          q: z.string().max(200).optional(),
-          listId: z.uuid().optional(),
-          label: z.string().max(64).optional(),
-          memberId: z.string().max(120).optional(),
-          done: boolQuery,
-          archived: boolQuery,
-          staleOnly: boolQuery,
-          contactId: z.uuid().optional(),
-          companyId: z.uuid().optional(),
-          fieldFilters: z.string().max(4000).optional(),
-          sortBy: z.string().max(80).optional(),
-          sortDir: z.enum(["asc", "desc"]).optional(),
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-          offset: z.coerce.number().int().min(0).optional(),
-        }),
-      },
-      responses: {
-        200: json(z.object({ cards: z.array(Card), total: z.number().int(), hasMore: z.boolean() })),
-        ...errors,
-      },
+      params: BoardParams,
+      query: z.object({
+        q: z.string().max(200).optional(),
+        listId: scalar.optionalUuid,
+        label: z.string().max(64).optional(),
+        memberId: z.string().max(120).optional(),
+        done: boolQuery,
+        archived: boolQuery,
+        staleOnly: boolQuery,
+        contactId: scalar.optionalUuid,
+        companyId: scalar.optionalUuid,
+        fieldFilters: z.string().max(4000).optional(),
+        sortBy: z.string().max(80).optional(),
+        sortDir: z.enum(["asc", "desc"]).optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      }),
+      responses: returns.object({ cards: z.array(Card), total: scalar.integer, hasMore: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
+    async (c, { orgId, boardId }, userId) => {
       const raw = c.req.valid("query");
       let parsedFilters: Record<string, string> | undefined;
       if (raw.fieldFilters) {
@@ -467,7 +435,7 @@ export function kanbanRoutes(deps: AppDeps) {
         }
       }
       return c.json(
-        await searchBoardCards(db, me(c.get("user").id), orgId, boardId, {
+        await searchBoardCards(db, me(userId), orgId, boardId, {
           ...raw,
           fieldFilters: parsedFilters,
         }),
@@ -476,248 +444,180 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban/{boardId}/export.csv",
+  workspace.get(
+    "/kanban/{boardId}/export.csv",
     {
       summary: "Export board cards to CSV",
-      request: {
-        params: BoardParams,
-        query: z.object({ includeArchived: boolQuery }),
-      },
+      params: BoardParams,
+      query: z.object({ includeArchived: boolQuery }),
       responses: {
         200: {
           description: "CSV export",
-          content: { "text/csv": { schema: z.string() } },
+          content: { "text/csv": { schema: scalar.text } },
         },
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      const { filename, csv } = await exportBoardCsv(db, me(c.get("user").id), orgId, boardId, c.req.valid("query"));
+    async (c, { orgId, boardId }, userId) => {
+      const { filename, csv } = await exportBoardCsv(db, me(userId), orgId, boardId, c.req.valid("query"));
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="${filename}"`);
       return c.body(csv, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/kanban/{boardId}/import-csv",
+  workspace.post(
+    "/kanban/{boardId}/import-csv",
     {
       summary: "Import cards from CSV into a board",
-      request: {
-        params: BoardParams,
-        body: body(
-          z.object({
-            csv: z.string().min(1).max(2_000_000),
-            listId: z.uuid().optional(),
-            mapping: z.record(z.string(), z.string()).optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(
-          z.object({
-            created: z.number().int(),
-            errors: z.array(z.object({ row: z.number().int(), message: z.string() })),
-          }),
-        ),
-        ...errors,
-      },
+      params: BoardParams,
+      body: objectBody({
+        csv: z.string().min(1).max(2_000_000),
+        listId: scalar.optionalUuid,
+        mapping: z.record(scalar.text, scalar.text).optional(),
+      }),
+      responses: returns.object({
+        created: scalar.integer,
+        errors: z.array(z.object({ row: scalar.integer, message: scalar.text })),
+      }),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      return c.json(await importBoardCsv(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, boardId }, userId) =>
+      c.json(await importBoardCsv(kd, me(userId), orgId, boardId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/kanban/{boardId}/lists",
+  workspace.post(
+    "/kanban/{boardId}/lists",
     {
       summary: "Add a list or funnel stage (at the end, or at `position`)",
-      request: {
-        params: BoardParams,
-        body: body(
-          z.object({
-            name,
-            position: z.number().int().min(0).optional(),
-            stageKind: z.enum(KANBAN_STAGE_KINDS).nullable().optional(),
-            wipLimit: z.number().int().min(1).max(1000).nullable().optional(),
-            staleAfterHours: z
-              .number()
-              .int()
-              .min(1)
-              .max(24 * 365)
-              .nullable()
-              .optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(List, "Created"), ...errors },
+      params: BoardParams,
+      body: objectBody({
+        name,
+        ...listFields,
+      }),
+      responses: returns.created(List),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      return c.json(await createList(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId, boardId }, userId) =>
+      c.json(await createList(kd, me(userId), orgId, boardId, c.req.valid("json")), 201),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/kanban-lists/{listId}",
+  workspace.patch(
+    "/kanban-lists/{listId}",
     {
       summary: "Rename, reorder, or configure stage settings of a list",
-      request: {
-        params: ListParams,
-        body: body(
-          z.object({
-            name: name.optional(),
-            position: z.number().int().min(0).optional(),
-            stageKind: z.enum(KANBAN_STAGE_KINDS).nullable().optional(),
-            wipLimit: z.number().int().min(1).max(1000).nullable().optional(),
-            staleAfterHours: z
-              .number()
-              .int()
-              .min(1)
-              .max(24 * 365)
-              .nullable()
-              .optional(),
-          }),
-        ),
-      },
-      responses: { 204: noContent[204], ...errors },
+      params: ListParams,
+      body: objectBody({
+        name: name.optional(),
+        ...listFields,
+      }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, listId } = c.req.valid("param");
-      await updateList(kd, me(c.get("user").id), orgId, listId, c.req.valid("json"));
+    async (c, { orgId, listId }, userId) => {
+      await updateList(kd, me(userId), orgId, listId, c.req.valid("json"));
       return c.body(null, 204);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/kanban-lists/{listId}",
+  workspace.delete(
+    "/kanban-lists/{listId}",
     {
       summary: "Delete a list with its cards",
-      request: { params: ListParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ListParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, listId } = c.req.valid("param");
-      await deleteList(kd, me(c.get("user").id), orgId, listId);
+    async (c, { orgId, listId }, userId) => {
+      await deleteList(kd, me(userId), orgId, listId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/kanban/{boardId}/cards",
+  workspace.post(
+    "/kanban/{boardId}/cards",
     {
       summary: "Add a card to one of the board's lists",
-      request: {
-        params: BoardParams,
-        body: body(CardPatch.extend({ title: z.string().min(1).max(2000), listId: z.uuid() })),
-      },
-      responses: { 201: json(Card, "Created"), ...errors },
+      params: BoardParams,
+      body: body(CardPatch.extend({ title: z.string().min(1).max(2000), listId: scalar.uuid })),
+      responses: returns.created(Card),
     },
-    async (c) => {
-      const { orgId, boardId } = c.req.valid("param");
-      return c.json(await createCard(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId, boardId }, userId) =>
+      c.json(await createCard(kd, me(userId), orgId, boardId, c.req.valid("json")), 201),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban-cards/{cardId}",
+  workspace.get(
+    "/kanban-cards/{cardId}",
     {
       summary: "A card",
-      request: { params: CardParams },
-      responses: { 200: json(Card), ...errors },
+      params: CardParams,
+      responses: returns.ok(Card),
     },
-    async (c) => {
-      const { orgId, cardId } = c.req.valid("param");
-      return c.json(await getCard(db, me(c.get("user").id), orgId, cardId), 200);
-    },
+    async (c, { orgId, cardId }, userId) => c.json(await getCard(db, me(userId), orgId, cardId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/kanban-cards/{cardId}/activity",
+  workspace.get(
+    "/kanban-cards/{cardId}/activity",
     {
       summary: "Immutable activity timeline for a card",
-      request: {
-        params: CardParams,
-        query: z.object({
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-          offset: z.coerce.number().int().min(0).optional(),
-        }),
-      },
-      responses: {
-        200: json(z.object({ items: z.array(CardActivity), total: z.number().int() })),
-        ...errors,
-      },
+      params: CardParams,
+      query: z.object({
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      }),
+      responses: returns.object({ items: z.array(CardActivity), total: scalar.integer }),
     },
-    async (c) => {
-      const { orgId, cardId } = c.req.valid("param");
-      return c.json(await listCardActivity(db, me(c.get("user").id), orgId, cardId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId, cardId }, userId) =>
+      c.json(await listCardActivity(db, me(userId), orgId, cardId, c.req.valid("query")), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/kanban-cards/{cardId}",
+  workspace.patch(
+    "/kanban-cards/{cardId}",
     {
       summary: "Change a card, archive/restore it, or move it (`listId`, `position`)",
-      request: { params: CardParams, body: body(CardPatch) },
-      responses: { 200: json(Card), ...errors },
+      params: CardParams,
+      body: body(CardPatch),
+      responses: returns.ok(Card),
     },
-    async (c) => {
-      const { orgId, cardId } = c.req.valid("param");
-      return c.json(await updateCard(kd, me(c.get("user").id), orgId, cardId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, cardId }, userId) =>
+      c.json(await updateCard(kd, me(userId), orgId, cardId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/kanban-cards/{cardId}",
+  workspace.delete(
+    "/kanban-cards/{cardId}",
     {
       summary: "Delete a card",
-      request: { params: CardParams },
-      responses: { 204: noContent[204], ...errors },
+      params: CardParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, cardId } = c.req.valid("param");
-      await deleteCard(kd, me(c.get("user").id), orgId, cardId);
+    async (c, { orgId, cardId }, userId) => {
+      await deleteCard(kd, me(userId), orgId, cardId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/kanban-cards/{cardId}/comments",
+  workspace.post(
+    "/kanban-cards/{cardId}/comments",
     {
       summary: "Comment on a card",
-      request: {
-        params: CardParams,
-        body: body(
-          z.object({
-            text: z
-              .string()
-              .min(1)
-              .max(KANBAN_LIMITS.comment * 2),
-          }),
-        ),
-      },
-      responses: { 201: json(Card, "Created"), ...errors },
+      params: CardParams,
+      body: objectBody({
+        text: z
+          .string()
+          .min(1)
+          .max(KANBAN_LIMITS.comment * 2),
+      }),
+      responses: returns.created(Card),
     },
-    async (c) => {
-      const { orgId, cardId } = c.req.valid("param");
-      return c.json(await addCardComment(kd, me(c.get("user").id), orgId, cardId, c.req.valid("json").text), 201);
-    },
+    async (c, { orgId, cardId }, userId) =>
+      c.json(await addCardComment(kd, me(userId), orgId, cardId, c.req.valid("json").text), 201),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/kanban-cards/{cardId}/comments/{commentId}",
+  workspace.delete(
+    "/kanban-cards/{cardId}/comments/{commentId}",
     {
       summary: "Take back one of my comments",
-      request: { params: CommentParams },
-      responses: { 200: json(Card), ...errors },
+      params: CommentParams,
+      responses: returns.ok(Card),
     },
-    async (c) => {
-      const { orgId, cardId, commentId } = c.req.valid("param");
-      return c.json(await deleteCardComment(kd, me(c.get("user").id), orgId, cardId, commentId), 200);
-    },
+    async (c, { orgId, cardId, commentId }, userId) =>
+      c.json(await deleteCardComment(kd, me(userId), orgId, cardId, commentId), 200),
   );
 
   return app;

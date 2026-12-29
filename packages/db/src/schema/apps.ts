@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -24,10 +25,10 @@ export const oauthAppClients = pgTable(
     name: text(),
     redirectUris: text().array().notNull(),
     /** A metadata document's last good fetch (`cimd`). */
-    fetchedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    fetchedAt: timestamptz(),
+    createdAt: timestampNow(),
     /** Bumped when a token is issued: a registration with no connection is purged 90 days after its last use. */
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamptz(),
   },
   (t) => [check("oauth_app_clients_kind", sql`${t.kind} in ('dcr', 'cimd')`), index().on(t.kind, t.lastUsedAt)],
 );
@@ -39,26 +40,22 @@ export const oauthAppClients = pgTable(
 export const oauthAppRequests = pgTable(
   "oauth_app_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** The workspace chosen on the consent page; null until then. */
     orgId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
-    clientId: text()
-      .notNull()
-      .references(() => oauthAppClients.id, { onDelete: "cascade" }),
+    clientId: cascadeText(() => oauthAppClients.id),
     redirectUri: text().notNull(),
     state: text(),
     codeChallenge: text().notNull(),
     scopes: text().array().notNull(),
     resource: text(),
     userId: text().references(() => users.id, { onDelete: "cascade" }),
-    decidedAt: timestamp({ withTimezone: true }),
+    decidedAt: timestamptz(),
     codeHash: text().unique(),
-    codeExpiresAt: timestamp({ withTimezone: true }),
-    codeUsedAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    codeExpiresAt: timestamptz(),
+    codeUsedAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.expiresAt)],
 );
@@ -71,15 +68,9 @@ export const oauthAppRequests = pgTable(
 export const appGrants = pgTable(
   "app_grants",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     kind: text().$type<"oauth" | "token">().notNull(),
     /** Null for a personal token, and for an app whose registration was purged. */
     clientId: text().references(() => oauthAppClients.id, { onDelete: "set null" }),
@@ -90,10 +81,10 @@ export const appGrants = pgTable(
     brand: text(),
     /** `read`, `write`. */
     scopes: text().array().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    consentedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    lastUsedAt: timestamp({ withTimezone: true }),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    consentedAt: timestampNow(),
+    lastUsedAt: timestamptz(),
+    revokedAt: timestamptz(),
     /** Who revoked it (a person's id), null when the server did (password reset, removed member, unused). */
     revokedBy: text(),
   },
@@ -112,15 +103,9 @@ export const appGrants = pgTable(
 export const appTokens = pgTable(
   "app_tokens",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    grantId: uuid()
-      .notNull()
-      .references(() => appGrants.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    grantId: cascadeUuid(() => appGrants.id),
     kind: text().$type<"access" | "refresh" | "personal">().notNull(),
     tokenHash: text().notNull().unique(),
     familyId: uuid().notNull(),
@@ -134,11 +119,11 @@ export const appTokens = pgTable(
     /** How long its family's access tokens live, fixed at the code exchange (Cursor's are longer). */
     accessSeconds: integer(),
     /** Null: a personal token with no expiry. */
-    expiresAt: timestamp({ withTimezone: true }),
+    expiresAt: timestamptz(),
     /** A refresh token's rotation. */
-    usedAt: timestamp({ withTimezone: true }),
-    revokedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamptz(),
+    revokedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     check("app_tokens_kind", sql`${t.kind} in ('access', 'refresh', 'personal')`),
@@ -152,20 +137,14 @@ export const appTokens = pgTable(
 export const appSends = pgTable(
   "app_sends",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    grantId: uuid()
-      .notNull()
-      .references(() => appGrants.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    grantId: cascadeUuid(() => appGrants.id),
     userId: text().notNull(),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
     messageId: uuid().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.userId, t.createdAt.desc()), index().on(t.messageId)],
 );

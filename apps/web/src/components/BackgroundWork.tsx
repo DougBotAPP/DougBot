@@ -1,30 +1,22 @@
 import {
-  ApiError,
   type Issue,
-  keys,
   type Message,
-  refreshWorkAnchor,
   TASK_MANAGER_POLL_MS,
-  useApprovals,
-  useChannels,
-  useMembers,
+  threadHasWorkUpdate,
+  useShareIssueWork,
+  useStopWork,
   useTaskSteps,
+  useWorkApproval,
   type WorkView,
 } from "@dougbot/client";
-import {
-  approvalCardItems,
-  approvalCardSettled,
-  asOfNow,
-  cardDeadline,
-  workApproval,
-} from "@dougbot/client/lib/approval-card";
-import { managesAgent } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { heldBack } from "@dougbot/client/lib/issues";
 import {
+  canStopWork,
   compactWork,
+  stripWorks,
   type WorkChatLineView,
   workChatLine,
+  workFocus,
   workIsOver,
   workKeepsBusy,
   workLine,
@@ -34,11 +26,10 @@ import {
 import { can } from "@dougbot/client/lib/permissions";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Button, Dialog, DialogBody, Icon, Spinner, Tip, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "@/api/context";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
 import { ErrorState } from "@/components/Loading";
@@ -50,44 +41,22 @@ import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { TaskStepsBlock } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { useExpired } from "./RequestCard";
 import { ComposerStopContext, StopControl, WorkStopAllowedContext, WorkStripStopContext } from "./StopRun";
 
 export { SeenMessagesContext };
 
-const LazyApprovalAsk = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalAsk })));
-const LazyApprovalGroupAsk = lazy(() =>
-  import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalGroupAsk })),
-);
+const LazyChatApproval = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ChatApproval })));
 
 /** Hook resolving i18n, relative timer ticks, permissions, and stop action for a long work. */
 function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
-  const live = work.status === "live" || work.status === "queued";
+  const live = !workIsOver(work);
   const now = new Date(useNow(live, 30_000));
   const agent = dir.agentById.get(work.agentId);
-  const canStop = managesAgent(agent) || agent?.ownerUserId === me.user.id || work.requestedByUserId === me.user.id;
-  const stop = useMutation({
-    mutationFn: async (runId: string) => {
-      try {
-        await api.agents.cancelRun(org.id, runId);
-      } catch (err) {
-        // 409 `run_finished`: the work already ended on the server; settle silently and refresh its anchor.
-        if (err instanceof ApiError && err.status === 409) return;
-        throw err;
-      }
-    },
-    onError: () => toast.show(t("work.stopFailed"), "error"),
-    onSettled: () => {
-      void refreshWorkAnchor(api, qc, org.id, work);
-      void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", work.channelId] });
-    },
-  });
+  const stop = useStopWork(org.id, work, () => toast.show(t("work.stopFailed"), "error"));
   const ctx = {
     locale: i18n.language,
     now,
@@ -95,7 +64,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentName: agent?.name ?? t("channel.unknownAgent"),
     nameOf: (id: string) => dir.memberById.get(id)?.name ?? null,
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
-    canStop,
+    canStop: canStopWork(work, agent, me.user.id),
     inUpdatesThread,
     // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no line but a failure.
     calm: calmChat(org),
@@ -152,29 +121,20 @@ export function MessageWorkLine({
  * Fallback inline approval under the anchor only when the approval card is not already loaded in the open
  * conversation (e.g. legacy works created inside the anchor thread).
  */
-function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
+function WorkApproval({
+  work,
+  excludeMessageIds,
+}: {
+  work: WorkView;
+  excludeMessageIds?: Pick<ReadonlySet<string>, "has">;
+}) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const approvals = useApprovals(org.id);
-  const people = useMembers(org.id).data;
-  const [shownId, setShownId] = useState<string | null>(null);
-  const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
-  if (approval && approval.id !== shownId) setShownId(approval.id);
-  const items = approval?.messageId ? approvalCardItems(approvals.data, approval.messageId, approval) : [];
-  useExpired(cardDeadline(items));
-  // Settled, it leaves as the conversation's own cards do.
-  if (!approval || (calmChat(org) && approvalCardSettled(items))) return null;
-  const members = new Map((people ?? []).map((m) => [m.userId, m]));
-  const agent = dir.anyAgent(approval.agentId);
-  if (items.length > 1)
-    return (
-      <Suspense fallback={null}>
-        <LazyApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />
-      </Suspense>
-    );
+  const card = useWorkApproval(org.id, work.runId, calmChat(org), excludeMessageIds);
+  if (!card) return null;
   return (
     <Suspense fallback={null}>
-      <LazyApprovalAsk approval={approval} agent={agent} members={members} />
+      <LazyChatApproval {...card} agent={dir.anyAgent(card.approval.agentId)} members={dir.memberById} />
     </Suspense>
   );
 }
@@ -203,13 +163,7 @@ function AnchorWorkLine({
   const actions = useChannelActions();
   const [open, setOpen] = useState(false);
   const panelThreadId = work.threadId ?? work.anchorMessageId;
-  const hasUpdateReplies =
-    inThread &&
-    Boolean(
-      qc
-        .getQueryData<Message[]>(keys.thread(org.id, work.channelId, panelThreadId))
-        ?.some((x) => (x.meta?.workUpdate as { id?: unknown } | undefined)?.id === work.id),
-    );
+  const hasUpdateReplies = inThread && threadHasWorkUpdate(qc, org.id, work);
   const { t, stop, ctx } = useWorkActions(work, hasUpdateReplies);
   const composerStopsRunIds = useContext(ComposerStopContext);
   const stripStopsRunIds = useContext(WorkStripStopContext);
@@ -294,17 +248,6 @@ function AnchorWorkLine({
   );
 }
 
-/** Priority rank for ordering active works in the composer strip (waiting on person first, then live, then queued). */
-function stripPriority(work: WorkView, meId: string): number {
-  if (work.state === "waiting_approval" || work.state === "waiting_input") {
-    const target =
-      (work.state === "waiting_input" ? work.question?.requestedForUserId : null) ?? work.requestedByUserId;
-    return target === meId ? 0 : 1;
-  }
-  if (work.state === "working") return 2;
-  return 3;
-}
-
 /** Compact active-work bar above the composer while agents work on long tasks in this conversation (ADR doug-0101). */
 export function ActiveWorkStrip({
   works,
@@ -315,9 +258,7 @@ export function ActiveWorkStrip({
 }) {
   const { me } = useOrg();
   const [expanded, setExpanded] = useState(false);
-  const active = works
-    .filter((w) => !workIsOver(w))
-    .sort((a, b) => stripPriority(a, me.user.id) - stripPriority(b, me.user.id));
+  const active = stripWorks(works, me.user.id);
   if (active.length === 0) return null;
   const shown = expanded ? active : active.slice(0, 1);
   return (
@@ -549,28 +490,15 @@ export function IssueWorkBlock({ issue }: { issue: Issue }) {
 
 function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
   const { org, me } = useOrg();
-  const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
-  const channels = useChannels(org.id);
   const { stop, ctx, t } = useWorkActions(work);
   const view = workLine(t, work, ctx);
   const progress = workPlanProgress(work);
-  const share = useMutation({
-    mutationFn: () => api.issues.share(org.id, issue.id),
-    onSuccess: () => {
-      toast.show(t("work.shared"));
-      void qc.invalidateQueries({ queryKey: ["org", org.id, "issues"] });
-    },
-    onError: () => toast.show(t("work.shareFailed"), "error"),
-  });
-  const held = heldBack(issue, channels.data);
-  const mayShare =
-    work.requestedByUserId === me.user.id ||
-    (issue.createdBy.type === "person" && issue.createdBy.id === me.user.id) ||
-    can(org, "manage_agents");
-  const focusId = work.question?.messageId ?? work.resultMessageId ?? work.anchorMessageId;
+  const share = useShareIssueWork(org.id, issue, me.user.id, can(org, "manage_agents"), (key) =>
+    toast.show(t(key), key === "work.shared" ? undefined : "error"),
+  );
+  const focusId = workFocus(work);
   const openConversation = () =>
     work.homeThreadId
       ? void navigate({
@@ -598,7 +526,7 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
                 {t("work.stop")}
               </WorkLineAction>
             )}
-            {held && mayShare && (
+            {share && (
               <WorkLineAction disabled={share.isPending} onClick={() => share.mutate()}>
                 {t("work.shareEveryone")}
               </WorkLineAction>

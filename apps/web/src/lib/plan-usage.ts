@@ -39,9 +39,16 @@ export const planWord = (t: TFunction, locale: string, usage: PlanUsage | null |
  * while every plan is under it.
  */
 export function planNearLimit<P extends { usage: PlanUsage }>(plans: readonly P[], now = new Date()): P | null {
-  const near = plans
-    .map((plan) => ({ plan, ...planState(plan.usage, now.getTime()) }))
-    .filter((p) => p.state !== "ok")
-    .sort((a, b) => Number(b.state === "limited") - Number(a.state === "limited") || b.used - a.used);
-  return near[0]?.plan ?? null;
+  let best: P | null = null;
+  let score = -1;
+  for (const plan of plans) {
+    const { state, used } = planState(plan.usage, now.getTime());
+    if (state === "ok") continue;
+    const rank = state === "limited" ? 100 + used : used;
+    if (rank > score) {
+      best = plan;
+      score = rank;
+    }
+  }
+  return best;
 }

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { array, bool, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
+import { spokenActions } from "../src/ui/a11y";
 
 /**
  * A press area that holds other controls must not swallow them (`src/ui/a11y.ts`). A view iOS and Android read as one
@@ -141,4 +143,36 @@ describe("a chat message with files", () => {
     }
     expect(tile).toMatch(/spokenActions\(\[more \? \{ name: "longpress"/);
   });
+});
+
+test("4066efa9f3 a file remains reachable inside a row and each announced action invokes only its handler", () => {
+  forAll(
+    tuple(int(1, 6), pick(["Pressable", "TouchableOpacity", "PressScale"]), array(bool, { min: 1, max: 5 })),
+    ([count, press, enabled]) => {
+      const files = Array.from({ length: count }, (_, i) => `<Pressable onPress={() => open(${i})} />`).join("\n");
+      const row = (attrs: string) => [{ path: "row.tsx", text: `<${press} ${attrs}><View>${files}</View></${press}>` }];
+      expect(swallowingPresses(row(""))).toEqual(["row.tsx:1"]);
+      expect(swallowingPresses(row("accessible={false}"))).toEqual([]);
+      const calls: number[] = [];
+      const actions = enabled.map(
+        (on, i) =>
+          on && {
+            name: i === 0 ? "activate" : `file-${i}`,
+            label: `read ${i}`,
+            run: () => {
+              calls.push(i);
+            },
+          },
+      );
+      const props = spokenActions(actions);
+      const exposed = actions.flatMap((a) => (a ? [{ name: a.name, label: a.label }] : []));
+      expect(props.accessibilityActions ?? []).toEqual(exposed);
+      const fire = props.onAccessibilityAction;
+      if (fire)
+        for (const { name } of [...exposed, { name: "unknown" }]) {
+          fire({ nativeEvent: { actionName: name } } as Parameters<typeof fire>[0]);
+        }
+      expect(calls).toEqual(enabled.flatMap((on, i) => (on ? [i] : [])));
+    },
+  );
 });

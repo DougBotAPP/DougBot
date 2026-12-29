@@ -155,9 +155,8 @@ const ACESSORIO_DO_LOOK: Partial<Record<AgentAccessory, DougBotAcessorio>> = {
   tie: "gravata",
   keys: "chaves",
 };
-/** What the look picker offers for the bot: each one draws differently. */
-export const OLHOS_DO_PICKER: readonly AgentEyes[] = ["round", "dots", "wide", "sleepy"];
-export const ACESSORIOS_DO_PICKER: readonly AgentAccessory[] = ["none", "headphones", "tie", "keys"];
+
+export { PICKER_ACCESSORIES as ACESSORIOS_DO_PICKER, PICKER_EYES as OLHOS_DO_PICKER } from "@dougbot/tokens/look";
 
 /** A look color as the bot's one color: a custom "#rrggbb" as is, a preset the middle of its gradient. */
 export function corDoLook(color: AgentAppearance["color"]): string {
@@ -186,11 +185,13 @@ export function lookDoBot(a: AgenteParaBot): AgentFullLook & Required<Pick<Agent
   };
 }
 
+const teamBot = (key: string) => (Object.hasOwn(BOTS_DO_TIME, key) ? BOTS_DO_TIME[key] : undefined);
+
 /** The identity's bot for an agent, or its free bot. Same answer for the same agent, everywhere. */
 export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   const nome = plain(a.name);
   const handle = plain(a.handle ?? "");
-  const time = a.builtin === "right_hand" ? "doug" : (BOTS_DO_TIME[handle] ?? BOTS_DO_TIME[nome]);
+  const time = a.builtin === "right_hand" ? "doug" : (teamBot(handle) ?? teamBot(nome));
   // The Doug is the product's mark: his piece of green glass, whatever look was stored.
   if (time === "doug") return { bot: time };
   const look = a.look;

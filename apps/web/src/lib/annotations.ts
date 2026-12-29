@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import type { PageAnnotation, PageRef, PageViewport } from "@dougbot/client/lib/page-ref";
 import { useSyncExternalStore } from "react";
 
@@ -16,11 +17,9 @@ export interface PendingAnnotatedPage {
 }
 
 let pending: PendingAnnotatedPage | null = null;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
-function emit() {
-  for (const l of listeners) l();
-}
+const emit = listeners.notify;
 
 function revokePreview(entry: PendingAnnotatedPage | null) {
   if (entry?.previewUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -74,14 +73,10 @@ export function dropPendingAnnotatedPage() {
   emit();
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 const snapshot = () => pending;
 
 export function usePendingAnnotatedPage(): PendingAnnotatedPage | null {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSyncExternalStore(listeners.subscribe, snapshot, snapshot);
 }
 
 /** Short human-readable label for a pinned element (`<Component>`, `tag#id`, `tag.class`, or selector). */

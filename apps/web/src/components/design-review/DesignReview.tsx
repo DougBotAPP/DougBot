@@ -19,6 +19,7 @@ import {
   type LayerInfo,
   type LayerPatch,
 } from "@dougbot/client/lib/design-bridge";
+import { designNotes, designZipUrl } from "@dougbot/client/lib/design-review";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { PAGE_SANDBOX } from "@dougbot/client/lib/isolated-page";
 import { portalClientName } from "@dougbot/client/lib/portal";
@@ -241,13 +242,13 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const page = useMemo(() => (source.data ? editorPage(source.data) : ""), [source.data]);
   const { url: frameUrl, failed: frameFailed } = usePageUrl(page, ready);
   const count = Math.max(1, pages.length || frameSlides);
-  // Whole-piece notes first, then slide by slide (a stable sort keeps the order they were written in).
-  const notes = review.notes.filter((n) => n.version === version).sort((a, b) => (a.page ?? 0) - (b.page ?? 0));
-  const pinned = notes.filter((n) => n.page !== null);
-  const numberOf = (n: VideoReviewNote) => {
-    const i = pinned.indexOf(n);
-    return i < 0 ? null : i + 1;
-  };
+  const {
+    notes,
+    numbers,
+    pending: counts,
+    pins: byPage,
+    unsent,
+  } = useMemo(() => designNotes(review.notes, version, "first"), [review.notes, version]);
 
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const fit = useFit(box, size);
@@ -480,10 +481,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     );
   const decideAs = (decision: "approve" | "changes") => {
     // Confirm before approving when unsent notes or an active draft still exist so they aren't discarded silently.
-    if (
-      decision === "approve" &&
-      (notes.some((n) => !n.sent) || (draft && (draftReady || Boolean(draftText.trim()))))
-    ) {
+    if (decision === "approve" && (unsent || (draft && (draftReady || Boolean(draftText.trim()))))) {
       setConfirmApproveUnsent(true);
       return;
     }
@@ -637,13 +635,16 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const slideKey = `${version}:${slide}`;
   const slideRemoved = Boolean(shown?.missingPages?.includes(slide)) || Boolean(slideFailed[slideKey]);
   const slideIsLoaded = Boolean(slideLoaded[slideKey]);
-  const slideNotes = (n: number) => notes.filter((x) => x.page === n && !x.sent).length;
   const editTitle = !shown?.source ? d.noSource : !canEdit ? d.editClosed : undefined;
 
   const pins = [
-    ...notes
-      .filter((n) => n.page === slide && n.x !== null && n.y !== null)
-      .map((n) => ({ id: n.id, x: n.x ?? 0, y: n.y ?? 0, n: numberOf(n), sent: n.sent })),
+    ...(byPage.get(slide) ?? []).map((n) => ({
+      id: n.id,
+      x: n.x ?? 0,
+      y: n.y ?? 0,
+      n: numbers.get(n.id) ?? null,
+      sent: n.sent,
+    })),
     ...(draft && draft.page === slide ? [{ id: "draft", x: draft.x, y: draft.y, n: null, sent: false }] : []),
   ];
 
@@ -914,7 +915,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 ) : (
                   <span className="dr-thumb__n">{n}</span>
                 )}
-                {slideNotes(n) > 0 && <span className="dr-thumb__count">{slideNotes(n)}</span>}
+                {counts.has(n) && <span className="dr-thumb__count">{counts.get(n)}</span>}
               </button>
             </li>
           ))}
@@ -990,16 +991,14 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             {pages.length > 1 && (
               <Button size="sm" variant="ghost" icon="download" asChild>
                 <a
-                  href={
-                    api.videoReviews?.pagesZipUrl?.(org.id, review.id, version, {
-                      name: `${review.title} V${version}`,
-                    }) ??
-                    (() => {
-                      const [path, query] = pageUrl(version, 1).split("?");
-                      const name = `name=${encodeURIComponent(`${review.title} V${version}`)}`;
-                      return `${(path ?? "").replace(/\/pages\/1$/, "/pages.zip")}?${query ? `${query}&` : ""}${name}`;
-                    })()
-                  }
+                  href={designZipUrl(
+                    api.videoReviews?.pagesZipUrl,
+                    api.videoReviews?.pageUrl,
+                    org.id,
+                    review.id,
+                    version,
+                    review.title,
+                  )}
                   download={`${review.title} V${version}.zip`}
                 >
                   {d.downloadAll}
@@ -1059,7 +1058,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 <NoteRow
                   key={note.id}
                   note={note}
-                  n={numberOf(note)}
+                  n={numbers.get(note.id) ?? null}
                   w={w}
                   mine={note.author?.id === me.user.id}
                   active={activeNote === note.id}
@@ -1157,7 +1156,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
               <Button
                 variant="default"
                 icon="edit"
-                disabled={!maker || dirty || (notes.every((n) => n.sent) && !message.trim())}
+                disabled={!maker || dirty || (!unsent && !message.trim())}
                 loading={decide.isPending && decide.variables?.decision === "changes"}
                 onClick={() => decideAs("changes")}
               >

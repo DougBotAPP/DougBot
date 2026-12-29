@@ -5,6 +5,7 @@ setupDom();
 
 import { type AgentQuestion, ApiError, type AppNotification } from "@dougbot/client";
 import { type SoundName, setSoundPlayer } from "@dougbot/client/lib/sounds";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { dispatchPushOpen, pushOpenPath } from "../src/lib/push-open";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
@@ -125,18 +126,38 @@ const go = async (state: FakeState = seedState({ notifications: inbox() })) => {
 };
 
 describe("Notificações", () => {
-  test("how many are unread is on the title's row from the first paint, before the list arrives", async () => {
-    const state = seedState({
-      notifications: [notification({ id: "n-a", kind: "mention" }), notification({ id: "n-b", kind: "mention" })],
+  exhaust(product([0, 1, 2], [0, 1, 3]), ([unread, waiting]) => {
+    test(`231fb9229d, c3b1ee1ccc: title shows badge before the list arrives, ${unread} unread, ${waiting} waiting`, async () => {
+      const api = createFakeApi(seedState());
+      api.notifications.count = async () => ({ unread, waiting });
+      api.notifications.list = () => new Promise(() => {});
+      await renderApp(`/org/${ORG_ID}/notifications`, { api });
+      await settle(4);
+      const title = screen().getByRole("heading", { level: 1, name: "Notificações" });
+      const badge = title.nextElementSibling;
+      expect(badge?.className).toBe("ac-pagehead__count");
+      const prefix = waiting ? `${waiting} coisa${waiting === 1 ? "" : "s"} esperando você · ` : "";
+      expect(badge?.textContent).toBe(prefix + (unread ? `${unread} não lida${unread === 1 ? "" : "s"}` : "tudo lido"));
     });
-    const api = createFakeApi(state);
-    // The list never answers: only the count the sidebar loads at start is there.
-    api.notifications.list = () => new Promise(() => {});
-    await renderApp(`/org/${ORG_ID}/notifications`, { api });
-    await settle(4);
-    const title = screen().getByRole("heading", { level: 1, name: "Notificações" });
-    expect(title.nextElementSibling?.className).toBe("ac-pagehead__count");
-    expect(title.nextElementSibling?.textContent).toContain("2 não lidas");
+  });
+
+  test("04c60f9c2a: mentions highlight this person, bold known handles and keep other handles plain", async () => {
+    const handles = ["walter", "joao", "ada", "unknown", "missing.two", "ninguém"];
+    const variants = handles.flatMap((handle) => [handle, handle.toUpperCase()]);
+    const notifications = variants.map((handle, i) =>
+      notification({ id: `mention-${i}`, kind: "mention", latest: { text: `Hello @${handle}!` } }),
+    );
+    await go(seedState({ notifications }));
+    exhaust(variants.entries(), ([i, handle]) => {
+      const snippet = document.querySelector(`[data-n="mention-${i}"] .nt-snip`);
+      expect(snippet?.textContent).toContain(`Hello @${handle}!`);
+      expect(snippet?.querySelector(".ac-mention")?.textContent).toBe(
+        handle.toLowerCase() === "walter" ? `@${handle}` : undefined,
+      );
+      expect(snippet?.querySelector("b")?.textContent).toBe(
+        ["joao", "ada"].includes(handle.toLowerCase()) ? `@${handle}` : undefined,
+      );
+    });
   });
 
   test("waiting on top with the agent looking up, the rest by day, filters with counts, the badge and the tab title", async () => {
@@ -383,29 +404,48 @@ describe("Notificações", () => {
     expect(document.body.textContent).toContain("Ada recebeu sua resposta");
   });
 
-  test("Atalhos: each row does what its key does, on the notification the keys are on", async () => {
-    const { state } = await go();
-    const openKeys = async () => {
-      const trigger = screen().getByRole("button", { name: "Atalhos" });
-      trigger.focus();
-      await act(async () => {
-        fireEvent.keyDown(trigger, { key: "Enter" });
-        fireEvent.keyUp(trigger, { key: "Enter" });
-      });
-      await settle(2);
-      return within(screen().getByRole("menu"));
-    };
-    // Nothing is current yet: only moving does something.
-    let menu = await openKeys();
-    expect(menu.getByRole("menuitem", { name: /Marcar como feita/ }).getAttribute("aria-disabled")).toBe("true");
-    await click(menu.getByRole("menuitem", { name: /Mover entre as notificações/ }));
-    menu = await openKeys();
-    await click(menu.getByRole("menuitem", { name: /Mover entre as notificações/ }));
-    expect((document.querySelector(".nt [data-n].is-cur") as HTMLElement | null)?.dataset.n).toBe("n-thread");
-    menu = await openKeys();
-    await click(menu.getByRole("menuitem", { name: /Marcar como feita/ }));
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "notifications.done")?.args[1]).toBe("n-thread");
+  exhaust(product(["menu", "keyboard"], ["e", "u", "r", "enter"] as const), ([via, shortcut]) => {
+    test(`e5ac907e4a: Atalhos acts on the current row via ${via} (${shortcut})`, async () => {
+      const { state, router } = await go();
+      const openKeys = async () => {
+        const trigger = screen().getByRole("button", { name: "Atalhos" });
+        trigger.focus();
+        await act(async () => {
+          fireEvent.keyDown(trigger, { key: "Enter" });
+          fireEvent.keyUp(trigger, { key: "Enter" });
+        });
+        await settle(2);
+        return within(screen().getByRole("menu"));
+      };
+      const commands = {
+        j: /Mover entre as notificações/,
+        e: /Marcar como feita/,
+        u: /Marcar como lida ou não lida/,
+        r: /Responder/,
+        enter: /Abrir/,
+      };
+      const press = async (letter: keyof typeof commands) => {
+        if (via === "keyboard") await key(document.activeElement ?? window, letter === "enter" ? "Enter" : letter);
+        else await click((await openKeys()).getByRole("menuitem", { name: commands[letter] }));
+      };
+      if (via === "menu") {
+        const menu = await openKeys();
+        expect(menu.getByRole("menuitem", { name: commands[shortcut] }).getAttribute("aria-disabled")).toBe("true");
+        await click(menu.getByRole("menuitem", { name: commands.j }));
+      } else await press("j");
+      await press("j");
+      const current = document.querySelector<HTMLElement>(".nt [data-n].is-cur");
+      expect(current?.dataset.n).toBe("n-thread");
+      await press(shortcut);
+      await settle(4);
+      if (shortcut === "r")
+        expect(within(current as HTMLElement).getByRole("textbox", { name: "Responder na thread" })).toBeTruthy();
+      else if (shortcut === "enter") expect(router.state.location.href).toContain("m-1");
+      else
+        expect(
+          state.calls.find((c) => c.method === (shortcut === "e" ? "notifications.done" : "notifications.read"))?.args,
+        ).toEqual([ORG_ID, "n-thread", true]);
+    });
   });
 
   test("keys: J moves, E marks done; Lembrar depois snoozes until a local time", async () => {
@@ -720,6 +760,9 @@ describe("Notificações", () => {
     await settle(4);
     expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
     expect(screen().getByLabelText("7 notificações não lidas")).toBeTruthy();
+    await act(async () => socket.push({ type: "notifications.removed", ids: ["n-new", "n-thread"] }));
+    await settle(4);
+    expect(document.querySelector('[data-n="n-new"], [data-n="n-thread"]')).toBeNull();
   });
 
   test("empty: Tudo em dia", async () => {
@@ -1139,6 +1182,44 @@ describe("Esperando você: what only points somewhere is a card of the requests'
       ...over,
     });
   const row = (id = "n-join") => document.querySelector(`[data-n="${id}"]`) as HTMLElement;
+
+  // 674a823dbb, 0790f5863f. Join requests name their people in the lead, not twice.
+  test("request cards keep source, creation time, author and trailing actions across read states", async () => {
+    const now = new Date();
+    const items: AppNotification[] = [];
+    exhaust(product([true, false], [true, false], [true, false]), ([join, actor, read]) => {
+      const createdAt = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - 2 - (items.length % 5),
+        12,
+      ).toISOString();
+      items.push(
+        asks({
+          id: `case-${items.length}`,
+          kind: join ? "join_request" : "mission_finished",
+          createdAt,
+          updatedAt: ago(1),
+          readAt: read ? ago(1) : null,
+          actors: actor ? [{ type: "agent", id: ATLAS_ID }] : [],
+        }),
+      );
+    });
+    await go(seedState({ notifications: items }));
+    for (const n of items) {
+      const card = row(n.id);
+      expect(card.classList.contains("is-unread")).toBe(n.readAt === null);
+      const main = card.querySelector(".rq.nt-wr__main");
+      expect(main?.querySelector(".rq__kind .nt-wr__src")?.textContent).toBeTruthy();
+      const day = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(new Date(n.createdAt));
+      expect(main?.querySelector(".rq__kind .nt-wr__tm")?.textContent).toContain(day);
+      expect(main?.querySelector(".rq__kind .rq__who")?.textContent).toBe(
+        n.actors.length && n.kind !== "join_request" ? "Atlas" : undefined,
+      );
+      expect(main?.querySelector(".rq__lead")?.textContent).toBeTruthy();
+      expect(main?.querySelectorAll(".rq__foot .rq__end button")).toHaveLength(2);
+    }
+  });
 
   test("its face, its words, then Abrir, Lembrar depois and Feito; Abrir the white button, with no icon", async () => {
     const read = asks({ id: "n-read", latest: { title: "Marina Alves", names: ["Marina Alves"] }, readAt: ago(1) });

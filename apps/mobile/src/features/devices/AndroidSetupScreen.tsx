@@ -1,5 +1,4 @@
 import { type PhoneDevice, useLookForPhones } from "@dougbot/client";
-import { computerName } from "@dougbot/client/lib/computer";
 import {
   ANDROID_SLOW_MS,
   ANDROID_UDEV,
@@ -14,8 +13,6 @@ import {
 } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerKind } from "@dougbot/client/lib/machines";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import * as Device from "expo-device";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, StyleSheet, TextInput, View } from "react-native";
@@ -39,12 +36,13 @@ import {
 import { router } from "@/ui/navigation";
 import { Note, OpenPage, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, SettingsPage } from "../settings/parts";
-import { useMeId, useNow } from "../shared/hooks";
+import { useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
-import { androidStage, phoneFacts, phoneHosts, reasonText, thisPhoneOn } from "./logic";
+import { androidStage, phoneFacts, reasonText } from "./logic";
 import { ConnectedHero, DevicePortrait, PhoneNameField, useAudienceText } from "./parts";
-import { useDevices, useWifiPairCode } from "./queries";
+import { useWifiPairCode } from "./queries";
+import { usePhoneSetup } from "./usePhoneSetup";
 
 /** Android's Settings screens, each with the row to light up (AOSP's `:settings:fragment_args_key`). */
 const SCREENS = {
@@ -52,18 +50,6 @@ const SCREENS = {
   usb: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "enable_adb" },
   wifi: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "toggle_adb_wireless" },
 } as const;
-
-/** The computer a phone plugs into: the one named, one already seeing this phone, or the person's only one. */
-function useHost(machineId: string | undefined) {
-  const list = useDevices(4000);
-  const meId = useMeId();
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const devices = list.data?.devices ?? [];
-  const hosts = phoneHosts(devices, meId, "android");
-  const seeing = devices.find((d) => thisPhoneOn(d.phones, "android", Device.modelName));
-  const host = devices.find((d) => d.id === picked) ?? seeing ?? (hosts.length === 1 ? hosts[0] : undefined);
-  return { list, hosts, host, setPicked };
-}
 
 const STEP_LOOK: Record<StepState, "now" | "done" | "later"> = {
   done: "done",
@@ -86,21 +72,15 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { org } = useOrg();
-  const { list, hosts, host, setPicked } = useHost(machineId);
+  const { list, hosts, host, hostName, phone: detected, setPicked } = usePhoneSetup(machineId, "android");
   const [openedWifi, setOpenedWifi] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<AndroidStep>>(() => new Set());
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
   const [wifi, setWifi] = useState(false);
   const [byCode, setByCode] = useState(false);
   const pairing = useWifiPairCode(host?.id ?? null);
-  const hostName = host
-    ? computerName(t, org?.name ?? "", { kind: host.machineKind, name: host.name }, isPersonal(org))
-    : "";
   const pairedId = pairing.pairing?.phoneId;
-  const phone = host
-    ? ((pairedId ? host.phones.find((p) => p.id === pairedId) : undefined) ??
-      thisPhoneOn(host.phones, "android", Device.modelName))
-    : null;
+  const phone = (pairedId ? host?.phones.find((p) => p.id === pairedId) : undefined) ?? detected;
   const stage = androidStage(phone);
   const hostDown = host?.status.kind === "offline";
   const reason = phone && phone.status.kind !== "offline" && "reason" in phone.status ? phone.status.reason : null;

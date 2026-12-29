@@ -28,6 +28,7 @@ import {
   stopOrgWork,
   stretchStop,
 } from "../src";
+import { agentInGeneral } from "./autonomy-fixtures";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 
@@ -46,18 +47,6 @@ afterEach(async () => {
 });
 
 const { agentRuns, agentConsultations, outbox } = schema;
-
-async function agentOf(name: string, handle: string) {
-  const a = await createAgent(
-    f.db,
-    f.owner.id,
-    f.org.id,
-    { name, handle, role: "Dev", credentialId: f.credential.id },
-    { model: "claude-sonnet-5-5" },
-  );
-  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: a.id });
-  return a;
-}
 
 const post = (body: string, threadId?: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
@@ -118,7 +107,7 @@ const done = (id: string) => f.db.update(agentRuns).set({ status: "done" }).wher
 describe("the computer's line", () => {
   test("agents called together start a few at once, not one every few seconds", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(rio.id);
     // Claimed runs asking for room, the way the executor holds them while it asks.
     const asking = [];
@@ -142,7 +131,7 @@ describe("the computer's line", () => {
 
   test("people first, then work a person asked for lately, then agents' own, each by its wait", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id, rio.id);
     const chatter = await inLine(rio.id, machineId, {}, 300_000);
     const asked = await inLine(rio.id, machineId, { roomAsked: true }, 60_000);
@@ -165,7 +154,7 @@ describe("the computer's line", () => {
 
   test("agents' own work that waited long moves up with asked work; a parked wake's wait counts", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id, rio.id);
     const asked = await inLine(rio.id, machineId, { roomAsked: true }, 60_000);
     const old = await inLine(f.agent.id, machineId, {}, ROOM_RANK_AGE_MS + 60_000);
@@ -191,7 +180,7 @@ describe("the computer's line", () => {
 describe("the agent inbox", () => {
   test("an agent's wake for an agent in line waits outside any run, then starts one run per conversation", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id);
     const waiting = await inLine(f.agent.id, machineId);
     const root = await post("sobre o build");
@@ -239,7 +228,7 @@ describe("the agent inbox", () => {
 
   test("a parked wake looks at once when its agent leaves the line, not at its next look", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id);
     const waiting = await inLine(f.agent.id, machineId);
     const root = await post("sobre o build");
@@ -259,7 +248,7 @@ describe("the agent inbox", () => {
 
   test("a parked wake whose agent was archived meanwhile is dropped; a closed workspace drops them all", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id);
     const waiting = await inLine(f.agent.id, machineId);
     const root = await post("sobre o build");
@@ -277,7 +266,7 @@ describe("the agent inbox", () => {
 
   test("a person's message and work a person asked for never wait behind agents' chatter", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id);
     await inLine(f.agent.id, machineId);
     const root = await post("sobre o build");
@@ -300,7 +289,7 @@ describe("the agent inbox", () => {
 
   test("a note waiting so doesn't expire, shows as in line, and its run answers it", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id);
     // In line with work a person asked for: a note for the same kind of work waits behind it.
     const waiting = await inLine(f.agent.id, machineId, { roomAsked: true });
@@ -344,8 +333,8 @@ describe("the agent inbox", () => {
 describe("report once for @mentions", () => {
   test("replies to a message that woke several agents wake its author once, after all of them", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
-    const nova = await agentOf("Nova", "nova");
+    const rio = await agentInGeneral(f, "Rio", "rio");
+    const nova = await agentInGeneral(f, "Nova", "nova");
     await post("@dev distribui a revisão");
     const [devRun] = await f.db.select().from(agentRuns).where(eq(agentRuns.agentId, f.agent.id));
     if (!devRun) throw new Error("no run");
@@ -379,8 +368,8 @@ describe("report once for @mentions", () => {
 
   test("a woken agent still parked counts and holds the report; one look per message; a deadline", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
-    const nova = await agentOf("Nova", "nova");
+    const rio = await agentInGeneral(f, "Rio", "rio");
+    const nova = await agentInGeneral(f, "Nova", "nova");
     const machineId = await computerFor(nova.id);
     const novaBusy = await inLine(nova.id, machineId, { roomAsked: true });
     await post("@dev distribui a revisão");
@@ -417,7 +406,7 @@ describe("report once for @mentions", () => {
 
   test("one agent woken, or the author's run still at work: replies wake it as before", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     await post("@dev pede ao rio");
     const [devRun] = await f.db.select().from(agentRuns).where(eq(agentRuns.agentId, f.agent.id));
     if (!devRun) throw new Error("no run");
@@ -432,7 +421,7 @@ describe("report once for @mentions", () => {
 describe("deeper chains on a crowded computer", () => {
   test("a crowded computer never lowers a stretch's limit: it only orders and parks turns", async () => {
     f = await setup();
-    const rio = await agentOf("Rio", "rio");
+    const rio = await agentInGeneral(f, "Rio", "rio");
     const machineId = await computerFor(f.agent.id, rio.id);
     const root = await agentWrites(rio.id, "vou chamar o time");
     // Past the old crowded cap (5), below the limit for work nobody asked for.
@@ -459,8 +448,8 @@ describe("deeper chains on a crowded computer", () => {
   test("a wake four links down needs the judge's higher bar there", async () => {
     // The judge: 70% sure the message asks the agent it names (30% that it leaves it nothing to do).
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.3 : undefined) });
-    const rio = await agentOf("Rio", "rio");
-    const nova = await agentOf("Nova", "nova");
+    const rio = await agentInGeneral(f, "Rio", "rio");
+    const nova = await agentInGeneral(f, "Nova", "nova");
     const machineId = await computerFor(f.agent.id, rio.id);
     await inLine(rio.id, machineId);
     const posted = (messageId: string) =>

@@ -6,9 +6,9 @@ setupDom();
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { UPDATE_NOTES_SHOWN, UpdateCard } from "@/components/UpdateCard";
-import { createI18n } from "@/i18n";
 import { loadedCommit, updateCard, updateFrom } from "@/lib/release-notes";
 import { RELEASE_LOG_ARGS, RELEASE_NOTES_MAX, releaseInfoOf } from "../vite-release-notes";
+import { createI18n } from "./i18n";
 
 afterEach(() => {
   cleanup();

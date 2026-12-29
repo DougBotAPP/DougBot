@@ -262,6 +262,17 @@ async function toolRows(db: Database, connectionIds: string[]) {
     .orderBy(asc(customTools.name));
 }
 
+/** Group already ordered results without rescanning all accounts for each connection. */
+export function toolsByConnection<T extends { connectionId: string }>(rows: readonly T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.connectionId);
+    if (group) group.push(row);
+    else groups.set(row.connectionId, [row]);
+  }
+  return groups;
+}
+
 type ToolRow = typeof customTools.$inferSelect;
 const AMBIGUOUS: readonly string[] = ["judge", "judge_failed"];
 const isPending = (t: ToolRow) => AMBIGUOUS.includes(t.suggestionSource ?? "") && t.confirmedAt === null;
@@ -293,7 +304,7 @@ function toolView(t: ToolRow, prefix: string | null): CustomToolView {
  * `whole`: the reader manages connectors (or it is their own), so sees the address as it was typed and the names of
  * its headers. `actorId`: someone else's personal connection shows its name, service and person only.
  */
-function view(c: ConnectorConnection, tools: ToolRow[], whole = true, actorId?: string): CustomServerView {
+function view(c: ConnectorConnection, mine: ToolRow[], whole = true, actorId?: string): CustomServerView {
   if (actorId && othersPersonal(c, actorId)) {
     return {
       id: c.id,
@@ -313,7 +324,6 @@ function view(c: ConnectorConnection, tools: ToolRow[], whole = true, actorId?: 
       ownerUserId: c.ownerUserId,
     };
   }
-  const mine = tools.filter((t) => t.connectionId === c.id);
   const prefix = sharedPrefix(mine.map((t) => t.name));
   return {
     id: c.id,
@@ -378,9 +388,10 @@ export async function listCustomServers(
     db,
     rows.filter((r) => !othersPersonal(r, actorId)).map((r) => r.id),
   );
+  const grouped = toolsByConnection(tools);
   const agents = await personalAgents(db, orgId, rows);
   return rows.map((r) => ({
-    ...view(r, tools, whole || r.ownerUserId === actorId, actorId),
+    ...view(r, grouped.get(r.id) ?? [], whole || r.ownerUserId === actorId, actorId),
     ...(r.ownerUserId ? { agentIds: agents.get(r.id) ?? [] } : {}),
   }));
 }
@@ -1245,6 +1256,27 @@ export async function levelsFromSource(db: Database, c: ConnectorConnection): Pr
   return true;
 }
 
+/** Access trees need the descriptions too, unlike the run's compact listing. */
+export async function classifiedByConnection(db: Database, orgId: string, connectionIds: string[]) {
+  const { connectionId, name, access, label, description, readOnlyHint, removedAt } = customTools;
+  const rows =
+    connectionIds.length === 0
+      ? []
+      : await db
+          .select({ connectionId, name, access, label, description, readOnlyHint })
+          .from(customTools)
+          .where(
+            and(
+              eq(customTools.orgId, orgId),
+              sql`${connectionId} = any(${`{${connectionIds.join(",")}}`}::uuid[])`,
+              isNull(removedAt),
+              inArray(access, [...ACCESS]),
+            ),
+          )
+          .orderBy(asc(name));
+  return toolsByConnection(rows);
+}
+
 export async function classifiedTools(db: Database, connectionId: string) {
   return classifiedOf(await toolRows(db, [connectionId]));
 }
@@ -1264,7 +1296,6 @@ type ListedToolRow = Pick<
  * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
  */
 export async function connectionToolRows(db: Database, connectionIds: string[]) {
-  const byConnection = new Map<string, ListedToolRow[]>(connectionIds.map((id) => [id, []]));
   const rows =
     connectionIds.length === 0
       ? []
@@ -1281,7 +1312,7 @@ export async function connectionToolRows(db: Database, connectionIds: string[]) 
           .from(customTools)
           .where(inArray(customTools.connectionId, connectionIds))
           .orderBy(asc(customTools.name));
-  for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+  const byConnection = toolsByConnection<ListedToolRow>(rows);
   return {
     classified: (id: string) => classifiedOf(byConnection.get(id) ?? []),
     known: (id: string) => new Set((byConnection.get(id) ?? []).map((r) => r.name)),

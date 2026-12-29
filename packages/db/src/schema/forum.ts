@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 import { issues } from "./work";
 
@@ -9,15 +10,9 @@ import { issues } from "./work";
 export const forumTopics = pgTable(
   "forum_topics",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    channelId: uuid()
-      .notNull()
-      .references(() => channels.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    channelId: cascadeUuid(() => channels.id),
     title: text().notNull(),
     goal: text().notNull(),
     /** `open`, `stalled` (a person stopped the turn; waits for "resume"), `done` or `canceled`. */
@@ -29,7 +24,7 @@ export const forumTopics = pgTable(
     /** Whose turn in the round (index in the seats' order): the seat speaking, or the next one when nobody is. */
     turn: integer().notNull().default(0),
     maxRounds: integer().notNull().default(3),
-    deadline: timestamp({ withTimezone: true }),
+    deadline: timestamptz(),
     /** What the synthesis is: `decision` or `plan`. */
     format: text().notNull().default("decision"),
     /** Where it came from: `direct`, `channel`, `agent` (asked in a conversation), `suggestion`, `issue` or `routine`. */
@@ -46,7 +41,7 @@ export const forumTopics = pgTable(
     stall: jsonb().$type<Record<string, unknown>>(),
     /** Reopened by a new round asked from a comment (cleared when the new synthesis is written). */
     reopenedByUserId: text(),
-    reopenedAt: timestamp({ withTimezone: true }),
+    reopenedAt: timestamptz(),
     /** Only these agents speak in that round (a new round asked from a comment). */
     roundSpeakers: jsonb().$type<{ round: number; agentIds: string[] }>(),
     /** `person` or `agent`. */
@@ -71,10 +66,10 @@ export const forumTopics = pgTable(
     syntheses: jsonb().$type<Record<string, unknown>[]>().notNull().default(sql`'[]'::jsonb`),
     /** Issues created from the synthesis: `[{ id, number, title }]`. */
     createdIssues: jsonb().$type<{ id: string; number: number; title: string }[]>().notNull().default(sql`'[]'::jsonb`),
-    lastActivityAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    concludedAt: timestamp({ withTimezone: true }),
+    lastActivityAt: timestampNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    concludedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.status, t.lastActivityAt), uniqueIndex().on(t.channelId), index().on(t.originIssueId)],
 );
@@ -88,15 +83,13 @@ export const forumParticipants = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    topicId: uuid()
-      .notNull()
-      .references(() => forumTopics.id, { onDelete: "cascade" }),
+    topicId: cascadeUuid(() => forumTopics.id),
     agentId: uuid(),
     userId: text(),
     position: integer().notNull().default(0),
     /** Place at the table; a person with no seat posts whenever they want (not in the order). */
     seat: integer(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("forum_participants_agent").on(t.topicId, t.agentId).where(sql`${t.agentId} is not null`),
@@ -115,15 +108,9 @@ export const forumParticipants = pgTable(
 export const forumTurns = pgTable(
   "forum_turns",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    topicId: uuid()
-      .notNull()
-      .references(() => forumTopics.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    topicId: cascadeUuid(() => forumTopics.id),
     round: integer().notNull(),
     /** `agent` or `person`. */
     seatType: text().notNull(),
@@ -133,7 +120,7 @@ export const forumTurns = pgTable(
     messageId: uuid(),
     /** Characters of the post (the track's column height). */
     length: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.topicId, t.round), index().on(t.orgId)],
 );

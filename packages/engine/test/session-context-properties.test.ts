@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { and, eq, schema, sql } from "@dougbot/db";
+import { and, countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   addRunStep,
   buildReplacementHandoff,
@@ -31,9 +31,12 @@ import {
   whileHeld,
 } from "../src";
 import { runInSessionSql, sessionWindowOfRun } from "../src/conversation-sessions";
+import { alongsideHere } from "../src/parallel-work";
+import { othersHere } from "../src/run-inbox";
 import { inSessionOf } from "../src/run-scope";
 import { previousThreadRun } from "../src/thread-previous-run";
-import { type Fixture, setup } from "./fixtures";
+import { explainQuery } from "./explain-query";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -232,6 +235,11 @@ test("c8aeee16fb af93fca761: late work is a sibling exactly in the session it re
   const windows = new Map<string, number>();
   for (const r of all) windows.set(r.id, (await sessionWindowOfRun(db, r))?.from.getTime() ?? 0);
   expect(new Set(windows.values()).size).toBe(4);
+  for (const r of all)
+    await db
+      .update(runs)
+      .set({ status: "running", transcript: { request: r.id } })
+      .where(eq(runs.id, r.id));
   for (const ref of all) {
     const expected = all.filter((r) => windows.get(r.id) === windows.get(ref.id)).map((r) => r.id);
     const siblings = await db
@@ -239,6 +247,9 @@ test("c8aeee16fb af93fca761: late work is a sibling exactly in the session it re
       .from(runs)
       .where(and(eq(runs.channelId, ref.channelId), inSessionOf(sql`${runs}`, ref.createdAt, ref.id)));
     expect(siblings.map((r) => r.id).sort()).toEqual(expected.sort());
+    const read = await othersHere(db, ref);
+    expect(read.runs.map((r) => r.id).sort()).toEqual(expected.filter((id) => id !== ref.id));
+    expect(await alongsideHere(db, ref)).toBe(await alongsideHere(db, ref, read.runs));
   }
 });
 
@@ -546,4 +557,180 @@ test("24e90026d1: a session boundary inside one millisecond starts exactly at it
   await reopenSession(db, owner.id, org.id, dm.id, null);
   const follow = await say("Retomar");
   expect(await follow.recent()).toEqual(["person: Antes do corte"]);
+});
+
+test("b754f486e5 7e0c2d8cbc: a resumed work reads only its person's answers, even across a redispatch", async () => {
+  const { db, say, agent, org, dm, owner } = await conversation();
+  const { run } = await say("Aguarde a decisão");
+  const other = await addMember(db, org.id, "member");
+  const workId = crypto.randomUUID();
+  const common = { orgId: org.id, channelId: dm.id };
+  await db.insert(schema.agentWorks).values({
+    ...common,
+    id: workId,
+    agentId: agent.id,
+    requestedByUserId: owner.id,
+    anchorMessageId: crypto.randomUUID(),
+    title: "test",
+    how: "agent",
+    status: "live",
+    ownThread: true,
+    lastUpdateAt: new Date(),
+  });
+  await db.update(runs).set({ workId }).where(eq(runs.id, run.id));
+  await addRunStep(db, run, "approval", { approvalId: "paused" });
+  const now = Date.now() + 1000;
+  const authors = [owner, other, owner, owner, other, other, owner, other, owner, owner];
+  for (const [i, user] of authors.entries()) {
+    const triggerMessageId = crypto.randomUUID(),
+      runId = crypto.randomUUID();
+    await db.insert(schema.messages).values({
+      ...common,
+      id: triggerMessageId,
+      authorType: "person",
+      authorUserId: user.id,
+      body: `earlier-${i}`,
+      createdAt: new Date(now - 3000),
+    });
+    await db.insert(runs).values({
+      ...common,
+      id: runId,
+      agentId: agent.id,
+      threadRootId: triggerMessageId,
+      triggerMessageId,
+      trigger: "mention",
+      hop: 1,
+      status: "done",
+      createdAt: new Date(now - 3000),
+    });
+    await db.insert(schema.messages).values({
+      ...common,
+      agentRunId: runId,
+      authorType: "agent",
+      authorAgentId: agent.id,
+      body: `answer-${i}`,
+      createdAt: new Date(now + i),
+    });
+  }
+  await addRunStep(db, run, "context", { redispatchedMessageIds: [run.triggerMessageId] });
+  for (const user of [other, owner]) {
+    await db.update(schema.agentWorks).set({ requestedByUserId: user.id }).where(eq(schema.agentWorks.id, workId));
+    const { result, queries } = await countQueries(() => whileHeld(db, { ...run, workId }));
+    expect([...(result?.match(/answer-\d/g) ?? [])]).toEqual(
+      authors.flatMap((author, i) => (user === author ? [`answer-${i}`] : [])),
+    );
+    expect(result).not.toContain("earlier-");
+    expect(queries).toBeLessThanOrEqual(7);
+  }
+});
+
+test("b754f486e5 7e0c2d8cbc: the first ten replies for the asker survive other people's replies and ties", async () => {
+  const { fx, db, agent, owner, org } = await conversation();
+  const other = await addMember(db, org.id, "member");
+  const common = { orgId: org.id, channelId: fx.general.id };
+  await db.insert(schema.channelMembers).values({ ...common, userId: other.id });
+  const run = await mentionRun(fx, crypto.randomUUID(), { status: "waiting_approval" });
+  await addRunStep(db, run, "approval", { approvalId: "paused" });
+  const workId = crypto.randomUUID();
+  await db.insert(schema.agentWorks).values({
+    ...common,
+    id: workId,
+    agentId: agent.id,
+    requestedByUserId: owner.id,
+    anchorMessageId: crypto.randomUUID(),
+    title: "test",
+    how: "agent",
+    status: "live",
+    ownThread: true,
+    lastUpdateAt: new Date(),
+  });
+  const before = new Date(Date.now() - 10000);
+  const time = new Date(Date.now() + 10000);
+  const sources: string[] = [];
+  for (const user of [owner, other]) {
+    const id = crypto.randomUUID();
+    await db
+      .insert(schema.messages)
+      .values({ ...common, id, authorType: "person", authorUserId: user.id, body: "Earlier", createdAt: before });
+    const reply = await mentionRun(fx, id, { status: "done" });
+    await db.update(runs).set({ createdAt: before }).where(eq(runs.id, reply.id));
+    sources.push(reply.id);
+  }
+  const key = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  const post = (i: number, who: number, body: string) => ({
+    ...common,
+    id: key(i),
+    authorType: "agent" as const,
+    authorAgentId: agent.id,
+    agentRunId: sources[who],
+    body,
+    createdAt: sql`${time.toISOString()}::timestamptz + ${Math.floor(i / 2)} * interval '1 microsecond'`,
+  });
+  // Reverse insertion order. Every pair shares a microsecond and all posts share a millisecond.
+  const posts = Array.from({ length: 12 }, (_, i) => post(500 + i, 0, `Mine-${i}`));
+  await db.insert(schema.messages).values([...posts, post(499, 0, "NO_REPLY")].reverse());
+  // One reply is a later run's trigger as well. It must not be repeated.
+  await mentionRun(fx, key(503), { status: "done" });
+  await addRunStep(db, run, "context", { redispatchedMessageIds: [key(503)] });
+  const read = () => whileHeld(db, { ...run, workId });
+  let start = 0;
+  for (const n of [9, 10, 11, 31, 32, 33, 201, 224, 225]) {
+    await db
+      .insert(schema.messages)
+      .values(Array.from({ length: n - start }, (_, i) => post(start + i, 1, `Other-${start + i}`)).reverse());
+    start = n;
+    const { result, queries } = await countQueries(read);
+    expect([...(result?.match(/Mine-\d+/g) ?? [])]).toEqual(posts.slice(0, 10).map((p) => p.body));
+    expect(result).not.toContain("Other-");
+    expect(result).not.toContain("Earlier");
+    expect(queries).toBeLessThanOrEqual(n < 20 ? 7 : 12);
+  }
+  await db.update(schema.agentWorks).set({ requestedByUserId: other.id }).where(eq(schema.agentWorks.id, workId));
+  expect([...((await read())?.match(/Other-\d+/g) ?? [])]).toEqual(Array.from({ length: 10 }, (_, i) => `Other-${i}`));
+  await db.update(schema.agentWorks).set({ requestedByUserId: null }).where(eq(schema.agentWorks.id, workId));
+  expect(await read()).toBeNull();
+});
+
+test("92921da19e: a resume skips silent messages, keeps the exact pause and avoids scanning old results", async () => {
+  const { db, say, agent, org, dm } = await conversation();
+  const { run } = await say("Wait");
+  const steps = schema.agentRunSteps;
+  await addRunStep(db, run, "approval", { approvalId: "paused" });
+  const instant = (i: number) => sql`timestamptz '2026-03-01 01:02:03+00' + ${i} * interval '1 microsecond'`;
+  await db
+    .update(steps)
+    .set({ createdAt: instant(401) })
+    .where(eq(steps.runId, run.id));
+  await db.execute(sql`insert into agent_run_steps (id,org_id,run_id,seq,kind,data,created_at)
+    select gen_random_uuid(),${org.id},${run.id},1000+g,'tool_result',jsonb_build_object('text',repeat('x',262144)),
+      ${instant(250)} from generate_series(1,100) g`);
+  const { run: sibling } = await say("Earlier request, newer run");
+  await db
+    .update(schema.messages)
+    .set({ createdAt: instant(0) })
+    .where(eq(schema.messages.id, sibling.triggerMessageId));
+  await db
+    .update(runs)
+    .set({ createdAt: instant(402) })
+    .where(eq(runs.id, sibling.id));
+  for (let i = 0; i < 24; i++) {
+    await db.insert(schema.messages).values({
+      orgId: org.id,
+      channelId: dm.id,
+      authorType: "agent",
+      authorAgentId: agent.id,
+      agentRunId: sibling.id,
+      createdAt: instant(400 + i),
+      body: i < 2 ? "Too early" : i < 23 ? "NO_REPLY" : "Visible response",
+    });
+  }
+  await addRunStep(db, run, "context", { redispatchedMessageIds: [sibling.triggerMessageId] });
+  const read = () => whileHeld(db, run);
+  const note = await read();
+  expect(note).toContain("Earlier request, newer run");
+  expect(note).toContain("Visible response");
+  expect(note).not.toContain("Too early");
+  const plan = await explainQuery(db, "agent_run_steps", read);
+  // Only the redispatch and the actual pause need their JSON tested.
+  expect(plan.some((l) => /Sort \(actual rows=2(?:\.00)? loops=1\)/.test(l))).toBe(true);
 });

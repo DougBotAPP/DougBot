@@ -1,6 +1,6 @@
 import type { Agent, AgentBrain, AgentBrainInput, RondaSchedule } from "@dougbot/client";
 import {
-  keys,
+  refreshAgentBrain,
   useAgentBrain,
   useApi,
   useCredentials,
@@ -199,13 +199,7 @@ export function RightHandMineRow({
     setBusy(true);
     void api.agents
       .setBrain(org.id, agent.id, { scope: "mine", ...input })
-      .then(() =>
-        Promise.all([
-          qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) }),
-          qc.invalidateQueries({ queryKey: keys.agents(org.id) }),
-          qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) }),
-        ]),
-      )
+      .then(() => refreshAgentBrain(qc, org.id, agent.id))
       .then(done)
       .catch((e) => toast.show(errorText(t, e), "error"))
       .finally(() => setBusy(false));
@@ -452,13 +446,7 @@ function RightHandForm({ agent }: { agent: Agent }) {
     setBusy(true);
     void api.agents
       .setBrain(org.id, agent.id, { scope: "workspace", ...input })
-      .then(() =>
-        Promise.all(
-          [keys.agentBrain(org.id, agent.id), keys.agents(org.id), keys.aiStatus(org.id)].map((queryKey) =>
-            qc.invalidateQueries({ queryKey }),
-          ),
-        ),
-      )
+      .then(() => refreshAgentBrain(qc, org.id, agent.id))
       .catch((e) => toast.show(errorText(t, e), "error"))
       .finally(() => setBusy(false));
   };

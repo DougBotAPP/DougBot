@@ -1,16 +1,13 @@
-import type { Agent, AgentGroup, SidebarPins, SidebarView } from "../api/types";
+import { SIDEBAR_PIN_LIMIT } from "@dougbot/tokens/sidebar";
+import { compareUtc } from "@dougbot/ui/session-roots";
+import type { Agent, AgentGroup, DirectMessage, SidebarPins, SidebarView } from "../api/types";
 import { groupOf } from "./agent-groups";
+import { opensDm } from "./audience";
+import { frontOf } from "./dm-tabs";
+import { isRightHand } from "./right-hand-id";
 
-/** At most this many pinned rows on top of each section (`SIDEBAR_PIN_LIMIT`, packages/engine/src/sidebar-items.ts). */
-export const SIDEBAR_PIN_LIMIT = 5;
+export { AGENT_SORTS, SIDEBAR_PIN_LIMIT } from "@dougbot/tokens/sidebar";
 export type PinKind = keyof SidebarPins;
-/** AGENTES' orders, as its ⋯ menu lists them (`AGENT_SORTS`, packages/engine/src/sidebar-items.ts). */
-export const AGENT_SORTS = [
-  "recent",
-  "arranged",
-  "mine",
-  "working",
-] as const satisfies readonly SidebarView["agentSort"][];
 
 /** The view of someone who never changed it. */
 export const SIDEBAR_VIEW_DEFAULT: SidebarView = {
@@ -35,11 +32,21 @@ export function dayOnePins(
   lastActive: ReadonlyMap<string, string> = new Map(),
   groups: readonly AgentGroup[] = [],
 ): string[] {
-  return agents
-    .filter((a) => a.ownerUserId === myUserId && !groupOf(groups, a.id))
-    .sort((a, b) => (lastActive.get(b.id) ?? "").localeCompare(lastActive.get(a.id) ?? ""))
-    .slice(0, SIDEBAR_PIN_LIMIT)
-    .map((a) => a.id);
+  // Keep the five best candidates in order. Equal times stay in the workspace's order.
+  // For a small directory a handful of direct checks costs less than building an index.
+  const grouped = groups.length && agents.length > 2 * SIDEBAR_PIN_LIMIT ? new Set<string>() : null;
+  if (grouped) for (const group of groups) for (const id of group.agentIds) grouped.add(id);
+  const top: { id: string; at: string }[] = [];
+  for (const agent of agents) {
+    if (agent.ownerUserId !== myUserId || (grouped ? grouped.has(agent.id) : groupOf(groups, agent.id))) continue;
+    const at = lastActive.get(agent.id) ?? "";
+    let i = top.length;
+    while (i > 0 && compareUtc(at, top[i - 1]?.at ?? "") > 0) i--;
+    if (i === SIDEBAR_PIN_LIMIT) continue;
+    top.splice(i, 0, { id: agent.id, at });
+    if (top.length > SIDEBAR_PIN_LIMIT) top.pop();
+  }
+  return top.map((a) => a.id);
 }
 
 /**
@@ -188,9 +195,53 @@ export function placeAmong(order: readonly string[], shown: readonly string[], k
  * agent on top of its own setor (or of the agents in none), never out of it: a setor holds its agents whoever put
  * them there, and whenever.
  */
-export function splitPinned<T>(items: readonly T[], pins: readonly string[], idOf: (item: T) => string) {
-  const top = pins.flatMap((id) => items.filter((item) => idOf(item) === id));
-  return { top, rest: items.filter((item) => !top.includes(item)) };
+export function splitPinned<T>(items: readonly T[], pins: readonly string[], idOf: (item: T) => string | null) {
+  if (!pins.length) return { top: [] as T[], rest: [...items] };
+  const slots = new Map(pins.map((id) => [id, [] as T[]]));
+  const rest: T[] = [];
+  for (const item of items) {
+    const id = idOf(item);
+    (id === null ? rest : (slots.get(id) ?? rest)).push(item);
+  }
+  return { top: [...slots.values()].flat(), rest };
+}
+
+/** Pinned channels lead the loose section. A category that hasn't loaded yet also belongs there for now. */
+export function channelSections<T extends { categoryId?: string | null }>(
+  rows: readonly T[],
+  categories: readonly { id: string }[],
+  pins: readonly string[],
+  idOf: (row: T) => string | null,
+) {
+  const { top, rest } = splitPinned(rows, pins, idOf);
+  return { top, ...byCategory(rest, categories) };
+}
+
+function byCategory<T extends { categoryId?: string | null }>(
+  rest: readonly T[],
+  categories: readonly { id: string }[],
+) {
+  const buckets = new Map(categories.map((c) => [c.id, [] as T[]]));
+  const categoryOf = (c: T) => (c.categoryId && buckets.has(c.categoryId) ? c.categoryId : null);
+  const loose: T[] = [];
+  for (const c of rest) ((c.categoryId && buckets.get(c.categoryId)) || loose).push(c);
+  return { loose, categoryOf, inCategory: (id: string) => buckets.get(id) ?? [] };
+}
+
+/** Loose channels first, including unknown categories, then the supplied categories in their display order. */
+export function groupChannels<C extends { name: string; position?: number | null; categoryId?: string | null }>(
+  channels: readonly C[],
+  categories: readonly { id: string; name: string }[],
+) {
+  const { loose, inCategory } = byCategory(channels, categories);
+  const order = (a: C, b: C) =>
+    Number(b.name === "general") - Number(a.name === "general") ||
+    (a.position ?? 0) - (b.position ?? 0) ||
+    a.name.localeCompare(b.name);
+  return [
+    { id: null, name: null, channels: loose.sort(order) },
+    ...categories.map(({ id, name }) => ({ id, name, channels: inCategory(id).sort(order) })),
+  ].filter((g) => g.channels.length > 0);
 }
 
 /**
@@ -238,8 +289,89 @@ export function sortAgents<A extends Pick<Agent, "id" | "ownerUserId">>(
 ): A[] {
   if (sort === "arranged") return [...agents];
   // Stable: two never talked to keep the workspace's order.
-  const latest = [...agents].sort((a, b) => (lastActive.get(b.id) ?? "").localeCompare(lastActive.get(a.id) ?? ""));
+  const latest = [...agents].sort((a, b) => compareUtc(lastActive.get(b.id) ?? "", lastActive.get(a.id) ?? ""));
   if (sort === "recent") return latest;
   const first = (a: A) => (sort === "mine" ? a.ownerUserId === myUserId : busy.has(a.id));
   return [...latest.filter(first), ...latest.filter((a) => !first(a))];
+}
+
+/** Shared by the phone and web. A save starts from the latest view even after another device changed it. */
+export function sidebarPins({
+  view,
+  setView,
+  agents,
+  groups,
+  dms,
+  me,
+  people,
+  channels,
+  full,
+  loading = false,
+}: {
+  view: SidebarView;
+  setView: (change: (now: SidebarView) => SidebarView) => void;
+  agents: readonly Pick<Agent, "id" | "name" | "builtin" | "ownerUserId" | "canTalk" | "canManage">[];
+  groups?: readonly AgentGroup[] | undefined;
+  dms?: readonly DirectMessage[] | undefined;
+  me: string | null | undefined;
+  people: readonly string[];
+  channels: readonly string[] | undefined;
+  full: (kind: PinKind) => void;
+  loading?: boolean;
+}) {
+  const resolve = (now: SidebarView) => {
+    // A saved choice, even an empty one, never depends on activity or team membership in groups.
+    if (now.pins || !me) return pinsOf(now, [], { agents: agents.map((a) => a.id), people, channels });
+    const activity = new Map<string, string>();
+    for (const dm of dms ?? []) {
+      if (dm.with.type !== "agent") continue;
+      const last = frontOf(dm).lastMessage;
+      if (last) activity.set(dm.with.id, last.createdAt);
+    }
+    const own = dayOnePins(
+      agents.filter((a) => opensDm(a) && !isRightHand(a)),
+      me,
+      activity,
+      groups,
+    );
+    return { ...NO_PINS, agents: own };
+  };
+  const pins = loading ? NO_PINS : resolve(view);
+  const pinOrder = view.pinOrder ?? [];
+  // The setter reads the current cache synchronously. An earlier click may already have filled or freed a slot.
+  const change = (
+    key: string,
+    make: (pins: SidebarPins, order: SidebarView["pinOrder"]) => Pick<SidebarView, "pins" | "pinOrder"> | "full" | null,
+  ) =>
+    setView((now) => {
+      const current = now === view && !loading ? pins : resolve(now);
+      const next = make(current, now.pinOrder);
+      if (next === "full") {
+        const pin = pinOfKey(key);
+        if (pin) full(pin.kind);
+        return now;
+      }
+      return next ? { ...now, ...next } : now;
+    });
+  return {
+    pins,
+    chosen: view.pins != null,
+    pinOrder,
+    order: pinnedOrder(pins, pinOrder),
+    isPinned: (kind: PinKind, id: string) => pins[kind].includes(id),
+    toggle(kind: PinKind, id: string) {
+      const key = pinKey(kind, id);
+      change(key, (current, order) => {
+        const next = togglePin(current, kind, id);
+        return next ? { pins: next, pinOrder: order?.filter((k) => k !== key) } : "full";
+      });
+    },
+    move: (key: string, to: number) => change(key, (p, o) => movePin(p, o ?? [], key, to)),
+    pinAt: (key: string, to: number) => change(key, (p, o) => pinAt(p, o ?? [], key, to)),
+    unpin: (key: string) => change(key, (p, o) => unpinKey(p, o ?? [], key)),
+    hasRoom: (key: string) => {
+      const pin = pinOfKey(key);
+      return pin !== null && pins[pin.kind].length < SIDEBAR_PIN_LIMIT;
+    },
+  };
 }

@@ -2,6 +2,7 @@ import { and, asc, type Database, eq, inArray, or, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import type { ModelGateway } from "../gateway";
+import { groupBy } from "../groups";
 import { smallModelFor } from "../router";
 import { untrustedBlock } from "../untrusted";
 
@@ -214,9 +215,8 @@ export async function duplicateRoutines(db: Database, orgId: string, agentId?: s
       and(eq(routines.orgId, orgId), eq(routines.active, true), ...(agentId ? [eq(routines.agentId, agentId)] : [])),
     )
     .orderBy(asc(routines.createdAt));
-  const groups = new Map<string, typeof rows>();
-  for (const r of rows) {
-    const key = JSON.stringify([
+  const groups = groupBy(rows, (r) =>
+    JSON.stringify([
       r.agentId,
       r.prompt.replace(/\s+/g, " ").trim().toLowerCase(),
       r.target,
@@ -225,9 +225,8 @@ export async function duplicateRoutines(db: Database, orgId: string, agentId?: s
       r.phrase,
       r.event,
       r.timezone,
-    ]);
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
+    ]),
+  );
   return [...groups.values()]
     .filter((g) => g.length > 1)
     .map((g) => ({

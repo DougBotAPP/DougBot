@@ -23,7 +23,7 @@ import {
   WANTED_WRITE_MS,
   wantMachine,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { until } from "./stream-fixtures";
 
@@ -245,19 +245,7 @@ describe("what the operator decides with", () => {
     const busy = async () => (await machineActivity(f.db, m)).busy;
     expect(await machineActivity(f.db, m)).toEqual({ busy: false, lastUsedAt: null });
 
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: crypto.randomUUID(),
-        triggerMessageId: crypto.randomUUID(),
-        trigger: "mention",
-        hop: 1,
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, crypto.randomUUID(), { threadRootId: crypto.randomUUID() });
     const setRun = (values: Partial<typeof schema.agentRuns.$inferInsert>) =>
       f.db.update(schema.agentRuns).set(values).where(eq(schema.agentRuns.id, run.id));
     expect(await busy()).toBe(true);

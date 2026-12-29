@@ -1,45 +1,23 @@
-import { type ArtifactDetail, isLiveFileKind, type LivePresent, useArtifact } from "@dougbot/client";
-import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
+import type { LivePresent } from "@dougbot/client";
 import { LOCAL } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
-import {
-  deleteSlides,
-  duplicateSlide,
-  moveSlide,
-  type SlideView as SlideData,
-  setHidden,
-  setTheme,
-  type ThemeId,
-} from "@dougbot/live/slides";
+import { type SlideView as SlideData, setTheme, type ThemeId } from "@dougbot/live/slides";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, type FlatListInstance, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import {
-  Button,
-  EmptyState,
-  type HeaderMenuItem,
-  PressScale,
-  SCREEN_X,
-  Text,
-  usePulse,
-  useTheme,
-  useToast,
-} from "@/ui";
+import { Button, EmptyState, type HeaderMenuItem, PressScale, SCREEN_X, Text, usePulse, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
-import { errorHaptic } from "../../shared/parts";
-import { liveClosed, liveRoute } from "../logic";
-import { setFollowing, useFollowing } from "../shared/follow";
 import { PresentFaces } from "../shared/HereFaces";
-import { LiveBar, LiveUnavailable } from "../shared/LiveBar";
-import { usePeerLook } from "../shared/peers";
-import { type LiveDoc, useLiveDoc } from "../shared/useLiveDoc";
-import { useAskAgent, useRevealHere, useTalkFocus } from "../talk/hooks";
+import { LiveBar } from "../shared/LiveBar";
+import { type EditorProps, LiveFileScreen } from "../shared/LiveFileScreen";
+import { useAskAgent, useRevealHere } from "../talk/hooks";
 import { FileTalkLine } from "../talk/TalkLine";
-import { HereIsland } from "./Island";
-import { moveTarget, peersBySlide, presenterOf, shownSlides, slideHeight } from "./logic";
-import { chooseSlideAction, confirmDelete, pickTheme } from "./menus";
+import { slideEditActions } from "./edit-actions";
+import { useSlidePresence } from "./Island";
+import { shownSlides, slideHeight } from "./logic";
+import { chooseSlideAction, confirmDelete, pickTheme, useSlideAttempt } from "./menus";
 import { useFilePictures } from "./pictures";
 import { slideLayoutRoute, slideRoute, slideShowRoute } from "./routes";
 import { SlideFocus } from "./SlideFocus";
@@ -62,61 +40,20 @@ export function SlidesScreen({
   slide: string | null;
   focusId?: string | null;
 }) {
-  const live = useLiveDoc(id, { kind: "slides" });
-  const query = useArtifact(live.orgId, id);
-  const detail = query.data;
-  useTalkFocus(detail, focusId);
-  const title = detail?.title ?? "";
-  const closed = liveClosed(live);
-
-  // A link that named the wrong screen (or a file that isn't a presentation) gives way to the right one.
-  const docKind = live.room && live.loaded ? live.room.kind : null;
-  const kind = detail?.kind ?? docKind;
-  useEffect(() => {
-    if (!kind || kind === "slides") return;
-    if (isLiveFileKind(kind)) router.replace(liveRoute(kind, id));
-    else router.replace({ pathname: "/file/[id]", params: { id } });
-  }, [kind, id]);
-
-  if (closed)
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={undefined} />
-        <LiveUnavailable reason={closed} />
-      </>
-    );
-  if (!live.room || !live.loaded || docKind !== "slides")
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={detail} />
-        <SlidesBones />
-      </>
-    );
-  if (slide)
-    return <SlideFocus live={live} room={live.room} fileId={id} title={title} detail={detail} slideId={slide} />;
-  return <SlideList live={live} room={live.room} fileId={id} title={title} detail={detail} />;
+  return (
+    <LiveFileScreen id={id} kind="slides" focusId={focusId} bones={<SlidesBones />}>
+      {(props) => (slide ? <SlideFocus {...props} slideId={slide} /> : <SlideList {...props} />)}
+    </LiveFileScreen>
+  );
 }
 
 /** Space between two slides of the list, and their row's line (number, faces) over each. */
 const GAP = 24;
 const HEAD = 28;
 
-function SlideList({
-  live,
-  room,
-  fileId,
-  title,
-  detail,
-}: {
-  live: LiveDoc;
-  room: LiveRoom;
-  fileId: string;
-  title: string;
-  detail: ArtifactDetail | undefined;
-}) {
+function SlideList({ live, room, fileId, title, detail }: EditorProps) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
-  const toast = useToast();
   const { width: screen } = usePane();
   const deck = useDeck(room);
   const doc = room.doc;
@@ -131,39 +68,16 @@ function SlideList({
     room.setLocal({ mode: "viewing", at: undefined, sel: undefined });
   }, [room]);
 
-  const peers = useLivePeers(room);
-  const bySlide = useMemo(() => peersBySlide(peers), [peers]);
-  const presenter = presenterOf(peers);
-  const look = usePeerLook();
-
-  // Following someone: their slide stays in view, until the person scrolls the list themselves.
-  const followId = useFollowing(fileId);
-  const followed = followId === null ? null : (peers.find((p) => p.clientId === followId && !p.self) ?? null);
-  const gone = followId !== null && followed === null && live.status === "live";
-  useEffect(() => {
-    if (gone) setFollowing(fileId, null);
-  }, [gone, fileId]);
-  const theirSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide ?? null;
-  const theirIndex = theirSlide ? deck.slides.findIndex((s) => s.id === theirSlide) : -1;
+  const { bySlide, theirIndex, stopFollowing, island } = useSlidePresence(
+    fileId,
+    room,
+    live.status === "live",
+    deck.slides,
+  );
   useEffect(() => {
     if (theirIndex >= 0) list.current?.scrollToIndex({ index: theirIndex, animated: true, viewPosition: 0.3 });
   }, [theirIndex]);
-  const stopFollowing = useCallback(() => {
-    if (followId !== null) setFollowing(fileId, null);
-  }, [followId, fileId]);
-
-  const attempt = useCallback(
-    (run: () => void) => {
-      try {
-        run();
-      } catch {
-        errorHaptic();
-        toast({ title: t("live.slides.errors.invalid"), icon: "x" });
-      }
-    },
-    [toast, t],
-  );
-
+  const attempt = useSlideAttempt();
   const open = useCallback((slide: SlideData) => router.push(slideRoute(fileId, slide.id)), [fileId]);
   const present = useCallback(
     (from?: string) => router.push(slideShowRoute(fileId, from ? { at: from } : {})),
@@ -184,8 +98,6 @@ function SlideList({
     (slide: SlideData) => {
       const n = slide.index + 1;
       const count = deck.slides.length;
-      const up = moveTarget(slide.index, count, -1);
-      const down = moveTarget(slide.index, count, 1);
       chooseSlideAction(t("live.slides.rail.slide", { n }), [
         ...(askLabel
           ? [
@@ -212,40 +124,7 @@ function SlideList({
                 icon: "plus" as const,
                 onPress: () => router.push(slideLayoutRoute(fileId, { at: slide.index + 1 })),
               },
-              {
-                label: t("live.slides.rail.duplicate"),
-                icon: "copy" as const,
-                onPress: () => attempt(() => duplicateSlide(doc, slide.id, LOCAL)),
-              },
-              ...(up !== null
-                ? [
-                    {
-                      label: t("live.slides.rail.moveUp"),
-                      icon: "up" as const,
-                      onPress: () => attempt(() => moveSlide(doc, slide.id, up, LOCAL)),
-                    },
-                  ]
-                : []),
-              ...(down !== null
-                ? [
-                    {
-                      label: t("live.slides.rail.moveDown"),
-                      icon: "down" as const,
-                      onPress: () => attempt(() => moveSlide(doc, slide.id, down, LOCAL)),
-                    },
-                  ]
-                : []),
-              {
-                label: slide.hidden ? t("live.slides.rail.show") : t("live.slides.rail.hide"),
-                icon: slide.hidden ? ("eye" as const) : ("eyeoff" as const),
-                onPress: () => attempt(() => setHidden(doc, slide.id, !slide.hidden, LOCAL)),
-              },
-              {
-                label: t("live.slides.rail.delete"),
-                icon: "trash" as const,
-                destructive: true,
-                onPress: () => confirmDelete(t, n, () => attempt(() => deleteSlides(doc, [slide.id], LOCAL))),
-              },
+              ...slideEditActions(t, doc, slide, count, attempt, confirmDelete),
             ]
           : []),
       ]);
@@ -310,21 +189,7 @@ function SlideList({
             )}
           />
         )}
-        {followed ? (
-          <HereIsland
-            who={followed.user}
-            words={t("mobile.live.here.followingName", { name: look(followed.user).name })}
-            action={t("mobile.live.here.stop")}
-            onAction={stopFollowing}
-          />
-        ) : presenter ? (
-          <HereIsland
-            who={presenter.user}
-            words={t("live.slides.presenting.who", { name: look(presenter.user).name })}
-            action={t("live.slides.presenting.follow")}
-            onAction={() => router.push(slideShowRoute(fileId, { follow: presenter.clientId }))}
-          />
-        ) : null}
+        {island}
       </View>
       <View style={[styles.bar, { borderTopColor: c.line2, backgroundColor: c.bg }]}>
         {edit ? (

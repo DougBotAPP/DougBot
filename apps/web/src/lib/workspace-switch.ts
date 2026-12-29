@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { STORAGE_KEYS, sessionStore } from "./storage";
 
 /**
@@ -19,16 +20,11 @@ export interface WorkspaceSwitchNote {
 export const SWITCH_NOTE_MS = 20_000;
 
 let current: WorkspaceSwitchNote | null = null;
-const listeners = new Set<() => void>();
-const tell = () => {
-  for (const l of listeners) l();
-};
+const listeners = createSignal();
+const tell = listeners.notify;
 
 export const workspaceSwitchNow = () => current;
-export function subscribeWorkspaceSwitch(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeWorkspaceSwitch = listeners.subscribe;
 
 /** A switch starts. `reload`: the page loads again for it; `title` is the line it says, for `index.html`'s copy. */
 export function startWorkspaceSwitch(

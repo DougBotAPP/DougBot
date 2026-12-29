@@ -28,27 +28,17 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { githubAccess } from "../github-app";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, described, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Dev"];
 
 const File = z.object({
-  path: z.string(),
-  from: z.string().optional().openapi({ description: "Renamed from." }),
+  path: scalar.text,
+  from: described.optionalText("Renamed from."),
   status: z.enum(["A", "M", "D", "R"]),
-  additions: z.number().nullable().openapi({ description: "null: a binary file." }),
-  deletions: z.number().nullable(),
-  loose: z.boolean().openapi({ description: "It has changes no commit has yet." }),
+  additions: described.nullableNumber("null: a binary file."),
+  deletions: scalar.nullableNumber,
+  loose: described.boolean("It has changes no commit has yet."),
 });
 
 const Changes = z
@@ -67,37 +57,34 @@ const Changes = z
         "unreadable",
       ])
       .openapi({ description: "Why there is no folder to read now; `ready` when there is." }),
-    why: z.string().nullable(),
+    why: scalar.nullableText,
     changes: z
       .object({
-        branch: z.string(),
-        head: z.string(),
-        repo: z.string().nullable(),
+        branch: scalar.text,
+        head: scalar.text,
+        repo: scalar.nullableText,
         files: z.array(File),
-        more: z.boolean(),
-        commits: z.array(z.object({ sha: z.string(), subject: z.string(), author: z.string(), at: z.string() })),
-        project: z.object({ branch: z.string(), landed: z.boolean() }).optional().openapi({
+        more: scalar.boolean,
+        commits: z.array(z.object({ sha: scalar.text, subject: scalar.text, author: scalar.text, at: scalar.text })),
+        project: z.object({ branch: scalar.text, landed: scalar.boolean }).optional().openapi({
           description: "The project is a folder of the computer: the branch there now, and whether it has this work.",
         }),
       })
       .nullable(),
-    dir: z
-      .string()
-      .nullable()
-      .openapi({ description: "The mission's copy of the project, from the agent's folder; null until it is there." }),
-    busy: z.boolean().openapi({ description: "The agent is writing in the folder now: people only read." }),
+    dir: described.nullableText("The mission's copy of the project, from the agent's folder; null until it is there."),
+    busy: described.boolean("The agent is writing in the folder now: people only read."),
   })
   .openapi("DevChanges");
 
 const Check = z.object({
-  id: z.string(),
-  name: z.string(),
+  id: scalar.text,
+  name: scalar.text,
   status: z.enum(["queued", "running", "passed", "failed", "skipped", "canceled"]),
-  summary: z.string().nullable(),
-  url: z.string().nullable(),
-  startedAt: z.string().nullable(),
-  completedAt: z.string().nullable(),
-  actions: z.boolean().openapi({ description: "It ran on GitHub Actions: its log is read and it runs again here." }),
+  summary: scalar.nullableText,
+  url: scalar.nullableText,
+  startedAt: scalar.nullableText,
+  completedAt: scalar.nullableText,
+  actions: described.boolean("It ran on GitHub Actions: its log is read and it runs again here."),
 });
 
 const Method = z.enum(["squash", "merge", "rebase"]);
@@ -106,66 +93,66 @@ const Pull = z
   .object({
     state: z.enum(["ready", "no_branch", "no_repo", "no_github"]),
     miss: z.enum(["not_connected", "repo_not_allowed", "no_access", "not_installed", "unreachable"]).nullable(),
-    repo: z.string().nullable(),
-    branch: z.string().nullable(),
-    baseBranch: z.string().nullable(),
-    remoteSha: z.string().nullable().openapi({ description: "The branch's tip on GitHub; null until it is pushed." }),
-    remoteCommits: z.array(z.string()).nullable().openapi({
+    repo: scalar.nullableText,
+    branch: scalar.nullableText,
+    baseBranch: scalar.nullableText,
+    remoteSha: described.nullableText("The branch's tip on GitHub; null until it is pushed."),
+    remoteCommits: z.array(scalar.text).nullable().openapi({
       description: "The branch's commits on GitHub past its base; null when GitHub didn't list them all.",
     }),
-    compareUrl: z.string().nullable(),
+    compareUrl: scalar.nullableText,
     pull: z
       .object({
-        number: z.number(),
-        url: z.string(),
-        title: z.string(),
+        number: scalar.number,
+        url: scalar.text,
+        title: scalar.text,
         state: z.enum(["open", "closed", "merged"]),
-        draft: z.boolean(),
-        author: z.string(),
-        headSha: z.string(),
-        baseBranch: z.string(),
+        draft: scalar.boolean,
+        author: scalar.text,
+        headSha: scalar.text,
+        baseBranch: scalar.text,
         merge: z.enum(["ready", "conflict", "behind", "blocked", "checking"]),
-        additions: z.number(),
-        deletions: z.number(),
-        files: z.number(),
-        commits: z.number(),
+        additions: scalar.number,
+        deletions: scalar.number,
+        files: scalar.number,
+        commits: scalar.number,
         methods: z.array(Method),
         reviews: z.array(
           z.object({
-            id: z.number(),
-            login: z.string(),
+            id: scalar.number,
+            login: scalar.text,
             state: z.enum(["approved", "changes_requested", "commented", "dismissed"]),
-            body: z.string(),
-            url: z.string(),
-            at: z.string(),
+            body: scalar.text,
+            url: scalar.text,
+            at: scalar.text,
           }),
         ),
         comments: z.array(
           z.object({
-            id: z.number(),
-            login: z.string(),
-            path: z.string(),
-            line: z.number().nullable(),
-            body: z.string(),
-            url: z.string(),
-            at: z.string(),
+            id: scalar.number,
+            login: scalar.text,
+            path: scalar.text,
+            line: scalar.nullableNumber,
+            body: scalar.text,
+            url: scalar.text,
+            at: scalar.text,
           }),
         ),
       })
       .nullable(),
     checks: z.array(Check),
     previews: z
-      .array(z.object({ name: z.string(), url: z.string().nullable(), state: z.enum(["ready", "building", "failed"]) }))
+      .array(z.object({ name: scalar.text, url: scalar.nullableText, state: z.enum(["ready", "building", "failed"]) }))
       .openapi({ description: "Where the branch is published to look at (GitHub's deployments: Vercel, Netlify…)." }),
     can: z
       .object({
-        read: z.boolean(),
-        push: z.boolean(),
-        open: z.boolean(),
-        update: z.boolean(),
-        merge: z.boolean(),
-        rerun: z.boolean(),
-        issues: z.boolean(),
+        read: scalar.boolean,
+        push: scalar.boolean,
+        open: scalar.boolean,
+        update: scalar.boolean,
+        merge: scalar.boolean,
+        rerun: scalar.boolean,
+        issues: scalar.boolean,
       })
       .openapi({ description: "What the mission's agent holds on GitHub." }),
   })
@@ -177,16 +164,16 @@ const LocalProjects = z
       .enum(["ready", "no_computer", "not_yours", "offline", "outdated"])
       .openapi({ description: "Why there is no folder to list; `ready` when they were read." }),
     computer: z
-      .object({ id: z.string(), name: z.string(), os: z.string(), kind: z.string(), system: z.boolean() })
+      .object({ id: scalar.text, name: scalar.text, os: scalar.text, kind: scalar.text, system: scalar.boolean })
       .nullable(),
-    folders: z.array(z.string()).openapi({ description: "Allowed for this agent, on the computer itself." }),
+    folders: z.array(scalar.text).openapi({ description: "Allowed for this agent, on the computer itself." }),
     projects: z.array(
       z.object({
-        path: z.string(),
-        name: z.string(),
-        branch: z.string(),
-        repo: z.string().nullable(),
-        loose: z.number().optional().openapi({ description: "With `at`: files no commit has." }),
+        path: scalar.text,
+        name: scalar.text,
+        branch: scalar.text,
+        repo: scalar.nullableText,
+        loose: described.optionalNumber("With `at`: files no commit has."),
       }),
     ),
   })
@@ -194,11 +181,11 @@ const LocalProjects = z
 
 const Land = z.object({
   state: z.enum(["landed", "already", "conflict", "local_changes", "in_progress", "no_branch"]),
-  branch: z.string().openapi({ description: "What the person has checked out in the folder." }),
-  files: z.array(z.string()).openapi({ description: "The ones in conflict, or changed there and not committed." }),
+  branch: described.text("What the person has checked out in the folder."),
+  files: z.array(scalar.text).openapi({ description: "The ones in conflict, or changed there and not committed." }),
 });
 
-const MissionParams = OrgParams.extend({ missionId: z.uuid() });
+const MissionParams = OrgParams.extend({ missionId: scalar.uuid });
 const CheckParams = MissionParams.extend({ checkId: z.string().min(1).max(200) });
 const BridgeSessionParams = MissionParams.extend({
   tool: z.enum(["t3", "orca"]),
@@ -210,65 +197,65 @@ const Sha = z.string().regex(/^[0-9a-f]{40,64}$/);
 const BridgeToolState = z.enum(["ready", "not_installed", "not_running", "unreachable_boxed", "system_mode", "error"]);
 const BridgeToolStatus = z.object({
   state: BridgeToolState,
-  version: z.string().optional(),
-  why: z.string().optional(),
-  running: z.boolean().optional(),
+  version: scalar.optionalText,
+  why: scalar.optionalText,
+  running: scalar.optionalBoolean,
   syncedCount: z.number().int().min(0).optional(),
 });
 const BridgeOrcaAgent = z.enum(["claude", "codex", "opencode"]);
 const BridgeSession = z.object({
-  id: z.string(),
+  id: scalar.text,
   tool: z.enum(["t3", "orca"]),
   kind: z.enum(["thread", "agent", "worker"]),
-  title: z.string(),
+  title: scalar.text,
   state: z.enum(["working", "waiting", "idle", "done", "failed", "unknown"]),
-  model: z.string().optional(),
-  agent: z.string().optional(),
-  updatedAt: z.string().optional(),
-  summary: z.string().optional(),
-  canSend: z.boolean(),
-  canStop: z.boolean(),
-  pendingQuestion: z.string().optional(),
+  model: scalar.optionalText,
+  agent: scalar.optionalText,
+  updatedAt: scalar.optionalText,
+  summary: scalar.optionalText,
+  canSend: scalar.boolean,
+  canStop: scalar.boolean,
+  pendingQuestion: scalar.optionalText,
 });
 const BridgeComputerTools = z
   .object({
     state: z.enum(["ready", "no_computer", "offline", "outdated", "unreadable"]),
-    why: z.string().nullable(),
-    machineName: z.string().nullable(),
+    why: scalar.nullableText,
+    machineName: scalar.nullableText,
     orca: BridgeToolStatus.nullable(),
     t3: BridgeToolStatus.nullable(),
     orcaAgents: z.array(BridgeOrcaAgent),
-    canDriveOrca: z.boolean(),
+    canDriveOrca: scalar.boolean,
   })
   .openapi("DevComputerTools");
 const BridgeView = z
   .object({
     state: Changes.shape.state,
-    why: z.string().nullable(),
+    why: scalar.nullableText,
     orca: BridgeToolStatus.nullable(),
     t3: BridgeToolStatus.nullable(),
     worktree: z.object({
-      linked: z.boolean(),
-      branch: z.string().optional(),
-      canActivate: z.boolean(),
+      linked: scalar.boolean,
+      branch: scalar.optionalText,
+      canActivate: scalar.boolean,
     }),
     project: z.object({
-      linked: z.boolean(),
-      id: z.string().optional(),
-      name: z.string().optional(),
+      linked: scalar.boolean,
+      id: scalar.optionalText,
+      name: scalar.optionalText,
     }),
     sessions: z.array(BridgeSession),
     orcaAgents: z.array(BridgeOrcaAgent),
-    canAct: z.boolean(),
-    canDriveOrca: z.boolean(),
+    canAct: scalar.boolean,
+    canDriveOrca: scalar.boolean,
     activeWriter: BridgeSession.nullable(),
   })
   .openapi("DevBridge");
 const BridgeRead = z
   .object({
     session: BridgeSession,
-    text: z.string(),
-    truncated: z.boolean(),
+    text: scalar.text,
+    truncated: scalar.boolean,
   })
   .openapi("DevBridgeRead");
 
@@ -296,428 +283,338 @@ export function devDeps(deps: AppDeps): DevDeps {
  * who may talk to the mission's agent; changed by the mission's owner or someone who can decide in it.
  */
 export function devRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const dev = () => devDeps(deps);
-  const base = "/organizations/{orgId}/dev/missions/{missionId}" as const;
+  const base = "/dev/missions/{missionId}" as const;
 
-  endpoints.get(
-    "/organizations/{orgId}/dev/projects",
+  workspace.get(
+    "/dev/projects",
     {
       summary: "The projects in the folders of its computer allowed for an agent, or the one a folder is in",
-      request: {
-        params: OrgParams,
-        query: z.object({ agentId: z.uuid(), at: z.string().min(1).max(1024).optional() }),
-      },
-      responses: { 200: json(LocalProjects), ...errors },
+      query: z.object({ agentId: scalar.uuid, at: z.string().min(1).max(1024).optional() }),
+      responses: returns.ok(LocalProjects),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await listDevProjects(dev(), c.get("user").id, orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await listDevProjects(dev(), userId, orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/land`,
     {
       summary: "Brings the mission's work into the person's own folder, or says what is in the way",
-      request: { params: MissionParams },
-      responses: { 200: json(Changes.extend({ land: Land }).openapi("DevLanded")), ...errors },
+      params: MissionParams,
+      responses: returns.ok(Changes.extend({ land: Land }).openapi("DevLanded")),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await landDevBranch(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await landDevBranch(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/changes`,
     {
       summary: "What changed in the mission's folder since it started: files, commits, and why there is none to read",
-      request: { params: MissionParams },
-      responses: { 200: json(Changes), ...errors },
+      params: MissionParams,
+      responses: returns.ok(Changes),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getDevChanges(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await getDevChanges(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/diff`,
     {
       summary:
         "The patch since the mission started, new and uncommitted files included: the whole of it, or one file's",
-      request: { params: MissionParams, query: z.object({ file: Path.optional() }) },
-      responses: { 200: json(z.object({ patch: z.string(), truncated: z.boolean() })), ...errors },
+      params: MissionParams,
+      query: z.object({ file: Path.optional() }),
+      responses: returns.object({ patch: scalar.text, truncated: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getDevDiff(dev(), c.get("user").id, orgId, missionId, c.req.valid("query").file), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await getDevDiff(dev(), actorId, orgId, missionId, c.req.valid("query").file), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/edit`,
     {
       summary: "Changes one value on one line, only while the line still holds it (409 `dev.stale` otherwise)",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            file: Path,
-            line: z.number().int().min(1),
-            column: z.number().int().min(0),
-            from: z.string().min(1).max(200),
-            to: z.string().max(200),
-          }),
-        ),
-      },
-      responses: { ...noContent, ...errors },
+      params: MissionParams,
+      body: objectBody({
+        file: Path,
+        line: z.number().int().min(1),
+        column: z.number().int().min(0),
+        from: z.string().min(1).max(200),
+        to: z.string().max(200),
+      }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      await editDevValue(dev(), c.get("user").id, orgId, missionId, c.req.valid("json"));
+    async (c, { orgId, missionId }, actorId) => {
+      await editDevValue(dev(), actorId, orgId, missionId, c.req.valid("json"));
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/discard`,
     {
       summary: "Takes files back to the mission's last commit",
-      request: { params: MissionParams, body: body(z.object({ files: z.array(Path).min(1).max(300) })) },
-      responses: { ...noContent, ...errors },
+      params: MissionParams,
+      body: objectBody({ files: z.array(Path).min(1).max(300) }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      await discardDevFiles(dev(), c.get("user").id, orgId, missionId, c.req.valid("json").files);
+    async (c, { orgId, missionId }, actorId) => {
+      await discardDevFiles(dev(), actorId, orgId, missionId, c.req.valid("json").files);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/commit`,
     {
       summary: "Every change in the folder as one commit; `push` also sends the branch to GitHub",
-      request: {
-        params: MissionParams,
-        body: body(z.object({ message: z.string().max(2000).nullish(), push: z.boolean().optional() })),
-      },
-      responses: { 200: json(Changes.extend({ pushed: z.boolean() })), ...errors },
+      params: MissionParams,
+      body: objectBody({ message: z.string().max(2000).nullish(), push: scalar.optionalBoolean }),
+      responses: returns.ok(Changes.extend({ pushed: scalar.boolean })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await commitDevChanges(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await commitDevChanges(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/pull`,
     {
       summary: "The mission's branch on GitHub: its pull request, reviews, checks and previews",
-      request: { params: MissionParams },
-      responses: { 200: json(Pull), ...errors },
+      params: MissionParams,
+      responses: returns.ok(Pull),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getDevPull(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await getDevPull(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/pull`,
     {
       summary: "Opens the mission's pull request, pushing first what GitHub lacks",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            title: z.string().max(250).nullish(),
-            body: z.string().max(20_000).nullish(),
-            draft: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(Pull), ...errors },
+      params: MissionParams,
+      body: objectBody({
+        title: z.string().max(250).nullish(),
+        body: z.string().max(20_000).nullish(),
+        draft: scalar.optionalBoolean,
+      }),
+      responses: returns.ok(Pull),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await openDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await openDevPull(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/pull/merge`,
     {
       summary: "Merges the pull request on the commit shown (409 `dev.stale` when the branch moved)",
-      request: {
-        params: MissionParams,
-        body: body(z.object({ number: z.number().int().min(1), headSha: Sha, method: Method })),
-      },
-      responses: { 200: json(Pull), ...errors },
+      params: MissionParams,
+      body: objectBody({ number: z.number().int().min(1), headSha: Sha, method: Method }),
+      responses: returns.ok(Pull),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await mergeDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await mergeDevPull(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/pull/update`,
     {
       summary: "Brings the base branch into the pull request, on GitHub and in the mission's folder",
-      request: {
-        params: MissionParams,
-        body: body(z.object({ number: z.number().int().min(1), headSha: Sha })),
-      },
-      responses: { 200: json(Pull), ...errors },
+      params: MissionParams,
+      body: objectBody({ number: z.number().int().min(1), headSha: Sha }),
+      responses: returns.ok(Pull),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await updateDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await updateDevPull(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/checks/{checkId}/log`,
     {
       summary: "A check's log up to its last error, or what its service said",
-      request: { params: CheckParams },
-      responses: { 200: json(z.object({ check: Check, log: z.string() })), ...errors },
+      params: CheckParams,
+      responses: returns.object({ check: Check, log: scalar.text }),
     },
-    async (c) => {
-      const { orgId, missionId, checkId } = c.req.valid("param");
-      return c.json(await getDevCheckLog(dev(), c.get("user").id, orgId, missionId, checkId), 200);
-    },
+    async (c, { orgId, missionId, checkId }, actorId) =>
+      c.json(await getDevCheckLog(dev(), actorId, orgId, missionId, checkId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/checks/{checkId}/rerun`,
     {
       summary: "Runs a GitHub Actions check again",
-      request: { params: CheckParams, body: body(z.object({})) },
-      responses: { 200: json(Pull), ...errors },
+      params: CheckParams,
+      body: objectBody({}),
+      responses: returns.ok(Pull),
     },
-    async (c) => {
-      const { orgId, missionId, checkId } = c.req.valid("param");
-      return c.json(await rerunDevCheck(dev(), c.get("user").id, orgId, missionId, checkId), 200);
-    },
+    async (c, { orgId, missionId, checkId }, actorId) =>
+      c.json(await rerunDevCheck(dev(), actorId, orgId, missionId, checkId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/checks/{checkId}/fix`,
     {
       summary: "Asks the mission's agent to fix a failed check, with its log",
-      request: { params: CheckParams, body: body(z.object({})) },
-      responses: { 200: json(z.object({ delivered: z.boolean() })), ...errors },
+      params: CheckParams,
+      body: objectBody({}),
+      responses: returns.object({ delivered: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, missionId, checkId } = c.req.valid("param");
-      const out = await fixDevCheck(dev(), c.get("user").id, orgId, missionId, checkId);
+    async (c, { orgId, missionId, checkId }, actorId) => {
+      const out = await fixDevCheck(dev(), actorId, orgId, missionId, checkId);
       deps.wakeWorkers?.();
       return c.json(out, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/dev/issues",
+  workspace.get(
+    "/dev/issues",
     {
       summary: "A repository's open GitHub issues, to start a request from one",
-      request: {
-        params: OrgParams,
-        query: z.object({ agentId: z.uuid(), repo: z.string().min(3).max(201), q: z.string().max(100).optional() }),
-      },
-      responses: {
-        200: json(
+      query: z.object({ agentId: scalar.uuid, repo: z.string().min(3).max(201), q: z.string().max(100).optional() }),
+      responses: returns.object({
+        issues: z.array(
           z.object({
-            issues: z.array(
-              z.object({
-                number: z.number(),
-                title: z.string(),
-                body: z.string(),
-                url: z.string(),
-                labels: z.array(z.string()),
-                login: z.string(),
-                updatedAt: z.string().nullable(),
-              }),
-            ),
+            number: scalar.number,
+            title: scalar.text,
+            body: scalar.text,
+            url: scalar.text,
+            labels: z.array(scalar.text),
+            login: scalar.text,
+            updatedAt: scalar.nullableText,
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ issues: await listDevIssues(dev(), c.get("user").id, orgId, c.req.valid("query")) }, 200);
-    },
+    async (c, { orgId }, userId) =>
+      c.json({ issues: await listDevIssues(dev(), userId, orgId, c.req.valid("query")) }, 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/dev/computer-tools",
+  workspace.get(
+    "/dev/computer-tools",
     {
       summary: "Passive Orca and T3 Code readiness on the selected lead agent's computer",
-      request: { params: OrgParams, query: z.object({ agentId: z.uuid() }) },
-      responses: { 200: json(BridgeComputerTools), ...errors },
+      query: z.object({ agentId: scalar.uuid }),
+      responses: returns.ok(BridgeComputerTools),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { agentId } = c.req.valid("query");
-      return c.json(await getDevComputerTools(dev(), c.get("user").id, orgId, agentId), 200);
+      return c.json(await getDevComputerTools(dev(), userId, orgId, agentId), 200);
     },
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/bridge`,
     {
       summary: "Passive Orca and T3 Code (MCP) inspection for the mission's worktree folder",
-      request: { params: MissionParams },
-      responses: { 200: json(BridgeView), ...errors },
+      params: MissionParams,
+      responses: returns.ok(BridgeView),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getDevBridge(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await getDevBridge(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/orca/connect`,
     {
       summary: "Registers the mission's repository in the computer pairer's local Orca runtime",
-      request: { params: MissionParams, body: body(z.object({})) },
-      responses: { 200: json(BridgeView), ...errors },
+      params: MissionParams,
+      body: objectBody({}),
+      responses: returns.ok(BridgeView),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await connectDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await connectDevOrca(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/orca/activate`,
     {
       summary: "Opens the mission's worktree in the computer pairer's Orca desktop app",
-      request: { params: MissionParams, body: body(z.object({})) },
-      responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
+      params: MissionParams,
+      body: objectBody({}),
+      responses: returns.object({ ok: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await activateDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, actorId) => c.json(await activateDevOrca(dev(), actorId, orgId, missionId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/t3/start`,
     {
       summary: "Launches a T3 Code thread via MCP inside the mission's worktree (with optional Orca handoff)",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            prompt: z.string().min(1).max(16_000),
-            title: z.string().max(200).optional(),
-            fromOrcaSessionId: z.string().min(1).max(160).optional(),
-            clientRequestId: z.string().min(1).max(120).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
+      params: MissionParams,
+      body: objectBody({
+        prompt: z.string().min(1).max(16_000),
+        title: z.string().max(200).optional(),
+        fromOrcaSessionId: z.string().min(1).max(160).optional(),
+        clientRequestId: z.string().min(1).max(120).optional(),
+      }),
+      responses: returns.ok(BridgeView.extend({ session: BridgeSession.optional() })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await startDevT3Session(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await startDevT3Session(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/orca/start`,
     {
       summary: "Launches an allowlisted coding agent in the pairer's Orca runtime on this mission's worktree",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            agent: BridgeOrcaAgent,
-            prompt: z.string().min(1).max(16_000),
-            model: z.string().max(120).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
+      params: MissionParams,
+      body: objectBody({
+        agent: BridgeOrcaAgent,
+        prompt: z.string().min(1).max(16_000),
+        model: z.string().max(120).optional(),
+      }),
+      responses: returns.ok(BridgeView.extend({ session: BridgeSession.optional() })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await startDevOrcaSession(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, actorId) =>
+      c.json(await startDevOrcaSession(dev(), actorId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     `${base}/bridge/sessions/{tool}/{sessionId}`,
     {
       summary: "Reads bounded, redacted transcript for a verified Orca or T3 Code session in this mission's folder",
-      request: {
-        params: BridgeSessionParams,
-        query: z.object({ limit: z.coerce.number().int().min(1).max(100).optional() }),
-      },
-      responses: { 200: json(BridgeRead), ...errors },
+      params: BridgeSessionParams,
+      query: z.object({ limit: z.coerce.number().int().min(1).max(100).optional() }),
+      responses: returns.ok(BridgeRead),
     },
-    async (c) => {
-      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+    async (c, { orgId, missionId, tool, sessionId }, actorId) => {
       const { limit } = c.req.valid("query");
-      return c.json(await readDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId, limit), 200);
+      return c.json(await readDevBridgeSession(dev(), actorId, orgId, missionId, tool, sessionId, limit), 200);
     },
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/sessions/{tool}/{sessionId}/send`,
     {
       summary: "Sends a steering message to a verified T3 Code thread or Orca chat agent",
-      request: {
-        params: BridgeSessionParams,
-        body: body(
-          z.object({ message: z.string().min(1).max(8_000), clientRequestId: z.string().max(120).optional() }),
-        ),
-      },
-      responses: { 200: json(BridgeView), ...errors },
+      params: BridgeSessionParams,
+      body: objectBody({ message: z.string().min(1).max(8_000), clientRequestId: z.string().max(120).optional() }),
+      responses: returns.ok(BridgeView),
     },
-    async (c) => {
-      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
-      return c.json(
-        await sendDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId, c.req.valid("json")),
-        200,
-      );
-    },
+    async (c, { orgId, missionId, tool, sessionId }, actorId) =>
+      c.json(await sendDevBridgeSession(dev(), actorId, orgId, missionId, tool, sessionId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/sessions/{tool}/{sessionId}/stop`,
     {
       summary: "Interrupts a single T3 Code thread or verified Orca orchestration worker",
-      request: { params: BridgeSessionParams, body: body(z.object({})) },
-      responses: { 200: json(BridgeView), ...errors },
+      params: BridgeSessionParams,
+      body: objectBody({}),
+      responses: returns.ok(BridgeView),
     },
-    async (c) => {
-      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
-      return c.json(await stopDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId), 200);
-    },
+    async (c, { orgId, missionId, tool, sessionId }, actorId) =>
+      c.json(await stopDevBridgeSession(dev(), actorId, orgId, missionId, tool, sessionId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${base}/bridge/sessions/{tool}/{sessionId}/post`,
     {
       summary: "Brings a bounded summary of a T3 Code or Orca session back into the mission's conversation",
-      request: {
-        params: BridgeSessionParams,
-        body: body(z.object({ note: z.string().max(500).optional() })),
-      },
-      responses: { 200: json(z.object({ delivered: z.boolean() })), ...errors },
+      params: BridgeSessionParams,
+      body: objectBody({ note: z.string().max(500).optional() }),
+      responses: returns.object({ delivered: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+    async (c, { orgId, missionId, tool, sessionId }, actorId) => {
       const out = await postDevBridgeSummary(
         dev(),
-        c.get("user").id,
+        actorId,
         orgId,
         missionId,
         tool,

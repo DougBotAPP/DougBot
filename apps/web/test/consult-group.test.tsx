@@ -4,7 +4,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { Message, RunConsultation } from "@dougbot/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { exhaust, product } from "@dougbot/ui/testing/property";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { type ConsultGroups, ConsultGroupsProvider, useReplyConsults } from "@/components/ConsultGroup";
 import { askOf, type PendingAsk } from "@/components/RequestCard";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -541,21 +543,29 @@ describe("the pair row before the reply that asked (ConsultPairRow)", () => {
     expect(within(reach()).getByRole("button", { name: "Adicionar ao grupo" }).className).toBe("ag-rc__btn");
   });
 
-  test("a hand-off older than the conversation's list goes back is still the pair row, never 'Entregue ao'", async () => {
-    const c = consultation({ kind: "note", status: "answered", answer: ANSWER, answeredAt: ago(5) });
-    // The list holds only the latest questions: this one is loaded on its own.
-    const state = withTalk(withAsk([]), c);
-    const ask = state.messages.find((m) => m.id === "msg-asked");
-    if (ask)
-      ask.meta = { reach: [{ agentId: ATLAS_ID, handle: "atlas", reason: "not_in_channel", consultationId: "q1" }] };
-    await open(state);
-    await settle(3);
-    expect(document.body.textContent).not.toContain("Entregue ao");
-    const reach = screen().getByRole("group", { name: "Quem a mensagem não chamou direto" });
-    const r = reach.querySelector(".consult-pair") as HTMLElement;
-    expect([...r.querySelectorAll(".consult-pair__name")].map((n) => n.textContent)).toEqual(["Ada", "Atlas"]);
-    expect(document.querySelectorAll(".consult-pair")).toHaveLength(1);
-  });
+  // ef30bfa119. The latest page may not include an old hand-off that is still in the message.
+  for (const [listed, embedded, available] of product([false, true], [false, true], [false, true])) {
+    if (!listed && !embedded && !available) continue;
+    test(`one hand-off row when listed=${listed} embedded=${embedded} and available=${available}`, async () => {
+      const c = consultation({ kind: "note", status: "answered", answer: ANSWER, answeredAt: ago(5) });
+      const state = withAsk(listed ? [c] : []);
+      if (available) withTalk(state, c);
+      const ask = state.messages.find((m) => m.id === "msg-asked");
+      if (!ask) throw Error("missing question");
+      ask.meta = {
+        reach: [{ agentId: ATLAS_ID, handle: "atlas", reason: "not_in_channel", consultationId: c.id }],
+        consulted: embedded
+          ? [{ agentId: ATLAS_ID, consultationId: c.id, question: QUESTION, status: "answered", answer: ANSWER }]
+          : [],
+      };
+      await open(state);
+      await settle(3);
+      expect(document.body.textContent).not.toContain("Entregue ao");
+      const reach = screen().getByRole("group", { name: "Quem a mensagem não chamou direto" });
+      expect([...reach.querySelectorAll(".consult-pair__name")].map((n) => n.textContent)).toEqual(["Ada", "Atlas"]);
+      expect(document.querySelectorAll(".consult-pair")).toHaveLength(1);
+    });
+  }
 
   test("without questions the reply has no row before it; the notice draws its own, with no answer in it", async () => {
     await open(withAsk([], true));
@@ -565,21 +575,23 @@ describe("the pair row before the reply that asked (ConsultPairRow)", () => {
     expect(r.textContent).not.toContain("subiu 6 pb");
   });
 
-  test("the reply that asked isn't loaded here: the notice is a pair row that opens the dialog, never in place", async () => {
-    const c = consultation({ status: "answered", answer: ANSWER, answeredAt: ago(5) });
-    const state = withTalk(withAsk([c], true), c);
-    // The asking reply is further up, not paged in: only the notice is here.
-    state.messages = state.messages.filter((m) => m.id !== "msg-asked");
-    await open(state);
-    expect(document.querySelectorAll(".consult-pair")).toHaveLength(1);
-    expect(document.querySelector("main")?.textContent).not.toContain("subiu 6 pb");
-    await act(async () => fireEvent.click(rowButton()));
-    await settle(3);
-    expect(row()?.querySelector(".consult-pair__detail")).toBeNull();
-    expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
-    expect(panel()?.textContent).toContain("subiu 6 pb");
-    expect(rowButton().getAttribute("aria-pressed")).toBe("true");
-  });
+  // 37dc2dd5b9. With no anchor on this page the answer still opens beside the chat.
+  for (const listed of [true, false])
+    test(`an unanchored answer opens the conversation when listed=${listed}`, async () => {
+      const c = consultation({ status: "answered", answer: ANSWER, answeredAt: ago(5) });
+      const state = withTalk(withAsk(listed ? [c] : [], true), c);
+      // The asking reply is further up, not paged in: only the notice is here.
+      state.messages = state.messages.filter((m) => m.id !== "msg-asked");
+      await open(state);
+      expect(document.querySelectorAll(".consult-pair")).toHaveLength(1);
+      expect(document.querySelector("main")?.textContent).not.toContain("subiu 6 pb");
+      await act(async () => fireEvent.click(rowButton()));
+      await settle(3);
+      expect(row()?.querySelector(".consult-pair__detail")).toBeNull();
+      expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
+      expect(panel()?.textContent).toContain("subiu 6 pb");
+      expect(rowButton().getAttribute("aria-pressed")).toBe("true");
+    });
 
   test("the consulted agent's words no message of the asker passes on: its question's pair row in their place", async () => {
     const c = consultation({ status: "answered", answer: ANSWER, answeredAt: ago(15) });
@@ -776,4 +788,48 @@ describe("inline expandable handoff execution tree (#640)", () => {
     expect(tree.textContent).toContain("12 s");
     expect(tree.textContent).toContain("4 s");
   });
+});
+
+test("a consultation refresh replaces its agent, wait time and duration even when its words stay the same", () => {
+  const current = consultation({ waiting: "approval", waitingSince: ago(10) });
+  const snapshot = (c: RunConsultation): ConsultGroups => ({
+    all: [c],
+    byRun: new Map([[c.runId, [c]]]),
+    listed: new Set([c.id]),
+    handoffs: new Set(),
+    folds: new Map(),
+    nearEnd: new Set(),
+    live: new Set(),
+    open: null,
+    helping: new Map(),
+    relays: new Map(),
+    relayed: new Set(),
+    standIns: new Map(),
+  });
+  const reached = new Set<string>();
+  function Probe() {
+    const item = useReplyConsults(RUN, [], true, reached)[0];
+    return <span>{JSON.stringify(item)}</span>;
+  }
+  const view = (item: RunConsultation) => (
+    <ConsultGroupsProvider value={snapshot(item)}>
+      <Probe />
+    </ConsultGroupsProvider>
+  );
+  const panel = render(view(current));
+  exhaust(
+    [
+      { consultedAgentId: LODI_ID },
+      { waitingSince: ago(12) },
+      { consultedRunId: "new" },
+      { durationMs: 3456 },
+      { kind: "note" as const },
+      { expiresAt: ago(5) },
+    ],
+    (patch) => {
+      const changed = { ...current, ...patch };
+      panel.rerender(view(changed));
+      expect(JSON.parse(panel.container.textContent ?? "")).toEqual(changed);
+    },
+  );
 });

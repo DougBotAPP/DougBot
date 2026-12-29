@@ -7,12 +7,11 @@ import {
   workspacePath,
 } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNotNull, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { serverText } from "@dougbot/i18n/server";
 import { getAgentCached } from "./agents";
 import { type ArtifactDeps, cleanFileName, getArtifact, storedFileOfArtifact } from "./artifacts";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import {
   checkDeviceUse,
   type DeviceComputer,
@@ -36,10 +35,12 @@ import { fullMachinePath } from "./machine-access";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { formatDuration } from "./machine-task-text";
 import { MachineDroppedError, MachineOfflineError, pausedMessage } from "./machines";
+import { mayHaveRows } from "./org-rows";
 import { lineLocale } from "./requester";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
 import { logOutput, SANDBOX_SCOPE, withConnectedMachine } from "./sandbox";
+import { failed, str, withToolErrors } from "./tools/output";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { shareSavedFile } from "./uploads";
@@ -72,7 +73,6 @@ export const MAX_RECORD_SECONDS = 170;
 export const MAX_FLOW_SECONDS = 600;
 const MAX_LOG_LINES = 2000;
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const phoneProp = {
@@ -177,11 +177,6 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
       return phoneFailure(ctx.db, r, error);
     }
   }
-
-  const failed = (error: unknown): ToolOutput => ({
-    content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-    isError: true,
-  });
 
   /** A file the host just saved in the agent's folder, shown in this conversation. */
   const share = (ctx: ToolContext, r: Reached, path: string, saved: ToolOutput) =>
@@ -447,13 +442,9 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Wait for ${str(input.device)}` }),
-    async execute(input, ctx) {
-      try {
-        return await waitForDevice(deps, ctx, str(input.device), str(input.note));
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (input, ctx) => {
+      return await waitForDevice(deps, ctx, str(input.device), str(input.note));
+    }),
   };
 
   return {
@@ -604,17 +595,7 @@ export async function releaseRunPhones(
   deps: { db: Executor; hub: Pick<MachineCaller, "call"> },
   run: { id: string; orgId: string; agentId: string },
 ): Promise<number> {
-  if (cachesEnabled() && !("rollback" in deps.db)) {
-    const hasPhones = await hasOrgResource(run.orgId, "machinePhones", async () => {
-      const [row] = await deps.db
-        .select({ id: machinePhones.id })
-        .from(machinePhones)
-        .where(eq(machinePhones.orgId, run.orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasPhones) return 0;
-  }
+  if (!(await mayHaveRows(deps.db, run.orgId, "machinePhones"))) return 0;
   const held = await deps.db
     .select()
     .from(machinePhones)

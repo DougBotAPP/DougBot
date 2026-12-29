@@ -1,3 +1,5 @@
+import { withoutTrailingSlashes } from "./server-url";
+
 /**
  * A message's permalink, shared by the server (links agents write and tools return), the web ("Copiar link da
  * mensagem", the pill a pasted link becomes) and the phone (its sheet, its pill, its app links): a thread's reply opens
@@ -37,7 +39,7 @@ export function parseMessageLink(href: string, origins: readonly string[] = []):
   const match = /^(https?:\/\/[^/?#]+)?(\/org\/[^?#]+)\?([^#]*)(#.*)?$/i.exec(href.trim());
   if (!match) return null;
   const [, origin, path = "", query = ""] = match;
-  if (origin && !origins.some((o) => o.replace(/\/+$/, "").toLowerCase() === origin.toLowerCase())) return null;
+  if (origin && !origins.some((o) => withoutTrailingSlashes(o).toLowerCase() === origin.toLowerCase())) return null;
   const parts = path.split("/").filter(Boolean);
   if (parts.length !== 4) return null;
   const [, orgId = "", kind, placeId = ""] = parts;
@@ -58,7 +60,7 @@ export function atThisServer(href: string, server: string, orgIds: readonly stri
   const match = /^https?:\/\/[^/?#\\@]+(\/org\/([^/?#]+)(?:[/?#].*)?)$/i.exec(href.trim());
   const orgId = match?.[2]?.toLowerCase();
   if (!match || !orgId || !orgIds.some((id) => id.toLowerCase() === orgId)) return href;
-  return `${server.replace(/\/+$/, "")}${match[1]}`;
+  return `${withoutTrailingSlashes(server)}${match[1]}`;
 }
 
 /** A file's address in the app (ADR 0157): the Drive with the file open, at a version when given. */
@@ -82,7 +84,7 @@ export function parseFileLink(href: string, origins: readonly string[] = []): Fi
   const match = /^(https?:\/\/[^/?#]+)?(\/[^?#]*)(?:\?([^#]*))?(#.*)?$/i.exec(href.trim());
   if (!match) return null;
   const [, origin, path = "", query = ""] = match;
-  if (origin && !origins.some((o) => o.replace(/\/+$/, "").toLowerCase() === origin.toLowerCase())) return null;
+  if (origin && !origins.some((o) => withoutTrailingSlashes(o).toLowerCase() === origin.toLowerCase())) return null;
   const param = (name: string) => new RegExp(`(?:^|&)${name}=([^&]*)`).exec(query)?.[1] ?? "";
   const app = /^\/org\/([^/]+)\/drive\/?$/.exec(path);
   const api = /^\/api\/app\/organizations\/([^/]+)\/artifacts\/([^/]+)\/(?:file|download)\/?$/.exec(path);
@@ -91,4 +93,49 @@ export function parseFileLink(href: string, origins: readonly string[] = []): Fi
   if (!UUID.test(orgId) || !UUID.test(artifactId)) return null;
   const version = Number(param(app ? "v" : "version"));
   return { orgId, artifactId, version: Number.isInteger(version) && version > 0 ? version : null };
+}
+
+export type LinkVerdict = "open" | "asks_access" | "broken" | "unchecked";
+
+export interface LinkCheck {
+  url: string;
+  verdict: LinkVerdict;
+  /** How many people in the conversation can't open a file on this server. */
+  blocked?: number;
+}
+
+export const LINKS_CHECKED = 5;
+
+/** First distinct links of the draft, without sentence punctuation. Stop once the request is full. */
+export function linksToCheck(text: string): string[] {
+  const links: string[] = [];
+  const pattern = /https?:\/\/[^\s<>()"'`]+/gi;
+  for (let hit = pattern.exec(text); hit; hit = pattern.exec(text)) {
+    const url = hit[0].replace(/[.,;:!?)\]}]+$/, "");
+    if (!links.includes(url)) links.push(url);
+    if (links.length === LINKS_CHECKED) break;
+  }
+  return links;
+}
+
+/** File access is the same at every version. A local path works even when the app uses another server alias. */
+export function driveFileOf(raw: string, origin?: string | null): Pick<FileLink, "orgId" | "artifactId"> | null {
+  let path = raw;
+  if (!raw.startsWith("/")) {
+    if (!origin) return null;
+    try {
+      const url = new URL(raw);
+      if (url.origin !== new URL(origin).origin || !/^https?:$/.test(url.protocol)) return null;
+      path = url.pathname + url.search;
+    } catch {
+      return null;
+    }
+  }
+  const link = parseFileLink(path);
+  const legacy = link ? null : /^\/org\/([^/]+)\/drive\/([^/?#]+)(?:[/?#]|$)/i.exec(path);
+  const orgId = link?.orgId ?? legacy?.[1] ?? "";
+  const artifactId = link?.artifactId ?? legacy?.[2] ?? "";
+  return UUID.test(orgId) && UUID.test(artifactId)
+    ? { orgId: orgId.toLowerCase(), artifactId: artifactId.toLowerCase() }
+    : null;
 }

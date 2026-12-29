@@ -16,6 +16,7 @@ import { useHeldWhile } from "@dougbot/client/lib/hold";
 import {
   INVITE_LINK_DEFAULTS,
   INVITE_LINK_TTL,
+  inviteItem,
   inviteRefusal,
   inviteRefusalText,
   type LinkChoices,
@@ -23,7 +24,7 @@ import {
   type RefusedPick,
   sameChoices,
 } from "@dougbot/client/lib/invite-start";
-import { sendsEmail } from "@dougbot/client/lib/join-requests";
+import { pendingEmails, sendsEmail } from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { overLimitText } from "@dougbot/client/lib/message-length";
 import { can } from "@dougbot/client/lib/permissions";
@@ -75,12 +76,12 @@ import {
   type InviteAddress,
   listedPlainLink,
   maxWord,
-  pendingInvitations,
   readTyped,
   ttlWord,
   withAddresses,
 } from "./logic";
 import { MembersFullNote } from "./MembersFullNote";
+import { useInviteGuard } from "./useInviteGuard";
 
 /** Convidar pessoas' form, for the choices pushed over it. */
 const KEY = "invite";
@@ -171,10 +172,7 @@ function InviteForm() {
 
   // Who is in already, and who has an invitation waiting: said on their token and left out of the send.
   const members = useHeldWhile(new Set(people.map((m) => m.email.toLowerCase())), inviteMany.isPending);
-  const invited = useHeldWhile(
-    new Set(pendingInvitations(invitations).map((i) => i.email.toLowerCase())),
-    inviteMany.isPending,
-  );
+  const invited = useHeldWhile(pendingEmails(invitations), inviteMany.isPending);
   const stateOf = (a: InviteAddress) => addressState(a, members, invited);
   // What's still in the field counts: the button is pressed with the keyboard up, so the field never lost focus.
   const all = withAddresses(draft.addresses, typed);
@@ -228,7 +226,7 @@ function InviteForm() {
         ...(note ? { note } : {}),
       });
       const names = channelIds.flatMap((id) => {
-        const ch = channels.find((x) => x.id === id);
+        const ch = inviteItem(channels, id);
         return ch ? [`#${ch.name}`] : [];
       });
       const news = batchNews(t, results, names);
@@ -434,6 +432,7 @@ function LinkMode({
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const toast = useToast();
+  const usable = useInviteGuard();
   // The workspace's own link, renewed as the mode opens: quick, so nothing locks for it.
   const renew = useMakeInviteLink(orgId);
   const [workspace, setWorkspace] = useState<InviteLinkMade | null>(null);
@@ -499,7 +498,7 @@ function LinkMode({
                 label={copied ? t("common.copied") : t("members.copyLink")}
                 disabled={unconfirmed}
                 onPress={() =>
-                  shown
+                  shown && usable(shown)
                     ? void copyText(shown.url).then((ok) => {
                         if (!ok) return;
                         successHaptic();
@@ -514,7 +513,7 @@ function LinkMode({
                 label={t("mobile.joinRequests.share")}
                 disabled={unconfirmed}
                 onPress={() =>
-                  shown
+                  shown && usable(shown)
                     ? void Share.share({
                         message: t("mobile.onb.shareMessage", { org: org?.name ?? "", url: shown.url }),
                       }).catch(() => undefined)

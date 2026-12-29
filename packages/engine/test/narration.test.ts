@@ -2,10 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import { drainOutbox, listMessages, postPersonMessage, type ToolSource } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 /** A built-in-like tool every agent may call (no scope), counting its calls. */
 function envTool() {
@@ -35,7 +34,7 @@ const LONG = "Não dá para compilar aqui: faltam Go e gcc no computador. ".repe
 
 test("a 3-call tool loop: working text goes to the steps, never live; the answer is written live, then posted whole", async () => {
   const env = envTool();
-  f = await setup({
+  const f = await setup({
     toolSources: [env.source],
     reply: (req) => {
       const n = turns(req);
@@ -96,7 +95,7 @@ test("a 3-call tool loop: working text goes to the steps, never live; the answer
 });
 
 test("a short answer shows whole in its message, with no tool call to wait for", async () => {
-  f = await setup({ reply: () => ({ chunks: ["Tudo ", "certo."] }) });
+  const f = await setup({ reply: () => ({ chunks: ["Tudo ", "certo."] }) });
   const events = f.listen(f.general.id);
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
   await drainOutbox(f.db, f.handlers);
@@ -111,7 +110,7 @@ test("a short answer shows whole in its message, with no tool call to wait for",
 
 test("a final call with no text closes with the last narration instead of an empty reply", async () => {
   const env = envTool();
-  f = await setup({
+  const f = await setup({
     toolSources: [env.source],
     reply: (req) =>
       turns(req) === 0

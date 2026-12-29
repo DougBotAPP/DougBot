@@ -9,10 +9,10 @@
  * anything new: it draws the lists the app already loads.
  */
 
-import type { Agent, Channel, DirectMessage, Member, SidebarFolder, SidebarView } from "@dougbot/client";
+import type { Agent, Channel, DirectMessage, Member, SidebarFolder, SidebarView, UsageSummary } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
-  reviewFeedRows,
+  reviewQueue,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -36,14 +36,15 @@ import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
   arrangementOf,
-  byFolder,
-  byKind,
-  bySector,
   type ConversationKey,
   type ConversationKind,
-  chatList,
+  type ConversationPart,
+  chatParts,
+  conversationParts,
+  conversationTabs,
   deleteFolder,
   FOLDER_NAME_MAX,
+  folderMembership,
   folderOf,
   folderPart,
   groupsFirst,
@@ -55,8 +56,12 @@ import {
   type ListGrouping,
   movePart,
   moveToFolder,
+  PINNED_PART,
   PINS_LOOKS,
   type PinsLook,
+  partsOpenByDefault,
+  partTitle,
+  REST_PART,
   renameFolder,
   sectorFolders,
   sectorOfTab,
@@ -69,6 +74,7 @@ import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { railDefault, railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import { devModeOn } from "@dougbot/client/lib/simple-mode";
@@ -102,9 +108,10 @@ import {
   TIP_HOLD_SLOP,
   useAfterSkeleton,
 } from "@dougbot/ui";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   type CSSProperties,
+  type HTMLAttributes,
   type KeyboardEvent,
   lazy,
   memo,
@@ -128,6 +135,7 @@ import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
+import { useWarmDesktopDmRoutes } from "@/hooks/useWarmDesktopDmRoutes";
 import { useAfterBoot } from "@/lib/after-boot";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop-env";
@@ -141,6 +149,8 @@ import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { UsageBadge } from "../UsageLine";
+
+const usageRow = rowLookup<{ key: string; usage: UsageSummary }>((s) => s.key, "first");
 
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
 
@@ -211,11 +221,9 @@ function openRow(r: Row, userId: string, orgId: string) {
 }
 
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
-/** A part's id, as `section[data-part]` says it (`ListPartOf.id`). */
-const PINNED_PART = "lab:pinned" satisfies SectionId;
+/** A part's id, as `section[data-part]` says it (`ConversationPart.id`). */
 const FOLDER_PART = folderPart("");
 const SECTOR_PART = sectorPart("");
-const REST_PART = "lab:rest" satisfies SectionId;
 const KIND_PART = "lab:kind:";
 
 /** A part drag's answers until the sidebar's own are in place: nothing is taken. */
@@ -231,8 +239,6 @@ export function LabSidebar() {
   const { org, me } = useOrg();
   const orgId = org.id;
   const navigate = useNavigate();
-  const router = useRouter();
-  const warmedDesktopForRef = useRef<string | null>(null);
   const dir = useDirectory(orgId);
   const dmsQuery = useDms(orgId);
   const channelsQuery = useChannels(orgId);
@@ -330,89 +336,82 @@ export function LabSidebar() {
   }, [tab, folderNames, searching]);
 
   // One row per person or agent, which speaks of the conversation in front: an agent's tabs count (doug-0056).
-  const dmOf = new Map(dms.map((d) => [d.with.id, frontRow(d)]));
-  const dmChannels = new Set(dms.map((d) => d.channelId));
-  const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
-  const dmLine = (d: Pick<DirectMessage, "lastMessage"> | undefined) =>
-    d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
+  const { agentRows, everyRow, firstPersonId } = useMemo(() => {
+    const dmOf = new Map(dms.map((d) => [d.with.id, frontRow(d)]));
+    const dmChannels = new Set(dms.map((d) => d.channelId));
+    const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
+    const dmLine = (d: Pick<DirectMessage, "lastMessage"> | undefined) =>
+      d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
 
-  const agentRows: Row[] = dir.agents
-    .filter((a) => canTalk(a) && !hidden.has(a.id))
-    .map((a) => {
-      const d = dmOf.get(a.id);
-      return {
-        key: `a:${a.id}` as const,
-        kind: "agent",
-        // A team's names in capitals ("SONY") read as names here, as everywhere (`shownName`).
-        name: shownName(a.name),
-        at: d?.lastMessage?.createdAt ?? null,
-        // With nothing said yet, the line is its role (`ConversationRow`): no tag beside the name.
-        line: dmLine(d),
-        unread: d?.unread ?? 0,
-        calls: true,
-        channelId: d?.base ?? null,
-        unreadTab: d && d.unread > 0 && d.channelId !== d.base ? d.channelId : null,
-        agent: a,
-        doug: a === rightHand,
-      };
+    const agentRows: Row[] = dir.agents
+      .filter((a) => canTalk(a) && !hidden.has(a.id))
+      .map((a) => {
+        const d = dmOf.get(a.id);
+        return {
+          key: `a:${a.id}` as const,
+          kind: "agent",
+          // A team's names in capitals ("SONY") read as names here, as everywhere (`shownName`).
+          name: shownName(a.name),
+          at: d?.lastMessage?.createdAt ?? null,
+          // With nothing said yet, the line is its role (`ConversationRow`): no tag beside the name.
+          line: dmLine(d),
+          unread: d?.unread ?? 0,
+          calls: true,
+          channelId: d?.base ?? null,
+          unreadTab: d && d.unread > 0 && d.channelId !== d.base ? d.channelId : null,
+          agent: a,
+          doug: a === rightHand,
+        };
+      });
+    const personRows: Row[] = dms.flatMap((d) => {
+      const member = d.with.type === "person" ? dir.memberById.get(d.with.id) : undefined;
+      if (!member || member.userId === me.user.id) return [];
+      return [
+        {
+          key: `p:${member.userId}` as const,
+          kind: "person" as const,
+          name: member.name,
+          at: d.lastMessage?.createdAt ?? d.openedAt ?? null,
+          line: dmLine(d),
+          unread: d.unread,
+          calls: true,
+          channelId: d.channelId,
+          member,
+        },
+      ];
     });
-  const personRows: Row[] = dms.flatMap((d) => {
-    const member = d.with.type === "person" ? dir.memberById.get(d.with.id) : undefined;
-    if (!member || member.userId === me.user.id) return [];
-    return [
-      {
-        key: `p:${member.userId}` as const,
-        kind: "person" as const,
-        name: member.name,
-        at: d.lastMessage?.createdAt ?? d.openedAt ?? null,
-        line: dmLine(d),
-        unread: d.unread,
-        calls: true,
-        channelId: d.channelId,
-        member,
-      },
-    ];
-  });
-  const firstAgentId = agentRows[0]?.agent?.id;
-  const firstPersonId = personRows[0]?.member?.userId;
-  useEffect(() => {
-    if (!inDesktopApp() || (!firstAgentId && !firstPersonId) || warmedDesktopForRef.current === orgId) return;
-    warmedDesktopForRef.current = orgId;
-    let alive = true;
-    let stop: (() => void) | undefined;
-    void import("@/lib/desktop").then((m) => {
-      if (!alive) return;
-      stop = m.scheduleWarmDesktopDmRoutes(router, orgId, firstAgentId, firstPersonId);
-    });
-    return () => {
-      alive = false;
-      stop?.();
+    const groupRows: Row[] = channels
+      .filter((c) => c.isMember && !dmChannels.has(c.id))
+      .map((c) => ({
+        key: `c:${c.id}` as const,
+        kind: "group",
+        name: channelTitle(c),
+        at: c.lastMessage?.createdAt ?? null,
+        line: c.lastMessage
+          ? [
+              c.lastMessage.authorName,
+              previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind),
+            ]
+              .filter(Boolean)
+              .join(": ")
+          : c.topic || null,
+        unread: looksUnread(c) ? (c.unreadCount ?? 0) : 0,
+        calls: (c.mentionCount ?? 0) > 0,
+        channelId: c.id,
+        channel: c,
+      }));
+
+    return {
+      agentRows,
+      everyRow: [...agentRows, ...personRows, ...groupRows],
+      firstPersonId: personRows[0]?.member?.userId,
     };
-  }, [orgId, router, firstAgentId, firstPersonId]);
-  const groupRows: Row[] = channels
-    .filter((c) => c.isMember && !dmChannels.has(c.id))
-    .map((c) => ({
-      key: `c:${c.id}` as const,
-      kind: "group",
-      name: channelTitle(c),
-      at: c.lastMessage?.createdAt ?? null,
-      line: c.lastMessage
-        ? [
-            c.lastMessage.authorName,
-            previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind),
-          ]
-            .filter(Boolean)
-            .join(": ")
-        : c.topic || null,
-      unread: looksUnread(c) ? (c.unreadCount ?? 0) : 0,
-      calls: (c.mentionCount ?? 0) > 0,
-      channelId: c.id,
-      channel: c,
-    }));
+  }, [dir.agents, dir.memberById, dms, channels, hidden, me.user.id, t]);
+  useWarmDesktopDmRoutes(orgId, agentRows[0]?.agent?.id, firstPersonId);
 
   // A sector's tab and part only where the person sees one of its agents. A sector's tab gone (deleted, or its agents
   // hidden) falls back to Todas, as a category's does.
-  const sectors = sectorsWith(groups, agentRows);
+  const sectors = useMemo(() => sectorsWith(groups, agentRows), [groups, agentRows]);
   const shownSectorId = searching ? null : sectorOfTab(tab);
   const openSector = shownSectorId ? (sectors.find((g) => g.id === shownSectorId) ?? null) : null;
   const atWork = useAtWork(orgId);
@@ -425,7 +424,6 @@ export function LabSidebar() {
     (kind === "groups" && r.kind === "group");
   const keep = (r: Row) =>
     ofKind(r) && (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
-  const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
   // The person's WhatsApp numbers as parts of the list, once they ask for them (docs/adr/doug-0227-sidebar-choices.md).
   const whatsappOn = Boolean(view.whatsapp) && !hiddenTools.includes("whatsapp");
@@ -434,39 +432,31 @@ export function LabSidebar() {
   const unreadCount =
     everyRow.filter((r) => r.unread > 0).length + numbers.reduce((n, a) => n + (a.unreadChats ?? 0), 0);
   // The sections' use today: each folder's and sector's conversations' channels, one read for the whole list.
-  const channelOf = new Map<string, string>(
-    everyRow.flatMap((r) => (r.channelId ? [[r.key, r.channelId] as const] : [])),
-  );
-  const usageSections = [
-    ...sectors.map((g) => ({
-      key: `sector:${g.id}`,
-      channelIds: g.agentIds.flatMap((id) => {
-        const channelId = channelOf.get(`a:${id}`);
-        return channelId ? [channelId] : [];
-      }),
-    })),
-    ...folders.map((f) => ({
-      key: `folder:${f.id}`,
-      channelIds: f.items.flatMap((key) => {
-        const channelId = channelOf.get(key);
-        return channelId ? [channelId] : [];
-      }),
-    })),
-  ].filter((section) => section.channelIds.length > 0);
+  const usageSections = useMemo(() => {
+    const channelOf = new Map<string, string>();
+    for (const r of everyRow) if (r.channelId) channelOf.set(r.key, r.channelId);
+    const section = (key: string, items: readonly string[]) => ({
+      key,
+      channelIds: items.flatMap((k) => channelOf.get(k) ?? []),
+    });
+    return [
+      ...sectors.map((g) =>
+        section(
+          `sector:${g.id}`,
+          g.agentIds.map((id) => `a:${id}`),
+        ),
+      ),
+      ...folders.map((f) => section(`folder:${f.id}`, f.items)),
+    ].filter((s) => s.channelIds.length);
+  }, [everyRow, sectors, folders]);
   const sectionUsage = useSidebarUsage(orgId, usageSections);
-  const usageOf = (key: string) => sectionUsage.data?.sections.find((s) => s.key === key)?.usage;
+  const usageOf = (key: string) => usageRow(sectionUsage.data?.sections, key)?.usage;
   // In the person's own order (`pinnedOrder`): the strip, the pinned on top of another tab and the collapsed rail
   // all stand in it.
   const pinnedKeys = new Set<string>(order);
   // One list as WhatsApp's (the owner, 29 November 2026): the Doug alone and large on top of Todas, then the pinned,
   // then everything by its last message, newest first, with no sections. A category is a tab: its rows alone.
   const doug = !unreadOnly && !openFolder && !openSector ? rows.find((r) => r.doug) : undefined;
-  const listed = chatList(
-    rows.filter((r) => r !== doug),
-    pinnedKeys,
-    openSector ? sectorFolders([openSector]) : folders,
-    openFolder?.id ?? (openSector ? sectorTab(openSector.id) : null),
-  );
   // Todas at rest stands as the person chose (`ListArrangement`, docs/adr/doug-0045-simple-mode.md addendum
   // 2026-12-18): what they pinned on top as rows with its name (or, chosen, the strip of faces under the Doug of the
   // owner's 8 December 2026), then the list in their categories and the team's sectors, by kind, or as one list.
@@ -475,83 +465,29 @@ export function LabSidebar() {
   const atRest = !unreadOnly && !openFolder && !openSector && !q && kind === "all";
   const grouping: ListGrouping = atRest ? arrangement.group : "none";
   const stripOn = atRest && arrangement.pins === "faces";
-  const apart = pinsApart(listed, pinnedKeys);
+  const apart = chatParts(
+    rows.filter((r) => r !== doug),
+    pinnedKeys,
+    openSector ? sectorFolders([openSector]) : folders,
+    openFolder?.id ?? (openSector ? sectorTab(openSector.id) : null),
+    stripOn || grouping !== "none" ? "saved" : "recent",
+  );
   const strip = stripOn ? apart.pinned : [];
-  // In parts the pinned are a part of their own; in one list they stay rows on top of it.
   const pinnedPart = !stripOn && grouping !== "none" ? apart.pinned : [];
-  const inList = stripOn || grouping !== "none" ? apart.rest : listed;
-  const pinnedOnTop = stripOn || grouping !== "none" || apart.rest.length === 0 ? 0 : apart.pinned.length;
-  // A long team's sectors start closed, as the full sidebar's did; closed, a part still says who works and how much
-  // is unread in it (issue #486).
-  const partsOpen = agentRows.length <= 12;
   const managesAgents = can(org, "manage_agents");
-  const kindMark: Record<ConversationKind, IconName> = { agents: "agent", people: "person", groups: "channel" };
-  const listParts: ListPartOf[] = [];
-  if (grouping === "category") {
-    // While a row is held, an empty category is somewhere to let it go, and so is a sector of no agent here for who
-    // moves agents between sectors.
-    const filed = byFolder(inList, folders);
-    const grouped = bySector(filed.rest, holding && managesAgents ? groups : sectors);
-    const inFolders = holding
-      ? folders.map((f) => ({ folder: f, rows: filed.folders.find((x) => x.folder.id === f.id)?.rows ?? [] }))
-      : filed.folders;
-    const inSectors =
-      holding && managesAgents
-        ? groups.map((g) => ({ sector: g, rows: grouped.sectors.find((x) => x.sector.id === g.id)?.rows ?? [] }))
-        : grouped.sectors;
-    for (const { folder: f, rows: inFolder } of inFolders)
-      listParts.push({
-        id: folderPart(f.id),
-        label: f.name,
-        mark: <Icon name="folder" className="lab-side__part-rest" />,
-        rows: inFolder,
-        byDefault: true,
-        entries: () => [
-          ...folderEntries(f, orderEntries(folderPart(f.id))),
-          { kind: "separator" },
-          ...partEntries(null),
-        ],
-      });
-    for (const { sector: g, rows: inSector } of inSectors)
-      listParts.push({
-        id: sectorPart(g.id),
-        label: g.name,
-        mark: <SectorMark group={g} />,
-        rows: inSector,
-        byDefault: partsOpen,
-        entries: () => partEntries(g.name, orderEntries(sectorPart(g.id))),
-      });
-    // In the person's own order (addendum 2026-12-25), the tabs' too.
-    listParts.splice(0, listParts.length, ...inPartOrder(listParts, (p) => p.id, view.partOrder));
-    if (listParts.length > 0 || pinnedPart.length > 0)
-      listParts.push({
-        id: REST_PART,
-        label: t("lab.sectors.rest"),
-        rows: grouped.rest,
-        byDefault: true,
-        entries: () => partEntries(t("lab.sectors.rest")),
-      });
-  } else if (grouping === "kind") {
-    for (const { kind: k, rows: ofThisKind } of byKind(inList))
-      listParts.push({
-        id: `lab:kind:${k}`,
-        label: t(`lab.kinds.${k}`),
-        mark: <Icon name={kindMark[k]} className="lab-side__part-rest" />,
-        rows: ofThisKind,
-        byDefault: true,
-        entries: () => partEntries(t(`lab.kinds.${k}`)),
-      });
-  }
-  if ((pinnedPart.length > 0 || holding) && listParts.length > 0)
-    listParts.unshift({
-      id: PINNED_PART,
-      label: t("lab.pinned"),
-      mark: <Icon name="pin" className="lab-side__part-rest" />,
-      rows: pinnedPart,
-      byDefault: true,
-      entries: () => partEntries(t("lab.pinned")),
-    });
-  const shownParts = listParts.filter((p) => p.rows.length > 0 || holding);
+  const shownParts =
+    conversationParts(
+      pinnedPart,
+      apart.rest,
+      grouping,
+      folders,
+      holding && managesAgents ? groups : sectors,
+      view.partOrder,
+      holding ? { manageSectors: managesAgents } : undefined,
+    ) ?? [];
+  // A list of only pins has no kind section to put them above. Keep them in the flat list.
+  const inList = stripOn || shownParts.length ? apart.rest : apart.pinned.concat(apart.rest);
+  const pinnedOnTop = stripOn || !apart.rest.length ? 0 : apart.pinned.length;
   const inParts = shownParts.length > 0;
   const partIds: SectionId[] = shownParts.map((p) => p.id);
   // The categories and the sectors move among themselves, by their title (`part-drag.ts`) or by their menu.
@@ -668,7 +604,7 @@ export function LabSidebar() {
       <LazyWhatsAppParts accounts={shownNumbers} unreadOnly={unreadOnly} parts={parts} />
     </Suspense>
   );
-  const nothing = !doug && listed.length === 0 && shownNumbers.length === 0;
+  const nothing = !doug && !apart.pinned.length && !apart.rest.length && !shownNumbers.length;
   const emptyWords =
     openFolder && !q && kind === "all"
       ? t("lab.folders.empty")
@@ -679,6 +615,7 @@ export function LabSidebar() {
   const rowMenu = (r: Row) => {
     const inFolder = folderOf(folders, r.key);
     const pinned = pinnedKeys.has(r.key);
+    const choices = sectorChoices(r);
     return (
       <>
         <MenuItem icon="pin" onSelect={() => toggle(PIN_KIND[r.kind], idOfKey(r.key))}>
@@ -705,9 +642,9 @@ export function LabSidebar() {
             {t("lab.folders.takeOut", { name: inFolder.name })}
           </MenuItem>
         )}
-        {sectorChoices(r).length > 0 && (
+        {choices.length > 0 && (
           <MenuSub icon="layers" label={t("lab.sectors.moveTo")}>
-            {sectorChoices(r).map((c) => (
+            {choices.map((c) => (
               <MenuItem key={c.id} icon={c.icon} disabled={c.disabled} onSelect={c.run}>
                 {c.label}
               </MenuItem>
@@ -742,6 +679,7 @@ export function LabSidebar() {
   const rowEntries = (r: Row): MenuEntry[] => {
     const inFolder = folderOf(folders, r.key);
     const at = shownPins.indexOf(r.key);
+    const choices = sectorChoices(r);
     return [
       { kind: "header", label: r.name },
       {
@@ -802,11 +740,11 @@ export function LabSidebar() {
             },
           ] satisfies MenuEntry[])
         : []),
-      ...(sectorChoices(r).length > 0
+      ...(choices.length > 0
         ? ([
             { kind: "separator" },
             { kind: "header", label: t("lab.sectors.moveTo") },
-            ...sectorChoices(r).map((c): MenuEntry => ({ kind: "item", ...c })),
+            ...choices.map((c): MenuEntry => ({ kind: "item", ...c })),
           ] satisfies MenuEntry[])
         : []),
     ];
@@ -967,23 +905,41 @@ export function LabSidebar() {
     ];
   };
   const pinnedParts = shownParts[0]?.id === PINNED_PART ? 1 : 0;
-  const partOf = (p: ListPartOf) => (
-    <ListPart
-      key={p.id}
-      id={p.id}
-      orders={moving.length > 1 && moving.includes(p.id)}
-      label={p.label}
-      mark={p.mark}
-      rows={p.rows}
-      open={parts.isOpen(p.id, p.byDefault)}
-      onToggle={() => parts.toggle(p.id, p.byDefault)}
-      atWork={atWork}
-      entries={p.entries}
-    >
-      {/* The pinned keep the order the person gave them. */}
-      {p.id === PINNED_PART ? p.rows.map(rowOf) : inHalves(p.rows)}
-    </ListPart>
-  );
+  const kindMark: Record<ConversationKind, IconName> = { agents: "agent", people: "person", groups: "channel" };
+  const partOf = (p: ConversationPart<(typeof groups)[number], Row>) => {
+    const { id, rows } = p;
+    const label = partTitle(p, t);
+    const openByDefault = p.kind !== "sector" || partsOpenByDefault(agentRows.length);
+    const movable = p.kind === "sector" || p.kind === "folder";
+    const icon =
+      p.kind === "folder" ? "folder" : p.kind === "pinned" ? "pin" : p.kind === "kind" ? kindMark[p.of] : null;
+    const mark =
+      p.kind === "sector" ? (
+        <SectorMark group={p.sector} />
+      ) : icon ? (
+        <Icon name={icon} className="lab-side__part-rest" />
+      ) : undefined;
+    const entries = () =>
+      p.kind === "folder"
+        ? [...folderEntries(p.folder, orderEntries(id)), { kind: "separator" as const }, ...partEntries(null)]
+        : partEntries(label, movable ? orderEntries(id) : []);
+    return (
+      <ListPart
+        key={id}
+        id={id}
+        orders={moving.length > 1 && movable}
+        label={label}
+        mark={mark}
+        rows={rows}
+        open={parts.isOpen(id, openByDefault)}
+        onToggle={() => parts.toggle(id, openByDefault)}
+        atWork={atWork}
+        entries={entries}
+      >
+        {p.kind === "pinned" ? rows.map(rowOf) : inHalves(rows)}
+      </ListPart>
+    );
+  };
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
       {t("shell.sidebarMenu.newMessage")}
@@ -1014,13 +970,13 @@ export function LabSidebar() {
   // order with no search, filter or tab: the Doug, the pinned where the strip keeps them, then the rest by its last
   // message.
   if (railed) {
-    const all = pinsApart(
-      chatList(
-        everyRow.filter((r) => !r.doug),
-        pinnedKeys,
-      ),
-      pinnedKeys,
-    );
+    const all =
+      atRest && (stripOn || grouping !== "none")
+        ? apart
+        : chatParts(
+            everyRow.filter((r) => !r.doug),
+            pinnedKeys,
+          );
     return (
       <ConversationsRail
         doug={everyRow.find((r) => r.doug) ?? null}
@@ -1177,41 +1133,20 @@ export function LabSidebar() {
             </button>
             {/* The team's sectors (each with its mark, its agents alone) and the person's categories, each a tab of its
                 own: the list filtered to it, still newest first. In the order the person gave them. */}
-            {inPartOrder(
-              [
-                ...sectors.map((g) => ({ part: sectorPart(g.id), sector: g, folder: null })),
-                ...folders.map((f) => ({ part: folderPart(f.id), sector: null, folder: f })),
-              ],
-              (x) => x.part,
-              view.partOrder,
-            ).map(({ part, sector: g, folder: f }) =>
-              g ? (
-                <button
-                  key={part}
-                  type="button"
-                  role="tab"
-                  aria-selected={openSector?.id === g.id}
-                  onClick={() => setTab(sectorTab(g.id))}
-                  {...entityMenu(() => partEntries(g.name))}
-                >
-                  <SectorMark group={g} size={16} />
-                  <TabWord>{g.name}</TabWord>
-                  <UsageBadge usage={usageOf(`sector:${g.id}`)} period="today" />
-                </button>
-              ) : (
-                <button
-                  key={part}
-                  type="button"
-                  role="tab"
-                  aria-selected={openFolder?.id === f.id}
-                  onClick={() => setTab(f.id)}
-                  {...entityMenu(() => folderEntries(f))}
-                >
-                  <TabWord>{f.name}</TabWord>
-                  <UsageBadge usage={usageOf(`folder:${f.id}`)} period="today" />
-                </button>
-              ),
-            )}
+            {conversationTabs(sectors, folders, view.partOrder).map(({ key, part, label, sector, folder }) => (
+              <button
+                key={part}
+                type="button"
+                role="tab"
+                aria-selected={sector ? openSector?.id === sector.id : openFolder?.id === folder.id}
+                onClick={() => setTab(key)}
+                {...entityMenu(() => (sector ? partEntries(label) : folderEntries(folder)))}
+              >
+                {sector && <SectorMark group={sector} size={16} />}
+                <TabWord>{label}</TabWord>
+                <UsageBadge usage={usageOf(sector ? key : `folder:${folder.id}`)} period="today" />
+              </button>
+            ))}
           </div>
         )}
         {/* The open category's own menu, in sight only while it is the one open. */}
@@ -1344,10 +1279,11 @@ function FolderDialog({
   const [find, setFind] = useState("");
   const q = find.trim().toLocaleLowerCase(i18n.language);
   const chosen = new Set<string>(picked);
+  const elsewhere = useMemo(() => folderMembership(folders, editing?.id), [folders, editing?.id]);
   // What it held when the dialog opened first, then the rest by name: an order that stays put while boxes are
   // ticked (a row never jumps from under the pointer). A search narrows it.
   const [heldAtOpen] = useState(() => new Set<string>(picked));
-  const shown = [...rows]
+  const shown = rows
     .filter((r) => !q || r.name.toLocaleLowerCase(i18n.language).includes(q))
     .sort(
       (a, b) =>
@@ -1405,7 +1341,7 @@ function FolderDialog({
             <ul className="lab-folder__list">
               {shown.map((r) => {
                 const id = `lab-folder-${r.key}`;
-                const other = folders.find((f) => f.id !== editing?.id && f.items.includes(r.key));
+                const other = elsewhere.get(r.key);
                 return (
                   <li key={r.key} className="lab-folder__row">
                     <Checkbox id={id} checked={chosen.has(r.key)} onCheckedChange={(on) => toggle(r.key, on)} />
@@ -1450,10 +1386,6 @@ function FolderFace({ row: r }: { row: Row }) {
 }
 
 /**
- * The pinned apart from the rest, each in the place it keeps: as they were pinned (agents, then people, then groups),
- * never by who spoke last, since a face with no name beside it is found by where it stands.
- */
-/**
  * Who of the team works now: a run this tab hears, or the agents' list the rows' faces already read (no poll of its
  * own). Joined as words, so a new read that says the same draws nothing again.
  */
@@ -1472,17 +1404,6 @@ function useAtWork(orgId: string): ReadonlySet<string> {
  * unread) and the conversation open now stays in sight, as the full sidebar's did (issue #486). Its right click and
  * menu key close or open every part, and take who manages agents to the sectors.
  */
-/** A part of Todas: a category, a sector, a kind, the pinned or the rest, each one closing on its own. */
-interface ListPartOf {
-  id: SectionId;
-  label: string;
-  mark?: ReactNode;
-  rows: Row[];
-  /** Open until the person closes it. */
-  byDefault: boolean;
-  entries: () => MenuEntry[];
-}
-
 /** How Todas stands for this person in this workspace, kept in this browser (`ListArrangement`). */
 function useArrangement(userId: string, orgId: string) {
   const key = `${STORAGE_KEYS.sidebarArrangement}.${userId}.${orgId}`;
@@ -1650,14 +1571,6 @@ function ListPart({
   );
 }
 
-function pinsApart<T extends Listed>(listed: readonly T[], pinned: ReadonlySet<string>): { pinned: T[]; rest: T[] } {
-  const place = new Map([...pinned].map((key, i) => [key, i]));
-  return {
-    pinned: listed.filter((r) => place.has(r.key)).sort((a, b) => (place.get(a.key) ?? 0) - (place.get(b.key) ?? 0)),
-    rest: listed.filter((r) => !place.has(r.key)),
-  };
-}
-
 /**
  * A tab's word, holding the width it has when chosen (bolder, `data-word` drawn unseen under it): choosing a tab
  * never moves the tabs after it.
@@ -1801,29 +1714,73 @@ function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId:
   );
 }
 
-type PersonShown = NonNullable<ReturnType<typeof usePersonPresence>>["presence"];
-
-/**
- * A row's face: the agent's, the person's, or the group's photo or a round "#". A dot only where it tells what the
- * face doesn't (the owner, 8 December 2026): an agent's bot shows its own state, so it carries none, and a person's
- * shows while they are around (online, away, busy, out of office), never a hollow ring for being offline.
- */
-function rowFace(r: Row, person: PersonShown | null, size: "sm" | "md" = "md"): ReactNode {
-  return r.agent ? (
-    <AgentAvatar agentId={r.agent.id} name={r.name} size={size} />
-  ) : r.member ? (
+/** Only a person needs the people query. The same presence supplies both the dot and the fallback text. */
+function PersonContent({ row: r, faceOnly }: { row: Row; faceOnly: boolean }) {
+  const { t } = useTranslation();
+  const presence = usePersonPresence(r.member?.userId)?.presence;
+  const face = (
     <Avatar
       name={r.name}
-      size={size}
-      imageUrl={r.member.image}
-      presence={person === "offline" || person === "hidden" ? null : person}
+      size={faceOnly ? "md" : "sm"}
+      imageUrl={r.member?.image}
+      presence={presence === "offline" || presence === "hidden" ? null : presence}
     />
+  );
+  return faceOnly ? (
+    face
+  ) : (
+    <>
+      <span className="lab-side__face">{face}</span>
+      <RowLine row={r} line={r.line ?? (presence ? t(`presence.${presence}`) : null)} />
+    </>
+  );
+}
+
+/** The avatar follows live status itself. Subscribe for the text only when neither a preview nor a role is available. */
+function AgentFallback({ row: r }: { row: Row }) {
+  const { t } = useTranslation();
+  const presence = useAgentPresence(r.agent?.id)?.presence;
+  return <RowLine row={r} line={presence ? t(`presence.${presence}`) : null} />;
+}
+
+function rowContent(r: Row, faceOnly = false) {
+  if (r.member) return <PersonContent row={r} faceOnly={faceOnly} />;
+  const face = r.agent ? (
+    <AgentAvatar agentId={r.agent.id} name={r.name} size={faceOnly ? "md" : "sm"} />
   ) : r.channel?.icon ? (
     <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
   ) : (
-    // A group with no photo of its own: a round "#", never a boxed icon nor its name's first letter, which reads as a
-    // person's (`GROUP_MARK`).
     <Avatar name={r.name} initials={GROUP_MARK} size="md" className="lab-side__group-face" />
+  );
+  if (faceOnly) return face;
+  const line = r.line ?? (r.agent?.role?.trim() || null);
+  return (
+    <>
+      <span className="lab-side__face">{face}</span>
+      {!r.agent ? (
+        <RowWords row={r} line={line} />
+      ) : line === null ? (
+        <AgentFallback row={r} />
+      ) : (
+        <RowLine row={r} line={line} />
+      )}
+    </>
+  );
+}
+
+function rowLink(r: Row, orgId: string, common: HTMLAttributes<HTMLAnchorElement>, body: ReactNode) {
+  return r.agent ? (
+    <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId, agentId: r.agent.id }}>
+      {body}
+    </Link>
+  ) : r.member ? (
+    <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId, userId: r.member.userId }}>
+      {body}
+    </Link>
+  ) : (
+    <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId, channelId: r.channelId ?? "" }}>
+      {body}
+    </Link>
   );
 }
 
@@ -1950,19 +1907,9 @@ function PinnedFace({
   onPrefetch: (channelId: string) => void;
   entries: (r: Row) => MenuEntry[];
 }) {
-  const { org, me } = useOrg();
-  const personShown = usePersonPresence(r.member?.userId ?? null);
   const menu = entityMenu(() => entries(r));
   const { holdsMenu, ...hold } = useHoldMenu(() => entries(r));
-  const common = {
-    className: "lab-side__pin",
-    "data-unread": r.unread > 0,
-    "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
-    "data-rail-label": r.name,
-    "data-no-tip": "",
-    onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
-    onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => openRow(r, me.user.id, org.id),
+  const events = {
     ...hold,
     onKeyDown: menu.onKeyDown,
     onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
@@ -1970,25 +1917,7 @@ function PinnedFace({
       menu.onContextMenu(e);
     },
   };
-  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
-  return (
-    // `data-pin-key`: what a drag takes it by (`side-drag.ts`).
-    <li data-pin-key={r.key}>
-      {r.agent ? (
-        <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
-          {face}
-        </Link>
-      ) : r.member ? (
-        <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
-          {face}
-        </Link>
-      ) : (
-        <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
-          {face}
-        </Link>
-      )}
-    </li>
-  );
+  return <RailFace row={r} onPrefetch={onPrefetch} pin={events} />;
 }
 
 /**
@@ -2081,13 +2010,19 @@ function ConversationsRail({
   );
 }
 
-/** The rail's keys: where each sends the focus, from the face it is on among how many. */
-/** One conversation on the rail: its face, which opens it. */
-function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+/** The strip adds a hold menu and a drag key to the same face and link as the rail. */
+function RailFace({
+  row: r,
+  onPrefetch,
+  pin,
+}: {
+  row: Row;
+  onPrefetch: (channelId: string) => void;
+  pin?: HTMLAttributes<HTMLAnchorElement>;
+}) {
   const { org, me } = useOrg();
-  const personShown = usePersonPresence(r.member?.userId ?? null);
   const common = {
-    className: "lab-side__rail-face",
+    className: pin ? "lab-side__pin" : "lab-side__rail-face",
     "data-unread": r.unread > 0,
     "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
     "data-rail-label": r.name,
@@ -2095,25 +2030,10 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => openRow(r, me.user.id, org.id),
+    ...pin,
   };
-  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
-  return (
-    <li>
-      {r.agent ? (
-        <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
-          {face}
-        </Link>
-      ) : r.member ? (
-        <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
-          {face}
-        </Link>
-      ) : (
-        <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
-          {face}
-        </Link>
-      )}
-    </li>
-  );
+  const face = <FaceWithCount row={r} face={rowContent(r, true)} />;
+  return <li data-pin-key={pin ? r.key : undefined}>{rowLink(r, org.id, common, face)}</li>;
 }
 
 const ConversationRow = memo(
@@ -2141,11 +2061,6 @@ function ConversationRowView({
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const agentShown = useAgentPresence(r.agent?.id ?? null);
-  const personShown = usePersonPresence(r.member?.userId ?? null);
-  const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
-  // With nothing said yet: an agent's role, whole (no tag beside its name), else how they are.
-  const line = r.line ?? (r.agent?.role?.trim() || (presence ? t(`presence.${presence}`) : null));
   // A group is a face and two lines; an agent or a person, smaller, in one.
   const one = kindOfKey(r.key) !== "groups";
   const common = {
@@ -2156,25 +2071,8 @@ function ConversationRowView({
     onClick: () => openRow(r, me.user.id, org.id),
     ...entityMenu(() => entries(r)),
   };
-  const body = (
-    <>
-      <span className="lab-side__face">{rowFace(r, personShown?.presence ?? null, one ? "sm" : "md")}</span>
-      {one ? <RowLine row={r} line={line} /> : <RowWords row={r} line={line} />}
-    </>
-  );
-  const link = r.agent ? (
-    <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
-      {body}
-    </Link>
-  ) : r.member ? (
-    <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
-      {body}
-    </Link>
-  ) : (
-    <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
-      {body}
-    </Link>
-  );
+  const link = rowLink(r, org.id, common, rowContent(r));
+  const options = t("lab.rowOptions", { name: r.name });
   return (
     // `data-row-key`: what a drag takes it by, up onto the pinned (`side-drag.ts`).
     <li className="lab-side__item" data-row-key={r.key}>
@@ -2183,12 +2081,7 @@ function ConversationRowView({
         align="end"
         label={r.name}
         trigger={
-          <button
-            type="button"
-            className="lab-side__more lab-side__row-more"
-            aria-label={t("lab.rowOptions", { name: r.name })}
-            title={t("lab.rowOptions", { name: r.name })}
-          >
+          <button type="button" className="lab-side__more lab-side__row-more" aria-label={options} title={options}>
             <Icon name="more" size={16} />
           </button>
         }
@@ -2231,7 +2124,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
-  const inReview = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
+  const inReview = reviewQueue(reviews.data ?? [], me.user.id).all.length;
   const decisions = useDecisionsCount() ?? 0;
   const reviewWaits = [
     inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",

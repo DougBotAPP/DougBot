@@ -30,9 +30,11 @@ const piece = (n: number, client: string): VideoReviewSummary =>
     updatedAt: new Date(Date.now() - n * 60_000).toISOString(),
   }) as unknown as VideoReviewSummary;
 
-const go = async (decided: string[]) => {
+const go = async (
+  decided: string[],
+  rows = [piece(1, "Café Aurora"), piece(2, "Vida Bela"), piece(3, "Café Aurora")],
+) => {
   const api = createFakeApi(seedLegacyState()) as ApiClient;
-  const rows = [piece(1, "Café Aurora"), piece(2, "Vida Bela"), piece(3, "Café Aurora")];
   api.videoReviews = {
     ...api.videoReviews,
     list: async () => ({ reviews: rows }),
@@ -84,4 +86,37 @@ test("Selecionar ticks several pieces and approves only those", async () => {
     "21111111-2222-4333-8444-555555555555:approve",
     "21111113-2222-4333-8444-555555555555:approve",
   ]);
+});
+
+test("task progress includes hidden approved videos, excludes designs and survives switching folders", async () => {
+  const video = (n: number, client: string): VideoReviewSummary => ({
+    ...piece(n, client),
+    medium: "video",
+    taskId: "shoot",
+    taskPart: n,
+  });
+  const main = await go(
+    [],
+    [
+      video(2, "A"),
+      video(1, "A"),
+      video(3, "B"),
+      { ...video(4, "A"), status: "approved" },
+      { ...piece(5, "A"), taskId: "shoot" },
+    ],
+  );
+  const check = (parts: number[]) => {
+    const groups = main.querySelectorAll(".vr-task");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.querySelector(".vr-task__head")?.textContent).toContain("1 de 4 aprovados");
+    const links = Array.from(main.querySelectorAll(".vr-task a.vr-row"), (a) =>
+      a.getAttribute("href")?.split("/").pop(),
+    );
+    expect(links).toEqual(parts.map((n) => piece(n, "").id));
+    expect(main.querySelectorAll(".vr-row")).toHaveLength(4);
+  };
+  check([1, 2]);
+  await act(async () => fireEvent.click(within(main).getByRole("radio", { name: "Tudo junto" })));
+  await settle(2);
+  check([1, 2, 3]);
 });

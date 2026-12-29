@@ -41,7 +41,7 @@ export function recordAudit(db: Executor, input: AuditEntry) {
   return recordAuditBatch(db, input.orgId, [input]);
 }
 
-/** A single multi-row insert keeps the workspace's audit entries consecutive and in input order. */
+/** Multi-row inserts under one lock keep the workspace's audit entries consecutive and in input order. */
 export async function recordAuditBatch(db: Executor, orgId: string, entries: Omit<AuditEntry, "orgId">[]) {
   if (entries.length === 0) return;
   // Normalize UUIDs and JSON as they will be read back from PostgreSQL before hashing.
@@ -87,7 +87,8 @@ export async function recordAuditBatch(db: Executor, orgId: string, entries: Omi
       prevHash = hash;
       return out;
     });
-    await tx.insert(schema.auditLog).values(values);
+    // Bound PostgreSQL bind parameters even during a workspace-wide repair.
+    for (let i = 0; i < values.length; i += 1000) await tx.insert(schema.auditLog).values(values.slice(i, i + 1000));
   };
   if (isTransaction(db)) await write(db);
   else await db.transaction(write);

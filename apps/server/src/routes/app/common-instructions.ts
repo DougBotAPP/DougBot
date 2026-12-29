@@ -1,18 +1,17 @@
 import { COMMON_INSTRUCTIONS_MAX, getCommonInstructions, setCommonInstructions } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, objectBody, organizationRoutes, returns } from "./context";
 
 const tags = ["Agents"];
 
 const View = z
   .object({
-    instructions: z.string().openapi({
-      description:
-        "Standing instructions shared across every agent in the workspace (unless `skipCommonInstructions` is set).",
-    }),
-    canEdit: z.boolean().openapi({
-      description: "Whether the current person can edit common instructions (`configure` or `manage_agents`).",
-    }),
+    instructions: described.text(
+      "Standing instructions shared across every agent in the workspace (unless `skipCommonInstructions` is set).",
+    ),
+    canEdit: described.boolean(
+      "Whether the current person can edit common instructions (`configure` or `manage_agents`).",
+    ),
   })
   .openapi("CommonInstructions");
 
@@ -20,36 +19,29 @@ const View = z
  * Workspace-wide standing instructions for all agents (docs/adr/doug-0086-common-agent-instructions.md).
  */
 export function commonInstructionsRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/common-instructions",
+  workspace.get(
+    "/common-instructions",
     {
       summary: "Workspace-wide common instructions inherited by all agents",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => c.json(await getCommonInstructions(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getCommonInstructions(deps.db, userId, orgId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/common-instructions",
+  workspace.put(
+    "/common-instructions",
     {
       summary: "Update workspace-wide common instructions",
       description:
         "Requires `configure` or `manage_agents`. Applies to the next run of every agent that does not opt out (`skipCommonInstructions`). Recorded in the audit log.",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ instructions: z.string().max(COMMON_INSTRUCTIONS_MAX) })),
-      },
-      responses: { 200: json(View), ...errors },
+      body: objectBody({ instructions: z.string().max(COMMON_INSTRUCTIONS_MAX) }),
+      responses: returns.ok(View),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { instructions } = c.req.valid("json");
-      return c.json(await setCommonInstructions(deps.db, c.get("user").id, orgId, instructions), 200);
+      return c.json(await setCommonInstructions(deps.db, userId, orgId, instructions), 200);
     },
   );
 

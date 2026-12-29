@@ -6,9 +6,9 @@ setupDom();
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
-import { createI18n } from "@/i18n";
 import { LegalPage } from "@/pages/LegalPage";
 import { createFakeApi, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderPage, settle } from "./render";
 
 afterEach(cleanup);

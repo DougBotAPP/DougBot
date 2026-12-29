@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { AgentAction, AppNotification, Routine, RoutineRun } from "../src/api/types";
 import { actionTextValues } from "../src/lib/actions";
 import { approvalOriginWords, approvalWhy, approvalWords } from "../src/lib/approval-origin";
 import { openTarget } from "../src/lib/notifications";
+import { routineControls } from "../src/lib/routine-controls";
+import { fixFor, routineWhen, runWords } from "../src/lib/routine-labels";
 import {
   busyOnComputer,
+  futureRunsByRoutine,
   healthWords,
   isStoppable,
   pausedFix,
@@ -24,6 +28,7 @@ import {
   usageContinueOffered,
   usageParts,
   usagePauseRefetchMs,
+  weekOfRuns,
   whereItRuns,
 } from "../src/lib/routine-view";
 
@@ -477,4 +482,234 @@ test("a routine that couldn't call an agent opens the agent's page, where who ta
       source: { routineId: "r1", agentId: "a1", userId: "u1", channelId: "c1", messageId: "m1" },
     } as AppNotification),
   ).toEqual({ to: "/org/$orgId/agents/$agentId", params: { agentId: "a1" } });
+});
+
+test("ea3e3dbb23: only stoppable usage waits schedule a reload at the earliest valid reset, in any order", () => {
+  const now = Date.parse("2026-01-01");
+  const row = record({
+    state: pick(["active", "usage_paused", "paused", "running"] as const),
+    delay: int(-1000, 90000),
+    valid: bool,
+  });
+  forAll(array(row), (items) => {
+    const rows = items.map(({ state, delay, valid }) => ({
+      state,
+      usagePause: {
+        source: "plan" as const,
+        extraOff: false,
+        resetsAt: valid ? new Date(now + delay).toISOString() : "invalid",
+      },
+    }));
+    const first = items
+      .filter((r) => r.valid && r.state === "usage_paused")
+      .map((r) => r.delay)
+      .sort((a, b) => a - b)[0];
+    const expected = first === undefined ? false : first <= 0 ? 30000 : first + 1000;
+    for (const r of rows) expect(isStoppable(r)).toBe(["running", "usage_paused"].includes(r.state));
+    expect(usagePauseRefetchMs(rows, now)).toBe(expected);
+    expect(usagePauseRefetchMs(rows.reverse(), now)).toBe(expected);
+  });
+});
+
+test("27c5dce14d: exhausted extra usage has a distinct reason, and a hard limit hides Continue", () => {
+  for (const canManage of [false, true])
+    for (const limit of [false, true])
+      for (const reason of [null, "extra_off", "extra_used_up"] as const) {
+        const usagePause = {
+          source: "plan" as const,
+          resetsAt: null,
+          limit,
+          extraOff: reason === "extra_off",
+          extraUsedUp: reason === "extra_used_up",
+        };
+        expect(usageContinueOffered({ usagePause })).toBe(!limit);
+        expect(usageContinueBlock({ canManage, usagePause })).toBe(canManage ? reason : "forbidden");
+      }
+});
+
+test("495bb0d15b: waiting words and location agree about showing a computer name", () => {
+  forAll(record({ visible: bool, id: int(1, 10000), since: pick(["", "02:00"]) }), ({ visible, id, since }) => {
+    const machineName = `Computer ${id}`;
+    const r = state({
+      state: "waiting_computer",
+      waitingFor: { machineId: String(id), machineName, since: "2026-10-23T08:00:00Z" },
+    });
+    const words = routineStateWords(r, since, visible);
+    expect(words.values.machine ?? null).toBe(visible ? machineName : null);
+    expect(whereItRuns({ kind: "codex", machineName }, visible)).toBe(visible ? machineName : null);
+  });
+});
+
+test("f5368dfc67: a missed usage wait names its own cause in the ledger and counts as skipped", () => {
+  for (const source of ["plan", "budget"])
+    for (const approvalId of [null, "approval"]) {
+      const code = `waiting_${source}_late`;
+      const run = { status: "missed" as const, code, approvalId };
+      expect(runOutcome(run).key).toBe(`routines.code.${code}`);
+      expect(runPixelStatus(run.status)).toBe("skipped");
+    }
+});
+
+test("calendar windows use the next date only if no slot lies in (now, end], even after a clock change", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 0, 1, hour)).toISOString();
+  forAll(array(record({ id: pick(["a", "b"]), hour: int(-4, 28) })), (rows) => {
+    const slots = rows.map(({ id, hour }) => ({ routineId: id, at: at(hour) }));
+    for (const start of [0, 0, 1, -1]) {
+      const read = futureRunsByRoutine(slots, new Date(at(start)), new Date(at(start + 20)));
+      for (const id of ["a", "b", "c"]) {
+        const hits = rows
+          .filter((r) => r.id === id && r.hour > start && r.hour <= start + 20)
+          .map((r) => at(r.hour))
+          .sort();
+        for (const hour of [start, start + 20, start + 21]) {
+          expect(read({ id, nextRunAt: at(hour) })).toEqual(hits.length ? hits : hour === start + 20 ? [at(hour)] : []);
+        }
+      }
+    }
+  });
+});
+
+test("finished runs stay in their local day across midnight, daylight saving and travel", () => {
+  const was = process.env.TZ;
+  try {
+    const statuses = ["reported", "running", "silent", "failed", "canceled"] as const;
+    const runs = Array.from({ length: 230 }, (_, i) =>
+      run({
+        at: new Date(Date.UTC(2026, 2, 10, -i)).toISOString(),
+        status: statuses[i % statuses.length] ?? "reported",
+      }),
+    );
+    for (const zone of ["UTC", "America/New_York", "Asia/Kathmandu", "UTC"]) {
+      process.env.TZ = zone;
+      for (const date of [10, 11, 10])
+        for (const limit of [4, 1]) {
+          const now = new Date(2026, 2, date, 12);
+          const days = weekOfRuns(runs, now, "en", limit);
+          expect(weekOfRuns(runs, new Date(+now + 1000), "en", limit)).toEqual(days);
+          expect(days).toHaveLength(7);
+          days.forEach(({ cells }, i) => {
+            const day = new Date(2026, 2, date - 6 + i).toDateString();
+            const expected = runs
+              .filter((r) => new Date(r.at).toDateString() === day)
+              .map((r) => runPixelStatus(r.status))
+              .filter((s) => s !== null);
+            expect(cells).toEqual(expected.slice(0, limit));
+          });
+        }
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
+
+test("1a79db7009: screen readers hear a sentence per finished run, at most fourteen", () => {
+  const say = ((key: string, o?: { list?: string }) => o?.list ?? key) as TFunction;
+  const words = runWords(say, "en");
+  forAll(array(pick(["waiting", "silent", "failed", "reported", "running"] as const), { max: 40 }), (statuses) => {
+    const pixels = runPixels(statuses.map((status) => run({ status })));
+    const label = words.label(pixels);
+    expect(label).not.toContain("; ");
+    expect(Array.from(label.match(/routines\.statusWord\.\w+/g) ?? [])).toEqual(
+      pixels.slice(0, 14).map((p) => `routines.statusWord.${p.status}`),
+    );
+    if (pixels.length) expect(label.split(". ")).toHaveLength(Math.min(14, pixels.length));
+  });
+});
+
+test("routine fixes require management and takeover also requires creation for this agent", () => {
+  forAll(
+    record({ canManage: bool, canManageRoutines: bool, canTalk: bool }),
+    ({ canManage, canManageRoutines, canTalk }) => {
+      const row = { canManage, active: false, target: { type: "dm" as const }, pausedReason: "creator_left" };
+      expect(fixFor(row, { canManageRoutines, canTalk })).toBe(
+        canManage && canManageRoutines && canTalk ? "take_over" : null,
+      );
+      expect(fixFor({ ...row, active: true }, { canManageRoutines, canTalk })).toBeNull();
+    },
+  );
+});
+
+test("mailbox labels follow the current list and folder, keeping the first duplicate", () => {
+  const say = ((key: string, o?: { address: string; folder?: string }) =>
+    o ? [o.address, o.folder].filter(Boolean).join(" ") : key) as TFunction;
+  const list = Array.from({ length: 50 }, (_, i) => ({ id: String(i % 30), address: String(i) }));
+  forAll(record({ id: int(0, 35), folder: pick(["INBOX", "Inbox", "Todos"]) }), ({ id, folder }) => {
+    const trigger = { type: "email" as const, accountId: String(id), folder, filter: {} };
+    for (const boxes of [list, undefined, [...list].reverse()]) {
+      const show = routineWhen(say, "en", "UTC", "2026-03-10", boxes);
+      const address = boxes?.find((x) => x.id === String(id))?.address ?? "mail.routine.unknownMailbox";
+      for (let i = 0; i < 2; i++) expect(show({ trigger })).toBe(address + (folder === "Todos" ? " Todos" : ""));
+    }
+  });
+});
+
+test("ea3e3dbb23: a pending pause can be canceled and only an actual continuation says it resumed", () => {
+  const t = ((key: string) => key) as unknown as TFunction;
+  for (const result of ["usage_paused", "running", "error"]) {
+    const events: string[] = [];
+    const say = (word: string) => events.push(word);
+    const r = { ...state({ state: "usage_paused" }), id: "r", agentId: "a" } as Routine;
+    const action = {
+      mutate: (
+        input: { type: string; id: string },
+        callbacks: { onSuccess: (saved: unknown) => void; onError: (e: Error) => void },
+      ) => {
+        expect(input.id).toBe(r.id);
+        say(input.type);
+        if (result === "error") callbacks.onError(new Error("failure"));
+        else callbacks.onSuccess({ state: result });
+      },
+    } as unknown as Parameters<typeof routineControls>[1];
+    const c = routineControls(r, action, t, {
+      say,
+      name: () => "Ada",
+      failed: () => say("failed"),
+      ran: () => say("ran"),
+    });
+    c.continueUsage();
+    c.stop();
+    c.run();
+    c.setActive(true, { done: () => say("done"), undo: () => say("undo") });
+    c.fix("add_agent");
+    c.fix("take_over");
+    c.fix("resume");
+    expect(events).toEqual(
+      result === "error"
+        ? [
+            "continueUsage",
+            "failed",
+            "stop",
+            "failed",
+            "run",
+            "failed",
+            "active",
+            "undo",
+            "failed",
+            "addAgent",
+            "failed",
+            "takeOver",
+            "failed",
+            "active",
+            "failed",
+          ]
+        : [
+            "continueUsage",
+            ...(result === "running" ? ["routines.usagePause.continuedToast"] : []),
+            "stop",
+            "routines.usagePause.canceledToast",
+            "run",
+            "ran",
+            "active",
+            "routines.resumedToast",
+            "done",
+            "addAgent",
+            "routines.fix.addedToast",
+            "takeOver",
+            "routines.fix.takenToast",
+            "active",
+            "routines.resumedToast",
+          ],
+    );
+  }
 });

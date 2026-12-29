@@ -8,8 +8,8 @@ import { isOpenMission, waitingText } from "@dougbot/client/lib/missions";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { MissionStatusChip, missionStatusKey, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { MissionDeliveryCard } from "@/components/missions/MissionCards";
-import { createI18n } from "@/i18n";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());

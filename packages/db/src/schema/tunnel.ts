@@ -1,17 +1,18 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz } from "./columns";
 
 export const tunnelRelayInstallations = pgTable("tunnel_relay_installations", {
   id: uuid().primaryKey(),
   secretHash: text().notNull(),
   alias: text().unique(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  reservedAt: timestamp({ withTimezone: true }),
-  suspendedAt: timestamp({ withTimezone: true }),
+  createdAt: timestampNow(),
+  reservedAt: timestamptz(),
+  suspendedAt: timestamptz(),
   tunnelId: uuid(),
-  lastConnectedAt: timestamp({ withTimezone: true }),
-  checkedAt: timestamp({ withTimezone: true }),
-  busyUntil: timestamp({ withTimezone: true }),
+  lastConnectedAt: timestamptz(),
+  checkedAt: timestamptz(),
+  busyUntil: timestamptz(),
   deleting: boolean().notNull().default(false),
 });
 

@@ -1,7 +1,6 @@
 import type { Me } from "@dougbot/client";
 import {
   DOUG_CENTRAL_MIN_WORKSPACES,
-  type DougCentralDecision,
   type DougCentralTask,
   type DougCentralWorkspace,
   talkableWorkspaces,
@@ -112,43 +111,14 @@ export function swipeStep(dx: number, vx: number, width: number): -1 | 0 | 1 {
   return dx < 0 ? 1 : -1;
 }
 
-/** The decision `step` away from the one at `index`, going round. */
-export function stepDecision<T extends { key: string }>(
-  decisions: readonly T[],
-  index: number,
-  step: number,
-): T | null {
-  if (decisions.length === 0) return null;
-  const n = decisions.length;
-  return decisions[(((index + step) % n) + n) % n] ?? null;
-}
-
-/** The decision in front: the one the person chose while it waits, else the first (the triage's order). */
-export function heroIndex(decisions: readonly { key: string }[], key: string | null): number {
-  if (!key) return 0;
-  return Math.max(
-    0,
-    decisions.findIndex((d) => d.key === key),
-  );
-}
-
-/** A batch's selection with `key` added or taken out. */
-export function toggled(selected: ReadonlySet<string>, key: string): Set<string> {
-  const next = new Set(selected);
-  if (next.has(key)) next.delete(key);
-  else next.add(key);
-  return next;
-}
-
-/** The selection with only what still waits (a decided or delegated decision leaves it). */
-export function stillSelected(selected: ReadonlySet<string>, decisions: readonly { key: string }[]): Set<string> {
-  const keys = new Set(decisions.map((d) => d.key));
-  return new Set([...selected].filter((k) => keys.has(k)));
-}
-
-/** Every decision of the batch that can be handed to its Doug. */
-export const delegableKeys = (decisions: readonly Pick<DougCentralDecision, "key" | "actions">[]) =>
-  decisions.filter((d) => d.actions.includes("delegate")).map((d) => d.key);
+export {
+  delegableKeys,
+  heroIndex,
+  shownInCentralChat,
+  stepDecision,
+  stillSelected,
+  toggled,
+} from "@dougbot/client/lib/doug-central-view";
 
 /** Doug Central is worth offering here: the server says so and the person has two workspaces or more to gather. */
 export function offerShown(me: Pick<Me, "organizations" | "dougCentral"> | undefined | null, skipped: boolean) {
@@ -174,7 +144,3 @@ export function voiceOrg(target: DougCentralTarget, workspaces: readonly DougCen
 /** A Doug's conversation can open here: it has its DM and its workspace answered. */
 export const chatOpens = (w: Pick<DougCentralWorkspace, "doug" | "state" | "standing">) =>
   Boolean(w.doug) && w.state === "ok" && w.standing !== "suspended";
-
-/** What the conversation shows: main messages with words, never a run's quiet first line (`meta.ack`) or a thread's. */
-export const shownInCentralChat = (m: { threadId: string | null; body: string; meta?: unknown }) =>
-  m.threadId === null && m.body.trim().length > 0 && !(m.meta as { ack?: unknown } | undefined)?.ack;

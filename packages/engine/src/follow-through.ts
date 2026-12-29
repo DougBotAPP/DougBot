@@ -20,7 +20,7 @@ import { agentsOnlyIn } from "./agent-work";
 import { managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { runAuthority } from "./authority";
 import { askStillOpen, unrequested } from "./brakes";
-import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
+import { markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { handOffsFrom, sentOpen } from "./consultations";
 import { getChannelCached, zoneOf } from "./context";
@@ -42,6 +42,7 @@ import {
 } from "./loose-ends";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { isWithdrawnRequest } from "./open-requests";
+import { mayHaveRows } from "./org-rows";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
@@ -162,22 +163,7 @@ const isFollowUpLine = (m: Pick<Message, "meta">) =>
  * behind the run (null: nobody), keeps other people's follow-ups there out.
  */
 async function orgHasFollowUps(db: Executor, orgId: string): Promise<boolean> {
-  if (!cachesEnabled() || "rollback" in db) return true;
-  return hasOrgResource(orgId, "followUps", async () => {
-    const [row] = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          isNull(messages.deletedAt),
-          sql`${messages.meta}->'notice'->>'kind' = 'follow_up'`,
-          sql`${messages.meta}->'notice'->'refs'->>'state' = 'pending'`,
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
-  });
+  return mayHaveRows(db, orgId, "followUps");
 }
 
 async function pendingFollowUps(
@@ -211,17 +197,7 @@ async function pendingFollowUps(
 
 /** Reminders of the agent that run it in this conversation at their time (`schedule_reminder` with `ask_agent`). */
 const wakingReminders = async (db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId">, since?: Date) => {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const hasAny = await hasOrgResource(run.orgId, "onceRoutines", async () => {
-      const [row] = await db
-        .select({ id: routines.id })
-        .from(routines)
-        .where(and(eq(routines.orgId, run.orgId), eq(routines.triggerType, "once"), isNull(routines.deletedAt)))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasAny) return [];
-  }
+  if (!(await mayHaveRows(db, run.orgId, "onceRoutines"))) return [];
   return db
     .select({ id: routines.id })
     .from(routines)
@@ -257,17 +233,7 @@ export async function comesBackHere(db: Executor, run: AgentRun) {
     run.workId
       ? []
       : (async () => {
-          if (cachesEnabled() && !("rollback" in db)) {
-            const hasWorks = await hasOrgResource(run.orgId, "agentWorks", async () => {
-              const [row] = await db
-                .select({ id: agentWorks.id })
-                .from(agentWorks)
-                .where(eq(agentWorks.orgId, run.orgId))
-                .limit(1);
-              return Boolean(row);
-            });
-            if (!hasWorks) return [];
-          }
+          if (!(await mayHaveRows(db, run.orgId, "agentWorks"))) return [];
           return db
             .select({ id: agentWorks.id })
             .from(agentWorks)

@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { ACCOUNTS_PROTOCOL } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import {
   type Brain,
   createJobHandlers,
   drainOutbox,
   getAgentBrain,
-  type MachineStatus,
   openPersonAgentDm,
   postPersonMessage,
   postStandInLine,
@@ -20,7 +19,7 @@ import {
 } from "../src";
 import { agentAiState, backgroundAiState } from "../src/ai-status";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, claudeStatus as statusOf } from "./machine-fixtures";
 
 /*
  * ADR 0137 §7, amended 2026-11-15, and ADR doug-0003, addendum 2026-11-20, item 7: the Doug (the team's right hand)
@@ -37,18 +36,6 @@ afterEach(async () => {
 
 const WALTERS = "0193eeee-0000-4000-8000-0000000000a1";
 const HOMES = "0193eeee-0000-4000-8000-0000000000b1";
-
-const statusOf = (id: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
-  id,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
-  ...over,
-});
 
 /** Acme with Lodi, Walter's MacBook (he is the owner), João a member, and the fixture's API key ("main"). */
 async function world() {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust } from "@dougbot/ui/testing/property";
 
 setupDom();
 
@@ -420,5 +421,80 @@ describe("routine titles", () => {
     expect(title.length).toBeLessThanOrEqual(61);
     expect(title.endsWith("…")).toBe(true);
     expect(prompt.startsWith(title.slice(0, -1))).toBe(true);
+  });
+});
+
+test("the schedule cannot save a deferred, rejected or superseded phrase", async () => {
+  for (const outcome of ["accepted", "rejected", "offline", "erased", "superseded"]) {
+    const gate = Promise.withResolvers<void>();
+    const { state } = await open(async (api) => {
+      const parse = api.routines.parseRule;
+      api.routines.parseRule = async (...args) => {
+        if (args[1] === "slow") {
+          await gate.promise;
+          if (outcome === "offline") throw new Error("offline");
+          return parse(args[0], outcome === "rejected" ? "?" : "dias úteis às 8h30", args[2]);
+        }
+        return parse(...args);
+      };
+    });
+    await menu("Resumo da semana", "Editar");
+    await quando(screen().getByRole("dialog", { name: "Resumo da semana" }));
+    const dialog = within(screen().getByRole("dialog", { name: "Quando" }));
+    const save = dialog.getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    const field = dialog.getByLabelText("Frequência");
+    await type(field, "slow");
+    await settle(2);
+    expect(save.disabled).toBe(true);
+    await act(async () => fireEvent.submit(save.form as HTMLFormElement));
+    expect(state.calls.some((c) => c.method === "routines.update")).toBe(false);
+    if (outcome === "erased" || outcome === "superseded")
+      await type(field, outcome === "erased" ? "" : "toda segunda às 9h");
+    gate.resolve();
+    await settle(8);
+    if (outcome === "rejected" || outcome === "offline") expect(save.disabled).toBe(true);
+    else {
+      expect(save.disabled).toBe(false);
+      if (outcome === "accepted") {
+        await click(save);
+        await settle(5);
+        expect(state.calls.find((c) => c.method === "routines.update")?.args[1]).toMatchObject({
+          trigger: { rule: { times: ["08:30"] } },
+        });
+      } else expect(dialog.getByText(/Toda semana, seg, às 09:00/)).toBeTruthy();
+    }
+    cleanup();
+  }
+});
+
+test("2d2db7a7f0: each zone has its own field and the same rule sentence, with and without the picker", async () => {
+  const zones = ["America/Sao_Paulo", "Asia/Tokyo", "Europe/Lisbon"];
+  await open(async (api) => {
+    for (const timezone of zones)
+      await api.routines.create(ORG_ID, {
+        name: timezone,
+        agentId: seedState().agents[0]?.id ?? "",
+        prompt: "Resuma o dia.",
+        target: { type: "dm" },
+        trigger: { type: "schedule", rule: { freq: "daily", times: ["09:00"], timezone } },
+      });
+  });
+  const sentences: string[] = [];
+  for (const name of zones) {
+    await menu(name, "Editar");
+    const page = screen().getByRole("dialog", { name });
+    await quando(page);
+    const dialog = screen().getByRole("dialog", { name: "Quando" });
+    for (const expanded of [false, true]) {
+      if (expanded) await click(within(dialog).getByRole("button", { name: "Ajustar" }));
+      expect(within(dialog).getByRole("combobox", { name: "Fuso horário" }).textContent).toContain("UTC");
+      sentences.push(dialog.querySelector(".routine-when__sentence")?.textContent ?? "");
+    }
+    await key(dialog, "Escape");
+    await key(page, "Escape");
+  }
+  exhaust(sentences, (sentence) => {
+    expect(sentence).toContain("09:00");
+    expect(sentence).toBe(sentences[0] as string);
   });
 });

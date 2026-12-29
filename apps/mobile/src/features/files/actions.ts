@@ -1,16 +1,13 @@
 import { type ArtifactDetail, scrollTestMediaOf, useApi } from "@dougbot/client";
 import { relativeDay } from "@dougbot/client/lib/format";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking } from "react-native";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chooseAction } from "../settings/parts";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { whenKind } from "../shared/logic";
-import { successHaptic } from "../shared/parts";
-import { useDownloadFailed, useKeepOnPhone } from "./saving";
-import { downloadFile, openInDrive, saveToPhotos, shareFile } from "./source";
+import { useCopyActions, useDownloadFailed, useKeepOnPhone } from "./saving";
+import { downloadFile, openInDrive } from "./source";
 
 /** Baixar with its toasts, for a file on screen or one a list only names (`get` brings it first). */
 export function useDownload() {
@@ -36,51 +33,18 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
   const api = useApi();
   const orgId = useOrgId();
   const toast = useToast();
-  const [busy, setBusy] = useState<"share" | "download" | "photos" | null>(null);
-
-  const save = useDownload();
-
+  const copies = useCopyActions(
+    (file: ArtifactDetail, action) => downloadFile(api, orgId, file, action === "share"),
+    () => "photo",
+  );
   const share = async () => {
-    if (!detail || busy) return;
-    setBusy("share");
-    try {
-      await shareFile(api, orgId, detail);
-    } catch {
-      toast({ title: t("mobile.files.shareFailed"), icon: "x" });
-    } finally {
-      setBusy(null);
-    }
+    if (detail) await copies.share(detail);
   };
-
   const download = async () => {
-    if (!detail || busy) return;
-    setBusy("download");
-    await save(
-      () => Promise.resolve(detail),
-      () => setBusy(null),
-    );
-    setBusy(null);
+    if (detail) await copies.download(detail);
   };
-
   const savePhotos = async () => {
-    if (!detail || busy) return;
-    setBusy("photos");
-    try {
-      if (await saveToPhotos(api, orgId, detail)) {
-        successHaptic();
-        toast({ title: t("mobile.files.saved"), icon: "photos" });
-      } else
-        toast({
-          title: t("mobile.files.photosDenied"),
-          subtitle: t("mobile.files.photosDeniedSub"),
-          icon: "x",
-          action: { label: t("mobile.common.openSettings"), onPress: () => void Linking.openSettings() },
-        });
-    } catch {
-      toast({ title: t("mobile.files.saveFailed"), icon: "x" });
-    } finally {
-      setBusy(null);
-    }
+    if (detail) await copies.saveToPhotos(detail);
   };
 
   const drive = () => {
@@ -114,7 +78,7 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
     chooseAction(detail?.title ?? "", items, t("mobile.common.cancel"));
   };
 
-  return { share, download, shareSheet, savePhotos, drive, more, busy };
+  return { share, download, shareSheet, savePhotos, drive, more, busy: copies.busy };
 }
 
 /** "hoje 10:03", "ontem 18:20", "12 de out. 09:15": when the file was saved. */

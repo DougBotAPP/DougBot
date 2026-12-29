@@ -1,3 +1,4 @@
+import { IMPORT_FORMATS, IMPORT_LIMITS as LIMITS } from "@dougbot/tokens/imports";
 import { isSecretFile } from "@dougbot/tokens/names";
 import type { MigrationBundle } from "../../api/types";
 import { MAX_IMPORT_FILE_BYTES } from "../files";
@@ -17,6 +18,7 @@ import {
   type ImportLimit,
   importFileCap,
   isSecretPath,
+  keyAllocator,
   type LeftOut,
   type LeftOutKind,
   normalizePath,
@@ -113,8 +115,6 @@ const DETECTION: ImportSource[] = [
   "openbot",
 ];
 
-/** What one import may carry (IMPORT_LIMITS in packages/engine/src/imports.ts); the rest is listed. */
-const LIMITS = { agents: 200, skills: 300, channels: 300, routines: 1000, notes: 5000 };
 /** The longest to-do or left-out label the server takes (`Bundle` in apps/server/src/routes/app/agent-imports.ts). */
 const LABEL_MAX = 500;
 /** Files about a package rather than in it: never listed as left behind. */
@@ -239,7 +239,8 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
     return items.slice(0, max);
   };
 
-  const skillKeys = new Set(d.skills.map((s) => s.key));
+  // The server caps each agent's references at the same limit as the skills themselves.
+  const skillKeys = new Set(d.skills.slice(0, LIMITS.skills).map((s) => s.key));
   const agents = capped(d.agents, LIMITS.agents, "other", (a) => a.name).map((a) => {
     const name = label(a.name);
     return {
@@ -282,7 +283,7 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
     };
   });
 
-  const noteKeys = new Set<string>();
+  const noteKey = keyAllocator("~");
   const notes = d.notes.flatMap((n) => {
     if (n.agent !== null && !agentKeys.has(n.agent)) {
       left("notes", label(n.key));
@@ -290,9 +291,8 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
     }
     const owner = (n.agent !== null && agentName.get(n.agent)) || label(d.name) || SOURCE_NAME[app];
     return splitNote(clean(n.content, owner)).map((content, i) => {
-      let key = (i ? `${n.key}~${i + 1}` : n.key) || "note";
-      for (let k = 2; noteKeys.has(key); k++) key = `${n.key || "note"}~${k}`;
-      noteKeys.add(key);
+      const base = n.key || "note";
+      const key = noteKey(base, i ? `${n.key}~${i + 1}` : base);
       return { key, agent: n.agent, kind: n.kind, ...(n.title ? { title: label(n.title) } : {}), content };
     });
   });
@@ -348,7 +348,7 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
   const used = files.filter((f) => d.used.has(f.name));
   const seen = new Set<string>();
   const bundle: MigrationBundle = {
-    format: "dougbot.bundle" as MigrationBundle["format"],
+    format: IMPORT_FORMATS[0],
     version: 1,
     source: {
       // Stored imports use this wire id in their deduplication key, including on older servers.

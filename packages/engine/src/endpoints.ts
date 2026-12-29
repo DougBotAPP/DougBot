@@ -7,13 +7,13 @@ import {
   listEndpointModels,
   type ModelInfo,
   parseCustomModel,
-  setCustomModels,
+  prepareCustomModels,
   type ToolSpec,
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
-import { NotFoundError, ValidationError } from "./errors";
+import { cached, caches } from "./cache";
+import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import { assertPublicHttpsUrl, publicHttpsFetch, type ResolveHost } from "./net-guard";
 import { requirePermission } from "./organizations";
@@ -89,6 +89,8 @@ export function cleanEndpointModels(models: EndpointModel[], previous: EndpointM
   if (models.length > MAX_ENDPOINT_MODELS)
     throw new ValidationError(`At most ${MAX_ENDPOINT_MODELS} models`, "endpoint.too_many_models");
   const seen = new Set<string>();
+  const checks = new Map<string, EndpointModel["check"]>();
+  for (const m of previous) if (!checks.has(m.id)) checks.set(m.id, m.check);
   return models.map((m) => {
     const id = m.id.trim();
     if (!MODEL_ID.test(id)) throw new ValidationError(`"${id}" doesn't look like a model id`, "endpoint.model_id");
@@ -98,7 +100,7 @@ export function cleanEndpointModels(models: EndpointModel[], previous: EndpointM
     const p = m.prices;
     if (p && Object.values(p).some((v) => !Number.isSafeInteger(v) || v < 0))
       throw new ValidationError("Prices can't be negative", "endpoint.prices");
-    const check = previous.find((o) => o.id === id)?.check;
+    const check = checks.get(id);
     return { id, ...(label ? { label } : {}), ...(p ? { prices: p } : {}), ...(check ? { check } : {}) };
   });
 }
@@ -115,34 +117,24 @@ const infoOf = (endpointName: string, m: EndpointModel): ModelInfo => ({
 });
 
 /**
- * Puts an organization's endpoint models in memory (`setCustomModels`) from its live `custom` credentials, read like
+ * Puts an organization's endpoint models in memory (`prepareCustomModels`) from its live `custom` credentials, read like
  * other credential rows (cached 30 s, dropped by `invalidateDefaults` on any key change).
  */
 export async function loadEndpointModels(db: Executor, orgId: string) {
-  const rows = (await caches.credentials.getOrLoad(`${orgId}:endpoints`, () =>
-    db
-      .select({
-        id: schema.providerCredentials.id,
-        label: schema.providerCredentials.label,
-        options: schema.providerCredentials.options,
-      })
-      .from(schema.providerCredentials)
-      .where(
-        and(
-          eq(schema.providerCredentials.orgId, orgId),
-          eq(schema.providerCredentials.provider, "custom"),
-          isNull(schema.providerCredentials.revokedAt),
-        ),
-      ),
-  )) as { id: string; label: string; options: { endpoint?: StoredEndpoint } }[];
-  setCustomModels(
-    orgId,
-    Object.fromEntries(
+  const k = schema.providerCredentials;
+  const install = await cached(db, caches.credentials, `${orgId}:endpoints`, async () => {
+    const rows = await db
+      .select({ id: k.id, label: k.label, options: k.options })
+      .from(k)
+      .where(and(eq(k.orgId, orgId), eq(k.provider, "custom"), isNull(k.revokedAt)));
+    return prepareCustomModels(
+      orgId,
       rows.flatMap((r) =>
         (r.options.endpoint?.models ?? []).map((m) => [customModelId(r.id, m.id), infoOf(r.label, m)] as const),
       ),
-    ),
-  );
+    );
+  });
+  install();
 }
 
 /**
@@ -180,6 +172,51 @@ const CHECK_TOOL: ToolSpec = {
 };
 const CHECK_TIMEOUT_MS = 60_000;
 
+/** Models and their checks belong to exactly this combination of settings and sealed key. */
+export function sameCredentialVersion(
+  row: Pick<typeof schema.providerCredentials.$inferSelect, "options" | "secretCiphertext">,
+) {
+  const k = schema.providerCredentials;
+  return and(eq(k.options, row.options), eq(k.secretCiphertext, row.secretCiphertext));
+}
+
+/** Read back just the edited models after checks, including a concurrent edit. */
+export async function savedEndpointModels(db: Database, actorId: string, orgId: string, credentialId: string) {
+  await requirePermission(db, actorId, orgId, "manage_credentials");
+  const k = schema.providerCredentials;
+  const [row] = await db
+    .select({ options: k.options })
+    .from(k)
+    .where(and(eq(k.orgId, orgId), eq(k.id, credentialId)));
+  return row?.options.endpoint?.models ?? [];
+}
+
+/** Commit only against the configuration that was read. A test may finish after a rotation or model edit. */
+async function editEndpoint(db: Database, actorId: string, orgId: string, credentialId: string) {
+  await requirePermission(db, actorId, orgId, "manage_credentials");
+  const k = schema.providerCredentials;
+  const where = and(eq(k.id, credentialId), eq(k.orgId, orgId), eq(k.provider, "custom"), isNull(k.revokedAt));
+  const [row] = await db
+    .select({ options: k.options, label: k.label, secretCiphertext: k.secretCiphertext })
+    .from(k)
+    .where(where);
+  const endpoint = row?.options.endpoint;
+  if (!row || !endpoint) throw new NotFoundError("Credential not found");
+  const save = async (next: StoredEndpoint) => {
+    const [updated] = await db
+      .update(k)
+      .set({ options: { ...row.options, endpoint: next } })
+      .where(and(where, sameCredentialVersion(row)))
+      .returning({ id: k.id });
+    if (!updated) return false;
+    caches.credentials.delete(`${orgId}:${credentialId}`);
+    caches.credentials.delete(`${orgId}:endpoints`);
+    caches.credentials.deletePrefix(`${orgId}:default:`);
+    return true;
+  };
+  return { endpoint, save, label: row.label };
+}
+
 /**
  * One small call per model of an endpoint (admins), through the Model Gateway (recorded as a `summary` call with its
  * tokens and cost): `ok` when it called the tool it was asked to, `no_tools` when it answered without, `failed` with
@@ -192,16 +229,7 @@ export async function checkEndpoint(
   orgId: string,
   credentialId: string,
 ): Promise<EndpointCheck[]> {
-  await requirePermission(db, actorId, orgId, "manage_credentials");
-  const where = and(
-    eq(schema.providerCredentials.id, credentialId),
-    eq(schema.providerCredentials.orgId, orgId),
-    eq(schema.providerCredentials.provider, "custom"),
-    isNull(schema.providerCredentials.revokedAt),
-  );
-  const [row] = await db.select().from(schema.providerCredentials).where(where);
-  const endpoint = row?.options.endpoint;
-  if (!row || !endpoint) throw new NotFoundError("Credential not found");
+  const { endpoint, save } = await editEndpoint(db, actorId, orgId, credentialId);
   const results = await Promise.all(
     endpoint.models.map(async (m): Promise<EndpointCheck> => {
       try {
@@ -221,16 +249,9 @@ export async function checkEndpoint(
       }
     }),
   );
-  const models = endpoint.models.map((m) => ({ ...m, check: results.find((r) => r.model === m.id)?.check ?? m.check }));
-  await db
-    .update(schema.providerCredentials)
-    .set({ options: { ...row.options, endpoint: { ...endpoint, models } } })
-    .where(where);
-  caches.credentials.delete(`${orgId}:${credentialId}`);
-  caches.credentials.delete(`${orgId}:endpoints`);
-  // The test decides whether the endpoint may be picked on its own (`newestOrgKey`).
-  caches.credentials.deletePrefix(`${orgId}:default:`);
-  return results;
+  // Promise.all retains model order even when the last test resolves first.
+  const models = endpoint.models.map((m, i) => ({ ...m, check: results[i]?.check ?? m.check }));
+  return (await save({ ...endpoint, models })) ? results : [];
 }
 
 /** Changes which models an endpoint offers and their prices (admins); checks are run again by the caller. */
@@ -241,30 +262,16 @@ export async function updateEndpointModels(
   credentialId: string,
   models: EndpointModel[],
 ) {
-  await requirePermission(db, actorId, orgId, "manage_credentials");
-  const where = and(
-    eq(schema.providerCredentials.id, credentialId),
-    eq(schema.providerCredentials.orgId, orgId),
-    eq(schema.providerCredentials.provider, "custom"),
-    isNull(schema.providerCredentials.revokedAt),
-  );
-  const [row] = await db.select().from(schema.providerCredentials).where(where);
-  const endpoint = row?.options.endpoint;
-  if (!row || !endpoint) throw new NotFoundError("Credential not found");
+  const { endpoint, save, label } = await editEndpoint(db, actorId, orgId, credentialId);
   const next = { ...endpoint, models: cleanEndpointModels(models, endpoint.models) };
-  await db
-    .update(schema.providerCredentials)
-    .set({ options: { ...row.options, endpoint: next } })
-    .where(where);
+  if (!(await save(next))) throw new ConflictError("The endpoint changed while editing its models");
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
     action: "credential.models_changed",
     target: { type: "credential", id: credentialId },
-    details: { provider: "custom", label: row.label, models: next.models.map((m) => m.id) },
+    details: { provider: "custom", label, models: next.models.map((m) => m.id) },
   });
-  caches.credentials.delete(`${orgId}:${credentialId}`);
-  caches.credentials.delete(`${orgId}:endpoints`);
   return next;
 }
 

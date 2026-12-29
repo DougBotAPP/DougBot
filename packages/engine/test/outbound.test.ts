@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { createWebToolSource, insertMessage, recordRead, type ToolContext } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 // ADR 0117: what a run read from private data never leaves in a web address; what anyone wrote or a tool gave does.
 
@@ -27,21 +27,7 @@ async function runWith(
     author: { type: "person", userId: f.owner.id },
     body,
   });
-  const [row] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!row) throw new Error("no run");
+  const row = await mentionRun(f, trigger.id, { status: "running", background });
   const steps: Step[] = calls.flatMap(([name, content, data, input], i) => [
     ["tool_call", { toolUseId: `t${i}`, name, input: input ?? {} }],
     ["tool_result", { toolUseId: `t${i}`, name, content, ...(data ? { data } : {}) }],

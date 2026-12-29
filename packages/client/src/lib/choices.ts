@@ -11,7 +11,7 @@ export const choiceLetter = (i: number) => String.fromCharCode(65 + i);
 
 /** The option a letter key picks ("b" → 1), or null when the key names none of `count` options. */
 export function choiceOfKey(key: string, count: number): number | null {
-  if (key.length !== 1) return null;
+  if (!/^[a-zA-Z]$/.test(key)) return null;
   const i = key.toUpperCase().charCodeAt(0) - 65;
   return i >= 0 && i < count ? i : null;
 }

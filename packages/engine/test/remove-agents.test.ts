@@ -19,12 +19,9 @@ import {
   type ToolContext,
   undoAgentAction,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A run of @dev on what `userId` wrote in #general: its tools act for that person. */
 async function devRun(fx: Fixture, userId: string, body: string): Promise<ToolContext> {
@@ -72,7 +69,7 @@ async function team(fx: Fixture) {
 
 describe("propose_remove_agents", () => {
   test("any agent with the setup tools posts one card for them all, never itself or the right hand", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [ana, bruno, caio] = await team(f);
     const ctx = await devRun(f, f.owner.id, "@dev apaga todos os outros agentes e vamos reconstruir tudo");
     expect((await gatewayOf(f).granted(ctx)).map((t) => t.name)).toContain(PROPOSE_REMOVE_AGENTS_TOOL);
@@ -94,7 +91,7 @@ describe("propose_remove_agents", () => {
   });
 
   test("an admin archives some of them as themselves, leaving one out, and Undo brings one back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [ana, bruno, caio] = await team(f);
     const ctx = await devRun(f, f.owner.id, "@dev arquiva a Ana, o Bruno e o Caio");
     await call(f, ctx, { agents: ["@ana", "@bruno", "@caio"], reason: "recomeçar" });
@@ -112,7 +109,7 @@ describe("propose_remove_agents", () => {
   });
 
   test("a member who can't archive sends the card to the admins, who decide it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [ana] = await team(f);
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
@@ -130,7 +127,7 @@ describe("propose_remove_agents", () => {
   });
 
   test("deleting is for good under the delete rules, with no Undo", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [ana] = await team(f);
     const ctx = await devRun(f, f.owner.id, "@dev apaga a Ana de vez");
     await call(f, ctx, { agents: ["@ana"], reason: "primeiro arquiva" });
@@ -155,7 +152,7 @@ describe("propose_remove_agents", () => {
     expect(BROWSER_GUIDANCE).toContain(
       "never to DougBot itself, the app you work in, nor ask a person to: change the workspace with your own tools and cards",
     );
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [lodi] = await f.db.select().from(schema.agents).where(eq(schema.agents.builtin, RIGHT_HAND));
     if (!lodi) throw new Error("no right hand");
     const prompt = await rightHandPrompt(

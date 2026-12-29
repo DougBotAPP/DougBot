@@ -1,5 +1,5 @@
-import { type ArtifactDetail, isLiveFileKind, nextFrame, useArtifact } from "@dougbot/client";
-import { type LiveRoom, useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
+import { nextFrame } from "@dougbot/client";
+import { useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
 import {
@@ -44,18 +44,16 @@ import {
   useToast,
   weights,
 } from "@/ui";
-import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
 import { Face } from "../../shared/Face";
 import { useDirectory } from "../../shared/hooks";
 import { pickOne, showActionSheet } from "../../shared/PickerSheet";
 import { errorHaptic, MONO } from "../../shared/parts";
-import { liveClosed, liveRoute } from "../logic";
-import { LiveBar, LiveUnavailable } from "../shared/LiveBar";
+import { LiveBar } from "../shared/LiveBar";
+import { type EditorProps, LiveFileScreen } from "../shared/LiveFileScreen";
 import { usePeerLook } from "../shared/peers";
-import { type LiveDoc, useLiveDoc } from "../shared/useLiveDoc";
 import { useFilePictures } from "../slides/pictures";
-import { useAskAgent, useRevealHere, useTalkFocus } from "../talk/hooks";
+import { useAskAgent, useRevealHere } from "../talk/hooks";
 import { FileTalkLine } from "../talk/TalkLine";
 import {
   askSelection,
@@ -98,37 +96,11 @@ import {
  * `focusId`: a message of the conversation to open at.
  */
 export function DocumentScreen({ id, focusId = null }: { id: string; focusId?: string | null }) {
-  const live = useLiveDoc(id, { kind: "document" });
-  const query = useArtifact(live.orgId, id);
-  const detail = query.data;
-  const title = detail?.title ?? "";
-  const closed = liveClosed(live);
-  useTalkFocus(detail, focusId);
-
-  // A link that named the wrong screen (or a file that isn't a document) gives way to the right one.
-  const docKind = live.room && live.loaded ? live.room.kind : null;
-  const kind = detail?.kind ?? docKind;
-  useEffect(() => {
-    if (!kind || kind === "document") return;
-    if (isLiveFileKind(kind)) router.replace(liveRoute(kind, id));
-    else router.replace({ pathname: "/file/[id]", params: { id } });
-  }, [kind, id]);
-
-  if (closed)
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={undefined} />
-        <LiveUnavailable reason={closed} />
-      </>
-    );
-  if (!live.room || !live.loaded || docKind !== "document")
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={detail} />
-        <DocumentBones />
-      </>
-    );
-  return <LiveDocument live={live} room={live.room} fileId={id} title={title} detail={detail} />;
+  return (
+    <LiveFileScreen id={id} kind="document" focusId={focusId} bones={<DocumentBones />}>
+      {(props) => <LiveDocument {...props} />}
+    </LiveFileScreen>
+  );
 }
 
 /** The block being edited: its id, and where the caret goes once (a block just opened, split or restyled). */
@@ -142,19 +114,7 @@ type Caret = { start: number; end: number };
 /** An address a link may have (the rich text's own rule: https, http or mailto). */
 const LINKABLE = /^(https?:\/\/|mailto:)\S+$/i;
 
-function LiveDocument({
-  live,
-  room,
-  fileId,
-  title,
-  detail,
-}: {
-  live: LiveDoc;
-  room: LiveRoom;
-  fileId: string;
-  title: string;
-  detail: ArtifactDetail | undefined;
-}) {
+function LiveDocument({ live, room, fileId, title, detail }: EditorProps) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const toast = useToast();

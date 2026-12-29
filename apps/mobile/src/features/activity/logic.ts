@@ -1,6 +1,7 @@
 import type { AppNotification, MediaKind, NotificationActor, Routine } from "@dougbot/client";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
+import { DECISION_FILTERS, type DecisionFilter, type DecisionKind } from "@dougbot/client/lib/decisions";
 import { namesText, upperFirst } from "@dougbot/client/lib/format";
 import { upcomingRoutines } from "@dougbot/client/lib/home";
 import { mediaKindOf } from "@dougbot/client/lib/media";
@@ -19,64 +20,7 @@ import { daysAgo } from "../shared/logic";
 /** `done`: "Concluídas", what I marked done (the last 30 days), by when. */
 export type ActivityFilter = "all" | "waiting" | "done";
 
-/**
- * Waiting ones in this order: an agent stuck in its browser or waiting for a secret (both expire in minutes), an
- * agent's question, my turn at the table, an approval, then someone asking to join (nobody's work waits on it);
- * newest first within a kind. Any other decision (to connect, to spend, an idea) ranks with the approvals, newest
- * first among them: never above what expires in minutes.
- */
-const WAITING_ORDER: string[] = ["browser_handoff", "secret_request", "agent_question", "approval", "join_request"];
-const waitingRank = (kind: string) => {
-  const at = WAITING_ORDER.indexOf(kind);
-  return at >= 0 ? at : WAITING_ORDER.indexOf("approval");
-};
-
-export const isVisible = (n: Pick<AppNotification, "doneAt" | "snoozedUntil">, now = Date.now()) =>
-  !n.doneAt && !(n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now);
-
-export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
-}
-
-export type DayGroup = "today" | "yesterday" | "week" | "older";
-const DAY_GROUPS: DayGroup[] = ["today", "yesterday", "week", "older"];
-
-export function dayGroupOf(iso: string, now = new Date()): DayGroup {
-  const days = daysAgo(iso, now);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return "week";
-  return "older";
-}
-
-/** The screen's sections: waiting first, then the rest by day (empty groups left out). */
-export function activitySections(
-  items: AppNotification[],
-  filter: ActivityFilter,
-  now = new Date(),
-): { waiting: AppNotification[]; days: [DayGroup, AppNotification[]][] } {
-  if (filter === "done") {
-    const done = items.filter((n) => n.doneAt);
-    return { waiting: [], days: byDay(done, (n) => n.doneAt ?? n.updatedAt, now) };
-  }
-  const visible = items.filter((n) => isVisible(n, now.getTime()));
-  const waiting = sortWaiting(visible.filter((n) => n.waiting));
-  if (filter === "waiting") return { waiting, days: [] };
-  return {
-    waiting,
-    days: byDay(
-      visible.filter((x) => !x.waiting),
-      (n) => n.updatedAt,
-      now,
-    ),
-  };
-}
-
-function byDay(list: AppNotification[], at: (n: AppNotification) => string, now: Date) {
-  const groups = new Map<DayGroup, AppNotification[]>(DAY_GROUPS.map((g) => [g, []]));
-  for (const n of [...list].sort((a, b) => at(b).localeCompare(at(a)))) groups.get(dayGroupOf(at(n), now))?.push(n);
-  return [...groups].filter(([, l]) => l.length > 0);
-}
+export { activitySections, type DayGroup, dayGroupOf, isVisible, sortWaiting } from "@dougbot/client/lib/notifications";
 
 /** Who did it, said short: the first one or two names and how many more. */
 export interface Who {
@@ -88,7 +32,7 @@ export interface Who {
 }
 
 export function whoOf(actors: NotificationActor[], nameOf: (a: NotificationActor) => string): Who {
-  const names = actors.map(nameOf).filter((n, i, all) => n !== "" && all.indexOf(n) === i);
+  const names = [...new Set(actors.map(nameOf).filter(Boolean))];
   const first = names[0] ?? "";
   const second = names[1] ?? null;
   const shown = second ? 2 : first ? 1 : 0;
@@ -226,12 +170,7 @@ export function upcomingDay(iso: string, now = new Date()): "today" | "tomorrow"
 
 // ── Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) ─────────────────────────────────────────
 
-/** What a decision is about, for Decisões' chips: approve something, connect something, money, or anything else. */
-export type DecisionKind = "approve" | "connect" | "spend" | "other";
-
-/** Decisões' chips, in order: Tudo, then the three kinds (`other` shows only under Tudo). */
-export type DecisionChip = "all" | Exclude<DecisionKind, "other">;
-export const DECISION_CHIPS: readonly DecisionChip[] = ["all", "approve", "connect", "spend"];
+export { DECISION_FILTERS as DECISION_CHIPS, type DecisionFilter as DecisionChip, type DecisionKind };
 
 const APPROVE: ReadonlySet<string> = new Set([
   "approval",
@@ -267,16 +206,6 @@ export function decisionKindOf(kind: string): DecisionKind {
 }
 
 /** The waiting items a chip shows, in their order. */
-export function decisionsFor<T extends Pick<AppNotification, "kind">>(items: readonly T[], chip: DecisionChip): T[] {
+export function decisionsFor<T extends Pick<AppNotification, "kind">>(items: readonly T[], chip: DecisionFilter): T[] {
   return chip === "all" ? [...items] : items.filter((n) => decisionKindOf(n.kind) === chip);
-}
-
-/** How many wait under each chip. */
-export function decisionCounts(items: readonly Pick<AppNotification, "kind">[]): Record<DecisionChip, number> {
-  const counts: Record<DecisionChip, number> = { all: items.length, approve: 0, connect: 0, spend: 0 };
-  for (const n of items) {
-    const k = decisionKindOf(n.kind);
-    if (k !== "other") counts[k]++;
-  }
-  return counts;
 }

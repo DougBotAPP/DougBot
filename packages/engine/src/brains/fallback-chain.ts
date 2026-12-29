@@ -12,6 +12,8 @@ import {
   PROVIDERS,
   type ProviderId,
   parseCustomModel,
+  primarySlotKey,
+  fallbackSlotKey as slotKey,
   withoutImages,
 } from "@dougbot/providers";
 import type { Agent } from "../agents";
@@ -150,36 +152,7 @@ export interface CustomFallbackHealth {
   ): Promise<boolean>;
 }
 
-/** Canonical identity string for deduplicating, skipping tried slots, and preserving mid-run stickiness. */
-export function slotKey(
-  slot: Pick<AgentFallbackInput, "kind" | "provider" | "credentialId" | "machineId" | "machineAccountId" | "model">,
-): string {
-  if (slot.kind === "api") {
-    const provider =
-      slot.provider ?? (slot.model && !isAutoModel(slot.model) ? modelProvider(slot.model) : null) ?? "unknown";
-    const cred = slot.credentialId ?? "default";
-    const model = slot.model && !isAutoModel(slot.model) ? slot.model : AUTO_MODEL;
-    return `api:${provider}:${cred}:${model}`;
-  }
-  const account = slot.machineAccountId ?? "default";
-  const model = slot.model && !isAutoModel(slot.model) ? slot.model : AUTO_MODEL;
-  return `plan:${slot.kind}:${slot.machineId ?? "none"}:${account}:${model}`;
-}
-
-/** Primary slot identity (`#1`) used to reject duplicate entries in the fallback chain. */
-export function primarySlotKey(
-  agent: Pick<Partial<Agent>, "brain" | "model" | "credentialId" | "machineId" | "brainAccountId" | "brainModel">,
-): string {
-  const brain = agent.brain ?? "model";
-  if (brain === "model") {
-    const model = agent.model && !isAutoModel(agent.model) ? agent.model : AUTO_MODEL;
-    const provider = model !== AUTO_MODEL ? (modelProvider(model) ?? "unknown") : "auto";
-    return `api:${provider}:${agent.credentialId ?? "default"}:${model}`;
-  }
-  return `plan:${brain}:${agent.machineId ?? "none"}:${agent.brainAccountId ?? "default"}:${
-    agent.brainModel && !isAutoModel(agent.brainModel) ? agent.brainModel : AUTO_MODEL
-  }`;
-}
+export { primarySlotKey, slotKey };
 
 function rowToSlot(row: typeof schema.agentAiFallbacks.$inferSelect): AgentFallbackSlot | null {
   if (!isFallbackSlotKind(row.kind)) return null;

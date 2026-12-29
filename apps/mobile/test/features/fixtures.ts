@@ -1,19 +1,20 @@
 import type { Agent, AppNotification, Approval, Message, Mission, MissionDecision, ThreadInfo } from "@dougbot/client";
-import { resources } from "@dougbot/i18n";
+import type { AppLocale } from "@dougbot/i18n/locale";
 import i18next, { type TFunction } from "i18next";
-import { featureKeysEn } from "../../src/features/i18n/keys.en";
-import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
-import { withMobileKeys } from "../../src/i18n/merge";
+import { phoneBundles } from "../../src/i18n/merge";
 
 /** Small builders for the screens' pure logic (only the fields each test cares about change). */
 
 /** The app's `t` in one language: the shared strings with the phone's own, as the app merges them. */
-export async function translator(lng: "pt-BR" | "en"): Promise<TFunction> {
+export async function translator(lng: AppLocale, fallbackLng: AppLocale | false = "pt-BR"): Promise<TFunction> {
   const i18n = i18next.createInstance();
   await i18n.init({
     lng,
-    fallbackLng: "pt-BR",
-    resources: withMobileKeys(resources, { "pt-BR": featureKeysPtBR, en: featureKeysEn }),
+    fallbackLng,
+    resources: {
+      [lng]: { ...phoneBundles[lng] },
+      ...(fallbackLng && fallbackLng !== lng ? { [fallbackLng]: { ...phoneBundles[fallbackLng] } } : {}),
+    },
     interpolation: { escapeValue: false },
   });
   return i18n.t;

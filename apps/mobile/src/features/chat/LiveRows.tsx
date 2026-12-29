@@ -22,7 +22,6 @@ import { barStep, formatDuration, liveCalmSummary } from "@dougbot/client/lib/wo
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ActivityIndicator,
   Pressable,
   Text as RNText,
   ScrollView,
@@ -167,7 +166,7 @@ export function WorkingLine({
   const botId = lead?.id ?? null;
   if (org && calmChat(org) && agents.length > 0) {
     const liveRun = runs.find((r) => r.agentId === botId) ?? runs[0];
-    const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
+    const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now, calmOpen) : null;
     const livePlan = liveRun?.plan ?? [];
     return (
       <View style={inline ? styles.inline : styles.dock}>

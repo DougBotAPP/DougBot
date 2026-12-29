@@ -8,7 +8,7 @@ import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
 import { fold } from "@dougbot/ui/search";
-import type { TFunction } from "i18next";
+import type { i18n, TFunction } from "i18next";
 import type { GovernanceTab } from "@/components/governance/GovernanceSection";
 import { picksAppIcon } from "@/lib/app-icon";
 import { inDesktopApp } from "@/lib/desktop-env";
@@ -379,12 +379,19 @@ export interface SettingsPlace {
   terms: string;
 }
 
+/** Literal search synonyms have no interpolation. Read the loaded catalog once, including the English fallback. */
+export function settingsTerms(instance: i18n): Record<string, string> {
+  const read = (language: string) => instance.getResource(language, "translation", "settingsFinder.terms");
+  return read(instance.language) ?? read("en") ?? {};
+}
+
 /** Everything this person can open in this workspace's settings, each section followed by its settings. */
 export function settingsIndex({
   t,
+  i18n,
   facts = {},
   ...given
-}: { t: TFunction; facts?: SettingsFacts } & Omit<Where, "facts">): SettingsPlace[] {
+}: { t: TFunction; i18n: i18n; facts?: SettingsFacts } & Omit<Where, "facts">): SettingsPlace[] {
   const where: Where = { ...given, facts };
   const { org, server, others } = where;
   const personal = isPersonal(org);
@@ -394,8 +401,7 @@ export function settingsIndex({
   const short = settingsShort(org, server, others, advanced);
   const parts = settingsParts(org, advanced);
   const nav = settingsNav(open, short, parts);
-  // Read loosely: a key missing in a language falls back to English, as everywhere.
-  const terms = t("settingsFinder.terms", { returnObjects: true }) as unknown as Record<string, string>;
+  const terms = settingsTerms(i18n);
   const pathOf = (...names: string[]) => names.filter((name, i) => name && name !== names[i - 1]).join(" › ");
 
   // The entry marked while a section is open, as the page marks it: a team's technical sections without Modo Dev are
@@ -410,6 +416,14 @@ export function settingsIndex({
     .map((s) => ({ ...s, marked: markedFor(s.id) }))
     .sort((a, b) => entries.indexOf(a.marked) - entries.indexOf(b.marked));
 
+  const bySection = new Map<SettingsSection, SettingId[]>();
+  for (const key of Object.keys(SETTINGS) as SettingId[]) {
+    const { section } = SETTINGS[key];
+    const id = typeof section === "function" ? section(where) : section;
+    const keys = bySection.get(id);
+    if (keys) keys.push(key);
+    else bySection.set(id, [key]);
+  }
   return listed.flatMap(({ id, icon, marked }): SettingsPlace[] => {
     const entryName = settingsEntryName(t, org, marked);
     // A team's `general` is Empresa in Geral's list, and an entry's own section goes by its tab.
@@ -426,9 +440,8 @@ export function settingsIndex({
       path: isEntry ? above || t(personal ? "settings.title" : "places.settingsTitle") : pathOf(above, entryName),
       terms: `${terms[id] ?? ""} ${name}`,
     };
-    const settings = (Object.keys(SETTINGS) as SettingId[]).flatMap((key): SettingsPlace[] => {
+    const settings = (bySection.get(id) ?? []).flatMap((key): SettingsPlace[] => {
       const s: Setting = SETTINGS[key];
-      if ((typeof s.section === "function" ? s.section(where) : s.section) !== id) return [];
       if (s.when && !s.when(where)) return [];
       return [
         {
@@ -449,31 +462,50 @@ export function settingsIndex({
 
 /** Words split as people read them; a language written without spaces matches anywhere in the text. */
 const SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
-const starts = (text: string, word: string) =>
-  SPACELESS.test(word) ? text.includes(word) : text.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(word));
+const BREAK = /[^\p{L}\p{N}]+/gu;
+// The leading space marks the first word too. A query word contains no separator, so it cannot cross a boundary.
+const searchable = (text: string) => ` ${text.replace(BREAK, " ")}`;
 
-/**
- * The places every word of `query` leads to, accents and case ignored: what they are called first, then the other words
- * they go by. The path helps narrow ("conta fuso") and alone finds nothing, or a section's name would list all of it.
- */
-export function findSettings(index: readonly SettingsPlace[], query: string): SettingsPlace[] {
-  const asked = fold(query).trim();
-  const words = asked.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  if (words.length === 0) return [];
-  const rank = (place: SettingsPlace) => {
+/** Prepare only the visible settings, once per language and list. Keep navigation order within each rank. */
+export function settingsSearch(index: readonly SettingsPlace[]) {
+  const rows = index.map((place) => {
     const title = fold(place.title);
-    const terms = fold(place.terms);
-    const path = fold(place.path);
-    const named = words.filter((w) => starts(title, w)).length;
-    if (title.startsWith(asked)) return 0;
-    if (named === words.length) return 1;
-    const own = words.filter((w) => starts(title, w) || starts(terms, w)).length;
-    if (own === 0 || !words.every((w) => starts(title, w) || starts(terms, w) || starts(path, w))) return null;
-    return named > 0 ? 2 : own === words.length ? 3 : 4;
+    return {
+      place,
+      title,
+      words: searchable(title),
+      terms: searchable(fold(place.terms)),
+      path: searchable(fold(place.path)),
+    };
+  });
+  return (query: string): SettingsPlace[] => {
+    const asked = fold(query).trim();
+    const words = asked
+      .split(BREAK)
+      .filter(Boolean)
+      .map((w) => (SPACELESS.test(w) ? w : ` ${w}`));
+    if (!words.length) return [];
+    const bucket = (): SettingsPlace[] => [];
+    const ranks = [bucket(), bucket(), bucket(), bucket(), bucket()] as const;
+    places: for (const row of rows) {
+      if (row.title.startsWith(asked)) {
+        ranks[0].push(row.place);
+        continue;
+      }
+      let named = 0;
+      let own = 0;
+      for (const word of words) {
+        if (row.words.includes(word)) named++;
+        else if (!row.terms.includes(word)) {
+          if (row.path.includes(word)) continue;
+          continue places;
+        }
+        own++;
+      }
+      if (!own) continue;
+      const rank = named === words.length ? 1 : named > 0 ? 2 : own === words.length ? 3 : 4;
+      ranks[rank].push(row.place);
+    }
+    return ranks.flat();
   };
-  return index
-    .map((place, order) => ({ place, order, rank: rank(place) }))
-    .filter((r) => r.rank !== null)
-    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.order - b.order)
-    .map((r) => r.place);
 }

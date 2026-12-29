@@ -15,6 +15,7 @@ import {
 } from "@dougbot/client";
 import { type AgentComputerFacts, entryState } from "@dougbot/client/lib/agent-computer";
 import { computerEdition, setupView } from "@dougbot/client/lib/computer";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { useQuery } from "@tanstack/react-query";
@@ -56,7 +57,7 @@ export function useAgentComputer(
   const forbidden = desktopQ.error instanceof ApiError && desktopQ.error.status === 403;
   const watches = desktopQ.isSuccess;
   const machines = useMachines(org.id);
-  const machine = machines.data?.find((m) => m.agents.some((a) => a.id === agent.id)) ?? null;
+  const machine = machineForAgent(machines.data, agent.id) ?? null;
   const browserQ = useAgentBrowserSettings(org.id, agent.id, watches);
   const scopesQ = useQuery({
     queryKey: keys.scopes(org.id, agent.id),

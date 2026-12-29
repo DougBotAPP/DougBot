@@ -1,15 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** An agent's approvals level over the API (ADR 0173): on the agent, changed by who manages agents. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 type Agent = { id: string; approvalsLevel: string };
 
 test("an agent's approvals level: risky when made, changed by PATCH, never by a member, in the OpenAPI document", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -43,7 +42,7 @@ test("an agent's approvals level: risky when made, changed by PATCH, never by a 
 });
 
 test("the workspace's level: in its settings, set by who manages agents, followed by agents without their own", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

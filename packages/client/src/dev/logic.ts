@@ -1,5 +1,5 @@
 import type { Mission } from "../api/types";
-import { type PatchLine, parsePatch } from "../lib/artifacts";
+import { type PatchLine, readPatch } from "../lib/artifacts";
 import { type CodeToken, codeHighlighter } from "../lib/code";
 import { isOpenMission, waitingParts } from "../lib/missions";
 import type { DevChanges, DevCheck, DevLocalProject, DevPull, DevReview } from "./types";
@@ -377,14 +377,13 @@ export function patchFiles(patch: string): DevPatchFile[] {
       headerPath(/^diff --git .+ ("?b\/.+)$/m.exec(head)?.[1] ?? "") ??
       "";
     if (!path) continue;
-    const lines = hunks < 0 ? [] : parsePatch(block.slice(hunks));
+    const { lines, counts } = readPatch(hunks < 0 ? "" : block.slice(hunks));
     const from = named("rename from");
     out.push({
       path,
       ...splitPath(path),
       lines,
-      added: lines.filter((l) => l.kind === "add").length,
-      removed: lines.filter((l) => l.kind === "del").length,
+      ...counts,
       binary: /^(Binary files |GIT binary patch)/m.test(head),
       fate: from
         ? "renamed"

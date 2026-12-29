@@ -5,7 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport, SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import { ErrorCode, JSONRPCResponseSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
 import { z } from "zod";
 import { ARTIFACT_LIMITS, type ArtifactDeps, createFileArtifact, fileReach } from "../artifacts";
@@ -226,31 +226,34 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
         structuredContent?: unknown;
       };
       // An app's page is the person's view of the answer, never words the model reads, kept or too large to keep.
-      const views = (res.content ?? []).filter((c) => c.type === "resource" && isAppResource(c.resource));
-      const app = views.map((c) => appResourceOf(c.resource)).find((found) => found !== null) ?? undefined;
+      let hasView = false;
+      let app: McpAppResource | null = null;
       const files: NonNullable<McpCallResult["files"]> = [];
       let verbatim = false;
-      // GitHub's `get_file_contents` sends the file itself as an embedded resource next to a one-line text block.
-      const parts = (res.content ?? [])
-        .filter((c) => !views.includes(c))
-        .flatMap((c) => {
-          if (c.type === "text") return c.text ?? "";
-          if (c.type === "resource" && typeof c.resource?.text === "string") {
-            verbatim = true;
-            return c.resource.text;
-          }
-          if (c.type === "resource_link" && c.uri) return c.name ? `${c.name}: ${c.uri}` : c.uri;
-          const base64 = c.type === "resource" ? c.resource?.blob : c.data;
-          if (typeof base64 !== "string" || !base64) return `[${c.type}]`;
-          files.push({
-            name: c.resource?.uri?.split(/[?#]/)[0]?.split("/").pop() || null,
-            contentType: (c.type === "resource" ? c.resource?.mimeType : c.mimeType) ?? null,
-            base64,
-          });
-          return [];
-        });
+      const parts: string[] = [];
+      for (const c of res.content ?? []) {
+        const resource = c.type === "resource" ? c.resource : undefined;
+        if (isAppResource(resource)) {
+          hasView = true;
+          app ??= appResourceOf(resource);
+        } else if (c.type === "text") parts.push(c.text ?? "");
+        else if (typeof resource?.text === "string") {
+          verbatim = true;
+          parts.push(resource.text);
+        } else if (c.type === "resource_link" && c.uri) parts.push(c.name ? `${c.name}: ${c.uri}` : c.uri);
+        else {
+          const base64 = c.type === "resource" ? resource?.blob : c.data;
+          if (typeof base64 !== "string" || !base64) parts.push(`[${c.type}]`);
+          else
+            files.push({
+              name: resource?.uri?.split(/[?#]/)[0]?.split("/").pop() || null,
+              contentType: (c.type === "resource" ? resource?.mimeType : c.mimeType) ?? null,
+              base64,
+            });
+        }
+      }
       if (parts.length === 0 && res.structuredContent !== undefined) parts.push(JSON.stringify(res.structuredContent));
-      if (parts.length === 0 && views.length > 0) parts.push("[interactive view]");
+      if (parts.length === 0 && hasView) parts.push("[interactive view]");
       return {
         content: parts.join("\n"),
         isError: res.isError === true,
@@ -397,52 +400,13 @@ function textBlocks(result: unknown): unknown {
   };
 }
 
-/** The JSON text normalized by `jsonRpcMembers`; null when it isn't JSON. */
-function jsonRpcText(text: string): string | null {
+/** A JSON-RPC message or batch, normalized for the SDK. Non-JSON data passes through verbatim. */
+function normalizedMessage(text: string): unknown {
   try {
-    return JSON.stringify(jsonRpcMembers(JSON.parse(text)));
+    return jsonRpcMembers(JSON.parse(text));
   } catch {
-    return null;
+    return undefined;
   }
-}
-
-/**
- * Rewrites each SSE event whose data is JSON as one `data:` line; every other line passes as it came. An event's data
- * may span several `data:` lines (joined with \n) and lines may end in \r\n, \r or \n, as SSE allows.
- */
-function sseJsonRpcEvents(): TransformStream<string, string> {
-  let rest = "";
-  let data: string[] = [];
-  let raw: string[] = [];
-  const line = (l: string, out: TransformStreamDefaultController<string>) => {
-    if (l.startsWith("data:")) {
-      data.push(l.slice(l.startsWith("data: ") ? 6 : 5));
-      raw.push(l);
-      return;
-    }
-    if (l === "") {
-      const json = data.length > 0 ? jsonRpcText(data.join("\n")) : null;
-      for (const r of json === null ? raw : [`data: ${json}`]) out.enqueue(`${r}\n`);
-      data = [];
-      raw = [];
-    }
-    out.enqueue(`${l}\n`);
-  };
-  return new TransformStream({
-    transform(chunk, out) {
-      const text = rest + chunk;
-      // A trailing \r may be the first half of \r\n: wait for the next chunk to tell.
-      const cut = text.endsWith("\r") ? text.length - 1 : text.length;
-      const lines = text.slice(0, cut).split(/\r\n|\r|\n/);
-      rest = (lines.pop() ?? "") + text.slice(cut);
-      for (const l of lines) line(l, out);
-    },
-    flush(out) {
-      if (rest.endsWith("\r")) line(rest.slice(0, -1), out);
-      else if (rest) raw.push(rest);
-      for (const r of raw) out.enqueue(`${r}\n`);
-    },
-  });
 }
 
 /** The id of the JSON-RPC request a POST carries; null for anything else. */
@@ -457,51 +421,84 @@ function requestId(init: RequestInit | undefined): string | number | null {
   }
 }
 
-/** Whether an event's data is the answer to request `id`. */
-function answers(data: string, id: string | number) {
-  try {
-    const said: unknown = JSON.parse(data);
-    return isRecord(said) && said.id === id && ("result" in said || "error" in said);
-  } catch {
-    return false;
-  }
-}
-
 /**
- * A request's event stream, one line a chunk (`sseJsonRpcEvents`), answering "Connection closed" for it when the stream
- * ends or breaks without its answer and nothing in it can be resumed (no event `id`). The SDK only reports such a
- * stream and leaves the request waiting its whole minute, to end as a timeout
- * (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+ * Normalize each complete SSE event once. A POST without an answer or resumable event must fail as soon as the
+ * stream ends, or the SDK waits a minute for a reply (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
  */
-function closedWhenUnanswered(events: ReadableStream<string>, id: string | number, signal?: AbortSignal | null) {
-  const reader = events.getReader();
-  let answered = false;
-  let resumable = false;
-  const lost = (out: ReadableStreamDefaultController<string>) => {
-    const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
-    // The blank lines first end whatever event the stream was cut in the middle of.
-    out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
-    out.close();
+function sseJsonRpcEvents(stream: ReadableStream<string>, init?: RequestInit) {
+  const reader = stream.getReader();
+  const id = requestId(init);
+  let waiting = id !== null;
+  let afterCR = false;
+  const fragments: string[] = [];
+  const raw: string[] = [];
+  let token = "";
+  let event = "";
+  const line = (l: string) => {
+    if (l === "data" || l.startsWith("data:")) {
+      raw.push(l);
+      return "";
+    }
+    if (l === "id" || l.startsWith("id:")) token = l.slice(l.startsWith("id: ") ? 4 : 3);
+    if (l === "event" || l.startsWith("event:")) event = l.slice(l.startsWith("event: ") ? 7 : 6);
+    let payload = "";
+    if (!l) {
+      // Only a dispatched event reaches the SDK. It ignores answers on other event types.
+      if (raw.length) {
+        const value = normalizedMessage(raw.map((r) => r.slice(r.startsWith("data: ") ? 6 : 5)).join("\n"));
+        if (token && !token.includes("\0")) waiting = false;
+        if (
+          waiting &&
+          (!event || event === "message") &&
+          isRecord(value) &&
+          value.id === id &&
+          JSONRPCResponseSchema.safeParse(value).success
+        )
+          waiting = false;
+        payload = value === undefined ? `${raw.join("\n")}\n` : `data: ${JSON.stringify(value)}\n`;
+        raw.length = 0;
+      }
+      token = event = "";
+    }
+    return `${payload}${l}\n`;
   };
   return new ReadableStream<string>({
     async pull(out) {
-      let next: Awaited<ReturnType<typeof reader.read>>;
-      try {
-        next = await reader.read();
-      } catch (error) {
-        // Our own side closing the session isn't the server's connection dropping.
-        if (answered || resumable || signal?.aborted) out.error(error);
-        else lost(out);
-        return;
+      let output = "";
+      while (!output) {
+        let next: Awaited<ReturnType<typeof reader.read>>;
+        try {
+          next = await reader.read();
+        } catch (error) {
+          if (!waiting || init?.signal?.aborted) throw error;
+          next = { done: true, value: undefined };
+        }
+        if (next.done) {
+          // Discard unterminated data. End any partial event before delivering the error.
+          if (waiting && !init?.signal?.aborted) {
+            const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
+            out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
+          }
+          out.close();
+          return;
+        }
+        const chunk = next.value;
+        if (!chunk) continue;
+        // CR itself ends a line immediately. Swallow just the LF of a CRLF split across chunks.
+        const lines = (afterCR && chunk.startsWith("\n") ? chunk.slice(1) : chunk).split(/\r\n?|\n/);
+        afterCR = chunk.endsWith("\r");
+        const tail = lines.pop();
+        // Scan each chunk once. Only join a fragmented line when it is complete.
+        for (const l of lines) {
+          if (fragments.length) {
+            fragments.push(l);
+            output += line(fragments.join(""));
+            fragments.length = 0;
+          } else output += line(l);
+        }
+        if (tail) fragments.push(tail);
       }
-      if (next.done) {
-        if (answered || resumable) out.close();
-        else lost(out);
-        return;
-      }
-      if (/^id: ?[^\r\n]/.test(next.value)) resumable = true;
-      else if (next.value.startsWith("data:") && answers(next.value.slice(5), id)) answered = true;
-      out.enqueue(next.value);
+      out.enqueue(output);
     },
     cancel: (reason) => reader.cancel(reason),
   });
@@ -512,7 +509,7 @@ function closedWhenUnanswered(events: ReadableStream<string>, id: string | numbe
  * reads them: the SDK refuses a whole response for one extra top-level member (some servers add their own, like a
  * `fonte` beside `result`), where other MCP clients ignore it. `result` and `error` pass untouched, so their shapes are
  * still checked; redirects and failed responses pass as they came. The event stream answering a request also says so
- * when it is lost before the answer (`closedWhenUnanswered`).
+ * when it is lost before the answer (`sseJsonRpcEvents`).
  */
 export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
   return async (url, init) => {
@@ -522,12 +519,9 @@ export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
     let body: string | ReadableStream<Uint8Array>;
     if (type.includes("application/json")) {
       const text = await res.text();
-      body = jsonRpcText(text) ?? text;
+      body = JSON.stringify(normalizedMessage(text)) ?? text;
     } else if (type.includes("text/event-stream")) {
-      const events = res.body.pipeThrough(new TextDecoderStream()).pipeThrough(sseJsonRpcEvents());
-      const asked = requestId(init);
-      const heard = asked === null ? events : closedWhenUnanswered(events, asked, init?.signal);
-      body = heard.pipeThrough(new TextEncoderStream());
+      body = sseJsonRpcEvents(res.body.pipeThrough(new TextDecoderStream()), init).pipeThrough(new TextEncoderStream());
     } else {
       return res;
     }

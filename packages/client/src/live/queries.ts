@@ -1,9 +1,8 @@
-import { keepPreviousData, type QueryClient, useMutation, useQuery, type useQueryClient } from "@tanstack/react-query";
+import { useQuery, type useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiChange, useApiQuery, useApiWrite, useRefreshOnSuccess } from "../api/api-hooks";
 import { useApi } from "../api/context";
-import { keys } from "../api/keys";
+import { keepWithin, keys } from "../api/keys";
 import type { CreateLiveFileInput, PresenceSummary } from "./types";
 
 /**
@@ -31,10 +30,7 @@ export const liveKeys = {
 
 /** "Novo" › Planilha, Apresentação, Quadro: the file comes back (the Drive refreshes); open it with `useLiveRoom`. */
 export function useCreateLiveFile(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: CreateLiveFileInput) => api.live.create(orgId, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  }));
+  return useRefreshOnSuccess(keys.artifacts(orgId), (api, input: CreateLiveFileInput) => api.live.create(orgId, input));
 }
 
 /**
@@ -53,7 +49,7 @@ export function useLivePresence(orgId: string, fileIds: readonly string[], optio
     enabled: (options.enabled ?? true) && list.length > 0,
     refetchInterval: LIVE_PRESENCE_REFRESH_MS,
     staleTime: 5_000,
-    placeholderData: keepPreviousData,
+    placeholderData: keepWithin(liveKeys.presenceAll(orgId)),
   });
 }
 
@@ -73,26 +69,17 @@ export function useOfficePreview(
 
 /** Renames a live file from its page: the Drive, its card and its page refresh. */
 export function useRenameLiveFile(orgId: string, fileId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (title: string) => api.live.rename(orgId, fileId, title),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  }));
+  return useRefreshOnSuccess(keys.artifacts(orgId), (api, title: string) => api.live.rename(orgId, fileId, title));
 }
 
 /** "Duplicar": the copy, beside the file (the Drive refreshes). */
 export function useDuplicateLiveFile(orgId: string, fileId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (title?: string) => api.live.duplicate(orgId, fileId, title),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  }));
+  return useRefreshOnSuccess(keys.artifacts(orgId), (api, title?: string) => api.live.duplicate(orgId, fileId, title));
 }
 
 /** "Editar como planilha / apresentação / documento": the new file, beside the upload. */
 export function useOpenAs(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (fileId: string) => api.live.openAs(orgId, fileId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  }));
+  return useRefreshOnSuccess(keys.artifacts(orgId), (api, fileId: string) => api.live.openAs(orgId, fileId));
 }
 
 /** The file's history and its card after a version was written or restored. */
@@ -103,24 +90,21 @@ function refreshVersions(qc: ReturnType<typeof useQueryClient>, orgId: string, f
 
 /** "Salvar versão" with a name: `version` null when nothing changed since the last one. */
 export function useSaveLiveVersion(orgId: string, fileId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (note?: string | null) => api.live.saveVersion(orgId, fileId, note),
-    onSuccess: () => refreshVersions(qc, orgId, fileId),
-  }));
+  return useApiChange(
+    (api, note?: string | null) => api.live.saveVersion(orgId, fileId, note),
+    (qc) => refreshVersions(qc, orgId, fileId),
+  );
 }
 
 /** "Restaurar": everyone in the file sees it go back (the change comes through the socket like any other). */
 export function useRestoreLiveVersion(orgId: string, fileId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (version: number) => api.live.restoreVersion(orgId, fileId, version),
-    onSuccess: () => refreshVersions(qc, orgId, fileId),
-  }));
+  return useApiChange(
+    (api, version: number) => api.live.restoreVersion(orgId, fileId, version),
+    (qc) => refreshVersions(qc, orgId, fileId),
+  );
 }
 
 /** A picture dropped or picked into the file: its asset (the screen then places it in the document). */
 export function useUploadAsset(orgId: string, fileId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (file: File) => api.live.uploadAsset(orgId, fileId, file),
-  });
+  return useApiWrite((api, file: File) => api.live.uploadAsset(orgId, fileId, file));
 }

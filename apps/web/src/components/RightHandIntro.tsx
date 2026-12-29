@@ -15,8 +15,8 @@ import {
   firstTaskOpen,
   introCards,
   introLeadKey,
-  isRightHand,
   offersTeamSetup,
+  teamWithoutRightHand,
   welcomeOpen,
 } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -57,7 +57,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
   const connect = useConnectAi();
   const actions = useChannelActions();
   const wave = useRightHandWave(org.id, agent.id);
-  const team = dir.agents.filter((a) => !isRightHand(a));
+  const team = teamWithoutRightHand(dir.agents);
   const held = usePlanHold() !== null;
   const setup = useComputerSetup(org.id);
   const checklist = useFirstRun(agent).state;

@@ -173,7 +173,7 @@ export async function setTabLink(
       expiresAt: new Date(now + TAB_LINK_MS),
     });
   });
-  markOrgResource(input.orgId, "tabLinks");
+  markOrgResource(input.orgId, `tabLinks:${input.orgId}`);
 }
 
 /** The panel closed: its link goes (the person's other panels keep theirs). */
@@ -258,8 +258,8 @@ export async function tabLinkOf(
   now = Date.now(),
   linkId?: string,
 ): Promise<TabLink | null> {
-  if (cachesEnabled()) {
-    const any = await hasOrgResource(orgId, "tabLinks", async () => {
+  if (cachesEnabled(db)) {
+    const any = await hasOrgResource(orgId, `tabLinks:${orgId}`, async () => {
       const [row] = await db
         .select({ identifier: schema.verifications.identifier })
         .from(schema.verifications)

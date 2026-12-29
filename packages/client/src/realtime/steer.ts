@@ -1,5 +1,7 @@
+import { addToGroup } from "@dougbot/ui/groups";
 import { useMemo, useSyncExternalStore } from "react";
 import type { ActiveRun, Message, WaitMessageOutcome } from "../api/types";
+import { keyedListeners } from "../lib/keyed-listeners";
 import { registerRealtimeSeedHooks } from "./seed-hooks";
 
 /**
@@ -45,6 +47,8 @@ interface LiveSteer extends SteerState {
   at: number;
   /** It starts its run (handed over from a run that ended): read once that run is under way. */
   starts?: true;
+  /** Earlier runs that handed this message on. Their events can still be in flight. */
+  previous?: string[];
 }
 
 /** An active run as last listed: its agent, its unread messages, what started it, and its status. */
@@ -153,9 +157,16 @@ function mark(
   let live = state.live;
   for (const id of ids) {
     const current = state.live[id];
-    if (current && current.runId === e.runId && keep(current)) continue;
+    if (current?.previous?.includes(e.runId) || (current?.runId === e.runId && keep(current))) continue;
     if (live === state.live) live = { ...state.live };
-    live[id] = { runId: e.runId, agentId: e.agentId, channelId: e.channelId, state: phase, at: now };
+    live[id] = {
+      runId: e.runId,
+      agentId: e.agentId,
+      channelId: e.channelId,
+      state: phase,
+      at: now,
+      ...(current?.previous ? { previous: current.previous } : {}),
+    };
   }
   return live === state.live ? state : { ...state, live };
 }
@@ -166,7 +177,7 @@ export function applySteerEvent(state: SteerStoreState, event: SteerEvent, now =
       const e = event as Extract<SteerEvent, { type: "agent.run.steered" }>;
       // A "stop": the run is being canceled; the receipt says so, not this.
       if (e.stop) {
-        if (!state.live[e.messageId]) return state;
+        if (state.live[e.messageId]?.runId !== e.runId) return state;
         const { [e.messageId]: _gone, ...live } = state.live;
         return { ...state, live };
       }
@@ -205,7 +216,8 @@ export function applySteerEvent(state: SteerStoreState, event: SteerEvent, now =
       // unless the new run already got further with it.
       let live = state.live;
       for (const id of e.messageIds) {
-        if (state.live[id]?.runId === e.newRunId) continue;
+        const current = state.live[id];
+        if (current && current.runId !== e.runId) continue;
         if (live === state.live) live = { ...state.live };
         live[id] = {
           runId: e.newRunId,
@@ -214,6 +226,7 @@ export function applySteerEvent(state: SteerStoreState, event: SteerEvent, now =
           state: "waiting",
           at: now,
           starts: true,
+          previous: [...(current?.previous ?? []), e.runId],
         };
       }
       return live === state.live ? state : { ...state, live };
@@ -261,12 +274,12 @@ export function seedSteerMessages(state: SteerStoreState, channelId: string, lis
   for (const m of list) {
     const runIds = m.meta?.steeredRunIds;
     if (m.author?.type === "person" && Array.isArray(runIds) && runIds.length > 0 && !seeded[m.id]) {
+      const handled = m.receipts?.handled ?? [];
+      const agents = new Map<string, string>();
+      for (const h of handled) if (typeof h.runId === "string" && !agents.has(h.runId)) agents.set(h.runId, h.agentId);
       const runs = runIds
         .filter((id): id is string => typeof id === "string")
-        .map((runId) => ({
-          runId,
-          agentId: m.receipts?.handled.find((h) => h.runId === runId)?.agentId ?? null,
-        }));
+        .map((runId) => ({ runId, agentId: agents.get(runId) ?? null }));
       if (seeded === state.seeded) seeded = { ...state.seeded };
       seeded[m.id] = { channelId, runs };
     }
@@ -279,27 +292,28 @@ export function seedSteerMessages(state: SteerStoreState, channelId: string, lis
   return seeded === state.seeded && continued === state.continued ? state : { ...state, seeded, continued };
 }
 
-/**
- * Where a message still waits among a channel's active runs (the runs it went into first): pending
- * in one (held while that run waits for an approval), or the message a queued run starts with (it
- * was handed over when its first run ended). Null: no active run still has it unread.
- */
-function waitingIn(
-  listed: Record<string, ListedRun>,
-  messageId: string,
-  first: string[],
-): (SteerState & { starts?: true }) | null {
-  const order = [...first.filter((id) => listed[id]), ...Object.keys(listed).filter((id) => !first.includes(id))];
-  for (const runId of order) {
-    const a = listed[runId] as ListedRun;
-    if (a.pending.includes(messageId)) {
-      return { runId, agentId: a.agentId, state: a.status === "waiting_approval" ? "held" : "waiting" };
+type Pending = SteerState & { starts?: true };
+const pendingByList = new WeakMap<Record<string, ListedRun>, Map<string, Pending[]>>();
+
+/** Index a channel snapshot once. Prefer the runs the message went into, then server order. */
+function waitingIn(listed: Record<string, ListedRun>, messageId: string, first: { runId: string }[]) {
+  const index = pendingByList.get(listed) ?? new Map<string, Pending[]>();
+  if (!pendingByList.has(listed)) {
+    for (const [runId, { agentId, status, pending, trigger }] of Object.entries(listed)) {
+      const row: Pending = { runId, agentId, state: status === "waiting_approval" ? "held" : "waiting" };
+      for (const id of pending) addToGroup(index, id, row);
+      if (trigger !== null && status === "queued") addToGroup(index, trigger, { ...row, starts: true });
     }
-    if (a.trigger === messageId && a.status === "queued") {
-      return { runId, agentId: a.agentId, state: "waiting", starts: true };
-    }
+    pendingByList.set(listed, index);
   }
-  return null;
+  const matches = index.get(messageId);
+  if (!matches) return;
+  if (matches.length > 1)
+    for (const { runId } of first) {
+      const hit = matches.find((r) => r.runId === runId);
+      if (hit) return hit;
+    }
+  return matches[0];
 }
 
 /**
@@ -324,12 +338,14 @@ export function reconcileSteer(
   let live = state.live;
   for (const [id, s] of Object.entries(state.live)) {
     if (s.channelId !== channelId || settled(s) || s.at > askedAt) continue;
-    const where = waitingIn(active, id, [s.runId]);
+    const where = waitingIn(active, id, [s]);
     // Still unread on its run: what we heard stands.
     if (where?.runId === s.runId) continue;
     if (live === state.live) live = { ...state.live };
     // Handed to another run (we missed the event), or its run read it.
-    live[id] = where ? { ...s, ...where } : { ...s, state: "read" };
+    live[id] = where
+      ? { channelId, at: askedAt, ...where, previous: [...(s.previous ?? []), s.runId] }
+      : { ...s, state: "read" };
   }
   return { ...state, live, active: { ...state.active, [channelId]: active } };
 }
@@ -341,11 +357,7 @@ export function steerStateIn(state: SteerStoreState, messageId: string): SteerSt
   const seeded = state.seeded[messageId];
   const listed = seeded ? state.active[seeded.channelId] : undefined;
   if (!seeded || !listed) return null;
-  const where = waitingIn(
-    listed,
-    messageId,
-    seeded.runs.map((r) => r.runId),
-  );
+  const where = waitingIn(listed, messageId, seeded.runs);
   if (where) return { runId: where.runId, agentId: where.agentId, state: where.state };
   for (const r of seeded.runs) {
     const agentId = r.agentId ?? listed[r.runId]?.agentId;
@@ -369,13 +381,7 @@ export function continuedRunIdOf(message: Pick<Message, "meta">): string | null 
 
 let current: SteerStoreState = emptySteer;
 const listeners = new Set<() => void>();
-const messageListeners = new Map<string, Set<() => void>>();
-
-function notifyMessage(messageId: string) {
-  const set = messageListeners.get(messageId);
-  if (!set) return;
-  for (const l of [...set]) l();
-}
+const messageListeners = keyedListeners<string>();
 
 function update(next: SteerStoreState) {
   if (next === current) return;
@@ -384,14 +390,14 @@ function update(next: SteerStoreState) {
   for (const l of [...listeners]) l();
   if (messageListeners.size === 0) return;
   if (next === emptySteer) {
-    for (const set of [...messageListeners.values()]) for (const l of [...set]) l();
+    messageListeners.notifyAll();
     return;
   }
   const notified = new Set<string>();
   const ping = (id: string) => {
     if (notified.has(id)) return;
     notified.add(id);
-    notifyMessage(id);
+    messageListeners.notify(id);
   };
   if (prev.live !== next.live) {
     for (const id in next.live) if (next.live[id] !== prev.live[id]) ping(id);
@@ -425,20 +431,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-function subscribeMessage(messageId: string, listener: () => void) {
-  let set = messageListeners.get(messageId);
-  if (!set) {
-    set = new Set();
-    messageListeners.set(messageId, set);
-  }
-  set.add(listener);
-  return () => {
-    const cur = messageListeners.get(messageId);
-    if (!cur) return;
-    cur.delete(listener);
-    if (cur.size === 0) messageListeners.delete(messageId);
-  };
-}
+const subscribeMessage = messageListeners.subscribe;
 
 /** Fed by `RealtimeConnection` and the HTTP client; tests may feed and reset it by hand. */
 export const steerStore = {

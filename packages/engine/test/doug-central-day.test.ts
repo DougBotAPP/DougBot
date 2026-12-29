@@ -16,14 +16,9 @@ import {
   updateCalendarEvent,
   updateIssue,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const from = "2026-03-09T04:00:00.000Z";
 const to = "2026-03-10T04:00:00.000Z";
@@ -31,7 +26,7 @@ const actor = (userId: string) => ({ type: "person" as const, userId });
 const person = (id: string) => ({ type: "person" as const, id });
 
 test("the queue follows each assignment and completing #1 only changes its own workspace", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner, agent } = f;
   const bia = await addMember(db, org.id, "member", "bia");
   const { organization: other } = await createOrganization(db, bia.id, { name: "Other" });
@@ -91,7 +86,7 @@ test("the queue follows each assignment and completing #1 only changes its own w
 });
 
 test("audience, posting rights, standing, hidden desks and lost memberships also gate stale actions", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner } = f;
   const who = await addMember(db, org.id, "member");
   const task = await createIssue(f, actor(owner.id), org.id, { title: "Open", assignees: [person(who.id)] });
@@ -130,7 +125,7 @@ test("audience, posting rights, standing, hidden desks and lost memberships also
 });
 
 test("only personal events overlap [from, to), with wall-clock recurrence, exceptions and individual responses", async () => {
-  f = await setup();
+  const f = await setup();
   const deps = f;
   const { db, org, owner, general } = deps;
   const bia = await addMember(db, org.id, "member", "bia");
@@ -200,7 +195,7 @@ test("only personal events overlap [from, to), with wall-clock recurrence, excep
 });
 
 test("the full queue survives another workspace's broken calendar", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner } = f;
   const tasks = await db
     .insert(schema.issues)

@@ -21,7 +21,6 @@ const TOP_SURFACES: Array<{ file: string; selector: string; prop: RegExp }> = [
     prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/,
   },
   { file: "layout.css", selector: ".onb__rail", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
-  { file: "pages/onboarding.css", selector: ".onb__body", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
   { file: "pages/report-bug.css", selector: ".t3", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
   { file: "layout.css", selector: ".page", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
 ];
@@ -38,6 +37,17 @@ describe("pages outside the workspace clear the desktop drag strip via one share
     expect(desktopCss).not.toMatch(/data-desktop[^}]*\.frun__top/);
   });
 
+  test("the current onboarding column starts below its strip-clearing header", () => {
+    const page = read("pages/OnboardingPage.tsx");
+    const header = page.indexOf('<header className="frun__top"');
+    expect(page).toMatch(/<div className="frun">\s*<header className="frun__top"/);
+    const end = page.indexOf("</header>", header);
+    expect(end).toBeGreaterThan(header);
+    expect(page.indexOf('<main className="frun__main"')).toBeGreaterThan(end);
+    expect(read("pages/onboarding/first-run.css")).toMatch(
+      /\.frun\s*\{[^}]*display: flex;[^}]*flex-direction: column;/,
+    );
+  });
   for (const { file, selector, prop } of TOP_SURFACES) {
     test(`${selector} (${file}) uses --desktop-strip-h`, () => {
       const css = read(file);

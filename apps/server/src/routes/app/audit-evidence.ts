@@ -18,7 +18,7 @@ import {
   ValidationError,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, errors, organizationRoutes, returns, scalar } from "./context";
 
 /*
  * Evidence on one click (docs/adr/doug-0152-auditable-ai-governance.md, part 3): the control map with what this
@@ -56,31 +56,27 @@ const SOURCE_EVIDENCE: Record<PluggableSource, EvidenceKey> = {
 
 const EvidenceControl = z
   .object({
-    standard: z.string(),
-    id: z.string(),
-    title: z.string().openapi({ description: "The standard's own title, in English." }),
+    standard: scalar.text,
+    id: scalar.text,
+    title: described.text("The standard's own title, in English."),
     support: z.enum(["product", "shared", "organization"]),
-    evidence: z.array(z.string()).openapi({ description: "The pack's files that evidence it." }),
-    how: z.string(),
-    orgDuty: z.string().nullable(),
-    evidenced: z.boolean().openapi({ description: "Every file it points at is filled on this server." }),
+    evidence: z.array(scalar.text).openapi({ description: "The pack's files that evidence it." }),
+    how: scalar.text,
+    orgDuty: scalar.nullableText,
+    evidenced: described.boolean("Every file it points at is filled on this server."),
   })
   .openapi("EvidenceControl");
 
 const Integrity = z
   .object({
-    available: z.boolean(),
-    ok: z.boolean().optional(),
-    checked: z.number().int().optional(),
+    available: scalar.boolean,
+    ok: scalar.optionalBoolean,
+    checked: scalar.optionalInteger,
     headSeq: z.number().int().nullable().optional(),
     headHash: z.string().nullable().optional(),
-    firstBreak: z.object({ seq: z.number().int(), why: z.string() }).optional(),
-    checkpoints: z.array(z.object({ seq: z.number().int(), ok: z.boolean(), signedAt: z.string() })).optional(),
-    unchained: z
-      .number()
-      .int()
-      .optional()
-      .openapi({ description: "Rows not chained yet (the next tick chains them)." }),
+    firstBreak: z.object({ seq: scalar.integer, why: scalar.text }).optional(),
+    checkpoints: z.array(z.object({ seq: scalar.integer, ok: scalar.boolean, signedAt: scalar.text })).optional(),
+    unchained: described.optionalInteger("Rows not chained yet (the next tick chains them)."),
     publicKey: z.string().nullable().optional().openapi({ description: "The key checkpoints are checked with (PEM)." }),
   })
   .openapi("EvidenceIntegrity");
@@ -89,8 +85,8 @@ const EvidenceOverview = z
   .object({
     controls: z.array(EvidenceControl),
     integrity: Integrity,
-    unavailable: z.array(z.string()).openapi({ description: "The pack's files this server can't fill yet." }),
-    maxDays: z.number().int(),
+    unavailable: z.array(scalar.text).openapi({ description: "The pack's files this server can't fill yet." }),
+    maxDays: scalar.integer,
   })
   .openapi("AuditEvidence");
 
@@ -105,19 +101,16 @@ function momentOf(value: string, end: boolean): Date {
 
 export function auditEvidenceRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/audit/evidence",
+  workspace.get(
+    "/audit/evidence",
     {
       summary: "The ISO/IEC 42001 control map with what this server evidences, and the trail's integrity",
-      request: { params: OrgParams, query: z.object({ locale: Locale }) },
-      responses: { 200: json(EvidenceOverview), ...errors },
+      query: z.object({ locale: Locale }),
+      responses: returns.ok(EvidenceOverview),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }) => {
       const user = c.get("user");
       await requirePermission(db, user.id, orgId, "view_audit");
       const lang = controlLocale(c.req.valid("query").locale ?? "en");
@@ -147,18 +140,15 @@ export function auditEvidenceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/audit/evidence-pack",
+  workspace.get(
+    "/audit/evidence-pack",
     {
       summary: "The evidence pack for a period: a ZIP with a manifest of hashes and its signature",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          from: z.string().min(10).max(40).openapi({ description: "ISO date or moment, inclusive." }),
-          to: z.string().min(10).max(40).openapi({ description: "ISO date (the whole day) or moment." }),
-          locale: Locale,
-        }),
-      },
+      query: z.object({
+        from: z.string().min(10).max(40).openapi({ description: "ISO date or moment, inclusive." }),
+        to: z.string().min(10).max(40).openapi({ description: "ISO date (the whole day) or moment." }),
+        locale: Locale,
+      }),
       responses: {
         200: {
           description: `The ZIP (\`Content-Disposition: attachment\`), at most ${EVIDENCE_MAX_DAYS} days.`,
@@ -167,8 +157,7 @@ export function auditEvidenceRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }) => {
       const { from, to, locale } = c.req.valid("query");
       const user = c.get("user");
       await requirePermission(db, user.id, orgId, "view_audit");

@@ -7,6 +7,14 @@ import { formatInt, shortModel } from "./format";
  * bottom, and first-message suggestions for an empty conversation.
  */
 
+/** Page budgets count requests as soon as they start. Even the last request can still find the message.
+ * A refresh of the latest page can run alongside pagination, but must settle before reporting a miss. */
+export function seekPage(loadingOlder: boolean, refreshing: boolean, exhausted: boolean) {
+  if (loadingOlder) return "wait";
+  if (!exhausted) return "load";
+  return refreshing ? "wait" : "stop";
+}
+
 /** `usage` of an agent message in lists (packages/engine/src/messages.ts `MessageUsage`): no money. */
 export interface MessageUsage {
   model: string;
@@ -42,7 +50,12 @@ export const ENTER_WINDOW_MS = 60_000;
  * Whether a row slides in: it wasn't in the first load, and it is recent
  * (old thread replies that load a moment later just appear).
  */
-export function entersWithMotion(key: string, createdAt: string, initialKeys: ReadonlySet<string>, mountedAt: number) {
+export function entersWithMotion(
+  key: string,
+  createdAt: string,
+  initialKeys: Pick<ReadonlySet<string>, "has">,
+  mountedAt: number,
+) {
   if (initialKeys.has(key)) return false;
   return new Date(createdAt).getTime() >= mountedAt - ENTER_WINDOW_MS;
 }

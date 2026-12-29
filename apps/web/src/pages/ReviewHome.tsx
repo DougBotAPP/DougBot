@@ -1,6 +1,6 @@
 import {
   type ReviewFeedFilter,
-  reviewFeedRows,
+  reviewQueue,
   useDecideVideoReview,
   useDismissReview,
   useVideoReviews,
@@ -25,7 +25,7 @@ import {
   useElementWidth,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -55,10 +55,13 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
   const [filter, setFilter] = useState<ReviewFeedFilter>("all");
   const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const all = reviews.data ?? [];
-  const rows = (key: ReviewFeedFilter) => reviewFeedRows(all, me.user.id, key, history);
-  const count = rows("all").length;
-  const visible = rows(filter);
+  const rows = reviewQueue(reviews.data ?? [], me.user.id, history);
+  const count = rows.all.length;
+  const visible = rows[filter];
+  const cards = useMemo(
+    () => visible.map((r) => <FeedRow key={`${r.id}:${r.version}`} review={r} w={w} onOpen={setPreview} />),
+    [visible, w],
+  );
   const filters: ReviewFeedFilter[] = history
     ? ["all", "changes", "approved", "dismissed"]
     : ["all", "video", "design"];
@@ -84,7 +87,7 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
             onClick={() => setFilter(key)}
           >
             {key === "approved" ? w.status.approved : key === "changes" ? w.status.changes : w.feed[key]}
-            {key !== "all" && <span>{rows(key).length}</span>}
+            {key !== "all" && <span>{rows[key].length}</span>}
           </button>
         ))}
       </fieldset>
@@ -104,13 +107,7 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
           )}
         </EmptyState>
       )}
-      {visible.length > 0 && (
-        <ul className="rf-list vd-card">
-          {visible.map((r) => (
-            <FeedRow key={`${r.id}:${r.version}`} review={r} w={w} onOpen={setPreview} />
-          ))}
-        </ul>
-      )}
+      {visible.length > 0 && <ul className="rf-list vd-card">{cards}</ul>}
     </div>
   );
   const pending = <NotificationsPage waitingOnly embedded />;
@@ -259,7 +256,7 @@ function FeedRow({
       toast.show(
         dismissed ? w.feed.hidden : w.feed.undone,
         "success",
-        dismissed ? { label: t("notifications.toast.undo"), run: () => setDismissed(false) } : undefined,
+        dismissed ? { label: t("common.undo"), run: () => setDismissed(false) } : undefined,
       );
     } catch (e) {
       fail(e);

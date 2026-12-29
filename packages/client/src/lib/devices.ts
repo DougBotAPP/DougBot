@@ -18,7 +18,7 @@ import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "../desktop";
 import { type SocketBase, socketUrl } from "../realtime/connection";
 import { clockAt, firstName } from "./format";
 import { computerKind } from "./machines";
-import { norm as fold } from "./tool-review";
+import { norm as fold } from "./search-fold";
 
 /**
  * Bring your own devices: the words, pictures and order the web and phone apps give the devices list
@@ -35,15 +35,9 @@ const say = (t: TFunction, key: string, options?: Record<string, unknown>) =>
 export type StatusLook = "ready" | "inuse" | "busy" | "needs" | "preparing" | "paused" | "offline" | "unsupported";
 
 export const statusLook = (s: DeviceStatus): StatusLook =>
-  s.kind === "in_use"
-    ? "inuse"
-    : s.kind === "needs_you"
-      ? "needs"
-      : s.kind === "busy" || s.kind === "preparing" || s.kind === "paused" || s.kind === "offline"
-        ? s.kind
-        : s.kind === "unsupported"
-          ? "unsupported"
-          : "ready";
+  s.kind === "in_use" ? "inuse" : s.kind === "needs_you" ? "needs" : s.kind;
+
+export const isUp = (s: DeviceStatus) => s.kind === "ready" || s.kind === "in_use" || s.kind === "busy";
 
 /** The pill's words: the state only ("In use by Lia", "Busy 1/1"); the rest goes beside it (`statusDetail`). */
 export function statusPill(t: TFunction, s: DeviceStatus): string {
@@ -81,29 +75,33 @@ export const iphoneOverWifi = (p: { platform: string; transport: string | null }
   p.platform === "ios" && p.transport === "wifi";
 
 /** A reason code the apps word (`devices.reason.<code>`); a code they don't know reads as a generic line. */
-const REASONS = new Set([
-  "locked",
-  "unauthorized",
-  "untrusted",
-  "developer_mode_off",
-  "ui_automation_off",
-  "xcode_missing",
-  "xcode_too_old",
-  "ios_behind_xcode",
-  "device_support",
-  "helper_missing",
-  "helper_expired",
-  "apple_account_missing",
-  "apple_team_missing",
-  "ui_not_authorized",
-  "team_limit",
-  "helper_untrusted",
-  "booting",
-  "no_driver",
-  "os_too_old",
-  "adb_offline",
-  ...IPHONE_WIFI_REASONS,
-]);
+const IPHONE_REASON: Record<string, IphoneStep> = {
+  xcode_missing: "xcode",
+  xcode_too_old: "xcode",
+  ios_behind_xcode: "helper",
+  device_support: "tools",
+  untrusted: "trust",
+  locked: "trust",
+  developer_mode_off: "developerMode",
+  ui_automation_off: "uiAutomation",
+  helper_missing: "helper",
+  helper_expired: "helper",
+  apple_account_missing: "account",
+  apple_team_missing: "account",
+  ui_not_authorized: "uiAutomation",
+  os_too_old: "connected",
+  wifi_away: "connected",
+  wifi_asleep: "connected",
+  tunnel_down: "connected",
+  wifi_untrusted: "trust",
+  team_limit: "helper",
+  helper_untrusted: "helper",
+};
+
+export const iphoneReasonStep = (reason: string) =>
+  Object.hasOwn(IPHONE_REASON, reason) ? IPHONE_REASON[reason] : undefined;
+
+const REASONS = new Set([...Object.keys(IPHONE_REASON), "unauthorized", "booting", "no_driver", "adb_offline"]);
 /** A reason's key. A phone with no driver reads by the host's system: Windows wants its maker's driver, Linux udev rules. */
 const reasonKey = (reason: string, os?: string | null) =>
   !REASONS.has(reason)
@@ -335,16 +333,7 @@ export function audienceWords(
   };
 }
 
-/**
- * Whether a rule only narrows `from` to `to`: what an admin may do to someone's personal device. Mirrors
- * `narrowsAudience` in packages/engine/src/devices.ts.
- */
-export function narrowsAudience(from: DeviceAudience, to: DeviceAudience): boolean {
-  if (to.mode === "owner" || from.mode === "everyone") return true;
-  if (to.mode === "everyone") return false;
-  if (from.mode === "owner") return false;
-  return to.userIds.every((id) => from.userIds.includes(id)) && to.roleIds.every((id) => from.roleIds.includes(id));
-}
+export { narrowsAudience, sameAudience } from "@dougbot/tokens/device-audience";
 
 /** The rule a new device gets when its maker lets it join: a server is everyone's, a person's computer theirs. */
 export const defaultLinkAudience = (kind: "server" | "computer"): DeviceAudience => ({
@@ -352,14 +341,6 @@ export const defaultLinkAudience = (kind: "server" | "computer"): DeviceAudience
   userIds: [],
   roleIds: [],
 });
-
-export const sameAudience = (a: DeviceAudience, b: DeviceAudience) =>
-  a.mode === b.mode &&
-  (a.mode !== "people" ||
-    (a.userIds.length === b.userIds.length &&
-      a.roleIds.length === b.roleIds.length &&
-      a.userIds.every((id) => b.userIds.includes(id)) &&
-      a.roleIds.every((id) => b.roleIds.includes(id))));
 
 // ── The list ────────────────────────────────────────────────────────────────
 
@@ -371,36 +352,75 @@ export type DeviceRow =
   | { kind: "phone"; device: PhoneDevice; host: ComputerDevice | null; nested: boolean };
 
 /** The workspace computer first, then the server's order. */
-export const sortDevices = (list: readonly ComputerDevice[]) =>
-  [...list].sort((a, b) => Number(b.machineKind === "managed") - Number(a.machineKind === "managed"));
-
-export function deviceCounts(list: readonly ComputerDevice[]) {
-  const phones = list.reduce((n, d) => n + d.phones.length, 0);
-  return { all: list.length + phones, computers: list.length, phones };
+export function sortDevices(list: readonly ComputerDevice[]) {
+  // The server normally sends this order. Only partition a mixed page.
+  let seenOther = false;
+  for (const d of list) {
+    if (d.machineKind !== "managed") seenOther = true;
+    else if (seenOther)
+      return [...list.filter((d) => d.machineKind === "managed"), ...list.filter((d) => d.machineKind !== "managed")];
+  }
+  return list;
 }
 
-const matches = (q: string, ...words: (string | null | undefined)[]) =>
-  !q || words.some((w) => w && fold(w).includes(q));
-
-/**
- * The rows the list shows: computers with their phones nested under them (All), only computers, or only phones.
- * A search keeps a computer whose phone matches, so the phone stays under its host.
- */
-export function deviceRows(list: readonly ComputerDevice[], filter: DeviceFilter, query = ""): DeviceRow[] {
-  const q = fold(query.trim());
-  const rows: DeviceRow[] = [];
-  for (const d of sortDevices(list)) {
-    const self = matches(q, d.name, d.hostname, d.os);
-    const phones = d.phones.filter((p) => self || matches(q, p.name, p.model));
-    if (filter === "phones") {
-      for (const p of phones) rows.push({ kind: "phone", device: p, host: d, nested: false });
-      continue;
-    }
-    if (!self && phones.length === 0) continue;
-    rows.push({ kind: "computer", device: d });
-    if (filter === "all") for (const p of phones) rows.push({ kind: "phone", device: p, host: d, nested: true });
+/** One immutable query snapshot. Fold each field only when searched and retain only the last view. */
+export function deviceDirectory(list: readonly ComputerDevice[] = []) {
+  const devices = sortDevices(list);
+  const phones = list.reduce((n, d) => n + d.phones.length, 0);
+  const counts = { all: list.length + phones, computers: list.length, phones };
+  // Three slots per row, independent of filters. A host reserves its children even if skipped.
+  const fields: string[] = [];
+  function matches(device: ComputerDevice | PhoneDevice, i: number, q: string) {
+    fields[i] ??= fold(device.name ?? "");
+    if (fields[i].includes(q)) return true;
+    const second = i + 1,
+      third = i + 2;
+    fields[second] ??= fold(("platform" in device ? device.model : device.hostname) ?? "");
+    if (fields[second].includes(q)) return true;
+    if ("platform" in device) return false;
+    fields[third] ??= fold(device.os ?? "");
+    return fields[third].includes(q);
   }
-  return rows;
+  let last: { filter: DeviceFilter; query: string; rows: readonly DeviceRow[] } | undefined;
+  function rows(filter: DeviceFilter, query = ""): readonly DeviceRow[] {
+    if (last?.filter === filter && last.query === query) return last.rows;
+    const q = fold(query.trim());
+    const rows: DeviceRow[] = [];
+    let next = 0;
+    for (const d of devices) {
+      let i = next;
+      next += 3 * (1 + d.phones.length);
+      const self = !q || matches(d, i, q);
+      let showHost = filter !== "phones" && !self;
+      if (filter !== "phones" && self) rows.push({ kind: "computer", device: d });
+      if (self && filter === "computers") continue;
+      for (const p of d.phones) {
+        i += 3;
+        if (!self && !matches(p, i, q)) continue;
+        if (showHost) {
+          rows.push({ kind: "computer", device: d });
+          if (filter === "computers") break;
+          showHost = false;
+        }
+        rows.push({ kind: "phone", device: p, host: d, nested: filter === "all" });
+      }
+    }
+    last = { filter, query, rows };
+    return rows;
+  }
+  return { counts, rows };
+}
+
+/** A different target that can take work now. Old waits have only the device name. */
+export function otherDevices(list: readonly ComputerDevice[], id: string | null, name: string) {
+  const usable = (d: ComputerDevice | PhoneDevice) =>
+    d.mayUse && isUp(d.status) && (id ? d.id !== id : d.name !== name);
+  const out: (ComputerDevice | PhoneDevice)[] = [];
+  for (const d of list) {
+    if (usable(d)) out.push(d);
+    for (const p of d.phones) if (usable(p)) out.push(p);
+  }
+  return out;
 }
 
 /** A phone by id, with its host. */
@@ -466,17 +486,20 @@ export type AndroidStage =
   | { kind: "allow"; phone: PhoneDevice }
   | { kind: "ready"; phone: PhoneDevice };
 
-const waitsOn = (p: PhoneDevice, reason: string) => p.status.kind === "needs_you" && p.status.reason === reason;
-
 export function androidStage(host: ComputerDevice | undefined, known: ReadonlySet<string>): AndroidStage {
-  const phones = (host?.phones ?? []).filter(
-    (p) => p.platform === "android" && p.phoneKind === "device" && p.status.kind !== "offline",
-  );
-  const asking = phones.find((p) => waitsOn(p, "unauthorized"));
-  if (asking) return { kind: "allow", phone: asking };
-  const driverless = phones.find((p) => waitsOn(p, "no_driver"));
+  let driverless: PhoneDevice | undefined;
+  let fresh: PhoneDevice | undefined;
+  for (const p of host?.phones ?? []) {
+    if (p.platform !== "android" || p.phoneKind !== "device") continue;
+    const status = p.status;
+    if (status.kind === "offline") continue;
+    if (status.kind === "needs_you") {
+      if (status.reason === "unauthorized") return { kind: "allow", phone: p };
+      if (status.reason === "no_driver") driverless ??= p;
+    }
+    if (!driverless && !fresh && !known.has(p.id)) fresh = p;
+  }
   if (driverless) return { kind: "driver", phone: driverless };
-  const fresh = phones.find((p) => !known.has(p.id));
   if (fresh)
     return fresh.status.kind === "needs_you" ? { kind: "allow", phone: fresh } : { kind: "ready", phone: fresh };
   return { kind: "looking" };
@@ -595,29 +618,6 @@ export const IPHONE_STEPS = [
   "helper",
 ] as const;
 export type IphoneStep = (typeof IPHONE_STEPS)[number];
-
-const IPHONE_REASON: Record<string, IphoneStep> = {
-  xcode_missing: "xcode",
-  xcode_too_old: "xcode",
-  ios_behind_xcode: "helper",
-  device_support: "tools",
-  untrusted: "trust",
-  locked: "trust",
-  developer_mode_off: "developerMode",
-  ui_automation_off: "uiAutomation",
-  helper_missing: "helper",
-  helper_expired: "helper",
-  apple_account_missing: "account",
-  apple_team_missing: "account",
-  ui_not_authorized: "uiAutomation",
-  os_too_old: "connected",
-  wifi_away: "connected",
-  wifi_asleep: "connected",
-  tunnel_down: "connected",
-  wifi_untrusted: "trust",
-  team_limit: "helper",
-  helper_untrusted: "helper",
-};
 
 const hasAppleTeam = (host: ComputerDevice) => !!host.toolchains.appleTeam || host.toolchains.appleAccount === "team";
 
@@ -797,7 +797,7 @@ export function iphoneSteps(
     // An iPhone below iOS 17: nothing the person does on this Mac makes it usable, so it ends here.
     [at, needs] = ["connected", true];
   } else if (phone.status.kind === "needs_you" || phone.status.kind === "preparing") {
-    at = IPHONE_REASON[phone.status.reason] ?? "helper";
+    at = iphoneReasonStep(phone.status.reason) ?? "helper";
     // While the Mac builds or renews the test helper the phone is preparing; needs_you there means it failed.
     needs = phone.status.kind === "needs_you";
   } else {
@@ -815,18 +815,7 @@ export function iphoneSteps(
 // ── In the chat and the inbox ───────────────────────────────────────────────
 
 /** How a device wait ended, or that it still waits. */
-export type DeviceWaitState =
-  | "waiting"
-  | "back"
-  | "retried"
-  | "stopped"
-  | "moved_on"
-  | "allowed"
-  | "denied"
-  | "gave_up"
-  | "left";
-
-const WAIT_STATES = new Set<string>([
+const WAIT_STATES = [
   "waiting",
   "back",
   "retried",
@@ -836,7 +825,10 @@ const WAIT_STATES = new Set<string>([
   "denied",
   "gave_up",
   "left",
-]);
+] as const;
+export type DeviceWaitState = (typeof WAIT_STATES)[number];
+export const deviceWaitState = (state: string, fallback: DeviceWaitState) =>
+  WAIT_STATES.find((s) => s === state) ?? fallback;
 
 /**
  * A run parked until a device can take it (`wait_for_device`), as the agent's card message carries it in
@@ -884,7 +876,7 @@ export function deviceWaitOf(meta: Record<string, unknown> | null | undefined): 
     detail: str(x.detail),
     lastSeenAt: str(x.lastSeenAt),
     until: str(x.until),
-    state: (WAIT_STATES.has(state) ? state : "waiting") as DeviceWaitState,
+    state: deviceWaitState(state, "waiting"),
     endedAt: str(x.endedAt),
   };
 }
@@ -935,7 +927,11 @@ export function waitText(
 }
 
 /** The one quiet line an ended wait leaves in the thread. */
-export function waitEndedText(t: TFunction, w: DeviceWait, owner?: string | null): string {
+export function waitEndedText(
+  t: TFunction,
+  w: Pick<DeviceWait, "deviceName" | "state">,
+  owner?: string | null,
+): string {
   const deviceName = w.deviceName;
   const who = owner ? firstName(owner) : null;
   switch (w.state) {
@@ -1162,16 +1158,7 @@ export function screenGesture(
   };
 }
 
-export type DeviceNoticeKind =
-  | "device.join_request"
-  | "device.in_use"
-  | "device.access_request"
-  | "device.waiting"
-  | "device.tool_request"
-  | "device.cli_request"
-  | "device.folder_request"
-  | "device.internet_shared";
-const NOTICE_KINDS = new Set<string>([
+export const DEVICE_NOTICES = [
   "device.join_request",
   "device.in_use",
   "device.access_request",
@@ -1180,7 +1167,11 @@ const NOTICE_KINDS = new Set<string>([
   "device.cli_request",
   "device.folder_request",
   "device.internet_shared",
-]);
+] as const;
+export type DeviceNoticeKind = (typeof DEVICE_NOTICES)[number];
+
+export const isDeviceNotice = (kind: string): kind is DeviceNoticeKind =>
+  (DEVICE_NOTICES as readonly string[]).includes(kind);
 
 /**
  * A device notice's parts: the request to decide (`source.requestId`: a computer's join, or an access request), the
@@ -1215,8 +1206,8 @@ export interface DeviceNotice {
 export function deviceNoticeOf(
   n: Pick<AppNotification, "kind" | "source" | "latest"> & { actors?: AppNotification["actors"] },
 ): DeviceNotice | null {
-  const kind = n.kind as string;
-  if (!NOTICE_KINDS.has(kind)) return null;
+  const kind = n.kind;
+  if (!isDeviceNotice(kind)) return null;
   const s = n.source as Record<string, unknown>;
   const l = n.latest as Record<string, unknown>;
   const join = kind === "device.join_request";
@@ -1224,7 +1215,7 @@ export function deviceNoticeOf(
   const tool =
     kind === "device.tool_request" || kind === "device.cli_request" ? (str(l.reason) as MachineTool | null) : null;
   return {
-    kind: kind as DeviceNoticeKind,
+    kind,
     requestId: str(s.requestId),
     phoneId: str(s.phoneId),
     machineId: str(s.machineId),

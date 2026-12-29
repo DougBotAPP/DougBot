@@ -1,14 +1,14 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import { and, asc, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import type { AppLocale } from "@dougbot/i18n/locale";
-import { takenHandles } from "./agents";
+import { serverText } from "@dougbot/i18n/server";
+import { freeHandle } from "./agents";
 import { type AiStatusDeps, orgHasAi } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
-import { addChannelMember, CHANNEL_NAME_PATTERN } from "./channels";
+import { addChannelMember } from "./channels";
 import type { ContextDeps } from "./context/summaries";
 import { DOUG_RIGHT_HAND, dougAgents, dougKey } from "./doug-team";
-import { dougTeamOf, dougTeamParams, type RoutineReads, useDougTeam } from "./doug-team/create";
+import { dougChannelKeys, dougTeamOf, dougTeamParams, type RoutineReads, useDougTeam } from "./doug-team/create";
 import { BUSINESSES, type Business, dougPicksFor } from "./doug-team/picks";
 import { dougTeamTextsLoaded, dougTeamTrouble, dougTextsState } from "./doug-team/texts";
 import { ConflictError } from "./errors";
@@ -16,17 +16,18 @@ import { publishMessageCreated } from "./events";
 import { firstName } from "./format";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMany } from "./outbox";
 import { personLocale } from "./requester";
 import { billingHold, closedRefusal, orgStanding, TEAM_HELLO_JOB } from "./standing";
 import {
-  channelPlaces,
   checkTeam,
   createTeam,
   postTeamCard,
   rightHandDm,
   type TeamDeps,
   type TeamParams,
+  type TemplateContext,
+  templateContext,
 } from "./team-proposals";
 import { isPersonalWorkspace } from "./workspace-mode";
 
@@ -194,68 +195,41 @@ export interface TeamTemplateView {
 /** The agents of the business templates: the only ones with a channel each. */
 const CHANNEL_MEMBERS = [...new Set(Object.values(BUSINESS_TEAMS).flat())];
 
-/** A channel name in one language, or its English one where that language's isn't a valid name. */
-const channelName = (locale: AppLocale, m: Member) => {
-  const key = `teamTemplates.channels.${m}`;
-  const name = serverText(locale, key);
-  return CHANNEL_NAME_PATTERN.test(name) ? name : serverText("en", key);
-};
-
-/**
- * The template channel names this person can't use in `locale` (a private channel they aren't in, or one archived by
- * someone else): those get a free name instead, as taken handles do.
- */
-async function blockedChannels(db: Database, orgId: string, userId: string, locale: AppLocale) {
-  const names = [...new Set(CHANNEL_MEMBERS.map((m) => channelName(locale, m)))];
-  return new Set((await channelPlaces(db, orgId, userId, names)).blocked);
-}
+const channelKey = (m: Member) => `teamTemplates.channels.${m}`;
+const basicChannelKeys = CHANNEL_MEMBERS.map(channelKey);
 
 /**
  * The tool's input for a template kept in code, in `locale`, with a free handle for each agent (`clara-2` when Clara is
  * taken) and, for a business one, a usable channel name (`vendas-2` when #vendas is a private channel this person isn't
  * in). A personal template's agents get no channel: each lives in its DM with the person (ADR 0159).
  */
-function templateInput(
-  id: TeamTemplateId,
-  locale: AppLocale,
-  org: string,
-  taken: Set<string>,
-  blocked: Set<string> = new Set(),
-) {
+function templateInput(id: TeamTemplateId, locale: AppLocale, { org, taken, channel }: TemplateContext) {
   const t = (key: string, vars: Record<string, string> = {}) => serverText(locale, key, { org, ...vars });
   const personal = isPersonalTemplate(id);
   const members: Member[] = isPersonalTemplate(id) ? TEAMS[id] : BUSINESS_TEAMS[id];
-  const handleOf = (m: Member) => {
-    let h: string = m;
-    for (let n = 2; taken.has(h); n++) h = `${m}-${n}`;
-    return h;
-  };
-  const handles = new Map(members.map((m) => [m, handleOf(m)]));
-  const channelOf = (m: Member) => {
-    const base = channelName(locale, m);
-    let name = base;
-    for (let n = 2; blocked.has(name); n++) name = `${base}-${n}`;
-    return name;
-  };
+  const handles = new Map(members.map((m) => [m, taken.has(m) ? freeHandle(m, taken) : m]));
   const skillKeys = [...new Set(members.flatMap((m) => MEMBERS[m].skill ?? []))].slice(0, 2);
   return {
     lead: t(personal ? "teamTemplates.leadPersonal" : "teamTemplates.lead"),
-    agents: members.map((m) => ({
-      name: MEMBERS[m].name,
-      handle: handles.get(m) ?? m,
-      role: t(`teamTemplates.agents.${m}.role`),
-      line: t(`teamTemplates.agents.${m}.line`),
-      look: MEMBERS[m].look,
-      channel: personal ? "" : channelOf(m),
-      routines: [
-        {
-          schedule: MEMBERS[m].cron,
-          title: t(`teamTemplates.agents.${m}.routine`),
-          prompt: t(`teamTemplates.agents.${m}.routine`),
-        },
-      ],
-      first_task: t(`teamTemplates.agents.${m}.task`),
-    })),
+    agents: members.map((m) => {
+      const routine = t(`teamTemplates.agents.${m}.routine`);
+      return {
+        name: MEMBERS[m].name,
+        handle: handles.get(m) ?? m,
+        role: t(`teamTemplates.agents.${m}.role`),
+        line: t(`teamTemplates.agents.${m}.line`),
+        look: MEMBERS[m].look,
+        channel: personal ? "" : channel(channelKey(m)),
+        routines: [
+          {
+            schedule: MEMBERS[m].cron,
+            title: routine,
+            prompt: routine,
+          },
+        ],
+        first_task: t(`teamTemplates.agents.${m}.task`),
+      };
+    }),
     skills: skillKeys.map((k) => ({
       title: t(`teamTemplates.skills.${k}.name`),
       line: t(`teamTemplates.skills.${k}.line`),
@@ -266,14 +240,6 @@ function templateInput(
     weekly_check: !personal,
     template: id,
   };
-}
-
-async function orgName(db: Database, orgId: string) {
-  const [org] = await db
-    .select({ name: schema.organizations.name })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, orgId));
-  return org?.name ?? "";
 }
 
 /**
@@ -291,10 +257,8 @@ export async function listTeamTemplates(
   preferred?: string | null,
 ): Promise<TeamTemplateView[]> {
   await requirePermission(deps.db, userId, orgId, "create_agents");
-  const [locale, org, taken, personal] = await Promise.all([
+  const [locale, personal] = await Promise.all([
     personLocale(deps.db, userId, preferred),
-    orgName(deps.db, orgId),
-    takenHandles(deps.db, orgId),
     isPersonalWorkspace(deps.db, orgId),
   ]);
   // Read only: no card goes anywhere yet.
@@ -305,32 +269,27 @@ export async function listTeamTemplates(
     sub: serverText(locale, `teamTemplates.${id}.sub`),
     description: serverText(locale, `teamTemplates.${id}.desc`),
   });
-  if (personal)
-    return Promise.all(
-      PERSONAL_TEMPLATES.map(async (id) => ({
-        ...words(id),
-        team: await checkTeam(deps, place, templateInput(id, locale, org, taken), locale),
-      })),
-    );
-  if (dougTeamTextsLoaded()) {
-    const reads: RoutineReads = new Map();
-    return Promise.all(
-      BUSINESS_TEMPLATES.map(async (id) => ({
-        ...words(id),
-        team: await dougTeamParams(deps, place, dougPicksFor(id), locale, false, reads),
-      })),
-    );
-  }
-  // Read before anything is waited for: texts that open meanwhile must not leave these code-kept teams unmarked.
-  const standingIn = dougTeamTrouble() !== null;
-  const blocked = await blockedChannels(deps.db, orgId, userId, locale);
+  // Record availability before awaiting anything else. A card shown as basic must open as basic.
+  const doug = !personal && dougTeamTextsLoaded();
+  const standingIn = !personal && !doug && dougTeamTrouble() !== null;
+  const gallery = await templateContext(
+    deps.db,
+    orgId,
+    userId,
+    locale,
+    personal ? [] : doug ? dougChannelKeys : basicChannelKeys,
+    personal,
+  );
+  const reads: RoutineReads = new Map();
   return Promise.all(
-    BUSINESS_TEMPLATES.map(async (id) => {
-      const team = await checkTeam(deps, place, templateInput(id, locale, org, taken, blocked), locale);
-      // The gallery's line names the roles this team really has, not the Doug team's.
+    (personal ? PERSONAL_TEMPLATES : BUSINESS_TEMPLATES).map(async (id) => {
+      const team =
+        doug && !isPersonalTemplate(id)
+          ? await dougTeamParams(deps, place, dougPicksFor(id), locale, false, reads, gallery)
+          : await checkTeam(deps, place, templateInput(id, locale, gallery), locale, gallery);
       return {
         ...words(id),
-        sub: team.agents.map((a) => a.role).join(" · "),
+        ...(!personal && !doug ? { sub: team.agents.map((a) => a.role).join(" · ") } : {}),
         team,
         ...(standingIn ? { basic: true } : {}),
       };
@@ -365,18 +324,17 @@ export async function useTeamTemplate(
       "The Doug team hasn't arrived on this server yet. Try again in a moment, or choose a basic team.",
       "doug_team.away",
     );
-  const [locale, org, taken, { lodi, dm }] = await Promise.all([
+  const [locale, { lodi, dm }] = await Promise.all([
     personLocale(deps.db, userId, preferred),
-    orgName(deps.db, orgId),
-    takenHandles(deps.db, orgId),
     rightHandDm(deps.db, orgId, userId),
   ]);
-  const blocked = isPersonalTemplate(id) ? undefined : await blockedChannels(deps.db, orgId, userId, locale);
+  const context = await templateContext(deps.db, orgId, userId, locale, isPersonalTemplate(id) ? [] : basicChannelKeys);
   const params = await checkTeam(
     deps,
     { orgId, channelId: dm.id, personId: userId },
-    templateInput(id, locale, org, taken, blocked),
+    templateInput(id, locale, context),
     locale,
+    context,
   );
   const place = { orgId, channelId: dm.id, threadId: null, agentId: lodi.id, runId: null, hop: 0 };
   // The conversation hears of the card once it is made (or failed), so no device shows it open for a moment.
@@ -423,7 +381,7 @@ function dougGreetersOf(team: { agents: Record<string, string> } | null) {
 /** The template agent an agent is, by its handle (`iara-2` is Iara's), or null for any other. */
 const memberOf = (handle: string): Member | null => {
   const m = handle.replace(/-\d+$/, "");
-  return m in MEMBERS ? (m as Member) : null;
+  return Object.hasOwn(MEMBERS, m) ? (m as Member) : null;
 };
 
 /**
@@ -457,73 +415,82 @@ export async function sayTeamHello(
   if (!general) return;
   if (typeof payload.agentId !== "string") {
     // Paid: in the language of whoever made the workspace (#general's creator) while they own it, else an owner's.
-    const owners = await deps.db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")));
-    const userId =
-      typeof payload.userId === "string"
-        ? payload.userId
-        : (owners.find((o) => o.userId === general.creator) ?? owners[0])?.userId;
+    let userId = typeof payload.userId === "string" ? payload.userId : undefined;
+    if (userId === undefined) {
+      const owners = await deps.db
+        .select({ userId: organizationMembers.userId })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")));
+      userId = (owners.find((o) => o.userId === general.creator) ?? owners[0])?.userId;
+    }
     if (!userId) return;
     const rows = await deps.db
-      .select({ id: agents.id, handle: agents.handle, builtin: agents.builtin, createdAt: agents.createdAt })
+      .select({
+        id: agents.id,
+        handle: agents.handle,
+        builtin: agents.builtin,
+        createdAt: sql<string>`${agents.createdAt}::text`,
+      })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
-      .orderBy(asc(agents.createdAt));
+      .orderBy(asc(agents.createdAt), asc(agents.id));
     // The Doug team names its agents (docs/adr/doug-0030-time-doug.md): the job's list when it was just made, else the workspace's record of
     // it (the hello after the first plan), so ROSA never reads as another template's Rosa.
     const named = dougGreeters(payload.doug);
     const recorded = named.length > 0 ? named : dougGreetersOf(await dougTeamOf(deps.db, orgId));
-    const doug = recorded.filter((d) => rows.some((a) => a.id === d.agentId && !a.builtin));
-    const dougIds = new Set(doug.map((d) => d.agentId));
-    const made = rows.flatMap((a) => {
-      const member = a.builtin || dougIds.has(a.id) ? null : memberOf(a.handle);
-      return member ? [{ ...a, member, at: a.createdAt.getTime() }] : [];
-    });
-    // A team is made in one transaction, so its agents share a creation time: among them, their template's order.
-    const rank = (a: (typeof made)[number]) => {
-      const group = made.filter((b) => b.at === a.at).map((b) => b.member);
-      return (ALL_TEAMS.find((team) => group.every((m) => team.includes(m))) ?? group).indexOf(a.member);
-    };
-    const greeters: { id: string; doug?: string }[] = [
-      ...rows.filter((a) => a.builtin === "right_hand"),
-      ...doug.map((d) => ({ id: d.agentId, doug: d.key })),
-      ...made.sort((a, b) => a.at - b.at || rank(a) - rank(b)),
-    ];
+    const available = new Set(rows.filter((a) => !a.builtin).map((a) => a.id));
+    const greeters: { id: string; doug?: string }[] = rows.filter((a) => a.builtin === "right_hand");
+    for (const { agentId, key } of recorded) if (available.delete(agentId)) greeters.push({ id: agentId, doug: key });
+
+    // Keep SQL order and the full timestamp. JS Dates merge teams made microseconds apart.
+    const groups = new Map<string, Map<Member, string[]>>();
+    for (const a of rows) {
+      const member = available.has(a.id) && memberOf(a.handle);
+      if (!member) continue;
+      const group = groups.get(a.createdAt) ?? new Map<Member, string[]>();
+      groups.set(a.createdAt, group);
+      const ids = group.get(member) ?? [];
+      ids.push(a.id);
+      group.set(member, ids);
+    }
+    for (const group of groups.values()) {
+      const members = [...group.keys()];
+      const order = ALL_TEAMS.find((team) => members.every((m) => team.includes(m))) ?? members;
+      for (const m of order) for (const id of group.get(m) ?? []) greeters.push({ id });
+    }
     const now = Date.now();
-    for (const [i, a] of greeters.entries()) {
-      await enqueue(deps.db, {
+    await enqueueMany(
+      deps.db,
+      greeters.map((a, i) => ({
         orgId,
         kind: TEAM_HELLO_JOB,
         payload: { agentId: a.id, userId, how, ...(a.doug ? { doug: a.doug } : {}) },
         dedupeKey: `${TEAM_HELLO_JOB}:${orgId}:${a.id}`,
         runAt: new Date(now + i * HELLO_GAP_MS),
-      });
-    }
+      })),
+    );
     return;
   }
   const agentId = payload.agentId;
   const userId = String(payload.userId);
-  const [agent] = await deps.db
-    .select({ handle: agents.handle, builtin: agents.builtin })
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+  const active = and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt));
+  const [agent] = await deps.db.select({ handle: agents.handle, builtin: agents.builtin }).from(agents).where(active);
   const doug = agent && !agent.builtin && typeof payload.doug === "string" ? payload.doug : null;
   const member = agent && !agent.builtin && !doug ? memberOf(agent.handle) : null;
   if (!agent || (!agent.builtin && !member && !doug)) return;
-  const [said] = await deps.db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.channelId, general.id),
-        eq(messages.authorAgentId, agentId),
-        sql`${messages.meta}->>'greeting' = 'true'`,
-      ),
-    )
-    .limit(1);
-  if (said) return;
+  const greetings = (db: Executor) =>
+    db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.channelId, general.id),
+          eq(messages.authorAgentId, agentId),
+          sql`${messages.meta}->>'greeting' = 'true'`,
+        ),
+      )
+      .limit(1);
+  if ((await greetings(deps.db)).length) return;
   // A seat someone already gave it in #general keeps its own auto-reply.
   const [seated] =
     member || doug
@@ -534,7 +501,14 @@ export async function sayTeamHello(
           .limit(1)
       : [];
   if ((member || doug) && !seated)
-    await addChannelMember(deps.db, userId, orgId, general.id, { agentId, autoReply: false }, deps);
+    await addChannelMember(
+      deps.db,
+      userId,
+      orgId,
+      general.id,
+      { agentId, autoReply: false },
+      { pubsub: deps.pubsub, keepExisting: true },
+    );
   const [[person], [computer], locale] = await Promise.all([
     deps.db.select({ name: users.name }).from(users).where(eq(users.id, userId)),
     deps.db
@@ -555,12 +529,17 @@ export async function sayTeamHello(
     : member
       ? serverText(locale, `teamTemplates.agents.${member}.hello`, { first: firstName(person?.name ?? "") })
       : serverText(locale, `teamTemplates.hello.${thinks ? "lodi" : "lodiNoAi"}.${lodiWord}`);
-  const message = await insertMessage(deps.db, {
-    orgId,
-    channelId: general.id,
-    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
-    body,
-    meta: { greeting: true },
+  // Two workers can hold successive leases. Recheck after acquiring the agent lock, in a new statement.
+  const message = await deps.db.transaction(async (tx) => {
+    const [live] = await tx.select({ id: agents.id }).from(agents).where(active).for("update");
+    if (!live || (await greetings(tx)).length) return;
+    return insertMessage(tx, {
+      orgId,
+      channelId: general.id,
+      author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+      body,
+      meta: { greeting: true },
+    });
   });
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+  if (message && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
 }

@@ -6,8 +6,9 @@ import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition } from "./tools/types";
+import { userNamesOf } from "./user-names";
 
-const { agents, machineAccounts, machines, users } = schema;
+const { agents, machineAccounts, machines } = schema;
 
 /**
  * `inspect_ai`: the AI accounts connected here and what each agent thinks with, read from stored rows with no model
@@ -137,16 +138,17 @@ export async function aiInspection(db: Database, orgId: string, personId: string
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)))
       .orderBy(asc(agents.createdAt)),
   ]);
-  const ownerIds = [...new Set(accounts.flatMap((a) => (a.createdBy ? [a.createdBy] : [])))];
   const machineIds = [...new Set(accounts.map((a) => a.machineId))];
   const [owners, computers] = await Promise.all([
-    ownerIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds)) : [],
+    userNamesOf(
+      db,
+      accounts.map((a) => a.createdBy),
+    ),
     machineIds.length
       ? db.select({ id: machines.id, name: machines.name }).from(machines).where(inArray(machines.id, machineIds))
       : [],
   ]);
-  const ownerName = (id: string | null) =>
-    id === personId ? "this person" : (owners.find((o) => o.id === id)?.name ?? "nobody");
+  const ownerName = (id: string | null) => (id === personId ? "this person" : (owners.get(id ?? "") ?? "nobody"));
   const slots = slotNames(accounts);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const seen = team.filter((a) => listsAgentTo(a, personId, membership));

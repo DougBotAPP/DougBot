@@ -12,7 +12,7 @@ import type {
   DatabaseProvider,
   ToolDecision,
 } from "../api/types";
-import type { ReviewTool } from "./tool-review";
+import { effectiveLevel, type ReviewTool } from "./tool-review";
 
 export * from "@dougbot/tokens/database-identifiers";
 
@@ -96,7 +96,13 @@ export function widensDatabaseScope(
 export const activeGrantCount = (
   connection: Pick<DatabaseConnection, "agents"> | null | undefined,
   team: { id: string }[] | undefined,
-) => connection?.agents.filter((x) => !team || team.some((a) => a.id === x.agentId)).length ?? 0;
+) => {
+  if (!connection?.agents.length || !team) return connection?.agents.length ?? 0;
+  if (team.length < 16 || connection.agents.length === 1)
+    return connection.agents.filter((x) => team.some((a) => a.id === x.agentId)).length;
+  const active = new Set(team.map((a) => a.id));
+  return connection.agents.filter((x) => active.has(x.agentId)).length;
+};
 
 /** A new agent's rules for a database: every table, the sensitive columns found when connecting hidden. */
 export const defaultDatabasePolicy = (connection?: Pick<DatabaseConnection, "suggestedHidden">): DatabasePolicy => ({
@@ -169,5 +175,5 @@ export function databaseReviewTools(t: TFunction, connection: Pick<DatabaseConne
 
 /** The tools the review turned off. */
 export function databaseOffActions(tools: ReviewTool[], levels: Record<string, ToolDecision>) {
-  return tools.filter((tool) => (levels[tool.name] ?? tool.level) === "off").map((t) => t.name as DatabaseActionName);
+  return tools.filter((tool) => effectiveLevel(levels, tool) === "off").map((t) => t.name as DatabaseActionName);
 }

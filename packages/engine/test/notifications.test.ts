@@ -162,7 +162,7 @@ test("a mention or a reply reaches who reads the conversation: its members, and 
   expect(await heard(f.owner.id)).toEqual(["thread_reply"]);
 
   // Planning a live file's rule cost about 4 ms on every channel notification.
-  const readers = statements.filter((q) => q.startsWith('select u.id from "users" u'));
+  const readers = statements.filter((q) => q.includes('"notice_prefs"') && q.includes('"channel_members"'));
   expect(readers.length).toBeGreaterThan(0);
   expect(readers.filter((q) => q.includes("artifacts"))).toEqual([]);
 });

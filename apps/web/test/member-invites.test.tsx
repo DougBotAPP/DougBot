@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -6,7 +6,6 @@ setupDom();
 import type { Agent, InvitationWithStatus, InviteLink, OrgRole } from "@dougbot/client";
 import { ApiError, NetworkError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { undoWindow } from "@/pages/InvitesPage";
 import {
   ADA_ID,
@@ -22,6 +21,7 @@ import {
 } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { hintOf } from "./hint";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -273,6 +273,49 @@ describe("the invite dialog, one screen", () => {
     expect(within(dialog()).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Suporte");
     expect(tokensOf("invite-channels")).toEqual(["general", "suporte"]);
     expect(tokensOf("invite-agents")).toEqual(["Doug"]);
+  });
+
+  test("a cached pending invitation past its expiry no longer excludes the address", async () => {
+    const state = seedState();
+    state.invitations.push(invitation({ id: "old", email: "again@example.com", expiresAt: new Date(0).toISOString() }));
+    await members(state);
+    const invite = await openInvite();
+    await address("again@example.com");
+    expect(within(invite).getByText("again@example.com").closest(".ac-token")?.textContent).not.toContain(
+      "já convidado",
+    );
+    expect(within(invite).getByRole("button", { name: "Convidar 1 pessoa" })).toBeTruthy();
+  });
+
+  test("a link expiring between display and click cannot be copied from its row", async () => {
+    const state = seedState();
+    const until = Date.now() + 60_000;
+    state.inviteLinks = [link({ id: "short", expiresAt: new Date(until).toISOString() })];
+    await members(state, "invites");
+    const links = screen().getByRole("region", { name: "Links" });
+    const button = within(links).getByRole("button", { name: "Copiar link" });
+    try {
+      setSystemTime(new Date(until));
+      const writes = await withClipboard(() => click(button));
+      expect(writes).toEqual([]);
+      expect(text()).toContain("Este convite expirou");
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("copy asks for a fresh workspace link after the cached one expired", async () => {
+    const state = seedState();
+    state.inviteLinks = [link({ id: "old", expiresAt: new Date(0).toISOString() })];
+    const api = createFakeApi(state);
+    const fresh = link({ id: "fresh" });
+    api.invites.createLink = async () => ({ ...fresh, url: "https://example.test/invite/fresh" });
+    await members(state, "members", api);
+    const writes = await withClipboard(async () => {
+      await click(screen().getAllByRole("button", { name: "Copiar link de convite" })[0] as HTMLElement);
+      await settle(4);
+    });
+    expect(writes).toEqual(["https://example.test/invite/fresh"]);
   });
 
   test("Para: a pasted address book, who is in, invited or no address said on their tokens; only good ones count", async () => {
@@ -1167,4 +1210,25 @@ describe("a newcomer's first #general", () => {
       cleanup();
     }
   });
+});
+
+test("private rooms already joined show their fixed label without requesting their members", async () => {
+  const state = withSupport();
+  const api = createFakeApi(state);
+  await members(state, "members", api);
+  const reads: string[] = [];
+  const original = api.chat.members;
+  api.chat.members = async (org, id, together) => {
+    reads.push(id);
+    return original(org, id, together);
+  };
+  await openInvite();
+  await pickRoles("Suporte");
+  expect(reads).toEqual([]);
+  await key(within(dialog()).getByRole("combobox", { name: "Canais" }), "ArrowDown");
+  await settle(4);
+  const list = within(screen().getByRole("listbox", { name: "Canais" }));
+  expect(list.getByRole("option", { name: /^#suporte/ }).textContent).toContain("Privado · você está nele");
+  expect(list.getByRole("option", { name: /^#eng/ }).textContent).toMatch(/\d+ pessoa/);
+  expect(reads).not.toContain(SUPORTE_CH);
 });

@@ -11,7 +11,7 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import {
@@ -66,8 +66,8 @@ function ReviewTab() {
   const [filter, setFilter] = useState<ReviewFeedFilter>("all");
   const [query, setQuery] = useState("");
   const rows = reviews.data ?? [];
-  const feed = reviewFeed(rows, meId, filter, history, query);
-  const mine = reviewTabsByWho(rows, meId).find((tab) => tab.key === "mine")?.waiting ?? 0;
+  const feed = useMemo(() => reviewFeed(rows, meId, filter, history, query), [rows, meId, filter, history, query]);
+  const mine = useMemo(() => reviewTabsByWho(rows, meId).find((tab) => tab.key === "mine")?.waiting ?? 0, [rows, meId]);
   const tabs = (
     <ReviewTabs
       deciding={deciding}

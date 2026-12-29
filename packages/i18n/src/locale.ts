@@ -68,6 +68,19 @@ export const isAppLocale = (v: unknown): v is AppLocale => typeof v === "string"
 /** The languages people can pick, in the registry's order. */
 export const readyLocales = (): LocaleInfo[] => LOCALES.filter((l) => l.ready);
 
+export const languageChoices = () => readyLocales().map(({ code, native }) => ({ code, label: native }));
+
+/** The three apps install complete language codes, with English as fallback. */
+export const translationOptions = (lng: AppLocale, device?: string) => ({
+  lng,
+  fallbackLng: DEFAULT_LOCALE,
+  supportedLngs: LOCALE_CODES,
+  load: "currentOnly" as const,
+  interpolation: { escapeValue: false, ...(device === undefined ? {} : { defaultVariables: { device } }) },
+  initAsync: false,
+  returnNull: false,
+});
+
 /**
  * One tag's language: pt-PT → pt-BR, es-MX → es, the old Android `in` → id, every Chinese tag → zh-Hans (Traditional
  * Chinese has no translation of its own, and Simplified reads closer than English).
@@ -83,11 +96,14 @@ function tagLocale(tag: string): AppLocale | null {
 /** The first tag (most preferred first) that matches a language people can pick, or any registry language with `all`. */
 export function appLocale(tags: readonly (string | null | undefined)[], all = false): AppLocale | null {
   for (const tag of tags) {
-    const code = tag ? tagLocale(tag) : null;
+    const code = isAppLocale(tag) ? tag : tag ? tagLocale(tag) : null;
     if (code && (all || localeInfo(code).ready)) return code;
   }
   return null;
 }
+
+/** First supported language of this device, falling back to English. */
+export const pickLocale = (tags: readonly (string | null | undefined)[]) => appLocale(tags) ?? DEFAULT_LOCALE;
 
 /**
  * The Intl tag to format with: the person's own browser tag when it is the same language (en-GB keeps 24h and

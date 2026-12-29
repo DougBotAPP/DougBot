@@ -1,5 +1,13 @@
 import type { ArtifactContent, ArtifactDetail } from "@dougbot/client";
-import { documentStart, parseDelimited, patchCounts } from "@dougbot/client/lib/artifacts";
+import {
+  CODE_EXT,
+  coverTable,
+  diffSummary,
+  documentStart,
+  parseDelimited,
+  patchCounts,
+  SIGNED_PERCENT,
+} from "@dougbot/client/lib/artifacts";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Image } from "expo-image";
@@ -30,22 +38,10 @@ import { useLightPicture } from "./source";
 
 /** What a cover shows of a table, a code change or a text file: the rest is in the file screen. */
 const COVER_ROWS = 4;
-const COVER_COLUMNS = 3;
 const COVER_FILES = 3;
 const COVER_LINES = 10;
 /** The start of a document drawn on its cover (cut at a line). */
 const COVER_CHARS = 700;
-/** Code files read in the code font; any other text in the app's. */
-const CODE_EXT = new Set(
-  "ts tsx js jsx mjs cjs json py rb go rs java kt swift c h cc cpp hpp cs php sh bash zsh yml yaml toml sql css scss html xml vue svelte lua dart".split(
-    " ",
-  ),
-);
-/** A signed percentage ("+12%", "−3%"): its cell takes the up or down tone. */
-const SIGNED = /^([+\-−])\s?\d[\d.,]*\s?%$/;
-/** A column of numbers, amounts or percentages lines up on the right. */
-const NUMBER = /^[+\-−]?\s?(?:[A-Z]{0,3}\$|€|£)?\s?\d[\d.,\s]*%?$/;
-
 const KIND_ICON: Record<Exclude<ArtifactContent["kind"], "file">, IconName> = {
   document: "doc",
   table: "list",
@@ -258,12 +254,7 @@ function metaOf(t: TFunction, detail: ArtifactDetail, locale: string) {
   if (content.kind === "slides") return `${kind} · ${t("mobile.live.card.slides", { count: content.preview.count })}`;
   if (content.kind === "canvas") return kind;
   if (content.kind === "diff") {
-    const total = { added: 0, removed: 0 };
-    for (const f of content.files) {
-      const n = patchCounts(f.patch);
-      total.added += n.added;
-      total.removed += n.removed;
-    }
+    const { counts: total } = diffSummary(content.files);
     return `${t("artifacts.files", { count: content.files.length })} · ${t("artifacts.counts", total)}`;
   }
   return `${kind} · ${t("artifacts.version", { version: detail.shownVersion })}`;
@@ -333,7 +324,7 @@ function LinesCover({ text, code }: { text: string; code: boolean }) {
   return (
     <View style={styles.pad}>
       <RNText style={[code ? styles.code : styles.lines, { color: c.ink2 }]}>
-        {text.split("\n").slice(0, COVER_LINES).join("\n")}
+        {text.split("\n", COVER_LINES).join("\n")}
       </RNText>
       <Fade />
     </View>
@@ -342,17 +333,12 @@ function LinesCover({ text, code }: { text: string; code: boolean }) {
 
 function TableCover({ columns, rows }: { columns: string[]; rows: string[][] }) {
   const c = useColors();
-  const cols = columns.slice(0, COVER_COLUMNS);
-  const shown = rows.slice(0, COVER_ROWS);
-  const numeric = cols.map((_, j) => {
-    const cells = shown.map((r) => (r[j] ?? "").trim()).filter(Boolean);
-    return cells.length > 0 && cells.every((x) => NUMBER.test(x));
-  });
+  const { cols, shown, numeric } = coverTable(columns, rows, COVER_ROWS);
   const line = (cells: string[], head: boolean, key: string) => (
     <View key={key} style={[styles.row, { borderBottomColor: c.line }]}>
       {cols.map((_, j) => {
         const cell = (cells[j] ?? "").trim();
-        const sign = head ? undefined : SIGNED.exec(cell)?.[1];
+        const sign = head ? undefined : SIGNED_PERCENT.exec(cell)?.[1];
         const color = head ? c.faint : sign ? (sign === "+" ? c.ok : c.danger) : c.ink2;
         return (
           <RNText

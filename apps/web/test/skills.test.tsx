@@ -6,10 +6,10 @@ setupDom();
 import { join } from "node:path";
 import { activityText, toolActivity } from "@dougbot/client/lib/activity";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { setNavigateAway } from "@/lib/navigate";
 import { declarations, topLevel } from "./built-css";
 import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { proceed, startAs } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 

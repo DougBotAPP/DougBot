@@ -873,19 +873,14 @@ const SESSION_CACHE_MAX = 2048;
 
 interface SessionCache {
   entries: Map<string, { read: NonNullable<SessionRead>; userId: string; expires: number }>;
-  loading: Map<string, { promise: Promise<SessionRead>; generation: number }>;
-  /** Moved by full invalidation, so a read that began before one is never kept. */
-  generation: number;
-  /** Monotonic counter for targeted user invalidations (O(1) check, zero per-miss copy). */
-  seq: number;
-  userSeq: Map<string, number>;
+  loading: Map<string, Promise<SessionRead>>;
 }
 const sessionCaches = new WeakMap<Auth, SessionCache>();
 
 function sessionCacheOf(auth: Auth): SessionCache {
   let cache = sessionCaches.get(auth);
   if (!cache) {
-    cache = { entries: new Map(), loading: new Map(), generation: 0, seq: 0, userSeq: new Map() };
+    cache = { entries: new Map(), loading: new Map() };
     sessionCaches.set(auth, cache);
   }
   return cache;
@@ -918,17 +913,10 @@ export const mayHaveSession = (headers: Headers) => headers.has("authorization")
 export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
   const cache = sessionCaches.get(auth);
   if (!cache) return;
-  if (!userId) {
-    cache.generation++;
-    cache.entries.clear();
-    cache.loading.clear();
-    return;
-  }
-  if (cache.userSeq.size >= SESSION_CACHE_MAX && !cache.userSeq.has(userId)) {
-    cache.userSeq.clear();
-    cache.generation++;
-  }
-  cache.userSeq.set(userId, ++cache.seq);
+  // The account behind a pending cookie is unknown until it resolves. Later requests must
+  // never join it, and only the promise still registered for a cookie may fill its entry.
+  cache.loading.clear();
+  if (!userId) return cache.entries.clear();
   for (const [key, entry] of cache.entries) if (entry.userId === userId) cache.entries.delete(key);
 }
 
@@ -958,38 +946,29 @@ function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
     return Promise.resolve(kept.read);
   }
   if (kept) cache.entries.delete(key);
-  const generation = cache.generation;
   const inflight = cache.loading.get(key);
-  if (inflight && inflight.generation === generation) return inflight.promise;
-  const startedSeq = cache.seq;
-  const read = auth.api.getSession({ headers });
-  const entry = {
-    generation,
-    promise: read.then(
-      (session) => {
-        if (cache.loading.get(key) === entry) cache.loading.delete(key);
-        const at = Date.now();
-        if (
-          cache.generation === generation &&
-          keepable(session, at) &&
-          (cache.userSeq.get(session.user.id) ?? 0) <= startedSeq
-        ) {
-          cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });
-          for (const oldest of cache.entries.keys()) {
-            if (cache.entries.size <= SESSION_CACHE_MAX) break;
-            cache.entries.delete(oldest);
-          }
+  if (inflight) return inflight;
+  const read = auth.api.getSession({ headers }).then(
+    (session) => {
+      if (cache.loading.get(key) !== read) return session;
+      cache.loading.delete(key);
+      const at = Date.now();
+      if (keepable(session, at)) {
+        cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });
+        if (cache.entries.size > SESSION_CACHE_MAX) {
+          const oldest = cache.entries.keys().next();
+          if (!oldest.done) cache.entries.delete(oldest.value);
         }
-        return session;
-      },
-      (err) => {
-        if (cache.loading.get(key) === entry) cache.loading.delete(key);
-        throw err;
-      },
-    ),
-  };
-  cache.loading.set(key, entry);
-  return entry.promise;
+      }
+      return session;
+    },
+    (err) => {
+      if (cache.loading.get(key) === read) cache.loading.delete(key);
+      throw err;
+    },
+  );
+  cache.loading.set(key, read);
+  return read;
 }
 
 /**

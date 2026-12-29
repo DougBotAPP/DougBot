@@ -1,5 +1,29 @@
-import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { ScreenKind } from "./types";
+import { CancelledError, hashKey, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import type { Me, ScreenKind } from "./types";
+
+// Keep the literal tuple types and segment order used by prefix invalidations and persisted snapshots.
+const orgKey =
+  <R extends string>(resource: R) =>
+  (orgId: string) =>
+    ["org", orgId, resource] as const;
+const orgSection =
+  <R extends string, S extends string>(resource: R, section: S) =>
+  (orgId: string) =>
+    ["org", orgId, resource, section] as const;
+const byId =
+  <R extends string>(resource: R) =>
+  (orgId: string, id: string) =>
+    ["org", orgId, resource, id] as const;
+const sectionById =
+  <R extends string, S extends string>(resource: R, section: S) =>
+  (orgId: string, id: string) =>
+    ["org", orgId, resource, section, id] as const;
+const itemSection =
+  <R extends string, S extends string>(resource: R, section: S) =>
+  (orgId: string, id: string) =>
+    ["org", orgId, resource, id, section] as const;
+
+const companyLists = ["companies", "list"] as const;
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
 export const keys = {
@@ -13,8 +37,9 @@ export const keys = {
   /** The installation's GIPHY key (ADR 0091), not a workspace's: it stays when switching organizations. */
   gifKey: ["gif-key"] as const,
   /** The company requests the installation's owner reads (`/api/app/companies`), a page at a time. */
-  companyRequests: (query: string) => ["companies", query] as const,
-  companyRequest: (id: string) => ["companies", id] as const,
+  companyLists,
+  companyRequests: (query: string) => [...companyLists, query] as const,
+  companyRequest: (id: string) => ["companies", "request", id] as const,
   speechKey: ["speech-key"] as const,
   authConfig: ["auth-config"] as const,
   me: ["me"] as const,
@@ -24,173 +49,172 @@ export const keys = {
   webPushKey: ["push", "web-key"] as const,
   models: ["models"] as const,
   /** A YouTube link's video for its card (docs/adr/doug-0150-youtube-cards.md). */
-  youtube: (orgId: string, videoId: string) => ["org", orgId, "youtube", videoId] as const,
+  youtube: byId("youtube"),
   invitation: (token: string) => ["invitation", token] as const,
   invitationState: (token: string) => ["invitation", token, "state"] as const,
   org: (orgId: string) => ["org", orgId] as const,
-  boot: (orgId: string) => ["org", orgId, "boot"] as const,
-  members: (orgId: string) => ["org", orgId, "members"] as const,
+  boot: orgKey("boot"),
+  members: orgKey("members"),
   /** The workspace's roles (ADR 0085). */
-  roles: (orgId: string) => ["org", orgId, "roles"] as const,
+  roles: orgKey("roles"),
   /** Under `members`: someone joining or leaving refreshes it too. */
-  limits: (orgId: string) => ["org", orgId, "members", "limits"] as const,
-  invitations: (orgId: string) => ["org", orgId, "invitations"] as const,
-  agents: (orgId: string) => ["org", orgId, "agents"] as const,
+  limits: orgSection("members", "limits"),
+  invitations: orgKey("invitations"),
+  agents: orgKey("agents"),
   /** Live voice with GPT-Live (ADR doug-0006): whether it works here. */
-  liveVoice: (orgId: string) => ["org", orgId, "live-voice"] as const,
-  houseAi: (orgId: string) => ["org", orgId, "house-ai"] as const,
+  liveVoice: orgKey("live-voice"),
+  houseAi: orgKey("house-ai"),
   /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md): the same as `walletKeys.all`. */
-  wallet: (orgId: string) => ["org", orgId, "wallet"] as const,
-  fixedIp: (orgId: string) => ["org", orgId, "fixed-ip"] as const,
-  phoneLine: (orgId: string) => ["org", orgId, "phone-line"] as const,
+  wallet: orgKey("wallet"),
+  fixedIp: orgKey("fixed-ip"),
+  phoneLine: orgKey("phone-line"),
   /** A conversation's live voice room (its Join banner). */
-  liveRoom: (orgId: string, channelId: string) => ["org", orgId, "live-room", channelId] as const,
+  liveRoom: byId("live-room"),
   /** Set whole by every change; read again on the `agent.groups` org event. */
-  agentGroups: (orgId: string) => ["org", orgId, "agent-groups"] as const,
+  agentGroups: orgKey("agent-groups"),
   /** Under `agents`: archiving or deleting one refreshes both. */
-  formerAgents: (orgId: string) => ["org", orgId, "agents", "former"] as const,
+  formerAgents: orgSection("agents", "former"),
   /** An agent's proposal of a new agent, by its card's message (ADR 0081). */
-  agentProposal: (orgId: string, messageId: string) => ["org", orgId, "agent-proposal", messageId] as const,
-  actionCard: (orgId: string, messageId: string) => ["org", orgId, "action-card", messageId] as const,
-  teamTemplates: (orgId: string, locale: string) => ["org", orgId, "team-templates", locale] as const,
+  agentProposal: byId("agent-proposal"),
+  actionCard: byId("action-card"),
+  teamTemplates: byId("team-templates"),
   /** The Doug team's card, apart from the gallery (docs/adr/doug-0030-time-doug.md); under `teamTemplates`. */
-  dougTemplate: (orgId: string, locale: string) => ["org", orgId, "team-templates", locale, "doug"] as const,
+  dougTemplate: itemSection("team-templates", "doug"),
   /** The workspace's brand ("Sua marca", docs/adr/doug-0030-time-doug.md), with the tones in each language. */
-  brand: (orgId: string, locale: string) => ["org", orgId, "brand", locale] as const,
-  team: (orgId: string) => ["org", orgId, "team"] as const,
-  credentials: (orgId: string) => ["org", orgId, "credentials"] as const,
+  brand: byId("brand"),
+  team: orgKey("team"),
+  credentials: orgKey("credentials"),
   /** Under `credentials`: a key added, rotated or removed refreshes it too. */
-  aiStatus: (orgId: string) => ["org", orgId, "credentials", "ai-status"] as const,
-  usage: (orgId: string) => ["org", orgId, "usage"] as const,
-  channels: (orgId: string) => ["org", orgId, "channels"] as const,
+  aiStatus: orgSection("credentials", "ai-status"),
+  usage: orgKey("usage"),
+  channels: orgKey("channels"),
   /** Under `channels`: archiving one, or bringing one back, refreshes both. */
-  archivedChannels: (orgId: string) => ["org", orgId, "channels", "archived"] as const,
-  channelCard: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "card"] as const,
-  messageCard: (orgId: string, messageId: string) => ["org", orgId, "message", messageId, "card"] as const,
-  idRef: (orgId: string, id: string) => ["org", orgId, "ref", id] as const,
-  channelCategories: (orgId: string) => ["org", orgId, "channel-categories"] as const,
-  channelMembers: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "members"] as const,
-  channelPermissions: (orgId: string, channelId: string) =>
-    ["org", orgId, "channel", channelId, "permissions"] as const,
-  messages: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "messages"] as const,
+  archivedChannels: orgSection("channels", "archived"),
+  channelCard: itemSection("channel", "card"),
+  messageCard: itemSection("message", "card"),
+  idRef: byId("ref"),
+  channelCategories: orgKey("channel-categories"),
+  channelMembers: itemSection("channel", "members"),
+  channelPermissions: itemSection("channel", "permissions"),
+  messages: itemSection("channel", "messages"),
   /** A channel's older pages loaded on scroll-up: outside the channel's key, which holds only message lists. */
-  olderPages: (orgId: string, channelId: string) => ["org", orgId, "older-pages", channelId] as const,
+  olderPages: byId("older-pages"),
   thread: (orgId: string, channelId: string, rootId: string) =>
     ["org", orgId, "channel", channelId, "thread", rootId] as const,
-  approvals: (orgId: string) => ["org", orgId, "approvals"] as const,
-  approval: (orgId: string, approvalId: string) => ["org", orgId, "approvals", approvalId] as const,
+  approvals: orgKey("approvals"),
+  approval: byId("approvals"),
   catalog: ["connector-catalog"] as const,
-  connections: (orgId: string) => ["org", orgId, "connections"] as const,
-  carrySources: (orgId: string) => ["org", orgId, "carry-sources"] as const,
-  agentTwins: (orgId: string, agentId: string) => ["org", orgId, "agent-twins", agentId] as const,
-  separateOperation: (orgId: string) => ["org", orgId, "separate-operation"] as const,
-  instinct: (orgId: string) => ["org", orgId, "instinct"] as const,
-  xReplies: (orgId: string) => ["org", orgId, "x-replies"] as const,
-  commonInstructions: (orgId: string) => ["org", orgId, "common-instructions"] as const,
-  memoryReview: (orgId: string) => ["org", orgId, "memory-review"] as const,
-  channelLead: (orgId: string) => ["org", orgId, "channel-lead"] as const,
-  githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
-  githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
-  githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
-  agentRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "repositories"] as const,
-  agentMergeRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "merge-repositories"] as const,
-  customServers: (orgId: string) => ["org", orgId, "custom-servers"] as const,
-  scopes: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "scopes"] as const,
+  connections: orgKey("connections"),
+  carrySources: orgKey("carry-sources"),
+  agentTwins: byId("agent-twins"),
+  separateOperation: orgKey("separate-operation"),
+  instinct: orgKey("instinct"),
+  xReplies: orgKey("x-replies"),
+  commonInstructions: orgKey("common-instructions"),
+  memoryReview: orgKey("memory-review"),
+  channelLead: orgKey("channel-lead"),
+  githubApp: orgKey("github-app"),
+  githubRepos: orgKey("github-repositories"),
+  githubAccess: orgKey("github-access"),
+  agentRepos: itemSection("agent", "repositories"),
+  agentMergeRepos: itemSection("agent", "merge-repositories"),
+  customServers: orgKey("custom-servers"),
+  scopes: itemSection("agent", "scopes"),
   /** What the agent runs without asking ("Aprovar sempre"). */
-  approvalCovers: (orgId: string) => ["org", orgId, "approval-covers"] as const,
-  rightHandApprovals: (orgId: string) => ["org", orgId, "right-hand-approvals"] as const,
-  approvalRules: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "approval-rules"] as const,
-  runs: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "runs"] as const,
+  approvalCovers: orgKey("approval-covers"),
+  rightHandApprovals: orgKey("right-hand-approvals"),
+  approvalRules: itemSection("agent", "approval-rules"),
+  runs: itemSection("agent", "runs"),
   /** Whether the agent has a run going now (its newest running run, if any). */
   runningRuns: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "runs", "running"] as const,
-  run: (orgId: string, runId: string) => ["org", orgId, "run", runId] as const,
-  runSkillDraft: (orgId: string, runId: string) => ["org", orgId, "run", runId, "skill-draft"] as const,
+  run: byId("run"),
+  runSkillDraft: itemSection("run", "skill-draft"),
   /** The questions agents asked other agents from a conversation (drawn inside the replies that asked). */
-  consultations: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "consultations"] as const,
+  consultations: itemSection("channel", "consultations"),
   /** Under `consultations`: reloading the list reloads an open one too. */
   consultation: (orgId: string, channelId: string, consultationId: string) =>
     ["org", orgId, "channel", channelId, "consultations", consultationId] as const,
-  agentDetail: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "detail"] as const,
-  agentPictures: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "pictures"] as const,
-  agentBrain: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "brain"] as const,
+  agentDetail: itemSection("agent", "detail"),
+  agentPictures: itemSection("agent", "pictures"),
+  agentBrain: itemSection("agent", "brain"),
   /** Every single agent's reads (its page, its brain). */
-  agentPages: (orgId: string) => ["org", orgId, "agent"] as const,
-  aiAccounts: (orgId: string) => ["org", orgId, "ai-accounts"] as const,
+  agentPages: orgKey("agent"),
+  aiAccounts: orgKey("ai-accounts"),
   /** Under `aiAccounts`: whatever refreshes the accounts refreshes their limits' alerts too. */
-  aiLimits: (orgId: string) => ["org", orgId, "ai-accounts", "limits"] as const,
+  aiLimits: orgSection("ai-accounts", "limits"),
   /** Under `aiAccounts`: surgical AI plans cockpit view. */
-  aiCockpit: (orgId: string) => ["org", orgId, "ai-accounts", "cockpit"] as const,
+  aiCockpit: orgSection("ai-accounts", "cockpit"),
   accountLogin: (orgId: string, machineId: string, loginId: string) =>
     ["org", orgId, "machine", machineId, "account-login", loginId] as const,
-  agentChannels: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "channels"] as const,
-  settings: (orgId: string) => ["org", orgId, "settings"] as const,
-  overview: (orgId: string) => ["org", orgId, "overview"] as const,
-  people: (orgId: string) => ["org", orgId, "people"] as const,
-  agentStatus: (orgId: string) => ["org", orgId, "agent-status"] as const,
+  agentChannels: itemSection("agent", "channels"),
+  settings: orgKey("settings"),
+  overview: orgKey("overview"),
+  people: orgKey("people"),
+  agentStatus: orgKey("agent-status"),
   /** Under `agentStatus`: an `agent.status` event refetches it too. */
-  usageQueue: (orgId: string, agentId: string) => ["org", orgId, "agent-status", "usage-queue", agentId] as const,
-  ronda: (orgId: string, agentId: string) => ["org", orgId, "routines", "ronda", agentId] as const,
-  sectorPills: (orgId: string, agentId: string) => ["org", orgId, "sector-pills", agentId] as const,
-  allInvitations: (orgId: string) => ["org", orgId, "invitations", "all"] as const,
+  usageQueue: sectionById("agent-status", "usage-queue"),
+  ronda: sectionById("routines", "ronda"),
+  sectorPills: byId("sector-pills"),
+  allInvitations: orgSection("invitations", "all"),
   /** Under `invitations`: an approval (which may invite) refreshes the pending list too. */
-  joinRequests: (orgId: string) => ["org", orgId, "invitations", "join-requests"] as const,
-  mySuggestions: (orgId: string) => ["org", orgId, "invitations", "suggestions"] as const,
-  inviteLinks: (orgId: string) => ["org", orgId, "invitations", "links"] as const,
-  workResults: (orgId: string) => ["org", orgId, "work-results"] as const,
-  usageReport: (orgId: string) => ["org", orgId, "usage-report"] as const,
-  composioUsage: (orgId: string) => ["org", orgId, "usage-composio"] as const,
+  joinRequests: orgSection("invitations", "join-requests"),
+  mySuggestions: orgSection("invitations", "suggestions"),
+  inviteLinks: orgSection("invitations", "links"),
+  workResults: orgKey("work-results"),
+  usageReport: orgKey("usage-report"),
+  composioUsage: orgKey("usage-composio"),
   audit: (orgId: string, query: object) => ["org", orgId, "audit", query] as const,
   /** The usage views; an agent's sits under it, so one invalidation refreshes both. */
-  planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
-  agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
-  usageCaps: (orgId: string) => ["org", orgId, "usage-caps"] as const,
+  planUsage: orgKey("plan-usage"),
+  agentPlanUsage: sectionById("plan-usage", "agent"),
+  usageCaps: orgKey("usage-caps"),
   /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md); the rules list sits under it. */
-  governance: (orgId: string) => ["org", orgId, "governance"] as const,
-  orgApprovalRules: (orgId: string) => ["org", orgId, "governance", "approval-rules"] as const,
+  governance: orgKey("governance"),
+  orgApprovalRules: orgSection("governance", "approval-rules"),
   /** The data catalog and the 15 protocols (docs/adr/doug-0152-data-foundation.md), under the overview's key. */
-  dataFoundation: (orgId: string) => ["org", orgId, "governance", "data-foundation"] as const,
-  dataCatalog: (orgId: string) => ["org", orgId, "governance", "data-catalog"] as const,
-  agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
+  dataFoundation: orgSection("governance", "data-foundation"),
+  dataCatalog: orgSection("governance", "data-catalog"),
+  agentUsageCaps: sectionById("usage-caps", "agent"),
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,
-  personUsage: (orgId: string, userId: string) => ["org", orgId, "people-usage", "person", userId] as const,
-  personLimits: (orgId: string) => ["org", orgId, "people-usage", "limits"] as const,
-  teamWeek: (orgId: string) => ["org", orgId, "team-week"] as const,
-  platformKey: (orgId: string) => ["org", orgId, "platform-key"] as const,
-  roster: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "roster"] as const,
+  personUsage: sectionById("people-usage", "person"),
+  personLimits: orgSection("people-usage", "limits"),
+  teamWeek: orgKey("team-week"),
+  platformKey: orgKey("platform-key"),
+  roster: itemSection("channel", "roster"),
   /** All the agents' memories, for the workspace's map. */
-  orgMemories: (orgId: string) => ["org", orgId, "memories"] as const,
-  teamMemories: (orgId: string) => ["org", orgId, "team-memories"] as const,
-  strategies: (orgId: string) => ["org", orgId, "strategies"] as const,
-  memory: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory"] as const,
+  orgMemories: orgKey("memories"),
+  teamMemories: orgKey("team-memories"),
+  strategies: orgKey("strategies"),
+  memory: itemSection("agent", "memory"),
   /** Under `memory`: invalidating an agent's memories also refreshes "O que sabe sobre você". */
   memoryAboutMe: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory", "me"] as const,
-  agentForYou: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "for-you"] as const,
-  proposals: (orgId: string) => ["org", orgId, "proposals"] as const,
+  agentForYou: itemSection("agent", "for-you"),
+  proposals: orgKey("proposals"),
   /** The ones still waiting (under `proposals`: what refreshes the list refreshes them). */
-  openProposals: (orgId: string) => ["org", orgId, "proposals", "open"] as const,
+  openProposals: orgSection("proposals", "open"),
   /** A chat card's rows (under `proposals`: deciding any refreshes it too). */
   cardProposals: (orgId: string, ids: string[]) => ["org", orgId, "proposals", "card", ids.join(",")] as const,
-  dms: (orgId: string) => ["org", orgId, "dms"] as const,
+  dms: orgKey("dms"),
   /** The tabs open with an agent (`GET …/dms/{agentId}/tabs`), by its DM; with no DM, every agent's. */
   dmTabs: (orgId: string, ...dm: [userId: string, channelId: string | undefined] | []) =>
     ["org", orgId, "dm-tabs", ...dm] as const,
-  mostTalkedAgents: (orgId: string) => ["org", orgId, "most-talked-agents"] as const,
-  dmReads: (orgId: string, channelId: string) => ["org", orgId, "dmReads", channelId] as const,
-  storage: (orgId: string) => ["org", orgId, "storage"] as const,
-  artifacts: (orgId: string) => ["org", orgId, "artifacts"] as const,
-  sandbox: (orgId: string) => ["org", orgId, "sandbox"] as const,
-  sandboxSettings: (orgId: string) => ["org", orgId, "sandbox", "settings"] as const,
-  computer: (orgId: string, agentId: string) => ["org", orgId, "sandbox", "computer", agentId] as const,
+  mostTalkedAgents: orgKey("most-talked-agents"),
+  dmReads: byId("dmReads"),
+  storage: orgKey("storage"),
+  artifacts: orgKey("artifacts"),
+  sandbox: orgKey("sandbox"),
+  sandboxSettings: orgSection("sandbox", "settings"),
+  computer: sectionById("sandbox", "computer"),
   /** Every agent's computer view (prefix of `computer`). */
-  computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
-  agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,
-  machines: (orgId: string) => ["org", orgId, "machines"] as const,
-  tabLinkStatus: (orgId: string) => ["org", orgId, "tab-link"] as const,
+  computers: orgSection("sandbox", "computer"),
+  agentSecrets: byId("agent-secrets"),
+  machines: orgKey("machines"),
+  tabLinkStatus: orgKey("tab-link"),
   /** A computer's CLI MCP servers (not under `machines`: a computer's events don't run its CLIs again). */
-  machineMcps: (orgId: string, machineId: string) => ["org", orgId, "machine-mcps", machineId] as const,
+  machineMcps: byId("machine-mcps"),
   /** Devices (under `machines`: every computer event refetches them too). */
-  devices: (orgId: string) => ["org", orgId, "machines", "devices"] as const,
+  devices: orgSection("machines", "devices"),
   /** Under `devices`: a phone picked over Wi-Fi leaves the offer when the list refetches. */
   wifiIphones: (orgId: string, machineId: string) => ["org", orgId, "machines", "devices", "wifi", machineId] as const,
   xcodeFix: (orgId: string, machineId: string) => ["org", orgId, "machines", "devices", "xcode", machineId] as const,
@@ -198,23 +222,23 @@ export const keys = {
     ["org", orgId, "machines", "cli-install", machineId, tool] as const,
   connectLink: (orgId: string, linkId: string) => ["org", orgId, "machines", "devices", "link", linkId] as const,
   /** Under `machines`: a computer that changes refreshes what a new agent could think with. */
-  brainMachines: (orgId: string) => ["org", orgId, "machines", "brains"] as const,
+  brainMachines: orgSection("machines", "brains"),
   /** Settings › Integrations (ADR 0251). */
-  integrationApps: (orgId: string) => ["org", orgId, "integration-apps"] as const,
+  integrationApps: orgKey("integration-apps"),
   /** What a new agent starts thinking with (ADR 0094). */
-  newAgentSetup: (orgId: string) => ["org", orgId, "agent-setup"] as const,
+  newAgentSetup: orgKey("agent-setup"),
   /** What a setup would do to each agent (`sig`: the setup and the agents, as JSON). */
-  setupPreview: (orgId: string, sig: string) => ["org", orgId, "setup-preview", sig] as const,
+  setupPreview: byId("setup-preview"),
   /** The server's own computer here (under `machines`: a machines refetch refreshes it too). */
-  hostComputer: (orgId: string) => ["org", orgId, "machines", "host"] as const,
+  hostComputer: orgSection("machines", "host"),
   /** Offline computers agents wait for (under `machines`: a machines refetch refreshes it too). */
-  machineOutages: (orgId: string) => ["org", orgId, "machines", "outages"] as const,
-  accountMachines: (orgId: string) => ["org", orgId, "machines", "account"] as const,
-  machineLinks: (orgId: string) => ["org", orgId, "machines", "links"] as const,
+  machineOutages: orgSection("machines", "outages"),
+  accountMachines: orgSection("machines", "account"),
+  machineLinks: orgSection("machines", "links"),
   /** A computer's line (under `machines`); `computer.queue` org events refetch it. */
-  machineQueue: (orgId: string, machineId: string) => ["org", orgId, "machines", "queue", machineId] as const,
+  machineQueue: sectionById("machines", "queue"),
   /** The workspace's own computer on its way (ADR 0056 §10); `machine.provisioning` events set it. */
-  computerSetup: (orgId: string) => ["org", orgId, "computer-setup"] as const,
+  computerSetup: orgKey("computer-setup"),
   /** A computer's device code (`/conectar`): not under an organization, it is picked on that page. */
   machineDevice: (userCode: string) => ["machine-device", userCode] as const,
   /** Settings → AI apps: mine, or the whole workspace's (`all`), both under `apps`. */
@@ -224,146 +248,146 @@ export const keys = {
   desktopLatest: (target: string, arch: string) => ["desktop-latest", target, arch] as const,
   artifactBlob: (orgId: string, id: string, version: number) =>
     ["org", orgId, "artifacts", "blob", id, version] as const,
-  skills: (orgId: string) => ["org", orgId, "skills"] as const,
-  marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
-  skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
-  skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
+  skills: orgKey("skills"),
+  skillUsage: orgSection("skills", "usage"),
+  marketplace: orgKey("marketplace"),
+  skill: sectionById("skills", "one"),
+  skillSettings: orgSection("skills", "settings"),
   computerSkills: (orgId: string, personal: boolean) => ["org", orgId, "skills", "computer", personal] as const,
-  agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
-  learnedSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "learned", agentId] as const,
-  access: (orgId: string) => ["org", orgId, "access"] as const,
-  agentAccess: (orgId: string, agentId: string) => ["org", orgId, "access", "agent", agentId] as const,
-  issues: (orgId: string) => ["org", orgId, "issues"] as const,
+  agentSkills: sectionById("skills", "agent"),
+  learnedSkills: sectionById("skills", "learned"),
+  access: orgKey("access"),
+  agentAccess: sectionById("access", "agent"),
+  issues: orgKey("issues"),
   /** `project`: a project's id, `none`, or "" for every task. */
   issueList: (orgId: string, q: string, project = "") => ["org", orgId, "issues", "list", q, project] as const,
   issue: (orgId: string, number: number) => ["org", orgId, "issues", "one", number] as const,
-  issueActivity: (orgId: string, id: string) => ["org", orgId, "issues", "activity", id] as const,
-  issueConsultations: (orgId: string, id: string) => ["org", orgId, "issues", "consultations", id] as const,
-  issueColumns: (orgId: string) => ["org", orgId, "issues", "columns"] as const,
-  issueProjects: (orgId: string) => ["org", orgId, "issues", "projects"] as const,
+  issueActivity: sectionById("issues", "activity"),
+  issueConsultations: sectionById("issues", "consultations"),
+  issueColumns: orgSection("issues", "columns"),
+  issueProjects: orgSection("issues", "projects"),
   /** Every thread view and list (prefix): a `thread.updated` refreshes them all. */
-  threads: (orgId: string) => ["org", orgId, "threads"] as const,
+  threads: orgKey("threads"),
   threadList: (orgId: string, filters: object) => ["org", orgId, "threads", "list", filters] as const,
-  threadInfo: (orgId: string, threadId: string) => ["org", orgId, "threads", "one", threadId] as const,
+  threadInfo: sectionById("threads", "one"),
   /** How many threads I follow have an unread reply (the Threads entry's mark). */
-  unreadThreads: (orgId: string) => ["org", orgId, "threads", "unread"] as const,
-  unreadTasks: (orgId: string) => ["org", orgId, "issues", "unread"] as const,
+  unreadThreads: orgSection("threads", "unread"),
+  unreadTasks: orgSection("issues", "unread"),
   /** Live files whose conversation has a reply I haven't read (ADR 0199): under the Drive's, read again with it. */
-  unreadFiles: (orgId: string) => ["org", orgId, "artifacts", "unread"] as const,
+  unreadFiles: orgSection("artifacts", "unread"),
   channelThreads: (orgId: string, channelId: string, tab: string) =>
     ["org", orgId, "threads", "channel", channelId, tab] as const,
   /** The messages of a thread's context range (another channel's, or this one's). */
-  threadRange: (orgId: string, threadId: string) => ["org", orgId, "threads", "range", threadId] as const,
+  threadRange: sectionById("threads", "range"),
   /** Every mission read (prefix): a `mission.updated` refreshes what it touches. */
-  missions: (orgId: string) => ["org", orgId, "missions"] as const,
-  missionList: (orgId: string, status: string) => ["org", orgId, "missions", "list", status] as const,
-  mission: (orgId: string, missionId: string) => ["org", orgId, "missions", "one", missionId] as const,
+  missions: orgKey("missions"),
+  missionList: sectionById("missions", "list"),
+  mission: sectionById("missions", "one"),
   /** A mission's reads (decisions, reviews, files, plan, participants): `["…", missionId, part]`. */
   missionPart: (orgId: string, missionId: string, part: string) =>
     ["org", orgId, "missions", "part", missionId, part] as const,
   /** "Quem programa": the AIs of a mission's lead (`missionId`: the ones of a mission that exists). */
   missionAi: (orgId: string, agentId: string, missionId?: string) =>
     ["org", orgId, "missions", "ai", agentId, missionId ?? ""] as const,
-  threadMission: (orgId: string, threadId: string) => ["org", orgId, "missions", "thread", threadId] as const,
-  threadTasks: (orgId: string, threadId: string) => ["org", orgId, "missions", "tasks", threadId] as const,
-  routines: (orgId: string) => ["org", orgId, "routines"] as const,
-  routineBrain: (orgId: string, id: string) => ["org", orgId, "routines", "brain", id] as const,
-  routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
-  routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
-  routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
-  webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
-  calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
+  threadMission: sectionById("missions", "thread"),
+  threadTasks: sectionById("missions", "tasks"),
+  routines: orgKey("routines"),
+  routineBrain: sectionById("routines", "brain"),
+  routineRuns: sectionById("routines", "runs"),
+  routineHook: sectionById("routines", "hook"),
+  routineMcpEvents: sectionById("routines", "mcp-events"),
+  webhookSetup: sectionById("routines", "webhook"),
+  calendar: orgKey("calendar"),
   /** Under the calendar's key: whatever changes the calendar changes my days. */
-  agenda: (orgId: string) => ["org", orgId, "calendar", "agenda"] as const,
-  agendaFrom: (orgId: string, from: string) => ["org", orgId, "calendar", "agenda", from] as const,
-  calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
+  agenda: orgSection("calendar", "agenda"),
+  agendaFrom: sectionById("calendar", "agenda"),
+  calendarRange: (orgId: string, from: string, ...end: [] | [to: string]) =>
+    ["org", orgId, "calendar", from, ...end] as const,
   artifactList: (orgId: string, filters: object) => ["org", orgId, "artifacts", "list", filters] as const,
   artifactWeek: (orgId: string, who: string, tz: string) => ["org", orgId, "artifacts", "week", who, tz] as const,
   /** Under the lists: `artifacts.changed` reads it again (docs/adr/doug-0036-drive-folders.md). */
   driveFolders: (orgId: string) => ["org", orgId, "artifacts", "list", "folders"] as const,
   artifact: (orgId: string, id: string, version?: number) =>
     ["org", orgId, "artifacts", "one", id, version ?? "latest"] as const,
-  artifactVersions: (orgId: string, id: string) => ["org", orgId, "artifacts", "versions", id] as const,
+  artifactVersions: sectionById("artifacts", "versions"),
   /** Under `artifacts`: any change to the files reads them again (docs/adr/doug-0195-delivery-kit.md). */
-  deliveryApprovals: (orgId: string, id: string) => ["org", orgId, "artifacts", "approvals", id] as const,
-  approvedDeliveries: (orgId: string, channelId: string) =>
-    ["org", orgId, "artifacts", "approved-deliveries", channelId] as const,
-  poll: (orgId: string, id: string) => ["org", orgId, "polls", id] as const,
+  deliveryApprovals: sectionById("artifacts", "approvals"),
+  approvedDeliveries: sectionById("artifacts", "approved-deliveries"),
+  poll: byId("polls"),
   blockState: (orgId: string, id: string, version: number) => ["org", orgId, "blocks", id, version] as const,
-  choices: (orgId: string, id: string) => ["org", orgId, "choices", id] as const,
-  storageMigration: (orgId: string) => ["org", orgId, "storage", "migration"] as const,
+  choices: byId("choices"),
+  storageMigration: orgSection("storage", "migration"),
   search: (orgId: string, q: string, kinds: string) => ["org", orgId, "search", q, kinds] as const,
-  reactions: (orgId: string, messageId: string) => ["org", orgId, "reactions", messageId] as const,
+  reactions: byId("reactions"),
   /** Every notification read (prefix): lists per filter and the badge count. */
-  notifications: (orgId: string) => ["org", orgId, "notifications"] as const,
-  notificationList: (orgId: string, filter: string) => ["org", orgId, "notifications", "list", filter] as const,
-  notificationCount: (orgId: string) => ["org", orgId, "notifications", "count"] as const,
+  notifications: orgKey("notifications"),
+  notificationList: sectionById("notifications", "list"),
+  notificationCount: orgSection("notifications", "count"),
   /** "Esperando você": under the notifications prefix, so whatever refreshes the inbox refreshes it. */
-  waiting: (orgId: string) => ["org", orgId, "notifications", "waiting"] as const,
-  noticePrefs: (orgId: string) => ["org", orgId, "notice-prefs"] as const,
-  sidebarItems: (orgId: string) => ["org", orgId, "sidebar-items"] as const,
-  sidebarOrder: (orgId: string) => ["org", orgId, "sidebar-order"] as const,
-  issuesView: (orgId: string) => ["org", orgId, "issues-view"] as const,
-  sidebarToolOrder: (orgId: string) => ["org", orgId, "sidebar-tool-order"] as const,
-  sidebarView: (orgId: string) => ["org", orgId, "sidebar-view"] as const,
-  wiki: (orgId: string) => ["org", orgId, "wiki"] as const,
-  wikiTree: (orgId: string) => ["org", orgId, "wiki", "tree"] as const,
-  wikiPage: (orgId: string, slug: string) => ["org", orgId, "wiki", "page", slug] as const,
-  wikiHistory: (orgId: string, slug: string) => ["org", orgId, "wiki", "history", slug] as const,
-  wikiGraph: (orgId: string) => ["org", orgId, "wiki", "graph"] as const,
-  wikiReads: (orgId: string) => ["org", orgId, "wiki", "reads"] as const,
-  wikiTrash: (orgId: string) => ["org", orgId, "wiki", "trash"] as const,
-  blocks: (orgId: string) => ["org", orgId, "blocks"] as const,
-  pins: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "pins"] as const,
-  followUps: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "follow-ups"] as const,
+  waiting: orgSection("notifications", "waiting"),
+  noticePrefs: orgKey("notice-prefs"),
+  sidebarItems: orgKey("sidebar-items"),
+  sidebarOrder: orgKey("sidebar-order"),
+  issuesView: orgKey("issues-view"),
+  sidebarToolOrder: orgKey("sidebar-tool-order"),
+  sidebarView: orgKey("sidebar-view"),
+  wiki: orgKey("wiki"),
+  wikiTree: orgSection("wiki", "tree"),
+  wikiPage: sectionById("wiki", "page"),
+  wikiHistory: sectionById("wiki", "history"),
+  wikiGraph: orgSection("wiki", "graph"),
+  wikiReads: orgSection("wiki", "reads"),
+  wikiTrash: orgSection("wiki", "trash"),
+  blocks: orgKey("blocks"),
+  pins: itemSection("channel", "pins"),
+  followUps: itemSection("channel", "follow-ups"),
   /** Every GIF search (prefix): the workspace's rating or its GIFs switch changing refreshes them all (ADR 0091). */
-  gifs: (orgId: string) => ["org", orgId, "gifs"] as const,
+  gifs: orgKey("gifs"),
   /** One search's pages: free text or a category (neither: what is trending), in the person's language. */
   gifSearch: (orgId: string, q: string, category: string | null, lang: string) =>
     ["org", orgId, "gifs", q, category ?? "", lang] as const,
-  working: (orgId: string) => ["org", orgId, "working"] as const,
+  working: orgKey("working"),
   teamAgenda: (orgId: string, from: string, days: number) => ["org", orgId, "issues", "agenda", from, days] as const,
-  taskManager: (orgId: string) => ["org", orgId, "task-manager"] as const,
-  taskSteps: (orgId: string, runId: string) => ["org", orgId, "task-manager", "steps", runId] as const,
+  taskManager: orgKey("task-manager"),
+  taskSteps: sectionById("task-manager", "steps"),
   /** What a conversation used; a thread's sits under its channel's, so one invalidation refreshes both. */
   conversationUsage: (orgId: string, channelId: string, threadId?: string | null) =>
     ["org", orgId, "usage-conversation", channelId, threadId ?? "main"] as const,
   /** Usage run by run in a period, and one run's steps. */
   runsUsage: (orgId: string, query: object) => ["org", orgId, "usage-runs", query] as const,
-  runUsage: (orgId: string, runId: string) => ["org", orgId, "usage-runs", "run", runId] as const,
+  runUsage: sectionById("usage-runs", "run"),
   /** Each bot in a conversation and its use over the last seven days. */
-  botsUsage: (orgId: string, channelId: string) => ["org", orgId, "usage-bots", channelId] as const,
+  botsUsage: byId("usage-bots"),
   /** Each sidebar section's use today. */
-  sectionUsage: (orgId: string) => ["org", orgId, "usage-sections"] as const,
+  sectionUsage: orgKey("usage-sections"),
   /** The lab sidebar's sections, by the signature of their keys and channels. */
-  sidebarUsage: (orgId: string, signature: string) => ["org", orgId, "usage-sidebar", signature] as const,
-  reminders: (orgId: string) => ["org", orgId, "reminders"] as const,
+  sidebarUsage: byId("usage-sidebar"),
+  reminders: orgKey("reminders"),
   /** Every mailbox read (prefix). */
-  mail: (orgId: string) => ["org", orgId, "mail"] as const,
-  mailProviders: (orgId: string) => ["org", orgId, "mail", "providers"] as const,
-  mailAccounts: (orgId: string) => ["org", orgId, "mail", "accounts"] as const,
-  mailFolders: (orgId: string, accountId: string) => ["org", orgId, "mail", "folders", accountId] as const,
-  mailSuggested: (orgId: string, accountId: string) => ["org", orgId, "mail", "suggested", accountId] as const,
-  agentMail: (orgId: string, agentId: string) => ["org", orgId, "mail", "agent", agentId] as const,
+  mail: orgKey("mail"),
+  mailProviders: orgSection("mail", "providers"),
+  mailAccounts: orgSection("mail", "accounts"),
+  mailFolders: sectionById("mail", "folders"),
+  mailSuggested: sectionById("mail", "suggested"),
+  agentMail: sectionById("mail", "agent"),
   /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md); its messages under it. */
-  agentInbox: (orgId: string, agentId: string) => ["org", orgId, "mail", "inbox", agentId] as const,
+  agentInbox: sectionById("mail", "inbox"),
   /** Every database read (prefix). */
-  databases: (orgId: string) => ["org", orgId, "databases"] as const,
-  databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,
+  databases: orgKey("databases"),
+  databaseList: orgSection("databases", "list"),
   databaseTables: (orgId: string, connectionId: string, database = "") =>
     ["org", orgId, "databases", "tables", connectionId, database] as const,
-  serverDatabases: (orgId: string, connectionId: string) =>
-    ["org", orgId, "databases", "server", connectionId] as const,
-  agentDatabases: (orgId: string, agentId: string) => ["org", orgId, "databases", "agent", agentId] as const,
+  serverDatabases: sectionById("databases", "server"),
+  agentDatabases: sectionById("databases", "agent"),
   /** The agent browser (ADR 0040): an agent's settings, its open request on each screen, one request (prefix). */
-  browser: (orgId: string) => ["org", orgId, "browser"] as const,
-  agentBrowser: (orgId: string, agentId: string) => ["org", orgId, "browser", "agent", agentId] as const,
+  browser: orgKey("browser"),
+  agentBrowser: sectionById("browser", "agent"),
   /** The workspace's browser profiles (ADR 0110). */
-  browserProfiles: (orgId: string) => ["org", orgId, "browser", "profiles"] as const,
+  browserProfiles: orgSection("browser", "profiles"),
   /** Everything of the WhatsApp numbers, the prefix `whatsapp.changed` refreshes. */
-  whatsapp: (orgId: string) => ["org", orgId, "whatsapp"] as const,
-  whatsappOverview: (orgId: string) => ["org", orgId, "whatsapp", "overview"] as const,
-  whatsappFunnel: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "funnel"] as const,
+  whatsapp: orgKey("whatsapp"),
+  whatsappOverview: orgSection("whatsapp", "overview"),
+  whatsappFunnel: itemSection("whatsapp", "funnel"),
   whatsappChats: (orgId: string, accountId: string, options?: { q?: string; filter?: string }) => {
     const q = options?.q?.trim() || "";
     const filter = options?.filter && options.filter !== "all" ? options.filter : "all";
@@ -371,74 +395,156 @@ export const keys = {
       ? (["org", orgId, "whatsapp", accountId, "chats", { q, filter }] as const)
       : (["org", orgId, "whatsapp", accountId, "chats"] as const);
   },
-  whatsappStickers: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "stickers"] as const,
-  whatsappVoices: (orgId: string) => ["org", orgId, "whatsapp", "voices"] as const,
-  whatsappClients: (orgId: string) => ["org", orgId, "whatsapp", "clients"] as const,
-  whatsappGroupConfig: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-config", chatId] as const,
-  whatsappGroupInfo: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-info", chatId] as const,
-  whatsappShares: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "shares"] as const,
-  whatsappBrain: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "brain"] as const,
+  whatsappStickers: itemSection("whatsapp", "stickers"),
+  whatsappVoices: orgSection("whatsapp", "voices"),
+  whatsappClients: orgSection("whatsapp", "clients"),
+  whatsappGroupConfig: sectionById("whatsapp", "group-config"),
+  whatsappGroupInfo: sectionById("whatsapp", "group-info"),
+  whatsappShares: itemSection("whatsapp", "shares"),
+  whatsappBrain: itemSection("whatsapp", "brain"),
   whatsappMessages: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId] as const,
   whatsappChatDetails: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "details"] as const,
   whatsappChatMedia: (orgId: string, accountId: string, chatId: string, tab: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "media", tab] as const,
-  whatsappAccountFiles: (orgId: string, accountId: string, q = "") =>
-    q
-      ? (["org", orgId, "whatsapp", accountId, "files", q] as const)
-      : (["org", orgId, "whatsapp", accountId, "files"] as const),
+  whatsappAccountFiles: (orgId: string, accountId: string, q = "", limit?: number) => {
+    const prefix = ["org", orgId, "whatsapp", accountId, "files"] as const;
+    if (limit) return [...prefix, q, limit] as const;
+    return q ? ([...prefix, q] as const) : prefix;
+  },
   whatsappQuickReplies: (orgId: string, accountId?: string | null) =>
     ["org", orgId, "whatsapp", "quick-replies", accountId ?? "all"] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */
-  vault: (orgId: string) => ["org", orgId, "vault"] as const,
+  vault: orgKey("vault"),
   /** The Vault as this person sees it: items (never a value), connections, sources. */
-  vaultOverview: (orgId: string) => ["org", orgId, "vault", "overview"] as const,
+  vaultOverview: orgSection("vault", "overview"),
   /** One item with its recent uses. */
-  vaultItem: (orgId: string, itemId: string) => ["org", orgId, "vault", "item", itemId] as const,
+  vaultItem: sectionById("vault", "item"),
   agentBrowserHandoff: (orgId: string, agentId: string, screen: ScreenKind = "browser") =>
     ["org", orgId, "browser", "agent", agentId, "handoff", screen] as const,
   agentBrowserControl: (orgId: string, agentId: string, screen: ScreenKind = "browser") =>
     ["org", orgId, "browser", "agent", agentId, "control", screen] as const,
-  browserHandoff: (orgId: string, handoffId: string) => ["org", orgId, "browser", "handoff", handoffId] as const,
+  browserHandoff: sectionById("browser", "handoff"),
   /** The agent's desktop (ADR 0058): its state as this person sees it. */
-  agentDesktop: (orgId: string, agentId: string) => ["org", orgId, "desktop", agentId] as const,
+  agentDesktop: byId("desktop"),
   /** What the agent keeps running on its computer (ADR 0176). */
-  agentHolds: (orgId: string, agentId: string) => ["org", orgId, "holds", agentId] as const,
-  agentDesktopPicture: (orgId: string, agentId: string) => ["org", orgId, "desktop", agentId, "picture"] as const,
+  agentHolds: byId("holds"),
+  agentDesktopPicture: itemSection("desktop", "picture"),
   /** Every agent's screen (`agentDesktop`'s prefix). */
-  agentDesktops: (orgId: string) => ["org", orgId, "desktop"] as const,
+  agentDesktops: orgKey("desktop"),
   /** Boards and widgets (ADR 0135): everything below (prefix); `dashboard.*` events refresh it. */
-  dashboards: (orgId: string) => ["org", orgId, "dashboards"] as const,
-  dashboardList: (orgId: string) => ["org", orgId, "dashboards", "list"] as const,
-  dashboard: (orgId: string, dashboardId: string) => ["org", orgId, "dashboards", "one", dashboardId] as const,
+  dashboards: orgKey("dashboards"),
+  dashboardList: orgSection("dashboards", "list"),
+  dashboard: sectionById("dashboards", "one"),
   /** My home board ("My Home", the Home mural). */
-  dashboardHome: (orgId: string) => ["org", orgId, "dashboards", "home"] as const,
-  widget: (orgId: string, widgetId: string) => ["org", orgId, "dashboards", "widget", widgetId] as const,
+  dashboardHome: orgSection("dashboards", "home"),
+  widget: sectionById("dashboards", "widget"),
   widgetCost: (orgId: string, agentId: string, schedule: string) =>
     ["org", orgId, "dashboards", "cost", agentId, schedule] as const,
-  widgetSuggestions: (orgId: string, agentId: string) => ["org", orgId, "dashboards", "suggestions", agentId] as const,
-  widgetPinnable: (orgId: string) => ["org", orgId, "dashboards", "pinnable"] as const,
+  widgetSuggestions: sectionById("dashboards", "suggestions"),
+  widgetPinnable: orgSection("dashboards", "pinnable"),
   /** The approval portal (ADR 9001): the overview and every board sit under it, so one change refreshes both. */
-  portal: (orgId: string) => ["org", orgId, "portal"] as const,
-  portalOverview: (orgId: string) => ["org", orgId, "portal", "overview"] as const,
-  portalBoard: (orgId: string, client: string) => ["org", orgId, "portal", "board", client] as const,
-  portalPlan: (orgId: string, client: string) => ["org", orgId, "portal", "plan", client] as const,
-  portalMine: (orgId: string) => ["org", orgId, "portal", "mine"] as const,
-  portalPipeline: (orgId: string) => ["org", orgId, "portal", "pipeline"] as const,
-  portalToSchedule: (orgId: string) => ["org", orgId, "portal", "to-schedule"] as const,
+  portal: orgKey("portal"),
+  portalOverview: orgSection("portal", "overview"),
+  portalBoard: sectionById("portal", "board"),
+  portalPlan: sectionById("portal", "plan"),
+  portalMine: orgSection("portal", "mine"),
+  portalPipeline: orgSection("portal", "pipeline"),
+  portalToSchedule: orgSection("portal", "to-schedule"),
   portalHistory: (orgId: string, client: string, itemId: string) =>
     ["org", orgId, "portal", "history", client, itemId] as const,
-  portalCardHistory: (orgId: string, cardId: string) => ["org", orgId, "portal", "card-history", cardId] as const,
-  portalTasks: (orgId: string) => ["org", orgId, "portal", "tasks"] as const,
+  portalCardHistory: sectionById("portal", "card-history"),
+  portalTasks: orgSection("portal", "tasks"),
   /** Outside `portal`: a change to the board never reads a send again. */
-  portalJob: (orgId: string, jobId: string) => ["org", orgId, "portal-job", jobId] as const,
+  portalJob: byId("portal-job"),
 };
+
+/** The same entry as getQueryData and setQueryData. An exact filter can also match unrelated custom hashes. */
+export function queryEntry<T = unknown>(qc: QueryClient, queryKey: QueryKey) {
+  return qc.getQueryCache().get<T>(qc.defaultQueryOptions({ queryKey }).queryHash);
+}
+
+export function refreshAgentBrain(qc: QueryClient, orgId: string, agentId: string) {
+  return refreshAll(qc, keys.agentBrain(orgId, agentId), keys.agents(orgId), keys.aiStatus(orgId));
+}
+
+/** Keep the last result during a filter change only while its source is still on screen. */
+export function keepWithin(prefix: readonly string[]) {
+  return <T>(previous: T, query?: { queryKey: QueryKey }) =>
+    query && prefix.every((part, i) => query.queryKey[i] === part) ? previous : undefined;
+}
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);
 
+/** Capture the account as well as the cache entry. Signing back in creates a new entry even for the same user. */
+export function sameSession(qc: QueryClient) {
+  const cache = qc.getQueryCache();
+  const entry = cache.get(ME_HASH);
+  const user = () => (entry?.state.data as Me | null | undefined)?.user?.id;
+  const owner = user();
+  return () => cache.get(ME_HASH) === entry && user() === owner;
+}
+
+// A changed mutation key detaches TanStack's observer before it can replace
+// a queued mutation's callbacks with the next account's callbacks.
+const sessions = new WeakMap<QueryClient, { id: number; active: () => boolean }>();
+export function mutationSession(qc: QueryClient) {
+  const prior = sessions.get(qc);
+  const session = prior?.active() ? prior : { id: (prior?.id ?? 0) + 1, active: sameSession(qc) };
+  if (session !== prior) sessions.set(qc, session);
+  const current = () => sessions.get(qc) === session && session.active();
+  return {
+    id: session.id,
+    current,
+    onMutate: () => current,
+    check() {
+      if (!current()) throw new CancelledError({ silent: true });
+    },
+  };
+}
+
 /** Schedule each refresh in order. Callers that need to wait use invalidateQueries directly. */
 export function invalidate(qc: QueryClient, ...prefixes: QueryKey[]) {
   for (const queryKey of prefixes) void qc.invalidateQueries({ queryKey });
+}
+
+/** A broadcast can patch a loaded row, but cannot supply a missing snapshot.
+ * An older read must not undo the patch or lose a pending refresh. */
+export function patchLoaded<T>(qc: QueryClient, queryKey: QueryKey, patch: (data: T) => T) {
+  const cache = qc.getQueryCache();
+  const refresh = new Map<Query, Promise<unknown> | undefined>();
+  for (const query of cache.findAll({ queryKey })) {
+    if (query.queryKey.length !== queryKey.length || cache.get(query.queryHash) !== query) continue;
+    const { data, fetchStatus, isInvalidated } = query.state;
+    const reading = fetchStatus !== "idle";
+    if (data == null || reading || isInvalidated)
+      refresh.set(query, data != null && reading ? query.promise : undefined);
+    if (data != null) query.setData(patch(data as T), { manual: true });
+  }
+  // Manual writes update TanStack's rollback snapshot. Publish to all copies before
+  // cancellation, whose listeners may deliver newer events or replace a query.
+  for (const [query, pending] of refresh) {
+    if (pending && query.promise === pending && cache.get(query.queryHash) === query)
+      void query.cancel({ revert: true });
+  }
+  if (refresh.size) void qc.invalidateQueries({ queryKey, predicate: (q) => refresh.has(q) });
+}
+
+/** For mutations that stay pending until every requested list has refreshed. */
+export function refreshAll(qc: QueryClient, ...prefixes: QueryKey[]) {
+  return Promise.all(prefixes.map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/** Screens of one client share their local state. A second account can have the same workspace and channel open. */
+export function perClient<T extends object>(create: (client: QueryClient) => T) {
+  const values = new WeakMap<QueryClient, T>();
+  return (qc: QueryClient) => {
+    const found = values.get(qc);
+    if (found) return found;
+    const value = create(qc);
+    values.set(qc, value);
+    return value;
+  };
 }

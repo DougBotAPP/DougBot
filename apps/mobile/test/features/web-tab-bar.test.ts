@@ -83,6 +83,7 @@ describe("web bottom tab bar layout choice and safe-area geometry", () => {
   test("platform split keeps _layout.tsx native and wires _layout.web.tsx to the shared hook and WebTabBar", () => {
     const nativeLayout = readMobile("app/(app)/(tabs)/_layout.tsx");
     const webLayout = readMobile("app/(app)/(tabs)/_layout.web.tsx");
+    const shared = readMobile("src/features/shell/useFloatingTabs.tsx");
     const webBar = readMobile("src/features/shell/WebTabBar.tsx");
 
     // Native layout stays strictly NativeTabs and reuses the shared tab hook and constants.
@@ -108,10 +109,12 @@ describe("web bottom tab bar layout choice and safe-area geometry", () => {
     expect(webBar).toContain('position: "absolute"');
     expect(webBar).toContain("bottom: 0");
     expect(webBar).toContain("webTabBarBottom(insets.bottom)");
-    expect(webBar).toContain("<TabGlyphSvg");
-    expect(webBar).toContain("TAB_BADGE");
-    expect(webBar).toContain("TAB_LIME");
-    expect(webBar).toContain("TAB_INDICATOR");
+    expect(webBar).toContain("useFloatingTabs(props");
+    expect(shared).toContain("<TabGlyphSvg");
+    expect(shared).toContain("aria-selected={web ? focused : undefined}");
+    expect(shared).toContain("TAB_BADGE");
+    expect(shared).toContain("TAB_LIME");
+    expect(shared).toContain("TAB_INDICATOR");
     expect(webBar).toContain("backdropFilter");
   });
 });

@@ -1,23 +1,26 @@
-import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues, useMe } from "@dougbot/client";
+import { type BlockChange, newClientId, type useBlockValues, useMe } from "@dougbot/client";
 import { blockOpenWeb } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import { formatTime } from "@dougbot/client/lib/format";
+import {
+  approving,
+  type SayFn,
+  slideEdits,
+  studioPick,
+  useBlockActions,
+  useSpecBlock,
+  useTimeline,
+} from "@dougbot/client/lib/use-spec-block";
 import { Button, Field, Icon, Input, Segmented, Switch, Textarea, widgetTones } from "@dougbot/ui";
 import {
   type BlockOpen,
   type BlockViewPart,
-  type BlockWords,
-  compileBlock,
   copyStudioWords,
   inputValue,
   instagramCaptionFold,
-  isApprovalAction,
   type MarkedText,
-  parseBlockSpec,
-  type SlideEdit,
   splitMarked,
   splitSupport,
-  viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -66,7 +69,6 @@ import "./spec-block.css";
  * button that approves the work (its `label` and words read as an approval, or `approves`) also moves the block on to
  * its next step (docs/adr/doug-0152-jev-content-pipeline.md).
  */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
 const Say = createContext<{ say: SayFn; said: ReadonlySet<string>; busy: boolean }>({
   say: () => {},
   said: new Set(),
@@ -96,18 +98,6 @@ const INLINE_HEIGHT = 420;
 /** The editing styles go further: at 420 a style's video showed and the button that picks it did not. */
 const STYLES_HEIGHT = 760;
 
-type Sent = { text: string; at: string };
-/** What this person sent from a block and whether they opened it whole, kept while the conversation is open. */
-const kept = new Map<string, { sent?: Sent; open?: boolean; said?: Set<string> }>();
-const keptOf = (key: string) => {
-  let k = kept.get(key);
-  if (!k) {
-    k = {};
-    kept.set(key, k);
-  }
-  return k;
-};
-
 /**
  * A live block drawn by the app itself (ADR 0113): the parts the agent described, with the app's own controls, over
  * the state everyone in the conversation shares. Nothing the agent wrote runs here: its words reach the screen only
@@ -135,35 +125,31 @@ export function SpecBlock({
   const dir = useDirectory(org.id);
   const agent = dir.anyAgent(agentId);
   const toast = useToast();
-  const blockKey = `${id}@${version}`;
-  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
-  const compiled = useMemo(() => {
-    try {
-      return compileBlock(parseBlockSpec(raw));
-    } catch {
-      return null;
-    }
-  }, [raw]);
-  const values = useBlockValues(org.id, id, version);
-  const reply = useBlockReply(org.id, id);
-  const acting = useBlockAct(org.id, id);
   const navigate = useNavigate();
-  const thousand = t("blocks.thousand");
-  const words = useMemo<BlockWords>(() => ({ locale: i18n.language, thousand }), [i18n.language, thousand]);
-  const view = useMemo(
-    () => (compiled ? viewBlock(compiled, values.state, words) : null),
-    [compiled, values.state, words],
-  );
-  const firstCopy = useMemo(() => (view ? (findCopyPart(view.parts)?.text ?? "") : ""), [view]);
+  const { blockIdentity, values, view, firstCopy, compiled } = useSpecBlock(org.id, id, version, raw, {
+    locale: i18n.language,
+    thousand: t("blocks.thousand"),
+  });
   const pipe = useBlockPipeline(org.id, id, version, compiled?.spec ?? null, values.state, {
     title,
     rev: values.rev,
   });
-  // A press on its way (the approval first, then the message): a second press in between does nothing.
-  const saying = useRef(false);
-  const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
-  const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(keptOf(blockKey).said));
+  const {
+    open,
+    openWhole: expand,
+    sent,
+    said,
+    say,
+    send,
+    act,
+    acting,
+    busy,
+  } = useBlockActions(org.id, id, version, me?.user?.id, view, {
+    uuid: newClientId,
+    sendFailed: () => toast.show(t("blocks.sendFailed"), "error"),
+    actFailed: () => toast.show(t("blocks.actFailed"), "error"),
+    approve: pipe.applicable ? (key, text, label) => pipe.approve(label ?? "", text, key) : undefined,
+  });
   const dark = useDarkTheme();
   const tones = widgetTones(chartColorOf(agent), dark);
   const shown = useRef<HTMLDivElement>(null);
@@ -197,57 +183,7 @@ export function SpecBlock({
   const { next, reset } = view.scenarios ?? {};
   const openWhole = () => {
     reveal();
-    keptOf(blockKey).open = true;
-    setOpen(true);
-  };
-  const send = () => {
-    const draft = view.send;
-    if (!draft?.ready || reply.isPending) return;
-    const text = draft.text;
-    reply.mutate(
-      { text, clientId: newClientId() },
-      {
-        onSuccess: () => {
-          const done = { text, at: new Date().toISOString() };
-          keptOf(blockKey).sent = done;
-          setSent(done);
-        },
-        onError: () => toast.show(t("blocks.sendFailed"), "error"),
-      },
-    );
-  };
-  const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves, openingIndex) => {
-    if (reply.isPending || saying.current) return;
-    saying.current = true;
-    try {
-      // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
-      // message starts already reads that the panel has the next step. The message goes either way.
-      if (pipe.applicable && (approves ?? isApprovalAction(label ?? "", text)))
-        await pipe.approve(label ?? "", text, key);
-    } finally {
-      saying.current = false;
-    }
-    reply.mutate(
-      {
-        text,
-        clientId: crypto.randomUUID(),
-        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
-      },
-      {
-        onSuccess: () => {
-          const next = new Set(said).add(key);
-          keptOf(blockKey).said = next;
-          setSaid(next);
-        },
-        onError: () => toast.show(t("blocks.sendFailed"), "error"),
-      },
-    );
-  };
-
-  const act = (name: string) => {
-    if (acting.isPending) return;
-    acting.mutate(name, { onError: () => toast.show(t("blocks.actFailed"), "error") });
+    expand();
   };
   const openPlace = (to: BlockOpen) => {
     const target = blockOpenWeb(org.id, to);
@@ -273,7 +209,7 @@ export function SpecBlock({
           style={{ "--block-accent": tones.fill, "--block-accent-ink": tones.stroke } as CSSProperties}
         >
           <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
-            <Say.Provider value={{ say, said, busy: reply.isPending }}>
+            <Say.Provider value={{ say, said, busy }}>
               <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
                 <CopyCaption.Provider value={firstCopy}>
                   <BlockId.Provider value={blockIdentity}>
@@ -320,7 +256,7 @@ export function SpecBlock({
       )}
       <BlockPipeline pipe={pipe} open={openPlace} />
       {view.send &&
-        (same ? (
+        (sent ? (
           <div className="live-block__foot">
             <span className="live-block__sent">
               <span className="live-block__mark" aria-hidden="true" />
@@ -338,7 +274,7 @@ export function SpecBlock({
                 view.send.hint
               )}
             </span>
-            <Button variant="primary" size="sm" disabled={!view.send.ready || reply.isPending} onClick={send}>
+            <Button variant="primary" size="sm" disabled={!view.send.ready || busy} onClick={send}>
               {view.send.label}
             </Button>
           </div>
@@ -348,14 +284,6 @@ export function SpecBlock({
 }
 
 export type Values = ReturnType<typeof useBlockValues>;
-
-/** A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step. */
-function approving(speak: { say: SayFn; said: ReadonlySet<string>; busy: boolean }, key: string, label: string) {
-  return {
-    ...speak,
-    say: (k: string, text: string) => speak.say(k, text, k === key ? label : undefined, k === key ? true : undefined),
-  };
-}
 
 function Parts({ parts, values }: { parts: BlockViewPart[]; values: Values }) {
   return (
@@ -798,17 +726,6 @@ export function Part({ part: p, values }: { part: BlockViewPart; values: Values 
   }
 }
 
-function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "copy" }> | null {
-  for (const p of list) {
-    if (p.kind === "copy") return p;
-    if ("parts" in p) {
-      const found = findCopyPart(p.parts);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
 /**
  * Editing styles side by side, each with its moving preview: "Usar estilo" answers the agent with the style's name and
  * id. Picking is optional, so the row under them leaves it to the agent or offers a reference video instead.
@@ -908,12 +825,7 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
   const activeFilter = filter !== "all" && p.filters.includes(filter) ? filter : "all";
   const shown = activeFilter === "all" ? p.items : p.items.filter((x) => x.group === activeFilter);
   const toggle = (id: string) => {
-    const next = p.selectedIds.includes(id) ? p.selectedIds.filter((x) => x !== id) : [...p.selectedIds, id];
-    const patch: Record<string, unknown> = { [p.stateKey]: next };
-    if (p.collaborative && viewer) {
-      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: next } };
-    }
-    values.set(patch);
+    values.set(studioPick(p, viewer, id));
   };
   const devKey = `${p.key}.develop`;
   const schedKey = `${p.key}.schedule`;
@@ -1035,11 +947,7 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
   const viewer = useContext(CurrentUser);
   const speak = useContext(Say);
   const pickHook = (text: string) => {
-    const patch: Record<string, unknown> = { [p.name]: text };
-    if (p.collaborative && viewer) {
-      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: text } };
-    }
-    values.set(patch);
+    values.set(studioPick(p, viewer, text));
   };
   if (p.items[0]?.cuts) {
     return (
@@ -1111,36 +1019,7 @@ function Slides({ part, values }: { part: Extract<BlockViewPart, { kind: "slides
   const feedSlide = part.items[safeFeedAt];
   const editSlide = editing !== null ? part.items[editing] : undefined;
 
-  const updateSlide = (index: number, patch: Partial<SlideEdit>) => {
-    const base = part.items[index];
-    if (!base) return;
-    const rawCurrent = values.state[part.stateKey];
-    const nextMap: Record<string, SlideEdit> =
-      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
-        ? { ...(rawCurrent as Record<string, SlideEdit>) }
-        : {};
-    const prev = nextMap[String(index)] ?? {};
-    const nextTitle = patch.title !== undefined ? patch.title : (prev.title ?? base.title);
-    const nextText = patch.text !== undefined ? patch.text : (prev.text ?? base.text);
-    const nextArt = patch.art !== undefined ? patch.art : (prev.art ?? base.art);
-    const entry: SlideEdit = {};
-    if (nextTitle !== base.baseTitle) entry.title = nextTitle;
-    if (nextText !== base.baseText) entry.text = nextText;
-    if (nextArt !== base.baseArt) entry.art = nextArt;
-    if (Object.keys(entry).length === 0) delete nextMap[String(index)];
-    else nextMap[String(index)] = entry;
-    values.set({ [part.stateKey]: nextMap });
-  };
-
-  const resetSlide = (index: number) => {
-    const rawCurrent = values.state[part.stateKey];
-    const nextMap: Record<string, SlideEdit> =
-      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
-        ? { ...(rawCurrent as Record<string, SlideEdit>) }
-        : {};
-    delete nextMap[String(index)];
-    values.set({ [part.stateKey]: nextMap });
-  };
+  const { updateSlide, resetSlide } = slideEdits(part, values);
 
   const studio = useMemo(() => copyStudioWords(i18n.language), [i18n.language]);
   const captionFold = useMemo(() => (caption ? instagramCaptionFold(caption) : null), [caption]);
@@ -1389,42 +1268,21 @@ function CopyText({ part, values }: { part: Extract<BlockViewPart, { kind: "copy
 /** Reel script timeline with Storyboard, clean Teleprompter reading mode, and scene-by-scene cut review. */
 function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "timeline" }>; values: Values }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<"storyboard" | "teleprompter">("storyboard");
-  const [copied, setCopied] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [burned, setBurned] = useState(true);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  useEffect(() => {
-    if (!playing || p.items.length < 2) return;
-    const timer = setInterval(() => {
-      setActiveIdx((i) => (i + 1) % p.items.length);
-    }, 1400);
-    return () => clearInterval(timer);
-  }, [playing, p.items.length]);
-
-  const safeIdx = Math.min(activeIdx, Math.max(0, p.items.length - 1));
-  const activeBeat = p.items[safeIdx];
-  const progressPct = p.items.length > 0 ? Math.round(((safeIdx + 1) / p.items.length) * 100) : 100;
-
-  const toggleSceneFlag = (idx: number) => {
-    const raw = values.state[p.stateKey];
-    const obj = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-    const prev =
-      typeof obj.flagged === "object" && obj.flagged !== null && !Array.isArray(obj.flagged)
-        ? { ...(obj.flagged as Record<string, string>) }
-        : {};
-    if (prev[String(idx)]) delete prev[String(idx)];
-    else prev[String(idx)] = "1";
-    values.set({ [p.stateKey]: { ...obj, flagged: prev } });
-  };
-
+  const {
+    mode,
+    setMode,
+    copied,
+    setCopied,
+    playing,
+    setPlaying,
+    burned,
+    setBurned,
+    safeIdx,
+    setActiveIdx,
+    activeBeat,
+    progressPct,
+    toggleFlag,
+  } = useTimeline(p, values);
   return (
     <div className="spec-block__timeline">
       {(p.label || p.pace || p.teleprompter || p.reviewable) && (
@@ -1505,7 +1363,7 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
                 {x.note && <small>{x.note}</small>}
               </span>
               {p.reviewable ? (
-                <Button variant={x.flagged ? "primary" : "ghost"} size="sm" onClick={() => toggleSceneFlag(i)}>
+                <Button variant={x.flagged ? "primary" : "ghost"} size="sm" onClick={() => toggleFlag(i)}>
                   {x.flagged ? p.words.sceneFlag : p.words.sceneOk}
                 </Button>
               ) : (

@@ -1,18 +1,6 @@
+import { diffBounds, diffLines } from "@dougbot/ui/diff";
 import type { BrainKind, Run } from "../api/types";
-import {
-  AGENT_SECTIONS,
-  AGENT_TABS,
-  type AgentSection,
-  type AgentTab,
-  ALL_AGENT_SECTIONS,
-  agentSearch,
-  BRAIN_SCREENS,
-  type BrainScreen,
-  EXTRA_AGENT_SECTIONS,
-  isAgentSection,
-  isAgentTab,
-  isBrainScreen,
-} from "./agent-tabs";
+import type { AgentSection, AgentTab } from "./agent-tabs";
 import type { EditorsValue } from "./audience";
 import { readBudget } from "./new-agent";
 
@@ -23,20 +11,7 @@ import { readBudget } from "./new-agent";
  * each platform, which knows the look's types.
  */
 
-export {
-  AGENT_SECTIONS,
-  AGENT_TABS,
-  type AgentSection,
-  type AgentTab,
-  ALL_AGENT_SECTIONS,
-  agentSearch,
-  BRAIN_SCREENS,
-  type BrainScreen,
-  EXTRA_AGENT_SECTIONS,
-  isAgentSection,
-  isAgentTab,
-  isBrainScreen,
-};
+export * from "./agent-tabs";
 
 /*
  * A personal workspace's agent page (ADR 0159 §3): the same page, simpler. Its bar keeps what one person uses
@@ -65,8 +40,19 @@ export interface BrainChoice {
 export const sameBrain = (a: BrainChoice, b: BrainChoice) =>
   a.brain === b.brain && (a.brain === "model" || a.model === b.model);
 
-const sorted = (list: readonly string[]) => [...list].sort();
-export const sameList = (a: readonly string[], b: readonly string[]) => sorted(a).join("\n") === sorted(b).join("\n");
+/** Order is immaterial, but multiplicity and every character in an ID matter. */
+export function sameList(a: readonly string[], b: readonly string[]) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  const counts = new Map<string, number>();
+  for (const id of a) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const id of b) {
+    const n = counts.get(id);
+    if (!n) return false;
+    counts.set(id, n - 1);
+  }
+  return true;
+}
 const sameSet = (a: readonly string[], b: readonly string[]) => {
   const x = new Set(a);
   const y = new Set(b);
@@ -92,19 +78,15 @@ export const budgetValue = (text: string): number | null | undefined => {
 
 /** Lines added and removed between two texts (the instructions' "2 linhas novas, 1 removida"). */
 export function lineChanges(before: string, after: string) {
+  if (before === after) return { added: 0, removed: 0 };
   const a = before.split("\n");
   const b = after.split("\n");
-  const n = a.length;
-  const m = b.length;
-  // Longest common subsequence of lines, in one flat table.
-  const w = m + 1;
-  const lcs = new Int32Array((n + 1) * w);
-  const at = (i: number, j: number) => lcs[i * w + j] ?? 0;
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      lcs[i * w + j] = a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
-  const same = at(0, 0);
-  return { added: m - same, removed: n - same };
+  const { start, endA, endB } = diffBounds(a, b);
+  const n = endA - start;
+  const m = endB - start;
+  // Each step consumes an old line or adds a new one, and consumes a new line or removes an old one.
+  const steps = n && m ? diffLines(a.slice(start, endA), b.slice(start, endB)).length : n + m;
+  return { added: steps - n, removed: steps - m };
 }
 
 /** The new channel list (PUT replaces it): keeps DMs, private channels and auto-reply; adds and removes. */

@@ -25,7 +25,7 @@ import {
 } from "../src";
 import { matchOrigins, readEvidence } from "../src/answer-origins";
 import type { RecordSelection } from "../src/tools/record-selection";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 let f: Fixture;
@@ -74,27 +74,7 @@ describe("Tool Gateway", () => {
     const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "hi",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId: fx.agent.id,
-        channelId: fx.general.id,
-        threadRootId: msg.id,
-        triggerMessageId: msg.id,
-        trigger: "mention",
-        hop: 1,
-      })
-      .returning();
-    return {
-      db: fx.db,
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      runId: run?.id ?? "",
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-    };
+    return mentionContext(fx, msg.id);
   };
 
   test("lists only granted tools; scope, unknown tools and bad input are refused without running", async () => {

@@ -1,4 +1,5 @@
-import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { pgTable, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -11,8 +12,8 @@ export const walletAlerts = pgTable("wallet_alerts", {
     .primaryKey()
     .references(() => organizations.id, { onDelete: "cascade" }),
   /** When "running low" was told; null: not since the balance was last over the line. */
-  lowAt: timestamp({ withTimezone: true }),
+  lowAt: timestamptz(),
   /** When "ran out" was told; null: not since the balance was last over the line. */
-  emptyAt: timestamp({ withTimezone: true }),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  emptyAt: timestamptz(),
+  updatedAt: timestampNow(),
 });

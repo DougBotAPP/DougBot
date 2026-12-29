@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import { nextLabel, routineZone } from "../src/lib/format";
 import { runClocks, upcomingRuns } from "../src/lib/recurrence";
 
@@ -36,4 +37,37 @@ test("shows the local date across midnight, and a single clock for the same zone
   expect(runClocks("en", runs, "Europe/Lisbon", "Europe/Lisbon")).toBeNull();
   expect(runClocks("en", runs, "UTC", "Etc/UTC")).toBeNull();
   expect(runClocks("en", runs, undefined, "UTC")).toBeNull();
+});
+
+test("the hourly preview keeps its starting phase across any number of midnights", () => {
+  forAll(record({ interval: int(1, 1000), hour: int(0, 23), minute: int(0, 59) }), ({ interval, hour, minute }) => {
+    const from = new Date("2026-01-31");
+    const start = from.toISOString().slice(0, 10);
+    const first = +from + hour * 3600000 + minute * 60000;
+    const times = [new Date(first).toISOString().slice(11, 16)];
+    expect(upcomingRuns({ interval, freq: "hourly", times, start, timezone: "UTC" }, undefined, from)).toEqual(
+      [0, 1, 2].map((i) => new Date(first + i * interval * 3600000).toISOString()),
+    );
+  });
+});
+
+test("preview skips nonexistent dates and applies only the filters that will be submitted", () => {
+  const from = new Date("2026-01-31");
+  const base = { interval: 1, start: "2026-01-31", times: ["21:00"], timezone: "UTC" };
+  forAll(record({ day: int(1, 31), freq: pick(["daily", "monthly"] as const) }), ({ day, freq }) => {
+    const matches: string[] = [];
+    for (let i = 0; matches.length < 3; i++) {
+      const d = new Date(Date.UTC(2026, 0, 31 + i, 21));
+      if (d.getUTCDate() === day) matches.push(d.toISOString());
+    }
+    const rule = { ...base, freq, byMonthDay: [day] };
+    expect(upcomingRuns(rule, undefined, from)).toEqual(matches);
+    const stale = { ...rule, byWeekday: ["MO" as const], bySetPos: -1 };
+    for (const [freq, days] of [
+      ["yearly", ["2026-01-31", "2027-01-31", "2028-01-31"]],
+      ["monthly", ["2026-02-23", "2026-03-30", "2026-04-27"]],
+    ] as const) {
+      expect(upcomingRuns({ ...stale, freq }, undefined, from)).toEqual(days.map((d) => `${d}T21:00:00.000Z`));
+    }
+  });
 });

@@ -11,19 +11,16 @@ import {
   teamAgenda,
   updateIssue,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 const to = (id: string) => ({ type: "person" as const, id });
 
 describe("each assignee's queue", () => {
   test("tasks line up in the order they reach someone, whatever their dates or priority", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const diego = await addMember(f.db, f.org.id, "member", "Diego");
@@ -73,7 +70,7 @@ describe("each assignee's queue", () => {
   });
 
   test("a task with several assignees has a place in each one's queue, moved apart (ADR 0188)", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const diego = await addMember(f.db, f.org.id, "member", "Diego");
@@ -108,7 +105,7 @@ describe("each assignee's queue", () => {
   });
 
   test("owners and admins move a task; it is audited, admins hear it, and the agenda follows", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const diego = await addMember(f.db, f.org.id, "member", "Diego");
@@ -166,7 +163,7 @@ describe("each assignee's queue", () => {
   });
 
   test("a person's portal cards read their tasks' places, by card", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const diego = await addMember(f.db, f.org.id, "member", "Diego");
@@ -187,7 +184,7 @@ describe("each assignee's queue", () => {
   });
 
   test("an agent reads its tasks in its queue's order", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const mine = { type: "agent" as const, id: f.agent.id };

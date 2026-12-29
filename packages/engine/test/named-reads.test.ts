@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { AUTO_MODEL, systemText } from "@dougbot/providers";
 import {
@@ -17,7 +17,9 @@ import {
 import { appReadMenu, namedReadHint } from "../src/tools/named-reads";
 import type { SelectedFields } from "../src/tools/record-selection";
 import { cliAgent, post, statusOf } from "./cli-session-fixtures";
-import { setup } from "./fixtures";
+import { setupEach } from "./fixtures";
+
+const setup = setupEach(afterEach);
 
 const hintText = (...args: Parameters<typeof namedReadHint>) => namedReadHint(...args)?.text ?? null;
 const connectionId = "10ace83b-370a-4909-a507-410dfad44fed";
@@ -229,33 +231,29 @@ test("a complete field lookup skips tool prediction only with an exact signature
     judge: (kind) => (kind === "auto_model" ? "medium" : undefined),
     reply: () => ({ chunks: ["Ok."] }),
   });
-  try {
-    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
-    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
-    const ask = async (q: string, exact: boolean) => {
-      const before = f.judgeCalls.length;
-      await post(f, `@dev ${q}`);
-      await drainOutbox(f.db, f.handlers);
-      const calls = f.judgeCalls.slice(before).map((c) => c.kind);
-      expect(calls, q).toContain("auto_model");
-      expect(calls.includes("tool_groups"), q).toBe(!exact);
-      const req = f.provider.calls.at(-1)?.request;
-      expect(systemText(req?.system ?? "").includes("Use the exact parameters"), q).toBe(exact);
-    };
-    const one = "Qual é a cidade do escritório do projeto PJ-14777 no Atlas Central? Responda apenas com o valor.";
-    await ask(one, true);
-    await ask(
-      "What are the name and office city for project PJ-14777 in Atlas Central? Return only two comma-separated values.",
-      true,
-    );
-    await ask(one.replace("apenas com o valor.", "com o valor e compare os preços."), false);
-    catalog = [project, { ...project, name: "atlas_get_projects" }, ...catalog.slice(1)];
-    await ask(one, false);
-    catalog = [{ ...project, inputSchema: stock.inputSchema }, ...catalog.slice(2)];
-    await ask(one, false);
-  } finally {
-    await f.close();
-  }
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
+  const ask = async (q: string, exact: boolean) => {
+    const before = f.judgeCalls.length;
+    await post(f, `@dev ${q}`);
+    await drainOutbox(f.db, f.handlers);
+    const calls = f.judgeCalls.slice(before).map((c) => c.kind);
+    expect(calls, q).toContain("auto_model");
+    expect(calls.includes("tool_groups"), q).toBe(!exact);
+    const req = f.provider.calls.at(-1)?.request;
+    expect(systemText(req?.system ?? "").includes("Use the exact parameters"), q).toBe(exact);
+  };
+  const one = "Qual é a cidade do escritório do projeto PJ-14777 no Atlas Central? Responda apenas com o valor.";
+  await ask(one, true);
+  await ask(
+    "What are the name and office city for project PJ-14777 in Atlas Central? Return only two comma-separated values.",
+    true,
+  );
+  await ask(one.replace("apenas com o valor.", "com o valor e compare os preços."), false);
+  catalog = [project, { ...project, name: "atlas_get_projects" }, ...catalog.slice(1)];
+  await ask(one, false);
+  catalog = [{ ...project, inputSchema: stock.inputSchema }, ...catalog.slice(2)];
+  await ask(one, false);
 }, 60000);
 
 test("a named read in a large app keeps work-level reasoning and can skip group prediction in both languages", async () => {
@@ -269,30 +267,23 @@ test("a named read in a large app keeps work-level reasoning and can skip group 
     },
     reply: () => ({ chunks: ["Ok."] }),
   });
-  try {
-    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
-    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
-    for (const body of [
-      "What were the Atlas sales for team South?",
-      "Quais foram as vendas no Atlas para o time Sul?",
-    ]) {
-      const before = f.judgeCalls.length;
-      await post(f, `@dev ${body}`);
-      await drainOutbox(f.db, f.handlers);
-      const calls = f.judgeCalls.slice(before).map((c) => c.kind);
-      expect(calls).toContain("auto_model");
-      expect(calls).not.toContain("tool_groups");
-      const request = f.provider.calls.at(-1)?.request;
-      expect(systemText(request?.system ?? "")).toContain("atlasGetSales");
-      expect(request?.tools?.some((t) => t.name === "use_tool")).toBe(true);
-    }
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
+  for (const body of ["What were the Atlas sales for team South?", "Quais foram as vendas no Atlas para o time Sul?"]) {
     const before = f.judgeCalls.length;
-    await post(f, "@dev What were the Atlas sales and which tasks were delayed?");
+    await post(f, `@dev ${body}`);
     await drainOutbox(f.db, f.handlers);
-    expect(f.judgeCalls.slice(before).some((c) => c.kind === "tool_groups")).toBe(true);
-  } finally {
-    await f.close();
+    const calls = f.judgeCalls.slice(before).map((c) => c.kind);
+    expect(calls).toContain("auto_model");
+    expect(calls).not.toContain("tool_groups");
+    const request = f.provider.calls.at(-1)?.request;
+    expect(systemText(request?.system ?? "")).toContain("atlasGetSales");
+    expect(request?.tools?.some((t) => t.name === "use_tool")).toBe(true);
   }
+  const before = f.judgeCalls.length;
+  await post(f, "@dev What were the Atlas sales and which tasks were delayed?");
+  await drainOutbox(f.db, f.handlers);
+  expect(f.judgeCalls.slice(before).some((c) => c.kind === "tool_groups")).toBe(true);
 }, 30000);
 
 for (const prompt of [
@@ -310,28 +301,24 @@ for (const prompt of [
       toolSources: [{ name: "Atlas", tools: async () => [project, stock, sales, ...more] }],
       reply: () => ({ chunks: ["Ok."] }),
     });
-    try {
-      await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
-      const gateway = f.jobDeps.tools;
-      if (!gateway) throw Error("missing gateway");
-      const granted = gateway.granted;
-      const correction = "@dev Correção, use apenas a conversa.";
-      gateway.granted = async (...args) => {
-        gateway.granted = granted;
-        await post(f, correction);
-        return granted(...args);
-      };
-      await post(f, prompt);
-      await drainOutbox(f.db, f.handlers);
-      const request = f.provider.calls.find(({ request }) => request.tools?.length)?.request;
-      expect(request?.tools?.map((t) => t.name)).toContain("search_context");
-      const first = JSON.stringify(request);
-      expect(first).toContain(prompt);
-      expect(first).toContain(correction);
-      expect(first).not.toContain("Matching app tools");
-    } finally {
-      await f.close();
-    }
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
+    const gateway = f.jobDeps.tools;
+    if (!gateway) throw Error("missing gateway");
+    const granted = gateway.granted;
+    const correction = "@dev Correção, use apenas a conversa.";
+    gateway.granted = async (...args) => {
+      gateway.granted = granted;
+      await post(f, correction);
+      return granted(...args);
+    };
+    await post(f, prompt);
+    await drainOutbox(f.db, f.handlers);
+    const request = f.provider.calls.find(({ request }) => request.tools?.length)?.request;
+    expect(request?.tools?.map((t) => t.name)).toContain("search_context");
+    const first = JSON.stringify(request);
+    expect(first).toContain(prompt);
+    expect(first).toContain(correction);
+    expect(first).not.toContain("Matching app tools");
   }, 30000);
 }
 for (const kind of BRAIN_KINDS) {
@@ -367,57 +354,53 @@ for (const kind of BRAIN_KINDS) {
         return { chunks: ["Feito."] };
       },
     });
-    try {
-      const grant = (scope: string) => grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
-      await grant(scope);
-      await grant(toolDenyScope(sales.name));
-      const machineId = kind === "model" ? "" : await cliAgent(f, { brain: kind, brainFallback: false });
-      const brain: Brain = {
-        kind,
-        async *run(turn) {
-          seen.push(computerPrompt(turn));
-          const id = { machineId, runId: turn.runId, orgId: f.org.id, agentId: f.agent.id };
-          const { result } = await invokeToolForRun(f.jobDeps, id, {
-            id: crypto.randomUUID(),
-            name: "tool_call",
-            input: { name: stock.name, arguments: { team: "Sul" } },
-          });
-          expect(result.isError === true).toBe(seen.length > 1);
-          yield { type: "done", text: "Feito." };
-        },
-      };
-      const handlers = createJobHandlers({
-        ...f.jobDeps,
-        ...(machineId ? { brains: { [kind]: () => brain } } : {}),
-        machines: {
-          status: async (id) =>
-            statusOf(id, {
-              orgId: f.org.id,
-              os: "linux",
-              protocol: MACHINE_PROTOCOL_VERSION,
-              executors: {
-                [kind === "claude_code" ? "claude" : kind]: { version: "1.5.23", loggedIn: true },
-                detectedAt: new Date().toISOString(),
-              },
-            }),
-        },
-      });
-      await post(f, question);
-      await drainOutbox(f.db, handlers);
-      expect(seen[0]).toContain("Matching app tools");
-      expect(seen[0]).toContain(stock.name);
-      expect(seen[0]).not.toContain(sales.name);
-      expect(seen[0]).not.toContain("private server guidance");
-      expect(calls).toEqual(["Sul"]);
-      if (!machineId) expect(seen[1]).toContain("872");
-      await grant(toolDenyScope(stock.name));
-      await post(f, question);
-      await drainOutbox(f.db, handlers);
-      expect(seen).toHaveLength(machineId ? 2 : 3);
-      expect(seen.at(-1)).not.toContain("Matching app tools");
-      expect(calls).toEqual(["Sul"]);
-    } finally {
-      await f.close();
-    }
+    const grant = (scope: string) => grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId, scope }]);
+    await grant(scope);
+    await grant(toolDenyScope(sales.name));
+    const machineId = kind === "model" ? "" : await cliAgent(f, { brain: kind, brainFallback: false });
+    const brain: Brain = {
+      kind,
+      async *run(turn) {
+        seen.push(computerPrompt(turn));
+        const id = { machineId, runId: turn.runId, orgId: f.org.id, agentId: f.agent.id };
+        const { result } = await invokeToolForRun(f.jobDeps, id, {
+          id: crypto.randomUUID(),
+          name: "tool_call",
+          input: { name: stock.name, arguments: { team: "Sul" } },
+        });
+        expect(result.isError === true).toBe(seen.length > 1);
+        yield { type: "done", text: "Feito." };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      ...(machineId ? { brains: { [kind]: () => brain } } : {}),
+      machines: {
+        status: async (id) =>
+          statusOf(id, {
+            orgId: f.org.id,
+            os: "linux",
+            protocol: MACHINE_PROTOCOL_VERSION,
+            executors: {
+              [kind === "claude_code" ? "claude" : kind]: { version: "1.5.23", loggedIn: true },
+              detectedAt: new Date().toISOString(),
+            },
+          }),
+      },
+    });
+    await post(f, question);
+    await drainOutbox(f.db, handlers);
+    expect(seen[0]).toContain("Matching app tools");
+    expect(seen[0]).toContain(stock.name);
+    expect(seen[0]).not.toContain(sales.name);
+    expect(seen[0]).not.toContain("private server guidance");
+    expect(calls).toEqual(["Sul"]);
+    if (!machineId) expect(seen[1]).toContain("872");
+    await grant(toolDenyScope(stock.name));
+    await post(f, question);
+    await drainOutbox(f.db, handlers);
+    expect(seen).toHaveLength(machineId ? 2 : 3);
+    expect(seen.at(-1)).not.toContain("Matching app tools");
+    expect(calls).toEqual(["Sul"]);
   }, 30000);
 }

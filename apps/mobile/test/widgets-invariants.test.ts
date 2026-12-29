@@ -40,6 +40,10 @@ const LIST_OF = (seed: number, length: number): HomeWidget[] => {
 };
 
 describe("the row's pages", () => {
+  test("invalid page widths fall back to the default and always make progress", () => {
+    for (const width of [0, -1, 0.1, 1.5, Number.NaN, Infinity])
+      expect(widgetPages(HOME_WIDGETS, width)).toEqual(widgetPages(HOME_WIDGETS));
+  });
   test("pages hold at most two widgets, in order, and together are the list again", () => {
     for (let seed = 1; seed <= 40; seed++) {
       const list = LIST_OF(seed, seed % 9);

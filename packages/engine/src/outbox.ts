@@ -1,9 +1,11 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
-import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
+import { batchById } from "./batch-by-id";
 import { errorNumber } from "./errors";
 import { percentile } from "./format";
+import { uuidFromText } from "./uuid";
 
 const { outbox } = schema;
 const TEAM_IMPORT = "doug_team.skills";
@@ -36,20 +38,43 @@ export interface EnqueueInput {
   maxAttempts?: number;
 }
 
+const pendingJob = (input: EnqueueInput) => ({
+  orgId: input.orgId,
+  kind: input.kind,
+  payload: input.payload,
+  dedupeKey: input.dedupeKey,
+  nextAttemptAt: input.runAt ?? new Date(),
+  maxAttempts: input.maxAttempts ?? 8,
+});
+
+/** Keep each job independently claimable, without a round trip per row or an unbounded parameter list. */
+export async function enqueueMany(db: Executor, inputs: readonly EnqueueInput[]) {
+  for (let i = 0; i < inputs.length; i += 1000)
+    await db
+      .insert(outbox)
+      .values(inputs.slice(i, i + 1000).map(pendingJob))
+      .onConflictDoNothing();
+}
+
+/**
+ * A boot or periodic sweep supplies (org_id, dedupe_key, payload, run_at). Return the number
+ * examined, including jobs already in the queue. Skip known keys before building the payload,
+ * and insert in key order so overlapping sweeps take unique keys in the same order.
+ */
+export async function enqueueMissing(db: Executor, kind: string, source: SQL, maxAttempts = 8) {
+  const result = await db.execute(sql`
+    with candidates(org_id,dedupe_key,payload,run_at) as not materialized (${source}), added as (
+      insert into ${outbox} (id,org_id,kind,dedupe_key,payload,next_attempt_at,max_attempts)
+      select gen_random_uuid(), c.org_id, ${kind}, c.dedupe_key, c.payload, c.run_at, ${maxAttempts}
+      from candidates c where not exists (select from ${outbox} o where o.dedupe_key = c.dedupe_key)
+      order by c.dedupe_key on conflict (dedupe_key) do nothing
+    ) select count(*)::int as n from candidates`);
+  return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
+}
+
 /** Answers whether the row was written: a job whose key another one already holds is not (`false`). */
 export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolean> {
-  const rows = await db
-    .insert(outbox)
-    .values({
-      orgId: input.orgId,
-      kind: input.kind,
-      payload: input.payload,
-      dedupeKey: input.dedupeKey,
-      nextAttemptAt: input.runAt ?? new Date(),
-      maxAttempts: input.maxAttempts ?? 8,
-    })
-    .onConflictDoNothing()
-    .returning({ id: outbox.id });
+  const rows = await db.insert(outbox).values(pendingJob(input)).onConflictDoNothing().returning({ id: outbox.id });
   return rows.length > 0;
 }
 
@@ -146,10 +171,7 @@ const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute", "doug_coun
 export const APP_JOB_KINDS = ["push.send"];
 
 /** The id under `key` in a job's payload (null for a malformed payload). */
-const payloadId = (key: "runId" | "routineRunId") => {
-  const field = sql.raw(`'${key}'`);
-  return sql`case when ${outbox.payload}->>${field} ~ '^[0-9a-fA-F-]{36}$' then (${outbox.payload}->>${field})::uuid end`;
-};
+const payloadId = (key: "runId" | "routineRunId") => uuidFromText(sql`${outbox.payload}->>${sql.raw(`'${key}'`)}`);
 
 /** The run an `agent_run.execute` job executes (null for a malformed payload). */
 const runOfJob = payloadId("runId");
@@ -195,49 +217,98 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
  * then background ones up to `maxBackground` in the long room left.
  */
 export async function claimJobs(db: Database, options: ProcessOptions): Promise<ClaimedJob[]> {
+  return (await claimBatch(db, options)).jobs;
+}
+
+async function claimBatch(db: Database, options: ProcessOptions) {
   const now = options.now ?? new Date();
   const batch = options.batchSize ?? 20;
   const lanes = laneJobs(options.skipKinds);
-  // A lane is claimed only when a job of its kinds may be due: most rounds of a pump (every job that ends starts one)
-  // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
-  const due = await dueKindCounts(db, now, options.skipKinds);
-  if (due.length === 0) return [];
-  let quickDue = 0;
-  let longDue = 0;
-  let dueBgCandidates = 0;
-  for (const row of due) {
-    if (LONG_KINDS.has(row.kind)) longDue += row.n;
-    else quickDue += row.n;
-    if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
-  }
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
-  const quick =
-    quickRoom > 0 && quickDue > 0
-      ? await claimWhere(db, options, now, lanes.quick, quickRoom, false, false, quickDue === 1)
-      : [];
-  const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
+  const longLimit = Math.min(batch, options.maxLong ?? batch);
+  const eligible = and(
+    dueAt(now),
+    options.skipKinds?.length ? sql`not ${inArray(outbox.kind, options.skipKinds)}` : undefined,
+    quickRoom <= 0 ? longJobSql : longLimit <= 0 ? sql`not ${longJobSql}` : undefined,
+  );
+  // One row per kind. Keep at most 64 IDs across the whole queue and a turn key
+  // only when it describes every eligible job of that kind.
+  const probe = rowsOf<{ kind: string; key: string | null; ids: string[] | null; n: number }>(
+    await db.execute(sql`
+    select kind, count(*)::int as n,
+      case when min(owner) = max(owner) then min(owner) end as key,
+      json_agg(id) filter (where pos <= 64) as ids
+    from (select id, kind, ${turnKey} as owner, row_number() over () as pos from ${outbox} where ${eligible}) ready
+    group by kind
+  `),
+  );
+  if (!probe.length) return { jobs: [], taken: 0 };
+  const quickKinds = probe.filter((row) => !LONG_KINDS.has(row.kind));
+  const longKinds = probe.filter((row) => LONG_KINDS.has(row.kind));
+  const take = async (
+    filter: SQL,
+    limit: number,
+    candidates: typeof probe,
+    foreground = false,
+  ): Promise<OutboxJob[]> => {
+    const [head] = candidates;
+    if (limit <= 0 || !head) return [];
+    const due = sql`${dueAt(now)} and ${filter}`;
+    const n = candidates.reduce((sum, row) => sum + row.n, 0);
+    // Restrict shortcuts to the probed IDs or turn key. A concurrent arrival from
+    // another workspace must never displace a probed job without taking turns.
+    const select = sql`select ${outbox.id} from ${outbox} where ${due}`;
+    if (n <= limit && n <= 64) {
+      const ids = candidates.flatMap((row) => row.ids ?? []);
+      if (ids.length === n) return claimWhere(db, options, now, sql`${select} and ${inArray(outbox.id, ids)}`);
+    }
+    const order = rankAt(foreground);
+    if (head.key && candidates.every((row) => row.key === head.key))
+      return claimWhere(
+        db,
+        options,
+        now,
+        sql`${select} and ${turnKey} = ${head.key}
+        order by ${order}, ${outbox.id} limit ${limit}`,
+      );
+    // Bound the usual join by ID. If other workers locked the whole prefix
+    // (or left too few turns), look beyond it with just the slots left.
+    const room = 2 * limit + 64;
+    if (n <= room) return claimWhere(db, options, now, ranked(now, filter, due, limit, order));
+    const picked = await claimWhere(db, options, now, ranked(now, filter, due, limit, order, room));
+    if (picked.length < limit)
+      picked.push(...(await claimWhere(db, options, now, ranked(now, filter, due, limit - picked.length, order))));
+    return picked;
+  };
+  const quick = await take(lanes.quick, quickRoom, quickKinds);
+  const longRoom = Math.min(batch - quick.length, longLimit);
   // An import holds the archive and its chunks (up to 50 MiB each), plus the expanded skill.
   // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
   // new import arrives between counting and claiming. Never lease jobs just to wait for memory.
   const maxImports = options.maxTeamImports ?? longRoom;
   const first =
-    maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
-  const long =
-    first > 0 && longDue > 0 ? await claimWhere(db, options, now, lanes.long, first, true, true, longDue === 1) : [];
-  if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
+    maxImports >= longRoom || longKinds.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
+  const long = await take(lanes.long, first, longKinds, true);
+  if (first < longRoom) {
     const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
-    long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
+    long.push(
+      ...(await take(
+        filter,
+        longRoom - long.length,
+        longKinds.filter((row) => row.kind !== TEAM_IMPORT),
+        true,
+      )),
+    );
   }
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
-  // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
-  // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
-  let claimedBgCandidates = 0;
-  for (const job of long) if (BACKGROUND_KINDS.has(job.kind)) claimedBgCandidates++;
-  const bgRemaining = dueBgCandidates - claimedBgCandidates;
-  const background =
-    room > 0 && bgRemaining > 0
-      ? await claimWhere(db, options, now, lanes.background, room, false, true, bgRemaining === 1)
-      : [];
+  const taken = new Set(long.map((job) => job.id));
+  const background = await take(
+    lanes.background,
+    room,
+    longKinds.filter(
+      (row) => BACKGROUND_KINDS.has(row.kind) && !(row.ids?.length === row.n && row.ids.every((id) => taken.has(id))),
+    ),
+  );
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -248,11 +319,7 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   // nothing else sees: it is told as a failed job.
   const runnable: ClaimedJob[] = [];
   for (const job of claimed) {
-    if (job.attempts > job.maxAttempts) {
-      await db
-        .update(outbox)
-        .set({ status: "failed", lockedUntil: null, lastError: job.lastError ?? LEASE_LOST })
-        .where(eq(outbox.id, job.id));
+    if (job.status === "failed") {
       options.onError?.(job, new Error(LEASE_LOST), "failed");
     } else {
       runnable.push(job);
@@ -265,138 +332,87 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
       });
     }
   }
-  return runnable;
+  return { jobs: runnable, taken: claimed.length };
 }
 
-/**
- * The kinds (and counts) of the jobs that may be due at `now`, less `skipKinds`: every job a claim could take is of
- * one of them (pending and due, or leased past its lease). Read on the outbox's two partial indexes of open jobs.
- */
-async function dueKindCounts(
-  db: Database,
-  now: Date,
-  skipKinds: string[] = [],
-): Promise<{ kind: string; n: number }[]> {
+function dueAt(now: Date) {
   const at = sql`${now.toISOString()}::timestamptz`;
-  const rows = await db
-    .select({ kind: outbox.kind, n: sql<number>`count(*)::int` })
-    .from(outbox)
-    .where(
-      sql`(${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql})`,
-    )
-    .groupBy(outbox.kind);
-  return skipKinds.length === 0 ? rows : rows.filter((row) => !skipKinds.includes(row.kind));
+  return sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
+      or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql}))`;
 }
 
 /**
  * Whose turn a job takes: its workspace's. Jobs of no workspace (an email to an address, an account's contact) take
- * theirs by kind, so a backfill of one kind waits on itself alone. Bytewise ("C"), not the database's collation: every
- * claim sorts the lane's due jobs by it.
+ * theirs by kind. The probe and the window both compare keys bytewise ("C").
  */
-const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`;
+const turnKey = sql`coalesce(${outbox.orgId}::text, ':' || ${outbox.kind}) collate "C"`;
 
 /**
- * One statement (no transaction round trips): lock due rows matching `filter`, skipping locked ones; lease them.
- * Workspaces take turns (ADR 0163): each one's due jobs are ranked oldest first, after the jobs of the lane it
- * already runs on any worker, so a workspace that holds more than another one waiting claims after it, and one
- * workspace's burst, however long, queues only that workspace. Ranked without locks (a window can't take
- * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
- * one up by its id, with room for the ones another worker is taking.
+ * Lock only the selected rows, skipping locked ones, and lease them in the same statement.
  */
-function claimWhere(
-  db: Database,
-  options: ClaimOptions,
-  now: Date,
-  filter: SQL,
-  limit: number,
-  foreground = false,
-  mayHaveRuns = true,
-  singleDue = false,
-) {
+function claimWhere(db: Database, options: ClaimOptions, now: Date, candidates: SQL) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
-  const at = sql`${now.toISOString()}::timestamptz`;
-  const expiredProcessing = mayHaveRuns
-    ? sql`(${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql})`
-    : sql`(${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})`;
-  const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-      or ${expiredProcessing})
-    and ${filter}`;
-  if (singleDue) {
-    // Only one due job in this lane: workspace turn ranking cannot change the order, so skip the `busy`/`turns` CTEs.
-    return db
-      .update(outbox)
-      .set({
-        status: "processing",
-        attempts: sql`${outbox.attempts} + 1`,
-        lockedUntil: leaseUntil,
-        lockedBy: options.workerId,
-      })
-      .where(
-        sql`${outbox.id} in (
-          select ${outbox.id} from ${outbox}
-          where ${due}
-          order by ${outbox.nextAttemptAt}, ${outbox.id}
-          limit 1
-          for update skip locked)`,
-      )
-      .returning();
-  }
-  // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
-  // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
-  // backlogs like that, an index on (workspace, due) and a lateral per workspace.
+  const exhausted = sql`${outbox.attempts} >= ${outbox.maxAttempts}`;
+  return db
+    .update(outbox)
+    .set({
+      status: sql`(case when ${exhausted} then 'failed' else 'processing' end)::outbox_status`,
+      claimGeneration: sql`${outbox.claimGeneration} + 1`,
+      lastError: sql`case when ${exhausted} then coalesce(${outbox.lastError},${LEASE_LOST}) else ${outbox.lastError} end`,
+      attempts: sql`${outbox.attempts} + 1`,
+      lockedUntil: sql`case when ${exhausted} then null else ${leaseUntil.toISOString()}::timestamptz end`,
+      lockedBy: options.workerId,
+    })
+    .where(sql`${outbox.id} in (${candidates} for update of ${outbox} skip locked)`)
+    .returning();
+}
+
+function rankAt(foreground: boolean) {
   // A pinned control lookup or verified pointer resume can pass one speech pause's worth of
   // new work in its own workspace. Real due times still drive eligibility, timing
   // and ties between workspaces. Retries and expired leases get no preference.
-  const rankAt = foreground
+  return foreground
     ? sql`case when ${outbox.kind} = 'agent_run.execute' and ${outbox.attempts} = 0
         and (${outbox.payload}->'pointResume' = 'true'::jsonb or ${outbox.payload}->'pointLookup' = 'true'::jsonb)
         then ${outbox.nextAttemptAt} - interval '360 milliseconds' else ${outbox.nextAttemptAt} end`
     : sql`${outbox.nextAttemptAt}`;
-  const room = limit * 2 + 64;
-  return db
-    .update(outbox)
-    .set({
-      status: "processing",
-      attempts: sql`${outbox.attempts} + 1`,
-      lockedUntil: leaseUntil,
-      lockedBy: options.workerId,
-    })
-    .where(
-      sql`${outbox.id} in (
-        with busy as materialized (
+}
+
+/** ADR 0163: count active claims against each workspace, then take turns in due order.
+ * Rank without locks (windows cannot lock), and recheck eligibility when taking the lock.
+ * Only the first pass on a large lane caps the window before locking.
+ */
+function ranked(now: Date, filter: SQL, due: SQL, limit: number, order: SQL, room?: number) {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  // Partition on the native UUID. Format it as a turn key only for the join.
+  // An unscoped job must still share a partition with just its own kind.
+  const unscoped = sql`case when ${outbox.orgId} is null then ':' || ${outbox.kind} end collate "C"`;
+  return sql`with busy as materialized (
           select ${turnKey} as key, count(*)::int as n from ${outbox}
           where ${outbox.status} = 'processing' and ${outbox.lockedUntil} >= ${at} and ${filter}
           group by 1
         ), turns as materialized (
           select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
           from (
-            select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
-              row_number() over (partition by ${turnKey} order by ${rankAt}, ${outbox.id}) as nth
+            select ${outbox.id} as id, ${outbox.orgId} as org, ${unscoped} as unscoped, ${outbox.nextAttemptAt} as due_at,
+              row_number() over (partition by ${outbox.orgId}, ${unscoped} order by ${order}, ${outbox.id}) as nth
             from ${outbox} where ${due}
-          ) c left join busy b on b.key = c.key
-          where c.nth <= ${room}
-          order by turn, c.due_at
-          limit ${room}
+          ) c left join busy b on b.key = coalesce(c.org::text, c.unscoped) collate "C"
+          ${room ? sql`where c.nth <= ${room} order by turn, c.due_at limit ${room}` : sql``}
         )
         select ${outbox.id} from ${outbox} join turns t on t.id = ${outbox.id}
         where ${due}
         order by t.turn, t.due_at
-        limit ${limit}
-        for update of ${outbox} skip locked)`,
-    )
-    .returning();
+        limit ${limit}`;
 }
 
-/**
- * This claim of the job, still held. A worker's id is one per process, so the attempt it was claimed for tells this
- * claim from a later one by the same worker.
- */
-const held = (job: OutboxJob) =>
+/** Handback refunds attempts. Only the generation always increases, even across a same-worker restart. */
+const held = (job: OutboxJob, ids = [job.id]) =>
   and(
-    eq(outbox.id, job.id),
+    inArray(outbox.id, ids),
     eq(outbox.status, "processing"),
     eq(outbox.lockedBy, job.lockedBy ?? ""),
+    eq(outbox.claimGeneration, job.claimGeneration),
     eq(outbox.attempts, job.attempts),
   );
 
@@ -415,15 +431,31 @@ export async function renewLease(
   return rows.length > 0;
 }
 
-/** Marks a job done, unless it was taken over after its lease expired. */
-export async function completeJob(db: Database, job: OutboxJob, now = new Date()): Promise<boolean> {
+async function finish(db: Executor, job: OutboxJob, now = new Date(), ids?: string[]) {
   const rows = await db
     .update(outbox)
     .set({ status: "done", completedAt: now, lockedUntil: null, lastError: null, lastErrorStatus: null })
-    .where(held(job))
+    .where(held(job, ids))
     .returning({ id: outbox.id });
   return rows.length > 0;
 }
+
+/** Marks a job done, unless it was taken over after its lease expired. */
+export function completeJob(db: Database, job: OutboxJob, now?: Date): Promise<boolean> {
+  return finish(db, job, now);
+}
+
+// Coalesce simultaneous completions with identical fences. A slower sibling never delays the write.
+const finishTogether = batchById(async (db, _worker, _key, items: { job: OutboxJob; now?: Date }[]) => {
+  const first = items[0];
+  if (first)
+    await finish(
+      db,
+      first.job,
+      first.now,
+      items.map(({ job }) => job.id),
+    );
+});
 
 /** Back in the queue, due `now`, with the attempt it was claimed for given back: its worker stopped, not the job. */
 const handedBack = (now: Date) => ({
@@ -529,32 +561,8 @@ export interface ProcessOptions extends ClaimOptions {
   onError?: (job: OutboxJob, error: unknown, outcome: "retry" | "failed") => void;
 }
 
-async function completeJobsBatch(db: Database, jobs: OutboxJob[], now = new Date()): Promise<void> {
-  if (jobs.length === 0) return;
-  if (jobs.length === 1) {
-    await completeJob(db, jobs[0] as OutboxJob, now);
-    return;
-  }
-  const lockedBy = jobs[0]?.lockedBy;
-  if (!lockedBy || jobs.some((j) => j.lockedBy !== lockedBy)) {
-    await Promise.all(jobs.map((j) => completeJob(db, j, now)));
-    return;
-  }
-  const ids = jobs.map((j) => j.id);
-  await db
-    .update(outbox)
-    .set({ status: "done", completedAt: now, lockedUntil: null, lastError: null, lastErrorStatus: null })
-    .where(and(inArray(outbox.id, ids), eq(outbox.status, "processing"), eq(outbox.lockedBy, lockedBy)));
-}
-
-async function runJob(
-  db: Database,
-  handlers: JobHandlers,
-  job: OutboxJob,
-  options: ProcessOptions,
-  deferComplete = false,
-): Promise<boolean> {
-  const handler = handlers[job.kind];
+async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, options: ProcessOptions) {
+  const handler = Object.hasOwn(handlers, job.kind) ? handlers[job.kind] : undefined;
   // A long handler (an agent run can outlast the lease) keeps its lease so no other worker re-claims it mid-run.
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
   const until = Date.now() + MAX_RENEWED_MS;
@@ -579,15 +587,14 @@ async function runJob(
     await runAutomatically({ cause: { type: "job", id: job.id } }, () =>
       handler(job, { finalAttempt: job.attempts >= job.maxAttempts, owned, failed }),
     );
-    if (!deferComplete) await completeJob(db, job, options.now);
-    return true;
+    const key = JSON.stringify([job.claimGeneration, job.attempts, options.now?.getTime()]);
+    await finishTogether(db, job.lockedBy ?? "", key, { job, now: options.now });
   } catch (error) {
     // The database may be what failed: the failure can't be recorded then, and the lease brings the job back.
     const outcome = await failJob(db, job, error, { retryable: isRetryable(error), now: options.now }).catch(
       () => "retry" as const,
     );
     options.onError?.(job, error, outcome);
-    return false;
   } finally {
     clearInterval(renew);
     done();
@@ -596,15 +603,13 @@ async function runJob(
 
 /** Claims one batch and runs it (jobs in parallel). Returns how many jobs were attempted. */
 export async function processOutbox(db: Database, handlers: JobHandlers, options: ProcessOptions): Promise<number> {
-  const jobs = await claimJobs(db, options);
-  if (jobs.length <= 1) {
-    await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
-    return jobs.length;
-  }
-  const outcomes = await Promise.all(jobs.map((job) => runJob(db, handlers, job, options, true)));
-  const succeeded = jobs.filter((_, i) => outcomes[i]);
-  if (succeeded.length > 0) await completeJobsBatch(db, succeeded, options.now);
-  return jobs.length;
+  return (await processBatch(db, handlers, options)).jobs.length;
+}
+
+async function processBatch(db: Database, handlers: JobHandlers, options: ProcessOptions) {
+  const batch = await claimBatch(db, options);
+  await Promise.all(batch.jobs.map((job) => runJob(db, handlers, job, options)));
+  return batch;
 }
 
 export interface OutboxPump {
@@ -886,15 +891,13 @@ export function createOutboxPump(
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
         if (job.kind === TEAM_IMPORT) importing++;
-        const p: Promise<void> = runJob(db, handlers, job, options)
-          .then(() => undefined)
-          .finally(() => {
-            running.delete(p);
-            if (job.long) longRunning--;
-            if (job.background) backgroundRunning--;
-            if (job.kind === TEAM_IMPORT) importing--;
-            options.onSlotFree?.();
-          });
+        const p: Promise<void> = runJob(db, handlers, job, options).finally(() => {
+          running.delete(p);
+          if (job.long) longRunning--;
+          if (job.background) backgroundRunning--;
+          if (job.kind === TEAM_IMPORT) importing--;
+          options.onSlotFree?.();
+        });
         running.add(p);
       }
       peak.quick = Math.max(peak.quick, running.size - longRunning);
@@ -972,9 +975,9 @@ export async function drainOutbox(
 ): Promise<number> {
   let total = 0;
   for (let i = 0; i < (options.maxBatches ?? 100); i++) {
-    const n = await processOutbox(db, handlers, { workerId: "drain", ...options });
-    if (n === 0) break;
-    total += n;
+    const { jobs, taken } = await processBatch(db, handlers, { workerId: "drain", ...options });
+    if (taken === 0) break;
+    total += jobs.length;
   }
   return total;
 }

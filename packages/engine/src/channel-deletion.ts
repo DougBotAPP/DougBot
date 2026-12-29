@@ -14,7 +14,7 @@ import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { deleteChannelRoutines } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { enqueueIndex } from "./search";
+import { enqueueIndexes } from "./search";
 import { dropChannelVoice } from "./voice";
 
 const {
@@ -114,7 +114,6 @@ export async function endChannelWork(deps: AgentDeletionDeps, actorId: string, o
   const { db } = deps;
   caches.channels.delete(`${orgId}:${channelId}`);
   caches.channelMembers.delete(`${orgId}:${channelId}`);
-  caches.channelPins.delete(`${orgId}:${channelId}`);
   caches.channelOverrides.delete(`${orgId}:${channelId}`);
   caches.channelOverrides.delete(`${orgId}:all`);
   caches.artifacts.deletePrefix(`${orgId}:`);
@@ -169,7 +168,11 @@ export async function purgeChannel(
     .selectDistinct({ userId: notifications.userId })
     .from(notifications)
     .where(and(eq(notifications.orgId, orgId), sql`${notifications.source}->>'channelId' = ${channelId}`));
-  for (const { userId } of told) await clearChannelNotifications(deps, orgId, userId, channelId);
+  await clearChannelNotifications(
+    deps,
+    orgId,
+    told.map(({ userId }) => ({ userId, channelId })),
+  );
   const inChannel = sql`${channelId}::uuid = any(${searchDocuments.channelIds})`;
   // ponytail: one transaction for the whole channel; page by `created_at` if a channel ever holds millions of messages.
   await db.transaction(async (tx) => {
@@ -207,7 +210,12 @@ export async function purgeChannel(
     const itsIssues = and(eq(issues.orgId, orgId), eq(issues.channelId, channelId));
     if (channel.visibility === "public") {
       const kept = await tx.update(issues).set({ channelId: null }).where(itsIssues).returning({ id: issues.id });
-      for (const issue of kept) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: issue.id });
+      await enqueueIndexes(
+        tx,
+        orgId,
+        "issue",
+        kept.map((issue) => issue.id),
+      );
     } else {
       await tx.delete(issues).where(itsIssues);
     }

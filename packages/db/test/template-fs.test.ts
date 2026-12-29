@@ -38,3 +38,12 @@ test("a broken template is refused, never opened as an empty database", () => {
   cut.set(new TextEncoder().encode("0"), 156);
   expect(() => templateEntries(cut)).toThrow("ends inside PG_VERSION");
 });
+
+test("invalid tar sizes never pass as an empty file or an octal prefix", () => {
+  for (const size of ["-1", "8", "000008", "01x", "2 4", "0x12"]) {
+    const header = Buffer.alloc(1024);
+    header.write("PG_VERSION");
+    header.write(size, 124);
+    expect(() => templateEntries(header)).toThrow("size");
+  }
+});

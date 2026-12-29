@@ -1,8 +1,8 @@
 import type { Actor, RunBotState } from "@dougbot/client";
-import { agentStateIn, botStateIn, createFinishTracker } from "@dougbot/client";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
+import { agentStateIn, agentWorkingIn, botStateIn } from "@dougbot/client/realtime/streams";
 import {
   type AgentAppearance,
   type AgentState,
@@ -12,12 +12,12 @@ import {
   PixelSpinner,
   type PixelSpinnerSize,
 } from "@dougbot/ui";
-import { memo, type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { useAgentPresenceIn, usePersonPresence } from "@/hooks/usePresence";
 import { opensItsBlock } from "@/lib/inline";
 import { lookOf } from "@/lib/look";
 import { useStreamsStructural } from "@/realtime/context";
@@ -102,7 +102,7 @@ export function AgentWho({
   appearance?: AgentAppearance;
 }) {
   return (
-    <span className="ac-who" ref={markLead}>
+    <span className="ac-who" ref={(el) => markLead(el)}>
       <AgentAvatar agentId={agentId} size="xs" name={name} appearance={appearance} />
       <b>{name}</b>
     </span>
@@ -128,7 +128,7 @@ export function ActorWho({
   work?: "running" | "stalled";
 }) {
   return (
-    <span className="ac-who" ref={markLead}>
+    <span className="ac-who" ref={(el) => markLead(el)}>
       {actor.type === "agent" && work ? (
         <AgentAvatar
           agentId={actor.id}
@@ -174,102 +174,76 @@ export function withAgentFaces(text: string, who: { name: string; agentId?: stri
   );
 }
 
-function StaticAgentAvatar({
-  agentId,
-  agent,
-  appearance,
-  channelId: _c,
-  state,
-  running: _r,
-  presence,
-  asleep: _a,
-  presenceLabel,
-  ...rest
-}: AgentAvatarProps & { agentId: string }) {
+type KnownAvatar = AgentAvatarProps & { agentId: string };
+
+function useAvatarProps(
+  {
+    agentId,
+    agent,
+    channelId: _channel,
+    state,
+    running: _running,
+    asleep: _asleep,
+    presence,
+    presenceLabel,
+    appearance,
+    ...rest
+  }: KnownAvatar,
+  live?: Pick<AvatarProps, "state" | "estado" | "presence" | "presenceLabel">,
+): AvatarProps {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);
-  const resolvedPresence = typeof presence === "string" ? presence : null;
-  return (
-    <Avatar
-      kind="agent"
-      state={state}
-      appearance={appearance ?? lookOf(known ?? agent)}
-      who={
-        known
-          ? { name: known.name, handle: known.handle, role: known.role, builtin: known.builtin }
-          : { name: rest.name }
-      }
-      imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
-      initials={dir.agentInitials(agentId)}
-      presence={resolvedPresence}
-      presenceLabel={presenceLabel}
-      {...rest}
-      staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
-      parado={simpleModeOf(org.chatPrefs) || rest.parado}
-    />
-  );
+  const simple = simpleModeOf(org.chatPrefs);
+  return {
+    kind: "agent",
+    state,
+    appearance: appearance ?? lookOf(known ?? agent),
+    who: known
+      ? { name: known.name, handle: known.handle, role: known.role, builtin: known.builtin }
+      : { name: rest.name },
+    imageUrl: known?.photo ?? undefined,
+    imageMoods: live ? (known?.photoMoods ?? agent?.photoMoods ?? null) : undefined,
+    initials: dir.agentInitials(agentId),
+    presence: typeof presence === "string" ? presence : null,
+    presenceLabel,
+    ...live,
+    ...rest,
+    staticSvg: rest.staticSvg || simple,
+    parado: simple || rest.parado,
+  };
 }
 
-function SubscribedAgentAvatar({
-  agentId,
-  agent,
-  appearance,
-  channelId,
-  state,
-  running,
-  presence,
-  asleep,
-  presenceLabel,
-  ...rest
-}: AgentAvatarProps & { agentId: string }) {
+function StaticAgentAvatar(props: KnownAvatar) {
+  const avatar = useAvatarProps(props);
+  return <Avatar {...avatar} />;
+}
+
+function SubscribedAgentAvatar(props: KnownAvatar) {
+  const { agentId, channelId, state, running, asleep, presence, presenceLabel } = props;
   const { t } = useTranslation();
-  // One combined structural stream subscription per dynamic avatar: silent during text streaming deltas.
-  const streamKey = useStreamsStructural(
-    (s) => `${agentStateIn(s, agentId, channelId)}|${botStateIn(s, agentId, channelId) ?? ""}`,
-  );
-  const sep = streamKey.indexOf("|");
-  const live = streamKey.slice(0, sep) as AgentState;
-  const doingRaw = streamKey.slice(sep + 1);
-  const doing = (doingRaw ? doingRaw : null) as RunBotState | null;
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const known = dir.anyAgent(agentId);
-  // Read live presence once here instead of subscribing in both a wrapper and inner avatar. The bot shows its state on
-  // every face (IDENTIDADE.md §7), the badge only where asked for (`presence`): a face at work with a dot beside it
-  // reads as a fourth typing dot.
-  const shown = useAgentPresence(agentId);
-  const wantPresence = presence === true;
+  // The animation may follow just one conversation, but the badge reflects work anywhere.
+  const { live, doing, workingIn } = useStreamsStructural((s) => ({
+    live: agentStateIn(s, agentId, channelId),
+    doing: botStateIn(s, agentId, channelId),
+    workingIn: agentWorkingIn(s, agentId),
+  }));
+  const shown = useAgentPresenceIn(agentId, workingIn);
   const asks = shown?.waiting === true;
   const effectiveAsleep = asleep ?? isOutOfOffice(shown?.line);
   const idle = running ? "thinking" : asks ? "waiting" : effectiveAsleep ? "sleeping" : "idle";
-  const finished = useJustFinished(agentId, doing);
-  const resolvedPresence = wantPresence ? (shown?.presence ?? null) : typeof presence === "string" ? presence : null;
-  return (
-    <Avatar
-      kind="agent"
-      state={state ?? (live === "idle" ? idle : live)}
-      estado={state ? undefined : (doing ?? (finished && !asks ? "terminou" : undefined))}
-      appearance={appearance ?? lookOf(known ?? agent)}
-      who={
-        known
-          ? { name: known.name, handle: known.handle, role: known.role, builtin: known.builtin }
-          : { name: rest.name }
-      }
-      imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
-      imageMoods={
-        (known as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | undefined)?.photoMoods ??
-        (agent as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | null | undefined)?.photoMoods ??
-        null
-      }
-      initials={dir.agentInitials(agentId)}
-      presence={resolvedPresence}
-      presenceLabel={presenceLabel ?? (wantPresence && shown ? agentFaceWord(t, shown.presence) : undefined)}
-      {...rest}
-      staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
-      parado={simpleModeOf(org.chatPrefs) || rest.parado}
-    />
-  );
+  const finished = useJustFinished(agentId, channelId, doing);
+  const avatar = useAvatarProps(props, {
+    state: state ?? (live === "idle" ? idle : live),
+    estado: state ? undefined : (doing ?? (finished && !asks ? "terminou" : undefined)),
+    ...(presence === true
+      ? {
+          presence: shown?.presence ?? null,
+          presenceLabel: presenceLabel ?? (shown ? agentFaceWord(t, shown.presence) : undefined),
+        }
+      : {}),
+  });
+  return <Avatar {...avatar} />;
 }
 
 /**
@@ -277,15 +251,19 @@ function SubscribedAgentAvatar({
  * (`packages/client/src/lib/bot-state.ts`, 4000 ms for the kit's 3.87 s celebration turn) so every face of the agent
  * celebrates together.
  */
-const finishTracker = createFinishTracker();
-function useJustFinished(agentId: string, live: RunBotState | null): boolean {
-  const was = useRef<RunBotState | null>(live);
+function useJustFinished(agentId: string, channelId: string | undefined, live: RunBotState | null): boolean {
+  const {
+    presence: { finishes: finishTracker },
+  } = useOrg();
+  const was = useRef({ agentId, channelId, live, finishTracker });
   useEffect(() => {
-    finishTracker.onTransition(agentId, was.current, live);
-    was.current = live;
-  }, [agentId, live]);
+    const previous = was.current;
+    if (previous.finishTracker === finishTracker && previous.agentId === agentId && previous.channelId === channelId)
+      finishTracker.onTransition(agentId, previous.live, live);
+    was.current = { agentId, channelId, live, finishTracker };
+  }, [agentId, channelId, live, finishTracker]);
   return useSyncExternalStore(
-    finishTracker.subscribe,
+    useCallback((read: () => void) => finishTracker.subscribe(read, agentId), [agentId, finishTracker]),
     () => finishTracker.isFinished(agentId),
     () => false,
   );

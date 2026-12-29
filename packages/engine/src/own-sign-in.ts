@@ -1,5 +1,5 @@
 import { OWN_SIGN_IN_SALT } from "@dougbot/adapters";
-import type { schema } from "@dougbot/db";
+import { getTableColumns, schema, sql } from "@dougbot/db";
 import { sha256 } from "./crypto";
 
 /*
@@ -12,10 +12,16 @@ import { sha256 } from "./crypto";
 /** The runner's `ownSignInPrint`, computed here: the first 32 hex characters of a salted SHA-256. */
 export const ownSignInPrint = (value: string) => sha256(`${OWN_SIGN_IN_SALT}:${value}`).slice(0, 32);
 
+/** JS Date drops the final three digits. Preserve them when choosing the oldest of several matching logins. */
+export const signInColumns = () => ({
+  ...getTableColumns(schema.machineAccounts),
+  subMillis: sql<number>`extract(microseconds from ${schema.machineAccounts.createdAt})::int % 1000`,
+});
+
 type AccountRow = Pick<
   typeof schema.machineAccounts.$inferSelect,
   "id" | "machineId" | "kind" | "provider" | "email" | "providerOrgId" | "createdBy" | "status" | "createdAt"
->;
+> & { subMillis?: number };
 
 /**
  * The account the computer's own Claude sign-in is: one its pairer added there (their own sign-in is theirs), of
@@ -28,7 +34,7 @@ export function ownSignInAccount<T extends AccountRow>(
   accounts: Iterable<T>,
 ): T | null {
   const own = machine.executors?.claude;
-  if (!own?.account || !machine.pairer) return null;
+  if (!own?.account || machine.pairer === null) return null;
   const found = [...accounts]
     .filter(
       (a) =>
@@ -41,6 +47,11 @@ export function ownSignInAccount<T extends AccountRow>(
         ownSignInPrint(a.email.trim().toLowerCase()) === own.account &&
         (!own.accountOrg || !a.providerOrgId || ownSignInPrint(a.providerOrgId) === own.accountOrg),
     )
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        (a.subMillis ?? 0) - (b.subMillis ?? 0) ||
+        a.id.localeCompare(b.id),
+    );
   return found[0] ?? null;
 }

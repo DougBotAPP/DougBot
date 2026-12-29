@@ -3,19 +3,19 @@ import { keys, useUpdateRole } from "@dougbot/client";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import type { RolePermission } from "@dougbot/client/lib/permissions";
 import {
+  aboveLevel,
   areaRows,
   COMPUTER_KEYS,
   COMPUTERS_ROW,
+  customRoles,
   everyoneOf,
   grants,
   isEveryone,
-  levelOn,
   type PermissionAreaId,
   peopleWith,
   roleLock,
   roleName,
   rowState,
-  sortRoles,
   whoStart,
   withRow,
 } from "@dougbot/client/lib/roles";
@@ -153,25 +153,19 @@ export function RolePermissions({ role, data, people }: { role: OrgRole; data: O
     row === COMPUTERS_ROW ? t("rolesPage.computer.hint") : t(`permissions.${row as RolePermission}.desc`);
   const matches = (row: string, group: string) => !q || fold(`${rowTitle(row)} ${rowHint(row)} ${group}`).includes(q);
 
-  /** The cargos holding a row on their own, for Todos' chip ("Só Admin e Financeiro"). */
-  const holders = (row: string) =>
-    sortRoles(
-      data.roles.filter(
-        (r) => !isEveryone(r) && (r.permissions.includes("administrator") || levelOn(r.permissions, row) > 0),
-      ),
-    );
-
+  const sorted = base ? customRoles(data.roles) : [];
   const keyRow = (row: string) => {
     const s = rowState(role, everyone, row);
     const level = pending.get(row) ?? (base ? s.own : s.level);
     const busy = pending.has(row);
     const held = holds(row);
     const id = `role-${role.id}-${row}`;
+    const holders = base && s.own === 0 ? aboveLevel(sorted, row, 0) : [];
     const chip =
       !base && s.fromEveryone ? (
         <EveryoneChip onClick={lock || !held ? undefined : () => ask(row, "chip")} />
-      ) : base && s.own === 0 && holders(row).length > 0 ? (
-        <WhoChip roles={holders(row)} onClick={lock || !held ? undefined : () => ask(row, "off")} />
+      ) : holders.length > 0 ? (
+        <WhoChip roles={holders} onClick={lock || !held ? undefined : () => ask(row, "off")} />
       ) : null;
     return (
       <PermRow

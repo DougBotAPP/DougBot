@@ -3,6 +3,8 @@ import { projectFilterOf } from "@dougbot/client/lib/issue-projects";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
+const NO_ALIASES: readonly string[] = [];
+
 /**
  * The item a list page has open in its details dialog, kept in the URL
  * (`?open=…`) so a reload, a shared link or Back reopens it. Replaces the
@@ -12,7 +14,7 @@ import { useCallback, useMemo } from "react";
  */
 export function useOpenParam(
   name = "open",
-  aliases: readonly string[] = [],
+  aliases: readonly string[] = NO_ALIASES,
 ): [string | null, (value: string | number | null) => void] {
   const value = useRouterState({
     select: (s) => {

@@ -1,32 +1,11 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
-
-setupDom();
-
-/**
- * The voice code loads seconds after the app opens (`DeferredLiveVoiceProvider`): a call pressed before the server
- * says whether live voice works here waits for that answer, and never reads the wait as "this workspace has no key".
- */
-let sync: ((api: import("../src/live-voice/live-voice-context").LiveVoiceApi) => void) | null = null;
-// The real module's other exports stay, so later test files in the same process still get them.
-const liveVoicePath = new URL("../src/live-voice/LiveVoice.tsx", import.meta.url).pathname;
-const realLiveVoice = await import(liveVoicePath);
-mock.module(liveVoicePath, () => ({
-  ...realLiveVoice,
-  LiveVoiceBridge: ({ onSync }: { onSync: typeof sync }) => {
-    sync = onSync;
-    return null;
-  },
-}));
-
-import { act, cleanup, render } from "@testing-library/react";
+import { array, bool, forAll, tuple } from "@dougbot/ui/testing/property";
+import { act, render } from "@testing-library/react";
 import { DeferredLiveVoiceProvider } from "../src/live-voice/DeferredLiveVoiceProvider";
 import { type LiveVoiceApi, useLiveVoiceActions } from "../src/live-voice/live-voice-context";
 
-afterEach(() => {
-  cleanup();
-  sync = null;
-});
+setupDom();
 
 function api(over: Partial<LiveVoiceApi>): LiveVoiceApi {
   return {
@@ -51,42 +30,51 @@ function api(over: Partial<LiveVoiceApi>): LiveVoiceApi {
   };
 }
 
-async function mounted() {
-  let live: LiveVoiceApi | null = null;
-  function Probe() {
-    live = useLiveVoiceActions();
-    return null;
-  }
-  render(
-    <DeferredLiveVoiceProvider>
-      <Probe />
-    </DeferredLiveVoiceProvider>,
+test("ab695ac1cf: queued calls wait through unknown updates and use only the first known availability", () => {
+  forAll(
+    tuple(array(bool), bool),
+    ([unknown, available]) => {
+      let live: LiveVoiceApi | null = null;
+      let sync: (api: LiveVoiceApi) => void = () => {
+        throw new Error("not mounted");
+      };
+      function Probe() {
+        live = useLiveVoiceActions();
+        return null;
+      }
+      function Bridge({ onSync }: { onSync: typeof sync }) {
+        sync = onSync;
+        return null;
+      }
+      const page = render(
+        <DeferredLiveVoiceProvider Bridge={Bridge}>
+          <Probe />
+        </DeferredLiveVoiceProvider>,
+      );
+      try {
+        const results: string[] = [];
+        const calls: string[] = [];
+        const push = (available: boolean, known = false) =>
+          act(() => sync(api({ available, known, callAgent: (agent) => results.push(agent) })));
+        const ask = (id: string) => {
+          if (!live) throw new Error("missing provider");
+          calls.push(id);
+          live.callAgentOr(id, "dm", () => results.push("no key"));
+        };
+        act(() => ask("first"));
+        for (const [i, status] of unknown.entries()) {
+          push(status);
+          act(() => ask(String(i)));
+        }
+        expect(results).toEqual([]);
+        push(available, true);
+        expect(results).toEqual(available ? calls : calls.map(() => "no key"));
+        push(!available, true);
+        expect(results).toHaveLength(calls.length);
+      } finally {
+        page.unmount();
+      }
+    },
+    { runs: 50 },
   );
-  for (let i = 0; i < 20 && !sync; i++) await act(() => new Promise((r) => setTimeout(r, 5)));
-  if (!live || !sync) throw new Error("not mounted");
-  return { live: live as LiveVoiceApi, sync: sync as (api: LiveVoiceApi) => void };
-}
-
-describe("a call pressed before live voice is known", () => {
-  test("waits for the server's answer and calls when the workspace has a key", async () => {
-    const { live, sync } = await mounted();
-    const calls: string[] = [];
-    let needsKey = 0;
-    live.callAgentOr("ada", "dm-1", () => needsKey++);
-    // The code is in, the answer isn't: nothing is decided yet.
-    act(() => sync(api({ callAgent: (a) => calls.push(a) })));
-    expect(needsKey).toBe(0);
-    expect(calls).toEqual([]);
-    act(() => sync(api({ known: true, available: true, callAgent: (a) => calls.push(a) })));
-    expect(calls).toEqual(["ada"]);
-    expect(needsKey).toBe(0);
-  });
-
-  test("says a key is needed only once the server says so", async () => {
-    const { live, sync } = await mounted();
-    let needsKey = 0;
-    live.callAgentOr("ada", "dm-1", () => needsKey++);
-    act(() => sync(api({ known: true, available: false })));
-    expect(needsKey).toBe(1);
-  });
 });

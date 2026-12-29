@@ -28,9 +28,9 @@ import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { requestComposerText } from "../../chat/composer-request";
 import { chatHref } from "../../links/logic";
-import { useConnection, useDirectory, useOrgId } from "../../shared/hooks";
+import { useConnection, useDirectory, useMeId, useOrgId } from "../../shared/hooks";
 import { askText, fileAgentId, type TalkPin, talkPins } from "./logic";
-import { dropTalkAbout, setTalkAbout, takeReveal, useRevealFor } from "./store";
+import { takeReveal, talkKey, talkQuotes, useRevealFor } from "./store";
 
 /*
  * A live file's own conversation on the phone (ADR 0199): opening it from the file (made on first use), what it holds
@@ -56,6 +56,7 @@ export interface OpenTalk {
 export function useOpenFileTalk(file: TalkFile | undefined) {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  const me = useMeId();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -68,17 +69,19 @@ export function useOpenFileTalk(file: TalkFile | undefined) {
           const at: FileConversationRef = file.conversation ?? (await api.artifacts.conversation(orgId, file.id));
           // Made just now: the file's head says so (its line, its count).
           if (!file.conversation) void qc.invalidateQueries({ queryKey: keys.artifact(orgId, file.id), exact: true });
-          if (open.selection)
-            setTalkAbout(at.channelId, { artifactId: file.id, kind, title: file.title, selection: open.selection });
-          else if (open.selection === null) dropTalkAbout(at.channelId);
-          if (open.text) requestComposerText(at.channelId, open.text);
+          if (open.selection !== undefined)
+            talkQuotes.set(
+              talkKey(orgId, me, at.channelId, at.rootId),
+              open.selection && { artifactId: file.id, kind, title: file.title, selection: open.selection },
+            );
+          if (open.text) requestComposerText(at.channelId, open.text, { threadId: at.rootId });
           router.push(chatHref(at.channelId, at.rootId, open.messageId ?? null));
         } catch {
           toast({ title: t("mobile.app.failed"), icon: "x" });
         }
       })();
     },
-    [file, api, orgId, qc, toast, t],
+    [file, api, orgId, me, qc, toast, t],
   );
 }
 
@@ -112,7 +115,7 @@ export function useRevealHere(
   latest.current = show;
   useEffect(() => {
     if (!waiting || !focused || !ready) return;
-    takeReveal(fileId);
+    if (!takeReveal(fileId, waiting)) return;
     latest.current(waiting.selection, waiting.messageId);
   }, [waiting, focused, ready, fileId]);
 }

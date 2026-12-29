@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
 import { laidOut, type ModelRequest } from "@dougbot/providers";
 import { type ContextBlock, drainOutbox, postPersonMessage, thisTurnText, turnNotes } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * docs/adr/0050-stable-prompt-prefix.md: what the trigger's words match among the skills (built-in knowledge such as web-scraping) changes from one
@@ -10,12 +10,7 @@ import { type Fixture, setup } from "./fixtures";
  * the conversation from the cache. The model brain reads it with the turn's notes, after the trigger, instead.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** The system as the adapters send it (the per-turn blocks left out, read after the trigger). */
 const sentSystem = (r: ModelRequest) => {
@@ -27,7 +22,7 @@ const sentSystem = (r: ModelRequest) => {
 const sentTrigger = (r: ModelRequest) => JSON.stringify(laidOut(r).messages.at(-1)?.content);
 
 test("skills matched by the request don't change the API brain's cached system prefix; the model still reads them", async () => {
-  f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
   for (const body of ["@dev oi", "@dev e aí, tudo certo?", "@dev raspa os preços da loja https://loja.example"]) {
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
     await drainOutbox(f.db, f.handlers);
@@ -51,7 +46,7 @@ test("skills matched by the request don't change the API brain's cached system p
 });
 
 test("a workspace skill matched by the request is reminded after the trigger without changing the cached system", async () => {
-  f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
   const [skill] = await f.db
     .insert(schema.skills)
     .values({

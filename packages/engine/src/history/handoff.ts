@@ -4,11 +4,10 @@ import { BRAIN_NAMES, type ComputerBrainKind } from "../brains/types";
 import { caches, cachesEnabled } from "../cache";
 import { memoryFocus } from "../context/memory-focus";
 import { runInSessionSql } from "../conversation-sessions";
+import { markedOutside } from "../message-origin";
 import { goalOf } from "../run-goal";
 import { inChannelRun } from "../run-scope";
 import { replyThreadOf } from "../runs";
-import { redactCredentials, scrubSignIns } from "../tool-detail";
-import { neutralizeUntrusted } from "../untrusted";
 import { agentModelUsage } from "../usage";
 import {
   type ConversationScope,
@@ -18,6 +17,7 @@ import {
   resolveConversationScope,
 } from "./queries";
 import { recordFields } from "./record-fields";
+import { cleanText } from "./render";
 import { reportRanges } from "./report-ranges";
 import { reportView } from "./reports";
 import { tableLookup } from "./table-lookup";
@@ -146,14 +146,9 @@ export function historyExcerpt(text: string, limit: number, question?: string): 
   return `${head}${marker}${text.slice(splitsPair(text, tailStart) ? tailStart + 1 : tailStart)}`;
 }
 
-function cleanText(text: string, untrusted: boolean): string {
-  const scrubbed = scrubSignIns(redactCredentials(text), "••••").text;
-  return untrusted ? neutralizeUntrusted(scrubbed) : scrubbed;
-}
-
 /** Formats one message for a replacement-session handoff packet, tagged with `[messageId: <id>]`. */
 export function renderHandoffMessage(row: HistoryMessageRow): string {
-  const untrusted = row.meta?.readOutside === true;
+  const untrusted = markedOutside(row.meta);
   const body = cleanText(row.body, untrusted);
   const attachmentMetadata = row.attachments
     .map((a) => `[attachment: ${cleanText(a.name, false)}; ${cleanText(a.mimeType, false)}; ${a.size} bytes]`)
@@ -373,7 +368,7 @@ export function renderReplacementHandoff(
   const questionFor = (row: HistoryMessageRow) =>
     row.origin === "app" &&
     row.authorType === "person" &&
-    row.meta?.readOutside !== true &&
+    !markedOutside(row.meta) &&
     row.id !== options.triggerMessageId
       ? options.question
       : undefined;

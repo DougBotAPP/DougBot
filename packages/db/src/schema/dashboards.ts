@@ -9,12 +9,12 @@ import {
   jsonb,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 import { routines } from "./work";
 
@@ -53,12 +53,8 @@ export interface DashboardProposalRow {
 export const dashboards = pgTable(
   "dashboards",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `board` | `home`. */
     kind: text().notNull().default("board"),
     /** Empty for a home board: the apps show its own name in the reader's language. */
@@ -85,10 +81,10 @@ export const dashboards = pgTable(
     homeTiles: jsonb().$type<DashboardHomeTile[]>().notNull().default([]),
     /** An agent's pending request to show it to more people. */
     proposal: jsonb().$type<DashboardProposalRow>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
     /** Deleted: gone from every list; its widgets' routines were deleted with it. */
-    deletedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamptz(),
   },
   (t) => [
     index("dashboards_org_audience").on(t.orgId, t.audience).where(sql`${t.deletedAt} is null`),
@@ -110,13 +106,9 @@ export const dashboards = pgTable(
 export const dashboardWidgets = pgTable(
   "dashboard_widgets",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    dashboardId: uuid()
-      .notNull()
-      .references(() => dashboards.id, { onDelete: "cascade" }),
+    dashboardId: cascadeUuid(() => dashboards.id),
     agentId: uuid().notNull(),
     title: text().notNull(),
     /** What the person asked it to show: the refresh run's instructions. */
@@ -150,8 +142,8 @@ export const dashboardWidgets = pgTable(
     /** The agent run that made it (an agent's `create_widget`). */
     createdByRunId: uuid(),
     /** Its last good update. */
-    refreshedAt: timestamp({ withTimezone: true }),
-    lastAlertAt: timestamp({ withTimezone: true }),
+    refreshedAt: timestamptz(),
+    lastAlertAt: timestamptz(),
     /** A person named it (on create, on confirm or with Rename): its agent never renames it (ADR 0135 §17). */
     titleSetByUser: boolean().notNull().default(false),
     /**
@@ -159,8 +151,8 @@ export const dashboardWidgets = pgTable(
      * creator, its routine never scheduled; confirmed (moved onto a board) or deleted within a day.
      */
     draft: boolean().notNull().default(false),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -178,15 +170,9 @@ export const dashboardWidgets = pgTable(
 export const dashboardWidgetUpdates = pgTable(
   "dashboard_widget_updates",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => dashboardWidgets.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => dashboardWidgets.id),
     routineRunId: uuid(),
     agentRunId: uuid(),
     /** `ok` | `failed`. */
@@ -201,7 +187,7 @@ export const dashboardWidgetUpdates = pgTable(
     change: text(),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     tokens: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("dashboard_widget_updates_widget").on(t.widgetId, t.createdAt)],
 );

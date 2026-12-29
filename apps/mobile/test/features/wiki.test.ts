@@ -161,3 +161,36 @@ describe("the title once", () => {
     expect(withoutTitleHeading("Intro\n# Product", "Product")).toBe("Intro\n# Product");
   });
 });
+
+import { foldWiki } from "@dougbot/client/lib/markdown";
+import { array, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
+
+test("2a5ae344ce: links rank accent-insensitive prefixes, while search allows words across fields", () => {
+  const word = pick(["Férias", "férias", "Pré-férias", "fer", "Férias", "guia", "Guia de férias", "", "例"]);
+  forAll(
+    tuple(
+      array(tuple(word, word, word, word), { max: 40 }),
+      pick([" fer ", "férias", "guia", "guia fer", "", "例", "absent"]),
+      int(-1, 10),
+    ),
+    ([items, raw, limit]) => {
+      const pages = items.map(([title, folder, tag, excerpt], i) =>
+        page(title, { id: String(i), folder, tags: [tag], excerpt }),
+      );
+      Object.freeze(pages);
+      const q = foldWiki(raw.trim());
+      const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => a.title.localeCompare(b.title);
+      const starts = (p: WikiPageSummary) => Number(foldWiki(p.title).startsWith(q));
+      const links = pages
+        .filter((p) => foldWiki(p.title).includes(q))
+        .sort((a, b) => starts(b) - starts(a) || byTitle(a, b));
+      expect(suggestPages(pages, raw, limit)).toEqual(links.slice(0, limit));
+      const words = q.split(/\s+/).filter(Boolean);
+      const matches = (s: string) => words.length > 0 && words.every((w) => foldWiki(s).includes(w));
+      const results = pages
+        .filter((p) => matches([p.title, p.folder, ...p.tags, p.excerpt].join(" ")))
+        .sort((a, b) => Number(matches(b.title)) - Number(matches(a.title)) || byTitle(a, b));
+      expect(searchWiki(pages, raw)).toEqual(results);
+    },
+  );
+});

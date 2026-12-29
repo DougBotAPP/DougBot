@@ -29,14 +29,9 @@ import {
 } from "../src";
 import { toolPolicy } from "../src/tools/run-policy";
 import type { ToolContext } from "../src/tools/types";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const orgEvents = (fx: Fixture) => {
   const events: { type: string; event?: { type: string; userId?: string; agentId?: string } }[] = [];
@@ -64,7 +59,7 @@ test("a written status clears itself when its time is up", () => {
 
 // This can be the shard's first database: allow the PGlite template to finish migrating.
 test("a person sets and clears their availability and line; the workspace hears it", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const events = orgEvents(f);
   await setMyStatus({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, {
@@ -89,7 +84,7 @@ test("a person sets and clears their availability and line; the workspace hears 
 }, 20_000);
 
 test("while hidden, last seen stops moving and coming online tells nobody", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const seen = new Date("2026-10-30T10:00:00Z");
   await touchLastSeen(f.db, f.org.id, bia.id, seen);
@@ -139,7 +134,7 @@ const presenceOf = async (fx: Fixture, now = new Date()) =>
   (await loadAgentStatuses(fx.db, fx.org.id, now)).find((s) => s.agentId === fx.agent.id);
 
 test("an agent's presence follows its work: busy on long or background work, away idle, offline held", async () => {
-  f = await setup();
+  const f = await setup();
   // Just made, it never worked: online from its making, away once that is a while ago.
   expect(await presenceOf(f)).toMatchObject({ presence: "online", working: false, activeAt: null });
   expect((await presenceOf(f, new Date(Date.now() + AGENT_AWAY_AFTER_MS + 1000)))?.presence).toBe("away");
@@ -178,7 +173,7 @@ const ctxOf = (fx: Fixture, runId: string): ToolContext => ({
 });
 
 test("set_status: the agent's line lasts while its run does (or its minutes), busy makes it busy", async () => {
-  f = await setup();
+  const f = await setup();
   const events = orgEvents(f);
   const [tool] = await createSetStatusToolSource({ pubsub: f.pubsub }).tools({} as ToolContext);
   if (!tool) throw new Error("no tool");
@@ -214,7 +209,7 @@ test("set_status is allowed for every kind of run", () => {
 });
 
 test("a running run whose worker died stops counting at once: no line, and the agent isn't busy", async () => {
-  f = await setup();
+  const f = await setup();
   const run = await runOf(f, { background: true, heartbeatAt: new Date(Date.now() - AGENT_HEARTBEAT_FRESH_MS - 1000) });
   await startRunStatus({ db: f.db }, run, [{ key: "c0", kind: "routine", subject: "Relatório", text: "x" }], null);
   const s = await presenceOf(f);
@@ -223,7 +218,7 @@ test("a running run whose worker died stops counting at once: no line, and the a
 });
 
 test("a waiting run says what it waits on, and keeps the agent online, not busy", async () => {
-  f = await setup();
+  const f = await setup();
   const run = await runOf(f, { status: "waiting_approval" });
   await startRunStatus({ db: f.db }, run, [{ key: "c0", kind: "channel", subject: "general", text: "x" }], null);
   expect(await presenceOf(f)).toMatchObject({
@@ -234,7 +229,7 @@ test("a waiting run says what it waits on, and keeps the agent online, not busy"
 });
 
 test("a run in line for room on its computer says so, not that the computer is gone", async () => {
-  f = await setup();
+  const f = await setup();
   const machineId = crypto.randomUUID();
   const waiting = (code: string) => ({ waitingForBrain: { kind: "claude_code", machineId, code, waitId: "w" } });
   await runOf(f, { status: "waiting_input", waitingMachineId: machineId, transcript: waiting("busy") });
@@ -244,7 +239,7 @@ test("a run in line for room on its computer says so, not that the computer is g
 });
 
 test("the run's line: public channels by name, nothing for a private conversation", async () => {
-  f = await setup();
+  const f = await setup();
   const run = await runOf(f);
   const lines = await statusCandidates(f.db, run, []);
   expect(lines.map((l) => [l.kind, l.subject])).toEqual([["channel", f.general.name]]);
@@ -252,7 +247,7 @@ test("the run's line: public channels by name, nothing for a private conversatio
 });
 
 test("Jev's pick shows only when worth it; its weight sets busy; without Jev only a task line; own words kept", async () => {
-  f = await setup();
+  const f = await setup();
   const run = await runOf(f);
   const candidates = [
     { key: "c0", kind: "channel" as const, subject: "general", text: "Answering in #general" },
@@ -283,7 +278,7 @@ test("Jev's pick shows only when worth it; its weight sets busy; without Jev onl
 });
 
 test("the line follows real work (heavy or long, at most every 30 s, a task stays); Jev replaces stale own words", async () => {
-  f = await setup();
+  const f = await setup();
   const t0 = new Date();
   const quick = await runOf(f);
   const browser = { name: "browser_do", scope: "browser:use" };
@@ -325,7 +320,7 @@ test("the line follows real work (heavy or long, at most every 30 s, a task stay
 
 test("executor run status (doug-0098): default skips agent_status judge while keeping sticky task status; statusJudge=true opts in", async () => {
   const seenKinds: string[] = [];
-  f = await setup({
+  const f = await setup({
     reply: () => ({ chunks: ["ok"] }),
     judge: (kind, id) => {
       seenKinds.push(kind);
@@ -357,7 +352,7 @@ test("executor run status (doug-0098): default skips agent_status judge while ke
 });
 
 test("Jev's request of its own: the line, its worth and the weight; level probabilities, else the expected level", async () => {
-  f = await setup();
+  const f = await setup();
   const ask = (judge: ReturnType<typeof createFakeJudge>) =>
     askRunStatus(judge, {
       orgId: f.org.id,
@@ -388,7 +383,7 @@ test("Jev's request of its own: the line, its worth and the weight; level probab
 });
 
 test("a task or mission title shows only where everyone may see it", async () => {
-  f = await setup();
+  const f = await setup();
   const [secret] = await f.db
     .insert(schema.channels)
     .values({ orgId: f.org.id, name: "segredo", visibility: "private", createdByUserId: f.owner.id })
@@ -415,7 +410,7 @@ test("a task or mission title shows only where everyone may see it", async () =>
 });
 
 test("a quick run never wipes another live run's routine line; a timed own line holds while its run goes on", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await runOf(f, { background: true });
   await startRunStatus({ db: f.db }, routine, [{ key: "c0", kind: "routine", subject: "Relatório", text: "x" }], null);
   const quick = await runOf(f);
@@ -438,7 +433,7 @@ test("a quick run never wipes another live run's routine line; a timed own line 
 });
 
 test("an agent hidden from a member keeps its presence but not its line (it can name a routine)", async () => {
-  f = await setup();
+  const f = await setup();
   const outsider = await addMember(f.db, f.org.id, "member", "caio");
   const routine = await runOf(f, { background: true });
   await startRunStatus({ db: f.db }, routine, [{ key: "c0", kind: "routine", subject: "Relatório", text: "x" }], null);
@@ -450,7 +445,7 @@ test("an agent hidden from a member keeps its presence but not its line (it can 
 });
 
 test("an agent idle for weeks reads as idle since then; only one with no finished run never worked", async () => {
-  f = await setup();
+  const f = await setup();
   expect((await presenceOf(f))?.activeAt ?? null).toBeNull();
   const run = await runOf(f);
   const longAgo = new Date(Date.now() - 30 * 24 * 3600_000);
@@ -464,7 +459,7 @@ test("an agent idle for weeks reads as idle since then; only one with no finishe
 });
 
 test("the right hand never idles away: it is where the workspace's people come to talk to it", async () => {
-  f = await setup({ rightHand: true });
+  const f = await setup({ rightHand: true });
   const [lodi] = await f.db
     .select({ id: schema.agents.id })
     .from(schema.agents)

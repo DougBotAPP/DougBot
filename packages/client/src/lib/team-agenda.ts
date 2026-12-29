@@ -3,13 +3,7 @@ import type { TeamAgenda, TeamAgendaTask } from "../api/types";
 /** How many days Home's team agenda covers, today included. */
 export const TEAM_AGENDA_DAYS = 7;
 
-/** A date as the person's own calendar day (`YYYY-MM-DD`), never UTC's: "today" is theirs. */
-export function localDay(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
+export { toYmd as localDay } from "./format";
 
 /** Where a task stands on the agenda: under way, late, due on a day, or with no date. */
 export type AgendaKind = "now" | "late" | "day" | "undated";
@@ -29,10 +23,8 @@ export interface AgendaPerson {
 }
 
 /** Only active creation work (`in_progress`) is "under way": `in_review` is already made and belongs in its own group. */
-const UNDER_WAY = new Set(["in_progress"]);
-
 export function agendaKind(task: TeamAgendaTask, from: string): AgendaKind {
-  if (UNDER_WAY.has(task.status)) return "now";
+  if (task.status === "in_progress") return "now";
   if (!task.dueDate) return "undated";
   return task.dueDate < from ? "late" : "day";
 }
@@ -62,12 +54,12 @@ export function agendaByAssignee(agenda: TeamAgenda, name: (a: TeamAgendaTask["a
     person.tasks.push({ task, kind: agendaKind(task, agenda.from) });
   }
   const people = [...byKey.values()].map(tally);
-  const urgent = (p: AgendaPerson) => p.tasks.filter((i) => i.kind === "late" || i.task.dueDate === agenda.from).length;
+  const urgent = new Map(people.map((p) => [p, p.late + p.tasks.filter((i) => i.task.dueDate === agenda.from).length]));
   return people.sort(
     (a, b) =>
       // People before agents: the team's own day is what the agenda is for.
       Number(a.assignee.type === "agent") - Number(b.assignee.type === "agent") ||
-      urgent(b) - urgent(a) ||
+      (urgent.get(b) ?? 0) - (urgent.get(a) ?? 0) ||
       b.count - a.count ||
       name(a.assignee).localeCompare(name(b.assignee)),
   );
@@ -138,16 +130,12 @@ export function queueMoveFor(
   id: string,
   index: number,
 ): { afterId: string | null } | undefined {
-  const others = shown.filter((x) => x !== id);
-  if (others.length === shown.length || others.length === 0) return undefined;
-  const at = Math.max(0, Math.min(index, others.length));
-  const next = [...others];
-  next.splice(at, 0, id);
-  if (next.join() === shown.join()) return undefined;
-  if (at > 0) return { afterId: others[at - 1] as string };
-  const rest = queue.filter((x) => x !== id);
-  const first = rest.indexOf(others[0] as string);
-  return { afterId: first > 0 ? (rest[first - 1] as string) : null };
+  const previous = shown.indexOf(id);
+  const at = Math.max(0, Math.min(index, shown.length - 1));
+  if (previous < 0 || at === previous) return undefined;
+  if (at > 0) return { afterId: shown[at > previous ? at : at - 1] as string };
+  const first = queue.indexOf(shown[0] as string);
+  return { afterId: first > 0 ? (queue[first - 1] as string) : null };
 }
 
 /** The agenda's tasks with one moved in its assignee's queue, as the server will have them: for the screen at once. */

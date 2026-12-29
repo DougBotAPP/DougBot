@@ -1,3 +1,4 @@
+import { IMPORT_KINDS, IMPORT_LIMITS } from "@dougbot/tokens/imports";
 import type { TFunction } from "i18next";
 import type { ApiClient } from "../../api/client";
 import { ApiError } from "../../api/http";
@@ -31,10 +32,10 @@ import { baseName } from "./shared";
  */
 
 /** Items one apply may create or update (`IMPORT_LIMITS.perApply` in packages/engine/src/imports.ts). */
-export const PER_APPLY = 200;
+export const PER_APPLY = IMPORT_LIMITS.perApply;
 
 /** What an import brings, in the order the screens list it. */
-export const IMPORT_KINDS: readonly ImportItemKind[] = ["agent", "skill", "channel", "routine", "note"];
+export { IMPORT_KINDS };
 
 /** "3 agentes · 2 skills": how many of each kind, the kinds with none left out. */
 export const kindsLine = (t: TFunction, count: (kind: ImportItemKind) => number) =>

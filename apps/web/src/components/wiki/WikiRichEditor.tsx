@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { wikiSuggestions } from "@/lib/composer-search";
 import { markdownFromRich, pastedHtml, pastedText, richFromMarkdown, wikiLinkHtml } from "@/lib/wiki-rich";
 
 /** What the editor hands its page: the text as Markdown now (saving reads it), and the caret. */
@@ -326,13 +327,7 @@ export const WikiRichEditor = forwardRef<
   };
 
   const q = menu?.query.trim().toLowerCase() ?? "";
-  const linkOptions =
-    menu?.kind === "link"
-      ? pages
-          .filter((p) => !q || p.title.toLowerCase().includes(q))
-          .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)))
-          .slice(0, 8)
-      : [];
+  const linkOptions = menu?.kind === "link" ? wikiSuggestions(pages, menu.query) : [];
   const blockOptions =
     menu?.kind === "block"
       ? BLOCKS.filter((b) =>

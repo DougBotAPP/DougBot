@@ -1,10 +1,17 @@
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { filePath, type MessagePlace, messagePath, parseMessageLink } from "@dougbot/tokens/message-links";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { UUID } from "./authority";
+import { uniqueById } from "./batch-by-id";
 import { channelCard } from "./channels";
 import { NotFoundError } from "./errors";
 import { requirePermission } from "./organizations";
+import {
+  channelReaderSql,
+  channelReadersOfKindSql,
+  channelReadersSql,
+  memberConversationReaderSql,
+} from "./task-access";
 
 const { messages, channels, channelMembers, users, agents } = schema;
 
@@ -74,7 +81,7 @@ export function messageIdOf(input: string, orgId: string): string | null {
   const text = input.trim();
   if (UUID.test(text)) return text;
   const link = parseMessageLink(text, [base]);
-  return link && link.orgId === orgId ? link.messageId : null;
+  return link && link.orgId.toLowerCase() === orgId.toLowerCase() ? link.messageId : null;
 }
 
 export interface DescribedMessage {
@@ -117,20 +124,48 @@ export async function describeMessages(db: Executor, orgId: string, ids: string[
     .leftJoin(users, eq(users.id, messages.authorUserId))
     .leftJoin(agents, eq(agents.id, messages.authorAgentId))
     .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)]), isNull(messages.deletedAt)));
-  return rows.map((r) => ({
-    id: r.id,
-    channelId: r.channelId,
-    threadId: r.threadId,
-    createdAt: r.createdAt,
-    body: r.body,
-    meta: r.meta ?? null,
-    channelKind: r.channelKind,
-    channelName: r.channelName,
-    visibility: r.visibility,
-    who: r.userName ?? (r.agentName ? `${r.agentName} (@${r.agentHandle})` : "unknown"),
-    where: r.channelKind === "dm" ? "a DM" : `#${r.channelName}`,
-    link: messageLink(orgId, r),
-  }));
+  return [...uniqueById(rows).values()]
+    .filter((r) => r !== null)
+    .map(({ userName, agentName, agentHandle, ...r }) => ({
+      ...r,
+      who: userName ?? (agentName ? `${agentName} (@${agentHandle})` : "unknown"),
+      where: r.channelKind === "dm" ? "a DM" : `#${r.channelName}`,
+      link: messageLink(orgId, r),
+    }));
+}
+
+/** The requester must belong to the origin. Private origins must also admit every reader here (ADR 0017). */
+export async function quotableChannels(
+  db: Executor,
+  orgId: string,
+  hereId: string,
+  requester: string | null,
+  origins: DescribedMessage[],
+  hereKind?: string,
+) {
+  if (!requester || !origins.length) return new Set<string>();
+  const org = sql`${orgId}::uuid`;
+  // Recheck public visibility in the membership snapshot, without planning readers for public-only batches.
+  let audience = sql``;
+  let allowed = sql`(c.kind = 'channel' and c.visibility = 'public')`;
+  if (!origins.every((o) => o.channelKind === "channel" && o.visibility === "public")) {
+    const here = sql`${hereId}::uuid`;
+    const readers = hereKind ? channelReadersOfKindSql(org, here, hereKind) : channelReadersSql(org, here);
+    const reads = origins.every((o) => o.channelKind === "channel" || o.channelKind === "dm")
+      ? memberConversationReaderSql("c", sql`h.user_id`)
+      : channelReaderSql(sql`c.id`, sql`h.user_id`);
+    audience = sql`with here_readers as materialized ${readers}`;
+    allowed = sql`(${allowed} or not exists (select 1 from here_readers h where not ${reads}))`;
+  }
+  const places = [...new Set(origins.map((o) => o.channelId))];
+  const rows = rowsOf<{ id: string }>(
+    await db.execute(sql`
+    ${audience}
+    select c.id from ${channels} c join ${channelMembers} m on m.channel_id = c.id and m.org_id = c.org_id
+    where c.org_id = ${org} and m.user_id = ${requester} and ${inArray(sql`c.id`, places)}
+      and ${allowed}`),
+  );
+  return new Set(rows.map((r) => r.id));
 }
 
 /** A pasted message link's pill (`messageCard`): where the message is and who wrote it, never what it says. */

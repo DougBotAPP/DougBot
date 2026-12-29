@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ptBR } from "@dougbot/i18n";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import i18next from "i18next";
 import type { WorkView } from "../src/api/types";
 import { workCard, workLine } from "../src/lib/long-work";
@@ -160,26 +161,16 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
       expect(replyLook(off, { meta: quick, longWork: { status } })).toBe("none");
   });
 
-  test("the server's own anchor in calm chat has nothing to show: no row, never an empty bubble nor a face alone", () => {
-    const moved = { bodyCode: "work_auto_moved" };
-    // Ended, or still at work (calm chat's dots say so, its line draws nothing): no row.
-    for (const status of ["done", "failed", "canceled", "live", "queued"] as const)
-      expect(silentWorkAnchor(off, { meta: moved, longWork: { status } })).toBe(true);
-    // With the steps shown its card stays; an agent's own words always show.
-    expect(silentWorkAnchor(on, { meta: moved, longWork: { status: "live" } })).toBe(false);
-    expect(silentWorkAnchor(on, { meta: moved, longWork: { status: "done" } })).toBe(false);
-    expect(silentWorkAnchor(off, { meta: {}, longWork: { status: "done" } })).toBe(false);
-    expect(silentWorkAnchor(off, { meta: moved, longWork: null })).toBe(false);
-  });
-
-  test("a silent auto-move anchor is hidden in calm chat across every state, never in technical view", () => {
-    const silent = { bodyCode: "work_auto_moved", longWork: { id: "w1", auto: true, silent: true } };
-    for (const status of ["live", "queued", "done", "failed", "canceled"] as const) {
-      expect(silentWorkAnchor(off, { meta: silent, longWork: { status } })).toBe(true);
-      expect(silentWorkAnchor(on, { meta: silent, longWork: { status } })).toBe(false);
-    }
-    expect(silentWorkAnchor(off, { meta: silent, longWork: null })).toBe(true);
-    expect(silentWorkAnchor(on, { meta: silent, longWork: null })).toBe(false);
+  test("c708b19bfd c661e00e10 quiet anchors never leave an empty row, including while queued or still running", () => {
+    const status = [null, "done", "failed", "canceled", "live", "queued"] as const;
+    exhaust(
+      product([undefined, null, {}, off, on], status, [false, true], [false, true]),
+      ([org, state, moved, silent]) => {
+        const meta = { bodyCode: moved ? "work_auto_moved" : "ordinary", longWork: { id: "w1", auto: true, silent } };
+        const expected = org !== on && (silent || (moved && state !== null));
+        expect(silentWorkAnchor(org, { meta, longWork: state ? { status: state } : null })).toBe(expected);
+      },
+    );
   });
 });
 

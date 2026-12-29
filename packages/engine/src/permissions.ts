@@ -1,91 +1,24 @@
 import { type SQL, sql } from "@dougbot/db";
 
-/**
- * What a role may grant in a workspace (ADR 0085), in five areas. Every member may also `read` (see the workspace,
- * its people, agents and the channels open to them); only an owner may `manage_owners` (give and take ownership,
- * delete the workspace). Agents never hold these: what an agent may do comes from its own scopes (Tool Gateway).
- * The apps draw the roles screen from `PERMISSION_AREAS` (sent by `GET …/roles`) and name each key with i18n.
- * `mention_everyone` (Discord's "Mention @everyone"): `@todos` in any conversation but a DM mentions all its members,
- * people and agents; administrators and owners hold it, `everyone` doesn't, so no migration backfills it. Keys no
- * longer listed here (`use_others_plans`, retired when plans began serving the whole workspace, ADR 0059 §3) may still
- * sit in stored roles: every reader skips them (`isRolePermission`).
- */
-export const PERMISSION_AREAS = [
-  {
-    id: "chat",
-    use: ["post", "create_channels"],
-    keys: ["post", "create_channels", "mention_everyone", "manage_channels"],
-  },
-  {
-    id: "agents",
-    use: ["talk_to_agents", "view_all_agents", "assign_work", "manage_routines"],
-    keys: [
-      "talk_to_agents",
-      "view_all_agents",
-      "assign_work",
-      "manage_routines",
-      "approve_actions",
-      "create_agents",
-      "manage_agents",
-    ],
-  },
-  {
-    id: "tools",
-    use: ["pair_computers"],
-    keys: [
-      "pair_computers",
-      "own_browsers",
-      "own_computers",
-      "control_browsers",
-      "control_computers",
-      "manage_connectors",
-      "manage_credentials",
-    ],
-  },
-  {
-    id: "knowledge",
-    use: ["edit_wiki", "upload_files"],
-    keys: ["edit_wiki", "upload_files", "review_memory"],
-  },
-  {
-    id: "org",
-    use: ["invite_people"],
-    keys: [
-      "invite_people",
-      "view_usage",
-      "view_audit",
-      "configure",
-      "manage_members",
-      "manage_roles",
-      "manage_billing",
-    ],
-  },
-] as const;
+import {
+  COMPUTER_STEPS,
+  COMPUTERS_ROW,
+  PERMISSION_AREAS,
+  type Permission,
+  type RolePermission,
+} from "@dougbot/tokens/roles";
 
-export type PermissionArea = (typeof PERMISSION_AREAS)[number]["id"];
-/** A key a role can hold. `administrator` grants every other one. */
-export type RolePermission = "administrator" | (typeof PERMISSION_AREAS)[number]["keys"][number];
-/** What the server checks: a role's keys, plus `read` (every member) and `manage_owners` (owners only). */
-export type Permission = RolePermission | "read" | "manage_owners";
+export {
+  COMPUTER_STEPS,
+  COMPUTERS_ROW,
+  PERMISSION_AREAS,
+  type Permission,
+  type PermissionArea,
+  type RolePermission,
+} from "@dougbot/tokens/roles";
 
-/**
- * The agents' computers, one ladder of five steps per role (ADR 0085 §12 and its 2026-11-13 addendum): nothing, then
- * `own_browsers`, `own_computers`, `control_browsers`, `control_computers`. `control_*`: every agent's. `own_*`: an
- * agent the person is responsible for, a computer they connected, a run they asked for and a request addressed to
- * them. The browser is the agent's browser view and its sign-in requests; the whole computer adds its full screen,
- * taking control of it and its terminal. Each key gives the ones below it, so a check names only the least it needs.
- */
-const IMPLIED: Partial<Record<RolePermission, readonly RolePermission[]>> = {
-  control_computers: ["control_browsers", "own_computers", "own_browsers"],
-  control_browsers: ["own_computers", "own_browsers"],
-  own_computers: ["own_browsers"],
-};
-
-/** The ladder's keys, lowest first: a role on step `n` holds `COMPUTER_STEPS[n - 1]`, step 0 none of them. */
-export const COMPUTER_STEPS = ["own_browsers", "own_computers", "control_browsers", "control_computers"] as const;
-
-/** The one row the four computer keys make on the roles screen and in `setRowHolders`. */
-export const COMPUTERS_ROW = "computers";
+export const computerLevel = (keys: ReadonlySet<RolePermission>) =>
+  COMPUTER_STEPS.reduce((level, key, index) => (keys.has(key) ? index + 1 : level), 0);
 
 /**
  * The rows of the roles screen, in its order: every key of the areas, the four computer keys as one row in their
@@ -97,10 +30,10 @@ export const PERMISSION_ROWS = PERMISSION_AREAS.flatMap((a) =>
   ),
 );
 /** The keys that give `permission`, itself first. */
-const givers = (permission: RolePermission): RolePermission[] => [
-  permission,
-  ...(Object.keys(IMPLIED) as RolePermission[]).filter((k) => IMPLIED[k]?.includes(permission)),
-];
+const givers = (permission: RolePermission): RolePermission[] => {
+  const step = (COMPUTER_STEPS as readonly RolePermission[]).indexOf(permission);
+  return step < 0 ? [permission] : COMPUTER_STEPS.slice(step);
+};
 
 /** Every key but `administrator`, in the areas' order. */
 export const AREA_PERMISSIONS: readonly RolePermission[] = PERMISSION_AREAS.flatMap((a) => a.keys);
@@ -156,11 +89,7 @@ export type RoleIcon = (typeof ROLE_ICONS)[number];
  */
 export function resolvePermissions(owner: boolean, keys: Iterable<string>): ReadonlySet<Permission> {
   if (owner) return new Set<Permission>(["read", "manage_owners", ...ROLE_PERMISSIONS]);
-  const out = new Set<Permission>(["read"]);
-  for (const k of keys) if (isRolePermission(k)) out.add(k);
-  if (out.has("administrator")) for (const k of AREA_PERMISSIONS) out.add(k);
-  for (const k of [...out]) for (const i of IMPLIED[k as RolePermission] ?? []) out.add(i);
-  return out;
+  return new Set<Permission>(["read", ...roleGrants(keys)]);
 }
 
 /** The keys a role holds once `administrator` is spread out (what the role screen shows on). */
@@ -168,7 +97,7 @@ export function roleGrants(keys: Iterable<string>): ReadonlySet<RolePermission> 
   const out = new Set<RolePermission>();
   for (const k of keys) if (isRolePermission(k)) out.add(k);
   if (out.has("administrator")) for (const k of AREA_PERMISSIONS) out.add(k);
-  for (const k of [...out]) for (const i of IMPLIED[k] ?? []) out.add(i);
+  for (const key of COMPUTER_STEPS.slice(0, computerLevel(out))) out.add(key);
   return out;
 }
 

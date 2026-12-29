@@ -29,3 +29,13 @@ workspace for as long as someone's report ran. With no `lock_timeout`, nothing e
   `drizzle.__extra_schema` and restart.
 - Drizzle's numbered migrations run as before, in their own transaction and with no `lock_timeout`: they are run once,
   by `migrate`, and one interrupted halfway is worse than one that waits.
+
+## Plan usage index (2026-12-26)
+
+The usage ledger receives writes during upgrades. Its account index belongs to the extra schema hash and builds
+concurrently outside the statement transactions, under the same migration lock. A retry reuses a valid index or
+replaces an invalid build before recording the hash.
+
+The key groups calls by workspace, account (computer for a terminal login) and UTC day. Exact time, computer,
+CLI and sign-in checks still apply because an account and a computer can share a UUID. The previous timestamp
+index is retired concurrently once the daily index is valid.

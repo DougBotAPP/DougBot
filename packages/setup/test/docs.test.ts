@@ -61,6 +61,7 @@ test("no guide runs the setup with npx: the way in is the installer", () => {
     "docs/self-host-convidados.md",
     "packages/setup/README.md",
     "install.sh",
+    "packages/i18n/src/help/commands.ts",
     ...[...new Glob("packages/i18n/src/help/pages.*.ts").scanSync(REPO)].sort(),
   ];
   for (const file of guides) {

@@ -141,11 +141,9 @@ describe("the phone's rules for the panel", () => {
   });
 
   test("a block's buttons still speak, and an approval is kept before the message wakes the agent", () => {
-    const say = block.slice(block.indexOf("const say: SayFn = async ("), block.indexOf("const approveWork = async ("));
-    expect(say).toContain("reply.mutate(");
-    expect(say).toContain("isApprovalAction(label");
-    expect(say.indexOf("await approveWork(")).toBeGreaterThan(-1);
-    expect(say.indexOf("await approveWork(")).toBeLessThan(say.indexOf("reply.mutate("));
+    // The ordering and simultaneous presses are exercised through the shared hook in cache-mutation-properties.
+    expect(block).toMatch(/useBlockActions\(\s*orgId,\s*id,\s*version,/);
+    expect(block).toMatch(/approve: content\?\.applicable\s*\? async/);
     expect(block).toContain("approve.mutateAsync(");
     expect(block).toContain("copy.say(b.key, b.say, b.label)");
     // The panel comes after the cut block and its "more" button.
@@ -170,7 +168,7 @@ describe("the phone's rules for the panel", () => {
   });
 
   test("the block's title reaches the reading of what it holds, as on the server", () => {
-    expect(block).toContain("classifyContentBlock(parseBlockSpec(raw), title)");
+    expect(block).toContain("classifyContentBlock(compiled.spec, title)");
     expect(live.match(/<SpecBlock\b[^>]*title=\{a\.title\}/g)).toHaveLength(2);
   });
 

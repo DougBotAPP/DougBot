@@ -20,7 +20,7 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
-import { addMember, makeAdmin } from "./fixtures";
+import { addMember, makeAdmin, mentionContext } from "./fixtures";
 import { giveMail, imapAccount, type MailFixture, mailSetup } from "./mail-fixtures";
 import { storeAudience } from "./store-audience";
 
@@ -61,28 +61,7 @@ async function runFor(userId: string, routine = false): Promise<ToolContext> {
     body: "check the mail",
     ...(routine ? { meta: { routineBrief: brief } } : {}),
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id);
 }
 
 const mailTools = async (ctx: ToolContext) =>

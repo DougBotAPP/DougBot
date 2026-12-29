@@ -16,8 +16,9 @@ test("a row's minor action, its time and its stop sit right after its words, nev
   expect(last(shipped, ".ac-msg__error-row>.ac-msg__error", "flex")).toBeUndefined();
   // The receipt's mark right after the time in the name's line.
   expect(last(shipped, ".ac-msg__aside", "margin-left")).toBeUndefined();
-  // The header's "· 2 s ■": the clock with no room kept for its seconds.
-  expect(last(shipped, ".run-tail__clock", "min-width")).toBeUndefined();
+  // The live bar's clock takes only the width of its seconds.
+  expect(last(shipped, ".ac-typing__elapsed", "flex")).toBe("none");
+  expect(last(shipped, ".ac-typing__elapsed", "min-width")).toBeUndefined();
   // No thinking row in the conversation any more: the bar above the composer says it.
   expect(shipped).not.toContain(".ac-wait");
   // The bar's step the same way.

@@ -1,19 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { laidOut, type ModelRequest, systemText } from "@dougbot/providers";
 import { drainOutbox, grantScopes, postPersonMessage, SYSTEM_RULES_MAX_CHARS } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * The words an API-brain run sends, pinned: the prompt cache (ordering, breakpoints, TTL) must never change them.
  * Tools compare by name (their order is the cache's), system blocks and messages as sent. Ids and times are masked.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const mask = (text: string) =>
   text
@@ -35,7 +30,12 @@ function words(asked: ModelRequest) {
 }
 
 test("an API-brain run's words: the same system text, messages and tools as before the prompt cache", async () => {
-  f = await setup({ toolsOnDemand: true, issueTools: true, contextTools: true, reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({
+    toolsOnDemand: true,
+    issueTools: true,
+    contextTools: true,
+    reply: () => ({ chunks: ["ok"] }),
+  });
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:read" }]);
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
   await drainOutbox(f.db, f.handlers);

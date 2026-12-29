@@ -1,8 +1,10 @@
-import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery, useApiWrite } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import type { Message } from "../api/types";
+import { generationSlide, type PendingGeneration } from "../lib/generation-look";
 import { walletKeys } from "../wallet/queries";
 import type { MediaGenerateInput, MediaGenerationView, MediaQuoteInput } from "./types";
 
@@ -64,18 +66,19 @@ export const useMediaGenerations = (orgId: string, mine: boolean) => {
   });
 };
 
+const generationPoll = (q: { state: { data?: MediaGenerationView } }) => {
+  const view = q.state.data;
+  if (view?.status !== "running") return false;
+  return view.kind === "image" ? MEDIA_IMAGE_POLL_MS : MEDIA_RUNNING_POLL_MS;
+};
+
 /**
  * One generation a reply holds the place of (`meta.generations`): asked again while it runs, the server checking it with
  * the service and saving the file, then left alone.
  */
 export const useMediaGeneration = (orgId: string, id: string) =>
   useApiQuery(mediaKeys.generation(orgId, id), (api) => mediaOf(api).generation(orgId, id), {
-    refetchInterval: (q) =>
-      q.state.data?.status === "running"
-        ? q.state.data.kind === "image"
-          ? MEDIA_IMAGE_POLL_MS
-          : MEDIA_RUNNING_POLL_MS
-        : false,
+    refetchInterval: generationPoll,
     meta: { quiet: true },
   });
 
@@ -89,12 +92,7 @@ export const useMediaGenerationsOf = (orgId: string, ids: readonly string[]) => 
     queries: ids.map((id) => ({
       queryKey: mediaKeys.generation(orgId, id),
       queryFn: () => mediaOf(api).generation(orgId, id),
-      refetchInterval: (q: { state: { data?: MediaGenerationView } }) =>
-        q.state.data?.status === "running"
-          ? q.state.data.kind === "image"
-            ? MEDIA_IMAGE_POLL_MS
-            : MEDIA_RUNNING_POLL_MS
-          : false,
+      refetchInterval: generationPoll,
       meta: { quiet: true },
     })),
     combine: (results) => results.map((r) => r.data),
@@ -102,26 +100,37 @@ export const useMediaGenerationsOf = (orgId: string, ids: readonly string[]) => 
 };
 
 /** What a reply holds the place of while it is made (`meta.generations`), as the server wrote it. */
-export function pendingGenerationsOf(meta: unknown): { id: string; kind: "image" | "video"; aspect?: string }[] {
+export function pendingGenerationsOf(meta: unknown): PendingGeneration[] {
   const list = meta && typeof meta === "object" ? (meta as { generations?: unknown }).generations : null;
   if (!Array.isArray(list)) return [];
-  return list.flatMap((g) => {
-    const x = g as { id?: unknown; kind?: unknown; aspect?: unknown };
-    if (typeof x.id !== "string" || (x.kind !== "image" && x.kind !== "video")) return [];
-    return [{ id: x.id, kind: x.kind, ...(typeof x.aspect === "string" ? { aspect: x.aspect } : {}) }];
-  });
+  const found = new Map<string, PendingGeneration>();
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const { id, kind, aspect } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || !id || found.has(id) || (kind !== "image" && kind !== "video")) continue;
+    found.set(id, { id, kind, ...(typeof aspect === "string" ? { aspect } : {}) });
+  }
+  return [...found.values()];
 }
 
-export const useUploadMediaRef = (orgId: string) => {
-  const api = useApi();
-  return useMutation({ mutationFn: (file: File) => mediaOf(api).uploadRef(orgId, file) });
-};
+/** One gallery in reply order. The reply supplies the aspect before the first result arrives. */
+export function useReplyGallery(orgId: string, message: Pick<Message, "meta" | "createdAt">) {
+  const list = pendingGenerationsOf(message.meta);
+  const views = useMediaGenerationsOf(
+    orgId,
+    list.map((g) => g.id),
+  );
+  if (!list.length) return null;
+  const slides = list.map((g, i) => generationSlide(g, views[i], message.createdAt));
+  return { slides, aspect: list[0]?.aspect ?? null };
+}
+
+export const useUploadMediaRef = (orgId: string) =>
+  useApiWrite((api, file: File) => mediaOf(api).uploadRef(orgId, file));
 
 /** A generation of the workspace (a Drive file) as a reference, sent to the service by the server. */
-export const useDriveMediaRef = (orgId: string) => {
-  const api = useApi();
-  return useMutation({ mutationFn: (artifactId: string) => mediaOf(api).driveRef(orgId, artifactId) });
-};
+export const useDriveMediaRef = (orgId: string) =>
+  useApiWrite((api, artifactId: string) => mediaOf(api).driveRef(orgId, artifactId));
 
 /**
  * The price the server quotes, asked only when the form can't work it out itself (a reference video is in it): the
@@ -147,15 +156,12 @@ export const useGenerateMedia = (orgId: string) =>
   }));
 
 /** A top-up: the pack, or the pack and the page of this workspace the checkout comes back to (Doug Wallet's). */
-export const useMediaTopup = (orgId: string) => {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (input: string | { pack: string; returnTo?: string }) =>
-      typeof input === "string"
-        ? mediaOf(api).topup(orgId, input)
-        : mediaOf(api).topup(orgId, input.pack, input.returnTo),
-  });
-};
+export const useMediaTopup = (orgId: string) =>
+  useApiWrite((api, input: string | { pack: string; returnTo?: string }) =>
+    typeof input === "string"
+      ? mediaOf(api).topup(orgId, input)
+      : mediaOf(api).topup(orgId, input.pack, input.returnTo),
+  );
 
 const TOPUP_ASKS = (35 * 60_000) / 4_000;
 

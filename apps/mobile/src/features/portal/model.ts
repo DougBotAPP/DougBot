@@ -25,18 +25,22 @@ import {
   PORTAL_ZONE,
   type PortalBoardColumn,
   type PortalClientStatus,
+  planCards,
   portalAhead,
   portalBoardCards,
-  portalCardApprovalReadiness,
-  portalCardInApproval,
+  portalChecks,
   portalDayOf,
-  portalItemInApproval,
   portalSendInitial,
   portalSendProblem,
   portalTimeOf,
   portalWallIn,
+  portalCardApprovalReadiness as readinessOf,
   zoneToday,
 } from "@dougbot/client/lib/portal";
+import { orderAfterDrop } from "@dougbot/client/lib/row-lookup";
+import { daysBetween } from "@dougbot/client/lib/team-agenda";
+import { dateFormat } from "@dougbot/i18n/format";
+import { addDays, localDate, monthGrid, ymd as ymdOf } from "@dougbot/ui/calendar-days";
 import type { IconName } from "@/ui/Icon";
 import type { Scheme } from "@/ui/palette";
 import type { PortalWords } from "./words";
@@ -53,18 +57,13 @@ export const isClientSlug = (client: unknown): client is string =>
 /** A card's or a post's id as a route segment: the portal's own ids, held to the same safe shape. */
 export const isPortalId = isClientSlug;
 
-/**
- * A client's one line from the overview's counts alone, by the same priority as the pipeline's
- * (`pipelineClientStatus`): used while the pipeline hasn't answered, which also knows what is late.
- */
-export function summaryStatus(summary: Pick<PortalClientSummary, "counts" | "open">): PortalClientStatus {
-  const { counts } = summary;
-  if (counts.adjusting > 0) return { kind: "adjusting", count: counts.adjusting };
-  if (counts.approved > 0) return { kind: "schedule", count: counts.approved };
-  if (counts.approval > 0) return { kind: "client", count: counts.approval };
-  if (counts.todo + counts.doing > 0) return { kind: "making" };
-  return summary.open > 0 || counts.scheduled > 0 ? { kind: "clear" } : { kind: "idle" };
-}
+export {
+  findPlanCard,
+  portalCardInApproval as inPortalApproval,
+  portalItemInApproval as inPortalItemApproval,
+  summaryStatus,
+} from "@dougbot/client/lib/portal";
+export { readinessOf };
 
 /** A client's status in words. */
 export function statusLine(w: PortalWords, status: PortalClientStatus): string {
@@ -123,17 +122,26 @@ export function columnDrop(
   return column === from ? "home" : "drop";
 }
 
-/**
- * A team card of the board as the schedule's card face draws it: preserves its manual workflow stage (or board
- * column), post date, portal link, and workflow metadata.
- */
-export function boardCardOf(card: PortalBoardCard, plan: PortalPlan | undefined): PlanCard {
-  const known = allPlanCards(plan).find((c) => c.id === card.id);
+/** Index one schedule snapshot for a whole board. As with find, the first listed card wins ties. */
+export function boardCards(plan: PortalPlan | undefined) {
+  const ids = new Map<string, PlanCard>();
+  const items = new Map<string, PlanCard>();
+  for (const card of planCards(plan)) {
+    if (!ids.has(card.id)) ids.set(card.id, card);
+    if (card.item != null && !items.has(card.item)) items.set(card.item, card);
+  }
   return {
-    ...card,
-    stage: card.stage ?? card.state,
-    postOn: known?.postOn ?? card.date,
-    link: known?.link ?? null,
+    forItem: (item: string) => items.get(item) ?? null,
+    // The board may have moved ahead of the plan. Only the post date and link come from the plan.
+    forCard(card: PortalBoardCard): PlanCard {
+      const known = ids.get(card.id);
+      return {
+        ...card,
+        stage: card.stage ?? card.state,
+        postOn: known?.postOn ?? card.date,
+        link: known?.link ?? null,
+      };
+    },
   };
 }
 
@@ -165,14 +173,6 @@ export function findItem(
   }
   return null;
 }
-
-/** Every card of a schedule, materials included, the listed ones first. */
-export const allPlanCards = (plan: Pick<PortalPlan, "lists" | "unlisted"> | undefined): PlanCard[] =>
-  plan ? [...plan.lists.flatMap((l) => l.cards), ...plan.unlisted] : [];
-
-/** The card a post at the portal came from: it carries the files, the comments and the task. */
-export const cardOfItem = (plan: PortalPlan | undefined, itemId: string): PlanCard | null =>
-  allPlanCards(plan).find((c) => c.item === itemId) ?? null;
 
 /** One list of a section: its name and cards (`id` null: the cards in no list, which belong to the schedule). */
 export interface PlanGroup {
@@ -225,38 +225,12 @@ export function sendProblemOf(card: Pick<PortalCard, "type" | "files">) {
   return portalSendProblem(send.type, send.files, send.type === "reel" ? send.cover : null);
 }
 
-/**
- * A card ready to go up for approval from the board: the team's (To do or In production), marked done, with the
- * files a send takes. The board's card then carries "Subir para aprovação" itself.
- */
-export function readyToSend(
-  card: Pick<PlanCard, "type" | "files" | "stage" | "done" | "material"> &
-    Partial<Pick<PlanCard, "caption" | "checklist" | "item" | "review" | "finance">>,
-) {
-  if (card.material || card.finance) return false;
-  if ((card.stage === "todo" || card.stage === "doing") && card.done && sendProblemOf(card) === null) return true;
-  return readinessOf(card).ready;
+/** A complete post can go to the client. A team card marked done can still open the regular send dialog. */
+export function sendAction(card: Parameters<typeof readinessOf>[0] & Pick<PlanCard, "stage" | "done">) {
+  if (card.material || card.finance) return null;
+  if (readinessOf(card).ready) return "client";
+  return (card.stage === "todo" || card.stage === "doing") && card.done && sendProblemOf(card) === null ? "send" : null;
 }
-
-/** What the card holds before a person uploads it for the client's approval (docs/adr/doug-0162). */
-export const readinessOf = (
-  card: Pick<PlanCard, "type" | "files" | "material"> &
-    Partial<Pick<PlanCard, "caption" | "checklist" | "item" | "review" | "finance">>,
-) =>
-  portalCardApprovalReadiness({
-    ...card,
-    caption: card.caption ?? "",
-    checklist: card.checklist ?? [],
-    item: card.item ?? null,
-  });
-
-/** Whether a card is verified live in the portal awaiting client approval. */
-export const inPortalApproval = (
-  card: Pick<PlanCard, "item" | "stage" | "link" | "material"> & { finance?: boolean; portalVerified?: boolean },
-) => portalCardInApproval(card);
-
-/** Whether a portal item is live with files and awaiting client approval. */
-export const inPortalItemApproval = (item: Pick<PortalItem, "status" | "files">) => portalItemInApproval(item);
 
 /** Yellow status look for "Está no portal para aprovação" (high-contrast dark ink on warm yellow in both themes). */
 export function inApprovalLook(scheme: Scheme) {
@@ -493,9 +467,7 @@ export const stageDot = (stage: PortalColumn, dark: boolean) => (dark ? STAGE_DO
 /** A post date this close (today and the next two days), and not yet out, is "soon": its badge turns lime. */
 export function dueSoon(postOn: string | null, today: string, stage: PortalColumn): boolean {
   if (!postOn || stage === "posted") return false;
-  const day = postOn.slice(0, 10);
-  const ms = (ymd: string) => Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)));
-  const diff = Math.round((ms(day) - ms(today)) / 86_400_000);
+  const diff = daysBetween(today, postOn.slice(0, 10));
   return diff >= 0 && diff <= 2;
 }
 
@@ -513,7 +485,9 @@ export { weekMoveOf } from "@dougbot/client/lib/portal-week";
 /** A day (`YYYY-MM-DD`, or with its time) as the card's badge says it: "3 dez", "3 Dec", with no dot or year. */
 export function shortDay(locale: string, date: string): string {
   const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, d)).replace(/\.$/, "");
+  const month = dateFormat(locale, { month: "short" })
+    .format(localDate(y, m - 1, d))
+    .replace(/\.$/, "");
   return locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
 }
 
@@ -525,8 +499,8 @@ export function shortDay(locale: string, date: string): string {
 export function boxDay(locale: string, date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return date.trim();
   const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" })
-    .format(new Date(y, m - 1, d))
+  const weekday = dateFormat(locale, { weekday: "short" })
+    .format(localDate(y, m - 1, d))
     .replace(/\.$/, "");
   const day = `${weekday} ${shortDay(locale, date)}`;
   const time = /T(\d{2}):(\d{2})/.exec(date);
@@ -566,23 +540,27 @@ export function latestAnswers<T extends { stage: PortalColumn; note: string | nu
 
 /**
  * A month's calendar from Monday (the portal's weeks), as days (`YYYY-MM-DD`) and whether each is in the month: whole
- * weeks, 35 or 42 days. `month0`: January is 0.
+ * weeks, 28, 35 or 42 days. `month0`: January is 0.
  */
 export function monthCells(year: number, month0: number): { ymd: string; day: number; inMonth: boolean }[] {
-  const first = new Date(year, month0, 1);
-  const lead = (first.getDay() + 6) % 7;
-  const days = new Date(year, month0 + 1, 0).getDate();
-  const count = Math.ceil((lead + days) / 7) * 7;
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date(year, month0, 1 - lead + i);
-    return { ymd: todayYmd(d), day: d.getDate(), inMonth: d.getMonth() === month0 };
-  });
+  return calendarWeeks(year, month0, 1).map((d) => ({
+    ymd: ymdOf(d),
+    day: d.getDate(),
+    inMonth: d.getMonth() === month0,
+  }));
 }
 
-/** Today as the portal writes a day (`YYYY-MM-DD`), on this phone's calendar. */
-export function todayYmd(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+export function calendarWeeks(year: number, month: number, start: 0 | 1) {
+  const days = monthGrid(localDate(year, month, 1), start);
+  while (days.at(-7)?.getMonth() !== month && days.length > 28) days.length -= 7;
+  return days;
 }
+
+export { ymdOf };
+export const todayYmd = (now = new Date()) => ymdOf(now);
+
+export const calendarDayName = (locale: string, day: string) =>
+  dateFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${day}T12:00:00`));
 
 /** WCAG's contrast ratio between two #RRGGBB colors. */
 export function contrast(a: string, b: string): number {
@@ -637,13 +615,7 @@ export function searchGroups(
     .filter((g) => g.cards.length > 0);
 }
 
-/** `ids` with `id` taken out and put back at `index` among the others: what a list dropped there makes the order. */
-export function orderAfterDrop(ids: readonly string[], id: string, index: number): string[] {
-  const rest = ids.filter((x) => x !== id);
-  if (rest.length === ids.length) return [...ids];
-  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
-  return rest;
-}
+export { orderAfterDrop };
 
 /**
  * Where a held list would land: the slot under the finger, from how far the board is scrolled (`scroll`), the
@@ -672,16 +644,6 @@ export function listShift(index: number, from: number, slot: number): number {
   return 0;
 }
 
-/** How close to the board's side a held list makes it scroll, and how far each frame. */
-export const BOARD_EDGE = { zone: 48, step: 12 } as const;
-
-/** The board's scroll each frame while a held list is at `x` on a board this wide: toward the side it is near. */
-export function edgeScroll(x: number, width: number): number {
-  if (x > width - BOARD_EDGE.zone) return BOARD_EDGE.step;
-  if (x < BOARD_EDGE.zone) return -BOARD_EDGE.step;
-  return 0;
-}
-
 /** A list one place to the left (-1) or right (1), for the menu and a screen reader: null at an end. */
 export function orderNudged(ids: readonly string[], id: string, by: -1 | 1): string[] | null {
   const at = ids.indexOf(id);
@@ -696,9 +658,8 @@ export function cardBadges(card: Pick<PlanCard, "checklist" | "comments" | "file
   files: number;
   described: boolean;
 } {
-  const total = card.checklist.length;
   return {
-    checks: total > 0 ? { done: card.checklist.filter((x) => x.done).length, total } : null,
+    checks: portalChecks(card),
     comments: card.comments.length,
     files: card.files.length,
     described: card.description.trim().length > 0,
@@ -752,17 +713,9 @@ export const toggledLabels = (on: readonly string[], id: string) =>
 export const toScheduleOf = (items: readonly PortalItem[] | undefined, client: string): PortalItem[] =>
   (items ?? []).filter((i) => i.client === client && i.status === "approved" && !i.released);
 
-/** A day as the portal writes it (`YYYY-MM-DD`), in this device's own calendar. */
-export function ymdOf(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 /** The days a post may be scheduled for on the phone: today and the next ones; a day already chosen further out too. */
 export function scheduleDays(now: Date, count: number, keep: string | null = null): string[] {
-  const days = Array.from({ length: count }, (_, i) =>
-    ymdOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)),
-  );
+  const days = Array.from({ length: count }, (_, i) => ymdOf(addDays(now, i)));
   if (keep && /^\d{4}-\d{2}-\d{2}$/.test(keep) && !days.includes(keep) && keep > (days[0] ?? "")) days.push(keep);
   return days;
 }
@@ -793,7 +746,7 @@ export function scheduleStart(
   const time = wall?.time ?? portalTimeOf(item.scheduledFor) ?? "10:00";
   if (day && portalAhead(day, time, now, zone)) return { day, time };
   const today = zone ? zoneToday(now, zone) : now;
-  return { day: ymdOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), time: "10:00" };
+  return { day: ymdOf(addDays(today, 1)), time: "10:00" };
 }
 
 /**

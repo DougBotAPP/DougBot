@@ -1,3 +1,4 @@
+import { compareSessionStarts, compareUtc, type SessionSpan } from "@dougbot/ui/session-roots";
 import type { Message } from "../api/types";
 
 /*
@@ -5,16 +6,8 @@ import type { Message } from "../api/types";
  * Doug (docs/adr/doug-0055-redesign-vidro.md), as `GET …/sessions` and `…/phone-calls` send them.
  */
 
-export interface SessionSpan {
-  from: string;
-  until: string;
-  /** Runs held from the session before: their messages inside the stretch are not the carried session's. */
-  skip?: string[];
-  /** Runs the carried session closed with still at work: their messages after `until` came back with it. */
-  late?: string[];
-}
+export type { SessionSpan };
 
-/** Whether a message is in a carried stretch: inside it and not a held run's, or a late reply of one of its runs. */
 /** What a session reads of a message: when it was posted and the run it counts as (`sessionRunOf`). */
 type SessionMessage = { createdAt: string; agentRunId?: string | null; meta?: Record<string, unknown> | null };
 
@@ -31,10 +24,13 @@ export function sessionRunOf(message: SessionMessage): string | null {
   return typeof back === "string" && back ? back : null;
 }
 
-export function inSpan(message: SessionMessage, span: SessionSpan): boolean {
-  const run = sessionRunOf(message);
-  if (message.createdAt >= span.until) return Boolean(run && span.late?.includes(run));
-  return message.createdAt >= span.from && !(run && span.skip?.includes(run));
+function inside(at: string, run: string | null, span: SessionSpan): boolean {
+  if (compareUtc(at, span.until) >= 0) return Boolean(run && span.late?.includes(run));
+  return compareUtc(at, span.from) >= 0 && !(run && span.skip?.includes(run));
+}
+
+export function inSpan(message: SessionMessage, span: SessionSpan) {
+  return inside(message.createdAt, sessionRunOf(message), span);
 }
 
 export interface ConversationSession {
@@ -180,13 +176,31 @@ export const phoneCallOf = (meta: Record<string, unknown> | null | undefined): P
  * back whole, its agents' replies and cards included), or inside its own stretch and not a reply of a run that stayed
  * in the session before. With no session (never a boundary) everything does.
  */
-export function inCurrentSession(message: SessionMessage, current: ConversationSession | null | undefined): boolean {
-  if (!current) return true;
-  const at = message.createdAt;
-  if (current.spans.some((s) => inSpan(message, s))) return true;
-  if (at < current.startedAt) return false;
-  const run = sessionRunOf(message);
-  return !(run && current.heldRunIds.includes(run));
+export function sessionFilter(current: ConversationSession | null | undefined) {
+  if (!current) return () => true;
+  const start = current.startedAt;
+  const spans = current.spans;
+  const held = heldRunsOf(current);
+  return (message: SessionMessage) => {
+    const at = message.createdAt;
+    const run = sessionRunOf(message);
+    if (compareUtc(at, start) >= 0 && !(run && held.has(run))) return true;
+    for (const span of spans) if (inside(at, run, span)) return true;
+    return false;
+  };
+}
+
+export function inCurrentSession(message: SessionMessage, current: ConversationSession | null | undefined) {
+  return sessionFilter(current)(message);
+}
+
+/** Oldest stretch in a reopened session. Preserve the server's original timestamp for paging. */
+export function sessionFloor(current: Pick<ConversationSession, "startedAt" | "spans"> | null | undefined) {
+  if (!current) return null;
+  return current.spans.reduce(
+    (first, span) => (compareUtc(span.from, first) < 0 ? span.from : first),
+    current.startedAt,
+  );
 }
 
 /**
@@ -220,18 +234,26 @@ export function lateRepliesIn(
   current: ConversationSession | null | undefined,
 ): LateReply[] {
   if (!current || current.heldRunIds.length === 0) return [];
-  const seen = new Set<string>();
-  const out: LateReply[] = [];
-  for (const m of [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+  const held = heldRunsOf(current);
+  const start = current.startedAt;
+  const first = new Map<string, LateReply>();
+  for (const m of messages) {
     const runId = m.agentRunId;
-    if (!runId || m.threadId || seen.has(runId) || m.author.type !== "agent") continue;
-    if (m.meta?.notice || m.meta?.ack) continue;
-    if (m.createdAt < current.startedAt || !current.heldRunIds.includes(runId) || inCurrentSession(m, current))
+    if (!runId || m.threadId || m.author.type !== "agent" || !held.has(runId) || m.meta?.notice || m.meta?.ack)
       continue;
-    seen.add(runId);
-    out.push({ runId, agentId: m.author.id, messageId: m.id, createdAt: m.createdAt });
+    const at = m.createdAt;
+    const prior = first.get(runId);
+    if (
+      compareUtc(at, start) < 0 ||
+      (prior && compareUtc(at, prior.createdAt) >= 0) ||
+      current.spans.some((span) => inside(at, runId, span))
+    )
+      continue;
+    // A replacement takes its own position in a timestamp tie.
+    if (prior) first.delete(runId);
+    first.set(runId, { runId, agentId: m.author.id, messageId: m.id, createdAt: m.createdAt });
   }
-  return out;
+  return [...first.values()].sort((a, b) => compareUtc(a.createdAt, b.createdAt));
 }
 
 /**
@@ -242,7 +264,7 @@ export function sessionOfRun(
   sessions: readonly Pick<ConversationSession, "id" | "startedAt" | "heldRunIds">[],
   runId: string,
 ): Pick<ConversationSession, "id" | "startedAt" | "heldRunIds"> | null {
-  const ordered = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const ordered = [...sessions].sort(compareSessionStarts);
   for (const [i, s] of ordered.entries()) {
     const next = ordered[i + 1];
     if (next?.heldRunIds.includes(runId) && !s.heldRunIds.includes(runId)) return s;
@@ -285,7 +307,7 @@ export function earlierSessionsOf(sessions: readonly ConversationSession[]): Con
     return !s.continuesId && hasFirst && s.spans.some((span) => new Date(span.from).getTime() === 0);
   };
 
-  const chronological = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const chronological = [...sessions].sort(compareSessionStarts);
   const collapsedParent = new Map<string, string | null>();
   const resolveContinues = (id: string | null): string | null => {
     const seen = new Set<string>();

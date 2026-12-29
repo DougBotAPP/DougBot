@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { rowsOf, schema, tracingLogger } from "@dougbot/db";
+import { afterEach, describe, expect, test } from "bun:test";
+import { schema, sql } from "@dougbot/db";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { createChannel, describeHits, indexSource, searchForUser } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { explainQuery } from "./explain-query";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const day = (d: string) => new Date(`${d}T12:00:00Z`);
 
@@ -49,7 +50,7 @@ const bodies = (hits: { snippet: string }[]) => hits.map((h) => h.snippet).sort(
 
 describe("search filters (ADR 0123)", () => {
   test("from, author type, mentions, has, pinned, dates and sort, with and without words", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const image = await f.db
       .insert(schema.artifacts)
@@ -156,7 +157,7 @@ describe("search filters (ADR 0123)", () => {
   });
 
   test("a voice message is found by its words and comes back as audio; a GIF says what it was (ADR 0100)", async () => {
-    f = await setup();
+    const f = await setup();
     await message(f, {
       body: "ship the release on friday",
       meta: { voice: { clipId: crypto.randomUUID(), durationMs: 4200, peaks: [] } },
@@ -171,7 +172,7 @@ describe("search filters (ADR 0123)", () => {
   });
 
   test("a reply comes with its thread's title, else its root's first line; the timeline's hits with none", async () => {
-    f = await setup();
+    const f = await setup();
     const titled = await message(f, { body: "invite link broken" });
     await f.db
       .insert(schema.threads)
@@ -189,7 +190,7 @@ describe("search filters (ADR 0123)", () => {
   });
 
   test("in: searches only those channels, never one the person can't read", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "secret", visibility: "private" });
     const ops = await createChannel(f.db, f.owner.id, f.org.id, { name: "ops", visibility: "public" });
@@ -213,63 +214,95 @@ describe("search filters (ADR 0123)", () => {
     );
   });
 
-  test("has:file leaves out a message whose only file was deleted", async () => {
-    f = await setup();
-    const [file] = await f.db
-      .insert(schema.artifacts)
-      .values({
-        orgId: f.org.id,
-        kind: "file",
-        title: "old.pdf",
-        channelId: f.general.id,
-        createdByType: "person",
-        createdById: f.owner.id,
-        updatedByType: "person",
-        updatedById: f.owner.id,
-        deletedAt: new Date(),
-      })
-      .returning();
-    await message(f, { body: "gone file", meta: { artifacts: [{ id: file?.id, version: 1, title: "old.pdf" }] } });
-    await message(f, {
-      body: "kept file",
-      meta: { artifacts: [{ id: crypto.randomUUID(), version: 1, title: "a.pdf" }] },
-    });
-    const hits = await searchForUser(deps(f), f.owner.id, f.org.id, { text: "", messages: { has: ["file"] } });
-    expect(bodies(hits)).toEqual(["kept file"]);
-  });
-
-  test("a choice card or a poll is a card, not a file", async () => {
-    f = await setup();
-    const card = async (kind: "choices" | "poll", body: string) => {
-      const [a] = await f.db
-        .insert(schema.artifacts)
-        .values({
+  test("a3f0e5b239 1b987cbd6c: file and card filters compose over live, missing and deleted attachments", async () => {
+    const f = await setup();
+    const artifacts = (["file", "poll", "choices", "block", "file", "poll"] as const).map((kind, i) => ({
+      id: crypto.randomUUID(),
+      orgId: f.org.id,
+      kind,
+      title: kind,
+      channelId: f.general.id,
+      createdByType: "agent",
+      createdById: f.agent.id,
+      updatedByType: "agent",
+      updatedById: f.agent.id,
+      deletedAt: i >= 4 ? new Date() : null,
+      currentVersion: 2,
+    }));
+    await f.db.insert(schema.artifacts).values(artifacts);
+    await f.db.insert(schema.artifactVersions).values(
+      artifacts.flatMap((a) =>
+        [1, 2].map((version) => ({
           orgId: f.org.id,
-          kind,
-          title: body,
-          channelId: f.general.id,
-          createdByType: "agent",
-          createdById: f.agent.id,
-          updatedByType: "agent",
-          updatedById: f.agent.id,
-        })
-        .returning();
-      await message(f, { body, agent: true, meta: { artifacts: [{ id: a?.id, version: 1 }] } });
-    };
-    await card("choices", "pick a plan");
-    await card("poll", "lunch poll");
-    await message(f, {
-      body: "a file",
-      meta: { artifacts: [{ id: crypto.randomUUID(), version: 1, title: "a.pdf" }] },
-    });
-    const has = async (h: "file" | "card") =>
-      bodies(await searchForUser(deps(f), f.owner.id, f.org.id, { text: "", messages: { has: [h] } }));
-    expect(await has("file")).toEqual(["a file"]);
-    expect(await has("card")).toEqual(["lunch poll", "pick a plan"]);
+          artifactId: a.id,
+          version,
+          blobKey: "k",
+          contentType: version === 1 || a.kind === "file" ? "image/png" : "application/json",
+          size: 1,
+          sha256: "x",
+          authorType: "agent",
+          authorId: f.agent.id,
+        })),
+      ),
+    );
+    const refs: { id: string; version: number }[] = artifacts.map((a) => ({ id: a.id, version: 1 }));
+    const cases = Array.from({ length: 64 }, (_, mask) => ({
+      body: `sample ${mask}`,
+      file: Boolean(mask & 1),
+      image: Boolean(mask & 1),
+      card: Boolean(mask & 6),
+      artifacts: refs.filter((_, i) => mask & (1 << i)),
+    }));
+    for (const id of [crypto.randomUUID(), "broken", "", "00000000-0000-0000-0000-00000000000Z"]) {
+      cases.push({
+        body: `sample ${cases.length}`,
+        file: true,
+        card: false,
+        image: false,
+        artifacts: [{ id, version: 1 }],
+      });
+    }
+    for (const { body, artifacts } of cases) await message(f, { body, agent: true, meta: { artifacts } });
+    for (const text of ["", "sample"])
+      for (const has of [
+        ["card"],
+        ["file"],
+        ["image"],
+        ["image", "card"],
+        ["card", "file"],
+        ["file", "card", "file"],
+      ] as const) {
+        const found = await searchForUser(deps(f), f.owner.id, f.org.id, {
+          text,
+          limit: 100,
+          messages: { has: [...has] },
+        });
+        const names = new Set(bodies(found));
+        exhaust(cases, (row) => expect(names.has(row.body)).toBe(has.every((key) => row[key])));
+        expect(names.size).toBe(found.length);
+      }
+  }, 30000);
+
+  test("attachment filters look up references by key even with many unrelated artifacts", async () => {
+    const f = await setup();
+    await message(f, { body: "sample", meta: { artifacts: [{ id: crypto.randomUUID(), version: 1 }] } });
+    await f.db.execute(sql`insert into artifacts(id, org_id, channel_id, title,kind, created_by_id,updated_by_id,created_by_type,updated_by_type)
+      select gen_random_uuid(),${f.org.id},${f.general.id},'Plan','poll',${f.owner.id},${f.owner.id},'person','person'
+      from generate_series(1,1000)`);
+    await f.db.execute(sql`analyze artifacts`);
+    for (const kind of ["file", "image", "card"] as const) {
+      const plan = await explainQuery(f.db, "search_documents", () =>
+        searchForUser(deps(f), f.owner.id, f.org.id, {
+          text: "",
+          messages: { has: [kind] },
+        }),
+      );
+      expect(plan.some((line) => line.includes("artifacts_pkey") && !line.includes("never executed"))).toBe(true);
+    }
   });
 
   test("a filter probes only the message's own partition, also for a message stamped by the database", async () => {
-    f = await setup();
+    const f = await setup();
     // `created_at` from `now()`: microseconds, which the document's copy loses.
     const rows = await f.db
       .insert(schema.messages)
@@ -280,33 +313,12 @@ describe("search filters (ADR 0123)", () => {
       ])
       .returning();
     for (const r of rows) await indexSource(deps(f), { orgId: f.org.id, kind: "message", sourceId: r.id });
-    // Drizzle records the SQL and bindings inside the search transaction on both drivers.
-    const logged = spyOn(tracingLogger, "logQuery");
-    let statement: string | undefined;
-    let params: unknown[] | undefined;
-    try {
+    const lines = await explainQuery(f.db, "search_documents", async () => {
       const hits = await searchForUser(deps(f), f.owner.id, f.org.id, { text: "", messages: { authorType: "person" } });
       expect(bodies(hits)).toEqual(["now"]);
-      for (const call of logged.mock.calls) {
-        const [text, values] = call as readonly unknown[];
-        if (typeof text === "string" && text.includes("search_documents") && Array.isArray(values)) {
-          statement = text;
-          params = values;
-          break;
-        }
-      }
-    } finally {
-      logged.mockRestore();
-    }
-    if (!statement) throw new Error("Missing search query");
-    const client = (f.db as unknown as { $client: { query?: Query; unsafe: Query } }).$client;
-    const explain = `explain (analyze, costs off) ${statement}`;
-    const plan = client.query ? await client.query(explain, params) : await client.unsafe(explain, params);
-    const lines = rowsOf<{ "QUERY PLAN": string }>(plan).map((r) => r["QUERY PLAN"]);
+    });
     const partitions = lines.filter((l) => / on messages_\w+ /.test(l));
     expect(partitions.length).toBeGreaterThan(1);
     expect(partitions.filter((l) => !l.includes("never executed"))).toHaveLength(1);
   });
 });
-
-type Query = (sql: string, params?: unknown[]) => Promise<unknown>;

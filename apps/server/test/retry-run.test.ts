@@ -1,18 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /** "Tentar novamente" and "Tentar em outro modelo" on a failed turn, over HTTP. */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test("a failed run is retried once, by its people, through the gateway's checks; anything else is refused", async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
+  const t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId } = await seedOrg(owner);

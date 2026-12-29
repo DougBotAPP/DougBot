@@ -1,5 +1,6 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -8,8 +9,8 @@ import { BROWSER_SCOPE, BROWSER_TOOL_INFO, BROWSER_TOOLS, DESKTOP_SCOPE, DESKTOP
 import { caches } from "./cache";
 import { queueConnectionCheck } from "./connection-check";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
-import { activeConnections, connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
-import { classifiedTools, customScope, isCustom, type ToolAccess } from "./connectors/custom";
+import { activeConnections, connectorScopeProblem, toolPrefixOfConnection } from "./connectors/connections";
+import { classifiedByConnection, customScope, isCustom, type ToolAccess } from "./connectors/custom";
 import { exposedToolName } from "./connectors/mcp";
 import { signInCoversTool } from "./connectors/native/oauth-scopes";
 import { othersLabel, othersPersonal, seesOthersOnAgent } from "./connectors/personal";
@@ -27,16 +28,16 @@ import {
   freshGrantedKeys,
   grantedScopeKeys,
   grantKey,
-  holdsConnection,
+  heldConnections,
   impliedByWrite,
   isAllowed,
   isBuiltinScope,
-  isPrivateConnectorScope,
   lockAgentGrants,
   mailConnectionIds,
   NOT_IN_ALL,
   notMailGrant,
   type ScopeGrant,
+  scopeAccess,
   toolAccess,
   toolAllowScope,
   toolDenyScope,
@@ -196,18 +197,7 @@ export interface AccessInput {
   version?: string | undefined;
 }
 
-export interface AccessTool {
-  name: string;
-  /** Human name (English); the app translates built-ins by tool name. */
-  label: string;
-  description: string;
-  connectionId: string | null;
-  scope: string;
-  sensitive: boolean;
-  /** Only reads (built-in `:read` scopes, MCP `readOnlyHint` or classified as read, catalog read scopes). */
-  readOnly: boolean;
-  state: AccessState;
-}
+export type AccessTool = AppApi.AccessTool;
 
 /**
  * Labels and descriptions of the built-in tools (English). The app translates
@@ -441,12 +431,7 @@ const humanize = (name: string) => {
 
 type CatalogTool = { name: string; label: string; description: string; sensitive: boolean; readOnly: boolean };
 
-export interface AccessScope {
-  scope: string;
-  label: string;
-  state: AccessState;
-  tools: AccessTool[];
-}
+export type AccessScope = AppApi.AccessScope;
 
 export interface AccessTree {
   /** What the agent holds as this tree was read (`accessVersion`): a save sends it back to be refused if it moved. */
@@ -472,7 +457,15 @@ export interface AccessTree {
  */
 export async function orgToolCatalog(db: Database, orgId: string, options: { viewer?: string } = {}) {
   const connections = await db
-    .select()
+    .select({
+      id: connectorConnections.id,
+      connector: connectorConnections.connector,
+      label: connectorConnections.label,
+      toolPrefix: connectorConnections.toolPrefix,
+      ownerUserId: connectorConnections.ownerUserId,
+      accountLabel: connectorConnections.accountLabel,
+      oauthScopes: connectorConnections.oauthScopes,
+    })
     .from(connectorConnections)
     .where(
       and(
@@ -482,6 +475,13 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
       ),
     )
     .orderBy(asc(connectorConnections.createdAt));
+  const visible = (c: (typeof connections)[number]) =>
+    options.viewer === undefined || !othersPersonal(c, options.viewer);
+  const classified = await classifiedByConnection(
+    db,
+    orgId,
+    connections.filter((c) => visible(c) && isCustom(c)).map((c) => c.id),
+  );
   const out: {
     connectionId: string;
     connector: string;
@@ -491,7 +491,7 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
     ownerUserId: string | null;
   }[] = [];
   for (const c of connections) {
-    if (options.viewer !== undefined && othersPersonal(c, options.viewer)) {
+    if (!visible(c)) {
       out.push({
         connectionId: c.id,
         connector: isCustom(c) ? "custom" : c.connector,
@@ -503,13 +503,14 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
       continue;
     }
     if (isCustom(c)) {
-      const tools = await classifiedTools(db, c.id);
+      const tools = classified.get(c.id) ?? [];
+      const prefix = toolPrefixOfConnection(c);
       const byScope = new Map<string, CatalogTool[]>();
       for (const t of tools) {
         const scope = customScope(c.id, t.access as ToolAccess);
         const list = byScope.get(scope) ?? [];
         list.push({
-          name: exposedToolName(toolPrefixOfConnection(c), t.name),
+          name: exposedToolName(prefix, t.name),
           label: t.label || humanize(t.name),
           description: t.description,
           sensitive: t.access === "approval",
@@ -582,16 +583,6 @@ function widens(current: Set<string>, next: Map<string, ScopeGrant>) {
   return false;
 }
 
-function scopeState(granted: Set<string>, connectionId: string | null, scope: string): AccessState {
-  if (granted.has(grantKey(connectionId, scope))) return "granted";
-  const writeScope = impliedByWrite(scope);
-  if (!connectionId && writeScope && granted.has(grantKey(null, writeScope))) return "inherited";
-  if (connectionId && !isPrivateConnectorScope(scope) && granted.has(grantKey(connectionId, CONNECTOR_ALL)))
-    return "inherited";
-  if (!isPrivateConnectorScope(scope) && granted.has(grantKey(null, ALL_TOOLS))) return "inherited";
-  return "off";
-}
-
 function builtinInfo(name: string, scope: string): Omit<AccessTool, "state"> {
   const info = BUILTIN_TOOL_INFO[name];
   return {
@@ -618,7 +609,7 @@ function treeFor(
     .map(([scope, names]) => ({
       scope,
       label: scope === "" ? "Ask the person" : (BUILTIN_SCOPES[scope]?.label ?? scope),
-      state: scope === "" ? "inherited" : scopeState(granted, null, scope),
+      state: scope === "" ? "inherited" : scopeAccess(granted, null, scope),
       tools: names.map((name) => ({
         ...builtinInfo(name, scope),
         state: toolAccess(granted, { name, scope, connectionId: null }),
@@ -649,7 +640,7 @@ function connectorTree(c: Awaited<ReturnType<typeof orgToolCatalog>>[number], gr
     scopes: c.scopes.map((s) => ({
       scope: s.scope,
       label: s.label,
-      state: scopeState(granted, c.connectionId, s.scope),
+      state: scopeAccess(granted, c.connectionId, s.scope),
       tools: s.tools.map((t) => ({
         ...t,
         connectionId: c.connectionId,
@@ -674,8 +665,9 @@ async function treeAs(
   // Before the grants: one that changes between the two reads makes the version old, never the tree.
   const version = await accessVersion(db, orgId, agent.id);
   const granted = await freshGrantedKeys(db, orgId, agent.id);
+  const held = others ? heldConnections(granted) : null;
   const catalog = (await orgToolCatalog(db, orgId, { viewer: actorId })).filter(
-    (c) => !othersPersonal(c, actorId) || (others && holdsConnection(granted, c.connectionId)),
+    (c) => !othersPersonal(c, actorId) || held?.has(c.connectionId),
   );
   return { version, ...treeFor(granted, catalog, isRightHand(agent)) };
 }
@@ -721,10 +713,14 @@ export async function setAgentAccess(
     throw new ForbiddenError("Only an admin or the agent's owner can change its access");
   }
   const live = await db
-    .select({ id: connectorConnections.id, ownerUserId: connectorConnections.ownerUserId })
+    .select({
+      id: connectorConnections.id,
+      ownerUserId: connectorConnections.ownerUserId,
+      connector: connectorConnections.connector,
+    })
     .from(connectorConnections)
     .where(and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt)));
-  const active = new Set(live.map((r) => r.id));
+  const active = new Map(live.map((r) => [r.id, r]));
   const rows: ScopeGrant[] = [];
   if (input.all) rows.push({ connectionId: null, scope: ALL_TOOLS });
   for (const [connectionId, on] of Object.entries(input.connectors ?? {})) {
@@ -734,7 +730,7 @@ export async function setAgentAccess(
   }
   for (const grant of input.scopes ?? []) {
     if (grant.connectionId) {
-      const problem = await connectorGrantValidator(db, orgId, grant);
+      const problem = connectorScopeProblem(active.get(grant.connectionId), grant.scope);
       if (problem) throw new ValidationError(problem);
     } else if (!isBuiltinScope(grant.scope)) {
       throw new ValidationError(`Unknown scope ${grant.scope}`);
@@ -783,9 +779,8 @@ export async function setAgentAccess(
   }
   // The audit line: what the save says of the team's connections and built-ins, and of the actor's own connections
   // apart (`own`), which only they read (`listAudit`). What it says of someone else's own changes nothing: left out.
-  const ownerOf = new Map(live.map((c) => [c.id, c.ownerUserId]));
   const said = (owner: string | null) => {
-    const of = (id: string | null | undefined) => (id ? (ownerOf.get(id) ?? null) : null) === owner;
+    const of = (id: string | null | undefined) => (id ? (active.get(id)?.ownerUserId ?? null) : null) === owner;
     return {
       connectors: Object.keys(input.connectors ?? {}).filter((k) => input.connectors[k] && of(k)),
       scopes: (input.scopes ?? []).filter((g) => of(g.connectionId)).map((g) => g.scope),
@@ -805,9 +800,10 @@ export async function setAgentAccess(
     // Someone else's personal connection: only its person gives it to an agent. What a save says of one (its page shows
     // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`).
     const theirs = new Set(live.filter((c) => othersPersonal(c, actorId)).map((c) => c.id));
+    const held = theirs.size ? heldConnections(current) : null;
     for (const [key, grant] of unique) {
       if (!grant.connectionId || !theirs.has(grant.connectionId)) continue;
-      if (!holdsConnection(current, grant.connectionId))
+      if (!held?.has(grant.connectionId))
         throw new ForbiddenError("Only its person gives a personal connection to an agent");
       unique.delete(key);
     }

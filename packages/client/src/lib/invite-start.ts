@@ -4,6 +4,13 @@ import type { Channel, InviteLink, InviteLinkTtl, OrgRole } from "../api/types";
 import { sameList } from "./agent-edit";
 import { agentGrammar } from "./grammar";
 import { grants, isEveryone, sortRoles } from "./roles";
+import { rowLookup } from "./row-lookup";
+
+/** Look up the selected channels or agents in the order of the invitation. */
+export const inviteItem = rowLookup<Pick<Channel, "id" | "name"> & Partial<Pick<Channel, "visibility">>>(
+  (item) => item.id,
+  "first",
+);
 
 /** What an invitation starts someone with besides #general and the right hand (ADR 0184), as its chips show it. */
 export interface InviteStart {
@@ -21,21 +28,38 @@ export function inviteStart(
   added: InviteStart,
   removed: InviteStart,
 ): InviteStart {
-  const mine = roles.filter((r) => picked.includes(r.id));
-  const pick = (own: string[], extra: string[], gone: string[]) =>
-    [...new Set([...own, ...extra])].filter((id) => !gone.includes(id));
-  return {
-    channelIds: pick(
-      mine.flatMap((r) => r.channelIds ?? []),
-      added.channelIds,
-      removed.channelIds,
-    ),
-    agentIds: pick(
-      mine.flatMap((r) => r.agentIds ?? []),
-      added.agentIds,
-      removed.agentIds,
-    ),
+  const ids = new Set(picked);
+  const mine = roles.filter((r) => ids.has(r.id));
+  const pick = (kind: keyof InviteStart) => {
+    const selected = new Set<string>();
+    for (const role of mine) for (const id of role[kind] ?? []) selected.add(id);
+    for (const id of added[kind]) selected.add(id);
+    for (const id of removed[kind]) selected.delete(id);
+    return [...selected];
   };
+  return { channelIds: pick("channelIds"), agentIds: pick("agentIds") };
+}
+
+/** The items in one selection missing from the other, in their original order. */
+export function missingPicks(
+  a: { channelIds?: readonly string[]; agentIds?: readonly string[] },
+  b: { channelIds?: readonly string[]; agentIds?: readonly string[] },
+): InviteStart {
+  const missing = (kind: keyof InviteStart) => {
+    const excluded = new Set(b[kind]);
+    return (a[kind] ?? []).filter((id) => !excluded.has(id));
+  };
+  return { channelIds: missing("channelIds"), agentIds: missing("agentIds") };
+}
+
+/** First selected role in display order for each item in a picker. */
+export function inviteSources(roles: readonly OrgRole[], picked: readonly string[], kind: keyof InviteStart) {
+  const sources = new Map<string, OrgRole>();
+  const ids = new Set(picked);
+  for (const role of sortRoles(roles.filter((r) => ids.has(r.id)))) {
+    for (const id of role[kind] ?? []) if (!sources.has(id)) sources.set(id, role);
+  }
+  return sources;
 }
 
 /** What the picked cargos give with Todos: whether the person may talk to agents, and whether one is Administrador. */
@@ -103,16 +127,25 @@ export const plainLink = (c: LinkChoices) =>
 
 /** Two links' choices alike: the one made still is what the fields say. */
 export const sameChoices = (a: LinkChoices, b: LinkChoices) => {
-  const same = (x: readonly string[], y: readonly string[]) =>
-    x.length === y.length && [...x].sort().join() === [...y].sort().join();
   return (
-    same(a.roleIds, b.roleIds) &&
-    same(a.channelIds, b.channelIds) &&
-    same(a.agentIds, b.agentIds) &&
+    sameList(a.roleIds, b.roleIds) &&
+    sameList(a.channelIds, b.channelIds) &&
+    sameList(a.agentIds, b.agentIds) &&
     a.expiresIn === b.expiresIn &&
     a.maxUses === b.maxUses
   );
 };
+
+/**
+ * The workspace's own link as listed, its address known: the one renewing it gives back (the newest), at the same
+ * address, so Link mode shows it while it is renewed. One past its date since the list was read would come back as a
+ * new address, so it isn't. A link from a server without `plain` is one.
+ */
+export const listedPlainLink = (links: readonly InviteLink[] | undefined, now = new Date()) =>
+  links?.find(
+    (l): l is InviteLink & { url: string } =>
+      l.plain !== false && Boolean(l.url) && new Date(l.expiresAt).getTime() > now.getTime(),
+  );
 
 /** Whether a link took all its people: approving through it is refused until its maximum grows. */
 export const linkFull = (link: Pick<InviteLink, "maxUses" | "uses">) =>

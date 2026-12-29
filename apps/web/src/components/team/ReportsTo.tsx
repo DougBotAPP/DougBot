@@ -4,7 +4,7 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { mayReportTo, mayUndoLines, reportsOf, supervisorOf } from "@dougbot/client/lib/team-views";
+import { mayUndoLines, reportingTargets, reportsOf, supervisorOf } from "@dougbot/client/lib/team-views";
 import { Field, Icon, MenuRadioGroup, Select } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -46,7 +46,7 @@ export function useSetReportsTo() {
           "info",
           mayUndoLines(previous, dir.agents)
             ? {
-                label: t("agentGroups.undo"),
+                label: t("common.undo"),
                 run: () => set.mutate(previous, { onError: (e) => toast.show(errorText(t, e), "error") }),
               }
             : undefined,
@@ -60,18 +60,20 @@ export function useSetReportsTo() {
  * only ones the person manages (putting an agent under another changes that one too, ADR 0085 addendum of
  * 2026-11-17), its current supervisor kept so the picker still names it.
  */
-export const supervisorChoices = (
+export function supervisorChoices(
   agent: Pick<TeamAgent, "id" | "reportsToAgentId">,
   team: readonly TeamAgent[],
   lodiId?: string,
-) =>
-  team.filter(
+) {
+  const accepts = reportingTargets(team, agent.id);
+  return team.filter(
     (a) =>
       a.id !== lodiId &&
       a.id !== agent.id &&
-      mayReportTo(team, agent.id, a.id) &&
+      accepts(a.id) &&
       (a.canManage === true || a.id === agent.reportsToAgentId),
   );
+}
 
 /**
  * "Responde a": a picker of agents, empty by default, applied at once with Desfazer. Who doesn't manage the agent reads

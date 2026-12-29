@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Message, WorkView } from "../src/api/types";
-import { conversationWorks } from "../src/lib/long-work";
+import { conversationWorks, reconcileWorkWithEnd } from "../src/lib/long-work";
 
 const NOW = new Date("2026-12-24T17:00:00.000Z");
 
@@ -62,4 +62,24 @@ describe("conversationWorks belongs to the channel and to the work's own thread"
     expect(conversationWorks(messages, null).active).toEqual([]);
     expect(conversationWorks(messages, "anchor").active).toEqual([]);
   });
+});
+
+test("only ends without a conclusive run match need a UTC timestamp comparison", () => {
+  const prefix = "2026-12-24T17:00:00";
+  const fractions = ["", ".000", ".000001", ".12", ".120000", ".120001"];
+  for (const start of fractions)
+    for (const finish of fractions)
+      for (const runId of [null, "r1"])
+        for (const agentRunId of [null, "r1", "other"])
+          for (const continuedRunId of [undefined, "r2"]) {
+            const live = work({ runId, startedAt: `${prefix + start}Z` });
+            const end = {
+              ...anchor(live),
+              agentRunId,
+              createdAt: `${prefix + finish}Z`,
+              meta: { workEnd: { id: live.id, continuedRunId } },
+            };
+            const same = runId && agentRunId ? runId === agentRunId : Number(finish) >= Number(start);
+            expect(reconcileWorkWithEnd(live, end).status).toBe(same && !continuedRunId ? "done" : "live");
+          }
 });

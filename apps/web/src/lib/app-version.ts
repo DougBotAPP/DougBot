@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 /**
  * A tab opened before a deploy keeps running the old app: it reads events the new server sends
  * with old code (another agent's answer shown as the agent's raw words). The page's own bundle
@@ -84,20 +85,17 @@ export const checkAppVersion = (quiet = false) => current?.check(quiet) ?? Promi
 const VERSION_RELOAD_MS = 60_000;
 let reloading = false;
 let stayed: ReturnType<typeof setTimeout> | undefined;
-const reloadWatchers = new Set<() => void>();
+const reloadWatchers = createSignal();
 const setReloading = (now: boolean) => {
   reloading = now;
-  for (const watcher of reloadWatchers) watcher();
+  reloadWatchers.notify();
 };
 
 /** True once the app is reloading into a new version: nothing is reported, and the error screen is the boot sky. */
 export const reloadingForNewVersion = () => reloading;
 
 /** Calls `watcher` when `reloadingForNewVersion()` changes (`useSyncExternalStore`); returns the unsubscribe. */
-export function onVersionReload(watcher: () => void) {
-  reloadWatchers.add(watcher);
-  return () => void reloadWatchers.delete(watcher);
-}
+export const onVersionReload = reloadWatchers.subscribe;
 
 /**
  * A page's code or styles from before a deploy are gone from the server (Vite's `vite:preloadError`): the app

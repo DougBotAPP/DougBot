@@ -1,5 +1,5 @@
 import type { ReviewScene, VideoReview, VideoReviewNote } from "@dougbot/client";
-import { type FilmSlot, inScene, joinScene, splitScene } from "@dougbot/client/lib/film-review";
+import { type FilmSlot, joinScene, splitScene } from "@dougbot/client/lib/film-review";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Input, Segmented, Select } from "@dougbot/ui";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { useApi } from "@/api/context";
@@ -114,7 +114,7 @@ export const Storyboard = memo(function Storyboard({
   slots,
   src,
   scenes,
-  notes,
+  byScene,
   index,
   parts,
   showParts,
@@ -131,7 +131,7 @@ export const Storyboard = memo(function Storyboard({
   slots: FilmSlot[];
   src: string;
   scenes: ReviewScene[];
-  notes: VideoReviewNote[];
+  byScene: VideoReviewNote[][];
   index: number;
   parts: boolean;
   showParts: (on: boolean) => void;
@@ -171,7 +171,7 @@ export const Storyboard = memo(function Storyboard({
         };
       })
     : scenes.map((scene, i) => {
-        const subset = notes.filter((n) => inScene(n, scene, i === scenes.length - 1));
+        const count = byScene[i]?.length ?? 0;
         const atMs = scene.startMs + Math.min(800, Math.floor((scene.endMs - scene.startMs) / 3));
         return {
           key: `${src}#${atMs}`,
@@ -179,11 +179,11 @@ export const Storyboard = memo(function Storyboard({
           src,
           atMs,
           title: scene.label ? `${two(i + 1)}  ${scene.label}` : sceneName(scene, i, s),
-          count: subset.length,
+          count,
           time: clock(scene.startMs) ?? "",
           status: scene.approved
             ? "approved"
-            : subset.length
+            : count
               ? review.status === "changes"
                 ? "changes"
                 : "noted"

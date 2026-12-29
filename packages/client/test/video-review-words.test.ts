@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, tuple } from "@dougbot/ui/testing/property";
 import { ApiError } from "../src/api/http";
-import { reviewLinksIn, reviewWords, timecode, voiceFailure } from "../src/video-reviews/words";
+import { reviewById } from "../src/video-reviews/tabs";
+import type { VideoReviewSummary } from "../src/video-reviews/types";
+import { linkedReviewIds, reviewLinksIn, reviewWords, timecode, voiceFailure } from "../src/video-reviews/words";
 
 const ORG = "0198a4b2-1111-7aaa-8bbb-123456789abc";
 const R1 = "00148f70-2e9f-4ee2-a508-14b26906c861";
@@ -34,5 +37,34 @@ describe("video review words", () => {
     expect(voiceFailure(pt, refused("validation.failed"))).toBeNull();
     expect(voiceFailure(pt, new Error("net"))).toBeNull();
     expect(voiceFailure(pt, null)).toBeNull();
+  });
+});
+
+test("210cd4c052 linked cards follow the first occurrence and append the decision at most once", () => {
+  forAll(tuple(array(tuple(bool, int(0, 9), bool)), int(0, 10)), ([rows, decision]) => {
+    const id = (i: number) => R1.slice(0, -2) + String(i).padStart(2, "0");
+    const text = rows.map(([mine, i, bad]) => `/org/${mine ? ORG : R2}/review/${id(i)}${bad ? "x" : ""}`).join(" ");
+    const valid = rows.filter(([, , bad]) => !bad);
+    const expected = valid
+      .filter(([, value], i) => valid.findIndex(([, n]) => n === value) === i)
+      .map(([mine, i]) => ({ orgId: mine ? ORG : R2, reviewId: id(i) }));
+    const links = reviewLinksIn(text);
+    expect(links).toEqual(expected);
+    const local = expected.filter((r) => r.orgId === ORG).map((r) => r.reviewId);
+    expect(linkedReviewIds(links, ORG, null)).toEqual(local);
+    expect(linkedReviewIds(links, ORG, { videoReview: { id: id(decision) } })).toEqual([
+      ...new Set([...local, id(decision)]),
+    ]);
+  });
+});
+
+test("cards resolve only against the supplied snapshot, retaining its first match across repeated lookups", () => {
+  forAll(array(int(0, 35), { min: 30, max: 80 }), (ids) => {
+    const rows = ids.map((id) => ({ id: String(id) }) as VideoReviewSummary);
+    for (const list of [rows, rows.toReversed(), rows.slice(4), []]) {
+      for (const id of ["absent", ...new Set(ids.map(String))]) {
+        expect(reviewById(list, id)).toBe(list.find((r) => r.id === id));
+      }
+    }
   });
 });

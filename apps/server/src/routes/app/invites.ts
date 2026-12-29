@@ -40,13 +40,14 @@ import { humanCheckRefusal } from "../../http/human-check";
 import {
   type AppDeps,
   body,
-  createAppRouter,
+  described,
   errors,
   json,
-  noContent,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 import { approvalEmailGap, InvitationEmail } from "./email-delivery";
 
@@ -65,8 +66,8 @@ const TOO_MANY = "Too many requests from here. Try again in an hour.";
 const Code = z.string().regex(new RegExp(`^\\d{${CODE_LENGTH}}$`));
 
 const Token = z.object({ token: z.string().min(1).max(200) });
-const LinkParams = OrgParams.extend({ linkId: z.uuid() });
-const RequestParams = OrgParams.extend({ requestId: z.uuid() });
+const LinkParams = OrgParams.extend({ linkId: scalar.uuid });
+const RequestParams = OrgParams.extend({ requestId: scalar.uuid });
 const Ids = z.array(z.string().uuid()).max(INVITE_CHOICES_MAX);
 /** What a link gives and how long it works (ADR 0184), each part optional. */
 const LinkChoices = z.object({
@@ -97,41 +98,41 @@ const LinkChoices = z.object({
 });
 /** A link as made or changed: its address and what it gives. */
 const LinkMade = z.object({
-  id: z.uuid(),
-  url: z.string(),
-  expiresAt: z.string(),
+  id: scalar.uuid,
+  url: scalar.text,
+  expiresAt: scalar.text,
   neverExpires: z.literal(true).optional(),
-  roleIds: z.array(z.string()),
-  channelIds: z.array(z.string()),
-  agentIds: z.array(z.string()),
-  maxUses: z.number().int().nullable(),
+  roleIds: z.array(scalar.text),
+  channelIds: z.array(scalar.text),
+  agentIds: z.array(scalar.text),
+  maxUses: scalar.nullableInteger,
 });
 const LinkChanged = LinkMade.extend({
-  url: z.string().nullable().openapi({ description: "Null for a link made before links could be shown again." }),
+  url: described.nullableText("Null for a link made before links could be shown again."),
 });
 const choicesOf = (b: z.infer<typeof LinkChoices> | undefined) =>
   Object.fromEntries(Object.entries(b ?? {}).filter(([, v]) => v !== undefined)) as z.infer<typeof LinkChoices>;
 const InviteLink = z.object({
-  id: z.uuid(),
-  url: z.string().nullable().openapi({ description: "Null for a link made before links could be shown again." }),
-  expiresAt: z.string(),
+  id: scalar.uuid,
+  url: described.nullableText("Null for a link made before links could be shown again."),
+  expiresAt: scalar.text,
   neverExpires: z.literal(true).optional().openapi({ description: "It doesn't expire (`expiresAt` is far away)." }),
-  createdAt: z.string(),
-  createdBy: z.string().nullable().openapi({ description: "Who made it (their name)." }),
-  createdByUserId: z.string().nullable(),
-  waiting: z.number().int().openapi({ description: "Requests made through it, still waiting." }),
-  plain: z.boolean().openapi({ description: "The workspace's own link, made with no choices (ADR 0184)." }),
-  roleIds: z.array(z.string()),
-  channelIds: z.array(z.string()),
-  agentIds: z.array(z.string()),
-  maxUses: z.number().int().nullable().openapi({ description: "People it takes; null: no limit." }),
-  uses: z.number().int().openapi({ description: "People approved through it so far." }),
+  createdAt: scalar.text,
+  createdBy: described.nullableText("Who made it (their name)."),
+  createdByUserId: scalar.nullableText,
+  waiting: described.integer("Requests made through it, still waiting."),
+  plain: described.boolean("The workspace's own link, made with no choices (ADR 0184)."),
+  roleIds: z.array(scalar.text),
+  channelIds: z.array(scalar.text),
+  agentIds: z.array(scalar.text),
+  maxUses: described.nullableInteger("People it takes; null: no limit."),
+  uses: described.integer("People approved through it so far."),
 });
 const JoinRequest = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  email: z.string(),
-  note: z.string().nullable().openapi({ description: "Their words: shown in the app, never sent out." }),
+  id: scalar.uuid,
+  name: scalar.text,
+  email: scalar.text,
+  note: described.nullableText("Their words: shown in the app, never sent out."),
   verified: z.boolean().openapi({
     description:
       "A code proved the address, or a confirmed account with it asked. False only on a server without email, " +
@@ -141,36 +142,34 @@ const JoinRequest = z.object({
     deprecated: true,
     description: "Approving lets an account in at once. Read `verified` instead.",
   }),
-  suggestedBy: z.string().nullable().openapi({
-    description: "The member who suggested this person (their name, ADR 0090): no link, no proof.",
-  }),
+  suggestedBy: described.nullableText(
+    "The member who suggested this person (their name, ADR 0090): no link, no proof.",
+  ),
   link: z
     .object({
-      id: z.uuid(),
-      createdBy: z.string().nullable(),
-      roleIds: z.array(z.string()),
-      channelIds: z.array(z.string()),
-      agentIds: z.array(z.string()),
-      full: z
-        .boolean()
-        .openapi({ description: "It took all its people: approving is refused until its maximum grows." }),
+      id: scalar.uuid,
+      createdBy: scalar.nullableText,
+      roleIds: z.array(scalar.text),
+      channelIds: z.array(scalar.text),
+      agentIds: z.array(scalar.text),
+      full: described.boolean("It took all its people: approving is refused until its maximum grows."),
     })
     .nullable()
     .openapi({
       description:
         "The link it came through (ADR 0184): who made it, and the cargos, channels and agents an approval starts on.",
     }),
-  createdAt: z.string(),
-  expiresAt: z.string(),
+  createdAt: scalar.text,
+  expiresAt: scalar.text,
 });
 
 const Asked = z.object({
   status: z.literal("pending"),
-  email: z.string(),
-  emailed: z.boolean(),
-  key: z.string().optional().openapi({
-    description: "With a `password` (ADR 0090): what this page keeps to sign in once approved. Shown once.",
-  }),
+  email: scalar.text,
+  emailed: scalar.boolean,
+  key: described.optionalText(
+    "With a `password` (ADR 0090): what this page keeps to sign in once approved. Shown once.",
+  ),
 });
 
 /**
@@ -180,9 +179,7 @@ const Asked = z.object({
  */
 export function inviteRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const events = { db, pubsub: adapters.pubsub };
   const linkUrl = (token: string) => `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
   /** A link's token when it can be shown again (ADR 0068 §9), else null. */
@@ -207,16 +204,14 @@ export function inviteRoutes(deps: AppDeps) {
     maxUses: link.maxUses,
   });
 
-  endpoints.get(
-    "/organizations/{orgId}/invite-links",
+  workspace.get(
+    "/invite-links",
     {
       summary: "The invitation links people can still ask with (admins)",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ links: z.array(InviteLink) })), ...errors },
+      responses: returns.object({ links: z.array(InviteLink) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const links = await listInviteLinks(db, config.DOUGBOT_SECRET, c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const links = await listInviteLinks(db, config.DOUGBOT_SECRET, userId, orgId);
       return c.json(
         {
           links: links.map(({ token, neverExpires, ...l }) => ({
@@ -232,8 +227,8 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/invite-links",
+  workspace.post(
+    "/invite-links",
     {
       summary: "The workspace's invitation link, or a link with choices (admins)",
       description:
@@ -242,17 +237,16 @@ export function inviteRoutes(deps: AppDeps) {
         "starts an approval on them, working for `expiresIn` and taking `maxUses` people; at the defaults (no " +
         "cargo, channel or agent, no limit, 30 days) the workspace's own link, which then works 30 days from now. " +
         "Only a hash of a token is stored.",
-      request: { params: OrgParams, body: { ...body(LinkChoices), required: false } },
+      body: { ...body(LinkChoices), required: false },
       responses: {
         200: json(LinkMade, "The workspace's link"),
         201: json(LinkMade, "Made"),
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const choices = choicesOf(c.req.valid("json"));
-      const userId = c.get("user").id;
+
       const { link, token, made } =
         Object.keys(choices).length > 0
           ? await createInviteLink(db, config.DOUGBOT_SECRET, userId, orgId, choices)
@@ -261,8 +255,8 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/invite-links/{linkId}",
+  workspace.patch(
+    "/invite-links/{linkId}",
     {
       summary: "Change what a link gives (admins, ADR 0184): the same address",
       description:
@@ -270,54 +264,49 @@ export function inviteRoutes(deps: AppDeps) {
         "workspace's own link changed this way becomes a link of its own. 404 for a link turned off. An expired one " +
         "can still change, so its maximum can grow for the requests still waiting; it stays expired unless " +
         "`expiresIn` is sent.",
-      request: {
-        params: LinkParams,
-        body: body(
-          LinkChoices.refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Send a choice" }),
-        ),
-      },
-      responses: { 200: json(LinkChanged), ...errors },
+      params: LinkParams,
+      body: body(
+        LinkChoices.refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Send a choice" }),
+      ),
+      responses: returns.ok(LinkChanged),
     },
-    async (c) => {
-      const { orgId, linkId } = c.req.valid("param");
-      const link = await editInviteLink(db, c.get("user").id, orgId, linkId, choicesOf(c.req.valid("json")));
+    async (c, { orgId, linkId }, userId) => {
+      const link = await editInviteLink(db, userId, orgId, linkId, choicesOf(c.req.valid("json")));
       const token = linkToken(link);
       return c.json({ ...linkOut(link), url: token ? linkUrl(token) : null }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/invite-links/{linkId}",
+  workspace.delete(
+    "/invite-links/{linkId}",
     {
       summary: "Turn an invitation link off (admins)",
       description: "Nobody new can ask with it, and the requests made through it close without emailing anyone.",
-      request: { params: LinkParams },
-      responses: { 204: noContent[204], ...errors },
+      params: LinkParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, linkId } = c.req.valid("param");
-      await turnOffInviteLink(events, c.get("user").id, orgId, linkId);
+    async (c, { orgId, linkId }, userId) => {
+      await turnOffInviteLink(events, userId, orgId, linkId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/invite-links/{linkId}/renew",
+  workspace.post(
+    "/invite-links/{linkId}/renew",
     {
       summary: "Give an invitation link 30 more days (admins)",
       description: "The same link: whoever already has it keeps it (ADR 0090).",
-      request: { params: LinkParams },
-      responses: { 200: json(z.object({ expiresAt: z.string() })), ...errors },
+      params: LinkParams,
+      responses: returns.object({ expiresAt: scalar.text }),
     },
-    async (c) => {
-      const { orgId, linkId } = c.req.valid("param");
-      const { expiresAt } = await renewInviteLink(db, c.get("user").id, orgId, linkId);
+    async (c, { orgId, linkId }, userId) => {
+      const { expiresAt } = await renewInviteLink(db, userId, orgId, linkId);
       return c.json({ expiresAt: expiresAt.toISOString() }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/join-requests/suggest",
+  workspace.post(
+    "/join-requests/suggest",
     {
       summary: "Suggest someone to the people who may invite (any member, ADR 0090)",
       description:
@@ -325,15 +314,14 @@ export function inviteRoutes(deps: AppDeps) {
         "invitation; denying it tells them nothing (they never asked). `join.member`, `join.invited` (an " +
         "invitation waits), `join.waiting` (already asked for), `join.full` (20 suggestions wait in the workspace, " +
         "or 5 of yours: apart from the asks through a link).",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ email: z.email().max(254), note: z.string().max(JOIN_NOTE_MAX).optional() })),
+      body: objectBody({ email: z.email().max(254), note: z.string().max(JOIN_NOTE_MAX).optional() }),
+      responses: {
+        201: json(z.object({ id: scalar.uuid })),
+        429: errorResponse("Too many (`rate_limited`)"),
+        ...errors,
       },
-      responses: { 201: json(z.object({ id: z.uuid() })), 429: errorResponse("Too many (`rate_limited`)"), ...errors },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       const limit = await adapters.rateLimiter.consume(`suggest:${orgId}:${userId}`, SUGGESTIONS_PER_MEMBER);
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many suggestions. Try again later.");
       const input = c.req.valid("json");
@@ -341,51 +329,43 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/join-requests/mine",
+  workspace.get(
+    "/join-requests/mine",
     {
       summary: "The suggestions this member made that still wait (ADR 0090)",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
-          z.object({
-            suggestions: z.array(
-              z.object({ id: z.uuid(), email: z.string(), note: z.string().nullable(), createdAt: z.string() }),
-            ),
-          }),
+      responses: returns.object({
+        suggestions: z.array(
+          z.object({ id: scalar.uuid, email: scalar.text, note: scalar.nullableText, createdAt: scalar.text }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const rows = await listMySuggestions(db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const rows = await listMySuggestions(db, userId, orgId);
       return c.json({ suggestions: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })) }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/join-requests/{requestId}",
+  workspace.delete(
+    "/join-requests/{requestId}",
     {
       summary: "Take back a suggestion that still waits (its author, ADR 0090)",
-      request: { params: RequestParams },
-      responses: { 204: noContent[204], ...errors },
+      params: RequestParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, requestId } = c.req.valid("param");
-      await cancelSuggestion(events, c.get("user").id, orgId, requestId);
+    async (c, { orgId, requestId }, userId) => {
+      await cancelSuggestion(events, userId, orgId, requestId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/join-requests",
+  workspace.get(
+    "/join-requests",
     {
       summary: "Requests to join waiting for an answer, oldest first (admins)",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ requests: z.array(JoinRequest) })), ...errors },
+      responses: returns.object({ requests: z.array(JoinRequest) }),
     },
-    async (c) => {
-      const rows = await listWaitingJoinRequests(db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const rows = await listWaitingJoinRequests(db, userId, orgId);
       return c.json(
         {
           requests: rows.map((r) => ({
@@ -399,8 +379,8 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/join-requests/{requestId}/approve",
+  workspace.post(
+    "/join-requests/{requestId}/approve",
     {
       summary: "Approve a request to join, with roles (who may invite people)",
       description:
@@ -410,57 +390,49 @@ export function inviteRoutes(deps: AppDeps) {
         "or, for a member's suggestion, as the invitation email itself. `emailed: false` on a server that doesn't " +
         "send email: hand them `url` yourself. 409 `join.link_full_approval`: the request's link took all its " +
         "people (ADR 0184). Raise its maximum, or deny the request.",
-      request: {
-        params: RequestParams,
-        body: body(
+      params: RequestParams,
+      body: objectBody({
+        roleIds: z
+          .array(z.string().uuid())
+          .max(50)
+          .optional()
+          .openapi({ description: "Roles the person gets, below the approver's own (ADR 0085)." }),
+        channelIds: Ids.optional().openapi({
+          description:
+            "Channels they start in, checked as an invitation's (ADR 0184). Absent: the link's, as far as you may " +
+            "give them now.",
+        }),
+        agentIds: Ids.optional().openapi({
+          description: "Agents they start with, checked as an invitation's. Absent: the link's, as far as you may.",
+        }),
+      }),
+      responses: returns.ok(
+        z.discriminatedUnion("outcome", [
           z.object({
-            roleIds: z
-              .array(z.string().uuid())
-              .max(50)
+            outcome: z.literal("joined"),
+            url: z
+              .string()
               .optional()
-              .openapi({ description: "Roles the person gets, below the approver's own (ADR 0085)." }),
-            channelIds: Ids.optional().openapi({
-              description:
-                "Channels they start in, checked as an invitation's (ADR 0184). Absent: the link's, as far as you may " +
-                "give them now.",
-            }),
-            agentIds: Ids.optional().openapi({
-              description: "Agents they start with, checked as an invitation's. Absent: the link's, as far as you may.",
+              .openapi({
+                description:
+                  "The workspace's address, to tell them by hand: only when the email telling them didn't go " +
+                  "(`delivery`) or this server sends none (`emailed` false).",
+              }),
+            emailed: z.literal(false).optional(),
+            delivery: InvitationEmail.optional(),
+          }),
+          z.object({
+            outcome: z.literal("invited"),
+            url: described.text("The invitation, for that address only (7 days)."),
+            emailed: scalar.boolean,
+            delivery: InvitationEmail.optional().openapi({
+              description: "Only when the mail server didn't take the email: hand them the link.",
             }),
           }),
-        ),
-      },
-      responses: {
-        200: json(
-          z.discriminatedUnion("outcome", [
-            z.object({
-              outcome: z.literal("joined"),
-              url: z
-                .string()
-                .optional()
-                .openapi({
-                  description:
-                    "The workspace's address, to tell them by hand: only when the email telling them didn't go " +
-                    "(`delivery`) or this server sends none (`emailed` false).",
-                }),
-              emailed: z.literal(false).optional(),
-              delivery: InvitationEmail.optional(),
-            }),
-            z.object({
-              outcome: z.literal("invited"),
-              url: z.string().openapi({ description: "The invitation, for that address only (7 days)." }),
-              emailed: z.boolean(),
-              delivery: InvitationEmail.optional().openapi({
-                description: "Only when the mail server didn't take the email: hand them the link.",
-              }),
-            }),
-          ]),
-        ),
-        ...errors,
-      },
+        ]),
+      ),
     },
-    async (c) => {
-      const { orgId, requestId } = c.req.valid("param");
+    async (c, { orgId, requestId }, userId) => {
       const { roleIds, channelIds, agentIds } = c.req.valid("json");
       let queued: QueuedEmail | undefined;
       const result = await approveJoinRequest(
@@ -472,7 +444,7 @@ export function inviteRoutes(deps: AppDeps) {
           },
         },
         config.PUBLIC_URL,
-        c.get("user").id,
+        userId,
         orgId,
         requestId,
         roleIds ?? [],
@@ -491,22 +463,19 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/join-requests/{requestId}/deny",
+  workspace.post(
+    "/join-requests/{requestId}/deny",
     {
       summary: "Deny a request to join (admins)",
       description:
         "The person is told by email, with the reason when one is given. A member's suggestion is denied " +
         "quietly: nobody at that address asked (ADR 0090).",
-      request: {
-        params: RequestParams,
-        body: body(z.object({ reason: z.string().max(JOIN_REASON_MAX).optional() })),
-      },
-      responses: { 204: noContent[204], ...errors },
+      params: RequestParams,
+      body: objectBody({ reason: z.string().max(JOIN_REASON_MAX).optional() }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, requestId } = c.req.valid("param");
-      await denyJoinRequest(events, c.get("user").id, orgId, requestId, c.req.valid("json").reason);
+    async (c, { orgId, requestId }, userId) => {
+      await denyJoinRequest(events, userId, orgId, requestId, c.req.valid("json").reason);
       deps.wakeWorkers?.();
       return c.body(null, 204);
     },
@@ -523,9 +492,9 @@ export function inviteRoutes(deps: AppDeps) {
         "address gets the same answer. 60 s between two codes for one address (`retryIn`), and a few an hour " +
         "and a day per address, all counted in the database. `join.no_email` on a server that sends no email. " +
         "Guarded by the bot check when this server has one (`human_check`, `human_check_blocked`).",
-      request: { params: Token, body: body(z.object({ email: z.email().max(254).optional() })) },
+      request: { params: Token, body: objectBody({ email: z.email().max(254).optional() }) },
       responses: {
-        202: json(z.object({ email: z.string(), resendIn: z.number().int() }), "Sent"),
+        202: json(z.object({ email: scalar.text, resendIn: scalar.integer }), "Sent"),
         429: errorResponse(
           "Too many (`join.code_wait` with `retryIn`, `join.code_limit`, `join.rate_limited` from here, " +
             "`join.link_busy` through the link, `rate_limited`)",
@@ -575,7 +544,7 @@ export function inviteRoutes(deps: AppDeps) {
         "It never confirms an account.",
       request: {
         params: Token,
-        body: body(z.object({ email: z.email().max(254).optional(), code: Code })),
+        body: objectBody({ email: z.email().max(254).optional(), code: Code }),
       },
       responses: {
         200: json(z.object({ verified: z.literal(true) })),
@@ -610,24 +579,22 @@ export function inviteRoutes(deps: AppDeps) {
         "through it (every ask, on a server without email), so asks without a right code don't use up its hour.",
       request: {
         params: Token,
-        body: body(
-          z.object({
-            name: z.string().trim().min(1).max(JOIN_NAME_MAX).optional(),
-            email: z.email().max(254).optional(),
-            note: z.string().max(JOIN_NOTE_MAX).optional(),
-            code: Code.optional(),
-            password: z
-              .string()
-              .min(8)
-              .max(128)
-              .optional()
-              .openapi({
-                description:
-                  "Signed out, with a `code`: the password of the account an approval makes (ADR 0090). The answer " +
-                  "then carries `key`, which this page trades for a sign-in once approved (`…/requests/claim`).",
-              }),
-          }),
-        ),
+        body: objectBody({
+          name: z.string().trim().min(1).max(JOIN_NAME_MAX).optional(),
+          email: z.email().max(254).optional(),
+          note: z.string().max(JOIN_NOTE_MAX).optional(),
+          code: Code.optional(),
+          password: z
+            .string()
+            .min(8)
+            .max(128)
+            .optional()
+            .openapi({
+              description:
+                "Signed out, with a `code`: the password of the account an approval makes (ADR 0090). The answer " +
+                "then carries `key`, which this page trades for a sign-in once approved (`…/requests/claim`).",
+            }),
+        }),
       },
       responses: {
         200: json(Asked, "Already waiting"),
@@ -691,13 +658,13 @@ export function inviteRoutes(deps: AppDeps) {
         "and reads `closed`. `closed` also for an approval of an address that already had an account (it signs in " +
         "as it always did), and for a request run out, turned off or closed by joining another way. 404 for a key " +
         "that matches nothing, and once the daily cleanup forgets a key, a day after the answer.",
-      request: { params: Token, body: body(z.object({ key: z.string().min(10).max(200) })) },
+      request: { params: Token, body: objectBody({ key: z.string().min(10).max(200) }) },
       responses: {
         200: json(
           z.discriminatedUnion("status", [
             z.object({ status: z.literal("pending") }),
-            z.object({ status: z.literal("in"), orgId: z.uuid(), signIn: z.string() }),
-            z.object({ status: z.literal("denied"), reason: z.string().nullable() }),
+            z.object({ status: z.literal("in"), orgId: scalar.uuid, signIn: scalar.text }),
+            z.object({ status: z.literal("denied"), reason: scalar.nullableText }),
             z.object({ status: z.literal("closed") }),
           ]),
         ),
@@ -724,7 +691,7 @@ export function inviteRoutes(deps: AppDeps) {
       summary: "Ask whoever invited you for a new invitation (the old one expired)",
       description: "Email invitations only: an invitation link answers 404.",
       request: { params: Token },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     }),
     async (c) => {
       const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);

@@ -98,13 +98,13 @@ async function renderBlock(
     createdAt: new Date().toISOString(),
   });
   await before?.(api, created.id);
-  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(10);
   const block = document.querySelector<HTMLElement>(".live-block");
   if (!block) throw new Error("SpecBlock card did not render");
   const calls = (method: string) => state.calls.filter((c) => c.method === method).map((c) => c.args);
   const executed = () => calls("artifacts.blockPipelineExecute").map((a) => a[2] as BlockPipelineExecuteInput);
-  return { block, replies, calls, executed };
+  return { block, replies, calls, executed, services };
 }
 
 /** Every plan the fake server answers suggests handing the post to Rosa with a card, even on a block already tied. */
@@ -571,6 +571,28 @@ describe("a content block's next step (Jev pipeline)", () => {
     await settle(10);
     expect(executed()).toHaveLength(1);
     expect(executed()[0]).toMatchObject({ action: "handoff_and_card", agentId: SONY.id, client: "cafe-aurora" });
+  });
+
+  test("an empty refresh cannot turn an explicit update into a creation or send a stale card", async () => {
+    configureMockPipeline({ ...GESTAO, existingCards: [GUESSED_CARD] });
+    const { block, executed, services } = await renderBlock("Carrossel Cold Brew", CAROUSEL);
+    fireEvent.click(within(block).getByRole("button", { name: "Aprovar copy" }));
+    await settle(10);
+    const panel = within(panelOf(block));
+    fireEvent.click(panel.getByRole("button", { name: "Colocar no card já existente" }));
+    fireEvent.click(panel.getByRole("radio"));
+    const submit = () => panel.getByRole("button", { name: "Só colocar no card" }) as HTMLButtonElement;
+    expect(submit().disabled).toBe(false);
+    act(() => {
+      services.queryClient.setQueriesData<BlockPipelinePlan>(
+        { queryKey: ["org", ORG_ID, "block-pipeline"] },
+        (plan) => plan && { ...plan, options: { ...plan.options, existingCards: [] } },
+      );
+    });
+    await settle(5);
+    expect(submit().disabled).toBe(true);
+    fireEvent.click(submit());
+    expect(executed()).toHaveLength(0);
   });
 
   test("putting approved copy into an existing card lists open cards and updates the selected card directly", async () => {

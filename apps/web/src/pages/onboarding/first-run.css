@@ -85,7 +85,15 @@ html:not([data-pointer]) .frun__me:focus-visible {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  animation: frun-in 360ms var(--out) both;
+  transition:
+    opacity 360ms var(--out),
+    transform 360ms var(--out);
+}
+@starting-style {
+  .frun__step {
+    opacity: 0;
+    transform: translateX(var(--frun-from));
+  }
 }
 
 .frun__step[data-wide] {
@@ -421,7 +429,15 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 
 /* A field that shows once the one before it is answered eases in under it. */
 .frun__reveal {
-  animation: frun-fade 320ms var(--out) both;
+  transition:
+    opacity 320ms var(--out),
+    transform 320ms var(--out);
+}
+@starting-style {
+  .frun__reveal {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
 }
 
 /* The ready-made teams: cards in a grid, as many a row as fit. */
@@ -687,13 +703,6 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   font-size: var(--text-md);
 }
 
-@keyframes frun-in {
-  from {
-    opacity: 0;
-    translate: var(--frun-from) 0;
-  }
-}
-
 @keyframes frun-fade {
   from {
     opacity: 0;
@@ -802,10 +811,8 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frun__step,
   .frun__member,
   .frun__dots,
-  .frun__reveal,
   .frun__grid > .frun__tpl,
   .frun__bob[data-beat],
   .frun-launch .frun__bob,
@@ -816,6 +823,8 @@ html:not([data-pointer]) .frun__pick:focus-visible {
     animation: none;
   }
 
+  .frun__step,
+  .frun__reveal,
   .frun__crew,
   .frun__team {
     transition: none;

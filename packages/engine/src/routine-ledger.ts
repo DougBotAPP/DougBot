@@ -7,10 +7,9 @@ import { publishRoutineRuns } from "./events";
 import { deliverRoutineReport, routineDeliveryBlock } from "./hand-off";
 import { releaseRoutineEmails } from "./mail/inbound";
 import { notifyRoutineFailed, notifyRoutineFinished, resolveRoutineTrouble } from "./notification-producers";
-import { enqueue } from "./outbox";
 import { claimInitiative } from "./proactive-delivery";
-import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
-import { startGatheredRun, startGatheredRuns } from "./routine-events";
+import { lodiFor, saidKey, saidOnce } from "./right-hand-proactive";
+import { insertRoutineSlots, startGatheredRun, startGatheredRuns } from "./routine-events";
 import {
   endedItsRoutine,
   pauseRoutine,
@@ -122,7 +121,9 @@ export async function lastGoodRun(db: Executor, routineId: string): Promise<numb
 
 /** `saidOnce` keys of the right hand's fixes: one retry and one resume of a routine since its last good run. */
 export const routineRetryKey = (routineId: string, lastGood: number) => `team_watch.retry:${routineId}:${lastGood}`;
-export const routineResumeKey = (routineId: string, lastGood: number) => `team_watch.resume:${routineId}:${lastGood}`;
+export const ROUTINE_RESUME_PREFIX = "team_watch.resume:";
+export const routineResumeKey = (routineId: string, lastGood: number) =>
+  `${ROUTINE_RESUME_PREFIX}${routineId}:${lastGood}`;
 /** The failure that retry held back was told. */
 const heldToldKey = (routineId: string, lastGood: number) => `${routineRetryKey(routineId, lastGood)}:told`;
 
@@ -157,25 +158,12 @@ async function retryOutsideFailure(
   if (!r?.active || r.deletedAt || r.triggerType !== "schedule" || !r.nextRunAt) return false;
   if (r.nextRunAt.getTime() - Date.now() < ROUTINE_RETRY_ROOM_MS) return false;
   if (!outsideRoutineFailure(ended.code, row?.error)) return false;
-  if (!(await lodiSwitches(db, ended.orgId)).teamWatch || !(await lodiFor(db, ended.orgId))) return false;
+  if (!(await lodiFor(db, ended.orgId, undefined, "teamWatch"))) return false;
   const at = new Date(Date.now() + ROUTINE_RETRY_AFTER_MS);
   return db.transaction(async (tx) => {
     if (!(await saidOnce(tx, ended.orgId, routineRetryKey(r.id, lastGood)))) return false;
-    const [run] = await tx
-      .insert(routineRuns)
-      .values({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" })
-      .onConflictDoNothing()
-      .returning();
-    if (!run) return false;
-    await enqueue(tx, {
-      orgId: r.orgId,
-      kind: "routine.run",
-      payload: { routineRunId: run.id },
-      dedupeKey: `routine.run:${run.id}`,
-      runAt: at,
-      maxAttempts: 3,
-    });
-    return true;
+    const [run] = await insertRoutineSlots(tx, [{ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" }], at);
+    return Boolean(run);
   });
 }
 

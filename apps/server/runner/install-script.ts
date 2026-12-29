@@ -15,6 +15,7 @@ import {
   PASTA_PROFILE_NAME,
 } from "@dougbot/setup/src/box";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
+import { withoutTrailingSlashes } from "@dougbot/tokens/server-url";
 import { BOX_APT_PACKAGES } from "./box-plan";
 import { DEFAULT_AGENT_UID_RANGE, LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "./config";
 import { DOUGBOT_NAMES, LEGACY_NAMES } from "./names";
@@ -24,16 +25,7 @@ export function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/**
- * `address` without the slashes it ends with, read from the end. Not by `/\/+$/`: the address comes from outside (the
- * server's settings, a request), and that pattern reads each run of slashes that doesn't end the text again from each
- * of its slashes, quadratic in the run's length.
- */
-export function withoutTrailingSlashes(address: string): string {
-  let end = address.length;
-  while (end > 0 && address.charAt(end - 1) === "/") end--;
-  return address.slice(0, end);
-}
+export { withoutTrailingSlashes };
 
 /**
  * The Bun a system-mode runner runs on, and any runner whose computer has no

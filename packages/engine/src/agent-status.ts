@@ -1,27 +1,30 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
-import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
-import { type Agent, getAgentCached } from "./agents";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { type AgentWork, agentWorkFor, bareWork, quotaWaitOf } from "./agent-work";
+import { type Agent, cachedAgentRows, getAgentCached } from "./agents";
 import { LATER_JOB } from "./brakes";
 import { caches, cachesEnabled } from "./cache";
 import { getChannelCached } from "./channel-cache";
+import { publicChannelIds } from "./channels";
 import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
 import { type PendingReturn, pendingReturns } from "./follow-through";
 import { cutText } from "./format";
+import { groupBy } from "./groups";
 import type { Judge } from "./judge";
 import { requirePermission } from "./organizations";
-import { type OutOfOffice, outOfOffice } from "./out-of-office";
+import { OUT_OF_OFFICE_COLUMNS, type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
-import { computerWaitOf, outageParkedOf, outageParkedSql, outageQuotaSql, usageWaitOf } from "./runs";
+import { outageParkedSql, outageQuotaSql, usageWaitSql } from "./runs";
 import { SECRET_HOLD_MS } from "./secret-hold";
 import { toolGroupKey } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { liveWorksByAgent, type WorkView } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
 
-const { agentQuestions, agents, agentRuns, channels, issues, messages, missions, outbox, secretRequests } = schema;
+const { agentQuestions, agents, agentRuns, issues, messages, missions, outbox, secretRequests } = schema;
 type AgentRunRow = typeof agentRuns.$inferSelect;
 
 /**
@@ -34,72 +37,15 @@ type AgentRunRow = typeof agentRuns.$inferSelect;
  * - `offline`: held by the people who run the server. An agent with no AI is drawn offline by the apps,
  *   which already know it (`GET …/ai-status`).
  */
-export type AgentPresence = "online" | "busy" | "away" | "out" | "offline";
+export type AgentPresence = AppApi.AgentPresence;
 
 /** What a line the server picked says (ADR 0084 §8); the apps word it in their language. */
-export type AgentStatusKind =
-  | "task"
-  | "routine"
-  | "mission"
-  | "channel"
-  | "browsing"
-  | "coding"
-  | "files"
-  | "wiki"
-  | "planning"
-  | "data"
-  | "mail"
-  | "connector"
-  | "computer"
-  | "waiting_approval"
-  | "waiting_answer"
-  | "waiting_computer"
-  /** In line for room on a shared computer (`computer-queue.ts`). */
-  | "queued_computer"
-  | "waiting_plan"
-  | "waiting_budget"
-  | "provider_down"
-  /** Out of office (§12): its plan hit its limit, back at `until` (null: the plan didn't say when). */
-  | "out_of_plan"
-  /** Out of office (§12): its monthly budget is spent, back at `until` (the next month). */
-  | "out_of_budget"
-  /** Long work in the background (ADR 0121): `subject` its title (only where everyone may read it), `count` how many. */
-  | "work";
+export type AgentStatusKind = AppApi.AgentStatusKind;
 
 /** An agent's line: its own words (`self`), one picked for its run (`auto`), or what its run waits on (`wait`). */
-export interface AgentStatusLine {
-  by: "self" | "auto" | "wait";
-  text: string | null;
-  kind: AgentStatusKind | null;
-  subject: string | null;
-  emoji: string | null;
-  until: string | null;
-  /** With `provider_down`: it waits on a spent AI quota instead, with when it renews if known. */
-  quota?: QuotaWait;
-  /** Since when (a work's start). */
-  since?: string;
-  /** How many background works it is on (with `kind` `work`), or conversations wait for it (out of office). */
-  count?: number;
-  /** A second work's title, for "Em 2 trabalhos: A e B". */
-  second?: string | null;
-  /** One work that waits: on what (`approval`, `answer`, `plan`, `computer`, `line`). */
-  wait?: "approval" | "answer" | "plan" | "computer" | "line";
-}
+export type AgentStatusLine = AppApi.AgentStatusLine;
 
-export interface AgentStatusView {
-  agentId: string;
-  presence: AgentPresence;
-  status: AgentStatusLine | null;
-  /** Its last run's end (or now while one is going), ISO; null = it never worked. */
-  activeAt: string | null;
-  /**
-   * Something of its own is thinking now (a run, or long work at work): the apps draw it at work whatever they read of
-   * its AI, which for the right hand is each viewer's own.
-   */
-  working: boolean;
-  /** For one viewer (`agentStatuses`): its most important work and where it shows (`agent-work.ts`); null: none. */
-  work?: AgentWork | null;
-}
+export type AgentStatusView = AppApi.AgentStatusView;
 
 /** A run going this long is heavy work: the agent reads as busy. */
 export const AGENT_HEAVY_AFTER_MS = 2 * 60_000;
@@ -136,10 +82,10 @@ export async function agentStatuses(
   orgId: string,
   now = new Date(),
 ): Promise<(AgentStatusView & { work: AgentWork | null })[]> {
-  await requirePermission(db, actorId, orgId, "read");
+  const membership = await requirePermission(db, actorId, orgId, "read");
   const [list, sees, work, rightHand, returns] = await Promise.all([
     loadAgentStatuses(db, orgId, now),
-    routineSeer(db, orgId, actorId),
+    routineSeer(db, orgId, actorId, undefined, membership),
     agentWorkFor(db, actorId, orgId, new Date(now.getTime() - AGENT_HEARTBEAT_FRESH_MS)),
     rightHandId(db, orgId),
     pendingReturns(db, actorId, orgId),
@@ -204,57 +150,25 @@ export async function loadAgentStatuses(
   orgId: string,
   now = new Date(),
   ids?: string[],
-  options?: { skipLastRunAt?: boolean },
+  options?: { skipLastRunAt?: boolean; works?: ReturnType<typeof liveWorksByAgent> },
 ): Promise<AgentStatusView[]> {
   if (ids?.length === 0) return [];
   const ofAgents = ids ? [inArray(agents.id, ids)] : [];
   const ofRuns = ids ? [inArray(agentRuns.agentId, ids)] : [];
   const [list, open] = await Promise.all([
     options?.skipLastRunAt && ids && cachesEnabled()
-      ? Promise.all(ids.map((id) => getAgentCached(db, orgId, id))).then((rows) =>
-          rows
-            .filter((a): a is Agent => Boolean(a && !a.archivedAt && !a.deletedAt))
-            .map((a) => ({
-              id: a.id,
-              orgId: a.orgId,
-              model: a.model,
-              credentialId: a.credentialId,
-              brain: a.brain,
-              brainAccountId: a.brainAccountId,
-              brainModel: a.brainModel,
-              brainAccountPinned: a.brainAccountPinned,
-              fallbackMode: a.fallbackMode,
-              ownerUserId: a.ownerUserId,
-              machineId: a.machineId,
-              monthlyBudgetNanoUsd: a.monthlyBudgetNanoUsd,
-              heldAt: a.operatorHoldAt,
-              statusText: a.statusText,
-              statusEmoji: a.statusEmoji,
-              statusBusy: a.statusBusy,
-              statusRunId: a.statusRunId,
-              statusUntil: a.statusUntil,
-              statusSource: a.statusSource,
-              statusKind: a.statusKind,
-              statusSubject: a.statusSubject,
-              builtin: a.builtin,
-              createdAt: a.createdAt,
-              lastRunAt: null as Date | string | null,
-            })),
-        )
+      ? cachedAgentRows(db, orgId, ids).then((rows) => {
+          const active = new Map(
+            rows.filter((a): a is Agent => Boolean(a && !a.archivedAt && !a.deletedAt)).map((a) => [a.id, a]),
+          );
+          return ids.flatMap((id) => {
+            const a = active.get(id.toLowerCase());
+            return a ? [{ ...a, heldAt: a.operatorHoldAt, lastRunAt: null }] : [];
+          });
+        })
       : db
           .select({
-            id: agents.id,
-            orgId: agents.orgId,
-            model: agents.model,
-            credentialId: agents.credentialId,
-            brain: agents.brain,
-            brainAccountId: agents.brainAccountId,
-            brainModel: agents.brainModel,
-            brainAccountPinned: agents.brainAccountPinned,
-            fallbackMode: agents.fallbackMode,
-            ownerUserId: agents.ownerUserId,
-            machineId: agents.machineId,
-            monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
+            ...OUT_OF_OFFICE_COLUMNS,
             heldAt: agents.operatorHoldAt,
             statusText: agents.statusText,
             statusEmoji: agents.statusEmoji,
@@ -264,7 +178,6 @@ export async function loadAgentStatuses(
             statusSource: agents.statusSource,
             statusKind: agents.statusKind,
             statusSubject: agents.statusSubject,
-            builtin: agents.builtin,
             createdAt: agents.createdAt,
             // Its last finished run however long ago ("Parado desde…"): none means it never worked. Newest first along
             // the (org, agent, created) index, so this stops at the first one.
@@ -306,11 +219,15 @@ export async function loadAgentStatuses(
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.status, [...ACTIVE, ...WAITING]), ...ofRuns)),
   ]);
-  const [works, outs] = await Promise.all([liveWorksByAgent(db, orgId, ids), outOfOffice(db, orgId, list, { now })]);
+  const [works, outs] = await Promise.all([
+    options?.works ?? liveWorksByAgent(db, orgId, ids),
+    outOfOffice(db, orgId, list, { now }),
+  ]);
   const publicIds = await publicChannelIds(
     db,
     orgId,
     [...works.values()].flat().map((w) => w.channelId),
+    true,
   );
   const ms = now.getTime();
   // A running run without a recent heartbeat lost its worker: it doesn't count (recovery takes it within a minute).
@@ -324,10 +241,11 @@ export async function loadAgentStatuses(
     .map((r) =>
       r.status === "running" && r.waitingMachineId ? { ...r, status: "waiting_input" as const, waitCode: "busy" } : r,
     );
+  const shortRuns = groupBy(alive, (r) => (r.workId ? undefined : r.agentId));
   const runById = new Map(alive.map((r) => [r.id, r]));
   return list.map((a) => {
     // Long work (ADR 0121) speaks through its own line below, never through the wait lines.
-    const runs = alive.filter((r) => r.agentId === a.id && !r.workId);
+    const runs = shortRuns.get(a.id) ?? [];
     const working = runs.filter((r) => (ACTIVE as readonly string[]).includes(r.status));
     const long = (r: (typeof runs)[number]) =>
       r.startedAt !== null && ms - r.startedAt.getTime() >= AGENT_HEAVY_AFTER_MS;
@@ -433,22 +351,6 @@ function workLine(list: WorkView[], publicIds: Set<string>): AgentStatusLine {
     second: list[1] ? titled(list[1]) : null,
     ...(wait ? { wait } : {}),
   };
-}
-
-async function publicChannelIds(db: Database, orgId: string, ids: string[]) {
-  if (ids.length === 0) return new Set<string>();
-  const rows = await db
-    .select({ id: channels.id })
-    .from(channels)
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        inArray(channels.id, [...new Set(ids)]),
-        eq(channels.kind, "channel"),
-        eq(channels.visibility, "public"),
-      ),
-    );
-  return new Set(rows.map((r) => r.id));
 }
 
 interface StoredStatus {
@@ -1065,18 +967,23 @@ export async function loadDelegatorAgentStats(
   const [activeRuns, lastRunRows, pendingWakes] = await Promise.all([
     db
       .select({
-        id: agentRuns.id,
+        // Existence checks keep one row per run even with multiple open cards.
+        question: sql<boolean>`exists (select 1 from ${agentQuestions} q
+          where q.org_id = agent_runs.org_id and q.run_id = agent_runs.id and q.status = 'open')`,
+        secret: sql<boolean>`exists (select 1 from ${secretRequests} s
+          where s.org_id = agent_runs.org_id and s.run_id = agent_runs.id and s.status = 'pending'
+            and s.created_at > ${new Date(Date.now() - SECRET_HOLD_MS).toISOString()}::timestamptz)`,
         agentId: agentRuns.agentId,
         status: agentRuns.status,
-        pendingMessageIds: agentRuns.pendingMessageIds,
-        afterMessageIds: agentRuns.afterMessageIds,
+        messages: sql<number>`cardinality(${agentRuns.pendingMessageIds}) + cardinality(${agentRuns.afterMessageIds})`,
         startedAt: agentRuns.startedAt,
         workingSince: agentRuns.workingSince,
         heartbeatAt: agentRuns.heartbeatAt,
         updatedAt: agentRuns.updatedAt,
         createdAt: agentRuns.createdAt,
-        waitingMachineId: agentRuns.waitingMachineId,
-        transcript: agentRuns.transcript,
+        computer: sql<boolean>`${agentRuns.waitingMachineId} is not null and ${agentRuns.status} in ('running','waiting_input')`,
+        usage: usageWaitSql,
+        outage: outageParkedSql,
       })
       .from(agentRuns)
       .where(
@@ -1098,7 +1005,8 @@ export async function loadDelegatorAgentStats(
       .groupBy(agentRuns.agentId),
     db
       .select({
-        payload: outbox.payload,
+        agentId: sql<string>`${outbox.payload}->>'agentId'`,
+        parkReason: sql<string | null>`${outbox.payload}->>'parkReason'`,
         createdAt: outbox.createdAt,
       })
       .from(outbox)
@@ -1112,37 +1020,6 @@ export async function loadDelegatorAgentStats(
       ),
   ]);
 
-  const activeRunIds = activeRuns.map((r) => r.id);
-  const [openSecrets, openQuestions] =
-    activeRunIds.length > 0
-      ? await Promise.all([
-          db
-            .select({ runId: secretRequests.runId })
-            .from(secretRequests)
-            .where(
-              and(
-                eq(secretRequests.orgId, orgId),
-                eq(secretRequests.status, "pending"),
-                // Older than that, its run went on without it.
-                gt(secretRequests.createdAt, new Date(Date.now() - SECRET_HOLD_MS)),
-                inArray(secretRequests.runId, activeRunIds),
-              ),
-            ),
-          db
-            .select({ runId: agentQuestions.runId })
-            .from(agentQuestions)
-            .where(
-              and(
-                eq(agentQuestions.orgId, orgId),
-                eq(agentQuestions.status, "open"),
-                inArray(agentQuestions.runId, activeRunIds),
-              ),
-            ),
-        ])
-      : [[], []];
-
-  const secretRunIds = new Set(openSecrets.map((s) => s.runId));
-  const questionRunIds = new Set(openQuestions.map((q) => q.runId));
   const lastAtByAgent = new Map<string, number>();
   for (const row of lastRunRows) {
     if (!row.lastAt) continue;
@@ -1150,52 +1027,34 @@ export async function loadDelegatorAgentStats(
     if (!Number.isNaN(ms)) lastAtByAgent.set(row.agentId, ms);
   }
 
+  const runsByAgent = groupBy(activeRuns, (r) => r.agentId);
+  const wakesByAgent = groupBy(pendingWakes, (w) => w.agentId);
   for (const agentId of uniqueIds) {
-    const runs = activeRuns.filter((r) => r.agentId === agentId);
-    const wakes = pendingWakes.filter((w) => (w.payload as { agentId?: unknown })?.agentId === agentId);
-    const running = runs.filter((r) => r.status === "running");
-    const queued = runs.filter((r) => r.status === "queued");
-
-    const status: DelegatorAgentStats["status"] =
-      running.length > 0 ? "working" : queued.length > 0 || wakes.length > 0 ? "queued" : "ready";
-
-    let queuedMessages = queued.length + wakes.length;
-    for (const r of runs) {
-      queuedMessages += (r.pendingMessageIds?.length ?? 0) + (r.afterMessageIds?.length ?? 0);
-    }
-
+    const runs = runsByAgent.get(agentId) ?? [];
+    const wakes = wakesByAgent.get(agentId) ?? [];
+    let queuedMessages = wakes.length;
     let minTurnStartMs: number | null = null;
-    for (const r of running) {
-      const start = r.workingSince ?? r.startedAt ?? r.createdAt;
-      const ms = start.getTime();
-      if (minTurnStartMs === null || ms < minTurnStartMs) minTurnStartMs = ms;
-    }
-
+    let status: DelegatorAgentStats["status"] = wakes.length ? "queued" : "ready";
     const waits = new Set<AgentWaitReason>();
     for (const r of runs) {
-      if (r.status === "waiting_approval") waits.add("approval");
-      if (secretRunIds.has(r.id)) waits.add("secret");
-      const compWait = computerWaitOf(r);
-      if (compWait !== null) waits.add("computer");
-      const usageWait = usageWaitOf(r);
-      if (usageWait === "plan") waits.add("plan");
-      else if (usageWait === "budget") waits.add("budget");
-      const outageWait = outageParkedOf(r);
-      if (outageWait) waits.add("outage");
-      if (
-        questionRunIds.has(r.id) ||
-        (r.status === "waiting_input" &&
-          compWait === null &&
-          usageWait === null &&
-          !outageWait &&
-          !secretRunIds.has(r.id))
-      ) {
-        waits.add("input");
+      queuedMessages += r.messages;
+      if (r.status === "running") {
+        status = "working";
+        const ms = (r.workingSince ?? r.startedAt ?? r.createdAt).getTime();
+        if (minTurnStartMs === null || ms < minTurnStartMs) minTurnStartMs = ms;
+      } else if (r.status === "queued") {
+        queuedMessages++;
+        if (status === "ready") status = "queued";
       }
+      if (r.status === "waiting_approval") waits.add("approval");
+      if (r.secret) waits.add("secret");
+      if (r.computer) waits.add("computer");
+      if (r.usage) waits.add(r.usage);
+      if (r.outage) waits.add("outage");
+      if (r.question || (r.status === "waiting_input" && !r.computer && !r.usage && !r.outage && !r.secret))
+        waits.add("input");
     }
-    for (const w of wakes) {
-      if ((w.payload as { parkReason?: unknown })?.parkReason === "task_limit") waits.add("task_limit");
-    }
+    if (wakes.some((w) => w.parkReason === "task_limit")) waits.add("task_limit");
 
     let maxActivityMs = lastAtByAgent.get(agentId) ?? null;
     const bump = (d: Date | null | undefined) => {

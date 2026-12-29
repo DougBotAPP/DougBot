@@ -1,4 +1,5 @@
-import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz } from "./columns";
 
 /**
  * People waiting for access (the landing page has no sign-up, only this
@@ -16,15 +17,15 @@ export const waitlistEntries = pgTable(
     locale: text().notNull().default("en"),
     /** Where they joined from ("landing"). */
     source: text().notNull().default("landing"),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /** Set when the invitation for their wave goes out. */
-    invitedAt: timestamp({ withTimezone: true }),
+    invitedAt: timestamptz(),
     /** Set when they open the link in the confirmation email. Unconfirmed entries are never invited. */
-    confirmedAt: timestamp({ withTimezone: true }),
+    confirmedAt: timestamptz(),
     /** sha256 of the token in the latest confirmation link (the token itself is only in the email). */
     confirmTokenHash: text(),
     /** When the latest confirmation email was queued (the link expires 48 h after). */
-    confirmSentAt: timestamp({ withTimezone: true }),
+    confirmSentAt: timestamptz(),
     /** How many confirmation emails went out, capped so the form can't flood an inbox. */
     confirmSends: integer().notNull().default(0),
   },
@@ -58,8 +59,8 @@ export const partnerWaitlistEntries = pgTable(
     source: text().notNull().default("partners"),
     /** The form's other questions: an answer key to a text or to the options picked. */
     answers: jsonb().$type<Record<string, string | string[]>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [uniqueIndex("partner_waitlist_entries_email").on(t.email)],
 );

@@ -22,7 +22,7 @@ import {
   updateRoutine,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setupEach } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 import { briefs, channelRoutine, fire, messagesIn, minutesFromNow, routineDeps } from "./routine-fixtures";
 import { fakeGithub } from "./tool-fixtures";
@@ -36,11 +36,7 @@ import { fakeGithub } from "./tool-fixtures";
 
 setDefaultTimeout(60_000);
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
 /** A routine's background run is the one offered `hand_off`. */
 const isRoutine = (req: ModelRequest) => (req.tools ?? []).some((t) => t.name === "hand_off");
@@ -74,7 +70,7 @@ const cardsOf = async (fx: Fixture) =>
   );
 
 test("a routine set to act tells another agent: it wakes, and its reply reaches where the routine reports", async () => {
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     judge: (kind) => (kind === "note_reply" ? 0.9 : undefined),
@@ -137,7 +133,7 @@ test("a routine set to act tells another agent: it wakes, and its reply reaches 
 test("a routine's tell_agent is never set aside as noise: the colleague wakes on it, even on an alert", async () => {
   const results: string[] = [];
   const note = "Sentry: ResizeObserver loop limit exceeded, check whether it's the checkout one";
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     // A judge that reads every unrequested item as noise.
@@ -171,7 +167,7 @@ test("a routine's tell_agent is never set aside as noise: the colleague wakes on
 
 test("a routine posts only where its creator can post, and writes in a DM only to its creator; its @mention wakes the agent", async () => {
   const results: string[] = [];
-  f = await setup({
+  const f = await setup({
     handOff: true,
     chatTools: true,
     judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
@@ -225,7 +221,7 @@ test("a routine posts only where its creator can post, and writes in a DM only t
 
 test("a routine wakes only agents its creator can talk to", async () => {
   const results: string[] = [];
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     reply: (req) => {
@@ -259,7 +255,7 @@ test("a routine wakes only agents its creator can talk to", async () => {
 test("a consulted agent's approval for a routine's question shows where the routine reports", async () => {
   const github = fakeGithub();
   const WHY = "The PR #42 is stale and its branch was replaced by #57: closing it keeps the queue honest.";
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     toolSources: [github.source],
@@ -309,7 +305,7 @@ const pingPong = (req: ModelRequest) => {
 };
 
 test("loops stay held: agents a routine's post set off stop at the limit of work nobody asked for, with one card for its creator", async () => {
-  f = await setup({
+  const f = await setup({
     handOff: true,
     chatTools: true,
     judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
@@ -340,7 +336,7 @@ test("loops stay held: agents a routine's post set off stop at the limit of work
 
 test("a routine's tell_agent at the limit is refused, and the card goes where the routine reports", async () => {
   const results: string[] = [];
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     reply: (req) => {
@@ -382,7 +378,7 @@ test("a routine's tell_agent at the limit is refused, and the card goes where th
 });
 
 test("only its creator sets what a routine does: anyone else takes it over first", async () => {
-  f = await setup();
+  const f = await setup();
   const bob = await addMember(f.db, f.org.id, "member", "bob");
   const routine = await channelRoutine(f, { prompt: "Veja o PR #42." });
   // Bob's routine on an agent Ana owns: it acts (ADR 0109), so it would reach Bob's rooms and the agents Bob talks to.
@@ -399,7 +395,7 @@ test("only its creator sets what a routine does: anyone else takes it over first
 
 test("a routine set to act posts the file its run made, and the post's audit names the routine", async () => {
   let fileId = "";
-  f = await setup({
+  const f = await setup({
     handOff: true,
     chatTools: true,
     reply: (req) => {
@@ -436,7 +432,7 @@ test("a routine set to act posts the file its run made, and the post's audit nam
 
 test("an agent a routine told keeps within its creator's rooms: it can't post where the creator can't", async () => {
   const results: string[] = [];
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     chatTools: true,
@@ -474,7 +470,7 @@ test("an agent a routine told keeps within its creator's rooms: it can't post wh
 });
 
 test("what a routine handed off lands where it reports even while its run is still at work, and its run is told so", async () => {
-  f = await setup({ handOff: true, askAgent: true });
+  const f = await setup({ handOff: true, askAgent: true });
   const iris = await agentIn(f, "Iris", "iris");
   const routine = await channelRoutine(f, { access: "act", prompt: "Cobre a Iris até o PR #42 ficar pronto." });
   await fire(f, routine.id, new Date());
@@ -519,7 +515,7 @@ test("what a routine handed off lands where it reports even while its run is sti
 });
 
 test("a scheduled routine's run on Claude Code lists ask_agent and tell_agent, in its turn and through the bridge", async () => {
-  f = await setup({
+  const f = await setup({
     handOff: true,
     askAgent: true,
     reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),

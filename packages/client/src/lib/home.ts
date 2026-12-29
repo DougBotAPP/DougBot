@@ -1,6 +1,6 @@
 import type { AppNotification, Channel, DirectMessage, DmTabSummary, Routine, WaitingItem } from "../api/types";
 import { frontRow } from "./dm-tabs";
-import { isVisible, sortWaiting } from "./notifications";
+import { isVisible, matchesFilter, sortWaiting } from "./notifications";
 import { can } from "./permissions";
 import { type StartPlace, startPlace } from "./start-place";
 import { looksUnread } from "./unread";
@@ -24,7 +24,7 @@ const isDone = (n: AppNotification) =>
 
 /** "Esperando você", from the inbox: what still waits on me (not done, not snoozed), in the inbox's order. */
 export const homeWaiting = (items: AppNotification[], now = Date.now()) =>
-  sortWaiting(items.filter((n) => n.waiting && isVisible(n, now)));
+  sortWaiting(items.filter((n) => matchesFilter(n, "waiting", now)));
 
 /**
  * My widgets that stopped updating (ADR 0135): they show in "Waiting on you" with Resolve until their next good
@@ -59,11 +59,22 @@ export function upcomingRoutines<T extends Pick<Routine, "active" | "nextRunAt">
   now = Date.now(),
   max = 3,
 ): T[] {
-  const at = (r: T) => new Date(r.nextRunAt ?? "").getTime();
-  return routines
-    .filter((r) => r.active && r.target?.type !== "widget" && at(r) > now)
-    .sort((a, b) => at(a) - at(b))
-    .slice(0, max);
+  // The two screens need one or three upcoming runs. Parse each date once, retaining stable order for ties.
+  const slots: { routine: T; at: number }[] = [];
+  const few = max >= 0 && max <= 3;
+  for (const routine of routines) {
+    if (!routine.active || routine.target?.type === "widget" || !routine.nextRunAt) continue;
+    const at = Date.parse(routine.nextRunAt);
+    if (!(at > now)) continue;
+    if (few && slots.length >= max && at >= (slots.at(-1)?.at ?? -Infinity)) continue;
+    slots.push({ routine, at });
+    if (few) {
+      slots.sort((a, b) => a.at - b.at);
+      if (slots.length > max) slots.pop();
+    }
+  }
+  if (!few) slots.sort((a, b) => a.at - b.at);
+  return slots.slice(0, max).map((x) => x.routine);
 }
 
 /** What this person may do of a new workspace's setup, from this membership and the agents they own. */
@@ -106,9 +117,27 @@ export function homeUnread(
 ) {
   const unreadByAsk = new Map<string, number>();
   const dmChannels = new Set<string>();
+  const byChannel = new Map<string, (typeof asks)[number][]>();
+  for (const ask of asks) {
+    const id = ask.source.dmId ?? ask.source.channelId;
+    if (id === undefined) continue;
+    const rows = byChannel.get(id);
+    if (rows) rows.push(ask);
+    else byChannel.set(id, [ask]);
+  }
   const represented = (channelId: string, lastMessageId: string | undefined, unread: number) => {
-    const matches = asks.filter((ask) => askStandsFor(ask, { channelId, lastMessageId }));
-    const row = matches.find((ask) => ask.source.messageId === lastMessageId) ?? matches[0];
+    const rows = byChannel.get(channelId);
+    if (!rows) return false;
+    const conversation = { channelId, lastMessageId };
+    let row: (typeof asks)[number] | undefined;
+    for (const ask of rows) {
+      if (!askStandsFor(ask, conversation)) continue;
+      if (ask.source.messageId === lastMessageId) {
+        row = ask;
+        break;
+      }
+      row ??= ask;
+    }
     if (!row) return false;
     unreadByAsk.set(row.id, unread);
     return true;

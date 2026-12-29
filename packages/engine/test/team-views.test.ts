@@ -13,12 +13,9 @@ import {
   setMemberRoles,
   updateAgentGroup,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const seats = async (fx: Fixture, agentId: string) =>
   (
@@ -30,7 +27,7 @@ const seats = async (fx: Fixture, agentId: string) =>
 
 describe("Equipe's data (ADR 0148)", () => {
   test("each agent's channels: public ones, and a private one only for who is in it", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "diretoria", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, secret.id, { agentId: f.agent.id });
@@ -51,7 +48,7 @@ describe("Equipe's data (ADR 0148)", () => {
   });
 
   test("a setor's color, icon, lead and substitute: checked, and cleared with null", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const deps = { db: f.db, pubsub: f.pubsub };
     const [made] = await createAgentGroup(deps, f.owner.id, f.org.id, {
@@ -85,7 +82,7 @@ describe("Equipe's data (ADR 0148)", () => {
   });
 
   test("the map's drag is the right hand's settings card in my DM with it: nothing moves until it is applied", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const deps = { db: f.db, pubsub: f.pubsub };
     const sales = await createChannel(f.db, f.owner.id, f.org.id, { name: "vendas" });
     const out = await proposeChannelMove(deps, f.owner.id, f.org.id, {
@@ -115,7 +112,7 @@ describe("Equipe's data (ADR 0148)", () => {
   });
 
   test("a drop on a channel the person can't see is refused whole, never a bare leave row", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const member = await addMember(f.db, f.org.id, "member");
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "diretoria", visibility: "private" });
     await expect(
@@ -131,7 +128,7 @@ describe("Equipe's data (ADR 0148)", () => {
   });
 
   test("dropping where it already is changes nothing", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await expect(
       proposeChannelMove({ db: f.db }, f.owner.id, f.org.id, {
         agentId: f.agent.id,

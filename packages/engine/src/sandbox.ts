@@ -118,6 +118,7 @@ export async function getSandboxSettings(db: Database, orgId: string): Promise<S
     if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
     return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
   };
+  if ("rollback" in db) return load();
   if (cachesEnabled()) {
     return caches.orgResources.getOrLoad(`${orgId}:sandboxSettings`, load) as Promise<SandboxSettings>;
   }

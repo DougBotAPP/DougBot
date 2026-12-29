@@ -44,8 +44,8 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useWatchableComputer } from "../chat/DmComputerButton";
 import { openComputer } from "../computer/AgentComputerRow";
+import { useWatchableComputer } from "../computer/useAgentComputer";
 import { StatusLine } from "../devices/parts";
 import { useDeviceMutation, useDevices } from "../devices/queries";
 import { AgentFace, OpensAgent } from "../shared/Face";
@@ -253,7 +253,7 @@ interface OpenComputerProps {
   onOpen?: () => void;
 }
 
-/** "Open the computer", for whoever may watch the agent's computer (as the DM header's own button). */
+/** "Open the computer", for whoever may watch the agent's computer. */
 function OpenComputer({ agentId, onOpen }: OpenComputerProps) {
   const { t } = useTranslation();
   const sheet = useSheet();

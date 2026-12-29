@@ -7,13 +7,13 @@ import { titledWithUnread } from "@dougbot/client/lib/unread";
 import { setClientProductName } from "@dougbot/i18n/brand";
 import {
   chooseLocale,
-  createI18n,
   detectedLocale,
   readLocaleState,
   rebrandLoaded,
   savedLocale,
   translateTabTitle,
 } from "../src/i18n";
+import { createI18n } from "./i18n";
 
 beforeEach(() => localStorage.clear());
 

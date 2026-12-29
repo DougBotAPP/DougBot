@@ -4,7 +4,7 @@ import type { ModelRequest } from "@dougbot/providers";
 import { createAgent, drainOutbox, postPersonMessage } from "../src";
 import { noticeText } from "../src/notices";
 import { type Teammate, unblockNudge, unblockStep, untoldLifters, whoLifts } from "../src/unblock";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * A colleague's block another agent can lift (docs/adr/doug-0235-loose-ends-read-in-code.md): that agent hears it from the
@@ -95,10 +95,7 @@ describe("who can lift a block", () => {
 
 // ── End to end: @dev asks @infra, whose block @ops can lift ──────────────────
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const textOf = (req: ModelRequest) => JSON.stringify(req.messages);
 const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
@@ -109,7 +106,7 @@ const call = (name: string, input: Record<string, unknown>) => ({ chunks: [], to
 
 /** @dev asks @infra for the page; `step` is what @infra's answer waits on, `dev` how @dev goes on from that answer. */
 async function team(step: string, dev: (req: ModelRequest, nudged: boolean) => ReturnType<typeof say>) {
-  f = await setup({
+  const f = await setup({
     askAgent: true,
     judge: (kind) => (kind === "note_reply" ? 0.9 : undefined),
     reply: (req) => {

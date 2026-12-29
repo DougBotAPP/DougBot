@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
 import type { Agent, ComputerSetup, ComputerSetupStep, Edition, Machine } from "../api/types";
 import { managesAgent } from "./audience";
-import { type ComputerState, computerKind, computerState, machineTitle } from "./machines";
+import { type ComputerState, computerKind, computerState, machineForAgent, machineTitle } from "./machines";
 import { isRightHand } from "./right-hand-id";
 
 /** "Pronto" stays this long before the step line goes away. */
@@ -218,7 +218,7 @@ export const useEtaNow = (shown: boolean) => useSyncExternalStore(shown ? showEt
  * waiting or a problem, or a minute gone since people started waiting (with no time said, only that).
  */
 export function promisesEmail(view: SetupView, nowMs: number): boolean {
-  if (!view.notifyByEmail || view.phase === "ready") return false;
+  if (!view.notifyByEmail || !setupPending(view)) return false;
   if (view.phase === "waiting" || view.phase === "problem") return true;
   if (view.secondsLeft !== null && view.secondsLeft > 60) return true;
   return view.waited !== null && view.waited + Math.max(0, nowMs - view.receivedAt) / 1000 > 60;
@@ -437,10 +437,7 @@ export function agentComputerPick(input: {
   currentId?: string;
 }) {
   const { agent, meId, administrator, setup } = input;
-  const value =
-    input.currentId ??
-    input.machines.find((machine) => machine.agents.some((member) => member.id === agent.id))?.id ??
-    NO_COMPUTER;
+  const value = input.currentId ?? machineForAgent(input.machines, agent.id)?.id ?? NO_COMPUTER;
   const noComputer = noComputerChoice(setup, value === NO_COMPUTER);
   const editable = canChooseAgentComputer(agent, meId);
   const choices = input.machines.filter((machine) => {

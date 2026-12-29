@@ -2,11 +2,11 @@ import {
   type Agent,
   type ArtifactDetail,
   type ArtifactRef,
-  type BrainEffortSetting,
   type BrowserHandoff,
   type ConnectionStatus,
   heldTakeoversHere,
   inMainTimeline,
+  keepReplies,
   keys,
   type LateReply,
   type LiveRun,
@@ -15,9 +15,11 @@ import {
   type Message,
   type MessageMedia,
   type MessagePin,
+  messageLiveRef,
   messagesServed,
   type OlderPages,
   OPEN_THREAD,
+  olderPageWriter,
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
@@ -67,17 +69,17 @@ import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import type { RecallItem } from "@dougbot/client/lib/attach-recall";
 import { moveAttachment } from "@dougbot/client/lib/attachment-order";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
-import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
-import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
-import { CHAT_RHYTHM, firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
+import { brainCommand, reloadSkills, watchSchedule } from "@dougbot/client/lib/brain-commands";
+import { runPosition, screenAboveEnd, seekPage } from "@dougbot/client/lib/chat";
+import { CHAT_RHYTHM, firstUnreadRow, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { type ConversationWait, conversationWaits } from "@dougbot/client/lib/computer-queue";
 import {
-  asExchanges,
+  consultationIndex,
   consultBlocksNearEnd,
   consultNoticeFolds,
   relayedAnswers,
+  visibleHandoffs,
 } from "@dougbot/client/lib/consult-group";
-import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { dmOfChannel, frontOf } from "@dougbot/client/lib/dm-tabs";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
@@ -110,6 +112,7 @@ import { makingMedia, stopsMovedOn } from "@dougbot/client/lib/work";
 import { brandName } from "@dougbot/i18n/brand";
 import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { LegendListRef, OnViewableItemsChanged } from "@legendapp/list/react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -225,6 +228,7 @@ import { threadTitle } from "../chats/logic";
 import { MediaMaking } from "../files/MediaMaking";
 import { pictureCopy } from "../files/source";
 import { chatHref, consultationHref, notificationHref } from "../links/logic";
+import { takeLiveQuote, talkKey, talkQuotes } from "../live-files/talk/store";
 import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
 import { PushOfferLine } from "../push/PushOfferLine";
@@ -239,6 +243,7 @@ import { takeShareHandoff, useShareHandoff } from "../share/handoff";
 import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
+import { nextHandoffAt } from "../shared/handoff";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, displayCase, previewOf } from "../shared/logic";
 import { FocusLive, PushedHeader, Tile } from "../shared/parts";
@@ -265,7 +270,7 @@ import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatTitle } from "./ChatTitle";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
 import { useCompactSurface } from "./CompactSummary";
-import { ConsultPairRow } from "./ConsultGroup";
+import { ConsultPairRow, VisibleHandoffsContext } from "./ConsultGroup";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { requestComposerText, takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
@@ -287,7 +292,6 @@ import { useChatLive } from "./live";
 import {
   approvalIdOf,
   buildRows,
-  byTime,
   type ChatRow,
   conversationControls,
   dayInView,
@@ -306,6 +310,7 @@ import {
   runRequest,
   sameItems,
   stoppableInLine,
+  threadRoots,
   workingEntries,
 } from "./logic";
 import { RowLookContext, useConversationLook, useRhythm } from "./look";
@@ -329,7 +334,7 @@ import { useSendChecks } from "./SendChecks";
 import { SessionsSheet, useAgentTabs, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
-  appendedKeys,
+  appendedMessages,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -338,7 +343,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { composerRepins, createEndLanding, keepRowData, unmeasuredAfter } from "./scroll-end";
+import { composerRepins, createEndLanding, keepRowData } from "./scroll-end";
 import {
   ALL_ID,
   FIRST_ID,
@@ -359,7 +364,7 @@ import {
   ThreadOptions,
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
-import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
+import { rememberTurn, turnRuns, withOpacity } from "./turn";
 import { unreadTopicsHref, unreadTopicsLabel } from "./unread-topics";
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
@@ -507,6 +512,7 @@ const SEEK_MAX_PAGES = 10;
 const FLASH_MS = 1600;
 /** No questions to other agents here (yet): the same list each time, so the memos over it keep. */
 const NO_CONSULTATIONS: RunConsultation[] = [];
+const NO_DRAFTS: Row[] = [];
 
 /**
  * A conversation: a channel, a DM, a thread or a mission's thread (`threadId`). `handoffId`: a request
@@ -731,7 +737,7 @@ function Chat({
     return [...inSessionView(mergeTimeline([...older, ...(top.data ?? [])], []), session.view)];
   }, [isThread, threadId, top.data, threadMessages.data, older, session.view]);
   // Messages said in the channel itself: a "thinking" row the app guessed hangs off one of them.
-  const topIds = useMemo(() => new Set(list.flatMap((m) => (m.threadId ? [] : [m.id]))), [list]);
+  const topIds = useMemo(() => threadRoots(list), [list]);
   // A DM with a person: their face beside my latest message once they read it (live: `channel.read`).
   const reads = useDmReads(orgId, channelId, dm?.with.type === "person" && !isThread);
   const seenId = useMemo(
@@ -818,10 +824,10 @@ function Chat({
   // While an agent works here, a tap on send reaches it at its next pause and holding send stops it and sends (the
   // server takes a steer). "Parar" itself is a word at the end of the line above the composer (and of the live row
   // while it shows): the composer keeps only its send, the one ink circle.
-  const busyRuns = useMemo(() => stoppableInLine(runs).filter((r) => !r.stopping), [runs]);
-  const stoppable = useMemo(() => stoppableInLine(runs).filter((r) => canStop(r)), [runs, canStop]);
+  const busyRuns = useMemo(() => stoppableInLine(runs), [runs]);
+  const stoppable = useMemo(() => busyRuns.filter(canStop), [busyRuns, canStop]);
   // The same object while someone works: the field isn't redrawn by each step of that work.
-  const busy = busyRuns.length > 0;
+  const busy = busyRuns.some((r) => !r.stopping);
   const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);
   // What each run was asked: two runs of one agent here (doug-0038) are told apart by it when stopping one.
   const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);
@@ -878,13 +884,10 @@ function Chat({
   // works, on what and for how long, and its reply shows whole once posted, with the work it did (kept here, so the
   // reply shows it at once, `recentTurn`). A run in its browser has its browser card instead.
   const atWork = useMemo(() => turnRuns(runs, new Set(browsing.map((r) => r.runId))), [runs, browsing]);
-  const workKey = useMemo(() => atWork.map((r) => `${r.runId}:${turnSignature(turnItems(r))}`).join("|"), [atWork]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `workKey` stands for the runs' work
   useEffect(() => {
-    for (const run of atWork) {
-      rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
-    }
-  }, [workKey]);
+    const at = Date.now();
+    for (const run of atWork) rememberTurn(run.runId, { work: run.work, at });
+  }, [atWork]);
   const [openBrowsers, setOpenBrowsers] = useState<ReadonlySet<string>>(() => new Set());
   const toggleBrowser = useCallback((agentId: string, open: boolean) => {
     setOpenBrowsers((prev) => {
@@ -900,33 +903,35 @@ function Chat({
   // One waiting card per agent and computer: an older "my computer is away" gives way to the newer one.
   const superseded = useMemo(() => supersededBrainNotices(list), [list]);
   // Looked for again when the messages, the receipts or the runs change, not on every redraw (someone typing).
-  const waitsNow = useMemo(
-    () =>
-      conversationWaits(isThread ? list : list.filter((m) => !m.threadId), live.receipts, (id) =>
-        live.runs.some((r) => r.runId === id),
-      ),
-    [isThread, list, live.receipts, live.runs],
-  );
+  const waitMessages = useMemo(() => (isThread ? list : list.filter((m) => !m.threadId)), [isThread, list]);
+  const waitsNow = useMemo(() => {
+    const ids = new Set(live.runs.map((r) => r.runId));
+    return conversationWaits(waitMessages, live.receipts, (id) => ids.has(id));
+  }, [waitMessages, live.receipts, live.runs]);
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
   const waits = useMemo(() => waitsNow, [waitsKey]);
   // Questions agents asked other agents here: words another agent passes on fold into its next message as a quote,
   // or into their pair row when no message quotes them (`relayedAnswers`).
   const consultData = useConsultations(orgId, channelId).data;
-  const relaysNow = useMemo(() => {
-    const shown = isThread && threadId ? list.filter((m) => m.id !== threadId) : list.filter((m) => !m.threadId);
-    return relayedAnswers([...shown].sort(byTime), consultData ?? NO_CONSULTATIONS);
-  }, [isThread, threadId, list, consultData]);
-  const relaysKey = [
-    ...[...relaysNow.relays].map(([id, r]) => `${id}:${r.message.id}`),
-    ...[...relaysNow.standIns].map(([id, c]) => `${id}:${c.id}`),
-  ].join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `relaysKey` stands for the folds
-  const relays = useMemo(() => relaysNow, [relaysKey]);
-  const replying = useMemo(
-    () => (isThread ? new Map<string, string[]>() : replyingUnder(runs, topIds, linkThreads)),
-    [isThread, runs, topIds, linkThreads],
-  );
+  const relays = useMemo(() => {
+    if (!consultData?.length) return relayedAnswers<Message>([], NO_CONSULTATIONS);
+    const shown = isThread && threadId ? list.filter((m) => m.id !== threadId) : waitMessages;
+    return relayedAnswers(shown, consultData);
+  }, [isThread, threadId, list, consultData, waitMessages]);
+  // runsHere excludes actual thread replies from the main timeline. Their root's
+  // indicator still needs them, unless the run belongs to a different session.
+  const lastReplies = useRef<ReadonlyMap<string, readonly string[]>>(new Map());
+  const replying = useMemo(() => {
+    const next = replyingUnder(
+      isThread ? [] : live.runs,
+      topIds,
+      linkThreads,
+      (run) => !backgroundIds.has(run.runId) && !keptBefore.has(run.runId),
+    );
+    lastReplies.current = keepReplies(lastReplies.current, next);
+    return lastReplies.current;
+  }, [isThread, live.runs, topIds, linkThreads, backgroundIds, keptBefore]);
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
   const [seek, setSeek] = useState<string | null>(focusId);
@@ -1012,29 +1017,32 @@ function Chat({
     hiddenApprovals,
   ]);
   const messageRows = useRewriteRows(originalRows, seek ?? flashId ?? focusId);
+  // From the messages' rows alone (the live rows hold none): what is built on them keeps through run events.
+  const shownMessages = useMemo(
+    () => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),
+    [messageRows],
+  );
+  const seenMessageIds = useMemo(() => new Set(shownMessages.map((m) => m.id)), [shownMessages]);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
   const drafts = useMemo<Row[]>(() => {
-    const last = messageRows.findLast((r) => r.kind === "message");
-    const above = last?.kind === "message" ? last.message : null;
-    const posted = messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : []));
-    return runs.flatMap((run) => {
-      if (editing(posted, run.agentId, run.triggerMessageId)) return [];
+    const above = shownMessages.at(-1);
+    const out: Row[] = [];
+    for (const run of runs) {
       const message = draftMessageOf(run, isThread ? threadId : null);
-      if (!message) return [];
+      if (!message || editing(shownMessages, run.agentId, run.triggerMessageId)) continue;
       draftedRuns.current.add(run.runId);
-      return [
-        {
-          kind: "draft" as const,
-          key: `draft-${run.runId}`,
-          message,
-          grouped: groupsWith(above, message),
-          answers: { runId: run.runId, cards: run.cards ?? {} },
-        },
-      ];
-    });
-  }, [runs, messageRows, isThread, threadId]);
+      out.push({
+        kind: "draft" as const,
+        key: `draft-${run.runId}`,
+        message,
+        grouped: groupsWith(above, message),
+        answers: { runId: run.runId, cards: run.cards ?? {} },
+      });
+    }
+    return out.length ? out : NO_DRAFTS;
+  }, [runs, shownMessages, isThread, threadId]);
   // What agents do here now, after the messages: replies being written, browser cards, a picture on its way, turns
   // waiting for a computer.
   const liveRows = useMemo<Row[]>(
@@ -1053,7 +1061,7 @@ function Chat({
   // the first message after it, or after the last.
   const lateRows = useMemo<Row[]>(
     () =>
-      isThread
+      isThread || !session.current?.heldRunIds.length
         ? []
         : lateRepliesIn([...older, ...(top.data ?? [])], session.current).map((late) => ({
             kind: "late" as const,
@@ -1068,7 +1076,11 @@ function Chat({
       withLate = [];
       const waiting = [...lateRows];
       for (const r of messageRows) {
-        while (waiting[0]?.kind === "late" && r.kind === "message" && waiting[0].late.createdAt <= r.message.createdAt)
+        while (
+          waiting[0]?.kind === "late" &&
+          r.kind === "message" &&
+          compareUtc(waiting[0].late.createdAt, r.message.createdAt) <= 0
+        )
           withLate.push(waiting.shift() as Row);
         withLate.push(r);
       }
@@ -1076,20 +1088,16 @@ function Chat({
     }
     return liveRows.length > 0 ? [...withLate, ...liveRows] : withLate;
   }, [messageRows, lateRows, liveRows]);
-  // From the messages' rows alone (the live rows hold none): what is built on them keeps through run events.
-  const shownMessages = useMemo(
-    () => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),
-    [messageRows],
-  );
   // Questions agents asked other agents, in the pair row before the replies that asked (`ConsultGroup`): how each
   // answer's notice draws (hidden under a reply close by, one line to one farther up, and while its asker still works
   // and posted nothing yet: its reply brings the row), and the working line without the questions a reply near the
   // end shows (an asker at work shows none: the line says them).
   // An exchange between the same two agents draws on its first asking run's reply (`asExchanges`).
-  const consultList = useMemo(() => (consultData ? asExchanges(consultData) : NO_CONSULTATIONS), [consultData]);
+  const consultList = consultationIndex(consultData).exchanges;
+  const postedRuns = useMemo(() => new Set(shownMessages.map((m) => m.agentRunId)), [shownMessages]);
   const liveTurns = useMemo(
-    () => new Set(atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId]))),
-    [atWork, shownMessages],
+    () => new Set(atWork.flatMap((r) => (postedRuns.has(r.runId) ? [] : [r.runId]))),
+    [atWork, postedRuns],
   );
   // Calm chat's line says no hand-off: those of a run at work that posted nothing yet draw over its dots.
   const liveHandoffs = useMemo(() => liveHandoffsOf(consultList, liveTurns), [consultList, liveTurns]);
@@ -1099,8 +1107,8 @@ function Chat({
   );
   // The rows redraw when a notice's fold changes, not on every message (the folds are rebuilt on each).
   const foldsKey = [...foldsNow].map(([id, f]) => `${id}:${f.fold === "line" ? f.messageId : f.fold}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `foldsKey` stands for the folds
-  const consultFolds = useMemo(() => foldsNow, [foldsKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retain row identity unless the fold or its consultation changes
+  const consultFolds = useMemo(() => foldsNow, [foldsKey, consultList]);
   // One stop is one pill: the stopped reply's, with its notice's words (who, the reason), the notice itself drawing
   // nothing while that reply is here (`stoppedRunsOf`). Rebuilt with the messages, redrawn only when a stop changes.
   const stoppedNow = useMemo(() => stoppedRunsOf(shownMessages), [shownMessages]);
@@ -1149,16 +1157,7 @@ function Chat({
   // scroll aimed at guessed heights fell short, the list gave it up and the button came back mid-conversation.
   const [endLanding] = useState(() =>
     createEndLanding({
-      metrics: () => {
-        const state = listRef.current?.getState();
-        if (!state) return null;
-        const keys = state.data.map((r: Row) => r.key);
-        return {
-          distanceFromEnd: state.distanceFromEnd,
-          scrollLength: state.scrollLength,
-          unmeasuredAhead: unmeasuredAfter(keys, state.end, state.sizes),
-        };
-      },
+      metrics: () => listRef.current?.getState() ?? null,
       scrollToEnd: (animated) => void listRef.current?.scrollToEnd({ animated }),
       landed: () => setAtEnd(true),
     }),
@@ -1174,7 +1173,7 @@ function Chat({
   }, []);
   const scrollRows = useMemo<ScrollRow[]>(
     () =>
-      rows.map((r) => ({
+      messageRows.map((r) => ({
         key: r.key,
         kind: r.kind === "message" ? "message" : "other",
         ...(r.kind === "message" ? { id: r.message.id } : {}),
@@ -1186,7 +1185,7 @@ function Chat({
           ? { who: `${r.message.author.type}:${r.message.author.id}` }
           : {}),
       })),
-    [rows, meId, myHandle],
+    [messageRows, meId, myHandle],
   );
   const [atEnd, setAtEnd] = useState(true);
   const atEndRef = useRef(atEnd);
@@ -1322,14 +1321,8 @@ function Chat({
   // What waits on me here with its card not loaded (older, or in a thread): the line counts it and opens the oldest.
   const waitingOnMe = useWaitingOnMe(orgId).data?.items;
   const waitingHere = useMemo(
-    () =>
-      waitingAway(
-        waitingOnMe,
-        channelId,
-        threadId ?? null,
-        new Set(rows.flatMap((r) => (r.kind === "message" ? [r.message.id] : []))),
-      ),
-    [waitingOnMe, channelId, threadId, rows],
+    () => waitingAway(waitingOnMe, channelId, threadId ?? null, seenMessageIds),
+    [waitingOnMe, channelId, threadId, seenMessageIds],
   );
   const waitingFirst = awayAsk ? undefined : waitingHere[0];
   const seeWaiting = useCallback(() => {
@@ -1338,17 +1331,18 @@ function Chat({
   }, [waitingFirst]);
 
   // Rows that arrive at the bottom while the screen is open rise in; older pages and the first load don't.
-  const prevKeysRef = useRef<string[]>([]);
+  const previous = useRef<ScrollRow[]>([]);
   const freshRef = useRef(new Map<string, number>());
-  const rowKeys = useMemo(() => rows.map(rowKey), [rows]);
-  useMemo(() => {
+  const arrivals = useMemo(() => {
+    const added = appendedMessages(previous.current, scrollRows);
     const now = Date.now();
-    for (const key of appendedKeys(prevKeysRef.current, rowKeys)) freshRef.current.set(key, now);
+    for (const { key } of added) freshRef.current.set(key, now);
     for (const [key, t0] of freshRef.current) if (now - t0 > FRESH_MS) freshRef.current.delete(key);
-  }, [rowKeys]);
+    return added;
+  }, [scrollRows]);
   useEffect(() => {
-    prevKeysRef.current = rowKeys;
-  }, [rowKeys]);
+    previous.current = scrollRows;
+  }, [scrollRows]);
   // Less motion asked for: nothing rises in.
   const stillRows = !useLightMotion();
   const isFresh = useCallback(
@@ -1408,37 +1402,29 @@ function Chat({
   const fetchingOlder = useRef(false);
   // The current session's earliest stretch: older pages stop there (the screen shows the current session only).
   const floor = sessionFloor(session.current);
+  const oldest = older[0] ?? top.data?.[0];
+  const hitFloor = Boolean(oldest && floor && compareUtc(oldest.createdAt, floor) <= 0);
   const fetchOlder = useCallback((): boolean => {
     if (isThread || olderDone || fetchingOlder.current || !top.data) return false;
-    const oldest = older[0] ?? top.data[0];
-    const hitFloor = Boolean(oldest && floor && oldest.createdAt <= floor);
     // A short copy from the disk is no start: the page read from the server says (`olderStep`).
     const step = olderStep({ length: top.data.length, served: topServed, page: MESSAGES_PAGE }, hitFloor);
     if (step === "start" && !hitFloor)
       qc.setQueryData<OlderPages>(olderKey, (cur) => ({ pages: cur?.pages ?? [], done: true }));
     if (step !== "fetch" || !oldest) return false;
+    const accept = olderPageWriter(qc, orgId, channelId, MESSAGES_PAGE);
     fetchingOlder.current = true;
     setLoadingOlder(true);
     setOlderFailed(false);
     api.chat
       .messages(orgId, channelId, { before: oldest.createdAt, limit: MESSAGES_PAGE })
-      .then((page) => {
-        qc.setQueryData<OlderPages>(olderKey, (cur) => {
-          const prev = cur?.pages ?? [];
-          const freshById = new Map(page.map((m) => [m.id, m]));
-          const known = new Set(prev.map((m) => m.id));
-          const updated = prev.map((m) => freshById.get(m.id) ?? m);
-          const next = [...page.filter((m) => !known.has(m.id)), ...updated];
-          return { pages: next, done: page.length < MESSAGES_PAGE };
-        });
-      })
+      .then(accept)
       .catch(() => setOlderFailed(true))
       .finally(() => {
         fetchingOlder.current = false;
         setLoadingOlder(false);
       });
     return true;
-  }, [api, qc, olderKey, orgId, channelId, isThread, olderDone, top.data, topServed, older, floor]);
+  }, [api, qc, olderKey, orgId, channelId, isThread, olderDone, top.data, topServed, oldest, hitFloor]);
   // The list's own asks (reaching the top, a layout) stop after a page failed: without a connection they would ask
   // again at every layout. "Try again" on the row asks again.
   const loadOlder = useCallback(() => {
@@ -1508,10 +1494,17 @@ function Chat({
     }),
     [openPick],
   );
+  const quoteKey = talkKey(orgId, meId, channelId, threadId);
+  const about = talkQuotes.useValue(quoteKey);
   const takeQuote = (files: ArtifactRef[] = []) => {
-    if (!quote) return files.length > 0 ? localMeta(null, "", files) : undefined;
-    setQuote(null);
-    return localMeta(quote, dir.nameOf(quote.author), files);
+    if (quote) setQuote((current) => (current === quote ? null : current));
+    const meta = quote || files.length ? localMeta(quote, quote ? dir.nameOf(quote.author) : "", files) : undefined;
+    return takeLiveQuote(quoteKey, about, meta);
+  };
+  const sendComposed = (text: string, how: SendHow, files?: ArtifactRef[]) => {
+    const meta = takeQuote(files);
+    send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
+    toEnd();
   };
   const voiceRefused = useCallback(
     (reason: VoiceRefusal) => toast({ title: t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" }),
@@ -1527,10 +1520,19 @@ function Chat({
       // Only a change to its text can make it go: it leaves the list and the text returns to the field.
       else if (sendNeedsEdit(m.sendFailure)) {
         qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => list?.filter((x) => x.id !== m.id));
-        setCaptionBack({ text: m.body, at: Date.now(), join: true });
+        const ref = messageLiveRef(m);
+        if (
+          ref?.selection &&
+          threadId &&
+          m.channelId === channelId &&
+          m.threadId === threadId &&
+          !talkQuotes.get(quoteKey)
+        )
+          talkQuotes.set(quoteKey, ref);
+        setCaptionBack({ text: m.body, at: nextHandoffAt(), join: true });
       } else retryRef.current(m);
     },
-    [qc, voiceRefused, orgId, channelId],
+    [qc, voiceRefused, orgId, channelId, threadId, quoteKey],
   );
   // "Tentar de novo" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
@@ -1539,10 +1541,11 @@ function Chat({
   const onResend = useCallback(
     (m: Message) =>
       retryAnswer(api, orgId, m, () => {
-        sendRef.current(m.body, threadId);
+        const liveRef = m.channelId === channelId && m.threadId === threadId ? messageLiveRef(m) : null;
+        sendRef.current(m.body, threadId, liveRef ? { liveRef } : undefined);
         toEnd();
       }).catch((error) => toast({ title: errorText(t, error), icon: "x" })),
-    [api, orgId, threadId, toEnd, toast, t],
+    [api, orgId, channelId, threadId, toEnd, toast, t],
   );
   const realtime = useRealtime().status;
   const control = useMissionControl(orgId);
@@ -1590,6 +1593,35 @@ function Chat({
     else send(t("mobile.chat.summaryMessage"), threadId);
   };
 
+  const makeMission = (goal: string) => {
+    if (!soleAgent) return openNewMission(goal);
+    createMission.mutate(
+      { agentId: soleAgent, goal, ...(threadId ? { threadId } : { channelId }) },
+      {
+        onSuccess: (m) => {
+          toast({
+            title: t("mobile.newMission.created", { name: dir.agentById.get(soleAgent)?.name ?? "" }),
+            agentId: m.agentId,
+          });
+          if (m.threadId !== threadId) router.push(chatHref(m.channelId, m.threadId));
+        },
+        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+      },
+    );
+  };
+  const actOnMission = (action: "pause" | "resume" | "stop") => {
+    if (!mission) {
+      toast({ title: t("mobile.chat.noMission"), icon: "x" });
+      return;
+    }
+    control.mutate(
+      { missionId: mission.id, action },
+      {
+        onSuccess: () => toast({ title: t(`mobile.chat.missionDone.${action}`), agentId: mission.agentId }),
+        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+      },
+    );
+  };
   // Sending always goes to the end. While an agent works, "Parar e mandar" makes it read this one now.
   const onSend = (raw: string, how: SendHow = "join") => {
     const text = raw.trim();
@@ -1601,37 +1633,18 @@ function Chat({
     if (!text) return;
     const cmd = parseSlash(text);
     if (!cmd) {
-      if (sendChecked.current === text) sendChecked.current = null;
-      else {
+      if (sendChecked.current === text) {
+        sendChecked.current = null;
+        sendComposed(text, how);
+      } else
         void askForgotten(text, how).then((asked) => {
-          if (asked) return;
-          const meta = takeQuote();
-          send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
-          toEnd();
+          if (!asked) sendComposed(text, how);
         });
-        return;
-      }
-      const meta = takeQuote();
-      send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
-      toEnd();
       return;
     }
     switch (cmd.command) {
       case "mission":
-        if (cmd.arg && soleAgent && !mission)
-          createMission.mutate(
-            { agentId: soleAgent, goal: cmd.arg, ...(threadId ? { threadId } : { channelId }) },
-            {
-              onSuccess: (m) => {
-                toast({
-                  title: t("mobile.newMission.created", { name: dir.agentById.get(soleAgent)?.name ?? "" }),
-                  agentId: m.agentId,
-                });
-                if (m.threadId !== threadId) router.push(chatHref(m.channelId, m.threadId));
-              },
-              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-            },
-          );
+        if (cmd.arg && !mission) makeMission(cmd.arg);
         else openNewMission(cmd.arg);
         return;
       case "summary":
@@ -1653,49 +1666,21 @@ function Chat({
           },
         );
         return;
-      case "autocompact": {
+      case "autocompact":
+      case "fast":
+      case "model":
+      case "effort":
         if (!soleAgent) {
           toast({ title: t("slashCard.common.noAgent"), icon: "x" });
           return;
         }
-        const raw = cmd.arg.toLowerCase();
-        const limitMap: Record<string, ContextLimit> = {
-          "200k": 200_000,
-          "200000": 200_000,
-          "400k": 400_000,
-          "400000": 400_000,
-          "1m": 1_000_000,
-          "1000000": 1_000_000,
-        };
-        const patch =
-          raw === "on"
-            ? { autoCompact: true }
-            : raw === "off"
-              ? { autoCompact: false }
-              : raw === "auto" || raw === "default"
-                ? { autoCompact: true, contextTokens: null }
-                : limitMap[raw]
-                  ? { autoCompact: true, contextTokens: limitMap[raw] }
-                  : null;
-        if (!patch) {
-          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
-          return;
-        }
-        void api.agents
-          .setBrain(orgId, soleAgent, patch)
-          .then(() => {
-            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
-            toast({
-              title: t(
-                patch.autoCompact === false
-                  ? "composer.slash.toast.autoCompactOff"
-                  : "composer.slash.toast.autoCompactOn",
-              ),
-            });
+        void brainCommand({ api, qc, t, orgId, agentId: soleAgent }, cmd.command, cmd.arg)
+          .then((title) => {
+            if (title === null) router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
+            else toast({ title });
           })
           .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
         return;
-      }
       case "context":
         if (!api.sessions?.contextStatus) {
           toast({ title: t("slashCard.context.empty") });
@@ -1719,47 +1704,15 @@ function Chat({
         return;
       case "reload-skills":
       case "reload-plugins":
-        void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
-        if (soleAgent) void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, soleAgent) });
-        void api.skills.computer?.(orgId).catch(() => null);
+        reloadSkills(api, qc, orgId, soleAgent);
         toast({ title: t("composer.slash.toast.skillsReloaded") });
-        return;
-      case "fast":
-        if (!soleAgent) {
-          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
-          return;
-        }
-        void api.agents
-          .brain(orgId, soleAgent)
-          .then(async (brain) => {
-            const arg = cmd.arg.toLowerCase();
-            if (arg === "status") {
-              toast({
-                title: t(brain.speed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
-              });
-              return;
-            }
-            const nextSpeed =
-              arg === "on" ? "fast" : arg === "off" ? "standard" : brain.speed === "fast" ? "standard" : "fast";
-            await api.agents.setBrain(orgId, soleAgent, { speed: nextSpeed });
-            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
-            toast({
-              title:
-                nextSpeed === "fast" && !viewSpeedFits(brain)
-                  ? t("composer.slash.toast.fastSavedNotApplied")
-                  : t(nextSpeed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
-            });
-          })
-          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
         return;
       case "mcp":
         router.push("/connectors");
         return;
       case "watch": {
-        const rondaMatch = /^ronda\s+(off|daily|three_daily|hourly)$/i.exec(cmd.arg);
-        const rawSchedule = rondaMatch?.[1]?.toLowerCase();
-        if (rawSchedule && soleAgent) {
-          const schedule = rawSchedule as "off" | "daily" | "three_daily" | "hourly";
+        const schedule = watchSchedule(cmd.arg);
+        if (schedule && soleAgent) {
           void api.agents
             .setRonda(orgId, soleAgent, schedule)
             .then(() =>
@@ -1776,48 +1729,6 @@ function Chat({
           return;
         }
         router.push(soleAgent ? { pathname: "/routines", params: { agent: soleAgent } } : "/routines");
-        return;
-      }
-      case "model":
-        if (!soleAgent) {
-          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
-          return;
-        }
-        if (!cmd.arg) {
-          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
-          return;
-        }
-        void api.agents
-          .brain(orgId, soleAgent)
-          .then(
-            (brain): Promise<unknown> =>
-              brain.brain === "model"
-                ? api.agents.update(orgId, soleAgent, { model: cmd.arg })
-                : api.agents.setBrain(orgId, soleAgent, { model: cmd.arg }),
-          )
-          .then(() => {
-            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
-            toast({ title: t("composer.slash.toast.modelUpdated", { model: cmd.arg }) });
-          })
-          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
-        return;
-      case "effort": {
-        if (!soleAgent) {
-          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
-          return;
-        }
-        const level = cmd.arg.toLowerCase();
-        if (!level || !["low", "medium", "high", "xhigh", "max", "auto"].includes(level)) {
-          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
-          return;
-        }
-        void api.agents
-          .setBrain(orgId, soleAgent, { effort: level as BrainEffortSetting })
-          .then(() => {
-            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
-            toast({ title: t("composer.slash.toast.effortUpdated", { effort: level }) });
-          })
-          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
         return;
       }
       case "clear":
@@ -1863,34 +1774,8 @@ function Chat({
           else router.push("/missions");
           return;
         }
-        if (mission && (lower === "pause" || lower === "resume" || lower === "stop")) {
-          const action = lower;
-          control.mutate(
-            { missionId: mission.id, action },
-            {
-              onSuccess: () => toast({ title: t(`mobile.chat.missionDone.${action}`), agentId: mission.agentId }),
-              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-            },
-          );
-          return;
-        }
-        if (soleAgent) {
-          createMission.mutate(
-            { agentId: soleAgent, goal: cmd.arg, ...(threadId ? { threadId } : { channelId }) },
-            {
-              onSuccess: (m) => {
-                toast({
-                  title: t("mobile.newMission.created", { name: dir.agentById.get(soleAgent)?.name ?? "" }),
-                  agentId: m.agentId,
-                });
-                if (m.threadId !== threadId) router.push(chatHref(m.channelId, m.threadId));
-              },
-              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-            },
-          );
-        } else {
-          openNewMission(cmd.arg);
-        }
+        if (mission && (lower === "pause" || lower === "resume" || lower === "stop")) actOnMission(lower);
+        else makeMission(cmd.arg);
         return;
       }
       case "bug":
@@ -1899,20 +1784,8 @@ function Chat({
         return;
       case "pause":
       case "resume":
-      case "stop": {
-        if (!mission) {
-          toast({ title: t("mobile.chat.noMission"), icon: "x" });
-          return;
-        }
-        const action = cmd.command;
-        control.mutate(
-          { missionId: mission.id, action },
-          {
-            onSuccess: () => toast({ title: t(`mobile.chat.missionDone.${action}`), agentId: mission.agentId }),
-            onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-          },
-        );
-      }
+      case "stop":
+        actOnMission(cmd.command);
     }
   };
 
@@ -2089,26 +1962,28 @@ function Chat({
     return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   };
   const sendingFiles = useRef(false);
-  const sendWithFiles = async (text: string, how: SendHow, files: PendingFile[] = pending) => {
+  const sendWithFiles = async (text: string, how: SendHow, files?: PendingFile[]) => {
+    const batch = files ?? pending;
     // One send at a time: a second tap while these upload would send them again. Its words come back to the field.
     if (sendingFiles.current) {
-      if (text) setCaptionBack({ text, at: Date.now() });
+      if (text) setCaptionBack({ text, at: nextHandoffAt() });
       return;
     }
     sendingFiles.current = true;
     try {
-      const refs = await uploadPending(files);
+      const refs = await uploadPending(batch);
       if (!refs) {
         // The caption comes back to try again.
-        if (text) setCaptionBack({ text, at: Date.now() });
+        if (text) setCaptionBack({ text, at: nextHandoffAt() });
         return;
       }
-      const meta = takeQuote(refs);
-      send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
-      // Only what went: one picked while these uploaded waits for the next send.
-      const sent = new Set(files.map((f) => f.id));
+      // An automatic share has its own files and must not consume the composer's quotes.
+      if (files) {
+        send(text, threadId, localMeta(null, "", refs));
+        toEnd();
+      } else sendComposed(text, how, refs);
+      const sent = new Set(batch.map((f) => f.id));
       setPending((now) => now.filter((f) => !sent.has(f.id)));
-      toEnd();
     } finally {
       sendingFiles.current = false;
     }
@@ -2117,7 +1992,7 @@ function Chat({
     const files = pending;
     if (files.length === 0) {
       const replyTo = quote?.id ?? null;
-      if (quote) setQuote(null);
+      if (quote) setQuote((current) => (current === quote ? null : current));
       return { artifacts: [], replyTo };
     }
     if (sendingFiles.current) return null;
@@ -2126,7 +2001,7 @@ function Chat({
       const refs = await uploadPending(files);
       if (!refs) return null;
       const replyTo = quote?.id ?? null;
-      if (quote) setQuote(null);
+      if (quote) setQuote((current) => (current === quote ? null : current));
       const sent = new Set(files.map((f) => f.id));
       setPending((now) => now.filter((f) => !sent.has(f.id)));
       return { artifacts: refs, replyTo };
@@ -2137,11 +2012,11 @@ function Chat({
   // What another app shared ("Compartilhar com…" picked this agent): it goes at once, through this conversation's own
   // sending, so the photos show in the strip while they upload and the agent starts reading as soon as it lands.
   const shareIn = useShareHandoff(channelId);
-  const shareReady = Boolean(meId) && (Boolean(dm) || Boolean(channel));
+  const shareReady = focused && !isThread && Boolean(meId) && (Boolean(dm) || Boolean(channel));
   // biome-ignore lint/correctness/useExhaustiveDependencies: sent once per handoff (`at`), when the conversation is known
   useEffect(() => {
     if (!shareIn || !shareReady) return;
-    takeShareHandoff(shareIn.at);
+    if (!takeShareHandoff(shareIn.at)) return;
     if (shareIn.files.length > 0) {
       const files = shareIn.files.map(
         (f, i): PendingFile => ({ ...f, id: `${shareIn.at}-${i}-${f.uri}`, state: "sending" }),
@@ -2251,7 +2126,7 @@ function Chat({
       ]);
       toast({ title: t("attachRecall.addedFile", { name: ref.title }), icon: "file" });
     } else if (item.text) {
-      setCaptionBack({ text: item.text, at: Date.now(), after: true });
+      setCaptionBack({ text: item.text, at: nextHandoffAt(), after: true });
       toast({ title: t("attachRecall.addedText"), icon: "message" });
     }
   };
@@ -2270,14 +2145,9 @@ function Chat({
   const openRecallLatest = useLatest(openRecall);
   // The message speaks of a file it doesn't carry: one question before it goes. Its words come back to the field.
   const askForgotten = async (text: string, how: SendHow): Promise<boolean> => {
-    const lastFile = list.reduce<string | undefined>((latest, m) => {
-      const sent = m.meta?.artifacts;
-      if (!Array.isArray(sent) || sent.length === 0) return latest;
-      return !latest || m.createdAt > latest ? m.createdAt : latest;
-    }, undefined);
-    const kind = forgottenAttachment(text, { lastFileAgoMs: lastFile ? Date.now() - Date.parse(lastFile) : null });
+    const kind = forgottenAttachment(text, { messages: list });
     if (!kind) return false;
-    setCaptionBack({ text, at: Date.now(), join: true });
+    setCaptionBack({ text, at: nextHandoffAt(), join: true });
     // Only where the gallery is already allowed: the question never asks for the permission.
     const latest = kind === "photo" ? await latestAllowedPhoto() : null;
     const after = (then: () => void) => sheet.close(then);
@@ -2292,7 +2162,7 @@ function Chat({
         onFile={(item) => after(() => addRecalled(item))}
         onSendAnyway={() =>
           after(() => {
-            setCaptionBack({ text: "", at: Date.now() });
+            setCaptionBack({ text: "", at: nextHandoffAt() });
             sendChecked.current = text;
             onSend(text, how);
           })
@@ -2365,9 +2235,13 @@ function Chat({
     // A page that failed before this search is asked for again (the search is an explicit ask); one that fails while
     // it looks ends it.
     const pageFailed = olderFailed && seekPages.current > 0;
-    if (isThread || olderDone || pageFailed || seekPages.current >= SEEK_MAX_PAGES) {
-      // A cached page refreshing may still bring it.
-      if (seekRefreshing) return;
+    const step = seekPage(
+      loadingOlder,
+      seekRefreshing,
+      isThread || olderDone || hitFloor || pageFailed || seekPages.current >= SEEK_MAX_PAGES,
+    );
+    if (step === "wait") return;
+    if (step === "stop") {
       setSeek(null);
       // A page that didn't come says so: the message may well be there.
       if (pageFailed) toast({ title: t("common.loadFailed"), icon: "x" });
@@ -2376,11 +2250,12 @@ function Chat({
       seekPressed.current = false;
       return;
     }
-    if (!loadingOlder && fetchOlder()) seekPages.current += 1;
+    if (fetchOlder()) seekPages.current += 1;
   }, [
     seek,
     seekReady,
     seekRefreshing,
+    hitFloor,
     shownRows,
     hiddenApprovals,
     isThread,
@@ -3047,7 +2922,6 @@ function Chat({
     }
     return null;
   }, [list]);
-  const seenMessageIds = useMemo(() => new Set(shownMessages.map((m) => m.id)), [shownMessages]);
   const [offerAt, setOfferAt] = useState<string | null>(null);
   const { markOffered } = push;
   const mayOffer = push.offer.answer && member;
@@ -3074,7 +2948,7 @@ function Chat({
         }
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
-        replying={isThread ? undefined : replying.get(item.message.id)?.join(",")}
+        replying={isThread ? undefined : replying.get(item.message.id)}
         inThread={isThread}
         relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
@@ -3320,7 +3194,7 @@ function Chat({
     return holdOpenConversation({ orgId, channelId, threadId });
   }, [focused, orgId, channelId, threadId]);
   // "Falar com o Theo" from two agents' conversation: "@theo " in this field, once this screen is in view again.
-  const composerRequest = useComposerRequest(channelId);
+  const composerRequest = useComposerRequest(channelId, threadId);
   const prefill = focused ? composerRequest : null;
   useEffect(() => {
     if (prefill) takeComposerRequest(prefill.at);
@@ -3430,7 +3304,7 @@ function Chat({
   }, [hasMedia, agentActions, canAttach, t, pickPlus, openAllLatest, openRecallLatest]);
   const composerBanner = useMemo(
     () =>
-      pending.length > 0 || quoteName !== null ? (
+      pending.length > 0 || quoteName !== null || about?.selection ? (
         <>
           <AttachmentStrip
             files={pending}
@@ -3439,10 +3313,11 @@ function Chat({
             onAdd={canAttach ? plusFromField : undefined}
             addMenu={plusMenuGroups}
           />
+          {about?.selection ? <QuoteBar about={about} onCancel={() => talkQuotes.take(quoteKey, about)} /> : null}
           {quoteName !== null ? <QuoteBar name={quoteName} onCancel={cancelQuote} /> : null}
         </>
       ) : undefined,
-    [pending, quoteName, canAttach, removeFromStrip, plusFromField, plusMenuGroups, cancelQuote],
+    [pending, about, quoteKey, quoteName, canAttach, removeFromStrip, plusFromField, plusMenuGroups, cancelQuote],
   );
   const everyoneOffered = offersEveryone(org, Boolean(dm));
   const mentionCard = useCallback<NonNullable<ComposerProps["mention"]>>(
@@ -3721,14 +3596,12 @@ function Chat({
   useEffect(() => {
     const from = readFrom.current;
     if (atReadDone.current || !from || !showList || !top.data || rows.length === 0) return;
-    const id = firstUnreadId(list, from.at, meId);
-    const key = rows.find((r) => r.kind === "message" && r.message.id === id)?.key;
-    // A page kept from an earlier visit has none of them: wait for the fresh one.
-    atReadDone.current = Boolean(key) || !top.isFetching;
-    if (!key) return;
-    setPlacedDivider(key);
-    holdAt(id ?? undefined, 0, false);
-  }, [showList, top.data, top.isFetching, rows, list, meId, holdAt]);
+    const line = firstUnreadRow(rows, from.at, meId);
+    atReadDone.current = Boolean(line) || !top.isFetching;
+    if (!line) return;
+    setPlacedDivider(line.key);
+    holdAt(line.id, 0, false);
+  }, [showList, top.data, top.isFetching, rows, meId, holdAt]);
 
   // Opened with something unread that isn't at its end: a reply in a thread, one link under its root, maybe far
   // above. That root comes into view, flashed, instead of an end with nothing new (as on the web). Once, with what
@@ -3777,17 +3650,12 @@ function Chat({
   // move it.
   const landedRef = useRef(new Set<string>());
   const toReadRef = useRef<string | null>(null);
-  const readPrevRef = useRef<string[]>([]);
   useEffect(() => {
-    const byKey = new Map(scrollRows.map((r) => [r.key, r]));
-    for (const key of appendedKeys(readPrevRef.current, rowKeys)) {
-      const r = byKey.get(key);
-      if (!r || r.kind === "other") continue;
-      // Your own message goes to the end as always; what was waiting to be read before it no longer jumps.
-      toReadRef.current = r.mine || landedRef.current.has(key) ? null : key;
+    for (const { key, mine } of arrivals) {
+      // Your own message goes to the end as always.
+      toReadRef.current = mine || landedRef.current.has(key) ? null : key;
     }
-    readPrevRef.current = rowKeys;
-  }, [rowKeys, scrollRows]);
+  }, [arrivals]);
   const readRoom = hasPin ? 8 : headerHeight + 8;
   const checkReading = useCallback(() => {
     const key = toReadRef.current;
@@ -4253,68 +4121,72 @@ function Chat({
                                           <StopsMovedOnContext.Provider value={stopsMoved}>
                                             <PickContext.Provider value={pickOffer}>
                                               <OpenedMessagesContext.Provider value={openedMessages}>
-                                                <ConversationList
-                                                  ref={listRef}
-                                                  refScrollView={listScroll}
-                                                  style={styles.grow}
-                                                  onLayout={onListLayout}
-                                                  onContentSizeChange={onContentSize}
-                                                  data={shownRows}
-                                                  keyExtractor={rowKey}
-                                                  getItemType={rowType}
-                                                  renderItem={renderItem}
-                                                  // The list redraws mounted rows only when this changes: what a row shows beyond its
-                                                  // message (the thread link that loads after it, a held state), never a function.
-                                                  extraData={rowData}
-                                                  // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
-                                                  // a message's average, so opening a long conversation corrects few places.
-                                                  estimatedItemSize={ESTIMATED_ROW}
-                                                  estimatedListSize={listSize}
-                                                  drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
-                                                  // The latest row stays drawn: going back to the end finds it, and
-                                                  // pinning it is what makes the list draw its wider range at once,
-                                                  // never on the first flick.
-                                                  {...(standing ? KEEP_LATEST : null)}
-                                                  // Opens at the latest message; a short conversation starts under the header and
-                                                  // grows down to the composer (the redesign's conversation, as the mockups draw it).
-                                                  initialScrollAtEnd
-                                                  // New messages, a reply growing word by word and the working line keep the end in view,
-                                                  // but only while the person is near it.
-                                                  maintainScrollAtEnd={!readHold}
-                                                  maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
-                                                  // Older pages above and rows changing size keep what is on screen still.
-                                                  maintainVisibleContentPosition
-                                                  // Our own insets, never the system's (the keyboard library's advice for chat lists): the
-                                                  // bar's room is the content's top padding, the indicator kept below the bar.
-                                                  contentInsetAdjustmentBehavior="never"
-                                                  automaticallyAdjustContentInsets={false}
-                                                  scrollIndicatorInsets={listIndicator}
-                                                  // Still while a sheet or the agent's computer covers the conversation.
-                                                  freeze={freeze}
-                                                  onReady={revealList}
-                                                  onStartReached={loadOlder}
-                                                  // A look at the waiting requests' cards and the live rows, once a frame and only while
-                                                  // there is one.
-                                                  onScroll={onListScroll}
-                                                  onViewableItemsChanged={onViewable}
-                                                  viewabilityConfig={STICKER_VIEW}
-                                                  onScrollBeginDrag={onDragStart}
-                                                  onScrollEndDrag={onDragEnd}
-                                                  onMomentumScrollBegin={showDay}
-                                                  onMomentumScrollEnd={onScrollSettled}
-                                                  onStartReachedThreshold={0.5}
-                                                  keyboardDismissMode="interactive"
-                                                  keyboardShouldPersistTaps="handled"
-                                                  keyboardOffset={lift}
-                                                  // The dock's height (who is working, someone typing, the connection, a request out of
-                                                  // view) and the keyboard move the conversation only at its end. Above it nothing moves:
-                                                  // with the library's default the words being read shifted each time an agent started
-                                                  // or finished, under the person's finger.
-                                                  keyboardLiftBehavior="whenAtEnd"
-                                                  contentInsetEndAdjustment={endInset}
-                                                  contentContainerStyle={listPad}
-                                                  ListHeaderComponent={listHeader}
-                                                />
+                                                <VisibleHandoffsContext.Provider
+                                                  value={visibleHandoffs(shownMessages, consultList)}
+                                                >
+                                                  <ConversationList
+                                                    ref={listRef}
+                                                    refScrollView={listScroll}
+                                                    style={styles.grow}
+                                                    onLayout={onListLayout}
+                                                    onContentSizeChange={onContentSize}
+                                                    data={shownRows}
+                                                    keyExtractor={rowKey}
+                                                    getItemType={rowType}
+                                                    renderItem={renderItem}
+                                                    // The list redraws mounted rows only when this changes: what a row shows beyond its
+                                                    // message (the thread link that loads after it, a held state), never a function.
+                                                    extraData={rowData}
+                                                    // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                                    // a message's average, so opening a long conversation corrects few places.
+                                                    estimatedItemSize={ESTIMATED_ROW}
+                                                    estimatedListSize={listSize}
+                                                    drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
+                                                    // The latest row stays drawn: going back to the end finds it, and
+                                                    // pinning it is what makes the list draw its wider range at once,
+                                                    // never on the first flick.
+                                                    {...(standing ? KEEP_LATEST : null)}
+                                                    // Opens at the latest message; a short conversation starts under the header and
+                                                    // grows down to the composer (the redesign's conversation, as the mockups draw it).
+                                                    initialScrollAtEnd
+                                                    // New messages, a reply growing word by word and the working line keep the end in view,
+                                                    // but only while the person is near it.
+                                                    maintainScrollAtEnd={!readHold}
+                                                    maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
+                                                    // Older pages above and rows changing size keep what is on screen still.
+                                                    maintainVisibleContentPosition
+                                                    // Our own insets, never the system's (the keyboard library's advice for chat lists): the
+                                                    // bar's room is the content's top padding, the indicator kept below the bar.
+                                                    contentInsetAdjustmentBehavior="never"
+                                                    automaticallyAdjustContentInsets={false}
+                                                    scrollIndicatorInsets={listIndicator}
+                                                    // Still while a sheet or the agent's computer covers the conversation.
+                                                    freeze={freeze}
+                                                    onReady={revealList}
+                                                    onStartReached={loadOlder}
+                                                    // A look at the waiting requests' cards and the live rows, once a frame and only while
+                                                    // there is one.
+                                                    onScroll={onListScroll}
+                                                    onViewableItemsChanged={onViewable}
+                                                    viewabilityConfig={STICKER_VIEW}
+                                                    onScrollBeginDrag={onDragStart}
+                                                    onScrollEndDrag={onDragEnd}
+                                                    onMomentumScrollBegin={showDay}
+                                                    onMomentumScrollEnd={onScrollSettled}
+                                                    onStartReachedThreshold={0.5}
+                                                    keyboardDismissMode="interactive"
+                                                    keyboardShouldPersistTaps="handled"
+                                                    keyboardOffset={lift}
+                                                    // The dock's height (who is working, someone typing, the connection, a request out of
+                                                    // view) and the keyboard move the conversation only at its end. Above it nothing moves:
+                                                    // with the library's default the words being read shifted each time an agent started
+                                                    // or finished, under the person's finger.
+                                                    keyboardLiftBehavior="whenAtEnd"
+                                                    contentInsetEndAdjustment={endInset}
+                                                    contentContainerStyle={listPad}
+                                                    ListHeaderComponent={listHeader}
+                                                  />
+                                                </VisibleHandoffsContext.Provider>
                                               </OpenedMessagesContext.Provider>
                                             </PickContext.Provider>
                                           </StopsMovedOnContext.Provider>
@@ -4662,7 +4534,7 @@ const ChatComposer = memo(function ChatComposer({
     draft: typed,
     onDraft: (text) => {
       setTyped(text);
-      setRewrite({ text, at: Date.now(), replace: true });
+      setRewrite({ text, at: nextHandoffAt(), replace: true });
     },
     links: !agentId,
   });

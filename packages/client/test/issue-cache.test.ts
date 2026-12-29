@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { dropIssueFromLists, isIssue, issueListsOf, listTakes, writeIssueIntoLists } from "../src/api/issue-cache";
+import { dropIssueFromLists, isIssue, issueListsOf, listTakes, writeIssues } from "../src/api/issue-cache";
 import { keys } from "../src/api/keys";
 import type { Issue } from "../src/api/types";
+
+const writeIssueIntoLists = (qc: QueryClient, org: string, issue: Issue) => writeIssues(qc, org, [issue]);
 
 const issue = (over: Partial<Issue> = {}): Issue =>
   ({

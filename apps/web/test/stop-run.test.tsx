@@ -11,10 +11,10 @@ import { useState } from "react";
 import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { runContext } from "@/components/StopRun";
 import { CalmTyping } from "@/components/WorkingLine";
-import { createI18n } from "@/i18n";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { atRule, declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { headerSearchBox, renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());

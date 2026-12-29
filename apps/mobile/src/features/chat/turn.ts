@@ -1,6 +1,7 @@
 import type { LiveRun } from "@dougbot/client";
 import { holdsText } from "@dougbot/client/lib/text";
 import { type ReplyStop, replyStopOf, type ToolItem, toolItemsLive } from "@dougbot/client/lib/work";
+import { BoundedMap } from "@dougbot/ui/bounded-map";
 
 /**
  * An agent's turn in the conversation: while it works nothing of it draws there (the line above the box says who
@@ -16,16 +17,6 @@ import { type ReplyStop, replyStopOf, type ToolItem, toolItemsLive } from "@doug
 export function turnItems(r: Pick<LiveRun, "work" | "status">, over = r.status === "failed"): ToolItem[] {
   return toolItemsLive(r.work ?? [], over);
 }
-
-/** What a saved reply's kept work depends on: a line's state and count, and how much of a line said has arrived. */
-export const turnSignature = (items: readonly ToolItem[]) =>
-  items
-    .map((x) =>
-      x.kind === "call"
-        ? `${x.key}:${x.line.state}${x.line.count}`
-        : `${x.key}:${x.kind === "say" ? x.text.length : ""}`,
-    )
-    .join("|");
 
 /** The first thing it said, out of the lines below (the line its block opens with, above its tools). */
 export function turnOpener(items: readonly ToolItem[], posted = ""): { said: string | null; lines: ToolItem[] } {
@@ -86,29 +77,28 @@ export interface TurnSnapshot {
   at: number;
 }
 
-const SNAPSHOTS = new Map<string, TurnSnapshot>();
-const SNAPSHOT_MAX = 24;
+// Streams replace work on each change. Keep that immutable list until a posted reply actually needs its lines.
+type LastTurn = TurnSnapshot | { work: LiveRun["work"]; at: number };
+const SNAPSHOTS = new BoundedMap<string, LastTurn>(24);
 
-/** The run `runId` did this work so far. */
-export function rememberTurn(runId: string, snapshot: TurnSnapshot) {
+export function rememberTurn(runId: string, snapshot: LastTurn) {
   SNAPSHOTS.delete(runId);
   SNAPSHOTS.set(runId, snapshot);
-  while (SNAPSHOTS.size > SNAPSHOT_MAX) {
-    const oldest = SNAPSHOTS.keys().next().value;
-    if (oldest === undefined) break;
-    SNAPSHOTS.delete(oldest);
-  }
 }
 
-/** The work the run `runId` did, heard a moment ago (its saved reply just came), or null. */
 export function recentTurn(runId: string, now: number, maxAgeMs = 8000): TurnSnapshot | null {
-  const s = SNAPSHOTS.get(runId);
-  return s && now - s.at <= maxAgeMs && s.items.length > 0 ? s : null;
+  let s = SNAPSHOTS.get(runId);
+  if (!s || now - s.at > maxAgeMs) return null;
+  if ("work" in s) {
+    s = { items: toolItemsLive(s.work ?? [], true), at: s.at };
+    SNAPSHOTS.set(runId, s);
+  }
+  return s.items.length ? s : null;
 }
 
 /** What each reply showed of its run's work (`keptTurn`), by message, the oldest first. */
-const SHOWN = new Map<string, TurnSnapshot>();
 export const SHOWN_MAX = 200;
+const SHOWN = new BoundedMap<string, TurnSnapshot>(SHOWN_MAX);
 
 /**
  * The work reply `messageId` shows from here (`recentTurn`): what it showed the first time, while the app runs. The
@@ -122,10 +112,6 @@ export function keptTurn(messageId: string, runId: string, now: number): TurnSna
   const s = recentTurn(runId, now);
   if (!s) return null;
   SHOWN.set(messageId, s);
-  if (SHOWN.size > SHOWN_MAX) {
-    const oldest = SHOWN.keys().next();
-    if (!oldest.done) SHOWN.delete(oldest.value);
-  }
   return s;
 }
 

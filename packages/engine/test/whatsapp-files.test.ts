@@ -4,7 +4,6 @@ import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
-  artifactGoesAsVoice,
   createFileArtifact,
   createWhatsAppAccount,
   createWhatsAppToolSource,
@@ -308,16 +307,6 @@ describe("the workspace's agent sends and opens files on a number", () => {
     const sent = await send?.execute({ conversation: job.chatId, file: audio.id }, ctx);
     expect(sent?.isError).toBeUndefined();
     expect([gateway.last("file")?.kind, gateway.last("file")?.voice]).toEqual(["audio", true]);
-  });
-});
-
-describe("artifactGoesAsVoice", () => {
-  test("audio goes as voice unless told otherwise; anything else never", () => {
-    expect(artifactGoesAsVoice("audio/mpeg")).toBe(true);
-    expect(artifactGoesAsVoice("audio/ogg; codecs=opus")).toBe(true);
-    expect(artifactGoesAsVoice("audio/mpeg", false)).toBe(false);
-    expect(artifactGoesAsVoice("image/png")).toBe(false);
-    expect(artifactGoesAsVoice("application/pdf")).toBe(false);
   });
 });
 

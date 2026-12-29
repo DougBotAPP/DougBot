@@ -1,7 +1,7 @@
 import { LOCKED_BRAIN_PROTOCOL, type PlanUsage } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import { appLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
@@ -19,6 +19,7 @@ import {
   isFreeApiModel,
   isFreeComputerBrain,
 } from "./guardrails";
+import { freeHandle, takenHandles, withHandleLock } from "./handles";
 import type { MachineStatus } from "./machine-hub";
 import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
@@ -132,55 +133,56 @@ export async function ensureRightHand(db: Executor, orgId: string): Promise<stri
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.builtin, RIGHT_HAND)));
   if (had) return null;
-  const { freeHandle, takenHandles } = await import("./agents");
-  const { FIRST_RUN_SETUP } = await import("./setup-checklist");
-  const { workspaceApprovalsLevel } = await import("./workspace-approvals");
-  const [taken, [other], approvalsLevel] = await Promise.all([
-    takenHandles(db, orgId),
-    db
-      .select({ id: agents.id })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-      .limit(1),
-    workspaceApprovalsLevel(db, orgId),
-  ]);
-  const handle = taken.has(RIGHT_HAND_DEFAULTS.handle)
-    ? freeHandle(RIGHT_HAND_DEFAULTS.handle, taken)
-    : RIGHT_HAND_DEFAULTS.handle;
-  const [made] = await db
-    .insert(agents)
-    .values({
-      orgId,
-      builtin: RIGHT_HAND,
-      name: RIGHT_HAND_DEFAULTS.name,
-      handle,
-      model: RIGHT_HAND_DEFAULTS.model,
-      brainModel: AUTO_MODEL,
-      brainEffort: AUTO_MODEL,
-      appearance: { ...RIGHT_HAND_DEFAULTS.appearance },
-      approvalsLevel,
-      // A workspace with no agent yet opens on its first-run checklist (ADR 0155 §6).
-      ...(other ? {} : { setup: FIRST_RUN_SETUP }),
-    })
-    .onConflictDoNothing()
-    .returning({ id: agents.id });
-  if (!made) return null;
-  await followOwner(db, orgId);
-  await db
-    .insert(agentBudgetPeriods)
-    // The month's counter exists from the start, as for any new agent (`resyncBudgetCounter`): nothing spent yet.
-    .values({ orgId, agentId: made.id, periodStart: sql`date_trunc('month', now() at time zone 'utc')::date` })
-    .onConflictDoNothing();
-  await db
-    .insert(schema.agentScopes)
-    .values(RIGHT_HAND_COMPUTER_GRANTS.map((scope) => ({ orgId, agentId: made.id, connectionId: null, scope })))
-    .onConflictDoNothing();
-  return made.id;
+  return withHandleLock(db, orgId, async (db) => {
+    const { FIRST_RUN_SETUP } = await import("./setup-checklist");
+    const { workspaceApprovalsLevel } = await import("./workspace-approvals");
+    const [taken, [other], approvalsLevel] = await Promise.all([
+      takenHandles(db, orgId),
+      db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+        .limit(1),
+      workspaceApprovalsLevel(db, orgId),
+    ]);
+    const handle = taken.has(RIGHT_HAND_DEFAULTS.handle)
+      ? freeHandle(RIGHT_HAND_DEFAULTS.handle, taken)
+      : RIGHT_HAND_DEFAULTS.handle;
+    const [made] = await db
+      .insert(agents)
+      .values({
+        orgId,
+        builtin: RIGHT_HAND,
+        name: RIGHT_HAND_DEFAULTS.name,
+        handle,
+        model: RIGHT_HAND_DEFAULTS.model,
+        brainModel: AUTO_MODEL,
+        brainEffort: AUTO_MODEL,
+        appearance: { ...RIGHT_HAND_DEFAULTS.appearance },
+        approvalsLevel,
+        // A workspace with no agent yet opens on its first-run checklist (ADR 0155 §6).
+        ...(other ? {} : { setup: FIRST_RUN_SETUP }),
+      })
+      .onConflictDoNothing()
+      .returning({ id: agents.id });
+    if (!made) return null;
+    await followOwner(db, orgId);
+    await db
+      .insert(agentBudgetPeriods)
+      // The month's counter exists from the start, as for any new agent (`resyncBudgetCounter`): nothing spent yet.
+      .values({ orgId, agentId: made.id, periodStart: sql`date_trunc('month', now() at time zone 'utc')::date` })
+      .onConflictDoNothing();
+    await db
+      .insert(schema.agentScopes)
+      .values(RIGHT_HAND_COMPUTER_GRANTS.map((scope) => ({ orgId, agentId: made.id, connectionId: null, scope })))
+      .onConflictDoNothing();
+    return made.id;
+  });
 }
 
 /** The workspace's right hand, where it opens after its onboarding: null once archived or deleted. */
 export function rightHandId(db: Executor, orgId: string): Promise<string | null> {
-  if (cachesEnabled() && !("rollback" in db)) {
+  if (cachesEnabled(db)) {
     return caches.agents.getOrLoad(`${orgId}:right-hand`, () => readRightHandId(db, orgId)) as Promise<string | null>;
   }
   return onceInListing(`right-hand-id:${orgId}`, () => readRightHandId(db, orgId));
@@ -236,7 +238,9 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */
 export function isRightHandId(db: Executor, orgId: string, agentId: string): Promise<boolean> {
   return onceInListing(`right-hand:${orgId}:${agentId}`, async () => {
-    const cached = caches.agents.get(`${orgId}:${agentId}`) as { builtin?: string | null } | null | undefined;
+    const cached = cachesEnabled(db)
+      ? (caches.agents.get(`${orgId}:${agentId}`) as { builtin?: string | null } | null | undefined)
+      : undefined;
     if (cached !== undefined) return isRightHand(cached ?? undefined);
     const [row] = await db
       .select({ builtin: agents.builtin })
@@ -400,10 +404,9 @@ export async function servingPlanFor(
         .limit(1);
       return Boolean(key);
     };
-    const hasKey =
-      cachesEnabled() && !("rollback" in db)
-        ? ((await caches.credentials.getOrLoad(`${agent.orgId}:default:@any`, loadHasKey)) as boolean)
-        : await loadHasKey();
+    const hasKey = cachesEnabled(db)
+      ? ((await caches.credentials.getOrLoad(`${agent.orgId}:default:@any`, loadHasKey)) as boolean)
+      : await loadHasKey();
     if (hasKey) return null;
   } else if (agent.brainAccountId) {
     const [workspace] = await db

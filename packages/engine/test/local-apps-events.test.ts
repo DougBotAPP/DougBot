@@ -4,42 +4,15 @@ import {
   type AppManifestV1,
   createAppBinding,
   createAppRecord,
-  createArtifact,
   createRoutine,
   ForbiddenError,
   processAppEventJob,
-  publishAppRelease,
-  saveLocalApp,
   triggerAppAgent,
 } from "../src";
+import { setupEach } from "./fixtures";
+import { installApp } from "./local-app-fixtures";
 
-import { type Fixture, setup } from "./fixtures";
-
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
-async function install(manifest: AppManifestV1) {
-  f = await setup();
-  const deps = { db: f.db, pubsub: f.pubsub, artifacts: f.artifactDeps },
-    orgId = f.org.id,
-    userId = f.owner.id;
-  const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
-  const src = await createArtifact(f.artifactDeps, actor, orgId, {
-    title: "Page",
-    channelId: f.general.id,
-    content: { kind: "html", html: "<p>App</p>" },
-  });
-  const { app } = await saveLocalApp(deps, userId, orgId, { artifactId: src.id, manifest });
-  const appId = app.id;
-  const release = await publishAppRelease(deps, userId, orgId, appId, {
-    slug: "my-app",
-    visibility: "public",
-    allowAnonInbox: true,
-    acknowledgeWarnings: true,
-  });
-  return { deps, orgId, appId, userId, src, actor, release };
-}
+const setup = setupEach(afterEach);
 
 const manifest: AppManifestV1 = {
   version: 1,
@@ -47,7 +20,7 @@ const manifest: AppManifestV1 = {
   actions: [{ name: "check" }],
 };
 async function prepare() {
-  const { deps, userId, orgId, appId } = await install(manifest);
+  const { f, deps, userId, orgId, appId } = await installApp(await setup(), manifest);
   for (const triggerKind of ["record_created", "agent_trigger"] as const) {
     const r = await createRoutine(deps, userId, orgId, {
       agentId: f.agent.id,
@@ -62,11 +35,11 @@ async function prepare() {
       actionName: "check",
     });
   }
-  return { deps, userId, orgId, appId };
+  const jobs = () => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "local_app.event"));
+  return { f, jobs, deps, userId, orgId, appId };
 }
-const jobs = () => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "local_app.event"));
 test("100 anonymous leads persist independently, signals are durable and only one routine wakes per app", async () => {
-  const { deps, orgId, appId } = await prepare();
+  const { f, jobs, deps, orgId, appId } = await prepare();
   const c = { orgId, appId, principal: null, collection: "leads", env: "live" as const };
   for (let i = 0; i < 100; i++) await createAppRecord(deps, c, { name: `private lead ${i}` });
   const rows = await jobs();
@@ -84,7 +57,7 @@ test("100 anonymous leads persist independently, signals are durable and only on
   expect(await f.db.select().from(schema.routineRuns)).toHaveLength(1);
 }, 30000);
 test("named action deduplication and rolling daily limit", async () => {
-  const { deps, orgId, appId } = await prepare();
+  const { f, jobs, deps, orgId, appId } = await prepare();
   await expect(triggerAppAgent(deps, orgId, appId, "unknown")).rejects.toBeInstanceOf(ForbiddenError);
   const request = crypto.randomUUID();
   expect(await triggerAppAgent(deps, orgId, appId, "check", request)).toEqual({ queued: true });
@@ -100,7 +73,7 @@ test("named action deduplication and rolling daily limit", async () => {
 });
 
 test("what arrives inside the window shares one later wake instead of being forgotten", async () => {
-  const { deps, orgId, appId } = await prepare();
+  const { f, jobs, deps, orgId, appId } = await prepare();
   const c = { orgId, appId, principal: null, collection: "leads", env: "live" as const };
   for (let i = 0; i < 5; i++) await createAppRecord(deps, c, { name: `lead ${i}` });
   const first = await jobs();
@@ -116,7 +89,7 @@ test("what arrives inside the window shares one later wake instead of being forg
   expect(await jobs()).toHaveLength(6);
 });
 test("a full day wakes again when its oldest wake leaves the window", async () => {
-  const { deps, orgId, appId } = await prepare();
+  const { f, jobs, deps, orgId, appId } = await prepare();
   await triggerAppAgent(deps, orgId, appId, "check");
   const [job] = await jobs();
   const wakeups = Array.from({ length: 24 }, (_, i) => Date.now() - (i + 1) * 360_000);
@@ -126,7 +99,7 @@ test("a full day wakes again when its oldest wake leaves the window", async () =
   expect(later?.nextAttemptAt.getTime()).toBe((wakeups.at(-1) ?? 0) + 86_401_000);
 });
 test("a binding whose routine is off never takes the turn of one that can run", async () => {
-  const { deps, userId, orgId, appId } = await prepare();
+  const { f, jobs, deps, userId, orgId, appId } = await prepare();
   const [dead] = await f.db
     .select()
     .from(schema.localAppBindings)

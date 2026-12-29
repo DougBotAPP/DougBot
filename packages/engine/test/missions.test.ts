@@ -64,7 +64,7 @@ import {
   taskNotice,
 } from "../src";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 import { missionComputerBrain, ownerWrites } from "./mission-helpers";
 
 let f: Fixture;
@@ -502,16 +502,12 @@ describe("missions (ADR 0029)", () => {
     const handlers = createJobHandlers({
       ...f.jobDeps,
       machines: {
-        status: async (id) => ({
-          id,
-          orgId: f.org.id,
-          name: "MacBook",
-          online: id !== missionMachine || missionOnline,
-          execAllowed: true,
-          os: "darwin",
-          protocol: MACHINE_PROTOCOL_VERSION,
-          executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-        }),
+        status: async (id) =>
+          macStatus(id, {
+            orgId: f.org.id,
+            online: id !== missionMachine || missionOnline,
+            protocol: MACHINE_PROTOCOL_VERSION,
+          }),
       },
     });
     const turnsBefore = turns.length;

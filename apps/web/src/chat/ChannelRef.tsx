@@ -1,7 +1,7 @@
-import { useArchivedChannels, useChannelCard, useChannels, useJoinChannel } from "@dougbot/client";
+import { useArchivedChannels, useChannelCard, useChannelRef, useJoinChannel } from "@dougbot/client";
 import { joinable } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
-import { channelCardFacts, resolveChannelRef } from "@dougbot/client/lib/channel-refs";
+import { channelCardFacts } from "@dougbot/client/lib/channel-refs";
 import { Button, Chip, Icon, movesByKeys, Popover, useHoverCard } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
@@ -20,10 +20,7 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
-  const channels = useChannels(org.id).data ?? [];
-  const ref = resolveChannelRef(name, refs, channels);
-  // A channel the list doesn't have (archived, or not mine): only the server knows if it may show.
-  const lookup = useChannelCard(org.id, ref?.id ?? "", Boolean(ref && !ref.known));
+  const ref = useChannelRef(org.id, name, refs);
   const card = useHoverCard(HOVER_OPEN_MS);
   // Keyboard focus on the link shows the card too, without taking the focus (Enter opens the channel).
   const [focused, setFocused] = useState(false);
@@ -36,12 +33,11 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
     setIntoCard(false);
     (body.current?.querySelector<HTMLElement>("button") ?? body.current)?.focus();
   });
-  if (!ref || (!ref.known && !lookup.data)) return <>{text}</>;
+  if (!ref) return <>{text}</>;
   // The pill shows its display name (and photo) when it has one; `#name` in the text still is what mentions it.
-  const target = ref.known ?? lookup.data;
-  const shown = target ? channelTitle(target) : name;
-  const mark = target?.icon ? <ChannelPhoto icon={target.icon} size={14} className="channel-ref__photo" /> : "#";
-  const archived = !ref.known && lookup.data?.archived === true;
+  const { target, archived } = ref;
+  const shown = channelTitle(target);
+  const mark = target.icon ? <ChannelPhoto icon={target.icon} size={14} className="channel-ref__photo" /> : "#";
   const label = archived ? t("channelRefs.archivedLabel", { name: shown }) : t("channelRefs.label", { name: shown });
   const focus = {
     onFocus: () => {

@@ -1,23 +1,13 @@
-import { addressesIn } from "@dougbot/client/lib/text";
+import type { InviteAddress as ChipAddress } from "@dougbot/client/lib/join-requests";
 import { Avatar, Button, Select, type SelectOption } from "@dougbot/ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./invite.css";
 
-/** An address typed or pasted: one that doesn't look like an address stays, marked, to be fixed or taken out. */
-export interface ChipAddress {
-  email: string;
-  valid: boolean;
-}
+export { chipsFrom, type InviteAddress as ChipAddress } from "@dougbot/client/lib/join-requests";
 
 /** What a paste must hold to become chips at once: more than one address, or an address with its name. */
 const LIST = /[\s,;<]/;
-
-/** The new addresses in `text`, after the chips already there (the invite dialog's and the onboarding's). */
-export const chipsFrom = (text: string, known: readonly ChipAddress[]): ChipAddress[] => {
-  const seen = new Set(known.map((c) => c.email));
-  return addressesIn(text).filter((a) => !seen.has(a.email));
-};
 
 /** An address's face: its first letter, as a person's tile shows their initials. */
 export function AddressFace({ email }: { email: string }) {

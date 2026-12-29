@@ -3,7 +3,7 @@ import { useAiStatus, useConnections, useInvitations, useMembers, useSettings } 
 import { emailName } from "@dougbot/client/lib/format";
 import { emailNotOut } from "@dougbot/client/lib/join-requests";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { teamWithoutRightHand } from "@dougbot/client/lib/right-hand";
 import {
   type FirstRunFacts,
   type FirstRunStep,
@@ -33,7 +33,7 @@ export function useFirstRun(agent: Agent | undefined) {
   const connections = useConnections(org.id, steps.includes("apps"));
   const live = (connections.data ?? []).filter((c) => !c.revokedAt);
   const held = usePlanHold() !== null;
-  const team = dir.agents.filter((a) => !isRightHand(a));
+  const team = teamWithoutRightHand(dir.agents);
   const aiState = agent ? aiStateOf(status.data, agent.id) : undefined;
   const waiting = invitations.data ?? [];
   const facts: FirstRunFacts = {

@@ -32,7 +32,7 @@ import {
   proposalLines,
   proposalStatus,
   routineLeft,
-  skillUpdateState,
+  skillUpdateRows,
   suggestedAiText,
   type UpdateSkillsCard,
 } from "@dougbot/client/lib/action-cards";
@@ -404,22 +404,13 @@ function UpdateSkillsCardView({ message, card }: { message: Message; card: Updat
   const skills = useSkills(org.id, true);
   const action = useSkillAction(org.id);
   const [open, setOpen] = useState<string | null>(null);
-  const usage = useSkillUsage(org.id, open !== null);
-  const rows = card.skillIds.map((id) => {
-    const skill = skills.data?.find((s) => s.id === id);
-    return { id, name: skill?.name ?? "", state: skillUpdateState(skill, message.createdAt) };
-  });
+  const usage = useSkillUsage(org.id, may && open !== null);
+  const { rows, names, next } = skillUpdateRows(card.skillIds, skills.data, message.createdAt);
   const title = t("actionCard.update_skills.title", { count: rows.length });
-  if (skills.data && rows.every((r) => r.state === "done")) {
+  if (skills.data && !next) {
     return (
       <RequestDone done label={title}>
-        {t("actionCard.update_skills.done")}:{" "}
-        <b>
-          {rows
-            .map((r) => r.name)
-            .filter(Boolean)
-            .join(", ")}
-        </b>
+        {t("actionCard.update_skills.done")}: <b>{names} </b>
       </RequestDone>
     );
   }
@@ -489,11 +480,8 @@ function InviteCardView({ card }: { card: InviteCard }) {
   const invitations = useAllInvitations(org.id, mayInvite);
   const members = useMembers(org.id);
   const title = t("actionCard.invite.title", { count: card.emails.length });
-  const known = [
-    ...(invitations.data ?? []).filter((i) => i.status === "pending").map((i) => i.email),
-    ...(members.data ?? []).map((m) => m.email),
-  ];
-  if (inviteDone(card, known)) {
+  const done = inviteDone(card, members.data?.map((m) => m.email) ?? [], invitations.data);
+  if (done) {
     return (
       <RequestDone done label={title}>
         {t("actionCard.invite.done")}: <b>{card.emails.join(", ")}</b>

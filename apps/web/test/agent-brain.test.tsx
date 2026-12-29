@@ -7,6 +7,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { type BrainChoice, changedKeys, type Saved, sameBrain } from "@/lib/agent-edit";
+import { brainCell, openBrain, pairMac, sentence } from "./brain-fixture";
 import {
   ADA_ID,
   createFakeApi,
@@ -33,37 +34,12 @@ const click = async (el: Element) => {
   await settle(2);
 };
 
-async function open(state = seedLegacyState(), api = createFakeApi(state)) {
-  const { services } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
-  await settle(8);
-  return { state, api, services };
-}
-/** "Como trabalha" under the name: where, who thinks, the browser. */
-const sentence = () => screen().getByRole("region", { name: "Como trabalha" });
-/** The "Pensa com" cell: what thinks (and its effort), and what pays (on the value's line in the fact sheet). */
-const brainCell = () => {
-  const cell = within(sentence()).getByRole("button", { name: "Mudar quem pensa" });
-  const value = cell.querySelector(".agp-cell__value")?.cloneNode(true) as HTMLElement | undefined;
-  value?.querySelector(".agp-cell__sub")?.remove();
-  return {
-    label: cell.querySelector("small")?.textContent,
-    value: value?.textContent,
-    sub: cell.querySelector(".agp-cell__sub")?.textContent,
-  };
-};
+const open = (state = seedLegacyState(), api = createFakeApi(state)) => openBrain(state, api);
+
 const dialog = async (word: string, title: string) => {
   await click(screen().getByRole("button", { name: word }));
   return screen().getByRole("dialog", { name: title });
 };
-/** A connected MacBook with Claude Code and Codex; its browser as given. */
-const pairMac = (api: ReturnType<typeof createFakeApi>, browser: boolean) =>
-  fakeMachinesOf.get(api)?.pair({
-    id: "machine_1",
-    name: "MacBook",
-    os: "darwin",
-    access: { folders: [], tools: { claude: true, codex: true, commands: true, browser } },
-    browser: { available: browser, version: browser ? "1" : null, chrome: null, reason: null },
-  });
 
 describe("Como trabalha under the name", () => {
   test("where, who thinks and the browser, in three cells (where first); each opens its dialog", async () => {

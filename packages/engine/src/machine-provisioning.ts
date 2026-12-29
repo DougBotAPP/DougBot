@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import { serverText } from "@dougbot/i18n/server";
 import { type AiStatusDeps, orgHasAi } from "./ai-status";
 import { caches, cachesEnabled, markOrgResource } from "./cache";
 import { decodeCursor, encodeCursor } from "./cursor";
@@ -558,10 +558,7 @@ async function queueReadyEmail(
 ) {
   const waited = readyAt.getTime() - (row.requestedAt ?? draft.org.createdAt).getTime();
   if (!row.emailWhenReady && waited <= READY_EMAIL_AFTER_MS) return;
-  const groups = emailsByLocale(
-    draft.owners.map((o) => ({ email: o.email, locale: emailLocale(o.locale) })),
-    `computer_ready:${machineId}:${readyAt.getTime()}`,
-  );
+  const groups = emailsByLocale(draft.owners, `computer_ready:${machineId}:${readyAt.getTime()}`);
   const mode = await modeStamp(tx, row.orgId);
   for (const group of groups) {
     await queueEmail(tx, {

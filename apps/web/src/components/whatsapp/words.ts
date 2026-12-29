@@ -1,15 +1,11 @@
-import type { WhatsAppChat } from "@dougbot/client";
-import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
+import { chatWords } from "@dougbot/client/lib/whatsapp-words";
 import { useTranslation } from "react-i18next";
 
-/**
- * The WhatsApp screens' words. This feature is this instance's own (docs/adr/doug-0001-whatsapp-numbers.md), so its
- * words live beside it, in Portuguese and English, instead of in every language's file: any other language reads
- * English, as it does for a string not yet translated.
- */
+export { chatTitle, previewOf as preview, showPhone } from "@dougbot/client/lib/whatsapp-chats";
+
+/** Platform-specific WhatsApp controls extend the shared English and Portuguese labels. */
 const en = {
-  title: "WhatsApp",
-  ignore: ignoreWords.en,
+  ...chatWords.en,
   sharing: {
     number: (name?: string | null) => (name ? `Doug number shared by ${name}` : "Shared Doug number"),
     unlink: "Unlink",
@@ -36,24 +32,6 @@ const en = {
   sections: { waiting: "Waiting on you", rest: "Conversations" },
   back: "Back to conversations",
   loadOlder: "Earlier messages",
-  askPhone: "Get older ones from the phone",
-  askedPhone: "Asked the phone. Older messages show up here if it has them.",
-  loadMoreChats: "More conversations",
-  you: "You",
-  group: "Group",
-  unknown: "Unknown number",
-  kind: {
-    image: "Photo",
-    video: "Video",
-    audio: "Voice message",
-    document: "Document",
-    sticker: "Sticker",
-    location: "Location",
-    contact: "Contact",
-    poll: "Poll",
-    other: "Message",
-    deleted: "Message deleted",
-  },
   reply: "Reply",
   cancelReply: "Cancel reply",
   openPicture: "Open picture",
@@ -81,15 +59,6 @@ const en = {
   removeFile: (name: string) => `Remove ${name}`,
   fileSoon: "Open it on the phone",
   fileDownload: "Download",
-  fileGone: "WhatsApp no longer has this file",
-  status: {
-    pending: "Waiting for the QR code",
-    qr: "Waiting to be read",
-    connected: "Connected",
-    disconnected: "Reconnecting",
-    logged_out: "Disconnected on the phone",
-  },
-  tick: { sending: "Sending", sent: "Sent", delivered: "Delivered", read: "Read", received: "", failed: "Failed" },
   filters: {
     label: "Filter conversations",
     all: "All",
@@ -99,7 +68,7 @@ const en = {
     awaiting_reply: "Awaiting",
     clients: "Clients",
     groups: "Groups",
-    ignored: ignoreWords.en.filter,
+    ignored: chatWords.en.ignore.filter,
     clear: "Clear filter",
   },
   handoff: {
@@ -245,7 +214,6 @@ const en = {
     handoffDone: (name: string) => `Conversation handed off to ${name}`,
     cancelCall: "Cancel",
   },
-  sentBy: (name: string) => `Sent by ${name}`,
   doug: {
     title: "Talk with Doug on this number",
     about: "About talking with Doug",
@@ -264,30 +232,20 @@ const en = {
   },
   agent: {
     label: "Agent answering this conversation",
-    yourTurn: "Your turn",
-    handed: "The agent left this conversation to a person.",
-    limit: "The agent answered as much as it may in a day here.",
-    failed: "The agent's AI account didn't answer.",
-    failedWhy: (why: string) => `The agent's AI account didn't answer: ${why}`,
-    giveBack: "Give back to the agent",
+    ...chatWords.en.agent,
     turnOn: "Turn the agent on",
     turnOff: "Turn the agent off",
     turnedOn: "The agent is answering this number",
     turnedOff: "The agent stopped answering this number",
   },
   empty: {
-    offTitle: "WhatsApp isn't set up on this server",
+    ...chatWords.en.empty,
     noneTitle: "Connect your first number",
     noneText: "Read a QR code with the phone and its conversations show up here.",
-    noneAsk: "Ask someone who manages connectors to add you to a number.",
     connect: "Connect a number",
-    noChatsTitle: "No conversations yet",
-    noChatsText: "Messages show up here from the moment the number connects.",
     noMatch: "No conversation matches",
     pickTitle: "Pick a conversation",
-    notMineTitle: "You aren't on this number's list",
     notMineText: "Add yourself in its settings to read its conversations.",
-    failed: "Couldn't load this",
     retry: "Try again",
   },
   connectDialog: {
@@ -316,43 +274,22 @@ const en = {
     send: "Send sticker",
   },
   style: {
-    wait: "Wait before answering",
+    ...chatWords.en.style,
     waitHint:
       "How long the agent waits after the last message before it reads the conversation. Messages sent in a row get one answer.",
-    seconds: (n: number) => (n < 60 ? `${n} seconds` : n === 60 ? "1 minute" : `${n / 60} minutes`),
-    pace: "Typing speed",
-    paceHint: 'How long "typing…" shows before each message. A longer message takes longer.',
-    paces: { fast: "Fast", natural: "Natural", slow: "Slow" },
-    messages: "Messages per answer",
     messagesHint: "Whether the agent may split an answer in short messages, as people do, or always sends one.",
-    upTo: (n: number) => (n === 1 ? "Always one" : `Up to ${n} short ones`),
-    quiet: "Pause when a person answers",
     quietHint: "After you or someone on the team answers a conversation, the agent stays quiet in it this long.",
     voiceNotes: "Agent voice notes",
     voiceNotesHint:
       "It answers a voice message with one, and now and then sends a short one on its own. Never with a link, a number or a list: those it writes.",
-    voice: "Voice",
-    voiceDefault: (name: string) => (name ? `Default (${name})` : "Default"),
-    voiceGroups: {
-      recommended: "Recommended",
-      own: "Your voices",
-      portuguese: "Portuguese",
-      other: "Other languages",
-    },
-    voiceWords: {
-      genders: { male: "male", female: "female" },
-      tones: { natural: "natural", calm: "calm", clear: "clear", lively: "lively", confident: "confident" },
-    },
     voiceSearch: {
       search: "Search voices",
       searchPlaceholder: "Name or gender",
       noResults: "No voice found",
       list: "Voices",
     },
-    noSample: "This voice's sample didn't play. Try again.",
     listen: "Listen",
     voiceOff: "There is no voice on this server: it needs an ElevenLabs key.",
-    minutes: (n: number) => (n < 60 ? `${n} minutes` : n === 60 ? "1 hour" : `${n / 60} hours`),
   },
   settings: {
     title: "Number settings",
@@ -360,7 +297,7 @@ const en = {
     people: "Who can read and answer",
     peopleEdit: "Change",
     peopleNone: "Nobody yet",
-    agent: "Agent in charge",
+    ...chatWords.en.settings,
     agentHint:
       "It answers with its own AI account, only someone who wrote first, never a group. It hands over to a person what it can't answer.",
     newAgent: "Create an agent just for WhatsApp",
@@ -370,22 +307,15 @@ const en = {
     newAgentExample: "e.g. Sales assistant",
     newAgentRole: "WhatsApp",
     newAgentCreate: "Create agent",
-    ai: "AI that answers",
     aiHint:
       "The agent answers with what it knows: its instructions, memory and skills. Here you choose what thinks for it on this number: its own AI, or one just for this number that leaves the agent as it is. Works with a Claude or ChatGPT plan and with any API key.",
     aiSame: "The agent's own AI",
     aiOwn: "An AI just for this number",
     aiSaved: (model: string) => `This number now answers with ${model}`,
-    agentOn: "Agent answering",
     agentOnHint:
       "On, it answers this number's conversations. When a person answers one, it stays quiet there for an hour. You can turn it off in a single conversation.",
-    agentBehavior: "How the agent acts",
     agentBehaviorHint:
       "Off: only people reply. Suggest only: prepares a reply inside the chat and sends nothing on its own. Automatic: replies on its own.",
-    modeOff: "Off",
-    modeSuggest: "Suggest only",
-    modeAuto: "Automatic",
-    agentNone: "Nobody, only people",
     instructions: "How the agent behaves on this number",
     instructionsHint:
       "Its tone, what it may promise, when to hand over to a person. Applies to this number alone, on top of the agent's own instructions.",
@@ -394,8 +324,6 @@ const en = {
     instructionsPlaceholder:
       "e.g. Speak informally and briefly. Never promise a deadline or a price. If someone asks for a person, say Ana will answer soon.",
     fileRefused: "Use a text file (.md or .txt) of up to 200 KB",
-    save: "Save",
-    saved: "Saved",
     remove: "Remove number",
     removeTitle: "Remove this number?",
     removeText: "Its session ends on the phone and its conversations here are deleted.",
@@ -428,23 +356,15 @@ const en = {
     generic: "That didn't work. Try again.",
   },
   suggestion: {
-    title: "Suggested reply",
-    titleFrom: (name: string) => `Suggestion from ${name}`,
+    ...chatWords.en.suggestion,
     badge: "Suggestion",
-    stale: "New message arrived",
-    send: "Send",
-    sending: "Sending…",
-    edit: "Edit",
     voice: "AI voice",
     regenerate: "Regenerate",
-    dismiss: "Dismiss suggestion",
     noteLabel: "Note",
   },
 };
-
 const ptBR: typeof en = {
-  ignore: ignoreWords.pt,
-  title: "WhatsApp",
+  ...chatWords.pt,
   sharing: {
     number: (name) => (name ? `Número do Doug compartilhado de ${name}` : "Número do Doug compartilhado"),
     unlink: "Desvincular",
@@ -471,24 +391,6 @@ const ptBR: typeof en = {
   sections: { waiting: "Esperando você", rest: "Conversas" },
   back: "Voltar às conversas",
   loadOlder: "Mensagens anteriores",
-  askPhone: "Buscar mais antigas no celular",
-  askedPhone: "Pedido feito ao celular. Se ele tiver mensagens mais antigas, elas aparecem aqui.",
-  loadMoreChats: "Mais conversas",
-  you: "Você",
-  group: "Grupo",
-  unknown: "Número desconhecido",
-  kind: {
-    image: "Foto",
-    video: "Vídeo",
-    audio: "Mensagem de voz",
-    document: "Documento",
-    sticker: "Figurinha",
-    location: "Localização",
-    contact: "Contato",
-    poll: "Enquete",
-    other: "Mensagem",
-    deleted: "Mensagem apagada",
-  },
   reply: "Responder",
   cancelReply: "Cancelar resposta",
   openPicture: "Abrir foto",
@@ -516,22 +418,6 @@ const ptBR: typeof en = {
   removeFile: (name: string) => `Remover ${name}`,
   fileSoon: "Abra no celular",
   fileDownload: "Baixar",
-  fileGone: "O WhatsApp não tem mais este arquivo",
-  status: {
-    pending: "Esperando o QR code",
-    qr: "Esperando a leitura",
-    connected: "Conectado",
-    disconnected: "Reconectando",
-    logged_out: "Desconectado no celular",
-  },
-  tick: {
-    sending: "Enviando",
-    sent: "Enviada",
-    delivered: "Entregue",
-    read: "Lida",
-    received: "",
-    failed: "Não enviada",
-  },
   filters: {
     label: "Filtrar conversas",
     all: "Todas",
@@ -541,7 +427,7 @@ const ptBR: typeof en = {
     awaiting_reply: "Aguardando",
     clients: "Clientes",
     groups: "Grupos",
-    ignored: ignoreWords.pt.filter,
+    ignored: chatWords.pt.ignore.filter,
     clear: "Limpar filtro",
   },
   handoff: {
@@ -692,7 +578,6 @@ const ptBR: typeof en = {
     handoffDone: (name: string) => `Conversa passada para ${name}`,
     cancelCall: "Cancelar",
   },
-  sentBy: (name: string) => `Enviada por ${name}`,
   doug: {
     title: "Falar com o Doug por este número",
     about: "Sobre falar com o Doug",
@@ -711,30 +596,20 @@ const ptBR: typeof en = {
   },
   agent: {
     label: "Agente respondendo esta conversa",
-    yourTurn: "Sua vez",
-    handed: "O agente passou esta conversa para uma pessoa.",
-    limit: "O agente já respondeu o máximo de um dia aqui.",
-    failed: "A conta de IA do agente não respondeu.",
-    failedWhy: (why: string) => `A conta de IA do agente não respondeu: ${why}`,
-    giveBack: "Devolver ao agente",
+    ...chatWords.pt.agent,
     turnOn: "Ligar o agente",
     turnOff: "Desligar o agente",
     turnedOn: "O agente está respondendo este número",
     turnedOff: "O agente parou de responder este número",
   },
   empty: {
-    offTitle: "O WhatsApp não está configurado neste servidor",
+    ...chatWords.pt.empty,
     noneTitle: "Conecte seu primeiro número",
     noneText: "Leia um QR code com o celular e as conversas aparecem aqui.",
-    noneAsk: "Peça a quem cuida dos apps conectados para colocar você em um número.",
     connect: "Conectar número",
-    noChatsTitle: "Nenhuma conversa ainda",
-    noChatsText: "As mensagens aparecem aqui a partir do momento em que o número conecta.",
     noMatch: "Nenhuma conversa encontrada",
     pickTitle: "Escolha uma conversa",
-    notMineTitle: "Você não está na lista deste número",
     notMineText: "Entre na lista nas configurações dele para ler as conversas.",
-    failed: "Não deu para carregar",
     retry: "Tentar de novo",
   },
   connectDialog: {
@@ -763,44 +638,23 @@ const ptBR: typeof en = {
     send: "Enviar figurinha",
   },
   style: {
-    wait: "Espera antes de responder",
+    ...chatWords.pt.style,
     waitHint:
       "Quanto o agente espera depois da última mensagem antes de ler a conversa. Mensagens seguidas recebem uma resposta só.",
-    seconds: (n: number) => (n < 60 ? `${n} segundos` : n === 60 ? "1 minuto" : `${n / 60} minutos`),
-    pace: "Velocidade de digitação",
-    paceHint: 'Quanto tempo aparece "digitando…" antes de cada mensagem. Mensagem maior demora mais.',
-    paces: { fast: "Rápida", natural: "Natural", slow: "Lenta" },
-    messages: "Mensagens por resposta",
     messagesHint:
       "Se o agente pode dividir a resposta em mensagens curtas, como as pessoas fazem, ou manda sempre uma só.",
-    upTo: (n: number) => (n === 1 ? "Sempre uma" : `Até ${n} curtas`),
-    quiet: "Pausa quando uma pessoa responde",
     quietHint: "Depois que você ou alguém do time responde uma conversa, o agente fica quieto nela por este tempo.",
     voiceNotes: "Áudios do agente",
     voiceNotesHint:
       "Responde áudio com áudio e, de vez em quando, manda um áudio curto por conta própria. Nunca com link, número ou lista: isso ele escreve.",
-    voice: "Voz",
-    voiceDefault: (name: string) => (name ? `Padrão (${name})` : "Padrão"),
-    voiceGroups: {
-      recommended: "Recomendadas",
-      own: "Suas vozes",
-      portuguese: "Em português",
-      other: "Em outros idiomas",
-    },
-    voiceWords: {
-      genders: { male: "masculina", female: "feminina" },
-      tones: { natural: "natural", calm: "calma", clear: "clara", lively: "animada", confident: "firme" },
-    },
     voiceSearch: {
       search: "Buscar vozes",
       searchPlaceholder: "Nome ou gênero",
       noResults: "Nenhuma voz encontrada",
       list: "Vozes",
     },
-    noSample: "A amostra desta voz não tocou. Tente de novo.",
     listen: "Ouvir",
     voiceOff: "Este servidor não tem voz: falta uma chave do ElevenLabs.",
-    minutes: (n: number) => (n < 60 ? `${n} minutos` : n === 60 ? "1 hora" : `${n / 60} horas`),
   },
   settings: {
     title: "Configurar número",
@@ -808,7 +662,7 @@ const ptBR: typeof en = {
     people: "Quem pode ler e responder",
     peopleEdit: "Mudar",
     peopleNone: "Ninguém ainda",
-    agent: "Agente responsável",
+    ...chatWords.pt.settings,
     agentHint:
       "Responde com a conta de IA dele, só a quem escreveu primeiro, nunca em grupo. O que não souber responder, passa para uma pessoa.",
     newAgent: "Criar um agente só para o WhatsApp",
@@ -818,22 +672,15 @@ const ptBR: typeof en = {
     newAgentExample: "ex.: Atendente comercial",
     newAgentRole: "WhatsApp",
     newAgentCreate: "Criar agente",
-    ai: "IA que responde",
     aiHint:
       "O agente responde com o que sabe: instruções, memória e skills. Aqui você escolhe o que pensa por ele neste número: a IA do próprio agente, ou uma só deste número, que deixa o agente como está. Funciona com plano Claude ou ChatGPT e com qualquer chave de API.",
     aiSame: "A IA do próprio agente",
     aiOwn: "Uma IA só deste número",
     aiSaved: (model: string) => `Este número agora responde com ${model}`,
-    agentOn: "Agente respondendo",
     agentOnHint:
       "Ligado, ele responde as conversas deste número. Quando uma pessoa responde uma conversa, ele fica quieto nela por uma hora. Dá para desligar em uma conversa só.",
-    agentBehavior: "Modo do agente",
     agentBehaviorHint:
       "Desligado: só pessoas respondem. Só sugerir: prepara a resposta na conversa e não envia nada sozinho. Automático: responde por conta própria.",
-    modeOff: "Desligado",
-    modeSuggest: "Só sugerir",
-    modeAuto: "Automático",
-    agentNone: "Ninguém, só pessoas",
     instructions: "Como o agente se porta neste número",
     instructionsHint:
       "O tom, o que pode prometer, quando passar para uma pessoa. Vale só para este número, por cima das instruções do próprio agente.",
@@ -842,8 +689,6 @@ const ptBR: typeof en = {
     instructionsPlaceholder:
       "ex.: Fale de forma informal e curta. Nunca prometa prazo nem preço. Se pedirem uma pessoa, diga que a Ana responde em breve.",
     fileRefused: "Use um arquivo de texto (.md ou .txt) de até 200 KB",
-    save: "Salvar",
-    saved: "Salvo",
     remove: "Remover número",
     removeTitle: "Remover este número?",
     removeText: "A sessão termina no celular e as conversas daqui são apagadas.",
@@ -876,39 +721,16 @@ const ptBR: typeof en = {
     generic: "Não deu certo. Tente de novo.",
   },
   suggestion: {
-    title: "Sugestão de resposta",
-    titleFrom: (name: string) => `Sugestão de ${name}`,
+    ...chatWords.pt.suggestion,
     badge: "Sugestão",
-    stale: "Nova mensagem chegou",
-    send: "Enviar",
-    sending: "Enviando…",
-    edit: "Editar",
     voice: "Áudio IA",
     regenerate: "Regerar",
-    dismiss: "Descartar sugestão",
     noteLabel: "Recado",
   },
 };
-
 export type WhatsAppWords = typeof en;
-
 /** The screens' words in the person's language: Portuguese for `pt-*`, English for every other. */
 export function useWords(): WhatsAppWords {
   const { i18n } = useTranslation();
   return i18n.language?.toLowerCase().startsWith("pt") ? ptBR : en;
 }
-
-/** A phone's digits as people read them: Brazil's shape for `55…`, a plain `+` for the rest. */
-export function showPhone(digits: string | null): string {
-  if (!digits) return "";
-  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
-  return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : `+${digits}`;
-}
-
-/** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
-export const chatTitle = (chat: WhatsAppChat, w: WhatsAppWords) =>
-  chat.name || showPhone(chat.phone) || (chat.group ? w.group : w.unknown);
-
-/** A message's words for the list: its text, or its kind's name when it has none. */
-export const preview = (kind: string, text: string, w: WhatsAppWords) =>
-  text || (kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : kind === "text" ? "" : w.kind.other);

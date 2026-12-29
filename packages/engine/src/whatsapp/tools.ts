@@ -3,11 +3,13 @@ import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from 
 import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { fedByRoutine, runAuthorityById, runPerson } from "../authority";
-import { cachesEnabled, hasOrgResource } from "../cache";
-import { can, getMembership, listMembers, requirePermission } from "../organizations";
+import { cachesEnabled } from "../cache";
+import { hasRows } from "../org-rows";
+import { can, getMembership, memberNames, requirePermission } from "../organizations";
 import { routineCreatorOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
-import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { withToolErrors } from "../tools/output";
+import type { CallCheck, ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
@@ -61,10 +63,6 @@ const AD_LEADS_MAX = 100;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const int = (v: unknown, fallback: number, max: number) =>
   typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, max) : fallback;
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 const when = (at: Date | null) => (at ? at.toISOString().slice(0, 16).replace("T", " ") : "never");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Case-insensitive "holds these words", accents as typed. */
@@ -315,56 +313,52 @@ function listTool(): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
-        if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
-        const who = str(input.who);
-        const digits = who.replace(/\D/g, "");
-        const chats = schema.whatsappChats;
-        const rows = await ctx.db
-          .select()
-          .from(chats)
-          .where(
-            and(
-              inArray(
-                chats.accountId,
-                numbers.map((n) => n.id),
-              ),
-              isNotNull(chats.lastAt),
-              ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
-              who
-                ? or(
-                    ilike(chats.name, `%${who.replace(/[%_\\]/g, "\\$&")}%`),
-                    ...(digits.length >= 4 ? [ilike(chats.jid, `%${digits}%`)] : []),
-                  )
-                : undefined,
+    execute: withToolErrors(async (input, ctx) => {
+      const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+      if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
+      const who = str(input.who);
+      const digits = who.replace(/\D/g, "");
+      const chats = schema.whatsappChats;
+      const rows = await ctx.db
+        .select()
+        .from(chats)
+        .where(
+          and(
+            inArray(
+              chats.accountId,
+              numbers.map((n) => n.id),
             ),
-          )
-          .orderBy(desc(chats.needsPerson), desc(chats.lastAt))
-          .limit(int(input.limit, 15, LIST_MAX));
-        const head = numbers
-          .map(
-            (n) =>
-              `Number "${n.label}" (${n.status}${n.phone ? `, +${n.phone}` : ""}): ${
-                n.agentId === ctx.agentId
-                  ? n.agentOn
-                    ? n.agentMode === "suggest"
-                      ? "you suggest replies for a person to send"
-                      : "you answer it"
-                    : "you are its agent, switched off"
-                  : "you don't answer it"
-              }`,
-          )
-          .join("\n");
-        if (rows.length === 0) return { content: `${head}\n\nNo conversation found.` };
-        const byId = new Map(numbers.map((n) => [n.id, n]));
-        const lines = rows.map((c) => chatLine(byId.get(c.accountId) as WhatsAppAccountRow, c, numbers.length > 1));
-        return { content: `${head}\n\n${untrustedBlock("whatsapp", lines.join("\n"), 20_000)}` };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+            isNotNull(chats.lastAt),
+            ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
+            who
+              ? or(
+                  ilike(chats.name, `%${who.replace(/[%_\\]/g, "\\$&")}%`),
+                  ...(digits.length >= 4 ? [ilike(chats.jid, `%${digits}%`)] : []),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(chats.needsPerson), desc(chats.lastAt))
+        .limit(int(input.limit, 15, LIST_MAX));
+      const head = numbers
+        .map(
+          (n) =>
+            `Number "${n.label}" (${n.status}${n.phone ? `, +${n.phone}` : ""}): ${
+              n.agentId === ctx.agentId
+                ? n.agentOn
+                  ? n.agentMode === "suggest"
+                    ? "you suggest replies for a person to send"
+                    : "you answer it"
+                  : "you are its agent, switched off"
+                : "you don't answer it"
+            }`,
+        )
+        .join("\n");
+      if (rows.length === 0) return { content: `${head}\n\nNo conversation found.` };
+      const byId = new Map(numbers.map((n) => [n.id, n]));
+      const lines = rows.map((c) => chatLine(byId.get(c.accountId) as WhatsAppAccountRow, c, numbers.length > 1));
+      return { content: `${head}\n\n${untrustedBlock("whatsapp", lines.join("\n"), 20_000)}` };
+    }),
   };
 }
 
@@ -384,45 +378,41 @@ function readTool(): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
-        const before = str(input.before) ? new Date(str(input.before)) : null;
-        const messages = schema.whatsappMessages;
-        const rows = (
-          await ctx.db
-            .select()
-            .from(messages)
-            .where(
-              and(
-                eq(messages.chatId, chat.id),
-                ctx.background && chat.restoredAt ? sql`${messages.at} > ${chat.restoredAt}` : undefined,
-                before && !Number.isNaN(before.getTime()) ? lt(messages.at, before) : undefined,
-              ),
-            )
-            .orderBy(desc(messages.at), desc(messages.createdAt))
-            .limit(int(input.limit, 40, READ_MAX))
-        ).reverse();
-        if (ctx.background && !rows.length) return { content: "No messages available.", isError: true };
-        const names = await writers(ctx, rows);
-        const head = [
-          `Number "${account.label}". Conversation with ${chat.name || "(no name)"}${phoneOf(chat.jid) ? ` ${phoneOf(chat.jid)}` : ""}${chat.group ? " (a group)" : ""}.`,
-          chatLine(account, chat, false).split("\n")[2]?.trim() ?? "",
-          rows.length === 0 ? "No messages stored." : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-        return {
-          content: rows.length
-            ? `${head}\n\n${untrustedBlock("whatsapp", rows.map((r) => messageLine(r, names, ctx, chat.group)).join("\n"), 40_000)}`
-            : head,
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (input, ctx) => {
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      const { chat, account } = found;
+      const before = str(input.before) ? new Date(str(input.before)) : null;
+      const messages = schema.whatsappMessages;
+      const rows = (
+        await ctx.db
+          .select()
+          .from(messages)
+          .where(
+            and(
+              eq(messages.chatId, chat.id),
+              ctx.background && chat.restoredAt ? sql`${messages.at} > ${chat.restoredAt}` : undefined,
+              before && !Number.isNaN(before.getTime()) ? lt(messages.at, before) : undefined,
+            ),
+          )
+          .orderBy(desc(messages.at), desc(messages.createdAt))
+          .limit(int(input.limit, 40, READ_MAX))
+      ).reverse();
+      if (ctx.background && !rows.length) return { content: "No messages available.", isError: true };
+      const names = await writers(ctx, rows);
+      const head = [
+        `Number "${account.label}". Conversation with ${chat.name || "(no name)"}${phoneOf(chat.jid) ? ` ${phoneOf(chat.jid)}` : ""}${chat.group ? " (a group)" : ""}.`,
+        chatLine(account, chat, false).split("\n")[2]?.trim() ?? "",
+        rows.length === 0 ? "No messages stored." : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return {
+        content: rows.length
+          ? `${head}\n\n${untrustedBlock("whatsapp", rows.map((r) => messageLine(r, names, ctx, chat.group)).join("\n"), 40_000)}`
+          : head,
+      };
+    }),
   };
 }
 
@@ -442,49 +432,45 @@ function searchTool(): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const query = str(input.query);
-        if (query.length < 2) return { content: "Say what to look for.", isError: true };
-        const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
-        if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
-        const messages = schema.whatsappMessages;
-        const chats = schema.whatsappChats;
-        const words = query
-          .split(/\s+/)
-          .filter((w) => w.length > 1)
-          .slice(0, 6);
-        const rows = await ctx.db
-          .select({ message: messages, chatName: chats.name, jid: chats.jid, group: chats.group })
-          .from(messages)
-          .innerJoin(chats, eq(chats.id, messages.chatId))
-          .where(
-            and(
-              inArray(
-                messages.accountId,
-                numbers.map((n) => n.id),
-              ),
-              ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
-              ctx.background ? sql`(${chats.restoredAt} is null or ${messages.at} > ${chats.restoredAt})` : undefined,
-              ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
+    execute: withToolErrors(async (input, ctx) => {
+      const query = str(input.query);
+      if (query.length < 2) return { content: "Say what to look for.", isError: true };
+      const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+      if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
+      const messages = schema.whatsappMessages;
+      const chats = schema.whatsappChats;
+      const words = query
+        .split(/\s+/)
+        .filter((w) => w.length > 1)
+        .slice(0, 6);
+      const rows = await ctx.db
+        .select({ message: messages, chatName: chats.name, jid: chats.jid, group: chats.group })
+        .from(messages)
+        .innerJoin(chats, eq(chats.id, messages.chatId))
+        .where(
+          and(
+            inArray(
+              messages.accountId,
+              numbers.map((n) => n.id),
             ),
-          )
-          .orderBy(desc(messages.at))
-          .limit(int(input.limit, 15, SEARCH_MAX));
-        if (rows.length === 0) return { content: "Nothing found." };
-        const names = await writers(
-          ctx,
-          rows.map((r) => r.message),
-        );
-        const lines = rows.map(
-          (r) =>
-            `- conversation ${r.message.chatId} (${r.chatName || phoneOf(r.jid) || "no name"}): ${messageLine(r.message, names, ctx, r.group)}`,
-        );
-        return { content: untrustedBlock("whatsapp", lines.join("\n"), 20_000) };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+            ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
+            ctx.background ? sql`(${chats.restoredAt} is null or ${messages.at} > ${chats.restoredAt})` : undefined,
+            ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
+          ),
+        )
+        .orderBy(desc(messages.at))
+        .limit(int(input.limit, 15, SEARCH_MAX));
+      if (rows.length === 0) return { content: "Nothing found." };
+      const names = await writers(
+        ctx,
+        rows.map((r) => r.message),
+      );
+      const lines = rows.map(
+        (r) =>
+          `- conversation ${r.message.chatId} (${r.chatName || phoneOf(r.jid) || "no name"}): ${messageLine(r.message, names, ctx, r.group)}`,
+      );
+      return { content: untrustedBlock("whatsapp", lines.join("\n"), 20_000) };
+    }),
   };
 }
 
@@ -518,73 +504,69 @@ function adLeadsTool(): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
-        if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
-        const conversation = str(input.conversation);
-        if (conversation && !(await chatIn(ctx, numbers, conversation))) {
-          return { content: "No such conversation on a number you may see.", isError: true };
-        }
-        const since = timeOf(input.since, "since");
-        const before = timeOf(input.before, "before");
-        const limit = int(input.limit, 30, AD_LEADS_MAX);
-        const messages = schema.whatsappMessages;
-        const chats = schema.whatsappChats;
-        const found = await ctx.db
-          .select({
-            chatId: messages.chatId,
-            accountId: messages.accountId,
-            at: messages.at,
-            origin: messages.adOrigin,
-            jid: chats.jid,
-          })
-          .from(messages)
-          .innerJoin(chats, eq(chats.id, messages.chatId))
-          .where(
-            and(
-              inArray(
-                messages.accountId,
-                numbers.map((n) => n.id),
-              ),
-              isNotNull(messages.adOrigin),
-              eq(chats.ignored, false),
-              conversation ? eq(messages.chatId, conversation) : undefined,
-              since ? gte(messages.at, since) : undefined,
-              before ? lt(messages.at, before) : undefined,
-            ),
-          )
-          .orderBy(desc(messages.at), desc(messages.id))
-          .limit(limit + 1);
-        if (found.length === 0) {
-          return {
-            content:
-              "No lead from an ad here. That doesn't prove nobody came from one: WhatsApp doesn't always say, and messages kept before this was recorded have no origin.",
-          };
-        }
-        const rows = found.slice(0, limit);
-        const label = new Map(numbers.map((n) => [n.id, n.label]));
-        const lines = rows.map(({ chatId, accountId, at, origin, jid }) =>
-          [
-            `- conversation ${chatId}`,
-            ...(numbers.length > 1 ? [`number "${label.get(accountId)}"`] : []),
-            `phone ${phoneOf(jid) ?? "not told"}`,
-            `at ${at.toISOString()}`,
-            `source_type ${origin?.sourceType ?? "not told"}`,
-            `source_id ${origin?.sourceId ?? "not told"}`,
-            `ctwa_clid ${origin?.ctwaClid ?? "not told"}`,
-            `campaign_id ${origin?.campaignId ?? "not told"}`,
-          ].join(" | "),
-        );
-        const oldest = rows.at(-1);
-        // A millisecond on: two leads of the same second never fall between two pages, one is only listed twice.
-        const next = found.length > limit && oldest ? new Date(oldest.at.getTime() + 1).toISOString() : null;
-        const more = next ? `\n\nThere are older ones: ask again with \`before\` ${next}.` : "";
-        return { content: `${untrustedBlock("whatsapp", lines.join("\n"), 80_000)}${more}` };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+      if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
+      const conversation = str(input.conversation);
+      if (conversation && !(await chatIn(ctx, numbers, conversation))) {
+        return { content: "No such conversation on a number you may see.", isError: true };
       }
-    },
+      const since = timeOf(input.since, "since");
+      const before = timeOf(input.before, "before");
+      const limit = int(input.limit, 30, AD_LEADS_MAX);
+      const messages = schema.whatsappMessages;
+      const chats = schema.whatsappChats;
+      const found = await ctx.db
+        .select({
+          chatId: messages.chatId,
+          accountId: messages.accountId,
+          at: messages.at,
+          origin: messages.adOrigin,
+          jid: chats.jid,
+        })
+        .from(messages)
+        .innerJoin(chats, eq(chats.id, messages.chatId))
+        .where(
+          and(
+            inArray(
+              messages.accountId,
+              numbers.map((n) => n.id),
+            ),
+            isNotNull(messages.adOrigin),
+            eq(chats.ignored, false),
+            conversation ? eq(messages.chatId, conversation) : undefined,
+            since ? gte(messages.at, since) : undefined,
+            before ? lt(messages.at, before) : undefined,
+          ),
+        )
+        .orderBy(desc(messages.at), desc(messages.id))
+        .limit(limit + 1);
+      if (found.length === 0) {
+        return {
+          content:
+            "No lead from an ad here. That doesn't prove nobody came from one: WhatsApp doesn't always say, and messages kept before this was recorded have no origin.",
+        };
+      }
+      const rows = found.slice(0, limit);
+      const label = new Map(numbers.map((n) => [n.id, n.label]));
+      const lines = rows.map(({ chatId, accountId, at, origin, jid }) =>
+        [
+          `- conversation ${chatId}`,
+          ...(numbers.length > 1 ? [`number "${label.get(accountId)}"`] : []),
+          `phone ${phoneOf(jid) ?? "not told"}`,
+          `at ${at.toISOString()}`,
+          `source_type ${origin?.sourceType ?? "not told"}`,
+          `source_id ${origin?.sourceId ?? "not told"}`,
+          `ctwa_clid ${origin?.ctwaClid ?? "not told"}`,
+          `campaign_id ${origin?.campaignId ?? "not told"}`,
+        ].join(" | "),
+      );
+      const oldest = rows.at(-1);
+      // A millisecond on: two leads of the same second never fall between two pages, one is only listed twice.
+      const next = found.length > limit && oldest ? new Date(oldest.at.getTime() + 1).toISOString() : null;
+      const more = next ? `\n\nThere are older ones: ask again with \`before\` ${next}.` : "";
+      return { content: `${untrustedBlock("whatsapp", lines.join("\n"), 80_000)}${more}` };
+    }),
   };
 }
 
@@ -625,129 +607,120 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
     },
     describe: whatsappSendCard,
     checkCall: checkSend,
-    async execute(input, ctx) {
-      try {
-        let text = str(input.text);
-        const fileId = str(input.file);
-        if (!text && !fileId) return { content: "Write the message or name the file.", isError: true };
-        if (text.length > WHATSAPP_TEXT_MAX) {
-          return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
-        }
-        const place = await sendPlace(ctx, input);
-        if ("error" in place) return { content: place.error, isError: true };
-        const { account, jid } = place;
-        let chat = place.chat;
-        if (!chat) {
-          if (!(await askedBySomeone(ctx))) {
-            return {
-              content: "Nobody asked for this: an agent writes first to a phone number only when a person asks it to.",
-              isError: true,
-            };
-          }
-          if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
-            return {
-              content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,
-              isError: true,
-            };
-          }
-          const { sent, stored } = await deliverWhatsAppText(
-            deps,
-            account,
-            { to: jid, text },
-            { agentId: ctx.agentId },
-          );
-          if (!stored.fresh) {
-            await ctx.db
-              .update(schema.whatsappMessages)
-              .set({ sentByAgentId: ctx.agentId })
-              .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
-          }
-          const [started] = await ctx.db
-            .select()
-            .from(schema.whatsappChats)
-            .where(eq(schema.whatsappChats.id, stored.chatId));
-          if (!started) throw new Error("whatsapp chat not stored");
-          chat = started;
-          if (!fileId) {
-            await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-            return {
-              content: `Started a conversation with ${phoneOf(jid)} on "${account.label}" (conversation ${chat.id}).`,
-              data: {
-                whatsappChatId: chat.id,
-                whatsappMessageId: sent.id,
-                outcome: stepOutcomeOf("messages_sent", 1),
-              },
-            };
-          }
-          // The text went already: the file follows without a caption.
-          text = "";
-        }
-        const gateway = gatewayOrNull(deps, account);
-        if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
-        if (fileId) {
-          if (!UUID.test(fileId)) return { content: "Name the file by its artifact id.", isError: true };
-          const sent = await sendWhatsAppArtifact(
-            deps,
-            account,
-            chat,
-            {
-              artifactId: fileId,
-              actor: { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
-              caption: text,
-            },
-            { agentId: ctx.agentId },
-          );
-          // A voice message takes no caption: the words go as their own message after it.
-          if (text && sent.kind === "audio") {
-            await gateway
-              .sendText(await accountToken(deps, account), { to: chat.jid, text })
-              .then((out) =>
-                storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, out, text), { agentId: ctx.agentId }),
-              );
-          }
-          await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
+    execute: withToolErrors(async (input, ctx) => {
+      let text = str(input.text);
+      const fileId = str(input.file);
+      if (!text && !fileId) return { content: "Write the message or name the file.", isError: true };
+      if (text.length > WHATSAPP_TEXT_MAX) {
+        return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
+      }
+      const place = await sendPlace(ctx, input);
+      if ("error" in place) return { content: place.error, isError: true };
+      const { account, jid } = place;
+      let chat = place.chat;
+      if (!chat) {
+        if (!(await askedBySomeone(ctx))) {
           return {
-            content: `Sent the file (as ${sent.kind === "audio" ? "a voice message" : `a ${sent.kind}`}) to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
-            data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
+            content: "Nobody asked for this: an agent writes first to a phone number only when a person asks it to.",
+            isError: true,
           };
         }
-        // @mentions in a group (docs/adr/doug-0161-whatsapp-group-autopilot.md): each one's @number in the words.
-        const mentions = chat.group ? mentionsOf(input.mentions) : [];
-        for (const jid of mentions) {
-          const tag = `@${jid.split("@")[0]}`;
-          if (!text.includes(tag)) text = `${tag} ${text}`;
+        if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
+          return {
+            content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,
+            isError: true,
+          };
         }
-        const token = await accountToken(deps, account);
-        const sent = await inReplyTurn(deps.db, account, chat, () =>
-          gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
-        );
-        if (!sent) return { content: "This conversation is ignored.", isError: true };
-        const stored = await storeWhatsAppMessage(
-          ctx.db,
-          account,
-          { ...textMessage(account, chat, sent, text), ...(mentions.length > 0 ? { mentions } : {}) },
-          { agentId: ctx.agentId },
-        );
+        const { sent, stored } = await deliverWhatsAppText(deps, account, { to: jid, text }, { agentId: ctx.agentId });
         if (!stored.fresh) {
-          // The gateway's own event came first and read as someone on the phone: it is this agent's.
           await ctx.db
             .update(schema.whatsappMessages)
             .set({ sentByAgentId: ctx.agentId })
             .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
-          await ctx.db
-            .update(schema.whatsappChats)
-            .set({ personAt: chat.personAt })
-            .where(eq(schema.whatsappChats.id, chat.id));
         }
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+        const [started] = await ctx.db
+          .select()
+          .from(schema.whatsappChats)
+          .where(eq(schema.whatsappChats.id, stored.chatId));
+        if (!started) throw new Error("whatsapp chat not stored");
+        chat = started;
+        if (!fileId) {
+          await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+          return {
+            content: `Started a conversation with ${phoneOf(jid)} on "${account.label}" (conversation ${chat.id}).`,
+            data: {
+              whatsappChatId: chat.id,
+              whatsappMessageId: sent.id,
+              outcome: stepOutcomeOf("messages_sent", 1),
+            },
+          };
+        }
+        // The text went already: the file follows without a caption.
+        text = "";
+      }
+      const gateway = gatewayOrNull(deps, account);
+      if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
+      if (fileId) {
+        if (!UUID.test(fileId)) return { content: "Name the file by its artifact id.", isError: true };
+        const sent = await sendWhatsAppArtifact(
+          deps,
+          account,
+          chat,
+          {
+            artifactId: fileId,
+            actor: { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+            caption: text,
+          },
+          { agentId: ctx.agentId },
+        );
+        // A voice message takes no caption: the words go as their own message after it.
+        if (text && sent.kind === "audio") {
+          await gateway
+            .sendText(await accountToken(deps, account), { to: chat.jid, text })
+            .then((out) =>
+              storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, out, text), { agentId: ctx.agentId }),
+            );
+        }
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
         return {
-          content: `Sent to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
+          content: `Sent the file (as ${sent.kind === "audio" ? "a voice message" : `a ${sent.kind}`}) to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
           data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
         };
-      } catch (error) {
-        return failed(error);
       }
-    },
+      // @mentions in a group (docs/adr/doug-0161-whatsapp-group-autopilot.md): each one's @number in the words.
+      const mentions = chat.group ? mentionsOf(input.mentions) : [];
+      for (const jid of mentions) {
+        const tag = `@${jid.split("@")[0]}`;
+        if (!text.includes(tag)) text = `${tag} ${text}`;
+      }
+      const token = await accountToken(deps, account);
+      const sent = await inReplyTurn(deps.db, account, chat, () =>
+        gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
+      );
+      if (!sent) return { content: "This conversation is ignored.", isError: true };
+      const stored = await storeWhatsAppMessage(
+        ctx.db,
+        account,
+        { ...textMessage(account, chat, sent, text), ...(mentions.length > 0 ? { mentions } : {}) },
+        { agentId: ctx.agentId },
+      );
+      if (!stored.fresh) {
+        // The gateway's own event came first and read as someone on the phone: it is this agent's.
+        await ctx.db
+          .update(schema.whatsappMessages)
+          .set({ sentByAgentId: ctx.agentId })
+          .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
+        await ctx.db
+          .update(schema.whatsappChats)
+          .set({ personAt: chat.personAt })
+          .where(eq(schema.whatsappChats.id, chat.id));
+      }
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return {
+        content: `Sent to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
+        data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
+      };
+    }),
   };
 }
 
@@ -778,28 +751,24 @@ function groupInfoTool(deps: WhatsAppToolDeps): ToolDefinition {
       required: ["conversation"],
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
-        const info = await readGroupInfo(deps, found.account, found.chat);
-        if (!info.supported) return { content: "This number can't read its groups now.", isError: true };
-        const lines = [
-          `Group: ${info.subject}`,
-          info.description ? `Description: ${info.description.slice(0, 1000)}` : "",
-          `${info.participants.length} members:`,
-          ...info.participants.slice(0, 300).map((p) => {
-            const role = p.isSuperAdmin ? " (owner)" : p.isAdmin ? " (admin)" : "";
-            const who = p.member ? ` = workspace member ${p.member.name}` : "";
-            return `- ${p.phone ? `+${p.phone}` : p.lid || p.jid}${role}${who}`;
-          }),
-        ].filter(Boolean);
-        return { content: untrustedBlock("whatsapp group", lines.join("\n"), 20_000) };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (input, ctx) => {
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
+      const info = await readGroupInfo(deps, found.account, found.chat);
+      if (!info.supported) return { content: "This number can't read its groups now.", isError: true };
+      const lines = [
+        `Group: ${info.subject}`,
+        info.description ? `Description: ${info.description.slice(0, 1000)}` : "",
+        `${info.participants.length} members:`,
+        ...info.participants.slice(0, 300).map((p) => {
+          const role = p.isSuperAdmin ? " (owner)" : p.isAdmin ? " (admin)" : "";
+          const who = p.member ? ` = workspace member ${p.member.name}` : "";
+          return `- ${p.phone ? `+${p.phone}` : p.lid || p.jid}${role}${who}`;
+        }),
+      ].filter(Boolean);
+      return { content: untrustedBlock("whatsapp group", lines.join("\n"), 20_000) };
+    }),
   };
 }
 
@@ -835,59 +804,55 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
       };
     },
     checkCall: checkSend,
-    async execute(input, ctx) {
-      try {
-        const question = str(input.question).slice(0, 255);
-        const options = [
-          ...new Set(
-            (Array.isArray(input.options) ? input.options : [])
-              .map((o) => (typeof o === "string" ? o.trim().slice(0, 100) : ""))
-              .filter(Boolean),
-          ),
-        ];
-        if (!question) return { content: "Write the question.", isError: true };
-        if (options.length < 2 || options.length > WHATSAPP_POLL_OPTIONS_MAX) {
-          return { content: `A poll has 2 to ${WHATSAPP_POLL_OPTIONS_MAX} different options.`, isError: true };
-        }
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
-        const gateway = gatewayOrNull(deps, account);
-        if (!gateway?.sendPoll) return { content: "This number can't send polls.", isError: true };
-        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
-        const token = await accountToken(deps, account);
-        const selectableCount = input.multiple === true ? options.length : 1;
-        const sent = await inReplyTurn(deps.db, account, chat, () =>
-          (gateway.sendPoll as NonNullable<typeof gateway.sendPoll>)(token, {
-            to: chat.jid,
-            name: question,
-            options,
-            selectableCount,
-          }),
-        );
-        if (!sent) return { content: "This conversation is ignored.", isError: true };
-        const message: WhatsAppMessage = {
-          ...textMessage(account, chat, sent, question),
-          kind: "poll",
-          poll: { options, selectableCount },
-          raw: { poll: { options, selectableCount } },
-        };
-        const stored = await storeWhatsAppMessage(ctx.db, account, message, { agentId: ctx.agentId });
-        if (!stored.fresh) {
-          await ctx.db
-            .update(schema.whatsappMessages)
-            .set({ sentByAgentId: ctx.agentId })
-            .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
-        }
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-        return {
-          content: `Sent the poll to ${chat.name || phoneOf(chat.jid) || "the conversation"} on "${account.label}".`,
-          data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
-        };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const question = str(input.question).slice(0, 255);
+      const options = [
+        ...new Set(
+          (Array.isArray(input.options) ? input.options : [])
+            .map((o) => (typeof o === "string" ? o.trim().slice(0, 100) : ""))
+            .filter(Boolean),
+        ),
+      ];
+      if (!question) return { content: "Write the question.", isError: true };
+      if (options.length < 2 || options.length > WHATSAPP_POLL_OPTIONS_MAX) {
+        return { content: `A poll has 2 to ${WHATSAPP_POLL_OPTIONS_MAX} different options.`, isError: true };
       }
-    },
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      const { chat, account } = found;
+      const gateway = gatewayOrNull(deps, account);
+      if (!gateway?.sendPoll) return { content: "This number can't send polls.", isError: true };
+      if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
+      const token = await accountToken(deps, account);
+      const selectableCount = input.multiple === true ? options.length : 1;
+      const sent = await inReplyTurn(deps.db, account, chat, () =>
+        (gateway.sendPoll as NonNullable<typeof gateway.sendPoll>)(token, {
+          to: chat.jid,
+          name: question,
+          options,
+          selectableCount,
+        }),
+      );
+      if (!sent) return { content: "This conversation is ignored.", isError: true };
+      const message: WhatsAppMessage = {
+        ...textMessage(account, chat, sent, question),
+        kind: "poll",
+        poll: { options, selectableCount },
+        raw: { poll: { options, selectableCount } },
+      };
+      const stored = await storeWhatsAppMessage(ctx.db, account, message, { agentId: ctx.agentId });
+      if (!stored.fresh) {
+        await ctx.db
+          .update(schema.whatsappMessages)
+          .set({ sentByAgentId: ctx.agentId })
+          .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
+      }
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return {
+        content: `Sent the poll to ${chat.name || phoneOf(chat.jid) || "the conversation"} on "${account.label}".`,
+        data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
+      };
+    }),
   };
 }
 
@@ -932,58 +897,54 @@ function openFileTool(deps: WhatsAppToolDeps): ToolDefinition {
       properties: { message: { type: "string", description: "The message's id." } },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        if (!deps.artifacts) return { content: "Files can't be opened on this server.", isError: true };
-        const id = str(input.message);
-        const numbers = await whatsappNumbersFor(ctx);
-        if (!UUID.test(id) || numbers.length === 0) return { content: "No such message.", isError: true };
-        const [row] = await ctx.db
-          .select()
-          .from(schema.whatsappMessages)
-          .where(
-            and(
-              eq(schema.whatsappMessages.id, id),
-              inArray(
-                schema.whatsappMessages.accountId,
-                numbers.map((n) => n.id),
-              ),
+    execute: withToolErrors(async (input, ctx) => {
+      if (!deps.artifacts) return { content: "Files can't be opened on this server.", isError: true };
+      const id = str(input.message);
+      const numbers = await whatsappNumbersFor(ctx);
+      if (!UUID.test(id) || numbers.length === 0) return { content: "No such message.", isError: true };
+      const [row] = await ctx.db
+        .select()
+        .from(schema.whatsappMessages)
+        .where(
+          and(
+            eq(schema.whatsappMessages.id, id),
+            inArray(
+              schema.whatsappMessages.accountId,
+              numbers.map((n) => n.id),
             ),
-          );
-        const account = row ? numbers.find((n) => n.id === row.accountId) : undefined;
-        if (!row || !account || !(await chatIn(ctx, numbers, row.chatId)))
-          return { content: "No such message on a number you may see.", isError: true };
-        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
-        const file = await fetchWhatsAppFile(deps, account, row);
-        if (!file) return { content: "That message carries no file.", isError: true };
-        const name = whatsappFileName(row);
-        const actor = { type: "agent" as const, agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId };
-        const made = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
-          title: name,
-          name,
-          contentType: file.mimeType.split(";")[0]?.trim() || null,
-          channelId: ctx.channelId,
-          byProduct: true,
-          bytes: file.bytes,
-        });
-        const opened = await fileForModel({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, made.id);
-        const caption = row.body.trim();
-        return {
-          content: [
-            `"${name}" (artifact ${made.id}), sent on WhatsApp ${when(row.at)}.`,
-            caption ? untrustedBlock("whatsapp", `Caption: ${caption}`, 4000) : "",
-            opened.note,
-            opened.text ? untrustedBlock("whatsapp file", opened.text, 40_000) : "",
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          ...(opened.images?.length ? { images: opened.images } : {}),
-          data: { artifactId: made.id, whatsappMessageId: row.id },
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+          ),
+        );
+      const account = row ? numbers.find((n) => n.id === row.accountId) : undefined;
+      if (!row || !account || !(await chatIn(ctx, numbers, row.chatId)))
+        return { content: "No such message on a number you may see.", isError: true };
+      if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
+      const file = await fetchWhatsAppFile(deps, account, row);
+      if (!file) return { content: "That message carries no file.", isError: true };
+      const name = whatsappFileName(row);
+      const actor = { type: "agent" as const, agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId };
+      const made = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
+        title: name,
+        name,
+        contentType: file.mimeType.split(";")[0]?.trim() || null,
+        channelId: ctx.channelId,
+        byProduct: true,
+        bytes: file.bytes,
+      });
+      const opened = await fileForModel({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, made.id);
+      const caption = row.body.trim();
+      return {
+        content: [
+          `"${name}" (artifact ${made.id}), sent on WhatsApp ${when(row.at)}.`,
+          caption ? untrustedBlock("whatsapp", `Caption: ${caption}`, 4000) : "",
+          opened.note,
+          opened.text ? untrustedBlock("whatsapp file", opened.text, 40_000) : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        ...(opened.images?.length ? { images: opened.images } : {}),
+        data: { artifactId: made.id, whatsappMessageId: row.id },
+      };
+    }),
   };
 }
 
@@ -1007,49 +968,45 @@ function suggestTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const numbers = await whatsappNumbersFor(ctx);
-        const found = await chatIn(ctx, numbers, str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const text = str(input.text);
-        if (!text) return { content: "Write the suggested message.", isError: true };
-        if (text.length > WHATSAPP_TEXT_MAX) {
-          return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
-        }
-        const note = str(input.note).slice(0, 300);
-        const { chat, account } = found;
-        const [latestIn] = await ctx.db
-          .select({ id: schema.whatsappMessages.id })
-          .from(schema.whatsappMessages)
-          .where(
-            and(
-              eq(schema.whatsappMessages.chatId, chat.id),
-              eq(schema.whatsappMessages.fromMe, false),
-              ne(schema.whatsappMessages.status, "failed"),
-            ),
-          )
-          .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.createdAt))
-          .limit(1);
-        const suggestion: schema.WhatsAppChatSuggestion = {
-          id: Bun.randomUUIDv7(),
-          agentId: ctx.agentId,
-          messages: [text],
-          forMessageId: latestIn?.id ?? null,
-          action: "reply",
-          note,
-          createdAt: new Date().toISOString(),
-        };
-        await ctx.db.update(schema.whatsappChats).set({ suggestion }).where(eq(schema.whatsappChats.id, chat.id));
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-        return {
-          content: `Saved suggested reply for ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}" (nothing sent to WhatsApp).`,
-          data: { whatsappChatId: chat.id, suggestionId: suggestion.id },
-        };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const numbers = await whatsappNumbersFor(ctx);
+      const found = await chatIn(ctx, numbers, str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      const text = str(input.text);
+      if (!text) return { content: "Write the suggested message.", isError: true };
+      if (text.length > WHATSAPP_TEXT_MAX) {
+        return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
       }
-    },
+      const note = str(input.note).slice(0, 300);
+      const { chat, account } = found;
+      const [latestIn] = await ctx.db
+        .select({ id: schema.whatsappMessages.id })
+        .from(schema.whatsappMessages)
+        .where(
+          and(
+            eq(schema.whatsappMessages.chatId, chat.id),
+            eq(schema.whatsappMessages.fromMe, false),
+            ne(schema.whatsappMessages.status, "failed"),
+          ),
+        )
+        .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.createdAt))
+        .limit(1);
+      const suggestion: schema.WhatsAppChatSuggestion = {
+        id: Bun.randomUUIDv7(),
+        agentId: ctx.agentId,
+        messages: [text],
+        forMessageId: latestIn?.id ?? null,
+        action: "reply",
+        note,
+        createdAt: new Date().toISOString(),
+      };
+      await ctx.db.update(schema.whatsappChats).set({ suggestion }).where(eq(schema.whatsappChats.id, chat.id));
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return {
+        content: `Saved suggested reply for ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}" (nothing sent to WhatsApp).`,
+        data: { whatsappChatId: chat.id, suggestionId: suggestion.id },
+      };
+    }),
   };
 }
 
@@ -1082,38 +1039,34 @@ function agentTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
-        if (!person) return { content: "Only a person can change who answers a conversation.", isError: true };
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
-        const mode = str(input.mode);
-        if (mode !== "on" && mode !== "off" && mode !== "pause") {
-          return { content: "Say `on`, `off` or `pause`.", isError: true };
-        }
-        const minutes = mode === "pause" ? int(input.minutes, 60, AGENT_PAUSE_MAX) : null;
-        await setWhatsAppChatAgent(deps, person, ctx.orgId, account.id, chat.id, mode === "on", minutes);
-        const who = chat.name || phoneOf(chat.jid) || "the conversation";
-        const nobody = whatsappAgentState(account, chat).state === null;
-        const after =
-          mode === "on" && nobody
-            ? " The number has no agent answering, so nobody answers there until one is set in the app."
-            : mode === "on" && chat.group
-              ? " In a group it answers when someone calls it (by name, a mention or a reply to it)."
-              : "";
-        const done =
-          mode === "on"
-            ? `The agent answers again in ${who} on "${account.label}".`
-            : mode === "pause"
-              ? `The agent is paused in ${who} on "${account.label}" for ${minutes} minutes.`
-              : `The agent is off in ${who} on "${account.label}" until someone turns it on.`;
-        return { content: `${done}${after}`, data: { whatsappChatId: chat.id } };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+      if (!person) return { content: "Only a person can change who answers a conversation.", isError: true };
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      const { chat, account } = found;
+      const mode = str(input.mode);
+      if (mode !== "on" && mode !== "off" && mode !== "pause") {
+        return { content: "Say `on`, `off` or `pause`.", isError: true };
       }
-    },
+      const minutes = mode === "pause" ? int(input.minutes, 60, AGENT_PAUSE_MAX) : null;
+      await setWhatsAppChatAgent(deps, person, ctx.orgId, account.id, chat.id, mode === "on", minutes);
+      const who = chat.name || phoneOf(chat.jid) || "the conversation";
+      const nobody = whatsappAgentState(account, chat).state === null;
+      const after =
+        mode === "on" && nobody
+          ? " The number has no agent answering, so nobody answers there until one is set in the app."
+          : mode === "on" && chat.group
+            ? " In a group it answers when someone calls it (by name, a mention or a reply to it)."
+            : "";
+      const done =
+        mode === "on"
+          ? `The agent answers again in ${who} on "${account.label}".`
+          : mode === "pause"
+            ? `The agent is paused in ${who} on "${account.label}" for ${minutes} minutes.`
+            : `The agent is off in ${who} on "${account.label}" until someone turns it on.`;
+      return { content: `${done}${after}`, data: { whatsappChatId: chat.id } };
+    }),
   };
 }
 
@@ -1132,37 +1085,33 @@ function linkMeTool(): ToolDefinition {
     description: `When the person you work for wants their own WhatsApp recognized as them ("liga meu WhatsApp", "esse número sou eu"): makes a one-use code they send from their WhatsApp to one of the workspace's numbers. Once sent, what they write there counts as them, in one-to-one chats and in team groups. The code lasts ${WHATSAPP_LINK_CODE_MINUTES} minutes. Tell them the code and the number exactly as given.`,
     scope: "",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    async execute(_input, ctx) {
-      try {
-        const person = await personOf(ctx);
-        if (!person) return { content: NO_PERSON, isError: true };
-        const ownNumbers = (
-          await ctx.db
-            .select({ label: schema.whatsappAccounts.label, phone: schema.whatsappAccounts.phone })
-            .from(schema.whatsappAccounts)
-            .where(and(eq(schema.whatsappAccounts.orgId, ctx.orgId), eq(schema.whatsappAccounts.status, "connected")))
-        ).filter((n) => n.phone);
-        const sharedNumbers = (await listSharedWhatsAppAccountsForOrg(ctx.db, ctx.orgId))
-          .filter(({ account }) => account.status === "connected" && account.phone)
-          .map(({ account }) => ({ label: account.label, phone: account.phone }));
-        const numbers = [...ownNumbers, ...sharedNumbers];
-        if (numbers.length === 0) return { content: "The workspace has no connected WhatsApp number.", isError: true };
-        const { code } = await makeWhatsAppLinkCode(ctx.db, ctx.orgId, person);
-        const where = numbers.map((n) => `+${n.phone} (${n.label})`).join(", ");
-        return {
-          content: `Code: ${code}. They send it, as a message, from their own WhatsApp to ${numbers.length > 1 ? "any of " : ""}${where}, within ${WHATSAPP_LINK_CODE_MINUTES} minutes; the number answers when it is done. Never send the code anywhere yourself.`,
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (_input, ctx) => {
+      const person = await personOf(ctx);
+      if (!person) return { content: NO_PERSON, isError: true };
+      const ownNumbers = (
+        await ctx.db
+          .select({ label: schema.whatsappAccounts.label, phone: schema.whatsappAccounts.phone })
+          .from(schema.whatsappAccounts)
+          .where(and(eq(schema.whatsappAccounts.orgId, ctx.orgId), eq(schema.whatsappAccounts.status, "connected")))
+      ).filter((n) => n.phone);
+      const sharedNumbers = (await listSharedWhatsAppAccountsForOrg(ctx.db, ctx.orgId))
+        .filter(({ account }) => account.status === "connected" && account.phone)
+        .map(({ account }) => ({ label: account.label, phone: account.phone }));
+      const numbers = [...ownNumbers, ...sharedNumbers];
+      if (numbers.length === 0) return { content: "The workspace has no connected WhatsApp number.", isError: true };
+      const { code } = await makeWhatsAppLinkCode(ctx.db, ctx.orgId, person);
+      const where = numbers.map((n) => `+${n.phone} (${n.label})`).join(", ");
+      return {
+        content: `Code: ${code}. They send it, as a message, from their own WhatsApp to ${numbers.length > 1 ? "any of " : ""}${where}, within ${WHATSAPP_LINK_CODE_MINUTES} minutes; the number answers when it is done. Never send the code anywhere yourself.`,
+      };
+    }),
   };
 }
 
 /** A member named by the model: their id, email or name (one only). */
 async function memberNamed(ctx: ToolContext, named: string) {
   const low = named.toLowerCase();
-  const members = await listMembers(ctx.db, ctx.orgId);
+  const members = await memberNames(ctx.db, ctx.orgId);
   const exact = members.filter((m) => m.userId === named || m.email.toLowerCase() === low);
   if (exact.length === 1) return exact[0];
   const byName = members.filter((m) => m.name.toLowerCase() === low || m.name.toLowerCase().startsWith(`${low} `));
@@ -1193,29 +1142,25 @@ function contactMemberTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const person = await personOf(ctx);
-        if (!person) return { content: NO_PERSON, isError: true };
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const named = str(input.member);
-        const member = named.toLowerCase() === "none" ? null : await memberNamed(ctx, named);
-        if (named.toLowerCase() !== "none" && !member) {
-          return { content: `No single member matches "${named}": use their email.`, isError: true };
-        }
-        await setWhatsAppContact(deps, person, ctx.orgId, found.account.id, found.chat.id, {
-          member: member?.userId ?? null,
-        });
-        const who = found.chat.name || phoneOf(found.chat.jid) || "The contact";
-        return {
-          content: member ? `${who} is now ${member.name}, of the team.` : `${who} is no member of the team now.`,
-          data: { whatsappChatId: found.chat.id },
-        };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const person = await personOf(ctx);
+      if (!person) return { content: NO_PERSON, isError: true };
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      const named = str(input.member);
+      const member = named.toLowerCase() === "none" ? null : await memberNamed(ctx, named);
+      if (named.toLowerCase() !== "none" && !member) {
+        return { content: `No single member matches "${named}": use their email.`, isError: true };
       }
-    },
+      await setWhatsAppContact(deps, person, ctx.orgId, found.account.id, found.chat.id, {
+        member: member?.userId ?? null,
+      });
+      const who = found.chat.name || phoneOf(found.chat.jid) || "The contact";
+      return {
+        content: member ? `${who} is now ${member.name}, of the team.` : `${who} is no member of the team now.`,
+        data: { whatsappChatId: found.chat.id },
+      };
+    }),
   };
 }
 
@@ -1273,97 +1218,93 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const person = await personOf(ctx);
-        if (!person) return { content: NO_PERSON, isError: true };
-        const picked = pickNumber(await numbersToManage(ctx, person), str(input.number));
-        if (picked.length !== 1) {
+    execute: withToolErrors(async (input, ctx) => {
+      const person = await personOf(ctx);
+      if (!person) return { content: NO_PERSON, isError: true };
+      const picked = pickNumber(await numbersToManage(ctx, person), str(input.number));
+      if (picked.length !== 1) {
+        return {
+          content: picked.length === 0 ? "No such number you may see." : "Say which number (its label).",
+          isError: true,
+        };
+      }
+      let account = picked[0] as WhatsAppAccountRow;
+      const direction = str(input.direction);
+      let merged: string | null = null;
+      if (direction && typeof input.instructions !== "string") {
+        if (!deps.minds) {
           return {
-            content: picked.length === 0 ? "No such number you may see." : "Say which number (its label).",
+            content: "Send the number's whole new instructions in `instructions` (read them first).",
             isError: true,
           };
         }
-        let account = picked[0] as WhatsAppAccountRow;
-        const direction = str(input.direction);
-        let merged: string | null = null;
-        if (direction && typeof input.instructions !== "string") {
-          if (!deps.minds) {
-            return {
-              content: "Send the number's whole new instructions in `instructions` (read them first).",
-              isError: true,
-            };
-          }
-          // Who may change the number is checked before its AI is asked (`updateWhatsAppAccount` checks it again).
-          await requirePermission(ctx.db, person, ctx.orgId, "manage_connectors");
-          const agent = await getAgent(ctx.db, ctx.orgId, account.agentId ?? ctx.agentId);
-          if (!agent) return { content: "The number's agent wasn't found.", isError: true };
-          merged = await mergeWhatsAppDirection(
-            { db: ctx.db, ...deps.minds },
-            { row: account, agent, current: account.instructions, direction },
-          );
-        }
-        const instructions = typeof input.instructions === "string" ? input.instructions : merged;
-        const asked = str(input.voice);
-        let voice: string | null | undefined;
-        if (asked) {
-          const voices = await numberVoices(deps, account);
-          if (!voices) return { content: "This server has no voice for voice notes now.", isError: true };
-          const found = asked.toLowerCase() === "default" ? null : voiceNamed(voices, asked);
-          if (found === undefined) {
-            return { content: `No voice called "${asked}". There are: ${voiceList(voices.offered)}.`, isError: true };
-          }
-          voice = found?.id ?? null;
-        }
-        const style = {
-          ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
-          ...(typeof input.voiceNotes === "boolean" ? { voiceNotes: input.voiceNotes } : {}),
-          ...(voice !== undefined ? { voice } : {}),
-        };
-        const patch = {
-          ...(instructions !== null ? { instructions } : {}),
-          ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
-          ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
-          ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
-          ...(typeof input.agentsStartChats === "boolean" ? { agentsStartChats: input.agentsStartChats } : {}),
-          ...(Object.keys(style).length > 0 ? { agentStyle: style } : {}),
-        };
-        const changed = Object.keys(patch).length > 0;
-        if (changed) {
-          await updateWhatsAppAccount(deps, person, ctx.orgId, account.id, patch);
-          const [row] = await ctx.db
-            .select()
-            .from(schema.whatsappAccounts)
-            .where(eq(schema.whatsappAccounts.id, account.id));
-          if (row) account = row;
-        }
-        const voices = await numberVoices(deps, account);
-        const lines = [
-          ...(merged !== null
-            ? [
-                `Saved in the instructions of "${account.label}" (its direcionamento). Tell the person in one short line, in their words, what the agent will do there now.`,
-              ]
-            : []),
-          `${changed ? "Changed. Now, on" : "On"} "${account.label}"${account.phone ? ` (+${account.phone})` : ""}:`,
-          `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
-          `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
-          `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
-          `- agents may start conversations from it when asked: ${account.agentsStartChats ? "yes" : "no"}`,
-          `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
-          ...(voices
-            ? [
-                `- voice notes: ${account.agentVoiceNotes ? "on" : "off"}, in the voice ${voices.now?.name ?? "it has"}${account.agentVoice ? "" : " (the default)"}`,
-                `- voices to pick from: ${voiceList(voices.offered)}`,
-              ]
-            : []),
-          "- instructions:",
-          account.instructions || "(none)",
-        ];
-        return { content: lines.join("\n") };
-      } catch (error) {
-        return failed(error);
+        // Who may change the number is checked before its AI is asked (`updateWhatsAppAccount` checks it again).
+        await requirePermission(ctx.db, person, ctx.orgId, "manage_connectors");
+        const agent = await getAgent(ctx.db, ctx.orgId, account.agentId ?? ctx.agentId);
+        if (!agent) return { content: "The number's agent wasn't found.", isError: true };
+        merged = await mergeWhatsAppDirection(
+          { db: ctx.db, ...deps.minds },
+          { row: account, agent, current: account.instructions, direction },
+        );
       }
-    },
+      const instructions = typeof input.instructions === "string" ? input.instructions : merged;
+      const asked = str(input.voice);
+      let voice: string | null | undefined;
+      if (asked) {
+        const voices = await numberVoices(deps, account);
+        if (!voices) return { content: "This server has no voice for voice notes now.", isError: true };
+        const found = asked.toLowerCase() === "default" ? null : voiceNamed(voices, asked);
+        if (found === undefined) {
+          return { content: `No voice called "${asked}". There are: ${voiceList(voices.offered)}.`, isError: true };
+        }
+        voice = found?.id ?? null;
+      }
+      const style = {
+        ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
+        ...(typeof input.voiceNotes === "boolean" ? { voiceNotes: input.voiceNotes } : {}),
+        ...(voice !== undefined ? { voice } : {}),
+      };
+      const patch = {
+        ...(instructions !== null ? { instructions } : {}),
+        ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
+        ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
+        ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
+        ...(typeof input.agentsStartChats === "boolean" ? { agentsStartChats: input.agentsStartChats } : {}),
+        ...(Object.keys(style).length > 0 ? { agentStyle: style } : {}),
+      };
+      const changed = Object.keys(patch).length > 0;
+      if (changed) {
+        await updateWhatsAppAccount(deps, person, ctx.orgId, account.id, patch);
+        const [row] = await ctx.db
+          .select()
+          .from(schema.whatsappAccounts)
+          .where(eq(schema.whatsappAccounts.id, account.id));
+        if (row) account = row;
+      }
+      const voices = await numberVoices(deps, account);
+      const lines = [
+        ...(merged !== null
+          ? [
+              `Saved in the instructions of "${account.label}" (its direcionamento). Tell the person in one short line, in their words, what the agent will do there now.`,
+            ]
+          : []),
+        `${changed ? "Changed. Now, on" : "On"} "${account.label}"${account.phone ? ` (+${account.phone})` : ""}:`,
+        `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
+        `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
+        `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
+        `- agents may start conversations from it when asked: ${account.agentsStartChats ? "yes" : "no"}`,
+        `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
+        ...(voices
+          ? [
+              `- voice notes: ${account.agentVoiceNotes ? "on" : "off"}, in the voice ${voices.now?.name ?? "it has"}${account.agentVoice ? "" : " (the default)"}`,
+              `- voices to pick from: ${voiceList(voices.offered)}`,
+            ]
+          : []),
+        "- instructions:",
+        account.instructions || "(none)",
+      ];
+      return { content: lines.join("\n") };
+    }),
   };
 }
 
@@ -1395,44 +1336,40 @@ function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    async execute(input, ctx) {
-      try {
-        const person = await personOf(ctx);
-        if (!person) return { content: NO_PERSON, isError: true };
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
-        const oneOf = <T extends string>(list: readonly T[], v: unknown) =>
-          typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
-        const mode = oneOf(schema.WHATSAPP_GROUP_AUTOPILOT_MODES, input.mode);
-        const trigger = oneOf(schema.WHATSAPP_GROUP_TRIGGER_MODES, input.trigger);
-        const senders = oneOf(schema.WHATSAPP_GROUP_SENDER_POLICIES, input.senders);
-        const patch = {
-          ...(mode ? { autopilotMode: mode } : {}),
-          ...(trigger ? { triggerMode: trigger } : {}),
-          ...(senders ? { senderPolicy: senders } : {}),
-          ...(Array.isArray(input.allowed) ? { allowedSenderJids: input.allowed.map(String) } : {}),
-          ...(typeof input.instructions === "string" ? { instructions: input.instructions } : {}),
-          ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
-        };
-        const changed = Object.keys(patch).length > 0;
-        const view = changed
-          ? await setWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id, patch)
-          : await getWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id);
-        const lines = [
-          `${changed ? "Changed. Now, in" : "In"} the group "${found.chat.name || "(no name)"}":`,
-          view.configured
-            ? `- mode: ${view.autopilotMode}; trigger: ${view.triggerMode}; senders: ${view.senderPolicy}${view.senderPolicy === "allowlist" ? ` (${view.allowedSenderJids.length} numbers)` : ""}`
-            : "- default: the number's agent answers when called, without tools",
-          `- quiet after a person writes from the number: ${view.quietMinutes ?? "the number's own"}`,
-          "- instructions:",
-          view.instructions || "(none)",
-        ];
-        return { content: lines.join("\n"), data: { whatsappChatId: found.chat.id } };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (input, ctx) => {
+      const person = await personOf(ctx);
+      if (!person) return { content: NO_PERSON, isError: true };
+      const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+      if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+      if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
+      const oneOf = <T extends string>(list: readonly T[], v: unknown) =>
+        typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+      const mode = oneOf(schema.WHATSAPP_GROUP_AUTOPILOT_MODES, input.mode);
+      const trigger = oneOf(schema.WHATSAPP_GROUP_TRIGGER_MODES, input.trigger);
+      const senders = oneOf(schema.WHATSAPP_GROUP_SENDER_POLICIES, input.senders);
+      const patch = {
+        ...(mode ? { autopilotMode: mode } : {}),
+        ...(trigger ? { triggerMode: trigger } : {}),
+        ...(senders ? { senderPolicy: senders } : {}),
+        ...(Array.isArray(input.allowed) ? { allowedSenderJids: input.allowed.map(String) } : {}),
+        ...(typeof input.instructions === "string" ? { instructions: input.instructions } : {}),
+        ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
+      };
+      const changed = Object.keys(patch).length > 0;
+      const view = changed
+        ? await setWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id, patch)
+        : await getWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id);
+      const lines = [
+        `${changed ? "Changed. Now, in" : "In"} the group "${found.chat.name || "(no name)"}":`,
+        view.configured
+          ? `- mode: ${view.autopilotMode}; trigger: ${view.triggerMode}; senders: ${view.senderPolicy}${view.senderPolicy === "allowlist" ? ` (${view.allowedSenderJids.length} numbers)` : ""}`
+          : "- default: the number's agent answers when called, without tools",
+        `- quiet after a person writes from the number: ${view.quietMinutes ?? "the number's own"}`,
+        "- instructions:",
+        view.instructions || "(none)",
+      ];
+      return { content: lines.join("\n"), data: { whatsappChatId: found.chat.id } };
+    }),
   };
 }
 
@@ -1443,16 +1380,8 @@ function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
  */
 async function listedNumbers(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const { whatsappAccounts } = schema;
-  if (cachesEnabled() && !("rollback" in ctx.db)) {
-    const any = await hasOrgResource(ctx.orgId, "whatsappAccounts", async () => {
-      const [row] = await ctx.db
-        .select({ id: whatsappAccounts.id })
-        .from(whatsappAccounts)
-        .where(eq(whatsappAccounts.orgId, ctx.orgId))
-        .limit(1);
-      return Boolean(row);
-    }).catch(() => true);
-    if (!any) return [];
+  if (cachesEnabled(ctx.db)) {
+    if (!(await hasRows(ctx.db, ctx.orgId, "whatsappAccounts").catch(() => true))) return [];
   }
   const read = () =>
     ctx.db

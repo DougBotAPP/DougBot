@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
+  announceChannelLeavers,
   createChannel,
+  createOrganization,
   createRole,
+  deleteRole,
   drainOutbox,
   ForbiddenError,
   getRun,
@@ -22,6 +26,7 @@ import {
   revertMemoryChange,
   setMemberRoles,
   snoozeNotification,
+  updateChannel,
   wakeSnoozedNotifications,
 } from "../src";
 import { addMember, type Fixture, makeAdmin, setup } from "./fixtures";
@@ -234,27 +239,49 @@ describe("notifications follow access", () => {
     expect(await inbox(admin.id)).toEqual(["approval:deploy", "mention:hello"]);
   });
 
-  test("losing the role a channel is limited to takes its snippets too", async () => {
+  test("21b5de7a69 1c31e3be15 snippets follow membership across role loss, deletion and audience changes", async () => {
     f = await setup();
-    const sales = await createRole(f.db, f.owner.id, f.org.id, { name: "Vendas" });
-    const ana = await addMember(f.db, f.org.id, "member", "ana");
-    await setMemberRoles(f.db, f.owner.id, f.org.id, ana.id, [sales.id]);
-    const ch = await createChannel(f.db, f.owner.id, f.org.id, {
-      name: "deals",
-      visibility: "private",
-      audienceRoleIds: [sales.id],
-    });
-    await joinChannel(f.db, ana.id, f.org.id, ch.id);
-    await notify(deps(), {
-      orgId: f.org.id,
-      userIds: [ana.id],
-      kind: "mention",
-      groupKey: "mention:deal",
-      source: { channelId: ch.id },
-      latest: { text: "the merger closes friday" },
-    });
-    await setMemberRoles(f.db, f.owner.id, f.org.id, ana.id, [], { pubsub: f.pubsub });
-    expect(await inbox(ana.id)).toEqual([]);
+    const { db, org, owner, pubsub } = f,
+      orgId = org.id;
+    const retained = await createRole(db, owner.id, orgId, { name: "Editorial" });
+    const results = [];
+    for (const cause of ["member", "role", "audience"]) {
+      const sales = await createRole(db, owner.id, orgId, { name: `Sales ${cause}` });
+      const ch = await createChannel(db, owner.id, orgId, {
+        name: `deals-${cause}`,
+        visibility: "private",
+        audienceRoleIds: [sales.id, retained.id],
+      });
+      const people = [];
+      for (const keeps of [true, false]) {
+        const { id } = await addMember(db, orgId, "member", `${cause}-${keeps}`);
+        people.push({ id, keeps });
+        await setMemberRoles(db, owner.id, orgId, id, keeps ? [sales.id, retained.id] : [sales.id]);
+        await joinChannel(db, id, orgId, ch.id);
+      }
+      for (const [text, channelId] of [
+        ["deal", ch.id],
+        ["general", f.general.id],
+      ] as const)
+        await notify(deps(), {
+          orgId,
+          userIds: people.map((p) => p.id),
+          kind: "mention",
+          groupKey: `mention:${text}`,
+          source: { channelId },
+          latest: { text },
+        });
+      if (cause === "role") await deleteRole(db, owner.id, orgId, sales.id, { pubsub });
+      else if (cause === "audience")
+        await updateChannel(db, owner.id, orgId, ch.id, { audienceRoleIds: [retained.id] }, { pubsub });
+      else
+        for (const { id, keeps } of people)
+          await setMemberRoles(db, owner.id, orgId, id, keeps ? [retained.id] : [], { pubsub });
+      for (const { id, keeps } of people) results.push({ cause, keeps, items: await inbox(id) });
+    }
+    exhaust(results, ({ keeps, items }) =>
+      expect(items).toEqual(keeps ? ["mention:deal", "mention:general"] : ["mention:general"]),
+    );
   });
 
   test("leaving the workspace empties the inbox there: invited back, nothing returns", async () => {
@@ -319,4 +346,96 @@ describe("notifications follow access", () => {
     expect(await wakeSnoozedNotifications({ ...deps(), now: () => new Date(until.getTime() + 1000) })).toBe(1);
     expect(events.filter((e) => e.type === "notification.upserted")).toEqual([]);
   });
+});
+
+test("f3479fbe91 a9be2672f1 leaving affects only exact pairs in this workspace and keeps approvals and alert text", async () => {
+  f = await setup();
+  const { db, org, owner, pubsub } = f,
+    orgId = org.id;
+  const peer = await addMember(db, orgId, "member", "bia,col");
+  const { organization: other } = await createOrganization(db, owner.id, { name: "Other" });
+  const rooms = [f.general.id, (await createChannel(db, owner.id, orgId, { name: "sales" })).id];
+  const users = [owner.id, peer.id];
+  const leavers = users.map((userId, i) => ({ userId, channelId: rooms[i] ?? "" }));
+  const events: RealtimeEvent[] = [];
+  for (const id of users) pubsub.subscribe(userTopic(orgId, id), (e) => events.push(e));
+  const rows = [orgId, other.id].flatMap((org) =>
+    users.flatMap((userId) =>
+      rooms.flatMap((channelId) =>
+        ["mention", "approval", "routine_alert"].flatMap((kind) =>
+          [null, new Date()].map((doneAt) => ({
+            id: crypto.randomUUID(),
+            orgId: org,
+            userId,
+            kind,
+            doneAt,
+            groupKey: crypto.randomUUID(),
+            source: { channelId, threadId: "t", messageId: "m", dmId: "d", routineId: "keep" },
+            latest: { text: "test" },
+          })),
+        ),
+      ),
+    ),
+  );
+  await db.insert(schema.notifications).values(rows);
+  const run = () => announceChannelLeavers(f, orgId, leavers);
+  await run();
+  const affected = (r: (typeof rows)[number]) =>
+    r.orgId === orgId && leavers.some((l) => l.userId === r.userId && l.channelId === r.source.channelId);
+  const check = async () => {
+    const saved = new Map((await db.select().from(schema.notifications)).map((n) => [n.id, n]));
+    exhaust(rows, (r) => {
+      const n = saved.get(r.id);
+      if (affected(r) && r.kind === "mention") expect(n).toBeUndefined();
+      else {
+        expect(n?.source).toEqual(affected(r) && r.kind === "routine_alert" ? { routineId: "keep" } : r.source);
+        expect(n?.latest).toEqual(r.latest);
+        expect(n?.doneAt).toEqual(r.doneAt);
+      }
+    });
+  };
+  await check();
+  expect(
+    events
+      .flatMap((e) => (e.type === "notification.upserted" ? [[(e.notification as { id: string }).id, e.alert]] : []))
+      .sort(),
+  ).toEqual(
+    rows
+      .filter((r) => affected(r) && !r.doneAt && r.kind === "routine_alert")
+      .map((r) => [r.id, false])
+      .sort(),
+  );
+  expect(events.filter((e) => e.type === "notification.counts")).toHaveLength(2);
+  events.length = 0;
+  await run();
+  await check();
+  expect(events.filter((e) => e.type.startsWith("notification."))).toHaveLength(0);
+});
+
+test("leaving many rooms takes one badge read for the person, even across a hundred channels", async () => {
+  f = await setup();
+  const { db, org, owner } = f,
+    orgId = org.id,
+    userId = owner.id;
+  for (const n of [0, 1, 100]) {
+    const pairs = Array.from({ length: n }, () => ({ channelId: crypto.randomUUID(), userId }));
+    if (n)
+      await db.insert(schema.notifications).values(
+        pairs.map(({ channelId }) => ({
+          orgId,
+          userId,
+          kind: "mention",
+          groupKey: channelId,
+          source: { channelId },
+        })),
+      );
+    const events: RealtimeEvent[] = [];
+    const unsubscribe = f.pubsub.subscribe(userTopic(orgId, userId), (e) => events.push(e));
+    const { queries } = await countQueries(() => announceChannelLeavers(f, orgId, pairs));
+    expect(queries).toBeLessThanOrEqual(n ? 4 : 0);
+    expect(events.filter((e) => e.type === "notification.counts")).toHaveLength(n ? 1 : 0);
+    expect(events.filter((e) => e.type === "notification.removed")).toHaveLength(n);
+    expect(events.filter((e) => e.type === "channel.member_removed")).toHaveLength(n);
+    unsubscribe();
+  }
 });

@@ -65,13 +65,13 @@ export function startWhatsAppTyping(
   let inFlight = false;
   let stopped: Promise<void> | null = null;
 
-  const invokeComposing = async () => {
+  const invokeComposing = async (voice: boolean) => {
     inFlight = true;
     try {
       await gateway.setTyping(token, {
         chat: target.chat,
         typing: true,
-        ...(recording ? { recording: true } : {}),
+        ...(voice ? { recording: true } : {}),
         ...(target.messageId ? { messageId: target.messageId } : {}),
       });
     } catch {
@@ -82,13 +82,14 @@ export function startWhatsAppTyping(
   };
 
   // Emit the initial `composing` immediately and serialize all subsequent calls on `chain`.
-  let chain: Promise<void> = invokeComposing();
+  let chain: Promise<void> = invokeComposing(recording);
 
   const sendComposing = (): Promise<void> => {
     if (!active) return Promise.resolve();
+    const voice = recording;
     const call = chain.then(async () => {
       if (!active) return;
-      await invokeComposing();
+      await invokeComposing(voice);
     });
     chain = call;
     return call;
@@ -110,7 +111,6 @@ export function startWhatsAppTyping(
   const onAbort = () => {
     void stop({ clear: true });
   };
-  signal?.addEventListener("abort", onAbort, { once: true });
 
   const stop = (stopOptions: { clear?: boolean } = {}): Promise<void> => {
     if (stopped) return stopped;
@@ -133,6 +133,9 @@ export function startWhatsAppTyping(
     return stopped;
   };
 
+  // The gateway can abort synchronously during the initial notification.
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
   return {
     get active() {
       return active;

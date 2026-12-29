@@ -238,7 +238,7 @@ async function recordUpdateCost(db: Executor, orgId: string, routineRunId: strin
   const [used] = await db
     .select({
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-      tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}), 0)`,
+      tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens}::bigint + ${usageRecords.outputTokens}), 0)`,
     })
     .from(usageRecords)
     .where(and(eq(usageRecords.orgId, orgId), eq(usageRecords.runId, agentRunId)));

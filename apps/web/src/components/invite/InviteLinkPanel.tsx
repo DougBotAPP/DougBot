@@ -1,5 +1,6 @@
 import { useInviteLinks, useMakeInviteLink } from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
+import { listedPlainLink } from "@dougbot/client/lib/invite-start";
 import { Button, Icon, Input, SwapLabel } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
@@ -18,7 +19,7 @@ export function InviteLinkPanel() {
   const links = useInviteLinks(org.id);
   const make = useMakeInviteLink(org.id);
   const [copied, copy] = useCopied();
-  const current = (links.data ?? []).find((l) => l.url !== null && l.plain !== false);
+  const current = listedPlainLink(links.data);
   return (
     <div className="invite-link">
       {links.isPending ? (
@@ -32,7 +33,14 @@ export function InviteLinkPanel() {
               aria-label={t("members.link.title")}
               onFocus={(e) => e.currentTarget.select()}
             />
-            <Button variant="primary" onClick={() => copy(current.id, current.url ?? "")}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const link = listedPlainLink(links.data);
+                if (link) copy(link.id, link);
+                else make.mutate(undefined, { onSuccess: (fresh) => copy(fresh.id, fresh) });
+              }}
+            >
               <SwapLabel
                 icon="copy"
                 altIcon="check"

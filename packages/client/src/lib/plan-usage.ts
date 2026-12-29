@@ -1,3 +1,4 @@
+import type { PlanMeterWindow as MeterWindow, PlanMeterText } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import type {
   Agent,
@@ -13,6 +14,7 @@ import type {
 } from "../api/types";
 import { accountTitle, groupPlans, ownSignInName, ownSignIns, ownSignInTitle } from "./ai-accounts";
 import {
+  dateFormat,
   daysBetween,
   firstName,
   formatPercent,
@@ -29,24 +31,7 @@ import { modelLimitOf, ownLimitsModel, planOf, planTerms } from "./plans";
  * account's windows with whose use they are, and where an agent's tokens went. Pure, no React.
  */
 
-/** A meter window as `PlanMeter` draws it (the web's and the phone's). */
-export interface MeterWindow {
-  kind: string;
-  label?: string;
-  usedPercent: number;
-  resetsAt?: string;
-  part?: number;
-  note?: string;
-  segments?: MeterSegment[];
-}
-
-/** One agent's estimated piece of a window's bar, in its colours (`light` for the dark theme). */
-export interface MeterSegment {
-  key: string;
-  value: number;
-  light: string;
-  deep: string;
-}
+export type { MeterSegment, PlanMeterWindow as MeterWindow } from "@dougbot/ui/plan-state";
 
 const WINDOW_NAMES = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "monthly"] as const;
 /** `other` windows the runner labels in English (apps/server/runner/plan-usage.ts); any other label shows as is. */
@@ -62,7 +47,7 @@ export function resetWhen(locale: string, iso: string, now: Date): { day: string
   if (ahead <= 0) return { day: null, time };
   const day =
     ahead < 7
-      ? new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(iso)).replace(/\.$/, "")
+      ? dateFormat(locale, { weekday: "short" }).format(new Date(iso)).replace(/\.$/, "")
       : formatShortDate(locale, iso);
   return { day, time };
 }
@@ -77,10 +62,12 @@ export function usageWhen(t: TFunction, locale: string | undefined, iso: string,
   const time = formatTime(loc, iso);
   if (ahead <= 0) return t("chat.usageWhen.at", { time });
   if (ahead < 7) {
-    const day = new Intl.DateTimeFormat(loc, { weekday: "long" }).format(new Date(iso)).replace(/-feira$/, "");
+    const day = dateFormat(loc, { weekday: "long" })
+      .format(new Date(iso))
+      .replace(/-feira$/, "");
     return t("chat.usageWhen.on", { day, time });
   }
-  const date = new Intl.DateTimeFormat(loc, { day: "numeric", month: "long" }).format(new Date(iso));
+  const date = dateFormat(loc, { day: "numeric", month: "long" }).format(new Date(iso));
   return t("chat.usageWhen.date", { date: loc.startsWith("pt") ? date.replace(/^1 /, "1º ") : date });
 }
 
@@ -150,15 +137,17 @@ export function planModelUsage(
 ): PlanModelUsageLine[] {
   const plan = planOf(provider);
   if (!plan?.limitsPerModel) return [];
-  const order = new Map(plan.claudeCode.models.map((m, i) => [m.id, i]));
+  const order = new Map(plan.claudeCode.models.map(({ id, label }, index) => [id, { index, label }]));
   return Object.keys(usage?.models ?? {})
     .flatMap((id) => {
       const limit = modelLimitOf(usage?.models, id, now.getTime());
-      const model = plan.claudeCode.models.find((m) => m.id === id);
+      const model = order.get(id);
       return limit ? [{ id, label: model?.label ?? id, text: modelRemainingWords(t, locale, limit, now) }] : [];
     })
     .sort(
-      (a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size) || a.label.localeCompare(b.label),
+      (a, b) =>
+        (order.get(a.id)?.index ?? order.size) - (order.get(b.id)?.index ?? order.size) ||
+        a.label.localeCompare(b.label),
     );
 }
 
@@ -226,23 +215,18 @@ export function nextMonthIso(now = new Date()): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
 }
 
+function limitedText(t: TFunction, locale: string, now: Date, until: string | null) {
+  if (!until) return t("aiAccounts.usage.limited");
+  const { day, time } = resetWhen(locale, until, now);
+  return t("aiAccounts.usage.limitedUntil", { when: day ? `${day} ${time}` : time });
+}
+
+type WindowName = Pick<MeterWindow, "kind" | "label">;
+type MeterWords = Omit<Required<PlanMeterText>, "window" | "short"> &
+  Record<"window" | "short", (w: WindowName) => string>;
 /** What `PlanMeter` says, in the viewer's language. */
-export function planMeterText(
-  t: TFunction,
-  locale: string,
-  now = new Date(),
-): {
-  window(w: Pick<MeterWindow, "kind" | "label">): string;
-  short(w: Pick<MeterWindow, "kind" | "label">): string;
-  resets(iso: string): string;
-  almost: string;
-  limited(until: string | null): string;
-  updated(iso: string): string;
-  ago(iso: string): string;
-  stale(iso: string): string;
-  group(name: string | null): string;
-} {
-  const named = (w: Pick<MeterWindow, "kind" | "label">, words: "window" | "short") => {
+export function planMeterText(t: TFunction, locale: string, now = new Date()): MeterWords {
+  const named = (w: WindowName, words: "window" | "short") => {
     const kind = WINDOW_NAMES.find((k) => k === w.kind) ?? LABEL_NAMES.get(w.label ?? "");
     return kind ? t(`aiAccounts.usage.${words}.${kind}`) : (w.label ?? t(`aiAccounts.usage.${words}.other`));
   };
@@ -254,11 +238,7 @@ export function planMeterText(
       return day ? t("aiAccounts.usage.resetsOn", { day, time }) : t("aiAccounts.usage.resetsAt", { time });
     },
     almost: t("aiAccounts.usage.almost"),
-    limited: (until) => {
-      if (!until) return t("aiAccounts.usage.limited");
-      const { day, time } = resetWhen(locale, until, now);
-      return t("aiAccounts.usage.limitedUntil", { when: day ? `${day} ${time}` : time });
-    },
+    limited: (until) => limitedText(t, locale, now, until),
     updated: (iso) => t("aiAccounts.usage.updated", { ago: relativeTime(t, locale, iso, now) }),
     ago: (iso) => t("aiAccounts.usage.ago", { ago: relativeTime(t, locale, iso, now) }),
     stale: (iso) => t("aiAccounts.usage.stale", { ago: relativeTime(t, locale, iso, now) }),
@@ -279,8 +259,7 @@ export function planWord(
   now = new Date(),
 ) {
   if (!plan || plan.state === "ok") return null;
-  const text = planMeterText(t, locale, now);
-  return plan.state === "limited" ? text.limited(plan.until) : text.almost;
+  return plan.state === "limited" ? limitedText(t, locale, now, plan.until) : t("aiAccounts.usage.almost");
 }
 
 /** A plan's limits are worth a line once a window is known or the plan refused a request: unknown is nothing. */
@@ -340,7 +319,7 @@ export function ownPlanLines(
   agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
   me: string,
 ): OwnPlanLine[] {
-  return planLines(t, view, agents, me, false).flatMap((p) => (knownLimits(p.usage) ? [{ ...p, usage: p.usage }] : []));
+  return planLines(t, view, agents, me, false).filter((p): p is OwnPlanLine => knownLimits(p.usage));
 }
 
 /** One of the viewer's connected plans, its limits when known. */
@@ -358,8 +337,9 @@ export function connectedPlanLines(
   view: AiAccounts | undefined,
   agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
   me: string,
+  groups = groupPlans(view?.accounts ?? []),
 ): ConnectedPlanLine[] {
-  return planLines(t, view, agents, me, true);
+  return planLines(t, view, agents, me, true, groups);
 }
 
 function planLines(
@@ -368,23 +348,20 @@ function planLines(
   agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
   me: string,
   all: boolean,
+  groups = groupPlans(view?.accounts ?? []),
 ): ConnectedPlanLine[] {
-  const groups = groupPlans(view?.accounts ?? []);
-  const onAccounts = new Set(groups.flatMap((g) => g.usedBy));
-  const mineComputers = new Set((view?.computers ?? []).filter((c) => c.mine).map((c) => c.machineId));
-  const own = ownSignIns(view)
-    .filter(
-      (o) =>
-        (all && mineComputers.has(o.machineId)) ||
-        agents.some(
-          ({ name, ownerUserId, brain }) =>
-            ownerUserId === me &&
-            brain?.kind === o.kind &&
-            brain.computer === o.computer &&
-            !brain.provider &&
-            !onAccounts.has(name),
-        ),
-    )
+  const mine = new Set((view?.computers ?? []).filter((c) => c.mine).map((c) => c.machineId));
+  const terminals = ownSignIns(view);
+  const used = new Set<string>();
+  if (terminals.some((o) => !all || !mine.has(o.machineId))) {
+    const onAccounts = new Set(groups.flatMap((g) => g.usedBy));
+    for (const { name, ownerUserId, brain } of agents) {
+      if (ownerUserId === me && brain && !brain.provider && brain.computer != null && !onAccounts.has(name))
+        used.add(`${brain.kind}:${brain.computer}`);
+    }
+  }
+  const own = terminals
+    .filter((o) => (all && mine.has(o.machineId)) || used.has(`${o.kind}:${o.computer}`))
     .map((o) => ({
       key: o.key,
       logo: o.kind,
@@ -409,14 +386,28 @@ function planLines(
       : [];
   });
   const lines = [...own, ...accounts].filter((p) => all || knownLimits(p.usage));
-  return lines.map(({ computer, detail, ...p }) => {
-    const twins = lines.filter((l) => l.key !== p.key && l.name === p.name);
-    if (twins.length === 0) return p;
-    const here = twins.some((l) => l.computer === computer);
-    return {
-      ...p,
-      name: here && detail ? `${p.name} · ${detail}` : `${p.name} ${t("aiAccounts.page.on", { computer })}`,
-    };
+  const names = planNames(t, lines);
+  return lines.map(({ key, logo, usage }, i) => ({ key, logo, usage, name: names[i] ?? "" }));
+}
+
+/** Distinguish matching names by computer, then by a detail the viewer may see. */
+export function planNames(
+  t: TFunction,
+  rows: readonly { name: string; computer: string; machineId?: string; detail: string | null }[],
+) {
+  const counts = new Map<string, Map<string, number>>();
+  for (const { name, computer, machineId } of rows) {
+    const group = counts.get(name) ?? new Map<string, number>();
+    const id = machineId ?? computer;
+    group.set(id, (group.get(id) ?? 0) + 1);
+    counts.set(name, group);
+  }
+  return rows.map(({ name, computer, machineId, detail }) => {
+    const group = counts.get(name);
+    const here = (group?.get(machineId ?? computer) ?? 0) > 1;
+    if (!here && group?.size === 1) return name;
+    if (detail && (here || !computer)) return `${name} · ${detail}`;
+    return computer ? `${name} ${t("aiAccounts.page.on", { computer })}` : name;
   });
 }
 
@@ -456,17 +447,28 @@ export function splitUsage(
 ): Omit<PlanUsage, "windows"> & { windows: MeterWindow[] } {
   return {
     ...usage,
-    windows: usage.windows.map(({ agents, ...w }) =>
-      agents && agents.length > 0
-        ? {
-            ...w,
-            segments: unfolded([...agents].sort((a, b) => b.percent - a.percent)).map((a) => {
-              const [light, deep] = tone(a.agentId);
-              return { key: a.agentId, value: a.percent, light, deep };
-            }),
-          }
-        : w,
-    ),
+    windows: usage.windows.map(({ agents, ...w }) => {
+      if (!agents?.length) return w;
+      const limit = agents.length > SHARES_SHOWN + 1 ? SHARES_SHOWN : agents.length;
+      const shown: typeof agents = [];
+      let total = 0;
+      for (const a of agents) {
+        total += a.percent;
+        let i = shown.length;
+        while (i > 0 && (shown[i - 1]?.percent ?? 0) < a.percent) i--;
+        if (i >= limit) continue;
+        shown.splice(i, 0, a);
+        if (shown.length > limit) shown.pop();
+      }
+      // Logins can each estimate the entire window. Keep relative widths without painting past the bar.
+      // Folded agents still occupy their share of the plain part of the bar.
+      const scale = total > w.usedPercent ? Math.max(0, w.usedPercent) / total : 1;
+      const segments = shown.map((a) => {
+        const [light, deep] = tone(a.agentId);
+        return { key: a.agentId, value: a.percent * scale, light, deep };
+      });
+      return { ...w, segments };
+    }),
   };
 }
 
@@ -481,11 +483,14 @@ export function accountShares(account: Pick<PlanAccountUsage, "usage" | "agents"
   const parted = (w: PlanWindowParts) =>
     (w.agents?.length ?? 0) > 0 && !(w.resetsAt !== undefined && Date.parse(w.resetsAt) <= now);
   const window = windows.find((w) => w.kind === "seven_day" && parted(w)) ?? windows.find(parted) ?? null;
-  const partOf = new Map((window?.agents ?? []).map((a) => [a.agentId, a.percent]));
-  const rows = account.agents.map((a) => ({ ...a, share: partOf.get(a.agentId) ?? 0 }));
-  for (const a of window?.agents ?? [])
-    if (!rows.some((r) => r.agentId === a.agentId))
-      rows.push({ agentId: a.agentId, name: a.name, tokens: 0, now: false, share: a.percent });
+  const parts = new Map(window?.agents?.map((a) => [a.agentId, a]));
+  const rows = account.agents.map((a) => {
+    const share = parts.get(a.agentId)?.percent ?? 0;
+    parts.delete(a.agentId);
+    return { ...a, share };
+  });
+  for (const { agentId, name, percent } of parts.values())
+    rows.push({ agentId, name, tokens: 0, now: false, share: percent });
   rows.sort((a, b) => b.share - a.share || b.tokens - a.tokens);
   const shown = unfolded(rows);
   const rest = rows.slice(shown.length);
@@ -539,7 +544,7 @@ export const kindFacts = (
   window: string | null,
   row: { percent: number | null; tokens: number },
 ) =>
-  shareFacts(t, lang, window, { share: row.percent ?? 0, tokens: row.tokens })
+  shareFacts(t, lang, row.percent === null ? null : window, { share: row.percent ?? 0, tokens: row.tokens })
     .split(" · ")
     .map((fact) => fact.replaceAll(" ", "\u00a0"))
     .join(" · ");
@@ -570,71 +575,105 @@ export const servesTerms = (t: TFunction, a: Pick<PlanAccountInfo, "kind" | "pla
   return planTerms(t, { brain: a.kind, plan: a.plan, ...(coding ? { coding } : {}) });
 };
 
-type AccountWindows = NonNullable<PlanAccountUsage["usage"]>;
+type Parts = NonNullable<PlanWindowParts["agents"]>;
+type WindowParts = { front: Parts[]; back: Parts[] };
 
-/**
- * Two logins of one account as one: the newest reading of its windows with both logins' agents, their months summed.
- * The viewer's own login leads, so the row keeps their "Quem usa" and actions.
- */
-function mergeLogin(x: PlanAccountUsage, y: PlanAccountUsage): PlanAccountUsage {
-  const [a, b] = y.mine && !x.mine ? [y, x] : [x, y];
-  const newest = (x: AccountWindows | null, y: AccountWindows | null) =>
-    x && y ? (Date.parse(y.at) > Date.parse(x.at) ? [y, x] : [x, y]) : [x ?? y, null];
-  const [usage, other] = newest(a.usage, b.usage);
-  const agents = a.agents.map((x) => ({ ...x }));
-  for (const x of b.agents) {
-    const same = agents.find((y) => y.agentId === x.agentId);
-    if (same) Object.assign(same, { tokens: same.tokens + x.tokens, now: same.now || x.now });
-    else agents.push({ ...x });
+/** New readings lead, older readings fill in missing agents. Drop a window as soon as the newest reading omits it. */
+function mergedWindows(rows: PlanAccountUsage[], lead: PlanAccountUsage) {
+  let usage: PlanAccountUsage["usage"] = null;
+  let parts = new Map<string, WindowParts>();
+  const key = (w: PlanWindowParts) => (w.label === undefined ? w.kind : `${w.kind}:${w.label}`);
+  for (const row of rows) {
+    const reading = row.usage;
+    if (!reading) continue;
+    const delta = usage ? Date.parse(reading.at) - Date.parse(usage.at) : 1;
+    const newer = delta > 0 || (row === lead && !(delta < 0));
+    const next = newer ? new Map<string, WindowParts>() : parts;
+    for (const w of reading.windows) {
+      const id = key(w);
+      const group = parts.get(id) ?? { front: [], back: [] };
+      if (newer) next.set(id, group);
+      if (w.agents?.length) (newer ? group.front : group.back).push(w.agents);
+    }
+    parts = next;
+    if (newer) usage = reading;
+  }
+  if (!usage) return null;
+  const windows = usage.windows.map((w) => {
+    const group = parts.get(key(w));
+    if (!group) return w;
+    const agents = new Map<string, Parts[number]>();
+    for (const list of [...group.front.reverse(), ...group.back])
+      for (const a of list) if (!agents.has(a.agentId)) agents.set(a.agentId, a);
+    return agents.size ? { ...w, agents: [...agents.values()] } : w;
+  });
+  return { ...usage, windows };
+}
+
+function mergeLogins(first: PlanAccountUsage, rows: PlanAccountUsage[]): PlanAccountUsage {
+  const lead = rows.find((a) => a.mine) ?? first;
+  const agents = new Map<string, PlanAccountUsage["agents"][number]>();
+  const kinds = new Map<PlanUseKind, number>();
+  const reports = rows.filter((a) => a.kinds?.some((k) => k.percent != null));
+  // Percentages and the handoff hint can be reused only for a single source of window shares.
+  const source = reports.length === 1 ? reports[0] : undefined;
+  let logins = 0,
+    monthTokens = 0,
+    equivalentUsd: number | undefined;
+  for (const a of lead === first ? rows : [lead, ...rows.filter((a) => a !== lead)]) {
+    logins += a.logins ?? 1;
+    monthTokens += a.monthTokens;
+    if (typeof a.equivalentUsd === "number") equivalentUsd = (equivalentUsd ?? 0) + a.equivalentUsd;
+    for (const x of a.agents) {
+      const old = agents.get(x.agentId);
+      if (old) {
+        old.tokens += x.tokens;
+        old.now ||= x.now;
+      } else agents.set(x.agentId, { ...x });
+    }
+    // Per-login percentages use different price weights. Only the monthly token counts are additive.
+    for (const k of a.kinds ?? []) {
+      kinds.set(k.kind, (kinds.get(k.kind) ?? 0) + k.tokens);
+    }
   }
   return {
-    ...a,
-    logins: (a.logins ?? 1) + (b.logins ?? 1),
-    signedOut: a.signedOut && b.signedOut,
-    usage: usage
+    ...lead,
+    logins,
+    monthTokens,
+    signedOut: rows.every((a) => a.signedOut),
+    usage: mergedWindows(rows, lead),
+    agents: [...agents.values()],
+    ...(kinds.size
       ? {
-          ...usage,
-          windows: usage.windows.map((w) => {
-            const theirs = other?.windows.find((o) => o.kind === w.kind && o.label === w.label)?.agents ?? [];
-            const mine = w.agents ?? [];
-            const more = theirs.filter((t) => !mine.some((m) => m.agentId === t.agentId));
-            return more.length > 0 ? { ...w, agents: [...mine, ...more] } : w;
-          }),
+          kinds: Array.from(kinds, ([kind, tokens]) => ({
+            kind,
+            tokens,
+            percent: source?.kinds?.find((k) => k.kind === kind)?.percent ?? null,
+          })),
+          hint: source === lead ? (lead.hint ?? null) : null,
         }
-      : null,
-    agents,
-    monthTokens: a.monthTokens + b.monthTokens,
-    ...(typeof a.equivalentUsd === "number" || typeof b.equivalentUsd === "number"
-      ? { equivalentUsd: (a.equivalentUsd ?? 0) + (b.equivalentUsd ?? 0) }
       : {}),
+    ...(equivalentUsd === undefined ? {} : { equivalentUsd }),
   };
 }
 
-/**
- * The usage views' accounts with the logins of one account as one row (`logins` counts them): one seat, whoever
- * connected it (`seat`, opaque, from the server), and the viewer's own logins as their plans group them (`groupPlans`,
- * from `GET …/ai-accounts`: a key's logins have no seat). The row stands where its first login was and goes by it.
- */
+/** One row at the first login's position per seat, or per group of the viewer's own keys where no seat is known. */
 export function groupUsageAccounts(
   accounts: readonly PlanAccountUsage[],
   mine: Pick<AiAccounts, "accounts"> | undefined,
+  groups = groupPlans(mine?.accounts ?? []),
 ): PlanAccountUsage[] {
+  if (accounts.length < 2) return [...accounts];
   const groupOf = new Map<string, string>();
-  for (const g of groupPlans(mine?.accounts ?? []))
-    for (const l of g.logins) groupOf.set(`${l.machineId}:${l.id}`, g.key);
-  const out: PlanAccountUsage[] = [];
-  const rowOf = new Map<string, number>();
-  for (const a of accounts) {
-    const group = a.seat ? `seat:${a.seat}` : a.accountId ? groupOf.get(`${a.machineId}:${a.accountId}`) : undefined;
-    const row = group === undefined ? undefined : rowOf.get(group);
-    const first = row === undefined ? undefined : out[row];
-    if (row !== undefined && first) out[row] = mergeLogin(first, a);
-    else {
-      if (group !== undefined) rowOf.set(group, out.length);
-      out.push(a);
-    }
+  for (const g of groups) for (const l of g.logins) groupOf.set(`${l.machineId}:${l.id}`, g.key);
+  const grouped = new Map<string | number, [PlanAccountUsage, ...PlanAccountUsage[]]>();
+  for (const [index, a] of accounts.entries()) {
+    const key = a.seat ? `seat:${a.seat}` : a.accountId ? groupOf.get(`${a.machineId}:${a.accountId}`) : undefined;
+    const group = grouped.get(key ?? index);
+    if (group) group.push(a);
+    else grouped.set(key ?? index, [a]);
   }
-  return out;
+  return Array.from(grouped.values(), (rows) => (rows.length === 1 ? rows[0] : mergeLogins(rows[0], rows)));
 }
 
 /** What people call a plan account: its label, or the computer's own sign-in's name (`ownSignInName`). */

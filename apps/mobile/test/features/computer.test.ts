@@ -8,6 +8,7 @@ import {
   liveSubLine,
 } from "@dougbot/client/lib/agent-computer";
 import {
+  computerEdition,
   type SetupView,
   setupEta,
   setupNoticeStatusKey,
@@ -17,8 +18,10 @@ import {
 } from "@dougbot/client/lib/computer";
 import { clockAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { editionAllowsSwitch } from "@dougbot/client/lib/outages";
 import { resources } from "@dougbot/i18n";
 import { bannedIn, CLOUD_BANNED } from "../../../../packages/i18n/test/edition-words";
+import { exhaust, product } from "../../../../packages/ui/testing/property";
 import { offersKeyNow, pollsPlan } from "../../src/features/ai/logic";
 import { pageGapKey, stepText } from "../../src/features/browser/logic";
 import {
@@ -293,12 +296,16 @@ describe("the profile's Computador entry on the phone", () => {
     expect(cant("runner_outdated", { edition: "selfhost" }, own)).toBe("Precisa de uma atualização no Box");
   });
 
-  test("no Trocar computador on the Cloud: there is no other computer there", () => {
-    expect(offersSwitch({ edition: "cloud" }, true, true)).toBe(false);
-    expect(offersSwitch({ edition: "selfhost" }, true, true)).toBe(true);
-    // Only for who manages the agents, and only for a computer that went offline with them waiting.
-    expect(offersSwitch({ edition: "selfhost" }, false, true)).toBe(false);
-    expect(offersSwitch({ edition: "selfhost" }, true, false)).toBe(false);
+  test("bda9e82642: switching waits for self-host and workspace setup supersedes boot", () => {
+    const boot = [undefined, false, true];
+    const setups = [undefined, external(), external({ mode: "pair" })];
+    const flag = [false, true];
+    exhaust(product(boot, setups, flag, flag), ([workspaceComputer, setup, manages, outage]) => {
+      const edition = computerEdition(setup, workspaceComputer);
+      const allowed = setup ? setup.mode === "pair" : workspaceComputer === false;
+      expect(editionAllowsSwitch(edition)).toBe(allowed);
+      if (edition) expect(offersSwitch({ edition }, manages, outage)).toBe(allowed && manages && outage);
+    });
   });
 });
 

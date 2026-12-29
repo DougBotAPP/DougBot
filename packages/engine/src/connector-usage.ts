@@ -12,6 +12,7 @@ import {
   lt,
   lte,
   ne,
+  or,
   rowsOf,
   type SQL,
   schema,
@@ -20,7 +21,7 @@ import {
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { GITHUB_APP_AUTH } from "./connectors/connections";
 import { CUSTOM_PREFIX } from "./connectors/custom";
-import { MCP_PRESETS, mcpPreset, presetForServer } from "./connectors/presets";
+import { composioToolkitOf, firstPresetOnHost, MCP_PRESETS, mcpPreset, presetForServer } from "./connectors/presets";
 import { ValidationError } from "./errors";
 import { getOrMake, utcDayMs } from "./format";
 import { orgOfComposioUser } from "./mail/accounts";
@@ -48,11 +49,12 @@ export const CONNECTOR_KEY = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 const HOSTNAME = /^[a-z0-9][a-z0-9.-]{0,99}$/;
 const NAME = /^[A-Za-z0-9_.-]+$/;
 /** Composio's toolkits we have under a key of our own already. */
-const COMPOSIO_ALIASES = new Map([
-  ["googledrive", "drive"],
-  ["metaads", "meta-ads"],
-  ["googleads", "google-ads"],
-]);
+const COMPOSIO_ALIASES = new Map([["metaads", "meta-ads"]]);
+for (const { id, composio } of MCP_PRESETS) {
+  if (composio && composio.toolkit !== id) COMPOSIO_ALIASES.set(composio.toolkit, id);
+}
+const keyForSlug = (slug: string) => COMPOSIO_ALIASES.get(slug) ?? slug;
+
 const OWN_LABELS = new Map([
   ["google-workspace", "Google Workspace"],
   ["gmail", "Gmail"],
@@ -69,12 +71,15 @@ const imapKey = (preset: string | null) => (preset && preset !== "custom" ? pres
  * its path or query), else `custom`.
  */
 function customKey(serverUrl: string) {
+  // All toolkits share one host, including those added before we have a preset.
+  const toolkit = composioToolkitOf(serverUrl);
+  if (toolkit) return keyForSlug(toolkit);
   try {
     const preset = presetForServer(serverUrl);
     if (preset) return preset.id;
     const host = new URL(serverUrl).hostname;
     // Another URL on a preset's server (Supabase's `?project_ref=`, a path of its own) is still that service.
-    const onHost = MCP_PRESETS.find((p) => new URL(p.serverUrl).hostname === host);
+    const onHost = firstPresetOnHost(host);
     if (onHost) return onHost.id;
     // A hostname has a dot and our ids never do, so the two can't meet.
     return HOSTNAME.test(host) && host.includes(".") ? host : "custom";
@@ -100,8 +105,7 @@ export type ConnectorKeySource =
 export function connectorKeyOf(source: ConnectorKeySource): string {
   let key: string;
   if ("toolkit" in source) {
-    const slug = source.toolkit.toLowerCase();
-    key = COMPOSIO_ALIASES.get(slug) ?? slug;
+    key = keyForSlug(source.toolkit.toLowerCase());
   } else if ("provider" in source) {
     key = source.via === "imap" ? imapKey(source.preset) : source.provider;
   } else if (source.connector.startsWith(CUSTOM_PREFIX)) {
@@ -338,7 +342,7 @@ async function accountCounts(db: Database, r: Range, byOrg: boolean) {
       accounts,
       added,
       connector: connectorKeyOf(c),
-      via: "mcp" as const,
+      via: composioToolkitOf(c.serverUrl) ? ("composio" as const) : ("mcp" as const),
     })),
     ...installations.map((i) => ({ ...i, connector: "github", via: "native" as const })),
     ...mailboxes.map(({ orgId, accounts, added, ...m }) => {
@@ -402,16 +406,31 @@ async function composioMonth(db: Database) {
   };
 }
 
+// Older rows used the vendor slug. Normalize before grouping and UNION so an org or agent active
+// under both spellings still counts once. Other transports keep their independent keys.
+function toolkitKey(column: typeof used.connector | typeof comp.toolkit) {
+  const cases = [...COMPOSIO_ALIASES].map(([slug, id]) => sql`when ${slug} then ${id}`);
+  return sql<string>`case ${column} ${sql.join(cases, sql` `)} else ${column} end`;
+}
+const billedKey = toolkitKey(comp.toolkit);
+const calledKey = toolkitKey(used.connector);
+const usageKey = sql<string>`case when ${used.via} = 'composio' then ${calledKey} else ${used.connector} end`;
+
 /**
  * Workspaces using each Composio connector in the dates: with a call of its tools, or with what Composio bills
  * without one (inbound mail's trigger events, account checks).
  */
 function composioWorkspaces(db: Database, r: Range) {
   const both = db
-    .select({ toolkit: used.connector, orgId: used.orgId })
+    .select({ toolkit: calledKey.as("toolkit"), orgId: used.orgId })
     .from(used)
     .where(and(usedIn(r), eq(used.via, "composio"), gt(used.calls, 0)))
-    .union(db.select({ toolkit: comp.toolkit, orgId: comp.orgId }).from(comp).where(compIn(r)))
+    .union(
+      db
+        .select({ toolkit: billedKey.as("toolkit"), orgId: comp.orgId })
+        .from(comp)
+        .where(compIn(r)),
+    )
     .as("composio_workspaces");
   return db.select({ toolkit: both.toolkit, workspaces: howMany() }).from(both).groupBy(both.toolkit);
 }
@@ -443,7 +462,7 @@ export async function operatorAnalytics(db: Database, query: { from: string; to:
       .orderBy(used.day, used.via),
     db
       .select({
-        connector: used.connector,
+        connector: usageKey,
         via: used.via,
         ...usage,
         workspaces: using(used.orgId),
@@ -451,12 +470,12 @@ export async function operatorAnalytics(db: Database, query: { from: string; to:
       })
       .from(used)
       .where(usedIn(r))
-      .groupBy(used.connector, used.via),
+      .groupBy(sql`1`, used.via),
     db
-      .select({ toolkit: comp.toolkit, ...composio })
+      .select({ toolkit: billedKey, ...composio })
       .from(comp)
       .where(compIn(r))
-      .groupBy(comp.toolkit),
+      .groupBy(sql`1`),
     composioWorkspaces(db, r),
     db
       .select({ day: comp.day, ...composio })
@@ -536,8 +555,16 @@ interface ConnectorRow {
 export async function operatorConnectorAnalytics(db: Database, connector: string, query: { from: string; to: string }) {
   const r = analyticsRange(query.from, query.to);
   if (!CONNECTOR_KEY.test(connector)) throw new ValidationError("Not a connector key", "analytics.connector");
-  const ofUsed = and(eq(used.connector, connector), usedIn(r));
-  const ofComp = and(eq(comp.toolkit, connector), compIn(r));
+  const key = keyForSlug(connector);
+  const aliases = [...COMPOSIO_ALIASES].filter(([, id]) => id === key).map(([slug]) => slug);
+  const ofUsed = and(
+    usedIn(r),
+    or(
+      eq(used.connector, key),
+      aliases.length ? and(eq(used.via, "composio"), inArray(used.connector, aliases)) : undefined,
+    ),
+  );
+  const ofComp = and(inArray(comp.toolkit, [key, ...aliases]), compIn(r));
   const lastDay = (day: unknown) => sql<string>`max(${day})::text`;
   const calls = { calls: usage.calls, errors: usage.errors, approvals: usage.approvalsAsked };
   const [days, composioDays, tools, actions, orgs, composioOrgs, accounts] = await Promise.all([
@@ -620,13 +647,13 @@ export async function operatorConnectorAnalytics(db: Database, connector: string
     const found = Object.assign(orgRow(o.orgId, "composio"), o);
     if (!found.lastDay || day > found.lastDay) found.lastDay = day;
   }
-  for (const a of accounts) if (a.connector === connector) orgRow(a.orgId, a.via).accounts += a.accounts;
+  for (const a of accounts) if (a.connector === key) orgRow(a.orgId, a.via).accounts += a.accounts;
   const ranked = [...orgRows.values()].sort(
     (a, b) => mostUsed(a, b) || a.orgId.localeCompare(b.orgId) || a.via.localeCompare(b.via),
   );
   return {
     connector,
-    label: connectorLabelOf(connector),
+    label: connectorLabelOf(key),
     from: r.from,
     to: r.to,
     days: [...dayRows.values()].sort((a, b) => a.day.localeCompare(b.day) || a.via.localeCompare(b.via)),

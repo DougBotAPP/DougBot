@@ -16,10 +16,9 @@ import {
   secretTtlMs,
   supersedeOlderSecretRequests,
 } from "./secrets";
-import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { failed, str } from "./tools/output";
+import type { ToolContext, ToolDefinition } from "./tools/types";
 import { holdForVaultSecret } from "./vault";
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** A one-time code's boxes on the card (ADR 0144): one per digit. */
 export const CODE_DIGITS = { min: 4, max: 12 } as const;
@@ -47,11 +46,6 @@ export function secretSite(raw: string): string | null {
 /** Asking again under a held name is how a refused key gets replaced: the newest delivery wins on the computer. */
 const AGAIN =
   "On 401 or invalid/expired key 403, check header, prefix and test/live URL against API docs. If correct, ask once for a new one under the same `name` to replace it. Explain the failure in one line in their language in `purpose`. If refused again, report and stop.";
-
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /**
  * `request_secret` (ADR 0027), shared by the computer's tools (env/file, any

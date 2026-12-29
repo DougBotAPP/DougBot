@@ -1,3 +1,4 @@
+import { initialsOf } from "@dougbot/tokens/names";
 import { BlurTargetView } from "expo-blur";
 import { useIsFocused, useRoute, useScrollToTop } from "expo-router";
 import {
@@ -231,13 +232,7 @@ export const TAB_LOGO = 32;
 const LOGO = TAB_LOGO;
 const ROUND = ICON_BUTTON_SIZE;
 
-/** "Ana Ribeiro" → "AR": the first letters of the first and last names. */
-export function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return `${first}${last}`.toLocaleUpperCase() || "?";
-}
+export { initialsOf };
 
 /** The small search field's width beside the title (rule 5), and the room between it and "Cancelar" once open. */
 const SEARCH_W = 148;

@@ -47,9 +47,9 @@ import { can, lockOrgMembers, requireActiveMembership, requirePermission } from 
 import { PROJECT_MANAGEMENT_DEFAULT, projectManagementCacheKey, projectManagementChanged } from "./project-management";
 import { isRightHand } from "./right-hand";
 import { hiddenToolsOf, WORKSPACE_TOOLS, type WorkspaceTool } from "./sidebar-items";
+import { promptTokens, totalTokens } from "./token-counts";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
 import {
-  agentBudgetsThisMonth,
   agentModelUsage,
   budgetPercent,
   DEFAULT_AGENT_BUDGET_NANO_USD,
@@ -411,7 +411,7 @@ export async function agentDetail(db: Database, actorId: string, orgId: string, 
       // What its budget paid: its own calls, as `agentBudgetsThisMonth` counts them. Pictures are made and paid by Zim
       // Mídia here (docs/adr/doug-0048-live-files.md), so `usage_kind` has no `image`.
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${agentModelUsage()}), 0)`,
-      tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
+      tokens: sql<string>`coalesce(sum(${totalTokens}), 0)`,
     })
     .from(usageRecords)
     .where(and(eq(usageRecords.orgId, orgId), eq(usageRecords.agentId, agentId), gte(usageRecords.createdAt, since)));
@@ -793,8 +793,8 @@ export async function updateChannel(
     caches.channels.delete(`${orgId}:${channelId}`);
     // What agents may search depends on visibility and isolated (agentSearchChannels).
     if (input.visibility !== undefined || input.isolated !== undefined) caches.scopes.deletePrefix(`${orgId}:`);
-    await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
-    await publishChannelsChanged(options.pubsub, orgId);
+    if (leavers.length) await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
+    else await publishChannelsChanged(options.pubsub, orgId);
     return row;
   } catch (error) {
     if (isUniqueViolation(error)) throw new ConflictError(`#${name} already exists`);
@@ -914,7 +914,7 @@ export async function listRuns(
   const usage = await db
     .select({
       runId: usageRecords.runId,
-      input: sql<string>`sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens})`,
+      input: sql<string>`sum(${promptTokens})`,
       cached: sql<string>`sum(${usageRecords.cacheReadTokens})`,
       output: sql<string>`sum(${usageRecords.outputTokens})`,
       cost: sql<string>`sum(${usageRecords.costNanoUsd})`,
@@ -1022,82 +1022,75 @@ export async function getRun(db: Database, actorId: string, orgId: string, runId
  */
 export async function usageReport(db: Database, actorId: string, orgId: string, options: { since?: Date } = {}) {
   await requirePermission(db, actorId, orgId, "view_usage");
-  const since = options.since ?? monthStartUtc(new Date());
+  const month = monthStartUtc(new Date());
+  const since = options.since ?? month;
+  // A null group collects all platform-paid calls. The workspace's own spend stays split by kind.
+  const kind = sql<
+    typeof usageRecords.$inferSelect.kind | null
+  >`case when ${usageRecords.billedTo} <> 'platform' then ${usageRecords.kind} end`;
   const byKind = await db
     .select({
-      kind: usageRecords.kind,
-      calls: sql<number>`count(*)::int`,
-      inputTokens: sql<string>`sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens})`,
-      outputTokens: sql<string>`sum(${usageRecords.outputTokens})`,
-      cost: sql<string>`sum(${usageRecords.costNanoUsd})`,
-      partial: sql<number>`count(*) filter (where ${usageRecords.partial})::int`,
+      kind,
+      calls: sql`count(*)`.mapWith(Number),
+      inputTokens: sql`sum(${promptTokens})`.mapWith(Number),
+      outputTokens: sql`sum(${usageRecords.outputTokens})`.mapWith(Number),
+      costNanoUsd: sql`sum(${usageRecords.costNanoUsd})`.mapWith(Number),
+      partialCalls: sql`count(*) filter (where ${usageRecords.partial})`.mapWith(Number),
     })
     .from(usageRecords)
     .where(
       and(
         eq(usageRecords.orgId, orgId),
         gte(usageRecords.createdAt, since),
-        // The workspace's own spend: its keys' and its wallet's (house voice, wallet-paid GPT-Live and the rest).
-        inArray(usageRecords.billedTo, [...WORKSPACE_SPEND]),
+        inArray(usageRecords.billedTo, [...WORKSPACE_SPEND, "platform"]),
       ),
     )
-    .groupBy(usageRecords.kind);
-  // Calls the server's own keys pay for (Jev) are reported apart, never in the org's total.
-  const [platform] = await db
-    .select({ calls: sql<number>`count(*)::int`, cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)` })
-    .from(usageRecords)
-    .where(
-      and(eq(usageRecords.orgId, orgId), gte(usageRecords.createdAt, since), eq(usageRecords.billedTo, "platform")),
-    );
+    .groupBy(kind);
+  const platform = byKind.find((k) => k.kind === null);
+  const kinds = byKind.filter((k): k is typeof k & { kind: NonNullable<typeof k.kind> } => k.kind !== null);
+  // One pass over both periods. A custom report start never moves the monthly budget reset.
+  const period = gte(usageRecords.createdAt, since);
   const perAgent = await db
     .select({
       agentId: agents.id,
       handle: agents.handle,
       name: agents.name,
       budget: agents.monthlyBudgetNanoUsd,
-      calls: sql<number>`count(*) filter (where ${nonWebUsage()})::int`,
-      inputTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
-      outputTokens: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+      calls: sql`count(*) filter (where ${period} and ${nonWebUsage()})`.mapWith(Number),
+      inputTokens: sql`coalesce(sum(${promptTokens}) filter (where ${period}), 0)`.mapWith(Number),
+      outputTokens: sql`coalesce(sum(${usageRecords.outputTokens}) filter (where ${period}), 0)`.mapWith(Number),
+      costNanoUsd: sql`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${period}), 0)`.mapWith(Number),
+      spent:
+        sql`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${gte(usageRecords.createdAt, month)} and ${agentModelUsage()}), 0)`.mapWith(
+          Number,
+        ),
     })
     .from(agents)
     .leftJoin(
       usageRecords,
-      and(eq(usageRecords.agentId, agents.id), gte(usageRecords.createdAt, since), eq(usageRecords.orgId, orgId)),
+      and(
+        eq(usageRecords.agentId, agents.id),
+        gte(usageRecords.createdAt, since < month ? since : month),
+        eq(usageRecords.orgId, orgId),
+      ),
     )
     .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
-    .groupBy(agents.id, agents.handle, agents.name, agents.monthlyBudgetNanoUsd)
+    .groupBy(agents.id)
     .orderBy(asc(agents.handle));
-  const budgets = await agentBudgetsThisMonth(db, orgId);
-  const kinds = byKind.map((k) => ({
-    kind: k.kind,
-    calls: k.calls,
-    partialCalls: k.partial,
-    inputTokens: Number(k.inputTokens),
-    outputTokens: Number(k.outputTokens),
-    costNanoUsd: Number(k.cost),
-  }));
+  const defaultAgentBudgetNanoUsd = await orgDefaultAgentBudget(db, orgId);
   return {
     since,
-    defaultAgentBudgetNanoUsd: await orgDefaultAgentBudget(db, orgId),
+    defaultAgentBudgetNanoUsd,
     totalNanoUsd: kinds.reduce((n, k) => n + k.costNanoUsd, 0),
     byKind: kinds,
-    platformBilled: { calls: platform?.calls ?? 0, costNanoUsd: Number(platform?.cost ?? 0) },
-    agents: perAgent.map((a) => {
-      const budget = budgets.get(a.agentId);
-      const budgetNanoUsd = budget?.budgetNanoUsd ?? a.budget ?? DEFAULT_AGENT_BUDGET_NANO_USD;
+    platformBilled: { calls: platform?.calls ?? 0, costNanoUsd: platform?.costNanoUsd ?? 0 },
+    agents: perAgent.map(({ budget, spent, ...agent }) => {
+      const monthlyBudgetNanoUsd = budget ?? defaultAgentBudgetNanoUsd;
       return {
-        agentId: a.agentId,
-        handle: a.handle,
-        name: a.name,
-        calls: a.calls,
-        inputTokens: Number(a.inputTokens),
-        outputTokens: Number(a.outputTokens),
-        costNanoUsd: Number(a.cost),
-        /** Its effective budget (own or default); `budgetIsDefault` tells which. */
-        monthlyBudgetNanoUsd: budgetNanoUsd,
-        budgetIsDefault: a.budget === null,
-        budgetUsedPercent: budgetPercent(budget?.spentNanoUsd ?? 0, budgetNanoUsd),
+        ...agent,
+        monthlyBudgetNanoUsd,
+        budgetIsDefault: budget === null,
+        budgetUsedPercent: budgetPercent(spent, monthlyBudgetNanoUsd),
       };
     }),
   };

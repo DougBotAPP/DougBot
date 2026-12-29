@@ -13,11 +13,12 @@ import {
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
-import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { isUniqueViolation } from "./errors";
 import { cutText, pgSafeStringify } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
+import { mayHaveRows } from "./org-rows";
 import { standingErrorDetail } from "./standing";
 import { cliErrorWords, redactCredentials } from "./tool-detail";
 import { parseUsageCapRunError, USAGE_CAP_ERROR } from "./usage-caps";
@@ -475,8 +476,10 @@ export function runErrorDetail(error: string | null | undefined): {
   }
   if (error.startsWith("gave_up:"))
     return { errorCode: "run.provider_unavailable", errorParams: { detail: error.slice(8).trim() } };
-  const stop = personStopOf(error);
-  if (stop) return { errorCode: "run.canceled", errorParams: { byUserId: stop.userId } };
+  if (error.startsWith(CANCELED_BY)) {
+    const stop = personStopOf(error);
+    return { errorCode: "run.canceled", ...(stop ? { errorParams: { byUserId: stop.userId } } : {}) };
+  }
   // A computer brain's background run cut after its tools ran, or with nothing to think with (`executor.ts`).
   const brain = /^(brain_interrupted|brain_unavailable): ?/.exec(error);
   if (brain) return { errorCode: `run.${brain[1]}`, errorParams: { detail: error.slice(brain[0].length) } };
@@ -544,7 +547,9 @@ export const stopNote = (person?: string | null, stopper?: string | null) =>
 export function personStopOf(error: string | null | undefined) {
   if (!error?.startsWith(CANCELED_BY)) return null;
   const [userId = "", tail = ""] = error.slice(CANCELED_BY.length).split("|");
-  return { userId, agentId: tail.startsWith("agent:") ? tail.slice("agent:".length) : null };
+  // Older mission stops used "mission" in place of a user id.
+  if (!userId || userId === "mission") return null;
+  return { userId, agentId: tail.startsWith("agent:") ? tail.slice("agent:".length) || null : null };
 }
 
 /**
@@ -608,10 +613,7 @@ export function stopOf(error: string | null | undefined): {
 } | null {
   if (!error) return null;
   const person = personStopOf(error);
-  // Older rows hold `canceled_by:mission` for a mission's stop with nobody behind it: no person's id, and which of
-  // the mission's reasons it was is not kept.
-  if (person && person.userId !== "mission")
-    return { by: person.agentId ? "agent" : "person", ...person, reason: null };
+  if (person) return { by: person.agentId ? "agent" : "person", ...person, reason: null };
   return { by: "system", userId: null, agentId: null, reason: systemStopReason(error) };
 }
 
@@ -620,8 +622,8 @@ export const canceledBy = (error: string | null | undefined) => personStopOf(err
 
 /** `canceledBy` in SQL, over a run's error column: the person's id, else null. */
 export const canceledBySql = (error: SQL) =>
-  sql<string | null>`(case when ${error} like ${sql.raw(`'${CANCELED_BY}%'`)}
-    then split_part(substring(${error} from ${sql.raw(String(CANCELED_BY.length + 1))}), '|', 1) end)`;
+  sql<string | null>`(case when starts_with(${error}, ${CANCELED_BY})
+    then nullif(nullif(split_part(substr(${error}, ${CANCELED_BY.length + 1}), '|', 1), ''), 'mission') end)`;
 
 /**
  * Whether Continuar can go on from how a run ended (`continueRun`): a person stopped it, its reply says it reached its
@@ -727,17 +729,7 @@ export async function transitionRun(
 
 /** A run's browser profile turns end with it (done, failed or canceled; ADR 0110 §4). */
 export async function releaseProfileTurns(db: Executor, runId: string, orgId?: string) {
-  if (orgId && cachesEnabled() && !("rollback" in db)) {
-    const hasProfiles = await caches.orgResources.getOrLoad(`${orgId}:browserProfiles`, async () => {
-      const [row] = await db
-        .select({ id: schema.browserProfiles.id })
-        .from(schema.browserProfiles)
-        .where(eq(schema.browserProfiles.orgId, orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasProfiles) return;
-  }
+  if (orgId && !(await mayHaveRows(db, orgId, "browserProfiles"))) return;
   await db
     .update(schema.browserProfiles)
     .set({ heldByRunId: null, heldByAgentId: null, heldUntil: null, heldSince: null })
@@ -788,23 +780,7 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
 
 /** Messages read between steps or live. Read only their ids, including on a resumed run. */
 export async function steeredMessageIds(db: Executor, orgId: string, scope: string[] | { workId: string }) {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const any = await hasOrgResource(orgId, "steeredSteps", async () => {
-      const [row] = await db
-        .select({ id: agentRunSteps.id })
-        .from(agentRunSteps)
-        .where(
-          and(
-            eq(agentRunSteps.orgId, orgId),
-            eq(agentRunSteps.kind, "context"),
-            sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-          ),
-        )
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!any) return [];
-  }
+  if (!(await mayHaveRows(db, orgId, "steeredSteps"))) return [];
   const runs = Array.isArray(scope)
     ? inArray(agentRunSteps.runId, scope)
     : inArray(

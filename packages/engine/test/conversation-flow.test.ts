@@ -2,14 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import { decideApproval, drainOutbox, openDm, postPersonMessage, type ToolSource } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const WHY = "A pessoa pediu para gravar as metas do mês no painel.";
 
@@ -31,7 +26,7 @@ const goals: ToolSource = {
   ],
 };
 
-const userText = (call: number) =>
+const userText = (f: Fixture, call: number) =>
   (f.provider.calls[call - 1]?.request.messages ?? [])
     .flatMap((m) =>
       typeof m.content === "string"
@@ -43,7 +38,7 @@ const userText = (call: number) =>
     .join("\n");
 
 test("a message sent while the agent's run waits on an approval: the new run knows what waits, the resumed one what was said meanwhile", async () => {
-  f = await setup({
+  const f = await setup({
     toolSources: [goals],
     reply: (_req, call) =>
       call === 1
@@ -94,7 +89,7 @@ test("a message sent while the agent's run waits on an approval: the new run kno
     )[0]?.status,
   ).toBe("done");
   // The resumed run reads what was said while it waited, after its call's result.
-  const resumed = userText(3);
+  const resumed = userText(f, 3);
   expect(resumed).toContain("recorded 2026-10");
   expect(resumed).toContain("While you waited, the conversation went on");
   expect(resumed).toContain("@dev grava a de influencer também");
@@ -114,7 +109,7 @@ test("a message queued while the run works, handed on when it pauses on an appro
   const hold = new Promise<void>((resolve) => {
     release = resolve;
   });
-  f = await setup({
+  const f = await setup({
     toolSources: [goals],
     reply: (_req, call) =>
       call === 1
@@ -154,14 +149,14 @@ test("a message queued while the run works, handed on when it pauses on an appro
     decision: "approve",
   });
   await drainOutbox(f.db, f.handlers);
-  const resumed = userText(3);
+  const resumed = userText(f, 3);
   expect(resumed).toContain("While you waited, the conversation went on");
   expect(resumed).toContain("@dev grava a de influencer também");
   expect(resumed).toContain("[You, in another run]: A de influencer fica para depois do painel.");
 });
 
 test("in a DM each thread is its own conversation: a run in another thread isn't told what the main timeline's run waits on", async () => {
-  f = await setup({
+  const f = await setup({
     toolSources: [goals],
     reply: (_req, call) =>
       call === 2

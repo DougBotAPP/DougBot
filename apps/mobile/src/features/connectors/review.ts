@@ -1,16 +1,6 @@
-import type { ConnectorDef, CustomServer, ToolDecision } from "@dougbot/client";
-import { catalogToolClass } from "@dougbot/client/lib/access-levels";
+import type { ConnectorDef, CustomServer } from "@dougbot/client";
 import { type ConnectedItem, connectedSummary } from "@dougbot/client/lib/connected";
-import { humanize, toolsToReview } from "@dougbot/client/lib/custom-tools";
-import {
-  bySubject,
-  matchTool,
-  partsOf,
-  REVIEW_LEVELS,
-  type ReviewTool,
-  SENSITIVE_LEVELS,
-  toolName,
-} from "@dougbot/client/lib/tool-review";
+import { toolsToReview } from "@dougbot/client/lib/custom-tools";
 import type { TFunction } from "i18next";
 
 /**
@@ -95,90 +85,6 @@ export function doneSummary(
     waiting: pending > 0 ? server : null,
     unreadable: server?.toolsError ?? null,
   };
-}
-
-/** A catalog connector's tools, read-only, classified by our scopes (the web's catalog review). */
-export function catalogReviewTools(t: TFunction, def: ConnectorDef): ReviewTool[] {
-  return def.tools.map((tool) => {
-    const parts = partsOf(tool.name, def.id);
-    const level = catalogToolClass(tool);
-    return {
-      name: tool.name,
-      label: toolName(t, parts, tool.name),
-      description: "",
-      subject: parts.subject,
-      level,
-      suggested: level,
-      reason: null,
-      sensitive: tool.sensitive,
-      pending: false,
-      savedLabel: humanize(tool.name),
-    };
-  });
-}
-
-/** The person's choices so far (saved on Continuar): each tool's level, and the waiting ones they decided. */
-export interface ReviewState {
-  levels: Record<string, ToolDecision>;
-  decided: Set<string>;
-}
-
-export const emptyReview = (): ReviewState => ({ levels: {}, decided: new Set() });
-
-/** A tool's level: the person's choice, else the server's (its decision or our suggestion). */
-export const chosenLevel = (state: ReviewState, tool: ReviewTool): ToolDecision =>
-  state.levels[tool.name] ?? tool.level;
-
-/** Still in "Precisam da sua decisão": the name couldn't decide it and the person hasn't yet. */
-export const isWaiting = (state: ReviewState, tool: ReviewTool) => tool.pending && !state.decided.has(tool.name);
-
-/** The levels a tool can take (sensitive ones only ask or are off). */
-export const choicesOf = (tool: ReviewTool): ToolDecision[] =>
-  tool.levels ?? (tool.sensitive ? SENSITIVE_LEVELS : REVIEW_LEVELS);
-
-/** Picking a level; on a waiting tool it is also the decision (it leaves the group). */
-export function choose(state: ReviewState, tool: ReviewTool, level: ToolDecision): ReviewState {
-  return {
-    levels: { ...state.levels, [tool.name]: level },
-    decided: tool.pending ? new Set([...state.decided, tool.name]) : state.decided,
-  };
-}
-
-/** "OK" on a waiting tool: keeps the level it shows. */
-export const confirm = (state: ReviewState, tool: ReviewTool): ReviewState =>
-  choose(state, tool, chosenLevel(state, tool));
-
-/** "Aceitar as sugestões": every waiting tool keeps its suggestion. */
-export function acceptAll(state: ReviewState, tools: ReviewTool[]): ReviewState {
-  const waiting = tools.filter((x) => isWaiting(state, x)).map((x) => x.name);
-  return { levels: state.levels, decided: new Set([...state.decided, ...waiting]) };
-}
-
-/** "Rever as sugestões": the decided ones wait again (their levels stay). */
-export const reviewAgain = (state: ReviewState): ReviewState => ({ levels: state.levels, decided: new Set() });
-
-export interface SubjectGroup {
-  subject: string;
-  label: string;
-  /** Every tool of the subject (its count and summary). */
-  tools: ReviewTool[];
-  /** The ones the search matches (`tech`: matched by the technical name, shown under it). */
-  hits: { tool: ReviewTool; tech: boolean }[];
-}
-
-/** Tools by subject, only subjects the search matches, as the web lists them. */
-export function subjectsOf(t: TFunction, tools: ReviewTool[], query: string): SubjectGroup[] {
-  return bySubject(t, tools)
-    .map((g) => ({ ...g, hits: g.tools.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok) }))
-    .filter((g) => g.hits.length > 0);
-}
-
-/** The waiting tools the search matches. */
-export function waitingHits(state: ReviewState, tools: ReviewTool[], query: string) {
-  return tools
-    .filter((x) => isWaiting(state, x))
-    .map((tool) => ({ tool, ...matchTool(tool, query) }))
-    .filter((m) => m.ok);
 }
 
 /** Back from a sign-in that finished on the link route: Conectores opens that connection's confirmation. */

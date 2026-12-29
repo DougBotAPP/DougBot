@@ -9,15 +9,9 @@ import {
   parseTrueType,
   type TrueTypeFont,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  // Some tests don't set up a database: close each one once.
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const latin1 = (bytes: Uint8Array) => Array.from(bytes, (b) => String.fromCharCode(b)).join("");
 
@@ -98,7 +92,7 @@ test("a table wider than the page goes on in tables below it: 61 and 100 columns
 }, 20_000);
 
 test("a document artifact downloads as PDF; tables too; other kinds can't", async () => {
-  f = await setup();
+  const f = await setup();
   const person = { type: "person" as const, userId: f.owner.id };
   const doc = await createArtifact(f.artifactDeps, person, f.org.id, {
     title: "Plano",

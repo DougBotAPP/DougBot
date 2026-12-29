@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { attachedLine, cleanScreenRef, postPersonMessage, SCREEN_LIMITS, screenRefLine, screenRefOf } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 describe("screen-ref", () => {
   test("cleanScreenRef validates app name and clamps fields", () => {
@@ -67,7 +63,7 @@ describe("screen-ref", () => {
   });
 
   test("postPersonMessage stores meta.screen and attachedLine renders it for agents", async () => {
-    f = await setup();
+    const f = await setup();
     const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "what changed since last time?",
       screen: {

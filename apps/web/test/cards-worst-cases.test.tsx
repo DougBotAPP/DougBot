@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ManagedTask } from "@dougbot/client";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -39,31 +40,40 @@ function worst(status: "pending" | "approved") {
 }
 
 describe("a request card at its worst", () => {
-  test("its why draws code as code, Ver detalhes under its words, a long value on a row of its own", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("pending")) });
-    await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
-    expect(card.querySelector(".rq__why code.ac-inlinecode")?.textContent).toBe(
-      "bun test apps/web/test/request-card.test.tsx",
-    );
-    expect(card.querySelector(".rq__why strong")?.textContent).toBe("aprovação");
-    const more = card.querySelector(":scope > .rq__more") as HTMLElement;
-    expect(more).toBeTruthy();
-    await act(async () => fireEvent.click(more));
-    await settle(3);
-    expect(card.querySelector(".rq-change")?.textContent).toContain(LONG_VALUE);
-    const rows = [...card.querySelectorAll(".ap-exact__rows > div")] as HTMLElement[];
-    expect(rows.find((r) => r.textContent?.includes(LONG_ADDRESS))?.hasAttribute("data-long")).toBe(true);
+  exhaust(["bun test apps/web/test/request-card.test.tsx", "src/notas_2.ts", "a > b && c < d"], (code) => {
+    test(`2f4aafe9ce the agent's reason keeps bold and inline code (${code}) above Ver detalhes`, async () => {
+      const state = worst("pending");
+      const a = state.approvals[0];
+      if (!a) throw Error("missing approval");
+      a.why = `Rodei \`${code}\` e o deploy precisa de **aprovação** antes de \`main\`.`;
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+      await settle(4);
+      const card = screen().getByRole("group", { name: "Pedido de autorização" });
+      expect(card.querySelector(".rq__why code.ac-inlinecode")?.textContent).toBe(code);
+      expect(card.querySelector(".rq__why strong")?.textContent).toBe("aprovação");
+      const more = card.querySelector(":scope > .rq__more") as HTMLElement;
+      expect(more).toBeTruthy();
+      await act(async () => fireEvent.click(more));
+      await settle(3);
+      expect(card.querySelector(".rq-change")?.textContent).toContain(LONG_VALUE);
+      const rows = [...card.querySelectorAll(".ap-exact__rows > div")] as HTMLElement[];
+      expect(rows.find((r) => r.textContent?.includes(LONG_ADDRESS))?.hasAttribute("data-long")).toBe(true);
+    });
   });
-
-  test("approved ahead: when it runs is a quiet line under who approved, never the card's time", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("approved")) });
-    await settle(4);
-    const pill = screen().getByRole("group", { name: "Pedido aprovado" });
-    // Folded to its title and how it ended (ADR 0273, addendum of 2026-12-03): when it runs is the note under it.
-    expect(pill.querySelector(".rq__result-note")?.textContent).toMatch(/^Agendado para /);
-    expect(pill.querySelector(".rq__result-line")?.textContent).not.toMatch(/Agendado/);
-    expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
+  exhaust([1, 26, 168, 8760], (hours) => {
+    test(`4f3518ce60 the schedule ${hours} hours ahead is under the decision, outside its time`, async () => {
+      const state = worst("approved");
+      const a = state.approvals[0];
+      if (!a) throw Error("missing approval");
+      a.runAt = new Date(Date.now() + hours * 3600000).toISOString();
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+      await settle(4);
+      const pill = screen().getByRole("group", { name: "Pedido aprovado" });
+      // Folded to its title and how it ended (ADR 0273, addendum of 2026-12-03): when it runs is the note under it.
+      expect(pill.querySelector(".rq__result-note")?.textContent).toMatch(/^Agendado para /);
+      expect(pill.querySelector(".rq__result-line")?.textContent).not.toMatch(/Agendado/);
+      expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
+    });
   });
 
   test("answered with a long answer that never breaks on its own: the card keeps the question and the answer whole", async () => {

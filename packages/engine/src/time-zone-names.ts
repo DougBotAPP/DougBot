@@ -1,4 +1,21 @@
-import { type Database, rowsOf, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+
+/** Read both defaults in the same snapshot. Scheduling still checks membership separately. */
+export async function storedZones(db: Executor, orgId: string, userId: string | null) {
+  const { organizations, organizationMembers: m, organizationSettings: s } = schema;
+  const [row] = await db
+    .select({ personal: m.timezone, workspace: s.timezone })
+    .from(organizations)
+    .leftJoin(s, eq(s.orgId, organizations.id))
+    .leftJoin(m, and(eq(m.orgId, organizations.id), userId === null ? sql`false` : eq(m.userId, userId)))
+    .where(eq(organizations.id, orgId));
+  return row;
+}
+
+export async function personZone(db: Executor, orgId: string, userId: string | null) {
+  const row = await storedZones(db, orgId, userId);
+  return row?.personal ?? row?.workspace ?? "UTC";
+}
 
 /** The zone names Postgres knows, and the same names in lower case as one array literal. */
 interface ZoneNames {

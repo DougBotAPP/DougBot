@@ -1,14 +1,13 @@
 import type { VideoReview, VideoReviewNote, VideoReviewStatus } from "@dougbot/client";
 
+export { elapsedClock as noteTime, linkedReviewIds as reviewIdsOf } from "@dougbot/client";
+
 /*
  * The phone's Revisor (docs/adr/doug-0007-video-review.md): the rules its screens share, with no React in them.
  */
 
 /** Until the video says otherwise: what the agents render shorts at (the web's default too). */
 export const REVIEW_FPS = 25;
-/** How long a note's ring stays on the picture around its point. */
-export const RING_MS = 900;
-
 /** A version's notes, the whole video's last, the rest by time. */
 export function notesOf(notes: VideoReviewNote[], version: number): VideoReviewNote[] {
   return notes
@@ -29,15 +28,6 @@ export const reviewOpen = (review: Pick<VideoReview, "status" | "version">, show
 export const unsentOf = (review: Pick<VideoReview, "notes" | "version">) =>
   review.notes.filter((n) => n.version === review.version && !n.sent).length;
 
-/** The rings to draw now: notes with a point whose time (or stretch) is around `ms`. */
-export function ringsAt(notes: VideoReviewNote[], ms: number): VideoReviewNote[] {
-  return notes.filter((n) => {
-    if (n.atMs === null || n.x === null || n.y === null) return false;
-    const end = n.endMs ?? n.atMs;
-    return ms >= n.atMs - RING_MS / 2 && ms <= end + RING_MS;
-  });
-}
-
 /** A fraction kept on the picture. */
 export const fraction = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -53,15 +43,6 @@ export const statusTone = (status: VideoReviewStatus): "wait" | "neutral" =>
   status === "in_review" ? "wait" : "neutral";
 export const statusIcon = (status: VideoReviewStatus) =>
   status === "in_review" ? "eye" : status === "approved" ? "check" : status === "archived" ? "archive" : "pen";
-
-/** The reviews a message points at: links in its words, and the decision a person sent (`meta.videoReview`). */
-export function reviewIdsOf(links: { orgId: string; reviewId: string }[], orgId: string, meta: unknown): string[] {
-  const ids = links.filter((l) => l.orgId === orgId).map((l) => l.reviewId);
-  const decided =
-    meta && typeof meta === "object" ? (meta as { videoReview?: { id?: unknown } }).videoReview?.id : undefined;
-  if (typeof decided === "string" && !ids.includes(decided)) ids.push(decided);
-  return ids;
-}
 
 /** Whether I send this work's next version: I sent it, and it isn't approved or archived (docs/adr/doug-0015-team-work-review.md). */
 export const sendsNext = (
@@ -96,12 +77,6 @@ export const FILE_PART_MAX_BYTES = 200 * 1024 * 1024;
 /** Whether a file of `size` bytes (unknown: the system couldn't say, and the server's limit decides) fits a `filePart`. */
 export const fitsFilePart = (size: number | null | undefined) => (size ?? 0) <= FILE_PART_MAX_BYTES;
 
-/** A note's moment as the Revisão tab's tag says it (`0:11`): minutes and seconds, no tenths. */
-export function noteTime(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 /**
  * The timeline's pins on the Revisão tab (the redesign's `rev`): one per note at a moment, in time order, placed by
  * its share of the stretch the notes cover (the tab has no video's length; the last note sits at nine tenths), and
@@ -115,4 +90,21 @@ export function notePins(
   if (timed.length === 0) return [];
   const span = end > 0 ? end / 0.9 : 1;
   return timed.map((n) => ({ id: n.id, at: end > 0 ? fraction(n.atMs / span) : 0.5, sent: n.sent }));
+}
+
+/** Approved versions expose the primary actions in the footer. Missing slides may still have a ZIP. */
+export function downloadDock(
+  review: Pick<VideoReview, "version" | "status">,
+  version: number,
+  file: boolean,
+  zip: boolean,
+) {
+  if (review.status !== "approved" || review.version !== version) return [];
+  const actions: ("download" | "photos" | "zip")[] = [];
+  if (file) {
+    if (!zip) actions.push("photos");
+    actions.push("download");
+  }
+  if (zip) actions.push("zip");
+  return actions;
 }

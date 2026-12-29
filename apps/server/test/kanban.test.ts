@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
 /** Boards over HTTP (docs/adr/doug-0050-boards.md): every member edits; another workspace's people never reach one. */
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 async function workspace(b: ReturnType<typeof browser>, name: string) {
   const res = await b("/api/app/organizations", { json: { name } });
@@ -12,7 +11,7 @@ async function workspace(b: ReturnType<typeof browser>, name: string) {
 }
 
 test("a member makes a board, another moves its card and comments; a stranger gets nothing", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -50,7 +49,7 @@ test("a member makes a board, another moves its card and comments; a stranger ge
 });
 
 test("CRM boards support custom fields, search, activity log, CSV round-trip, and owner-only ACL", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "SalesCo");
@@ -108,6 +107,11 @@ test("CRM boards support custom fields, search, activity log, CSV round-trip, an
     cards: [{ id: c2.id, title: "Empresa Beta", values: { valor: 12000 } }],
   });
 
+  for (const term of ["%", "_", "\\"]) {
+    const response = await owner(`${base}/kanban/${board.id}/cards?q=${encodeURIComponent(term)}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ cards: [], total: 0, hasMore: false });
+  }
   const actRes = await owner(`${base}/kanban-cards/${c2.id}/activity`);
   expect(actRes.status).toBe(200);
   const actBody = (await actRes.json()) as { items: { kind: string }[]; total: number };

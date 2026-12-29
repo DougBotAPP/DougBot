@@ -1,16 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** Long work over HTTP (ADR 0121): the anchor's view in the list, `agent.work` live, and Parar for who may. */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 type Msg = { id: string; threadId: string | null; meta: Record<string, unknown>; longWork?: Record<string, unknown> };
 
@@ -19,7 +14,7 @@ test("the anchor carries its work's view; agent.work goes out live; Parar is ref
   const hold = new Promise<void>((r) => {
     release = r;
   });
-  t = await createTestServer({
+  const t = await createTestServer({
     // Call 1 is the key's test when `seedOrg` saves it.
     reply: (_req, call) =>
       call === 1
@@ -86,7 +81,7 @@ test("the anchor carries its work's view; agent.work goes out live; Parar is ref
 });
 
 test("Continuar agora on several: needs run ids; a run no longer paused is skipped", async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
+  const t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -99,7 +94,7 @@ test("Continuar agora on several: needs run ids; a run no longer paused is skipp
 });
 
 test("the task manager counts today's done tasks only when asked", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

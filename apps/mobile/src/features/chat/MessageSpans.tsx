@@ -23,7 +23,7 @@ import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrgMaybe } from "@/providers/org";
-import { Text, useTheme } from "@/ui";
+import { Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { variantStyle } from "@/ui/Text";
@@ -43,7 +43,6 @@ import {
   chatCodeOf,
   fitTableColumns,
   type Inline,
-  mentionTint,
   tableColumnWidths,
   tableKey,
   tableResolvesLate,
@@ -207,17 +206,13 @@ function MentionText({
   const myHandle = useMyHandle();
   const { i18n } = useTranslation();
   // Every agent, unlisted ones too: a private agent's @ is still a mention.
-  const { agentById, memberByHandle } = useDirectory();
-  const agents = [...agentById.values()];
-  const { scheme } = useTheme();
-  const handle = text.slice(1);
+  const { agentByHandle, memberByHandle } = useDirectory();
+  const handle = text.slice(1).toLowerCase();
   const all = everyone && isEveryoneWord(handle);
-  const agentTint = mentionTint(handle, agents, scheme);
-  const person = all || agentTint ? undefined : memberByHandle.get(handle.toLowerCase());
-  if (!all && !agentTint && !person) return <RNText>{text}</RNText>;
+  if (!all && !agentByHandle.has(handle) && !memberByHandle.has(handle)) return <RNText>{text}</RNText>;
   // The redesign's mention (the mockups' "@Rosa 3 capas…"): written as the words around it, in their ink and weight;
   // one that calls me or everyone in the brand's lime, semibold. No pill in the agent's color and no face.
-  const mine = all || handle.toLowerCase() === myHandle;
+  const mine = all || handle === myHandle;
   return (
     <RNText style={ink ? { color: ink } : mine ? [styles.bold, { color: c.greenText }] : undefined}>
       {all ? `@${everyoneWord(i18n.language)}` : text}

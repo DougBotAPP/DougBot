@@ -235,10 +235,18 @@ describe("the review gate", () => {
     await decideVideoReview(deps, f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
 
     const runSend = async (portal: ApprovalPortal) => {
+      let elapsed = 0;
       const tools = await createPortalToolSource({
         portal: everywhere(portal),
         artifacts: f.artifactDeps,
-        settle: { waitMs: 40, pollMs: 5 },
+        settle: {
+          waitMs: 40,
+          pollMs: 5,
+          now: () => elapsed,
+          sleep: async (ms) => {
+            elapsed += ms;
+          },
+        },
       }).tools({ ...ctx(), db: f.db } as unknown as ToolContext);
       const send = tools.find((t) => t.name === SEND_FOR_APPROVAL_TOOL);
       if (!send) throw new Error("no send tool");
@@ -284,40 +292,32 @@ describe("the review gate", () => {
     // Clean up B's item before Case C
     if (createdB.job?.item) await base.deleteItem("aurora", createdB.job.item);
 
-    // Case C: portal.job() throws transiently once while video converts, then finishes -> succeeds with item id, no false abort.
-    const createdC: { job: PortalJob | null } = { job: null };
-    let pollsC = 0;
-    const portalC: ApprovalPortal = {
-      ...base,
-      send: async (input) => {
-        createdC.job = await base.send(input);
-        return { ...createdC.job, state: "sending", item: null, link: null };
-      },
-      job: async () => {
-        pollsC++;
-        if (pollsC === 1) throw new ApprovalPortalError(502, "The approval portal didn't answer");
-        return createdC.job;
-      },
-    };
-    const outC = await runSend(portalC);
-    expect(outC.isError).toBeFalsy();
-    expect(outC.content).toContain(createdC.job?.item ?? "missing");
-
-    // Case D: portal.job() keeps throwing 502 while job is still running -> never hides job id as an aborted send.
-    const createdD: { job: PortalJob | null } = { job: null };
-    const portalD: ApprovalPortal = {
-      ...base,
-      send: async (input) => {
-        createdD.job = await base.send(input);
-        return { ...createdD.job, state: "sending", item: null, link: null };
-      },
-      job: async () => {
-        throw new ApprovalPortalError(502, "The approval portal didn't answer");
-      },
-    };
-    const outD = await runSend(portalD);
-    expect(outD.isError).toBeFalsy();
-    expect(outD.content).toContain(createdD.job?.id ?? "missing");
-    expect(outD.content).toContain("portal_board");
+    // fa8214ac94. A poll can fail or return nothing. No retry resends a job the portal accepted.
+    for (const errors of [0, 1, 2, 7, 8, 9]) {
+      let polls = 0;
+      let sends = 0;
+      const created: { job: PortalJob | null } = { job: null };
+      const out = await runSend({
+        ...base,
+        send: async (input) => {
+          sends++;
+          created.job = await base.send(input);
+          return { ...created.job, state: "sending", item: null, link: null };
+        },
+        job: async () => {
+          if (++polls > errors) return created.job;
+          if (polls % 2 === 0) return null;
+          throw new ApprovalPortalError(502, "The approval portal didn't answer");
+        },
+      });
+      const job = created.job;
+      if (!job?.item) throw new Error("Missing portal item");
+      expect(sends).toBe(1);
+      expect(polls).toBe(Math.min(8, errors + 1));
+      expect(out.isError).toBeFalsy();
+      expect(out.content).toContain(errors < 8 ? job.item : job.id);
+      if (errors >= 8) expect(out.content).toContain("portal_board");
+      await base.deleteItem("aurora", job.item);
+    }
   });
 });

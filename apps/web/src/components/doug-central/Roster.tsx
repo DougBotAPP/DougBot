@@ -1,28 +1,13 @@
 import { useSetDougCentralColor } from "@dougbot/client";
-import { type DougPulse, dougIsDimmed, dougIsLive, dougPulse } from "@dougbot/client/lib/doug-central-view";
+import { type DougPulse, dougIsDimmed, dougIsLive, dougPulse, pulseText } from "@dougbot/client/lib/doug-central-view";
 import { DougTileLogo, Icon, Menu, MenuHeading, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { DOUG_COLOR_HEX, DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
-import type { TFunction } from "i18next";
 import { type CSSProperties, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { type CentralWorkspace, dougName, type RemoteDoug } from "./model";
 
-/** What a card says under its name (`dougPulse`). */
-export function pulseText(t: TFunction, pulse: DougPulse): string {
-  switch (pulse.kind) {
-    case "followUps":
-      return `${t("proactivity.follow")} · ${pulse.count}`;
-    case "decisions":
-      return t("dougCentral.roster.pulse.decisions", { count: pulse.count });
-    case "working":
-      return t("dougCentral.roster.pulse.working", { count: pulse.count });
-    case "unread":
-      return t("dougCentral.roster.pulse.unread", { count: pulse.count });
-    default:
-      return t(`dougCentral.roster.pulse.${pulse.kind}`);
-  }
-}
+export { pulseText };
 
 /** A Doug's mark, name and its workspace's name, very small under it: the one look of every Doug in Doug Central. */
 export function DougId({

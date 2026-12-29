@@ -8,7 +8,7 @@ import {
   useDelayed,
 } from "@dougbot/ui/boot";
 import { notifyManager, type Query, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 /** Placeholder rows for a list (members, routines, PCs, search results…). */
@@ -65,31 +65,7 @@ export function LoadingCards({ count = 3, className }: { count?: number; classNa
   );
 }
 
-/** Next step after this long (a long action: install, connect). */
-export const STEP_EVERY_MS = 2500;
-
-/** Which step of a long action to show, by time since it started (pure; tests pass a fake clock). */
-export const stepAt = (sinceMs: number, nowMs: number, steps: number, everyMs = STEP_EVERY_MS) =>
-  Math.min(steps - 1, Math.max(0, Math.floor((nowMs - sinceMs) / everyMs)));
-
-/** The step text of a long action while `active` ("Baixando a skill" → "Lendo os arquivos"…). */
-export function useStepText(active: boolean, steps: string[]) {
-  const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) {
-      setSince(null);
-      return;
-    }
-    const start = Date.now();
-    setSince(start);
-    setNow(start);
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [active]);
-  if (!active || since === null || steps.length === 0) return undefined;
-  return steps[stepAt(since, now, steps.length)];
-}
+export { STEP_EVERY_MS, stepAt, useStepText } from "@dougbot/client/lib/step-text";
 
 /**
  * Whether a query's refresh lights the bar: it already has data, it is no background query

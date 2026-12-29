@@ -100,13 +100,17 @@ export const AUDIT_NAME_MAX = 80;
 
 /** A name or a title cut at `AUDIT_NAME_MAX` characters, with an ellipsis; whole when it fits. */
 export function auditCut(text: string, max = AUDIT_NAME_MAX): string {
-  const chars = [...text];
-  return chars.length > max
-    ? `${chars
-        .slice(0, max - 1)
-        .join("")
-        .trimEnd()}…`
-    : text;
+  if (max <= 0) return "";
+  if (text.length <= max) return text;
+  // The last slot is an ellipsis only when another code point follows.
+  let end = 0;
+  for (let count = 0; count < max; count++) {
+    const next = end + ((text.codePointAt(end) ?? 0) > 0xffff ? 2 : 1);
+    if (next >= text.length) return text;
+    if (count + 1 === max) break;
+    end = next;
+  }
+  return `${text.slice(0, end).trimEnd()}…`;
 }
 
 /**
@@ -549,7 +553,7 @@ const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
 
 const diffPairOf = (obj: Record<string, unknown>): [string, string] | null => {
   for (const pair of DIFF_PAIRS) {
-    if (pair[0] in obj && pair[1] in obj) return pair;
+    if (Object.hasOwn(obj, pair[0]) && Object.hasOwn(obj, pair[1])) return pair;
   }
   return null;
 };
@@ -574,29 +578,21 @@ export function auditDiffEntries(details: Record<string, unknown>): {
   remaining: [string, unknown][];
 } {
   const diffs: AuditDiffEntry[] = [];
-  const consumed = new Set<string>();
 
   const topPair = diffPairOf(details);
   if (topPair) {
     const [beforeKey, afterKey] = topPair;
     const beforeVal = details[beforeKey];
     const afterVal = details[afterKey];
-    consumed.add(beforeKey);
-    consumed.add(afterKey);
     if (isPlainRecord(beforeVal) && isPlainRecord(afterVal)) {
       const keys = new Set([...Object.keys(beforeVal), ...Object.keys(afterVal)]);
-      let added = 0;
       for (const key of keys) {
         if (AN_ID.test(key)) continue;
-        const b = beforeVal[key];
-        const a = afterVal[key];
+        const b = Object.hasOwn(beforeVal, key) ? beforeVal[key] : undefined;
+        const a = Object.hasOwn(afterVal, key) ? afterVal[key] : undefined;
         if (b === AUDIT_HIDDEN || a === AUDIT_HIDDEN || !sameDiffValue(b, a)) {
           diffs.push({ field: key, before: b, after: a });
-          added++;
         }
-      }
-      if (added === 0 && !sameDiffValue(beforeVal, afterVal)) {
-        diffs.push({ field: null, before: beforeVal, after: afterVal });
       }
     } else {
       diffs.push({ field: null, before: beforeVal, after: afterVal });
@@ -605,7 +601,7 @@ export function auditDiffEntries(details: Record<string, unknown>): {
 
   const remaining: [string, unknown][] = [];
   for (const [k, v] of auditDetailEntries(details)) {
-    if (consumed.has(k)) continue;
+    if (topPair?.includes(k)) continue;
     if (isPlainRecord(v)) {
       const pair = diffPairOf(v);
       if (pair && Object.keys(v).length === 2) {
@@ -618,7 +614,7 @@ export function auditDiffEntries(details: Record<string, unknown>): {
         const pair = diffPairOf(item);
         if (!pair) continue;
         const field = auditStr(item.name) ?? auditStr(item.field) ?? auditStr(item.key) ?? k;
-        diffs.push({ field, before: item[pair[0]], after: item[pair[1]] });
+        if (!AN_ID.test(field)) diffs.push({ field, before: item[pair[0]], after: item[pair[1]] });
       }
       continue;
     }

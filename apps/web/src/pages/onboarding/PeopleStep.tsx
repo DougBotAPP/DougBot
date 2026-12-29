@@ -1,6 +1,6 @@
 import type { BatchInviteResult } from "@dougbot/client";
 import { useAllInvitations, useInviteMany, useMembers, useRoles } from "@dougbot/client";
-import { sendingNews } from "@dougbot/client/lib/join-requests";
+import { inviteRecipients, rejectedAddresses, sendingNews } from "@dougbot/client/lib/join-requests";
 import { everyoneOf, isEveryone, roleSummary, sortRoles } from "@dougbot/client/lib/roles";
 import { Button, Icon, Locked } from "@dougbot/ui";
 import { useState } from "react";
@@ -55,16 +55,7 @@ export function PeopleStep({
   const [roles, setRoles] = useState<Record<string, string>>({});
   const [link, setLink] = useState(false);
 
-  // Who is in already, and who has an invitation waiting: said on their chip and left out of the send.
-  const inAlready = new Set([email.toLowerCase(), ...members.map((m) => m.email.toLowerCase())]);
-  const waiting = new Set(invitations.filter((i) => i.status === "pending").map((i) => i.email.toLowerCase()));
-  const stateOf = (c: ChipAddress) =>
-    !c.valid ? "bad" : inAlready.has(c.email) ? "member" : waiting.has(c.email) ? "invited" : "ok";
-  // What's typed and not a chip yet counts, as leaving the field would make it one.
-  const all = draft.trim() ? [...chips, ...chipsFrom(draft, chips)] : chips;
-  const ready = all.filter((c) => stateOf(c) === "ok");
-  const bad = all.some((c) => !c.valid);
-  const leftOut = all.some((c) => stateOf(c) === "member" || stateOf(c) === "invited");
+  const { all, ready, bad, leftOut, stateOf } = inviteRecipients(chips, draft, members, invitations, email);
 
   // Membro, then each role this person may give, as the invite dialog offers them.
   const everyone = everyoneOf(orgRoles);
@@ -105,12 +96,10 @@ export function PeopleStep({
     if (news.sending) toast.show(news.sending);
     if (news.notSent) toast.show(news.notSent, "error");
     // An address the server reads as none stays, marked, to fix or take out; the rest went.
-    const fix = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
+    const { rejected: fix, remaining } = rejectedAddresses(results);
     if (fix.size === 0) return onSent();
     for (const address of fix) toast.show(t("members.batch.invalid_email", { email: address }), "error");
-    setChips((list) =>
-      list.filter((c) => !c.valid || fix.has(c.email)).map((c) => (fix.has(c.email) ? { ...c, valid: false } : c)),
-    );
+    setChips(remaining);
   };
 
   if (byLink)

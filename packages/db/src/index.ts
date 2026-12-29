@@ -17,7 +17,6 @@ export {
   gt,
   gte,
   ilike,
-  inArray,
   isNotNull,
   isNull,
   like,
@@ -25,7 +24,6 @@ export {
   lte,
   ne,
   not,
-  notInArray,
   or,
   type SQL,
   sql,
@@ -34,6 +32,7 @@ export {
 export { unionAll } from "drizzle-orm/pg-core";
 export * from "./autovacuum";
 export * from "./client";
+export * from "./membership";
 export * from "./migration-guard";
 export * from "./pglite";
 export * as schema from "./schema";

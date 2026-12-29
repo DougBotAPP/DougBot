@@ -12,12 +12,11 @@ import {
   unloadIdleSessions,
 } from "../src";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Learning in the background, skills as the CLI's own (docs/adr/doug-0068-agent-as-cli-session.md §6). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("due after its turn count, or idle with a few turns unreviewed", () => {
   const b = { id: "b", orgId: "o", turns: REVIEW_EVERY_TURNS, reviewedTurns: 0 };
@@ -28,7 +27,7 @@ test("due after its turn count, or idle with a few turns unreviewed", () => {
 });
 
 test("an idle session is reviewed: its finished runs' learning is queued once, its turns marked; skills go to the CLI", async () => {
-  f = await setup();
+  const f = await setup();
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [
     { type: "usage", input: 40, output: 5, source: "plan", model: "claude-sonnet-5-5" },

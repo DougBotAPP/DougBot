@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { type AgentColor, agentGradient } from "@dougbot/ui/boot";
 import { resetArrivalTyping } from "./arrival-typing";
 
@@ -13,16 +14,11 @@ export type DougMoment =
   | { kind: "agent"; name: string; color: string; at: number };
 
 let current: DougMoment | null = null;
-const listeners = new Set<() => void>();
-const tell = () => {
-  for (const l of listeners) l();
-};
+const listeners = createSignal();
+const tell = listeners.notify;
 
 export const dougMomentNow = () => current;
-export function subscribeDougMoment(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeDougMoment = listeners.subscribe;
 
 /** A workspace was made: `name` and its logo's address, when it has one. */
 export function showWorkspaceReady(name: string, logo: string | null) {

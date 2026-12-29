@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { BRAND_SITE, DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { useSyncExternalStore } from "react";
 import { inDesktopApp, thisMac } from "./desktop-env";
@@ -104,22 +105,22 @@ function writeLater(later: Later | null): void {
 export function createAppUpdateStore(now: () => number = Date.now) {
   let card: AppUpdateCard | null = null;
   let later: Later | null = readLater();
-  const listeners = new Set<() => void>();
-  const emit = () => {
-    for (const listener of listeners) listener();
-  };
+  const listeners = createSignal();
+  const emit = listeners.notify;
+  let attempt = 0;
+  let stuck: ReturnType<typeof setTimeout> | undefined;
   const put = (next: AppUpdateCard | null) => {
+    clearTimeout(stuck);
+    // Retire the pending answer even when a later offer or retry has the same version.
+    if (next?.stage.kind !== "downloading" && next?.stage.kind !== "reopening") attempt++;
+    if (next?.stage.kind === "reopening")
+      stuck = setTimeout(() => setStage({ kind: "failed", offline: false }), REOPENING_MS);
     card = next;
     emit();
   };
-  let stuck: ReturnType<typeof setTimeout> | undefined;
   const setStage = (stage: AppUpdateStage) => {
-    if (!card) return;
-    // Said twice (by the app's progress, then by its answer), "reopening" counts from the first.
-    if (stage.kind === "reopening" && card.stage.kind === "reopening") return;
-    clearTimeout(stuck);
-    if (stage.kind === "reopening")
-      stuck = setTimeout(() => setStage({ kind: "failed", offline: false }), REOPENING_MS);
+    // Progress and the install answer can both report reopening. Keep the first deadline.
+    if (!card || (stage.kind === "reopening" && card.stage.kind === "reopening")) return;
     put({ ...card, stage });
   };
   /** The card when it shows: put away by "Depois" until its day is over (a download under way always shows). */
@@ -129,10 +130,7 @@ export function createAppUpdateStore(now: () => number = Date.now) {
     return away ? null : card;
   };
   return {
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe: listeners.subscribe,
     /** Stable between changes, for `useSyncExternalStore`. */
     get: shown,
     /** The app found `version`: the card offers it (a download of it under way keeps its stage). */
@@ -148,13 +146,17 @@ export function createAppUpdateStore(now: () => number = Date.now) {
     /** "Atualizar agora": the app downloads, installs and reopens; a failure offers it again. */
     async install(run: () => Promise<{ installing: boolean }> = () => thisMac.installAppUpdate()): Promise<void> {
       if (!card || card.stage.kind === "downloading" || card.stage.kind === "reopening") return;
+      const mine = attempt;
       setStage({ kind: "downloading", got: 0, total: null });
+      if (mine !== attempt) return;
       try {
         const { installing } = await run();
+        if (mine !== attempt) return;
         // Nothing newer after all (the feed was a step behind the check): the card goes.
         if (installing) setStage({ kind: "reopening" });
         else put(null);
       } catch (error) {
+        if (mine !== attempt) return;
         setStage(error === "cancelled" ? { kind: "offer" } : { kind: "failed", offline: isOfflineError(error) });
       }
     },

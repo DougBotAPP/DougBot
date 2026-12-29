@@ -2,15 +2,17 @@ import type { AgentDatabase, DatabaseConnection, DatabasePolicy } from "@dougbot
 import { useAgentDatabases, useDatabases, useSetAgentDatabase } from "@dougbot/client";
 import type { Level } from "@dougbot/client/lib/access-levels";
 import { databaseRulesCount, defaultDatabasePolicy } from "@dougbot/client/lib/databases";
-import { Alert, Button, Card } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { rowIndex } from "@dougbot/client/lib/row-lookup";
+import { Card } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
-import { LevelRow, RulesToggle } from "@/components/AccessLevels";
+import { RuleLevelRow, useRuleDraft } from "@/components/AccessLevels";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
+
+const byAccount = rowIndex<AgentDatabase>((d) => d.connectionId, "first");
 
 /**
  * Ferramentas e acesso → Bancos de dados (ADR 0039): one row per database of
@@ -25,6 +27,7 @@ export function DatabaseAccessCard() {
   const saved = useAgentDatabases(org.id, agent.id, (connections.data?.length ?? 0) > 0);
   const list = connections.data ?? [];
   if (list.length === 0) return null;
+  const grants = list.length >= 48 ? byAccount(saved.data) : undefined;
   return (
     <Card as="section" className="agp-card" aria-labelledby="ac-databases">
       <CardHead id="ac-databases" icon="database" title={t("database.agent.title")} />
@@ -33,7 +36,10 @@ export function DatabaseAccessCard() {
           <DatabaseRowAccess
             key={connection.id}
             connection={connection}
-            saved={saved.data?.find((d) => d.connectionId === connection.id) ?? null}
+            saved={
+              (grants ? grants.get(connection.id) : saved.data?.find((row) => row.connectionId === connection.id)) ??
+              null
+            }
             loading={saved.isLoading}
             editable={can("levels")}
           />
@@ -69,23 +75,8 @@ function DatabaseRowAccess({
   const { agent } = useAgentEdit();
   const toast = useToast();
   const set = useSetAgentDatabase(org.id);
-  const base = JSON.stringify(draftOf(connection, saved));
-  const [edit, setEdit] = useState<{ from: string; draft: Draft } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [round, setRound] = useState(0);
-  const rulesId = useId();
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const reset = () => {
-    setEdit(null);
-    setError(null);
-    setRound((n) => n + 1);
-  };
-  const draft = edit && edit.from === base ? edit.draft : draftOf(connection, saved);
-  const change = (next: Partial<Draft>) => {
-    setError(null);
-    setEdit({ from: base, draft: { ...draft, ...next } });
-  };
-  const dirty = JSON.stringify(draft) !== base;
+  const editor = useRuleDraft(draftOf(connection, saved));
+  const { draft, change, reset, setError } = editor;
   const save = () =>
     set.mutate(
       {
@@ -103,7 +94,7 @@ function DatabaseRowAccess({
     );
   const count = databaseRulesCount(draft.policy);
   return (
-    <LevelRow
+    <RuleLevelRow
       icon={<DatabaseIcon />}
       name={connection.label}
       hint={
@@ -118,49 +109,18 @@ function DatabaseRowAccess({
       levels={["none", "read"]}
       value={draft.level}
       onChange={editable && !loading ? (level) => change({ level }) : undefined}
-      changed={dirty}
-      side={
-        draft.level !== "none" ? (
-          <RulesToggle
-            label={t("database.agent.rulesOf", { name: connection.label })}
-            count={count}
-            open={rulesOpen}
-            controls={rulesId}
-            onToggle={() => setRulesOpen((v) => !v)}
-          />
-        ) : undefined
-      }
-      belowHidden={!(rulesOpen && draft.level !== "none") && !dirty && !error}
-      below={
-        draft.level !== "none" || dirty || error ? (
-          <div className="mail-agent">
-            {/* Kept in the page while closed: what was typed in it stays, and the toggle's `aria-controls` resolves. */}
-            {draft.level !== "none" && (
-              <div id={rulesId} className="level-row__rulespanel" hidden={!rulesOpen}>
-                <DatabaseRulesPanel
-                  key={round}
-                  connection={connection}
-                  policy={draft.policy}
-                  onChange={(policy) => change({ policy })}
-                  disabled={!editable}
-                />
-              </div>
-            )}
-            {error && <Alert>{error}</Alert>}
-            {dirty && editable && (
-              <div className="mail-agent__save">
-                <span className="small muted">{t("mail.agent.unsaved")}</span>
-                <Button size="sm" onClick={reset}>
-                  {t("common.cancel")}
-                </Button>
-                <Button size="sm" variant="primary" disabled={set.isPending} loading={set.isPending} onClick={save}>
-                  {t("mail.agent.save")}
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : undefined
-      }
-    />
+      editor={editor}
+      label={t("database.agent.rulesOf", { name: connection.label })}
+      count={count}
+      pending={set.isPending}
+      save={editable ? save : undefined}
+    >
+      <DatabaseRulesPanel
+        connection={connection}
+        policy={draft.policy}
+        onChange={(policy) => change({ policy })}
+        disabled={!editable}
+      />
+    </RuleLevelRow>
   );
 }

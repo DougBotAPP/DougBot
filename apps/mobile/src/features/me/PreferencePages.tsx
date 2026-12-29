@@ -22,7 +22,7 @@ import { pushPermission, pushSupported, unregisterPush } from "@/lib/push";
 import { pushRefusal } from "@/lib/push-support";
 import { setSoundChoice, useSoundChoice } from "@/lib/sounds";
 import { readValue, STORED } from "@/lib/storage";
-import { deviceLocale, readLocaleState, rememberLocale, setLocale } from "@/providers/i18n";
+import { preferences, setLocale, startLocale } from "@/providers/i18n";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import {
@@ -401,16 +401,11 @@ export function AppearancePage() {
  */
 export function useLanguageChoice(signedIn = true) {
   const api = useApi();
-  const [choice, setChoice] = useState<AppLocale>(() => {
-    const { stored } = readLocaleState();
-    return stored && stored !== "auto" ? stored : deviceLocale();
-  });
+  const [choice, setChoice] = useState(startLocale);
   const pick = (next: AppLocale) => {
     setChoice(next);
-    rememberLocale(next, !signedIn);
+    preferences.pick(next, next, signedIn ? (patch) => api.account.updateMe(patch) : undefined);
     setLocale(next);
-    // Not heard: kept as pending, so the next start sends it.
-    if (signedIn) void api.account.updateMe({ locale: next, auto: false }).catch(() => rememberLocale(next, true));
   };
   return { choice, pick };
 }

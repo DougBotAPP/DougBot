@@ -1,4 +1,6 @@
 import { and, count, type Database, desc, eq, isNotNull, schema } from "@dougbot/db";
+import type { SharedMarketplaceItem } from "@dougbot/tokens/marketplace";
+import { foldedText } from "@dougbot/ui/clip";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -32,8 +34,9 @@ import type {
   ImportMarketplaceBotResult,
   ImportMarketplaceSkillInput,
   ImportMarketplaceSkillResult,
-  MarketplaceAppearance,
 } from "./types";
+
+export type { SharedMarketplaceItem } from "@dougbot/tokens/marketplace";
 
 /**
  * A bot's or a skill's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): a Marketplace
@@ -271,32 +274,6 @@ async function currentReleaseHash(db: Database, actorId: string, orgId: string, 
   return listing.releaseHash;
 }
 
-/** A shared bot or skill as its public page shows it: the listing's snapshot, never who in the workspace made it. */
-export interface SharedMarketplaceItem {
-  shareId: string;
-  kind: "bot" | "skill";
-  name: string;
-  summary: string;
-  description: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  version: number;
-  installCount: number;
-  updatedAt: string;
-  bot: {
-    handle: string;
-    role: string;
-    instructions: string;
-    appearance: MarketplaceAppearance | null;
-    skills: { slug: string; name: string; description: string }[];
-    knowledgeCount: number;
-  } | null;
-  skill: { slug: string; description: string; body: string } | null;
-  /** Only the start of its texts: the page was read by someone not signed in (`previewOf`, addendum 2026-12-11). */
-  preview: boolean;
-}
-
 /** The listing a link names, while its workspace is open; null for a link that is wrong, revoked or closed. */
 async function sharedListing(db: Database, shareId: string): Promise<ListingRow | null> {
   if (!SHARE_ID_PATTERN.test(shareId)) return null;
@@ -353,13 +330,7 @@ const PREVIEW_SHARE = 0.4;
 
 /** A text's start, cut at a paragraph past its middle or else at a word, with "…". Empty stays empty. */
 export function previewText(text: string): string {
-  if (!text) return text;
-  const max = Math.min(PREVIEW_CHARS, Math.ceil(text.length * PREVIEW_SHARE));
-  const cut = text.slice(0, max);
-  const paragraph = cut.lastIndexOf("\n\n");
-  const space = cut.lastIndexOf(" ");
-  const end = paragraph > max * 0.5 ? paragraph : space > max * 0.6 ? space : max;
-  return `${cut.slice(0, end).replace(/[\s.,;:!?-]+$/, "")}…`;
+  return foldedText(text, Math.min(PREVIEW_CHARS, Math.floor(text.length * PREVIEW_SHARE)));
 }
 
 /** An item with only the start of its description, instructions and skill text. */

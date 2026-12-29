@@ -1,51 +1,49 @@
-import { and, asc, type Database, type Executor, eq, isNull, or, schema } from "@dougbot/db";
-import { caches } from "./cache";
+import { and, asc, type Executor, eq, inArray, isNull, or, schema } from "@dougbot/db";
+import { batchById } from "./batch-by-id";
+import { cached, caches } from "./cache";
+import { groupBy } from "./groups";
 import type { ChannelOverride } from "./permissions";
+import { UUID } from "./uuid";
 
 const { agents, channelMembers, channelPermissionOverrides, channels, orgRoles, organizationMembers, users } = schema;
 
-export interface CachedChannelMember {
-  userId: string | null;
-  userName: string | null;
-  userHandle: string | null;
-  agentId: string | null;
-  agentName: string | null;
-  agentHandle: string | null;
-  agentRole: string | null;
+// Keep cache invalidation per channel even when parallel misses share a query.
+// Leave noncanonical UUIDs to PostgreSQL in isolation so they cannot fail other reads.
+function byChannel<T>(select: (db: Executor, orgId: string, ids: string[]) => Promise<T[]>, idOf: (row: T) => string) {
+  const batch = batchById(async (db, orgId, _key, ids: string[]) =>
+    groupBy(await select(db, orgId, [...new Set(ids)]), idOf),
+  );
+  return async (db: Executor, orgId: string, id: string) => {
+    if (!UUID.test(id)) return select(db, orgId, [id]);
+    const key = id.toLowerCase();
+    return (await batch(db, orgId, "", key)).get(key) ?? [];
+  };
 }
 
-export interface CachedChannelOverrideRow {
-  channelId: string;
-  userId: string | null;
-  roleId: string | null;
-  roleKind: string | null;
-  allow: string[];
-  deny: string[];
-}
+const channelRows = byChannel(
+  (db, orgId, ids) =>
+    db
+      .select()
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), inArray(channels.id, ids))),
+  (c) => c.id,
+);
 
 /** Channel row through the per-process cache (`orgId:channelId`). */
 export function getChannelCached(db: Executor, orgId: string, channelId: string) {
-  return caches.channels.getOrLoad(`${orgId}:${channelId}`, async () => {
-    const [row] = await db
-      .select()
-      .from(channels)
-      .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
-    return row ?? null;
-  }) as Promise<typeof channels.$inferSelect | null>;
+  return cached(
+    db,
+    caches.channels,
+    `${orgId}:${channelId}`,
+    async () => (await channelRows(db, orgId, channelId))[0] ?? null,
+  );
 }
 
-/**
- * Active members of one channel (`orgId:channelId`, shared by `buildRunContext`, `requireChannelAccess`, `dmReads`,
- * and `activityAudience`). Invalidated on every channel membership and agent archive write.
- */
-export function getChannelMembersCached(
-  db: Database,
-  orgId: string,
-  channelId: string,
-): Promise<CachedChannelMember[]> {
-  return caches.channelMembers.getOrLoad(`${orgId}:${channelId}`, () =>
+const directoryRows = byChannel(
+  (db, orgId, ids) =>
     db
       .select({
+        channelId: channelMembers.channelId,
         userId: channelMembers.userId,
         userName: users.name,
         userHandle: organizationMembers.handle,
@@ -65,54 +63,61 @@ export function getChannelMembersCached(
       .where(
         and(
           eq(channelMembers.orgId, orgId),
-          eq(channelMembers.channelId, channelId),
+          inArray(channelMembers.channelId, ids),
           or(isNull(channelMembers.agentId), isNull(agents.archivedAt)),
         ),
       )
       .orderBy(asc(channelMembers.createdAt)),
-  ) as Promise<CachedChannelMember[]>;
+  (row) => row.channelId,
+);
+
+/**
+ * Active members of one channel (`orgId:channelId`, shared by `buildRunContext`, `requireChannelAccess`,
+ * and `activityAudience`). Invalidated on every channel membership and agent archive write.
+ */
+export function getChannelDirectory(db: Executor, orgId: string, channelId: string) {
+  return cached(db, caches.channelMembers, `${orgId}:${channelId}`, async () => {
+    const rows = await directoryRows(db, orgId, channelId);
+    const members = rows.map(({ channelId: _, ...m }) => m);
+    const userIds = new Set<string>();
+    for (const m of members) if (m.userId !== null) userIds.add(m.userId);
+    return { members, users: userIds as ReadonlySet<string> };
+  });
 }
 
-/** Per-channel permission overrides (`orgId:channelId`), invalidated on override and role writes. */
-export function getChannelOverridesCached(
-  db: Database,
-  orgId: string,
-  channelId: string,
-): Promise<CachedChannelOverrideRow[]> {
-  return caches.channelOverrides.getOrLoad(`${orgId}:${channelId}`, () =>
-    db
-      .select({
-        channelId: channelPermissionOverrides.channelId,
-        userId: channelPermissionOverrides.userId,
-        roleId: channelPermissionOverrides.roleId,
-        roleKind: orgRoles.kind,
-        allow: channelPermissionOverrides.allow,
-        deny: channelPermissionOverrides.deny,
-      })
-      .from(channelPermissionOverrides)
-      .leftJoin(orgRoles, eq(orgRoles.id, channelPermissionOverrides.roleId))
-      .where(and(eq(channelPermissionOverrides.orgId, orgId), eq(channelPermissionOverrides.channelId, channelId))),
-  ) as Promise<CachedChannelOverrideRow[]>;
+export async function getChannelMembersCached(db: Executor, orgId: string, channelId: string) {
+  return (await getChannelDirectory(db, orgId, channelId)).members;
 }
 
-/** All channel permission overrides of an org grouped by channel (`orgId:all`), for `listChannels`. */
-export function getOrgChannelOverridesCached(
-  db: Database,
-  orgId: string,
-): Promise<Map<string, CachedChannelOverrideRow[]>> {
-  return caches.channelOverrides.getOrLoad(`${orgId}:all`, async () => {
-    const rows = await db
-      .select({
-        channelId: channelPermissionOverrides.channelId,
-        userId: channelPermissionOverrides.userId,
-        roleId: channelPermissionOverrides.roleId,
-        roleKind: orgRoles.kind,
-        allow: channelPermissionOverrides.allow,
-        deny: channelPermissionOverrides.deny,
-      })
-      .from(channelPermissionOverrides)
-      .leftJoin(orgRoles, eq(orgRoles.id, channelPermissionOverrides.roleId))
-      .where(eq(channelPermissionOverrides.orgId, orgId));
+function overrides(db: Executor, orgId: string, channelId?: string) {
+  return db
+    .select({
+      channelId: channelPermissionOverrides.channelId,
+      userId: channelPermissionOverrides.userId,
+      roleId: channelPermissionOverrides.roleId,
+      roleKind: orgRoles.kind,
+      allow: channelPermissionOverrides.allow,
+      deny: channelPermissionOverrides.deny,
+    })
+    .from(channelPermissionOverrides)
+    .leftJoin(orgRoles, eq(orgRoles.id, channelPermissionOverrides.roleId))
+    .where(
+      and(
+        eq(channelPermissionOverrides.orgId, orgId),
+        channelId === undefined ? undefined : eq(channelPermissionOverrides.channelId, channelId),
+      ),
+    );
+}
+
+type CachedChannelOverrideRow = Awaited<ReturnType<typeof overrides>>[number];
+
+export function getChannelOverridesCached(db: Executor, orgId: string, channelId: string) {
+  return cached(db, caches.channelOverrides, `${orgId}:${channelId}`, () => overrides(db, orgId, channelId));
+}
+
+export function getOrgChannelOverridesCached(db: Executor, orgId: string) {
+  return cached(db, caches.channelOverrides, `${orgId}:all`, async () => {
+    const rows = await overrides(db, orgId);
     const grouped = new Map<string, CachedChannelOverrideRow[]>();
     for (const r of rows) {
       const list = grouped.get(r.channelId);
@@ -120,7 +125,7 @@ export function getOrgChannelOverridesCached(
       else grouped.set(r.channelId, [r]);
     }
     return grouped;
-  }) as Promise<Map<string, CachedChannelOverrideRow[]>>;
+  });
 }
 
 /** Filters cached channel override rows to those that apply to `userId` holding `roleIds`. */

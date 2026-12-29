@@ -1,6 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
-import { textOf } from "@dougbot/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { executesHere, RUN_STALE_MS } from "./cancel";
@@ -11,6 +10,7 @@ import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
+import { interruptedReply } from "./reply-policy";
 import { closeRoutineRun } from "./routine-ledger";
 import { releaseInbox } from "./run-inbox";
 import { type RunPlanItem, runPlanFromStep } from "./run-plan";
@@ -43,14 +43,7 @@ const MAX_RECOVERIES = 2;
  */
 export const RESUME_MAX_AGE_MS = 6 * 60 * 60_000;
 
-type StoredTranscript = {
-  messages?: { role: string; content: Parameters<typeof textOf>[0] }[];
-  postedUpTo?: number;
-  /** The run posted a card or met an email that didn't go (`holdUnmadeClaims`). */
-  checkClaims?: boolean;
-  /** A reply held for its wording (`Transcript.heldWording`): its answer, over what its rewrite wrote since. */
-  heldWording?: string;
-};
+type StoredTranscript = Partial<Pick<Transcript, "messages" | "postedUpTo" | "checkClaims" | "heldWording">>;
 
 /** When the run's worker last said it was alive. */
 const lastBeat = sql`coalesce(${agentRuns.heartbeatAt}, ${agentRuns.startedAt}, ${agentRuns.updatedAt})`;
@@ -280,17 +273,8 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
   const t = (run.transcript ?? {}) as StoredTranscript;
   // A reply held for its wording is a finished answer: it wins over the working text its rewrite wrote since. Never
   // the line it said on the way again (`say_now`, ADR 0207).
-  const wrote =
-    t.heldWording ||
-    withoutSaidNow(
-      (t.messages ?? [])
-        .slice(t.postedUpTo ?? 0)
-        .filter((m) => m.role === "assistant")
-        .map((m) => textOf(m.content).trim())
-        .filter(Boolean)
-        .join("\n\n"),
-      await linesSaid(db, run).catch(() => []),
-    );
+  const answer = interruptedReply(t);
+  const wrote = t.heldWording ? answer : withoutSaidNow(answer, await linesSaid(db, run).catch(() => []));
   // Kept words are held to what happened, as the reply would have been.
   const said = wrote && t.checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, wrote) : wrote;
   const note = `_${INTERRUPTED_BY_RESTART}. Ask again to continue._`;

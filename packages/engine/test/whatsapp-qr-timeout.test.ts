@@ -7,20 +7,16 @@ import {
   reconnectWhatsAppAccount,
   type WhatsAppDeps,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 // A QR code nobody reads in time leaves the number "disconnected", so a new code can be asked.
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
 const event = (name: string, data: unknown) => ({ event: name, data, instanceId: "instance-1" });
 
 test("a code nobody read in time: disconnected, no code, and reconnecting asks the gateway again", async () => {
-  f = await setup();
+  const f = await setup();
   const gateway = createFakeWhatsAppGateway();
   const deps: WhatsAppDeps = {
     db: f.db,

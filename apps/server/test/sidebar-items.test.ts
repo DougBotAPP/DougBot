@@ -23,10 +23,9 @@ import {
   PERSONAL_SIDEBAR_DEFAULTS,
   SIDEBAR_DEFAULTS,
 } from "../../../packages/client/src/lib/sidebar-items";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("the sidebar's tools: the engine and the apps know the same ones, and the apps' defaults are places it takes", () => {
   expect([...APP_ITEMS]).toEqual([...SIDEBAR_ITEMS]);
@@ -172,7 +171,7 @@ async function workspace(b: ReturnType<typeof browser>, name: string) {
 }
 
 test("the sidebar's tools: each person's own, per workspace, known tools and places only", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -214,7 +213,7 @@ test("the sidebar's tools: each person's own, per workspace, known tools and pla
 });
 
 test("one tool at a time: the server keeps the other choices, so a device that never heard of them can't undo them", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -255,7 +254,7 @@ test("one tool at a time: the server keeps the other choices, so a device that n
 });
 
 test("the sections' order: each person's own, per workspace, every section once, beside the tools' places", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -297,7 +296,7 @@ test("the sections' order: each person's own, per workspace, every section once,
 });
 
 test("the tools' order: each person's own, per workspace, every tool once, beside the places and the sections", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -362,7 +361,7 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
 });
 
 test("the sidebar view: each person's own, per workspace, beside the tools' places and both orders", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");
@@ -520,7 +519,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
 });
 
 test("a personal workspace reads its own default orders (ADR 0159); a saved order stays, the team's included", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");

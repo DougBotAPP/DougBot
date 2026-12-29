@@ -1,18 +1,8 @@
-import {
-  Button,
-  Icon,
-  type IconName,
-  Input,
-  isApple,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  Popover,
-  useScrollSides,
-} from "@dougbot/ui";
-import { type FormEvent, useRef, useState } from "react";
+import { Button, Icon, type IconName, isApple, Menu, MenuItem, MenuSeparator, useScrollSides } from "@dougbot/ui";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useRoving } from "../spreadsheet/Toolbar";
+import { useRoving } from "../roving";
+import { toolKeys as docKeys, keep, LinkButton, toolButton } from "../toolbar";
 import type { DocFormat, DocStyle } from "./commands";
 import "../slides/slides.css";
 import "../spreadsheet/sheet.css";
@@ -72,15 +62,7 @@ const WIDTHS: readonly { key: "small" | "medium" | "large" | "full" | "natural";
   { key: "natural", width: null },
 ];
 
-/** A shortcut as the platform writes it ("⌘⌥1", "Ctrl+Alt+1") and as `aria-keyshortcuts` names it. */
-export function docKeys(key: string, mods: { shift?: boolean; alt?: boolean } = {}) {
-  const apple = isApple();
-  const shown = apple
-    ? `⌘${mods.alt ? "⌥" : ""}${mods.shift ? "⇧" : ""}${key}`
-    : `Ctrl+${mods.alt ? "Alt+" : ""}${mods.shift ? "Shift+" : ""}${key}`;
-  const aria = `${apple ? "Meta" : "Control"}+${mods.alt ? "Alt+" : ""}${mods.shift ? "Shift+" : ""}${key}`;
-  return { shown, aria };
-}
+export { docKeys };
 
 /** The keys of a style in the menu (text and the headings have them). */
 export function styleKeys(style: DocStyle): ReturnType<typeof docKeys> | null {
@@ -88,8 +70,6 @@ export function styleKeys(style: DocStyle): ReturnType<typeof docKeys> | null {
   if (style === "h1" || style === "h2" || style === "h3") return docKeys(style.slice(1), { alt: true });
   return null;
 }
-
-const keep = (e: { preventDefault(): void }) => e.preventDefault();
 
 export function DocToolbar(props: DocToolbarProps) {
   const { t } = useTranslation();
@@ -99,29 +79,7 @@ export function DocToolbar(props: DocToolbarProps) {
   useRoving(bar);
   const apple = isApple();
 
-  const tool = (
-    icon: IconName,
-    name: string,
-    run: () => void,
-    opts: { pressed?: boolean; disabled?: boolean; shortcut?: { shown: string; aria: string } } = {},
-  ) => (
-    <Button
-      size="sm"
-      variant="ghost"
-      iconOnly
-      icon={icon}
-      aria-label={name}
-      title={opts.shortcut ? `${name} (${opts.shortcut.shown})` : name}
-      aria-keyshortcuts={opts.shortcut?.aria}
-      aria-pressed={opts.pressed}
-      disabled={opts.disabled}
-      onMouseDown={keep}
-      onClick={() => {
-        run();
-        props.onDone();
-      }}
-    />
-  );
+  const tool = toolButton(props.onDone);
 
   const menuButton = (icon: IconName, name: string, pressed?: boolean) => (
     <Button
@@ -152,7 +110,7 @@ export function DocToolbar(props: DocToolbarProps) {
       aria-label={t("live.doc.toolbar")}
       aria-orientation="horizontal"
     >
-      {tool("undo", t("live.doc.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: docKeys("Z") })}
+      {tool("undo", t("common.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: docKeys("Z") })}
       {tool("redo", t("live.doc.redo"), props.onRedo, {
         disabled: !props.canRedo,
         shortcut: apple ? docKeys("Z", { shift: true }) : docKeys("Y"),
@@ -219,6 +177,7 @@ export function DocToolbar(props: DocToolbarProps) {
       {tool("codeBlock", t("live.doc.codeBlock"), () => props.onStyle("code"), { pressed: format.style === "code" })}
       {sep}
       <LinkButton
+        editor="doc"
         current={format.link}
         open={props.linkOpen}
         onOpenChange={props.onLinkOpenChange}
@@ -298,86 +257,5 @@ export function DocToolbar(props: DocToolbarProps) {
         </span>
       )}
     </div>
-  );
-}
-
-/** The link button: a small form under it with the address (the link already there, to change or take away). */
-function LinkButton({
-  current,
-  open,
-  onOpenChange,
-  onLink,
-  onDone,
-  shortcut,
-}: {
-  current: string | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onLink: (href: string | null) => void;
-  onDone: () => void;
-  shortcut: { shown: string; aria: string };
-}) {
-  const { t } = useTranslation();
-  const [href, setHref] = useState("");
-  const [was, setWas] = useState(false);
-  // The field starts with the link already there, each time it opens.
-  if (open !== was) {
-    setWas(open);
-    if (open) setHref(current ?? "");
-  }
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onOpenChange(false);
-    onLink(href.trim() || null);
-  };
-  return (
-    <Popover
-      label={t("live.doc.link.title")}
-      side="bottom"
-      className="sl-pop"
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) onDone();
-      }}
-      trigger={
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="link"
-          aria-label={t("live.doc.link.title")}
-          title={`${t("live.doc.link.title")} (${shortcut.shown})`}
-          aria-keyshortcuts={shortcut.aria}
-          aria-pressed={!!current}
-          onMouseDown={keep}
-        />
-      }
-    >
-      <form className="sl-link" onSubmit={submit}>
-        <Input
-          value={href}
-          placeholder={t("live.doc.link.placeholder")}
-          aria-label={t("live.doc.link.address")}
-          onChange={(e) => setHref(e.target.value)}
-        />
-        <div className="sl-link__acts">
-          {current && (
-            <Button
-              size="sm"
-              onClick={() => {
-                onOpenChange(false);
-                onLink(null);
-              }}
-            >
-              {t("live.doc.link.remove")}
-            </Button>
-          )}
-          <Button size="sm" variant="primary" type="submit" disabled={!href.trim()}>
-            {t("live.doc.link.apply")}
-          </Button>
-        </div>
-      </form>
-    </Popover>
   );
 }

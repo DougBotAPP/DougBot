@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { userTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   consolidateItem,
@@ -20,7 +21,7 @@ import {
   startSession,
 } from "../src";
 import { findCandidates } from "../src/context/judgments";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let fixture: Fixture | undefined;
 afterEach(async () => {
@@ -213,4 +214,150 @@ test("714dbf07f0: identical facts in separate session tabs consolidate and retur
     const memory = await retrieveForRun(context, { orgId: org.id, agentId: agent.id, channelId, sessionTab, text: "" });
     expect(memory.itemIds).toEqual([item.id]);
   }
+});
+
+test("2bd296343e afb5fd2aa7: UUID spelling preserves one agent conversation and one opener event per address", async () => {
+  const { db, owner, org, agent, pubsub } = await workspace();
+  const heard: string[] = [];
+  pubsub.subscribe(userTopic(org.id, owner.id), (e) => {
+    if (e.type === "channels.changed") heard.push(e.type);
+  });
+  let expected = 0;
+  for (const surface of surfaces) {
+    const created = [];
+    for (const tabId of [undefined, crypto.randomUUID()]) {
+      const open = (orgId: string, agentId: string, tab?: string) =>
+        openDm(db, owner.id, orgId, { agentId }, { surface, tabId: tab, pubsub });
+      const first = await open(org.id.toUpperCase(), agent.id.toUpperCase(), tabId?.toUpperCase());
+      created.push(first.id);
+      for (const agentId of [agent.id, agent.id.toUpperCase()]) {
+        const next = await open(org.id, agentId, tabId);
+        expect(next.id).toBe(first.id);
+        expect(isPersonAgentDmKey(next.dmKey, owner.id, agentId)).toBe(true);
+      }
+      expect(heard).toHaveLength(++expected);
+    }
+    const [main] = created;
+    if (!main) throw Error("missing main DM");
+    for (const agentId of [agent.id, agent.id.toUpperCase()])
+      expect((await dmTabs(db, owner.id, org.id, agentId, surface)).map((t) => t.id).sort()).toEqual(created.sort());
+    if (!surface) expect((await openPersonAgentDm(db, org.id, owner.id, agent.id.toUpperCase())).id).toBe(main);
+  }
+});
+
+test("d186eca24d: deletion allows existing DM addresses without restoring membership, creating tabs or sending events", async () => {
+  const { db, org, agent, owner, pubsub } = await workspace();
+  const peer = await addMember(db, org.id, "member", "peer");
+  const heard: string[] = [];
+  pubsub.subscribe(userTopic(org.id, owner.id), (e) => heard.push(e.type));
+  const addresses = [];
+  for (const surface of surfaces)
+    for (const tabId of [undefined, crypto.randomUUID()]) {
+      const open = (tab = tabId) =>
+        openDm(db, owner.id, org.id, { agentId: agent.id }, { surface, tabId: tab, pubsub });
+      const dm = await open();
+      addresses.push({ open, dm });
+      await db.delete(schema.channelMembers).where(eq(schema.channelMembers.channelId, dm.id));
+    }
+  await db
+    .update(schema.organizations)
+    .set({ deletionDueAt: new Date(Date.now() + 86400000) })
+    .where(eq(schema.organizations.id, org.id));
+  heard.length = 0;
+  for (const { open, dm } of addresses) {
+    expect((await open()).id).toBe(dm.id);
+    await expect(open(crypto.randomUUID())).rejects.toMatchObject({ code: "org.deleting" });
+    expect(
+      await db.select().from(schema.channelMembers).where(eq(schema.channelMembers.channelId, dm.id)),
+    ).toHaveLength(0);
+  }
+  await expect(openDm(db, owner.id, org.id, { userId: peer.id }, { pubsub })).rejects.toMatchObject({
+    code: "org.deleting",
+  });
+  expect(heard).toEqual([]);
+});
+
+test("abb746ac1d: a role that manages agents can open their DMs without the right to speak", async () => {
+  const { db, org, agent, owner } = await workspace();
+  const manager = await addMember(db, org.id, "member", "manager");
+  const peer = await addMember(db, org.id, "member", "peer");
+  await everyoneWithout(db, org.id, "talk_to_agents");
+  const [role] = await db
+    .insert(schema.orgRoles)
+    .values({ orgId: org.id, name: "manager", permissions: ["manage_agents"] })
+    .returning();
+  if (!role) throw Error("missing role");
+  await db.insert(schema.organizationMemberRoles).values({ orgId: org.id, userId: manager.id, roleId: role.id });
+  for (const surface of surfaces)
+    for (const tabId of [undefined, crypto.randomUUID()]) {
+      const open = (id: string) => openDm(db, id, org.id, { agentId: agent.id }, { surface, tabId });
+      await expect(open(peer.id)).rejects.toBeInstanceOf(ForbiddenError);
+      const dm = await open(manager.id);
+      expect(isPersonAgentDmKey(dm.dmKey, manager.id, agent.id)).toBe(true);
+      expect((await open(owner.id)).id).not.toBe(dm.id);
+    }
+});
+
+test("an older mixed-case address remains usable without folding the person's ID", async () => {
+  const { db, org, agent, owner } = await workspace();
+  const other = owner.id.toUpperCase();
+  await db.insert(schema.users).values({ id: other, name: "Other", email: "other@example.com" });
+  await db.insert(schema.organizationMembers).values({ orgId: org.id, userId: other, role: "member" });
+  for (const surface of surfaces)
+    for (const tabId of [undefined, crypto.randomUUID()]) {
+      const dm = await openDm(db, owner.id, org.id, { agentId: agent.id }, { surface, tabId });
+      if (!dm.dmKey) throw Error("missing key");
+      const agentId = agent.id.toUpperCase();
+      const key = dm.dmKey.replace(agent.id, agentId);
+      await db.update(schema.channels).set({ dmKey: key }).where(eq(schema.channels.id, dm.id));
+      expect((await openDm(db, owner.id, org.id, { agentId }, { surface, tabId })).id).toBe(dm.id);
+      if (!surface && !tabId) expect((await openPersonAgentDm(db, org.id, owner.id, agentId)).id).toBe(dm.id);
+      expect((await dmTabs(db, owner.id, org.id, agent.id, surface)).some((t) => t.id === dm.id)).toBe(true);
+      expect(isPersonAgentDmKey(key, owner.id, agent.id)).toBe(true);
+      expect(isPersonAgentDmKey(key, other, agent.id)).toBe(false);
+      const separate = await openDm(db, other, org.id, { agentId }, { surface, tabId });
+      expect(separate.id).not.toBe(dm.id);
+      expect((await dmTabs(db, other, org.id, agent.id, surface)).some((t) => t.id === dm.id)).toBe(false);
+    }
+});
+
+test("afb5fd2aa7: old tab addresses resolve from all devices and attach to the same parent", async () => {
+  const { db, org, agent, owner } = await workspace();
+  const open = (tabId?: string) => openDm(db, owner.id, org.id, { agentId: agent.id }, { tabId });
+  const base = await open();
+  const expected = [];
+  for (const uppercaseAgent of [true, false]) {
+    const tabId = crypto.randomUUID();
+    const tab = await open(tabId);
+    if (!tab.dmKey) throw Error("missing tab");
+    const address = tab.dmKey
+      .replace(agent.id, uppercaseAgent ? agent.id.toUpperCase() : agent.id)
+      .replace(tabId, tabId.toUpperCase());
+    await db.update(schema.channels).set({ dmKey: address }).where(eq(schema.channels.id, tab.id));
+    expected.push({ tabId, id: tab.id });
+  }
+  for (const only of [undefined, base.id]) {
+    const [main] = await listDms(db, owner.id, org.id, only);
+    expect(main?.tabs?.map((t) => t.channelId).sort()).toEqual(expected.map((t) => t.id).sort());
+  }
+  for (const { tabId, id } of expected) expect((await open(tabId)).id).toBe(id);
+});
+
+test("89d5351474: deleted tabs disappear from the directory and stay closed across UUID spellings", async () => {
+  const { db, owner, org, agent } = await workspace();
+  const attempts = [];
+  for (const surface of surfaces) {
+    const tabId = crypto.randomUUID();
+    const open = (agentId: string) => openDm(db, owner.id, org.id, { agentId }, { surface, tabId });
+    const tab = await open(agent.id);
+    attempts.push(open);
+    await db.update(schema.channels).set({ deletedAt: new Date() }).where(eq(schema.channels.id, tab.id));
+    expect(await dmTabs(db, owner.id, org.id, agent.id, surface)).toEqual([]);
+    await expect(open(agent.id.toUpperCase())).rejects.toMatchObject({ message: "Channel not found" });
+  }
+  await db
+    .update(schema.organizations)
+    .set({ deletionDueAt: new Date(Date.now() + 86400000) })
+    .where(eq(schema.organizations.id, org.id));
+  for (const open of attempts) await expect(open(agent.id)).rejects.toMatchObject({ message: "Channel not found" });
 });

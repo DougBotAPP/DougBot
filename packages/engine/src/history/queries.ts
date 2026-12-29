@@ -9,7 +9,6 @@ import {
   inArray,
   isNull,
   lt,
-  lte,
   ne,
   notInArray,
   or,
@@ -20,10 +19,11 @@ import {
 } from "@dougbot/db";
 import { type BlockSpec, blockSpecText, parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { type AgentsDmReads, agentsDmReads, readerOf } from "../agents-dm-reads";
-import { runAuthorityForHeader, UUID } from "../authority";
+import { knownRunAuthority, runAuthorityForHeader, UUID } from "../authority";
 import { blockShows } from "../block-state";
 import { inSessionSql, type SessionWindow, sessionWindowAt } from "../conversation-sessions";
 import { isAgentOnlyDm } from "../dms";
+import { messagePosition } from "../message-place";
 import { quietNoticeSql } from "../notices";
 import { getMembership } from "../organizations";
 import { isRoutineRoomKey, routineRoomKey } from "../routine-brief";
@@ -31,7 +31,7 @@ import { mainTimelineSql } from "../run-scope";
 import { replyThreadOf } from "../runs";
 import { readRefusal } from "../standing";
 import { channelReaderSql } from "../task-access";
-import { rangeStillVisible, threadRunInfo } from "../threads";
+import { type RunRange, rangeStillVisible, referencedRangeSql, threadRunInfo } from "../threads";
 import { visualPageText } from "./visual-page-text";
 
 /**
@@ -90,12 +90,7 @@ export interface ConversationScope {
   /** True when `resetSessionId !== null` and the conversation has at least one message before the boundary. */
   hasEarlierChat: boolean;
   /** Context range when a thread was created from a range of messages and the range is still visible. */
-  range: {
-    channelId: string;
-    firstAt: Date;
-    lastAt: Date;
-    excluded: string[];
-  } | null;
+  range: RunRange | null;
   dmReads: AgentsDmReads | null;
 }
 
@@ -202,8 +197,9 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
   if (!isPublicChannel && run.agentMember !== true && String(run.agentMember) !== "t")
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
-  const authority = await runAuthorityForHeader(db, run);
   const agentsDm = isAgentOnlyDm(channel) && !routineRoom;
+  const authority = agentsDm ? await knownRunAuthority(db, run) : await runAuthorityForHeader(db, run);
+  if (!authority) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
   if (!agentsDm && !routineRoom && authority.kind === "person") {
     const membership = await getMembership(db as Database, authority.personId, ctx.orgId);
@@ -222,7 +218,9 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     }
   }
 
-  const dmReads = agentsDm ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : null;
+  const dmReads = agentsDm
+    ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority), channel)
+    : null;
 
   const sessionWindow = await sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id, { fresh: true });
 
@@ -237,14 +235,7 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
       const visible =
         rawRange.channelId === ctx.channelId ||
         (await rangeStillVisible(db as Database, ctx.orgId, ctx.channelId, rawRange.channelId).catch(() => false));
-      if (visible) {
-        range = {
-          channelId: rawRange.channelId,
-          firstAt: rawRange.firstAt,
-          lastAt: rawRange.lastAt,
-          excluded: rawRange.excluded,
-        };
-      }
+      if (visible) range = rawRange;
     }
   }
 
@@ -309,16 +300,7 @@ export function allowedMessagesSql(scope: ConversationScope): SQL {
     return and(base, inThread) as SQL;
   }
 
-  const inRange = and(
-    eq(messages.channelId, scope.range.channelId),
-    mainTimelineSql(),
-    gte(messages.createdAt, scope.range.firstAt),
-    lte(messages.createdAt, scope.range.lastAt),
-    ne(messages.id, scope.threadRootId),
-    scope.range.excluded.length > 0 ? notInArray(messages.id, scope.range.excluded) : undefined,
-  ) as SQL;
-
-  return and(base, or(inThread, inRange)) as SQL;
+  return and(base, or(inThread, referencedRangeSql(scope.range, scope.threadRootId))) as SQL;
 }
 
 function extractMetaAttachments(meta: Record<string, unknown> | null | undefined): HistoryAttachment[] {
@@ -379,6 +361,48 @@ function linkedArtifactIdsOf(meta: Record<string, unknown> | null | undefined): 
   return out;
 }
 
+// Keep Postgres microseconds across pages. A JS Date would round a cursor back into the batch just read.
+export const storedTime = sql<string>`${messages.createdAt}::text`;
+function pastMessage(at: string, id: string, ascending = false) {
+  const key = sql`(${at}::timestamptz, ${id}::uuid)`;
+  return ascending
+    ? sql`${messages.createdAt} >= ${at}::timestamptz and ${messagePosition} > ${key}`
+    : sql`${messages.createdAt} <= ${at}::timestamptz and ${messagePosition} < ${key}`;
+}
+
+export async function beforeMessage(db: Executor, scope: SQL | undefined, dm: AgentsDmReads | null, id: string) {
+  const [anchor] = await db
+    .select({ id: messages.id, at: storedTime })
+    .from(messages)
+    .where(and(scope, eq(messages.id, id)))
+    .limit(1);
+  return anchor && (!dm || (await dm.ofMessages([anchor.id]))) ? pastMessage(anchor.at, anchor.id) : null;
+}
+
+/** Advance past the last scanned row even if the entire batch was private. */
+export async function visibleMessagePage<T extends { id: string }>(
+  dm: AgentsDmReads | null,
+  count: number,
+  ascending: boolean,
+  load: (cursor: SQL | undefined, size: number) => Promise<{ row: T; at: string }[]>,
+) {
+  const size = dm ? Math.max(count * 3, 20) : count;
+  const kept: T[] = [];
+  let cursor: SQL | undefined;
+  while (kept.length < count) {
+    const rows = await load(cursor, size);
+    const ok = dm ? await Promise.all(rows.map(({ row }) => dm.ofMessages([row.id]))) : null;
+    for (const [i, { row }] of rows.entries()) {
+      if (!ok || ok[i]) kept.push(row);
+      if (kept.length === count) return kept;
+    }
+    const last = rows.at(-1);
+    if (!last || rows.length < size) break;
+    cursor = pastMessage(last.at, last.row.id, ascending);
+  }
+  return kept;
+}
+
 /**
  * Reads messages in `scope`, newest first, with database-anchored keyset pagination (`before` or `messageId`).
  * Throws `HistoryReferenceUnavailable` when `messageId` or `before` is not found within `scope`.
@@ -410,22 +434,14 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
   const allowed = allowedMessagesSql(scope);
   const anchorId = selection.messageId ?? selection.before;
   const singleMessage = selection.messageId !== undefined;
-  // A JS Date drops microseconds. Preserve Postgres's exact key through the anchor and every internal
-  // page, including a batch in an agent-only DM whose rows all turn out to belong to someone else.
-  const storedTime = sql<string>`${messages.createdAt}::text`;
   let next: PageKey | undefined;
+  let position: SQL | undefined;
   if (anchorId !== undefined) {
     if (!UUID.test(anchorId)) throw new HistoryReferenceUnavailable();
-    // A direct read can check the id in its one scoped query. Check an agent-only DM's reader up front too.
-    if (!singleMessage || scope.dmReads) {
-      [cursor] = await db
-        .select({ id: messages.id, at: storedTime })
-        .from(messages)
-        .where(and(allowed, eq(messages.id, anchorId)))
-        .limit(1);
-      if (!cursor || (scope.dmReads && !(await scope.dmReads.ofMessages([cursor.id]))))
-        throw new HistoryReferenceUnavailable();
-    }
+    position = singleMessage
+      ? eq(messages.id, anchorId)
+      : ((await beforeMessage(db, allowed, scope.dmReads, anchorId)) ?? undefined);
+    if (!position) throw new HistoryReferenceUnavailable();
   }
 
   const authorFilter =
@@ -448,13 +464,6 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
   const userNameMap = new Map<string, string>();
   const agentNameMap = new Map<string, string>();
   while (collected.length < targetCount) {
-    const keyset =
-      selection.messageId !== undefined
-        ? eq(messages.id, selection.messageId)
-        : cursor
-          ? sql`${messages.createdAt} <= ${cursor.at}::timestamptz and
-              (${messages.createdAt}, ${messages.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
-          : undefined;
     const rows = await db
       .select({ row: messages, at: storedTime, userName: users.name, agentName: agents.name, handle: agents.handle })
       .from(messages)
@@ -465,7 +474,8 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
           allowed,
           authorFilter,
           selection.search?.after ? gte(messages.createdAt, sql`${selection.search.after}::timestamptz`) : undefined,
-          keyset,
+          position,
+          cursor ? pastMessage(cursor.at, cursor.id) : undefined,
           selection.excludeIds?.length ? notInArray(messages.id, selection.excludeIds) : undefined,
         ),
       )

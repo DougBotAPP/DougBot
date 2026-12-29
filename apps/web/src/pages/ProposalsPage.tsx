@@ -5,14 +5,16 @@ import { relativeTime, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   isOpen,
+  isText,
   memoryChange,
   nextToDecide,
+  proposalFailures,
   proposalTarget,
   proposalTitle,
   proposalWhy,
   proposerOf,
+  rowStatus,
   sortProposals,
-  staleCount,
 } from "@dougbot/client/lib/proposals";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
@@ -22,7 +24,6 @@ import {
   Card,
   CardHeader,
   cx,
-  diffLines,
   EmptyState,
   Field,
   Icon,
@@ -35,7 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ApprovalsTabs } from "@/components/ApprovalsTabs";
-import { isText, SettingChange } from "@/components/ChatCards";
+import { SettingChange } from "@/components/ChatCards";
 import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -113,18 +114,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
   const titleOf = (p: Proposal) => proposalTitle(t, p, org, agentName);
   const whereOf = (e: Proposal["evidence"][number]) =>
     e.type ? tt(`proposals.evidence.${e.type}`, { defaultValue: e.where }) : e.where;
-  const statusText = (p: Proposal) =>
-    p.stale
-      ? t("proposals.stale")
-      : p.status === "pending"
-        ? p.canDecide
-          ? t("approval.waitingYou")
-          : p.decider.type === "user"
-            ? t("proposals.waitingFor", { name: p.decider.name })
-            : t("proposals.waitingAdmin")
-        : p.status === "accepted"
-          ? t("proposals.accepted")
-          : t("proposals.refused");
+  const statusText = (p: Proposal) => rowStatus(t, p) ?? t("approval.waitingYou");
   const decisionText = (p: Proposal) => {
     const when = p.decidedAt ? whenAt(t, i18n.language, p.decidedAt) : t("common.now");
     const mine = p.decidedBy?.userId === me.user.id;
@@ -134,7 +124,6 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
     return mine ? t("proposals.refusedByYou", { when }) : t("proposals.refusedBy", { name, when });
   };
 
-  const open = (p: Proposal) => p.status === "pending" && !p.stale;
   // How a closed one ended, for its row's mark and its outcome card: accepted reads as done, the rest plain.
   const accepted = (p: Proposal) => p.status === "accepted" && !p.stale;
   // Its row's mark takes the requests' own state class (a decided request's `is-<phase>`).
@@ -146,7 +135,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
     p.target.type === "memory" ? (
       <Avatar name={by(p)} size={size} />
     ) : (
-      <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={open(p) ? "waiting" : "idle"} />
+      <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={isOpen(p) ? "waiting" : "idle"} />
     );
 
   return (
@@ -191,7 +180,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                       </span>
                     </span>
                     <span className="ac-mediarow__end">
-                      {!open(p) && (
+                      {!isOpen(p) && (
                         <span
                           className={cx("ap-li__state", stateClass(p))}
                           role="img"
@@ -234,7 +223,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
               </header>
 
               <div className="ap-review__body">
-                {!open(current) && (
+                {!isOpen(current) && (
                   <Card className={cx("ap-review__card ap-outcome", accepted(current) && "ap-outcome--done")}>
                     <CardHeader
                       icon={accepted(current) ? "check" : "close"}
@@ -291,7 +280,8 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                   ) : (
                     <ProseDiff
                       label={t("proposals.changeLabel")}
-                      lines={diffLines(current.before.split("\n"), (editing ? draft : current.after).split("\n"))}
+                      before={current.before}
+                      after={editing ? draft : current.after}
                     />
                   )}
                 </Card>
@@ -299,7 +289,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                 {staleError && <Alert>{staleError}</Alert>}
               </div>
 
-              {open(current) &&
+              {isOpen(current) &&
                 (current.canDecide ? (
                   // The requests' decision bar: what refusing does on its line; editing first, refusing and accepting at its end.
                   <div className="ap-bar ap-bar--float">
@@ -375,11 +365,9 @@ function DecideAll({ proposals }: { proposals: Proposal[] }) {
       { ids: open.map((p) => p.id), decision },
       {
         onSuccess: ({ failed }) => {
-          const stale = staleCount(failed);
-          const agentRows = failed.some((f) => open.find((p) => p.id === f.id && !isText(p)));
-          if (stale > 0)
-            toast.show(t(agentRows ? "proposals.staleSomeAgent" : "proposals.staleSome", { count: stale }), "error");
-          if (failed.length > stale) toast.show(errorText(t, failed[0]?.error, i18n.language), "error");
+          const { message, other } = proposalFailures(t, open, failed);
+          if (message) toast.show(message, "error");
+          if (other) toast.show(errorText(t, other.error, i18n.language), "error");
         },
       },
     );

@@ -31,16 +31,17 @@ export const DEVICE_WAIT_MS = 24 * 3600_000;
 /** The job that ends a wait still open at its `until`. */
 export const DEVICE_WAIT_EXPIRED_JOB = "device.wait_expired";
 
-const PREFIX = "device:";
+export const DEVICE_WAIT_PREFIX = "device:";
 
-export const isDeviceWaitId = (id: string | null | undefined) => typeof id === "string" && id.startsWith(PREFIX);
+export const isDeviceWaitId = (id: string | null | undefined) =>
+  typeof id === "string" && id.startsWith(DEVICE_WAIT_PREFIX);
 
 export const newDeviceWaitId = (machineId: string, phoneId: string | null) =>
-  `${PREFIX}${machineId}:${phoneId ?? "-"}:${Bun.randomUUIDv7()}`;
+  `${DEVICE_WAIT_PREFIX}${machineId}:${phoneId ?? "-"}:${Bun.randomUUIDv7()}`;
 
 export function parseDeviceWaitId(id: string): { machineId: string; phoneId: string | null } | null {
   if (!isDeviceWaitId(id)) return null;
-  const [machineId, phone] = id.slice(PREFIX.length).split(":");
+  const [machineId, phone] = id.slice(DEVICE_WAIT_PREFIX.length).split(":");
   if (!machineId || !phone) return null;
   return { machineId, phoneId: phone === "-" ? null : phone };
 }
@@ -221,7 +222,7 @@ export async function openDeviceWaits(
   orgId: string,
   filter: { machineId?: string; runId?: string },
 ): Promise<OpenWait[]> {
-  const like = `${PREFIX}${filter.machineId ?? ""}%`;
+  const like = `${DEVICE_WAIT_PREFIX}${filter.machineId ?? ""}%`;
   const rows = await db
     .select({
       id: agentRuns.id,

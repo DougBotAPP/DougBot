@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  appendedKeys,
+  appendedMessages,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -8,7 +8,10 @@ import {
   unseenBelow,
 } from "../../src/features/chat/scroll";
 
-describe("appendedKeys", () => {
+describe("appendedMessages", () => {
+  const message = (key: string): ScrollRow => ({ key, kind: "message" });
+  const appendedKeys = (prev: string[], next: string[]) =>
+    appendedMessages(prev.map(message), next.map(message)).map((r) => r.key);
   test("new rows at the bottom", () => {
     expect(appendedKeys(["a", "b"], ["a", "b", "c", "d"])).toEqual(["c", "d"]);
   });

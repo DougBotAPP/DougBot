@@ -2,20 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { archiveAgent, createAgent, NEW_AGENT_DEFAULTS } from "../src/agents";
 import { getXReplies, setUpXReplies, turnOffXReplies, X_AGENT } from "../src/x-replies";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, setupEach } from "./fixtures";
 
 /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("replies on X", () => {
   test("setting up makes the X agent once, with its instructions, and every member reads it", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "Ana");
     expect(await getXReplies(f.db, member.id, f.org.id)).toEqual({
       agent: null,
@@ -43,7 +38,7 @@ describe("replies on X", () => {
   });
 
   test("a taken @x-agent gets a free handle; an archived X agent is made again", async () => {
-    f = await setup();
+    const f = await setup();
     await createAgent(f.db, f.owner.id, f.org.id, { name: "Xavier", handle: "x-agent" }, NEW_AGENT_DEFAULTS);
     const view = await setUpXReplies(f.db, f.owner.id, f.org.id);
     expect(view.agent?.handle).not.toBe("x-agent");
@@ -56,7 +51,7 @@ describe("replies on X", () => {
   });
 
   test("only who creates agents sets it up or turns it off; off keeps the agent", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "Bia");
     await everyoneWithout(f.db, f.org.id, "create_agents");
     expect((await getXReplies(f.db, member.id, f.org.id)).canSetUp).toBe(false);

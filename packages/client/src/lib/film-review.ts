@@ -1,5 +1,6 @@
 import type { StudioAspect, StudioStart } from "@dougbot/ui/app-api";
 import type { ReviewScene, VideoReview, VideoReviewNote, VideoReviewSummary } from "../video-reviews/types";
+import { partitionPoint } from "./row-lookup";
 
 export { timedScenes } from "@dougbot/ui/studio-frames";
 
@@ -21,8 +22,11 @@ export function recutInput(r: VideoReviewSummary, aspect: StudioAspect, pt: bool
 }
 
 export function sceneIndex(scenes: ReviewScene[], atMs: number) {
-  const index = scenes.findIndex((s) => atMs < s.endMs);
-  return index < 0 ? scenes.length - 1 : index;
+  // The server validates contiguous cuts. Include the final frame in the last shot.
+  return Math.min(
+    partitionPoint(scenes, (s) => atMs < s.endMs),
+    scenes.length - 1,
+  );
 }
 
 /** A range crossing a cut belongs to both sides. A point on a cut belongs to the incoming shot. */
@@ -32,6 +36,27 @@ export function inScene(note: VideoReviewNote, scene: ReviewScene, last: boolean
     (note.atMs < scene.endMs || (last && note.atMs === scene.endMs)) &&
     (note.endMs !== null ? note.endMs > scene.startMs : note.atMs >= scene.startMs)
   );
+}
+
+/** Bucket once for both the storyboard badges and the selected shot. Preserve input order
+ * and references, including a range in every shot it crosses. Old unsorted cuts use the direct test. */
+export function notesByScene(scenes: ReviewScene[], notes: VideoReviewNote[]): VideoReviewNote[][] {
+  if (!scenes.length) return [];
+  if (scenes.some((scene, i) => !(scene.startMs < scene.endMs) || (i > 0 && scenes[i - 1]?.endMs !== scene.startMs))) {
+    return scenes.map((scene, i) => notes.filter((note) => inScene(note, scene, i === scenes.length - 1)));
+  }
+  const groups = scenes.map(() => [] as VideoReviewNote[]);
+  const last = scenes.length - 1;
+  for (const note of notes) {
+    if (note.atMs === null) continue;
+    const first = sceneIndex(scenes, note.atMs);
+    for (let i = first; i <= last; i++) {
+      if (!inScene(note, scenes[i] as ReviewScene, i === last)) break;
+      groups[i]?.push(note);
+      if (note.endMs === null) break;
+    }
+  }
+  return groups;
 }
 
 export function splitScene(scenes: ReviewScene[], ms: number) {

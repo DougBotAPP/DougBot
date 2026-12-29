@@ -1,18 +1,19 @@
-/** Per key: `run` at once, then at most once per `gapMs`; calls inside a gap are one more run when it ends. */
+/** Per key, run immediately and once more per gap with all the distinct changes since the last read. */
 export function pacer(gapMs: number) {
-  const gaps = new Map<string, { again: boolean }>();
-  return function pace(key: string, run: () => void) {
-    const open = gaps.get(key);
-    if (open) {
-      open.again = true;
-      return;
-    }
-    run();
-    const gap = { again: false };
-    gaps.set(key, gap);
+  type Changes = Set<string | undefined>;
+  const gaps = new Map<string, Changes>();
+  const flush = (key: string, run: (ids: ReadonlySet<string | undefined>) => void, ids: Changes) => {
+    const pending: Changes = new Set();
+    gaps.set(key, pending);
     setTimeout(() => {
       gaps.delete(key);
-      if (gap.again) pace(key, run);
+      if (pending.size) flush(key, run, pending);
     }, gapMs);
+    run(ids);
+  };
+  return (key: string, run: (ids: ReadonlySet<string | undefined>) => void, id?: string) => {
+    const pending = gaps.get(key);
+    if (pending) pending.add(id);
+    else flush(key, run, new Set([id]));
   };
 }

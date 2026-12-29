@@ -36,6 +36,7 @@ function frameBytes(seq: number, jpeg: number[], capturedAt?: number) {
 function manualTimers() {
   const pending: { fn: () => void; ms: number; id: number }[] = [];
   let next = 1;
+  let now = 0;
   const timers: Timers = {
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -49,7 +50,27 @@ function manualTimers() {
     setInterval: () => next++,
     clearInterval: () => {},
   };
-  return { timers, pending, runNext: () => pending.shift()?.fn() };
+  function runNext() {
+    const nextTask = pending.shift();
+    if (!nextTask) return;
+    now += nextTask.ms;
+    nextTask.fn();
+  }
+  return { timers, pending, runNext, now: () => now };
+}
+
+function timedConnection(options: { backoffMs?: number[]; pongTimeoutMs?: number } = {}) {
+  const { factory, sockets, last } = fakeSockets();
+  const clock = manualTimers();
+  const conn = new RealtimeConnection({
+    url: "ws://x/api/ws?orgId=o",
+    createSocket: factory,
+    timers: clock.timers,
+    now: clock.now,
+    pingMs: 0,
+    ...options,
+  });
+  return { conn, clock, sockets, last };
 }
 
 describe("RealtimeConnection", () => {
@@ -214,14 +235,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a frame socket that closes on its own is asked for again after 1, 2 and 4 s, then not; a frame starts over", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x/api/ws?orgId=o",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-    });
+    const { conn, clock, sockets } = timedConnection();
     conn.start();
     const socket = sockets[0] as FakeSocket;
     socket.open();
@@ -268,14 +282,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a watch again starts the frame socket's renewals over; one already waiting still goes, as the first", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x/api/ws?orgId=o",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-    });
+    const { conn, clock, sockets } = timedConnection();
     conn.start();
     const socket = sockets[0] as FakeSocket;
     socket.open();
@@ -357,14 +364,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a half-open frame socket: a stream started again here is drawn, and a new frame socket asked for", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x/api/ws?orgId=o",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-    });
+    const { conn, clock, sockets } = timedConnection();
     const seqs: unknown[] = [];
     conn.onBrowserFrame((frame) => {
       if (frame.type === "browser.frame") seqs.push(frame.seq);
@@ -450,14 +450,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("rate changes wait for a server that paces the view: an older one never hears browser.fps", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x/api/ws?orgId=o",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-    });
+    const { conn, clock, sockets } = timedConnection();
     conn.start();
     const socket = sockets[0] as FakeSocket;
     socket.open();
@@ -518,15 +511,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("reconnects with backoff, re-subscribes, and asks to catch up over HTTP", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-      backoffMs: [100, 200],
-    });
+    const { conn, clock, sockets } = timedConnection({ backoffMs: [100, 200] });
     let caughtUp = 0;
     const statuses: string[] = [];
     conn.onReconnect(() => caughtUp++);
@@ -548,9 +533,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("says when the server confirms a channel's subscription, again after a reconnect: its events start there", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({ url: "ws://x", createSocket: factory, timers: clock.timers, pingMs: 0 });
+    const { conn, clock, sockets } = timedConnection();
     const live: string[] = [];
     const off = conn.onSubscribed((channelId) => live.push(channelId));
     conn.subscribe("c1", () => {});
@@ -616,16 +599,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("reconnectNow wakes a socket waiting in backoff immediately and checks an open one", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-      pongTimeoutMs: 5_000,
-      backoffMs: [500, 1000, 10_000],
-    });
+    const { conn, clock, sockets } = timedConnection({ pongTimeoutMs: 5_000, backoffMs: [500, 1000, 10_000] });
     let reconnected = 0;
     conn.onReconnect(() => reconnected++);
     conn.start();
@@ -650,15 +624,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a channel the server drops or refuses on a live socket is asked for again and caught up", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-      backoffMs: [100, 200],
-    });
+    const { conn, clock, sockets } = timedConnection({ backoffMs: [100, 200] });
     const live: string[] = [];
     conn.onSubscribed((channelId) => live.push(channelId));
     const got: unknown[] = [];
@@ -698,15 +664,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a subscribe refused by the rate limit (no channel id) is sent again for the channels not confirmed", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({
-      url: "ws://x",
-      createSocket: factory,
-      timers: clock.timers,
-      pingMs: 0,
-      backoffMs: [100],
-    });
+    const { conn, clock, sockets } = timedConnection({ backoffMs: [100] });
     conn.subscribe("c1", () => {});
     conn.subscribe("c2", () => {});
     conn.start();
@@ -721,9 +679,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("a notification for a message whose message.created never came subscribes its channel anew and catches up", () => {
-    const { factory, sockets } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({ url: "ws://x", createSocket: factory, timers: clock.timers, pingMs: 0 });
+    const { conn, clock, sockets } = timedConnection();
     const caughtUp: string[] = [];
     conn.onSubscribed((channelId) => caughtUp.push(channelId));
     conn.subscribe("c1", () => {});
@@ -776,9 +732,7 @@ describe("RealtimeConnection", () => {
   });
 
   test("stop closes the socket and never reconnects", () => {
-    const { factory, last } = fakeSockets();
-    const clock = manualTimers();
-    const conn = new RealtimeConnection({ url: "ws://x", createSocket: factory, timers: clock.timers, pingMs: 0 });
+    const { conn, clock, last } = timedConnection();
     conn.start();
     last().open();
     conn.stop();

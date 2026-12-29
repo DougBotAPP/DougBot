@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { crmCompanies, crmContacts } from "./crm";
 import { organizations } from "./tenancy";
 
@@ -104,12 +105,8 @@ export interface KanbanComment {
 export const kanbanBoards = pgTable(
   "kanban_boards",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     description: text().notNull().default(""),
     kind: text().$type<KanbanBoardKind>().notNull().default("board"),
@@ -121,8 +118,8 @@ export const kanbanBoards = pgTable(
     audienceRoleIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     createdByType: text().$type<"person" | "agent">().notNull(),
     createdById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index("kanban_boards_org").on(t.orgId, t.updatedAt)],
 );
@@ -130,22 +127,16 @@ export const kanbanBoards = pgTable(
 export const kanbanLists = pgTable(
   "kanban_lists",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    boardId: uuid()
-      .notNull()
-      .references(() => kanbanBoards.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    boardId: cascadeUuid(() => kanbanBoards.id),
     name: text().notNull(),
     /** Its place on the board: lower first. */
     position: integer().notNull().default(0),
     stageKind: text().$type<KanbanStageKind | null>(),
     wipLimit: integer(),
     staleAfterHours: integer(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("kanban_lists_board").on(t.boardId, t.position)],
 );
@@ -153,18 +144,10 @@ export const kanbanLists = pgTable(
 export const kanbanCards = pgTable(
   "kanban_cards",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    boardId: uuid()
-      .notNull()
-      .references(() => kanbanBoards.id, { onDelete: "cascade" }),
-    listId: uuid()
-      .notNull()
-      .references(() => kanbanLists.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    boardId: cascadeUuid(() => kanbanBoards.id),
+    listId: cascadeUuid(() => kanbanLists.id),
     title: text().notNull(),
     description: text().notNull().default(""),
     /** Its place in the list: lower first. */
@@ -178,15 +161,15 @@ export const kanbanCards = pgTable(
     comments: jsonb().$type<KanbanComment[]>().notNull().default([]),
     done: boolean().notNull().default(false),
     values: jsonb().$type<KanbanCardValues>().notNull().default({}),
-    stageEnteredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    archivedAt: timestamp({ withTimezone: true }),
+    stageEnteredAt: timestampNow(),
+    archivedAt: timestamptz(),
     contactId: uuid().references(() => crmContacts.id, { onDelete: "set null" }),
     companyId: uuid().references(() => crmCompanies.id, { onDelete: "set null" }),
     links: jsonb().$type<KanbanCardLink[]>().notNull().default([]),
     createdByType: text().$type<"person" | "agent">().notNull(),
     createdById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("kanban_cards_list").on(t.listId, t.position),
@@ -200,23 +183,15 @@ export const kanbanCards = pgTable(
 export const kanbanCardActivity = pgTable(
   "kanban_card_activity",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    boardId: uuid()
-      .notNull()
-      .references(() => kanbanBoards.id, { onDelete: "cascade" }),
-    cardId: uuid()
-      .notNull()
-      .references(() => kanbanCards.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    boardId: cascadeUuid(() => kanbanBoards.id),
+    cardId: cascadeUuid(() => kanbanCards.id),
     actorType: text().$type<"person" | "agent" | "system">().notNull(),
     actorId: text().notNull(),
     kind: text().$type<KanbanActivityKind>().notNull(),
     diff: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     index("kanban_card_activity_card").on(t.cardId, t.createdAt),

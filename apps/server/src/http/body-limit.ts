@@ -94,7 +94,9 @@ export function apiBodyMax(path: string): number | null {
 const tooLarge = (c: Context) => apiError(c, 413, "too_large", "The request is too large");
 const limiters = new Map<number, ReturnType<typeof bodyLimit>>();
 const limiter = (maxSize: number) => {
-  const made = limiters.get(maxSize) ?? bodyLimit({ maxSize, onError: tooLarge });
+  const cached = limiters.get(maxSize);
+  if (cached) return cached;
+  const made = bodyLimit({ maxSize, onError: tooLarge });
   limiters.set(maxSize, made);
   return made;
 };
@@ -104,6 +106,8 @@ const limiter = (maxSize: number) => {
  * server hold as much as the HTTP server accepts.
  */
 export const apiBodyLimit = createMiddleware((c, next) => {
+  // Hono skips an absent body. Avoid matching every upload rule on ordinary reads.
+  if ((c.req.method === "GET" || c.req.method === "HEAD") && !c.req.raw.body) return next();
   const max = apiBodyMax(c.req.path);
   return max === null ? next() : limiter(max)(c, next);
 });

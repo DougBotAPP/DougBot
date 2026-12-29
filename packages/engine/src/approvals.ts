@@ -15,6 +15,7 @@ import {
   lt,
   ne,
   or,
+  rowsOf,
   type SQL,
   schema,
   sql,
@@ -34,6 +35,7 @@ import { queueApprovalsDigest } from "./approvals-digest";
 import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor, byHand } from "./audit-chain";
+import { uuidFromText } from "./authority";
 import { approvalCardVia } from "./card-via";
 import { connectorEmail, mailboxFiles, namedFiles, type ReadEmail } from "./connector-email";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -48,8 +50,10 @@ import type { MemoryJudging } from "./context/items";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { cutMarked } from "./format";
+import { addToGroup, groupBy } from "./groups";
 import { type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
 import { notifyApproval, notifyNewcomers, resolveApprovalNotifications } from "./notification-producers";
+import { publishRemoved } from "./notifications";
 import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
@@ -68,6 +72,7 @@ import {
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 import type { ApprovalOrigin } from "./tools/run-policy";
+import { userNamesOf } from "./user-names";
 
 const {
   approvalCovers,
@@ -795,7 +800,7 @@ async function askingAgents(db: Executor, orgId: string, rows: readonly Pick<App
 }
 
 /** `decides` as SQL over `approvals` (the sidebar's count). */
-export const decidableBySql = (actorId: string) => sql`(case
+export const decidableBySql = (actorId: string | SQL) => sql`(case
   when coalesce((${approvals.approvers} ->> 'required')::boolean, false)
     then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
   when ${approvals.tool} = ${REQUEST_PERMISSION_TOOL}
@@ -811,7 +816,9 @@ export const decidableBySql = (actorId: string) => sql`(case
   else ${approvals.ownerUserId} is not distinct from ${actorId} end or ${coveredBySql(actorId)})`;
 
 /** `coveredFor` as SQL: someone `actorId` covers now is asked this approval personally (ADR 0139). */
-const coveredBySql = (actorId: string) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
+const coveredBySql = (
+  actorId: string | SQL,
+) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
   and ${approvals.tool} <> ${REQUEST_PERMISSION_TOOL}
   and ${approvals.requestedByUserId} is distinct from ${actorId}
   and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actorId}
@@ -854,6 +861,19 @@ export function coveredFor(approval: Coverable, actorId: string, covers: ActiveC
   return cover?.fromUserId ?? null;
 }
 
+/** Digest readers only need the recipient rules, never the action preview or result. */
+export const recipientFields = {
+  id: approvals.id,
+  orgId: approvals.orgId,
+  agentId: approvals.agentId,
+  ownerUserId: approvals.ownerUserId,
+  tool: approvals.tool,
+  params: approvals.params,
+  approvers: approvals.approvers,
+  requestedByUserId: approvals.requestedByUserId,
+  highRisk: approvals.highRisk,
+};
+
 type Askable = Pick<Approval, "orgId" | "ownerUserId"> &
   Partial<Pick<Approval, "agentId" | "tool" | "approvers" | "params" | "requestedByUserId" | "highRisk">>;
 
@@ -864,23 +884,59 @@ type Askable = Pick<Approval, "orgId" | "ownerUserId"> &
  * `required` its people: only them. `notified`: who is told (inbox, push, email), `notifiedIds`.
  */
 export async function approverIds(db: Executor, approval: Askable, notified = false) {
-  // For a personal device only its named owner can decide. Checking every member's
-  // role twice (card and notification) would put the whole workspace on the voice path.
-  const required = approval.approvers;
-  if (required?.required && required.userIds.length === 1) {
-    const [member] = await db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .where(
-        and(
-          eq(organizationMembers.orgId, approval.orgId),
-          inArray(organizationMembers.userId, required.userIds),
-          accountInUse,
-        ),
-      );
-    return member ? [member.userId] : [];
+  const results = await recipientsByApproval(db, [approval], notified);
+  return results.get(approval) ?? [];
+}
+
+/** One read per distinct permission check. Never share results across workspaces, agents with private access,
+ * or a change to the required keys. Named people, requesters and risk are evaluated separately for each row. */
+async function recipientsByApproval<T extends Askable>(db: Executor, rows: readonly T[], notified: boolean) {
+  const results = new Map<T, string[]>();
+  const groups = groupBy(rows, (row) => {
+    const keys = row.approvers?.required ? [] : decidingKeys({ tool: row.tool ?? "", params: row.params });
+    return JSON.stringify([row.orgId, keys, keys.includes("manage_agents") ? row.agentId : null]);
+  });
+  for (const group of groups.values()) {
+    const first = group[0];
+    if (!first) continue;
+    // A personal device or mailbox only asks the named people. Don't scan the workspace's roles on this path.
+    if (first.approvers?.required) {
+      const ids = [...new Set(group.flatMap((a) => a.approvers?.userIds ?? []))];
+      const members = await db
+        .select({ userId: organizationMembers.userId })
+        .from(organizationMembers)
+        .innerJoin(users, eq(users.id, organizationMembers.userId))
+        .where(and(eq(organizationMembers.orgId, first.orgId), inArray(organizationMembers.userId, ids), accountInUse));
+      const active = new Set(members.map((m) => m.userId));
+      for (const row of group) results.set(row, row.approvers?.userIds.filter((id) => active.has(id)) ?? []);
+      continue;
+    }
+    const { member, admins } = await approvalMembers(db, first);
+    const personal = new Set<string>();
+    const pending = group.map((row) => {
+      const recipients = directRecipients(row, member, admins, notified);
+      for (const id of recipients.personal) personal.add(id);
+      return recipients;
+    });
+    // Each person has at most one cover in a workspace (ADR 0139).
+    const covers = new Map((await activeCoversFrom(db, first.orgId, [...personal])).map((c) => [c.fromUserId, c]));
+    for (const { approval, coverable, ids, personal } of pending) {
+      // Apply substitutions simultaneously. A person who is out can still cover another named person.
+      const delegates: string[] = [];
+      for (const id of personal) {
+        const cover = covers.get(id);
+        if (!cover || !member.has(cover.toUserId) || !coveredFor(coverable, cover.toUserId, [cover])) continue;
+        delegates.push(cover.toUserId);
+        if (cover.fromOut) ids.delete(cover.fromUserId);
+      }
+      for (const id of delegates) ids.add(id);
+      results.set(approval, ids.size ? [...ids] : [...admins]);
+    }
   }
+  return results;
+}
+
+async function approvalMembers(db: Executor, approval: Askable) {
   const keys = decidingKeys({ tool: approval.tool ?? "", params: approval.params ?? {} });
   // An access request's `manage_agents` counts on its own agent only (`managesAgentSql`, ADR 0085 addendum of
   // 2026-11-17): a private agent's request never goes to who merely holds the key.
@@ -899,8 +955,11 @@ export async function approverIds(db: Executor, approval: Askable, notified = fa
     .where(and(eq(organizationMembers.orgId, approval.orgId), accountInUse));
   const admins = members.filter((m) => m.admin).map((m) => m.userId);
   const member = new Set(members.map((m) => m.userId));
+  return { member, admins };
+}
+
+function directRecipients<T extends Askable>(approval: T, member: Set<string>, admins: string[], notified: boolean) {
   const named = approval.approvers;
-  if (named?.required) return named.userIds.filter((id) => member.has(id));
   const owner =
     approval.ownerUserId && member.has(approval.ownerUserId) && !adminsDecide({ tool: approval.tool ?? "" })
       ? approval.ownerUserId
@@ -915,13 +974,11 @@ export async function approverIds(db: Executor, approval: Askable, notified = fa
   // Whoever covers someone asked it personally is asked too (ADR 0139); while that person is out, only them.
   const coverable = { ...approval, tool: approval.tool ?? "" };
   const personal = [...ids].filter((id) => askedPersonally(coverable, id));
-  for (const cover of await activeCoversFrom(db, approval.orgId, personal)) {
-    if (!member.has(cover.toUserId) || !coveredFor(coverable, cover.toUserId, [cover])) continue;
-    ids.add(cover.toUserId);
-    if (cover.fromOut) ids.delete(cover.fromUserId);
-  }
-  return ids.size > 0 ? [...ids] : admins;
+  return { approval, coverable, ids, personal };
 }
+
+export const notifiedByApproval = <T extends Askable>(db: Executor, rows: readonly T[]) =>
+  recipientsByApproval(db, rows, true);
 
 /**
  * Who is told an approval waits (inbox, its sound, push, email): the agent's responsável alone when it has one (and
@@ -936,9 +993,7 @@ export const namesLabel = (names: string[]) =>
 
 /** These people's names, in their order (those gone left out). */
 export async function namesOf(db: Executor, ids: string[]) {
-  if (ids.length === 0) return [];
-  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
-  const byId = new Map(rows.map((r) => [r.id, r.name]));
+  const byId = await userNamesOf(db, ids);
   return ids.map((id) => byId.get(id)).filter((n): n is string => !!n);
 }
 
@@ -1536,26 +1591,39 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
  * waiting, so no conversation says a request waits when Approvals has none.
  */
 export async function resolveStaleApprovalNotifications(deps: { db: Database; pubsub?: PubSub }) {
-  const stale = await deps.db
-    .selectDistinct({ id: approvals.id, orgId: approvals.orgId, messageId: approvals.messageId })
-    .from(notifications)
-    .innerJoin(
-      approvals,
-      and(
-        eq(approvals.orgId, notifications.orgId),
-        sql`${notifications.source}->>'approvalId' = ${approvals.id}::text`,
-      ),
+  // Close the backlog in one snapshot. A concurrent retarget changes xmin and
+  // wins over the sweep. Only cards with pending siblings need per-person routing.
+  const stale = rowsOf<{
+    id: string;
+    orgId: string;
+    messageId: string | null;
+    pending: boolean;
+    userId: string;
+    removed: string | null;
+  }>(
+    await deps.db.execute(sql`
+    with stale as (
+      select a.id, a.org_id, a.message_id, n.id as notice, n.xmin as version, n.user_id,
+        a.message_id is not null and (a.org_id,a.message_id) in (
+          select org_id,message_id from ${approvals} where status='pending' and message_id is not null
+        ) as pending
+      from ${notifications} n join ${approvals} a on a.org_id=n.org_id and a.id=${uuidFromText(sql`n.source->>'approvalId'`)}
+      where n.kind='approval' and n.waiting and n.done_at is null and a.status<>'pending'
+    ), removed as (
+      update ${notifications} n set done_at=now() from stale s
+      where not s.pending and n.id=s.notice and n.xmin=s.version
+      returning n.id
     )
-    .where(
-      and(
-        eq(notifications.kind, "approval"),
-        eq(notifications.waiting, true),
-        isNull(notifications.doneAt),
-        ne(approvals.status, "pending"),
-      ),
-    );
-  for (const row of stale) await resolveApprovalNotifications(deps, row);
-  return stale.length;
+    select s.id, s.org_id as "orgId", s.message_id as "messageId", s.pending, s.user_id as "userId", r.id as removed
+    from stale s left join removed r on r.id=s.notice`),
+  );
+  await publishRemoved(
+    deps,
+    stale.flatMap(({ removed, orgId, userId }) => (removed ? [{ id: removed, orgId, userId }] : [])),
+  );
+  const cards = new Map(stale.filter((r) => r.pending).map((r) => [`${r.orgId}:${r.messageId}`, r]));
+  for (const card of cards.values()) await resolveApprovalNotifications(deps, card);
+  return new Set(stale.map((r) => r.id)).size;
 }
 
 /**
@@ -1675,18 +1743,7 @@ export async function cancelAheadApproval(
 }
 
 /** An action approved ahead (or waiting to be) for one of a routine's runs, as the routine's page lists it. */
-export interface RoutineAheadView {
-  /** The approval. */
-  id: string;
-  tool: string;
-  scope: string;
-  title: string;
-  params: Record<string, unknown>;
-  status: "pending" | "approved";
-  runAt: string;
-  /** The person viewing may withdraw it (`cancelAheadApproval`). */
-  canCancel: boolean;
-}
+export type RoutineAheadView = AppApi.RoutineAhead;
 
 /**
  * Each routine's actions approved ahead (or waiting to be) that may still run, soonest first: for `viewerId`, those
@@ -1726,7 +1783,7 @@ export async function routinesAhead(
       status: r.status as RoutineAheadView["status"],
       runAt: r.runAt.toISOString(),
     };
-    out.set(r.routineId, [...(out.get(r.routineId) ?? []), item]);
+    addToGroup(out, r.routineId, item);
   }
   return out;
 }

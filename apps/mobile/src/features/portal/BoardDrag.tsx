@@ -40,15 +40,16 @@ import {
   DRAG_STILL,
   DRAG_TILT_DEG,
   type DragListGeo,
+  heldIndex,
   LIST_SCALE,
   LIST_TILT_DEG,
   LIST_ZOOM,
   LIST_ZOOM_TOP,
   listCenterX,
   listEdge,
-  listEdgeSpeed,
   listGrowth,
   maxBoardScroll,
+  scrolledBy,
   slotTop,
   targetBoardScroll,
 } from "./drag";
@@ -370,10 +371,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       const eL = edgeLRef.current;
       const entry = ey !== 0 ? lists.current.get(eL) : undefined;
       if (ey !== 0 && entry) {
-        const stepDt = Math.min(dt, 50) / 16.6667;
-        const delta = listEdgeSpeed(ey) * stepDt;
-        const maxListScroll = Math.max(0, entry.content - entry.height);
-        const nextY = Math.min(maxListScroll, Math.max(0, entry.scroll + delta));
+        const nextY = scrolledBy(entry.scroll, ey, entry.content, entry.height, dt);
         if (Math.abs(nextY - entry.scroll) > 0.01) {
           entry.scroll = nextY;
           entry.ref.current?.scrollTo({ y: nextY, animated: false });
@@ -619,12 +617,17 @@ export function useBoardDrag(o: BoardDragOptions) {
       } else {
         const g = geo.value[L];
         if (!d.orderable) {
-          let others = 0;
-          if (g) for (const c of g.cards) if (c.id !== id) others++;
-          I = L === fromL.value ? fromI.value : others;
+          I = L === fromL.value ? fromI.value : (g?.cards.length ?? 0);
         } else if (g) {
           const center = fy - grabY.value + (heldStepH.value - DRAG_GAP) / 2 - g.top + (scrolls.value[L] ?? 0);
-          I = cardSlotAt(g.cards, id, heldStepH.value, center, L === toL.value ? toI.value : -1);
+          I = cardSlotAt(
+            g.cards,
+            L === fromL.value ? id : null,
+            heldStepH.value,
+            center,
+            L === toL.value ? toI.value : -1,
+            fromI.value,
+          );
           ey = listEdge(fy, g.top, g.height);
           eL = L;
         } else {
@@ -860,7 +863,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       if (sKind === CARD) {
         const g = geo.value[finalToL];
         const home = geo.value[sFromL];
-        const me = home?.cards.find((c) => c.id === id);
+        const me = home?.cards[heldIndex(home.cards, id, sFromI)];
         if (!g || !me) {
           finalToL = sFromL;
           finalToI = sFromI;
@@ -869,7 +872,10 @@ export function useBoardDrag(o: BoardDragOptions) {
         const target = geo.value[finalToL];
         if (target && me) {
           tx = BOARD.side + finalToL * d.step - targetScroll + target.left + me.x;
-          const y = target.top + slotTop(target, id, stepH, finalToI) - (scrolls.value[finalToL] ?? 0);
+          const y =
+            target.top +
+            slotTop(target, finalToL === sFromL ? id : null, stepH, finalToI, sFromI) -
+            (scrolls.value[finalToL] ?? 0);
           // A slot scrolled out of the list's box: the card flies to the box's edge it is behind.
           ty = Math.min(Math.max(y, target.top - h / 2), target.top + Math.max(0, target.height - h / 2));
         }
@@ -1335,7 +1341,7 @@ export function DragListEnd({
       if (phase.value === IDLE || dragKind.value !== CARD || toL.value !== L) return -1;
       const g = geo.value[L];
       if (!g) return -1;
-      return slotTop(g, heldId.value, heldStepH.value, toI.value);
+      return slotTop(g, L === fromL.value ? heldId.value : null, heldStepH.value, toI.value, fromI.value);
     },
     (nextTop, prevTop) => {
       if (nextTop < 0) {
@@ -1361,7 +1367,7 @@ export function DragListEnd({
       return { opacity: 0, width: 0, height: 0, transform: [{ translateX: 0 }, { translateY: 0 }] };
     }
     const home = geo.value[fromL.value];
-    const me = home?.cards.find((c) => c.id === heldId.value);
+    const me = home?.cards[heldIndex(home.cards, heldId.value, fromI.value)];
     const left = me ? me.x : 8;
     return {
       opacity: 1,

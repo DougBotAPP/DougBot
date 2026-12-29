@@ -1,4 +1,10 @@
-import { type ApprovalPortal, ApprovalPortalError, type PortalCard, type PortalList } from "@dougbot/adapters";
+import {
+  type ApprovalPortal,
+  ApprovalPortalError,
+  orderedPortalLists,
+  type PortalCard,
+  type PortalList,
+} from "@dougbot/adapters";
 
 /**
  * The portal as someone who isn't an administrator sees it (ADR 9001 §21): a client's finance (its lists of what is
@@ -95,12 +101,12 @@ export function withoutFinance(portal: ApprovalPortal): ApprovalPortal {
     orderLists: async (client, ids) => {
       // The order this view gives covers the lists it sees; each finance list keeps its own place among them.
       const all = await portal.lists(client);
-      const seen = all.filter((l) => !isFinance(l));
-      if (ids.length !== seen.length || seen.some((l) => !ids.includes(l.id))) {
-        throw new ApprovalPortalError(409, "the order must carry every list once");
-      }
-      const next = [...ids];
-      const order = all.map((l) => (isFinance(l) ? l.id : (next.shift() as string)));
+      const seen = orderedPortalLists(
+        all.filter((l) => !isFinance(l)),
+        ids,
+      );
+      let i = 0;
+      const order = all.map((l) => (isFinance(l) ? l.id : (seen[i++] ?? l).id));
       return (await portal.orderLists(client, order)).filter((list) => !isFinance(list));
     },
     deleteList: async (id) => {

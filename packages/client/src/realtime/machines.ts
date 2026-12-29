@@ -1,5 +1,5 @@
-import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
-import { invalidate, keys } from "../api/keys";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { invalidate, keys, queryEntry } from "../api/keys";
 import type {
   Agent,
   AgentComputer,
@@ -99,7 +99,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   // What an agent keeps running (ADR 0176): only its list, nothing else about the computer changed.
   if (event.type === "machine.holds") {
     const agentId = (event as { agentId?: unknown }).agentId;
-    if (typeof agentId === "string") void qc.invalidateQueries({ queryKey: keys.agentHolds(orgId, agentId) });
+    if (typeof agentId === "string") invalidate(qc, keys.agentHolds(orgId, agentId));
     return true;
   }
   if (!isMachineEvent(event.type)) return false;
@@ -134,7 +134,9 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   // found since it connected (`executors`, protocol 41): a plan whose program was being installed signs in now.
   const accounts = e.type === "machine.updated" && e.accounts !== undefined;
   const executors = e.type === "machine.updated" && e.executors !== undefined;
-  if ((e.type !== "machine.state" && e.type !== "machine.updated") || e.access !== undefined || accounts || executors) {
+  const changed =
+    (e.type !== "machine.state" && e.type !== "machine.updated") || e.access !== undefined || accounts || executors;
+  if (changed) {
     invalidate(qc, keys.browser(orgId));
     // The agents' screens too: a browser card on one goes back to its frames at once (ADR 0058 §7). Their states
     // only: each picture asked again is a capture on a computer.
@@ -142,11 +144,11 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       queryKey: keys.agentDesktops(orgId),
       predicate: (q) => q.queryKey.length === keys.agentDesktop(orgId, "").length,
     });
-    void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
+    void qc.invalidateQueries({ queryKey: keys.agentPages(orgId), predicate: (q) => q.queryKey[4] === "brain" });
     invalidate(qc, keys.aiAccounts(orgId), keys.planUsage(orgId));
   }
   // The agent list carries each plan's limits (ADR 0063 §5), and the server says only when they would show otherwise.
-  if (accounts) void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+  if (accounts) invalidate(qc, keys.agents(orgId));
   switch (e.type) {
     case "machine.status": {
       const online = e.online === true;
@@ -167,12 +169,12 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       patchTargets(qc, orgId, machineId, { online });
       // A machine we don't know yet (paired in another tab), or one gone offline (why it went is on the server): fetch.
       if (!online || !qc.getQueryData<Machine[]>(list)?.some((m) => m.id === machineId)) {
-        void qc.invalidateQueries({ queryKey: list });
+        invalidate(qc, list);
       }
       break;
     }
     case "machine.paired":
-      void qc.invalidateQueries({ queryKey: list });
+      invalidate(qc, list);
       break;
     case "machine.updated":
     case "machine.state":
@@ -218,19 +220,19 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
         );
         if (patch.name) patchTargets(qc, orgId, machineId, { name: patch.name });
       }
-      if (paused) {
+      if (paused && !changed) {
         invalidate(qc, keys.aiAccounts(orgId));
-        void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
+        void qc.invalidateQueries({ queryKey: keys.agentPages(orgId), predicate: (q) => q.queryKey[4] === "brain" });
       }
       // Nothing to patch, or `access: true` (it changed, and who may see it differs per person): refetch.
       if (Object.keys(patch).length === 0 || e.access === true || patch.egress) {
-        void qc.invalidateQueries({ queryKey: list });
+        invalidate(qc, list);
       }
       break;
     }
     case "machine.agents_moved":
-      void qc.invalidateQueries({ queryKey: list });
-      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+      invalidate(qc, list);
+      invalidate(qc, keys.computers(orgId));
       break;
     case "machine.deleted":
       qc.setQueryData<Machine[]>(list, (old) => old?.filter((m) => m.id !== machineId));
@@ -242,10 +244,6 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   }
   return true;
 }
-
-/** `keys.agentBrain(orgId, *)`: "Quem pensa" of any agent of the org. */
-const isAgentBrainKey = (key: readonly unknown[], orgId: string) =>
-  key[0] === "org" && key[1] === orgId && key[2] === "agent" && key[4] === "brain";
 
 /**
  * `agent.computer`: someone switched the agent's computer, or its computer was removed. The cached view takes the
@@ -262,8 +260,8 @@ export function applyComputerEvent(qc: QueryClient, orgId: string, event: { type
   }
   void qc.invalidateQueries({ queryKey: key });
   // A new computer changes what can think and whether the browser is there.
-  void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, e.agentId) });
-  void qc.invalidateQueries({ queryKey: keys.agentBrowser(orgId, e.agentId) });
+  invalidate(qc, keys.agentBrain(orgId, e.agentId));
+  invalidate(qc, keys.agentBrowser(orgId, e.agentId));
   void qc.invalidateQueries({ queryKey: keys.agentDesktop(orgId, e.agentId), exact: true });
 }
 
@@ -281,32 +279,67 @@ const SETUP_FIELDS = [
   "machineId",
 ] as const;
 
-const isAgentPart = (k: readonly unknown[], orgId: string, part: string) =>
-  k[0] === "org" && k[1] === orgId && k[2] === "agent" && k[4] === part && k.length === 5;
-
 /** One read per list at the start of a burst (an import, a team), one at its end, however many events it sends. */
 const READ_GAP_MS = 500;
 const pacers = new WeakMap<QueryClient, ReturnType<typeof pacer>>();
 
-function readList(qc: QueryClient, list: string, filters: InvalidateQueryFilters) {
+function paceReads(qc: QueryClient) {
   const pace = pacers.get(qc) ?? pacer(READ_GAP_MS);
   pacers.set(qc, pace);
-  pace(list, () => void qc.invalidateQueries(filters));
+  return pace;
+}
+
+// A burst keeps the first callback. Only identical selections may share a timer.
+function readList(qc: QueryClient, queryKey: QueryKey, part?: "detail" | "channels" | "memory" | "roster") {
+  paceReads(qc)(
+    JSON.stringify([queryKey, part]),
+    () =>
+      void qc.invalidateQueries({
+        queryKey,
+        predicate:
+          part &&
+          (({ queryKey: k }) => {
+            if (part === "memory") return k[4] === part;
+            if (k.length !== 5) return false;
+            return part === "roster" ? k[4] === "members" || k[4] === "roster" || k[4] === "card" : k[4] === part;
+          }),
+      }),
+  );
+}
+
+// Workspace announcements and the conversation's saves describe the same list changes.
+// Keep all affected file ids through a burst, including when a workspace event arrives first.
+function readDrive(qc: QueryClient, orgId: string, id?: string, immediate = false) {
+  const read = (ids: ReadonlySet<string | undefined>) =>
+    void qc.invalidateQueries({
+      queryKey: keys.artifacts(orgId),
+      predicate: ({ queryKey: k }) =>
+        k[3] === "list" || k[3] === "trash" || k[3] === "week" || (typeof k[4] === "string" && ids.has(k[4])),
+    });
+  if (immediate) read(new Set([id]));
+  else paceReads(qc)(`${orgId}:drive`, read, id);
 }
 
 /** Every channel's members, roster and hover card (the members column, the channel's details): read again. */
 const refreshChannelMembers = (qc: QueryClient, orgId: string, channelId?: string) =>
-  readList(qc, `${orgId}:members:${channelId ?? "all"}`, {
-    predicate: ({ queryKey: k }) =>
-      k[0] === "org" &&
-      k[1] === orgId &&
-      k[2] === "channel" &&
-      (channelId === undefined || k[3] === channelId) &&
-      (k[4] === "members" || k[4] === "roster" || k[4] === "card") &&
-      k.length === 5,
-  });
+  readList(qc, channelId === undefined ? ["org", orgId, "channel"] : ["org", orgId, "channel", channelId], "roster");
 
-const askedFor = new WeakMap<QueryClient, Set<string>>();
+// TanStack replaces changed arrays. Keep one index for the loaded query, released with it on logout or eviction.
+const directories = new WeakMap<object, { rows: unknown; known: Set<string>; asked: Set<string> }>();
+
+function directory<T>(qc: QueryClient, queryKey: QueryKey, idOf: (entry: T) => string) {
+  const query = queryEntry<T[]>(qc, queryKey);
+  const rows = query?.state.data;
+  if (!query || !rows) return;
+  const previous = directories.get(query);
+  if (previous?.rows === rows) return previous;
+  const known = new Set(rows.map(idOf));
+  const asked = previous?.asked ?? new Set<string>();
+  for (const id of asked) if (known.has(id)) asked.delete(id);
+  const index = { rows, known, asked };
+  directories.set(query, index);
+  return index;
+}
 
 /**
  * A channel's list read from the server names someone the app's directory lacks (an agent made a moment ago, a person
@@ -318,19 +351,18 @@ export function readUnknownMembers(
   orgId: string,
   members: readonly { type: "person" | "agent"; id: string }[],
 ) {
-  const agents = qc.getQueryData<Agent[]>(keys.agents(orgId));
-  const people = qc.getQueryData<Member[]>(keys.members(orgId));
-  const asked = askedFor.get(qc) ?? new Set();
-  askedFor.set(qc, asked);
-  const unknown = (m: (typeof members)[number]) => {
-    const known = m.type === "agent" ? agents?.some((a) => a.id === m.id) : people?.some((p) => p.userId === m.id);
-    if (known !== false || asked.has(`${orgId}:${m.id}`)) return false;
-    asked.add(`${orgId}:${m.id}`);
-    return true;
-  };
-  const missing = members.filter(unknown);
-  if (missing.some((m) => m.type === "agent")) readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
-  if (missing.some((m) => m.type === "person")) readList(qc, `${orgId}:people`, { queryKey: keys.members(orgId) });
+  if (!members.length) return;
+  const agents = keys.agents(orgId);
+  const people = keys.members(orgId);
+  const agent = directory<Agent>(qc, agents, (a) => a.id);
+  const person = directory<Member>(qc, people, (m) => m.userId);
+  const before = [agent?.asked.size, person?.asked.size];
+  for (const { type, id } of members) {
+    const index = type === "agent" ? agent : person;
+    if (index && !index.known.has(id)) index.asked.add(id);
+  }
+  if (agent?.asked.size !== before[0]) readList(qc, agents);
+  if (person?.asked.size !== before[1]) readList(qc, people);
 }
 
 /**
@@ -358,19 +390,8 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
   if (type === "artifact.created" || type === "artifact.updated" || type === "artifact.deleted") {
     const e = event as { artifact?: { id?: unknown }; artifactId?: unknown };
     const id = typeof e.artifact?.id === "string" ? e.artifact.id : e.artifactId;
-    // That file's own queries (its card, versions, bytes) and the lists it may sit in. Not every other file on the
-    // screen: each save used to read all their cards again and download all their previews again.
-    void qc.invalidateQueries(
-      typeof id === "string"
-        ? {
-            predicate: ({ queryKey: k }) =>
-              k[0] === "org" &&
-              k[1] === orgId &&
-              k[2] === "artifacts" &&
-              (k[3] === "list" || k[3] === "trash" || k[4] === id),
-          }
-        : { queryKey: keys.artifacts(orgId) },
-    );
+    if (typeof id === "string") readDrive(qc, orgId, id, type === "artifact.deleted");
+    else invalidate(qc, keys.artifacts(orgId));
     const channelId = (event as { channelId?: unknown }).channelId;
     if (type === "artifact.deleted" && typeof channelId === "string") {
       // Keep the conversation's loaded lists in place and flip only the removed file's attachment ref, matching what
@@ -385,7 +406,7 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
     return true;
   }
   if (event.type === "memory.updated") {
-    void qc.invalidateQueries({ queryKey: keys.memory(orgId, event.agentId) });
+    invalidate(qc, keys.memory(orgId, event.agentId));
     return true;
   }
   return false;
@@ -443,31 +464,32 @@ export function markFileDeleted(qc: QueryClient, orgId: string, channelId: strin
 export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
-    readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
-    readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
-    readList(qc, `${orgId}:team`, { queryKey: keys.team(orgId) });
-    readList(qc, `${orgId}:overview`, { queryKey: keys.overview(orgId) });
+    readList(qc, keys.agents(orgId));
+    readList(qc, keys.dms(orgId));
+    readList(qc, keys.team(orgId));
+    readList(qc, keys.overview(orgId));
     // Each channel's roster names them too, and so does an agent's open page.
     refreshChannelMembers(qc, orgId);
-    readList(qc, `${orgId}:agent-pages`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "detail") });
+    readList(qc, keys.agentPages(orgId), "detail");
     // The library and each agent's skills: an agent page saves its whole list, so a stale one would undo a card's.
-    readList(qc, `${orgId}:skills`, { queryKey: keys.skills(orgId) });
+    readList(qc, keys.skills(orgId));
     return true;
   }
   if (event.type === "channels.changed") {
-    readList(qc, `${orgId}:channels`, { queryKey: keys.channels(orgId) });
-    readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
+    readList(qc, keys.channels(orgId));
+    readList(qc, keys.dms(orgId));
     // A tab opened with an agent on another device.
-    readList(qc, `${orgId}:dm-tabs`, { queryKey: keys.dmTabs(orgId) });
+    readList(qc, keys.dmTabs(orgId));
     refreshChannelMembers(qc, orgId);
-    readList(qc, `${orgId}:agent-channels`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "channels") });
+    readList(qc, keys.agentPages(orgId), "channels");
     return true;
   }
   if (event.type === "org.members") {
     // Who is in which channel follows who is in the workspace (a newcomer joins #general and the invited channels).
     refreshChannelMembers(qc, orgId);
     // Roles decide whom an agent answers: its `canTalk` and the routines shown follow them.
-    for (const key of [
+    invalidate(
+      qc,
       keys.people(orgId),
       keys.members(orgId),
       keys.overview(orgId),
@@ -478,11 +500,10 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
       keys.channels(orgId),
       // Under `invitations`: the ones sent (one accepted leaves them) and the requests to join.
       keys.invitations(orgId),
-    ])
-      void qc.invalidateQueries({ queryKey: key });
+    );
     const agents = (event as { agents?: unknown }).agents;
     if (Array.isArray(agents) && agents.length) {
-      for (const id of agents.filter((a): a is string => typeof a === "string")) {
+      for (const id of new Set(agents.filter((a): a is string => typeof a === "string"))) {
         invalidate(qc, keys.agentDetail(orgId, id), keys.agentBrain(orgId, id));
       }
     }
@@ -562,14 +583,14 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   }
   // Someone changed their availability or line, or an agent its line (ADR 0084): the lists follow.
   if (event.type === "member.status") {
-    readList(qc, `${orgId}:people`, { queryKey: keys.people(orgId) });
+    readList(qc, keys.people(orgId));
     return true;
   }
   // An agent's run started, parked, came back or ended: its face and line follow, and so does "Trabalhando agora"
   // (work handed off in two agents' DM reaches no conversation's events).
   if (event.type === "agent.status") {
-    readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
-    readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
+    readList(qc, keys.agentStatus(orgId));
+    readList(qc, keys.working(orgId));
     return true;
   }
   // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.
@@ -583,26 +604,21 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (applyLocalAppsEvent(qc, orgId, event)) return true;
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
-    readList(qc, `${orgId}:drive`, {
-      predicate: ({ queryKey: k }) =>
-        k[0] === "org" && k[1] === orgId && k[2] === "artifacts" && (k[3] === "list" || k[3] === "trash"),
-    });
+    readDrive(qc, orgId);
     return true;
   }
   if (event.type === "wiki.page.updated") {
-    readList(qc, `${orgId}:wiki`, { queryKey: keys.wiki(orgId) });
+    readList(qc, keys.wiki(orgId));
     return true;
   }
   // Someone changed it, I was invited, or an agent proposes me an event.
   if (event.type === "calendar.changed" || event.type === "calendar.invited" || event.type === "calendar.proposal") {
-    readList(qc, `${orgId}:calendar`, { queryKey: keys.calendar(orgId) });
+    readList(qc, keys.calendar(orgId));
     return true;
   }
   // What agents learned on their own: every agent's memory list (the event names none).
   if (event.type === "memory.changed") {
-    readList(qc, `${orgId}:memory`, {
-      predicate: ({ queryKey: k }) => k[0] === "org" && k[1] === orgId && k[2] === "agent" && k[4] === "memory",
-    });
+    readList(qc, keys.agentPages(orgId), "memory");
     return true;
   }
   return false;

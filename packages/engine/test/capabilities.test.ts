@@ -19,16 +19,10 @@ import {
   toolAccess,
   toolDenyScope,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  // Some tests don't set up a database: close each one once.
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 test("capabilities come from the granted tools, grouped, with what needs approval", () => {
   const text = describeCapabilities([
@@ -160,7 +154,7 @@ const promptOf = (req: ModelRequest | undefined) => systemText(req?.system ?? ""
 
 test("the run's prompt lists exactly what the agent was granted", async () => {
   const gh = fakeGithub();
-  f = await setup({ artifactTools: true, toolSources: [gh.source], reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({ artifactTools: true, toolSources: [gh.source], reply: () => ({ chunks: ["ok"] }) });
   const ask = () =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev o que você faz?",
@@ -227,7 +221,7 @@ test("an agent that can ask for a signature is told to ask on its own once the f
 });
 
 test("61ee4a226b: skill instructions name only permitted actions, even behind search", async () => {
-  f = await setup();
+  const f = await setup();
   const catalog = await createSkillToolSource({ db: f.db, blobs: f.artifactDeps.blobs }).tools({
     db: f.db,
     orgId: f.org.id,

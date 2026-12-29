@@ -322,3 +322,47 @@ describe("Responder inside a thread", () => {
     expect(within(row("t-1")).queryByRole("button", { name: "Responder" })).toBeNull();
   });
 });
+
+test("the lab shares one context read and keeps a tied reply separate from a later moved message", async () => {
+  const state = seeded();
+  const root = state.messages.find((m) => m.id === "m-1");
+  if (!root) throw new Error("No root");
+  const reply = { ...inThread("reply", "resposta simultânea", 1, root.author), createdAt: root.createdAt };
+  const moved = {
+    ...reply,
+    id: "moved",
+    body: "trecho posterior",
+    createdAt: new Date(Date.parse(root.createdAt) + 1).toISOString(),
+  };
+  state.messages.push(reply, moved);
+  const api = createFakeApi(state);
+  const get = api.threads.get;
+  api.threads.get = async (org, id) => ({
+    ...(await get(org, id)),
+    context: {
+      channelId: ENG_ID,
+      firstMessageId: moved.id,
+      lastMessageId: moved.id,
+      excludedMessageIds: [],
+      moved: true,
+      direct: true,
+      count: 1,
+    },
+  });
+  let reads = 0;
+  api.threads.context = async () => {
+    reads++;
+    return [moved];
+  };
+  await renderApp(URL_OF("?thread=m-1"), { api });
+  await settle(12);
+  expect(document.querySelector(".shell[data-shape='lab'] .lab-side")).toBeTruthy();
+  expect(row("reply")?.textContent).toContain(reply.body);
+  expect(row("moved")).toBeNull();
+  const toggle = panel().querySelector(".thread-context__head");
+  if (!toggle) throw new Error("No context");
+  await click(toggle);
+  await settle(2);
+  expect(panel().textContent?.split(moved.body)).toHaveLength(2);
+  expect(reads).toBe(1);
+});

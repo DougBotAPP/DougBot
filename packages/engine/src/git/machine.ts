@@ -13,8 +13,10 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import type { ModelMessage } from "@dougbot/providers";
 import { getAgentCached } from "../agents";
 import { recordAudit } from "../audit";
+import { flattenContent } from "../brains/prompt";
 import { activeConnections } from "../connectors/connections";
 import type { MachineCaller, MachineCallOptions, MachineStatus } from "../machine-hub";
 import { MachineOfflineError, MachinePausedError, REMOVED_COMPUTER_MESSAGE } from "../machines";
@@ -241,12 +243,15 @@ export async function cloneOnMachine(
 }
 
 /** The repository the conversation names (newest text first), among `repos` (`owner/name`); null when none. */
-export function namedRepo(repos: readonly string[], texts: readonly string[]): string | null {
+export function namedRepo(repos: readonly string[], texts: Iterable<string>): string | null {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const text of texts) {
+    const lower = text.toLowerCase();
     let best: { repo: string; at: number } | null = null;
     for (const repo of repos) {
-      const name = repo.split("/")[1] ?? "";
+      const name = repo.slice(repo.indexOf("/") + 1);
+      // A full name contains its short name. Build boundary matchers only for plausible hits.
+      if (!lower.includes(name.toLowerCase())) continue;
       const patterns = [new RegExp(`(^|[^A-Za-z0-9_.-])${esc(repo)}(?![A-Za-z0-9_-])`, "i")];
       if (name.length >= 3) patterns.push(new RegExp(`(^|[^A-Za-z0-9_./-])${esc(name)}(?![A-Za-z0-9_/-])`, "i"));
       for (const p of patterns) {
@@ -269,6 +274,8 @@ export interface CodeSetup {
   pick?: { present: CodeStartRepo[]; primary?: string; credit?: string };
 }
 
+export const CODE_HISTORY_LIMIT = 8;
+
 type CodeStartRepo = { repo: string; dir: string; path?: string };
 
 /**
@@ -277,19 +284,18 @@ type CodeStartRepo = { repo: string; dir: string; path?: string };
  */
 export function codeStart(
   pick: NonNullable<CodeSetup["pick"]>,
-  turn: Pick<CodeTurn, "trigger" | "messages">,
+  turn: { trigger: string; messages: readonly Pick<ModelMessage, "content">[] },
 ): Pick<CodeSetup, "cwd" | "start"> {
-  const texts = [
-    turn.trigger,
-    ...turn.messages
-      .slice(-8)
-      .map((m) => m.content)
-      .reverse(),
-  ];
-  const named = namedRepo(
-    pick.present.map((r) => r.repo),
-    texts,
-  );
+  function* texts() {
+    yield turn.trigger;
+    const history = turn.messages;
+    for (let i = history.length - 1; i >= Math.max(0, history.length - CODE_HISTORY_LIMIT); i--) {
+      const message = history[i];
+      if (message) yield flattenContent(message.content);
+    }
+  }
+  const repos = pick.present.map((r) => r.repo);
+  const named = repos.length > 1 ? namedRepo(repos, texts()) : null;
   const start =
     pick.present.find((r) => r.repo === named) ??
     pick.present.find((r) => r.repo.toLowerCase() === pick.primary?.toLowerCase()) ??
@@ -338,6 +344,7 @@ export async function prepareAgentCode(
   turn: CodeTurn,
   options: { signal?: AbortSignal } = {},
 ): Promise<CodeSetup | null> {
+  const { orgId, agentId, threadRootId } = turn;
   const machineId = turn.session?.machineId;
   if (!machineId) return null;
   try {
@@ -365,7 +372,7 @@ export async function prepareAgentCode(
     const chat =
       turn.session?.cwd === "" &&
       !turn.session.ownFolder &&
-      !(turn.threadRootId && (await missionOfRun({ db: deps.db, ...turn, threadRootId: turn.threadRootId })));
+      !(threadRootId && (await missionOfRun({ db: deps.db, orgId, agentId, threadRootId })));
     if (!chat) {
       await sync([], false);
       return null;
@@ -389,7 +396,7 @@ export async function prepareAgentCode(
     );
     // Fresh each turn (GitHub's tokens last an hour; cached until a few minutes before), so the agent's own
     // `git fetch` keeps working between syncs.
-    const tokens = await directFetchTokens(deps, { ...turn, machineId }, status.protocol, repos);
+    const tokens = await directFetchTokens(deps, { orgId, agentId, machineId }, status.protocol, repos);
     const reply = await sync(
       repos.map((repo) => {
         const github = tokens.get(repo);
@@ -398,18 +405,15 @@ export async function prepareAgentCode(
       true,
     );
     const credit = await creditReady;
-    const present = reply.repos.filter((r) => {
+    // A removed checkout can stay on disk but no longer belongs in the turn.
+    const available = reply.repos.filter((r) => {
       const [owner = "", name = ""] = r.repo.split("/");
-      const there = r.status === "cloned" || r.status === "updated" || (r.status === "failed" && Boolean(r.head));
-      // Only what the agent may still use (a repository removed from its list stays on disk, unmentioned).
-      return there && repoInList(list, owner, name);
+      return repoInList(list, owner, name);
     });
-    const downloading = reply.repos
-      .filter((r) => {
-        const [owner = "", name = ""] = r.repo.split("/");
-        return r.status === "cloning" && repoInList(list, owner, name);
-      })
-      .map((r) => r.repo);
+    const present = available.filter(
+      (r) => r.status === "cloned" || r.status === "updated" || (r.status === "failed" && r.head),
+    );
+    const downloading = available.filter((r) => r.status === "cloning").map((r) => r.repo);
     const lower = new Set(present.map((r) => r.repo.toLowerCase()));
     const coming = new Set(downloading.map((r) => r.toLowerCase()));
     const notCloned = explicit.filter((r) => !lower.has(r.toLowerCase()) && !coming.has(r.toLowerCase()));

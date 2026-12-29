@@ -10,23 +10,18 @@ import {
   postPersonMessage,
   startSession,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /**
  * The browser extension's own conversation with each agent (docs/adr/doug-0078-browser-extension.md, addendum
  * 2026-12-18): a new session there never moves the apps' conversation, and neither lists the other's.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("the extension's conversation with an agent", () => {
   test("is its own: its sessions and messages stay out of the apps' DM, and each list shows only its own", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const app = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const chrome = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, { surface: "chrome" });

@@ -4,6 +4,14 @@
     "tabTitle": "DougBot · 你的团队和智能体，在同一对话中"
   },
   "common": {
+    "open": "打开",
+    "undo": "撤销",
+    "edit": "编辑",
+    "send": "发送",
+    "connect": "连接",
+    "copyLink": "复制链接",
+    "download": "下载",
+    "selectAll": "全选",
     "close": "关闭",
     "joinSentences": "{{a}}{{b}}",
     "cantUndo": "此操作无法撤销。",
@@ -630,7 +638,6 @@
       "writing": "撰写中"
     },
     "more": "更多消息操作",
-    "copyLink": "复制链接",
     "linkCopied": "链接已复制。",
     "reply": "回复",
     "quoteOf": "回复 {{name}}：{{excerpt}}。查看消息",
@@ -650,7 +657,6 @@
       "annotatingTitle": "可视化标注模式",
       "annotating": "正在标注页面（{{count}}/{{max}}）",
       "finishAnnotate": "完成",
-      "cancelAnnotate": "取消",
       "clickToPin": "点击页面上的元素即可标记（按 Esc 退出）。",
       "annotationsList": "已标注的元素",
       "annotationsCount_other": "{{count}} 处标注",
@@ -853,13 +859,8 @@
       "channels": "某个频道"
     },
     "ask": {
-      "title": "询问智能体",
-      "placeholder": "问 {{name}} 点什么",
-      "placeholder_female": "问 {{name}} 点什么",
       "label": "发给 {{name}} 的消息",
-      "label_female": "发给 {{name}} 的消息",
-      "agent": "智能体",
-      "send": "发送"
+      "label_female": "发给 {{name}} 的消息"
     },
     "waiting": {
       "title": "等你处理"
@@ -907,10 +908,6 @@
       "nextWeek": "下一周",
       "noneDay": "那天没有安排。",
       "noneWeek": "那周没有安排。",
-      "now": "现在",
-      "late": "已逾期",
-      "today": "今天 · {{day}}",
-      "tomorrow": "明天 · {{day}}",
       "wasDue": "截止 {{when}}",
       "due": "截止 {{when}}",
       "by": "{{when}}截止",
@@ -1000,7 +997,6 @@
     "aiUsageCreditsOf": "{{name}}：{{credits}} 积分",
     "apps": "应用",
     "help": "帮助",
-    "edit": "编辑",
     "clear": "清除",
     "memoryNew": "新建笔记",
     "memorySearch": "搜索笔记",
@@ -2570,7 +2566,6 @@
       "url": "服务地址",
       "token": "服务令牌",
       "sealed": "它会经服务验证并密封保存。没有人能再看到它。",
-      "save": "连接",
       "footer": "线路属于你，而不是此工作区：它适用于你拥有的每个工作区。每次通话由你的服务计费。",
       "removeTitle": "断开你的电话线路？",
       "removeText": "你拥有的工作区里的 Doug 将不再通过它拨打电话。",
@@ -3143,7 +3138,6 @@
       "footer": "更改会立即应用到此专项任务",
       "savedNow": "刚刚已保存",
       "saved": "已保存",
-      "undo": "撤销",
       "readOnly": "只有负责此专项任务的人可以更改这些设置。",
       "autonomy": {
         "sub": "专项任务何时停下来问你。",
@@ -4111,8 +4105,7 @@
       "move": "在通知之间移动",
       "done": "标为已处理",
       "unread": "标记为已读或未读",
-      "reply": "回复",
-      "open": "打开"
+      "reply": "回复"
     },
     "day": {
       "today": "今天",
@@ -4127,31 +4120,13 @@
     "speaker": "{{name}}：",
     "wait": {
       "title": "等你处理",
-      "stuckF": "{{names}} 已停下，等你回复。",
-      "stuckM": "{{names}} 已停下，等你回复。",
-      "stuckMany": "{{names}} 已停下，等你回复。",
-      "asks": "提问",
       "stoppedForF": "已停下 {{time}}",
       "stoppedForM": "已停下 {{time}}",
       "openThread": "打开对话",
-      "approval": "请求审批",
-      "decide": "在“审批”中决定",
       "wants": "<b>{{name}}</b> 想要<b>{{action}}</b>",
-      "why": "为什么？",
-      "hideWhy": "隐藏原因",
-      "openApprovals": "在“审批”中打开",
       "joinRequest_other": "{{name}} 等人申请加入",
       "joinRequestNames": "{{names}} 申请加入",
       "joinSuggestion": "{{by}} 推荐了 {{name}}",
-      "doing": {
-        "merge": "合并",
-        "deploy": "部署",
-        "rollback": "回滚",
-        "publish": "发布",
-        "delete": "删除数据",
-        "send": "向外部发送消息",
-        "draft": "保存草稿"
-      },
       "resolved": "{{name}} 收到了你的回复，已继续工作"
     },
     "what": {
@@ -4290,7 +4265,6 @@
     "restoreTip": "移回 · E",
     "snooze": "稍后提醒我",
     "snoozeShort": "提醒",
-    "open": "打开",
     "openTip": "打开 · ↵",
     "composer": {
       "replyTo": "回复 {{name}}",
@@ -4301,9 +4275,7 @@
       "reply": "回复",
       "sends": "发送",
       "closes": "关闭",
-      "escKey": "esc",
-      "cancel": "取消",
-      "send": "发送"
+      "escKey": "esc"
     },
     "snoozeMenu": {
       "heading": "再次提醒我",
@@ -4321,7 +4293,6 @@
       "doneQuestion": "{{name}} 仍在等待。问题会保留在对话中。",
       "doneApproval": "请求会保留在“审批”中。",
       "restored": "已移回收件箱",
-      "undo": "撤销",
       "readAll_other": "已将 {{count}} 条标为已读",
       "doneAll_other": "已将 {{count}} 条移到已完成",
       "sent": "回复已发送",
@@ -5884,7 +5855,6 @@
       "note": "之后你可以再换回 {{name}}。",
       "cancel": "暂不",
       "submit_other": "更换 {{count}} 个智能体",
-      "close": "关闭",
       "none": "目前没有其他电脑能运行这些智能体。请连接另一台电脑，或等这台恢复。",
       "on": "已开启",
       "has": "已有 {{brains}}",
@@ -5947,7 +5917,6 @@
     "deleteDesc": "其中的频道会移到顶部",
     "deleted_other": "已删除 {{name}}。{{count}} 个频道已移到顶部。",
     "deletedEmpty": "已删除 {{name}}。",
-    "undo": "撤销",
     "collapseAll": "全部收起",
     "expandAll": "全部展开",
     "newChannelHere": "在这里新建频道",
@@ -6338,13 +6307,8 @@
     "base": "基础",
     "everyoneName": "所有人",
     "orderHint": "位置更高的人管理下面的角色和成员。每个人名字的颜色来自其最高的角色。拖动以更改顺序。",
-    "reorder": "调整顺序",
-    "reorderDone": "完成",
-    "moveUp": "上移 {{name}}",
-    "moveDown": "下移 {{name}}",
     "back": "角色",
     "people_other": "{{count}} 位成员",
-    "canDo": "{{name}} 可以做什么",
     "administrator": "管理员",
     "administratorDesc": "除所有者专属的操作外，什么都能做。",
     "levels": {
@@ -6354,31 +6318,8 @@
       "manage": "管理",
       "custom": "自定义"
     },
-    "levelsOf": "在{{area}}中的级别",
-    "adjust": "逐项调整{{area}}",
-    "areaFoot": "在每个领域中，在“所有人”已有权限之外额外增加的内容。“调整”会显示每一项。",
-    "areaFootBase": "每个领域一个级别。“调整”会显示每一项。",
-    "fromEveryone": "来自“所有人”",
-    "fromAdmin": "来自“管理员”",
-    "viaAdmin": "全部，作为管理员",
-    "nothing": "无",
     "computer": {
       "title": "智能体的电脑",
-      "levels": {
-        "none": "无",
-        "browser": "仅浏览器",
-        "full": "整台电脑"
-      },
-      "every": {
-        "none": "仅限所有人已能做的",
-        "browser": "任何智能体的浏览器和登录请求，绝不包括整个屏幕或终端",
-        "full": "任何智能体的整个屏幕、控制和终端"
-      },
-      "own": {
-        "none": "任何人都不能查看或使用智能体的电脑、浏览器或登录请求",
-        "browser": "自己智能体的浏览器和发给本人的登录请求，绝不包括整个屏幕",
-        "full": "自己智能体以及本人连接的电脑的整个屏幕和终端"
-      },
       "steps": {
         "off": "不使用",
         "ownBrowser": "自己智能体的浏览器",
@@ -6422,12 +6363,10 @@
       "foot": "每个工作区至少有一位所有者。"
     },
     "peopleTitle": "成员",
-    "peopleSub_other": "{{count}} 位成员拥有{{name}}角色",
     "addPeople": "添加成员",
     "remove": "移除",
     "removeOf": "从{{name}}中移除 {{person}}",
     "nobody": "还没有人拥有{{name}}角色。",
-    "everyonePeople": "工作区中的每位成员都拥有“所有人”角色。",
     "soleOwner": "唯一的所有者不能退出此角色：请先让其他人成为所有者。",
     "lookTitle": "名称、颜色和图标",
     "name": "名称",
@@ -6454,7 +6393,6 @@
       "everyone": "“所有人”始终保留这个名称和图标。"
     },
     "newTitle": "创建角色",
-    "newSub": "之后可以随时修改。",
     "namePlaceholder": "例如：支持",
     "startFrom": "从这里开始",
     "templates": {
@@ -6475,7 +6413,6 @@
     "add": "添加",
     "addCount_other": "添加 {{count}} 位",
     "added_other": "{{count}} 位成员拥有{{name}}角色",
-    "rolesOf": "{{name}} 的角色",
     "rolesCta": "角色",
     "aboveYou": "高于你的角色",
     "search": "搜索角色",
@@ -6565,7 +6502,6 @@
     "holders": {
       "agent": "{{name}}是智能体。智能体没有角色。",
       "removed": "{{person}}不再拥有{{name}}",
-      "undo": "撤销",
       "selfTitle": "要把自己从{{name}}移除吗？",
       "selfText": "你将失去只有{{name}}给你的权限。只有比你高的人才能还给你。",
       "noMatch": "没有与“{{q}}”匹配的人。"
@@ -7220,18 +7156,9 @@
     }
   },
   "invite": {
-    "invitedYou": "{{name}} 邀请你加入 {{org}}",
-    "invitedYouNoName": "你受邀加入 {{org}}",
-    "joinAs": "你将以<b>{{role}}</b>身份加入。",
     "getApp": "获取手机应用",
     "emailHelp": "此邀请仅对这个邮箱有效。",
     "createPassword": "设置密码",
-    "accept": "接受并加入 {{org}}",
-    "haveAccountWithEmail": "已经用这个邮箱注册过账号？",
-    "signedInAs": "你已登录为 {{email}}。",
-    "wrongAccount": "此邀请发送给了 {{email}}。请退出登录，再用那个邮箱登录以接受邀请。",
-    "expiredTitle": "此邀请已过期",
-    "expiredText": "邀请的有效期为 7 天。",
     "askNew": "请求新的邀请",
     "askedNew": "请求已发送",
     "askNewFailed": "无法从这里发出请求：这个链接可能已被新的邀请替换或已被取消。请查找最新的邀请邮件，或联系邀请你的人。",
@@ -7408,31 +7335,8 @@
       "customer": "起草客户回复",
       "competition": "调研竞争对手"
     },
-    "stepsLabel": "入门步骤",
     "deleteLink": "删除此工作区",
-    "optionalTag": "可选",
     "stepDone": "（已完成）",
-    "stepNames": {
-      "workspace": "工作区",
-      "context": "背景信息",
-      "import": "带上你的智能体",
-      "agents": "智能体",
-      "brand": "你的品牌",
-      "computer": "电脑",
-      "ai": "AI",
-      "team": "团队",
-      "done": "完成"
-    },
-    "hosts": {
-      "ada": "你好，我是 Ada。我会和你一起把一切设置好。",
-      "lia": "你好，我是 Lia。我负责做研究。",
-      "theo": "很高兴认识你，我是 Theo。我负责整理团队的任务。",
-      "atlas": "嗨，我是 Atlas。我负责照看电脑。"
-    },
-    "progress": {
-      "left_other": "还剩 {{count}} 步",
-      "done": "全部就绪"
-    },
     "company": {
       "title": "介绍一下你的公司",
       "lead": "公司名称、做什么、在哪里能找到它。团队在开始任何工作前都会先读这些。",
@@ -7449,62 +7353,12 @@
     },
     "flow": {
       "steps": {
-        "name": "你的公司",
-        "business": "你们做什么",
-        "you": "关于你",
-        "team": "你的团队",
-        "who": "谁加入",
-        "brand": "你的品牌",
         "plan": "开启团队",
-        "ai": "AI",
-        "people": "邀请成员",
-        "namePersonal": "用途",
-        "teamPersonal": "你的智能体",
-        "whoPersonal": "谁加入",
-        "brandPersonal": "你的品牌",
-        "planPersonal": "开启智能体",
-        "aiPersonal": "连接 AI"
+        "planPersonal": "开启智能体"
       },
       "stepOf": "第 {{n}} 步，共 {{total}} 步",
       "lodi": {
-        "name": "你好，{{first}}。我是{{name}}。大约两分钟，我们一起把团队组建好。",
-        "business": "有了这些，我就知道该请谁加入团队了。",
-        "team": "这是我会组建的团队。之后可以随时修改。",
-        "teamMade": "团队已经组好了。准备好了我们就继续。",
-        "teamMadePersonal": "你的智能体已经到了。准备好了我们就继续。",
-        "who": "Doug 团队已经懂这门手艺。现在选择谁加入，其余的以后再说。",
-        "brand": "在让他们开工之前，教他们你的品牌。ROSA 和 SONY 每做一条内容前都会读它。",
-        "plan": "有了套餐之后，只差连接一个 AI。我会告诉你在哪里连接。",
-        "planThen": "套餐开通后，下一个界面就是连接你的 AI。",
-        "you": "组建团队前，先简单了解一下你。",
-        "youPersonal": "在你的智能体之前，先简单了解一下你。",
-        "ask": "在别处已经有团队了？我把它完整地搬过来。",
-        "start": "我为你们的业务准备了一个现成的团队。也可以先从我们两个开始。",
-        "askPersonal": "已经在别处使用智能体了？我把它们全部搬过来。",
-        "bring": "复制请求，粘贴到 {{app}}，再把回复带回来。剩下的交给我。",
-        "bringFiles": "把应用导出的内容拖到这里。剩下的交给我。",
-        "bringMcp": "在应用里按步骤操作，它会自己在这里创建智能体。我会留意它们的到来。",
-        "found": "找到你的团队了。看看大家是不是都在。",
-        "foundPersonal": "找到你的智能体了。看看是不是都在。",
-        "ai": "最后一步。选择你已经在用的 AI，团队就会醒来。",
-        "aiPersonal": "最后一步。选择你已经在用的 AI，我就会醒来。",
-        "aiThen": "选择你已经在用的 AI，团队就会醒来。之后只剩邀请成员了。",
-        "aiThenAlone": "选择你已经在用的 AI，我就会醒来。之后只剩邀请成员了。",
-        "connected": "好了。在工作区里叫我，我带你看看其余的。",
-        "connectedThen": "好了。现在只剩邀请和你一起工作的人了。",
-        "people": "现在轮到成员了。把他们的邮箱告诉我，我来发送邀请。",
-        "peopleLink": "现在轮到成员了。把链接发给他们，我会把每个申请展示给你。"
-      },
-      "you": {
-        "title": "现在，说说你",
-        "lead": "你的名字和照片会显示给团队和智能体。",
-        "leadPersonal": "你的名字和照片会显示给你的智能体。",
-        "photo": "你的照片",
-        "build": "创建头像",
-        "edit": "编辑头像",
-        "upload": "上传照片",
-        "area": "你负责哪方面的工作？",
-        "areaHint": "可选。只是想了解谁在使用 DougBot。"
+        "plan": "有了套餐之后，只差连接一个 AI。我会告诉你在哪里连接。"
       },
       "area": {
         "options": {
@@ -7517,114 +7371,8 @@
           "other": "其他"
         }
       },
-      "preview": {
-        "label": "你的工作区，随你的回答而变化",
-        "name": "你的工作区",
-        "ghost": "你的团队会出现在这里",
-        "ghostPersonal": "你的智能体会出现在这里"
-      },
-      "team": {
-        "title": "你的团队",
-        "madeLead": "它们已经在工作区里了。之后可以逐个调整。",
-        "start": {
-          "title": "你想怎样开始组建团队？",
-          "lead": "之后都可以修改，不会丢失任何内容。",
-          "template": "从现成的团队开始",
-          "templateText_other": "{{template}}模板中的 {{count}} 个智能体，各有自己的频道，例行任务也已备好。",
-          "scratch": "从零开始",
-          "scratchText": "只有你的得力助手 {{name}}。每个智能体之后按你的方式逐个创建。",
-          "scratchWho": "{{name}}，以及你将创建的智能体",
-          "see": "查看现成的团队",
-          "scratchGo": "只带着 {{name}} 继续",
-          "doug": "从 Doug 团队开始",
-          "dougBadge": "推荐",
-          "dougText": "负责 Doug 运营的团队：设计、视频、广告、策略、社交媒体、代码和财务。他们不带任何记忆，准备好学习你的公司。",
-          "dougWho_other": "{{count}} 个 智能体",
-          "dougGo": "选择谁加入"
-        },
-        "ask": {
-          "title": "你已经在其他应用中有智能体了吗？",
-          "lead": "如果有，我会把整个团队搬过来：指令、技能和例行工作。",
-          "leadPersonal": "如果有，我会把它们全部搬过来：指令、技能和例行工作。",
-          "none": "还没有使用任何智能体",
-          "noneText": "我会根据你们做的事，为 {{org}} 组建一个团队。",
-          "noneTextPersonal": "先从我们两个开始。智能体以后随时都能加。",
-          "from": "从 {{app}} 导入",
-          "fresh": "组建新团队",
-          "freshPersonal": "不带智能体继续",
-          "skip": "跳过这一步",
-          "skipText": "智能体可以以后逐个创建。"
-        },
-        "bring": {
-          "title": "从 {{app}} 导入你的团队",
-          "titlePersonal": "从 {{app}} 导入你的智能体",
-          "titleOther": "从其他应用导入你的团队",
-          "titleOtherPersonal": "从其他应用导入你的智能体",
-          "lead": "只需一分钟。那边什么都不会变。",
-          "ask": "让 {{app}} 导出",
-          "paste": "粘贴到你和 {{app}} 的对话中。",
-          "reply": "它会回复一段 JSON：复制完整的回复，粘贴到下面的输入框。",
-          "field": "在这里粘贴 {{app}} 的回复",
-          "placeholder": "回复中的 JSON",
-          "read": "读取回复",
-          "fresh": "我更想组建一个新团队"
-        },
-        "found": {
-          "title_other": "在 {{app}} 中找到 {{count}} 个智能体",
-          "lead": "它们会带着已有的指令、技能和例行工作过来。之后什么都能改。",
-          "bring": "导入团队",
-          "bringPersonal": "导入智能体"
-        }
-      },
-      "who": {
-        "title": "谁加入你的团队？",
-        "lead": "取消勾选你现在不需要的人。以后可以在 团队 › 新建 智能体 里叫任何人。",
-        "fixed": "保留",
-        "teamOf_other": "他的团队有 {{count}} 个",
-        "countAgents_other": "团队的智能体",
-        "countSkills_other": "专业技能",
-        "countRoutines_other": "就绪例程（在你开启前暂停）",
-        "skillsCount_other": "{{count}} 项专业技能",
-        "note": "没有人带着别的公司的记忆、客户或文件。",
-        "qg": "在 {{channel}}",
-        "needsComputer": "需要一台已连接的电脑",
-        "connectComputer": "使用电脑",
-        "computerPending": "还缺一台已连接的电脑：{{names}}。",
-        "create": "创建团队",
-        "required": "必填"
-      },
-      "brand": {
-        "title": "把你的品牌教给团队",
-        "lead": "ROSA 从这里取视觉识别，SONY 取视频风格，社交媒体取语气。一切都只留在你的工作区。",
-        "company": "公司名称",
-        "companyPlaceholder": "Aurora 面包店",
-        "site": "网站",
-        "instagram": "Instagram",
-        "instagramPlaceholder": "@company",
-        "audience": "受众",
-        "audiencePlaceholder": "谁向你购买？",
-        "tone": "语气",
-        "toneOwn": "自己写",
-        "tonePlaceholder": "用你的话：品牌怎么说话",
-        "manual": "品牌手册、logo、字体和颜色",
-        "manualText": "PDF、Figma、图片或链接。它会变成整个团队的「{{company}} 品牌」技能。",
-        "manualPick": "选择文件",
-        "manualLink": "粘贴链接",
-        "manualLinkPlaceholder": "https://drive.google.com/…",
-        "manualAdd": "添加",
-        "required": "必填",
-        "saved": "已上传",
-        "failed": "未上传：{{reason}}",
-        "missingCompany": "填写公司名称。",
-        "missingTone": "选择一种语气，或用自己的话写。",
-        "removeSaved": "也会从已保存的品牌里去掉。去掉吗?",
-        "madeTitle": "团队学会了你的品牌",
-        "made": "「{{company}} 品牌」现在是 ROSA、SONY、社交媒体和 CHESS 读取的技能。"
-      },
       "plan": {
         "title": "开启你的团队",
-        "lead": "你的团队已就绪。有了套餐和 AI，今天就能开工。",
-        "leadAlone": "有了套餐和 AI，你的得力助手今天就能开工。其他智能体以后再创建。",
         "asleep": "在套餐开通前休眠中",
         "price": "<b>{{name}}套餐</b> · 每月 {{price}}",
         "name": "<b>{{name}}套餐</b>",
@@ -7635,27 +7383,13 @@
         "skip": "稍后开启，先看看工作区",
         "next": "下一步：连接你的 AI。",
         "titlePersonal": "开启你的智能体",
-        "leadPersonal": "有了套餐和 AI，今天就能开工。",
         "asleepPersonal": "在套餐开通前休眠中",
         "ctaPersonal": "开启智能体"
       },
       "ai": {
-        "titlePersonal": "连接一个 AI，让你的智能体开始思考",
-        "titleAlone": "连接一个 AI，让 {{name}} 开始思考",
         "later": "稍后连接",
-        "doneTitle": "好了。{{org}} 的团队已经在思考了。",
-        "doneTitlePersonal": "好了。{{name}} 已经在思考了。",
-        "doneLead": "你的 {{label}} 为所有智能体作答。之后可以逐个更换。",
-        "doneLeadAny": "你连接的 AI 为所有智能体作答。之后可以逐个更换。",
         "connected": "已连接",
-        "enter": "进入工作区",
-        "awake": "你的团队醒了",
-        "answer_other": "{{names}} 已经能回复了。",
-        "readyPersonal": "你的智能体准备好了",
-        "readyAlone": "{{name}} 准备好了",
-        "wakePersonal": "只差一个 AI 就能醒来。",
-        "awakePersonal": "你的智能体醒了",
-        "awakeAlone": "{{name}} 醒了"
+        "enter": "进入工作区"
       },
       "people": {
         "title": "谁和你一起工作？",
@@ -7665,90 +7399,18 @@
       },
       "account": "你的账号"
     },
-    "railValue": {
-      "context": "已填写",
-      "skipped": "已跳过",
-      "later": "稍后",
-      "on": "已开启",
-      "ai": "已连接",
-      "invites_other": "{{count}} 份邀请"
-    },
     "back": "返回",
     "leave": "返回 {{name}}",
     "actions": {
-      "continue": "继续",
-      "create_other": "创建 {{count}} 个智能体",
-      "saveAndContinue": "保存并继续",
-      "invite_other": "邀请 {{count}} 人"
-    },
-    "yourCompany": "你的公司",
-    "purpose": {
-      "title": "你打算用 DougBot 做什么？",
-      "lead": "之后可以更改，不会丢失任何内容。",
-      "personal": "给我自己用",
-      "personalText": "照顾你一天的智能体。",
-      "team": "给我的团队用",
-      "teamText": "人和智能体一起工作，有频道、角色和审批。",
-      "personalExamples": "早上7点的一天 · 账单 · 训练",
-      "teamExamples": "客户支持 · 财务 · 报告",
-      "personalLine": "照看你一天的智能体。",
-      "teamLine": "人和智能体在同一个地方。",
-      "activities": {
-        "agenda": "今日日程",
-        "home": "家务",
-        "bills": "账单",
-        "studies": "学习",
-        "travel": "旅行",
-        "support": "客户支持",
-        "finance": "财务",
-        "reports": "报告",
-        "sales": "销售"
-      }
+      "continue": "继续"
     },
     "personal": {
       "name": "个人"
     },
     "workspace": {
-      "title": "你的工作区叫什么名字？",
-      "lead": "团队和智能体在这里交流。",
-      "zone": "时区：{{zone}}",
-      "zoneChange": "更改",
-      "logoHelp": "透明背景的 PNG 效果最好。它会显示在每个人的侧边栏中。",
-      "logoPick": "选择标志",
-      "logoChange": "更换标志",
-      "name": "名称",
       "namePlaceholder": "例如：Acme",
-      "timezone": "时区",
-      "timezoneHelp": "用于例行工作和提醒。根据你的浏览器自动识别。",
       "inviteOnly": "目前创建新工作区需要邀请。",
       "inviteOnlyAsk": "目前创建新工作区需要邀请。请发邮件到 {{email}} 申请。"
-    },
-    "vault": {
-      "title": "已经在 Obsidian 中写过文档？",
-      "text": "它会成为工作区的 Wiki。",
-      "ready": "已就绪",
-      "optional": "可选",
-      "when": "继续后会导入 Wiki。"
-    },
-    "context": {
-      "title": "公司是做什么的？",
-      "lead": "我和其他智能体回答之前都会先读这段内容。",
-      "starters": {
-        "sell": {
-          "label": "你们卖什么",
-          "text": "我们卖的是："
-        },
-        "who": {
-          "label": "面向谁",
-          "text": "我们的客户："
-        },
-        "rules": {
-          "label": "内部规矩",
-          "text": "内部规矩："
-        }
-      },
-      "label": "背景信息",
-      "placeholder": "例如：{{org}} 向零售商销售库存管理软件。我们用英语和客户沟通。只在周二部署，由 John 批准。"
     },
     "import": {
       "title": "已经在其他应用中使用智能体了？",
@@ -7981,45 +7643,13 @@
         "tooMany": "一次的项目太多了。取消勾选一些，先导入，再导入其余的。"
       }
     },
-    "agents": {
-      "title": "保留这个团队？",
-      "lead": "我已经加入了：不想要谁就取消勾选。",
-      "listLabel": "现成的智能体",
-      "importedTitle": "这是你的智能体，还要别的吗？",
-      "importedLabel": "导入的智能体"
-    },
     "brain": {
-      "title": "思考方式",
       "failed": "有些智能体无法切换到 {{computer}} 上的 {{brand}} 账号。你可以在每个智能体的页面上切换。"
-    },
-    "presets": {
-      "theo": {
-        "name": "Theo",
-        "role": "产品经理",
-        "desc": "整理任务，保持路线图最新。"
-      },
-      "ada": {
-        "name": "Ada",
-        "role": "开发",
-        "desc": "在分支上编写代码、审核 PR、排查 bug。"
-      },
-      "lia": {
-        "name": "Lia",
-        "role": "研究",
-        "desc": "研究市场、竞争对手和用户反馈。",
-        "instructions": "研究市场、竞争对手和用户反馈。\n先看来源（反馈、数据分析、网络、以往的研究）并注明出处：链接、数字和日期。\n最后给出建议，而不只是摘要。"
-      },
-      "atlas": {
-        "name": "Atlas",
-        "role": "运维",
-        "desc": "监控错误、队列和部署。"
-      }
     },
     "keyStep": {
       "title": "它们将使用哪个 AI？",
       "lead": "用你的 AI 套餐登录：不需要 API 密钥。",
       "paid": "你的 DougBot 套餐已生效。它们的电脑正在准备中。",
-      "confirming": "正在确认此工作区 DougBot 套餐的付款。",
       "leadNoComputer": "你的智能体可以用 API 密钥思考，或者在你连接的电脑上用你的 AI 套餐思考。"
     },
     "jev": {
@@ -8027,11 +7657,7 @@
       "lead": "TypeSafe 推出的 Jev 会为它们快速做决定。"
     },
     "budget": {
-      "title": "每个智能体的支出上限",
-      "label": "每个智能体每月上限（美元）",
-      "perMonth": "/月",
-      "noteKey": "仅限 API 用量，由密钥的服务商收费，而不是 DougBot。智能体达到上限时会停下并告诉你。套餐不计入这里。",
-      "notePlatform": "仅限 API 用量。智能体达到上限时会停下并告诉你。"
+      "noteKey": "仅限 API 用量，由密钥的服务商收费，而不是 DougBot。智能体达到上限时会停下并告诉你。套餐不计入这里。"
     },
     "keySite": "在 {{site}} 创建密钥。",
     "keyNotPlan": "请使用按量付费的密钥：订阅套餐的密钥只能用于编程工具。",
@@ -8084,20 +7710,8 @@
       }
     },
     "team": {
-      "title": "还有谁和你一起工作？",
-      "payment": "选择 DougBot 套餐后，你就可以邀请团队了。",
-      "lead": "通过邮件邀请他们，或分享链接。",
-      "leadLink": "把邀请链接分享给他们。",
-      "emails": "邮箱",
       "placeholder": "name@company.com",
-      "more": "更多邮箱…",
-      "emailsHint": "每个人都会收到邀请邮件并直接加入。",
-      "invalidHelp": "请检查标出的邮箱：它们不会被邀请。",
-      "sent": "已邀请",
-      "link": "邀请链接",
-      "linkHint": "30 天内有效。可以在“成员”中停用。",
-      "linkHelp": "每个申请的人都由你批准。",
-      "meet": "他们会在 #general 见面："
+      "emailsHint": "每个人都会收到邀请邮件并直接加入。"
     },
     "done": {
       "title": "欢迎来到 {{org}}",
@@ -8129,7 +7743,6 @@
         "skip": "不发送，直接打开 #general"
       }
     },
-    "skip": "跳过这一步",
     "confirmation": {
       "sent": "我们已向 {{email}} 发送了确认链接。",
       "first": "已经被邀请了？请先确认你的邮箱。"
@@ -8410,7 +8023,6 @@
     "dropHere": "把智能体拖到这里",
     "moved": "{{name}} 已移到 {{group}}",
     "movedOut": "{{name}} 已离开 {{group}}",
-    "undo": "撤销",
     "instructionsLabel": "此部门的通用指令",
     "instructionsPlaceholder": "可选，此部门中所有智能体都会共同遵循的规则。",
     "instructionsEmpty": "此部门还没有设置通用指令。"
@@ -8542,7 +8154,6 @@
       "lodi": "和你一起整理团队",
       "hint": "把智能体拖到另一个频道，{{name}} 会准备好更改，由你来应用",
       "proposed": "{{name}} 已在你们的对话中准备好更改。请在那里应用。",
-      "open": "打开",
       "reasonMove": "从团队地图：把 {{agent}} 从 #{{from}} 移到 #{{to}}。",
       "reasonJoin": "从团队地图：把 {{agent}} 加入 #{{to}}。",
       "waiting_other": "{{count}} 个请求等待审批",
@@ -10080,7 +9691,6 @@
   "inlineProposal": {
     "group": "{{name}} 提出的修改",
     "groupMany": "{{name}} 针对 {{count}} 个智能体的修改建议",
-    "edit": "编辑",
     "open": "在“建议”中打开"
   },
   "newChannel": {
@@ -11315,16 +10925,6 @@
     "going": "进行中",
     "failed": "未完成"
   },
-  "agentProfile": {
-    "works": "工作方式",
-    "asks": "征求你的同意",
-    "knows": "已经知道的",
-    "knowsCount_other": "{{count}} 项",
-    "uses": "{{name}} 可以使用 {{app}}",
-    "revokeTitle": "要从 {{name}} 收回 {{app}} 吗？",
-    "revokeText": "{{name}} 现在起不再使用 {{app}}。你随时可以再给它。",
-    "revoke": "收回"
-  },
   "teamOffice": {
     "search": "搜索智能体或任务",
     "layout": "布局",
@@ -11969,7 +11569,6 @@
       "mail": "邮件"
     },
     "changed": "已更改",
-    "undo": "撤销",
     "undoLabel": "撤销：{{what}}",
     "before": "之前：",
     "change": "更改",
@@ -12148,10 +11747,7 @@
       "learnedEmptyTitle": "从每次修正中学习",
       "howTo": "操作方法",
       "disputed": "有争议",
-      "edit": "编辑",
       "forget": "忘记",
-      "save": "保存",
-      "cancel": "取消",
       "forgotten": "已忘记。如需恢复，可在“已归档”中找到。",
       "saved": "已保存，现在算作已验证。",
       "reachAll": "所有工作区",
@@ -13272,8 +12868,6 @@
     },
     "filters": "筛选成员",
     "rolesOf": "{{name}} 的角色",
-    "rolesAdd": "添加角色",
-    "rolesChange": "更改角色",
     "moreOf": "{{name}} 的更多操作",
     "passwordLink": {
       "item": "生成新密码链接",
@@ -13281,8 +12875,7 @@
       "title": "{{name}} 的新密码链接",
       "lead": "只能用一次，1 小时内有效。通过你们平时聊天的地方发送。",
       "label": "链接",
-      "making": "正在生成链接…",
-      "copy": "复制链接"
+      "making": "正在生成链接…"
     },
     "everyoneNote": "“所有人”适用于工作区中的每个人。",
     "everyoneNotePersonal": "没有角色时，对方使用智能体。有了{{role}}，对方会帮你一起管理。",
@@ -13348,14 +12941,10 @@
       "checkMarked": "请检查标出的邮箱：它们不会收到邀请。",
       "pasteHelp": "也可以粘贴一个列表：用逗号、空格分隔，或每行一个。",
       "leftOut": "已经在这里或已被邀请的人不会再收到邀请。",
-      "withNote": "附带留言",
-      "alsoJoin": "同时加入",
-      "generalAlways": "所有人都会加入 #{{channel}}",
       "note": "邮件中的留言",
       "optional": "（可选）",
       "notePlaceholder": "你好，来加入 {{org}} 吧：团队和智能体都在这里。",
       "notePlaceholderPersonal": "嗨，来这里吧：我的智能体也能帮你。",
-      "or": "或发送链接",
       "send_other": "邀请 {{count}} 人",
       "sent": "已向 {{email}} 发送邀请。",
       "sentMany": "已发送 {{count}} 份邀请。",
@@ -13368,46 +12957,29 @@
         "open": "查看链接"
       },
       "role": {
-        "titleOnePersonal": "{{name}} 在这里可以做什么？",
-        "leadPersonal": "之后可以修改。",
         "uses": "使用智能体",
         "usesText": "和智能体对话，并使用共享给他们的内容。",
         "helps": "帮你一起管理",
         "helpsText": "可以像你一样修改智能体、设置和成员。能看到这里共享的所有内容，但看不到你的私信。"
       },
       "where": {
-        "titleOne": "{{name}} 一开始加入哪些群组？",
-        "titleMany": "这些成员一开始加入哪些群组？",
-        "titleOnePersonal": "{{name}} 一开始加入哪些群聊？",
-        "titleManyPersonal": "这些成员一开始加入哪些群聊？",
-        "lead": "每个人都从 #{{channel}} 开始。其他的由你来选。",
-        "label": "群组",
-        "labelPersonal": "群聊",
-        "everyone": "所有人加入",
         "private": "私密 · 你在其中",
         "people_other": "{{count}} 人"
       },
       "again": "邀请更多人",
       "finish": "完成",
       "linkStep": {
-        "title": "这是 {{org}} 的链接。",
-        "titlePersonal": "这是你的工作区的链接。",
         "lead": "打开链接的人会申请加入。我会把每个申请展示给你，由你批准。",
         "how1": "对方打开链接，说明自己是谁。",
         "how2": "申请会发给能邀请的人，在这里和手机上都能看到。",
-        "how3": "你批准时，选择对方以什么角色加入。",
-        "waiting_other": "{{count}} 个申请在等你处理",
-        "seeRequests": "查看申请",
-        "byEmail": "通过邮件邀请"
+        "how3": "你批准时，选择对方以什么角色加入。"
       }
     },
     "invitations": {
-      "title": "已发送的邀请",
       "empty": "没有未处理的邀请。",
       "label": "发给 {{email}} 的邀请",
       "mine": "你的邀请",
       "by": "{{name}} 发出的邀请",
-      "sentWhen": "{{when}}发送",
       "expires": "{{left}}后过期",
       "expired": "{{when}}已过期",
       "renewedState": "已续期 · 有效期至 {{date}}",
@@ -13427,13 +12999,10 @@
       "drop": "移除",
       "dropped": "{{email}} 已从列表中移除。",
       "more": "{{email}} 的更多操作",
-      "changeRole": "更改角色",
       "cancel": "取消邀请",
       "linkStays": "重新发送不会更换链接。如果它发给了错误的人，请取消后重新邀请。",
       "cancelled": "已取消 {{email}} 的邀请。",
-      "roleTitle": "{{email}} 的角色",
-      "roleText": "更改对方加入后获得的权限。链接保持不变。",
-      "roleSaved": "{{email}} 将以 {{roles}} 身份加入。"
+      "roleText": "更改对方加入后获得的权限。链接保持不变。"
     },
     "suggest": {
       "title": "想邀请谁加入 {{org}}？",
@@ -13480,7 +13049,6 @@
     },
     "activeNow": "当前活跃",
     "joined": "{{when}}加入",
-    "roleOf": "{{name}} 的角色",
     "agents": "智能体",
     "requests": {
       "title": "加入申请",
@@ -13512,7 +13080,6 @@
     },
     "link": {
       "title": "邀请链接",
-      "help": "每个申请的人都由管理员批准。有效期至 {{date}}。",
       "make": "生成链接",
       "turnOff": "停用",
       "turnOffTitle": "停用这个链接？",
@@ -13520,8 +13087,6 @@
       "earlier": "之前的链接，由 {{name}} 于{{when}}生成。有效期至 {{date}}。",
       "earlierNoName": "之前的链接，生成于{{when}}。有效期至 {{date}}。",
       "until": "有效期至 {{date}}",
-      "renew": "续期",
-      "renewed": "链接有效期已延长至 {{date}}。链接本身不变。",
       "none": "没有有效的链接。"
     },
     "ownerLine": "所有者：{{name}}",
@@ -13915,7 +13480,6 @@
     "emptyTitle": "为工作指定负责人和日期",
     "panelLabel": "任务 #{{number}}",
     "openPage": "打开任务页面",
-    "close": "关闭",
     "moved": "#{{number}} 已移至{{status}}。",
     "movedTo": "已移至{{column}}",
     "newIn": "在{{column}}中新建任务",
@@ -14039,7 +13603,6 @@
         "canceled": "已取消的任务会移到“已取消”的第一列。"
       },
       "create": "添加列",
-      "cancel": "取消",
       "created": "已创建 {{name}} 列",
       "createdDetail": "在{{stage}}中",
       "renamed": "列已重命名为 {{name}}",
@@ -14052,7 +13615,6 @@
       "deleted": "已删除 {{name}} 列",
       "deletedDetail_other": "{{count}} 个任务已移到 {{name}}"
     },
-    "undo": "撤销",
     "criteriaLabel": "验收标准 {{done}} / {{total}}",
     "checkedBy": "由 {{name}} 勾选",
     "auto": "自动",
@@ -14154,7 +13716,6 @@
       "due": "截止日期（可选）",
       "dueHelp": "{{example}} 或 {{exampleYear}}。",
       "dueInvalid": "请使用 {{example}} 或 {{exampleYear}}。",
-      "cancel": "取消",
       "create": "创建任务",
       "created": "任务 #{{number}} 已创建。",
       "notStarted": "任务 #{{number}} 已创建，但 {{name}} 没有开始。",
@@ -14216,7 +13777,6 @@
       "toggle_other": "对话，{{count}} 条消息",
       "title": "任务对话",
       "messages_other": "{{count}} 条消息",
-      "open": "打开",
       "start": "讨论这个任务",
       "close": "关闭对话"
     },
@@ -14768,7 +14328,6 @@
     "resume": "恢复",
     "pause": "暂停",
     "edit": "编辑",
-    "editName": "编辑 {{name}}",
     "editTitle": "编辑例行工作",
     "more": "更多操作：{{name}}",
     "duplicate": "复制",
@@ -14887,8 +14446,6 @@
     "once": "一次 · {{date}}（{{weekday}}）{{time}}{{zone}}",
     "reminder": "提醒",
     "onceChip": "一次性任务",
-    "recurringChip": "重复",
-    "fired": "已触发",
     "canceled": "已取消",
     "done": "已完成",
     "doneToggle": "已完成（{{count}}）",
@@ -14917,12 +14474,8 @@
     "next": "下次：{{when}}",
     "waitingEvent": "等待下一个事件",
     "paused": "已暂停",
-    "last": "上次：{{when}} · {{summary}}",
-    "never": "上次：从未运行",
     "runNow": "立即运行",
-    "running": "运行中…",
     "runs": "查看运行记录",
-    "runsTitle": "运行记录：{{name}}",
     "noRuns": "还没有运行记录。",
     "statusWord": {
       "ok": "已回答",
@@ -14990,8 +14543,6 @@
       "agentRoutines_other": "{{count}} 个例行工作",
       "andMore": "{{name}} 等另外 {{count}} 个",
       "pick": "查看 {{name}} 的例行工作",
-      "restLater_other": "另有 {{count}} 个智能体稍后运行",
-      "restIdle_other": "{{count}} 个在接下来 {{hours}} 小时内没有安排",
       "showAll": "全部显示",
       "legend": {
         "ok": "已回答",
@@ -15009,14 +14560,12 @@
       "when": "时间",
       "where": "发送到哪里",
       "runs": "运行记录",
-      "runningBy": "{{name}} 正在处理",
       "firstRun": "第一次在{{when}}。",
       "eventEvery": "每次事件到来时运行。",
       "state": {
         "live": "运行中",
         "paused": "已暂停",
-        "done": "已完成",
-        "running": "运行中"
+        "done": "已完成"
       },
       "report": "何时发布",
       "runsOn": "在哪里运行",
@@ -15282,7 +14831,6 @@
         "prompt": "查看已逾期的任务。了解是什么阻碍了进度，并向负责人提出具体的下一步措施或重新安排时间。"
       }
     },
-    "close": "关闭",
     "event": {
       "sentry": {
         "issue_created": "Sentry 出现新错误"
@@ -15371,13 +14919,9 @@
         "notMcpRoutine": "此例行任务不会因 MCP 事件而开始。"
       }
     },
-    "when": {
-      "event": "时间：{{event}}"
-    },
     "form": {
       "active": "运行中：按计划运行",
       "title": "标题",
-      "save": "保存",
       "saved": "例行工作已保存。{{next}}",
       "savedNoNext": "例行工作已保存。",
       "utcHint": "这个例行工作使用 UTC 时间运行。要改用 {{zone}} 吗？",
@@ -15398,7 +14942,6 @@
         "connector": "MillionSend 邮件"
       },
       "frequency": "频率",
-      "frequencyPlaceholder": "例如：每周一上午 9 点",
       "onceWhen": "时间",
       "oncePlaceholder": "例如：明天下午 5 点",
       "onceRepeats": "这是重复的时间。请选择“重复的例行工作”。",
@@ -15411,7 +14954,6 @@
       "timezone": "时区",
       "event": "事件",
       "eventHelp": "通过 {{org}} 的连接器传入。智能体会把事件作为上下文。",
-      "cancel": "取消",
       "create": "创建例行工作",
       "created": "例行工作已创建。",
       "required": "请说明智能体要做什么。",
@@ -15730,7 +15272,6 @@
     "occurrences": "次后",
     "timezone": "时区",
     "upcoming": "接下来",
-    "phrase": "或直接输入",
     "phrasePlaceholder": "例如：每 2 周的周一和周三上午 9 点",
     "s": {
       "once": "一次，在 {{date}}",
@@ -15859,7 +15400,6 @@
     "allDay": "全天",
     "now": "现在",
     "recurring": "重复日程",
-    "edit": "编辑",
     "delete": "删除",
     "deleted": "日程已删除。",
     "moved": "日程已移动。",
@@ -15899,10 +15439,8 @@
       "location": "地点或链接",
       "locationPlaceholder": "会议室、地址或通话链接",
       "description": "描述",
-      "cancel": "取消",
       "create": "创建日程",
-      "created": "日程已创建。",
-      "save": "保存"
+      "created": "日程已创建。"
     }
   },
   "skills": {
@@ -19519,7 +19057,6 @@
       "unknown": "暂时无法连接，请稍后再试。",
       "no_databases": "此用户无法打开此服务器上的任何数据库。请检查权限或名称开头。"
     },
-    "connect": "连接",
     "connectedToast": "{{name}} 已连接。",
     "connectedToastAll_other": "{{name}} 已连接，共 {{count}} 个数据库。",
     "count_other": "{{count}} 个数据库",
@@ -21522,7 +21059,6 @@
     },
     "webhook": "Webhook 地址",
     "webhookHelp": "这里智能体的回复会签名后发送到此地址。留空：应用通过 API 读取。",
-    "save": "保存",
     "create": "连接",
     "edit": "编辑",
     "actions": "{{name}} 的操作",
@@ -23840,7 +23376,6 @@
     "readOnlyDrive": "只有文件的创建者和管理员能更改谁可以查看。",
     "savedOnlyYou": "现在只有你能看到这个文件。",
     "savedOnlyMaker": "现在只有 {{name}} 能看到这个文件。",
-    "undo": "撤销",
     "fileRef": "文件 {{title}}",
     "fileRefNone": "无权访问的文件",
     "also": "{{text}}。也已与 {{who}} 共享。"
@@ -24501,7 +24036,6 @@
     "lead": "每位客户在自己的链接上审批你的帖子，无需账号。帖子等待审批时，会通过电子邮件和 WhatsApp 通知客户的联系人。",
     "add": "添加客户",
     "addTitle": "新客户",
-    "edit": "编辑",
     "editTitle": "客户",
     "remove": "移除",
     "removeTitle": "移除此客户？",
@@ -24517,7 +24051,6 @@
     "addContact": "添加联系人",
     "dropContact": "移除联系人",
     "link": "客户链接",
-    "copy": "复制链接",
     "copied": "已复制链接",
     "copyFailed": "无法复制链接",
     "revoked": "链接已被撤销",
@@ -24569,7 +24102,6 @@
       },
       "tools": {
         "label": "演示文稿工具",
-        "undo": "撤销",
         "redo": "重做",
         "newSlide": "新建幻灯片",
         "newSlideLayout": "按版式新建幻灯片",
@@ -24720,8 +24252,7 @@
         "addSeries": "添加系列",
         "notNumber": "请输入数字",
         "fix": "每个数值都填上数字后才能看到图表",
-        "insert": "插入图表",
-        "save": "保存"
+        "insert": "插入图表"
       },
       "table": {
         "size": "表格大小",
@@ -24760,12 +24291,10 @@
       },
       "menu": {
         "cut": "剪切",
-        "copy": "复制",
         "paste": "粘贴",
         "duplicate": "创建副本",
         "editText": "编辑文字",
         "editTable": "编辑单元格",
-        "selectAll": "全选",
         "delete": "删除"
       },
       "clipboard": {
@@ -24793,7 +24322,6 @@
       "title": "文档标题",
       "placeholder": "开始写作，或在对话中请智能体帮忙",
       "toolbar": "文档工具",
-      "undo": "撤销",
       "redo": "重做",
       "style": {
         "label": "文字样式",
@@ -24899,7 +24427,6 @@
         "closing": "这个工作区正在被删除，其中的文件只能查看。"
       },
       "present": "演示",
-      "download": "下载",
       "formats": {
         "xlsx": "Excel（.xlsx）",
         "csv": "CSV（.csv，第一个工作表）",
@@ -24915,7 +24442,6 @@
         "saveVersion": "保存版本…",
         "duplicate": "创建副本",
         "showInDrive": "在 Drive 中显示",
-        "copyLink": "复制链接",
         "trash": "移到回收站",
         "shortcuts": "键盘快捷键"
       },
@@ -24932,7 +24458,6 @@
       "notHere": "这类文件暂时还不能在这里打开。",
       "copyTitle": "{{title}}（副本）",
       "duplicated": "已创建副本：{{title}}",
-      "open": "打开",
       "notFound": {
         "title": "这个文件不存在，或没有共享给你",
         "back": "返回 Drive"
@@ -24995,7 +24520,6 @@
       "shortcuts": {
         "title": "键盘快捷键",
         "general": "通用",
-        "undo": "撤销",
         "redo": "重做",
         "saveVersion": "保存一个版本",
         "show": "显示快捷键",
@@ -25009,7 +24533,6 @@
         "italic": "斜体",
         "fillDown": "向下填充",
         "clear": "清除单元格",
-        "selectAll": "全选",
         "slides": "在演示文稿中",
         "duplicate": "创建副本",
         "remove": "删除",
@@ -25072,8 +24595,6 @@
         "button": "评论",
         "placeholder": "在这里提出修改",
         "who": "{{name}} 来修改",
-        "send": "发送",
-        "cancel": "取消",
         "failed": "评论没有发出。请重试。",
         "open": "未解决的评论",
         "done": "已由 {{name}} 完成",
@@ -25184,7 +24705,6 @@
       },
       "actions": {
         "cut": "剪切",
-        "copy": "复制",
         "paste": "粘贴",
         "duplicate": "创建副本",
         "delete": "删除",
@@ -25193,8 +24713,7 @@
         "editText": "编辑文字",
         "openFile": "打开文件",
         "addNote": "新建便签",
-        "addText": "新建文字",
-        "selectAll": "全选"
+        "addText": "新建文字"
       },
       "arrange": {
         "label": "排列",
@@ -25357,7 +24876,6 @@
       "inspector": {
         "title": "图片",
         "generated": "生成的图片",
-        "close": "关闭",
         "prompt": "描述",
         "model": "模型",
         "askedBy": "请求者",
@@ -25365,9 +24883,7 @@
         "references": "参考图片",
         "variations": "变体",
         "edit": "用 AI 编辑",
-        "download": "下载",
         "copy": "复制图片",
-        "open": "打开",
         "size": "{{w}} × {{h}} 像素",
         "uploaded": "上传到这块白板"
       }
@@ -25404,7 +24920,6 @@
       "toolbar": "电子表格工具",
       "readOnly": "只读",
       "empty": "这个电子表格是空的",
-      "undo": "撤销",
       "redo": "重做",
       "numberFormat": "数字格式",
       "formats": {
@@ -26054,7 +25569,6 @@
     "seeTip": "查看详情",
     "open": "打开",
     "act": {
-      "connect": "连接",
       "see": "查看",
       "fold": "关闭",
       "portal": "发送到门户",
@@ -26385,7 +25899,6 @@
       }
     },
     "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
-    "save": "保存",
     "saved": "已保存。",
     "saveError": "无法保存。请重试。",
     "discard": "放弃更改",
@@ -27184,7 +26697,6 @@
     "selected_other": "已选 {{count}} 个",
     "clearSelection": "清除选择",
     "someone": "某人",
-    "undo": "撤销",
     "adjustAction": "调整",
     "status": {
       "needsYou": "等你处理",
@@ -27265,7 +26777,6 @@
       "moved_other": "{{count}} 条消息已移到话题 {{title}}",
       "by": "由 {{name}} · {{time}}",
       "open": "打开话题",
-      "openShort": "打开",
       "reply": "回复",
       "replies_other": "{{count}} 条回复",
       "replying_other": "{{names}} 正在话题中回复",
@@ -28520,10 +28031,8 @@
     "label": "操作",
     "react": "回应",
     "reply": "回复",
-    "copy": "复制",
     "copyText": "复制文本",
     "textCopied": "文本已复制。",
-    "copyLink": "复制链接",
     "openComputer": "打开电脑",
     "linkCopied": "链接已复制。",
     "saveToWiki": "保存到 Wiki",
@@ -28535,14 +28044,11 @@
     "unpin": "取消置顶",
     "pinned": "消息已置顶。",
     "unpinned": "已取消置顶。",
-    "open": "打开",
     "openInBrowser": "在浏览器中打开",
-    "download": "下载",
     "conversation": "发消息",
     "agentPage": "查看主页",
     "back": "后退",
     "forward": "前进",
-    "reload": "重新加载",
     "search": "搜索或提问…",
     "look": "右键菜单",
     "lookOurs": "DougBot",
@@ -28654,7 +28160,6 @@
     },
     "menu": {
       "label": "更多",
-      "open": "打开",
       "refresh": "立即更新",
       "change": "请 {{name}} 修改",
       "schedule": "更改更新时间",
@@ -28763,8 +28268,7 @@
       "label": "固定到仪表盘",
       "done": "已固定到 {{where}}",
       "doneUpdating": "已固定到 {{where}} · {{name}} {{schedule}}重做",
-      "subtitle": "它会保留图表的数据。它的智能体也可以让它保持最新。",
-      "open": "打开"
+      "subtitle": "它会保留图表的数据。它的智能体也可以让它保持最新。"
     },
     "home": "我的首页",
     "seeMore": "查看更多",
@@ -29317,8 +28821,7 @@
       "pause": "暂停",
       "resume": "继续",
       "stop": "停止",
-      "empty": "当前对话没有进行中的任务。",
-      "open": "打开"
+      "empty": "当前对话没有进行中的任务。"
     }
   },
   "houseAi": {
@@ -30807,7 +30310,6 @@
     },
     "chat": {
       "openWorkspace": "打开工作区",
-      "back": "返回",
       "switchTo": "和 {{workspace}} 的 Doug 交谈",
       "empty": "还没有和这个 Doug 的消息。打个招呼吧。",
       "noDm": "和这个 Doug 的对话还没准备好。打开工作区来开始。",

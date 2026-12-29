@@ -216,15 +216,15 @@ export const seesAgentDetails = (a: AgentAccessFields, userId: string, membershi
  * agent's page wouldn't show that person. Open for an agent nobody owns, and with nobody behind the work (`null`): it
  * is the agent's own then.
  */
-export async function workingsOpenTo(
-  db: Executor,
-  orgId: string,
-  a: AgentAccessFields,
-  userId: string | null,
-): Promise<boolean> {
-  if (!a.ownerUserId || !userId || a.ownerUserId === userId || a.audienceMode === "everyone") return true;
-  const membership = await getMembership(db, userId, orgId);
-  return keptFor(a, userId, membership?.roleIds ?? []) || editsAgent(a, userId, membership);
+export function workingsOpenFor(a: AgentAccessFields, userId: string | null, membership: Viewer) {
+  return (
+    !a.ownerUserId || !userId || keptFor(a, userId, membership?.roleIds ?? []) || editsAgent(a, userId, membership)
+  );
+}
+
+export async function workingsOpenTo(db: Executor, orgId: string, a: AgentAccessFields, userId: string | null) {
+  if (!userId || workingsOpenFor(a, userId, null)) return true;
+  return workingsOpenFor(a, userId, await getMembership(db, userId, orgId));
 }
 
 /**

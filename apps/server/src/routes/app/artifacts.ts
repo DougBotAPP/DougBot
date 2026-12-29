@@ -24,6 +24,7 @@ import {
   DRAW_OPTIONS,
   deleteArtifact,
   deleteFolder,
+  deriveSecret,
   drawBlock,
   exportLive,
   exportPanorama,
@@ -73,15 +74,16 @@ import {
 } from "../../http/multipart-stream";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
+  described,
   errors,
+  isUuid,
   json,
   MULTIPART_SLACK_BYTES,
-  noContent,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 
 const tags = ["Drive"];
@@ -101,7 +103,7 @@ const Kind = z.enum([
   "slides",
   "canvas",
 ]);
-const Author = z.object({ type: z.enum(["agent", "person"]), id: z.string() });
+const Author = z.object({ type: z.enum(["agent", "person"]), id: scalar.text });
 
 /** A comma-separated list in a query string, each item read by `item` (at most 50). */
 const csv = <T>(description: string, item: z.ZodType<T, string>) =>
@@ -127,11 +129,11 @@ const AuthorKey = z
 
 /** What people send as a file's content; the document stays first (`Content` returns it as a live file's). */
 const textContents = [
-  z.object({ kind: z.literal("document"), markdown: z.string() }),
-  z.object({ kind: z.literal("table"), columns: z.array(z.string()), rows: z.array(z.array(z.string())) }),
-  z.object({ kind: z.literal("diff"), files: z.array(z.object({ path: z.string(), patch: z.string() })) }),
-  z.object({ kind: z.literal("diagram"), mermaid: z.string() }),
-  z.object({ kind: z.literal("html"), html: z.string() }),
+  z.object({ kind: z.literal("document"), markdown: scalar.text }),
+  z.object({ kind: z.literal("table"), columns: z.array(scalar.text), rows: z.array(z.array(scalar.text)) }),
+  z.object({ kind: z.literal("diff"), files: z.array(z.object({ path: scalar.text, patch: scalar.text })) }),
+  z.object({ kind: z.literal("diagram"), mermaid: scalar.text }),
+  z.object({ kind: z.literal("html"), html: scalar.text }),
 ] as const;
 
 /** What people send to create or edit: never a `file` (those are uploads). */
@@ -140,13 +142,13 @@ const ContentInput = z.discriminatedUnion("kind", [...textContents]).openapi("Ar
 const FileContent = z
   .object({
     kind: z.literal("file"),
-    name: z.string().openapi({ description: "Original file name." }),
-    contentType: z.string(),
-    size: z.number().openapi({ description: "Bytes." }),
-    sha256: z.string(),
-    text: z.string().optional().openapi({ description: "Small UTF-8 text files only (≤ 40k characters)." }),
-    width: z.number().int().optional().openapi({ description: "A picture's width in pixels, when known." }),
-    height: z.number().int().optional().openapi({ description: "A picture's height in pixels, when known." }),
+    name: described.text("Original file name."),
+    contentType: scalar.text,
+    size: described.number("Bytes."),
+    sha256: scalar.text,
+    text: described.optionalText("Small UTF-8 text files only (≤ 40k characters)."),
+    width: described.optionalInteger("A picture's width in pixels, when known."),
+    height: described.optionalInteger("A picture's height in pixels, when known."),
   })
   .openapi("ArtifactFileContent", {
     description: "An uploaded file as is: metadata only; the bytes come from the download link.",
@@ -162,7 +164,7 @@ const Content = z
     // A document is a live file (ADR 0200): its card's preview, and its Markdown for the apps that show it read-only.
     z.object({
       kind: z.literal("document"),
-      markdown: z.string(),
+      markdown: scalar.text,
       preview: livePreview("its first blocks, how many it has and where it came from"),
     }),
     ...textContents.slice(1),
@@ -174,24 +176,23 @@ const Content = z
         type: "object",
         description: "The block's parts, data and formulas, drawn by the apps (ADR 0113). Either this or html.",
       }),
-      html: z
-        .string()
-        .optional()
-        .openapi({ description: "The agent's own page, which runs only when a person opens it. Either this or spec." }),
-      subtitle: z.string().optional(),
+      html: described.optionalText(
+        "The agent's own page, which runs only when a person opens it. Either this or spec.",
+      ),
+      subtitle: scalar.optionalText,
     }),
     z.object({
       kind: z.literal("poll"),
-      question: z.string(),
-      options: z.array(z.string()),
-      multiple: z.boolean(),
+      question: scalar.text,
+      options: z.array(scalar.text),
+      multiple: scalar.boolean,
     }),
     z.object({
       kind: z.literal("choices"),
       questions: z.array(
         z.object({
-          question: z.string(),
-          options: z.array(z.object({ label: z.string(), description: z.string().optional() })),
+          question: scalar.text,
+          options: z.array(z.object({ label: scalar.text, description: scalar.optionalText })),
         }),
       ),
     }),
@@ -227,8 +228,8 @@ const Audience = z
     z.object({ kind: z.literal("workspace") }),
     z.object({
       kind: z.literal("channel"),
-      name: z.string(),
-      private: z.boolean(),
+      name: scalar.text,
+      private: scalar.boolean,
       outside: z.literal(true).optional().openapi({
         description: "I don't read the channel: the file was shared with me (ADR 0157), so it can't be opened.",
       }),
@@ -249,8 +250,8 @@ const Audience = z
 const Sharing = z
   .object({
     mode: z.enum(["conversation", "people", "everyone"]),
-    userIds: z.array(z.string()).max(200),
-    roleIds: z.array(z.string()).max(200),
+    userIds: z.array(scalar.text).max(200),
+    roleIds: z.array(scalar.text).max(200),
   })
   .openapi("ArtifactSharing", {
     description:
@@ -260,109 +261,107 @@ const Sharing = z
 /** Where a live file's conversation lives (ADR 0199): the chat's routes read and post to this thread. */
 const FileConversationRef = z
   .object({
-    channelId: z.uuid().openapi({ description: "The conversation's own channel (kind `file`): the chat's routes." }),
-    rootId: z.uuid().openapi({ description: "The thread's root: replies go to it (`threadId`)." }),
+    channelId: described.uuid("The conversation's own channel (kind `file`): the chat's routes."),
+    rootId: described.uuid("The thread's root: replies go to it (`threadId`)."),
   })
   .openapi("FileConversationRef");
 
 const FileConversation = FileConversationRef.extend({
-  count: z.number().int().openapi({ description: "Messages in it." }),
-  lastAt: z.string().nullable(),
+  count: described.integer("Messages in it."),
+  lastAt: scalar.nullableText,
   participants: z.array(Author).openapi({ description: "The first ones to write, oldest first (at most 5)." }),
-  working: z.boolean().openapi({ description: "An agent's turn is live in it." }),
+  working: described.boolean("An agent's turn is live in it."),
 }).openapi("FileConversation");
 
 export const Artifact = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     kind: Kind,
-    title: z.string(),
-    version: z.number(),
-    channelId: z.uuid().nullable(),
-    threadId: z.uuid().nullable(),
+    title: scalar.text,
+    version: scalar.number,
+    channelId: scalar.nullableUuid,
+    threadId: scalar.nullableUuid,
     createdBy: Author,
     updatedBy: Author,
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    canEdit: z.boolean(),
-    untrusted: z.boolean().openapi({
-      description:
-        "HTML and files: never rendered on the app's origin (sandboxed iframe on another origin, or download).",
-    }),
-    inDrive: z.boolean().openapi({ description: "False for a block or a poll, which live in their conversation." }),
-    canDelete: z.boolean().openapi({ description: "I may move it to the trash (and restore it)." }),
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
+    canEdit: scalar.boolean,
+    untrusted: described.boolean(
+      "HTML and files: never rendered on the app's origin (sandboxed iframe on another origin, or download).",
+    ),
+    inDrive: described.boolean("False for a block or a poll, which live in their conversation."),
+    canDelete: described.boolean("I may move it to the trash (and restore it)."),
     audience: Audience,
     sharing: Sharing,
-    canShare: z.boolean().openapi({
-      description:
-        "I may change its sharing: it lives in a conversation not everyone reads, and I read it there; or it is a file of the Drive itself, and I made it or I'm an administrator.",
-    }),
+    canShare: described.boolean(
+      "I may change its sharing: it lives in a conversation not everyone reads, and I read it there; or it is a file of the Drive itself, and I made it or I'm an administrator.",
+    ),
     conversation: FileConversation.nullable().optional().openapi({
       description:
         "A live file's conversation (ADR 0199), once someone opened or wrote in it; null until then and for other kinds.",
     }),
-    folderId: z.uuid().nullable().openapi({ description: "Its Drive folder; null: the top of the Drive." }),
-    expiresAt: z.string().nullable().openapi({
-      description: "A draft: it goes to the trash on its own at this time unless a new version comes first.",
-    }),
+    folderId: described.nullableUuid("Its Drive folder; null: the top of the Drive."),
+    expiresAt: described.nullableText(
+      "A draft: it goes to the trash on its own at this time unless a new version comes first.",
+    ),
   })
   .openapi("Artifact");
 
 const DriveFolder = z
   .object({
-    id: z.uuid(),
-    parentId: z.uuid().nullable(),
-    name: z.string(),
+    id: scalar.uuid,
+    parentId: scalar.nullableUuid,
+    name: scalar.text,
     createdBy: Author,
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    files: z.number().int().openapi({ description: "Files I see in it, not counting its folders'." }),
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
+    files: described.integer("Files I see in it, not counting its folders'."),
   })
   .openapi("DriveFolder", { description: "A folder of the Drive (docs/adr/doug-0036-drive-folders.md)." });
-const FolderParams = OrgParams.extend({ folderId: z.uuid() });
+const FolderParams = OrgParams.extend({ folderId: scalar.uuid });
 
 export const Poll = z
   .object({
-    id: z.string(),
-    closesAt: z.string(),
-    closedAt: z.string().nullable(),
-    people: z.number().openapi({ description: "How many people can answer." }),
-    votes: z.array(z.object({ userId: z.string(), option: z.number() })),
+    id: scalar.text,
+    closesAt: scalar.text,
+    closedAt: scalar.nullableText,
+    people: described.number("How many people can answer."),
+    votes: z.array(z.object({ userId: scalar.text, option: scalar.number })),
   })
   .openapi("Poll");
 
 export const BlockState = z
   .object({
-    id: z.string(),
-    version: z.number(),
-    state: z.record(z.string(), z.unknown()),
+    id: scalar.text,
+    version: scalar.number,
+    state: z.record(scalar.text, z.unknown()),
     changes: z.record(
-      z.string(),
+      scalar.text,
       z.object({
-        by: z.string(),
-        name: z.string(),
-        at: z.string(),
-        drawn: z.number().optional().openapi({ description: "Drawn by the server among this many options." }),
+        by: scalar.text,
+        name: scalar.text,
+        at: scalar.text,
+        drawn: described.optionalNumber("Drawn by the server among this many options."),
       }),
     ),
-    rev: z.number().openapi({ description: "Goes up on every change: keep the newest." }),
+    rev: described.number("Goes up on every change: keep the newest."),
   })
   .openapi("BlockState");
 
 export const Choices = z
   .object({
-    id: z.string(),
+    id: scalar.text,
     answer: z
       .object({
-        userId: z.string(),
-        picks: z.array(z.number()).openapi({
+        userId: scalar.text,
+        picks: z.array(scalar.number).openapi({
           description:
             "The option picked for each question, in order. One past the question's last option: a written answer (`others`).",
         }),
-        messageId: z.string().nullable(),
-        at: z.string(),
+        messageId: scalar.nullableText,
+        at: scalar.text,
         others: z
-          .array(z.string().nullable())
+          .array(scalar.nullableText)
           .optional()
           .openapi({ description: "What was written for each question answered in words (null for a picked option)." }),
       })
@@ -373,16 +372,16 @@ export const Choices = z
 /** The generation a picture or a video came from (ADR doug-0011): its id, model and how it was asked. */
 const MediaGenerationFact = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     kind: z.enum(["image", "video"]),
-    model: z.string(),
-    prompt: z.string(),
-    quality: z.string().nullable(),
-    aspect: z.string().nullable(),
-    seconds: z.number().nullable(),
-    credits: z.number(),
-    agentId: z.uuid().nullable(),
-    createdAt: z.string(),
+    model: scalar.text,
+    prompt: scalar.text,
+    quality: scalar.nullableText,
+    aspect: scalar.nullableText,
+    seconds: scalar.nullableNumber,
+    credits: scalar.number,
+    agentId: scalar.nullableUuid,
+    createdAt: scalar.text,
   })
   .openapi("MediaGenerationFact");
 
@@ -390,14 +389,14 @@ export const ArtifactDetail = Artifact.extend({
   generation: MediaGenerationFact.nullable().optional().openapi({
     description: "The media generation that made this file, when one did.",
   }),
-  shownVersion: z.number(),
+  shownVersion: scalar.number,
   content: Content,
-  versioned: z.boolean().openapi({
-    description: "It keeps versions (a history, new versions): false for a snapshot such as a screenshot.",
-  }),
+  versioned: described.boolean(
+    "It keeps versions (a history, new versions): false for a snapshot such as a screenshot.",
+  ),
 }).openapi("ArtifactDetail");
 
-const ArtifactParams = OrgParams.extend({ artifactId: z.uuid() });
+const ArtifactParams = OrgParams.extend({ artifactId: scalar.uuid });
 const VersionQuery = z.object({ version: z.coerce.number().int().min(1).optional() });
 
 /**
@@ -429,10 +428,9 @@ function copyName(asked: string | undefined): string | null {
 }
 
 export function artifactRoutes(deps: AppDeps) {
+  const cursorKey = Buffer.from(deriveSecret(deps.config.DOUGBOT_SECRET, "drive-cursor"), "hex");
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   /**
    * An upload read as it arrives (`readStreamedUpload`): the file goes to disk, counted and hashed, so up to
    * `ARTIFACT_LIMITS.fileBytes` never sits whole in memory, and a request that states no length is held to the same
@@ -468,7 +466,7 @@ export function artifactRoutes(deps: AppDeps) {
   const field = (fields: Record<string, string>, name: string, max: number, uuid = false) => {
     const value = fields[name];
     if (value === undefined || value === "") return undefined;
-    if (value.length > max || (uuid && !z.uuid().safeParse(value).success)) {
+    if (value.length > max || (uuid && !isUuid(value))) {
       throw new ValidationError(`${name} is not valid`);
     }
     return value;
@@ -496,62 +494,50 @@ export function artifactRoutes(deps: AppDeps) {
     return out;
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts",
+  workspace.get(
+    "/artifacts",
     {
       summary: "Files you can see, newest update first",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          q: z.string().max(200).optional(),
-          kind: Kind.optional(),
-          kinds: csv("Comma-separated kinds: any of them.", Kind),
-          channelId: z.uuid().optional(),
-          channelIds: csv("Comma-separated channel or DM ids: in any of them.", z.uuid()),
-          authorType: z.enum(["agent", "person"]).optional(),
-          authorId: z.string().optional(),
-          /** With `authorType`/`authorId`: made or changed by them (any version), not only made. */
-          changed: z.literal("1").optional(),
-          authors: csv(
-            "Comma-separated `agent:<id>` or `person:<id>`: made or last changed by any of them.",
-            AuthorKey,
-          ),
-          who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
-          folderId: z
-            .union([z.uuid(), z.literal("root")])
-            .optional()
-            .openapi({ description: "In this Drive folder; `root`: in no folder. Absent: anywhere." }),
-          deep: z
-            .literal("1")
-            .optional()
-            .openapi({ description: "With `folderId`: also in the folders under it (with `root`: anywhere)." }),
-          drafts: z.literal("1").optional().openapi({ description: "Only drafts." }),
-          sort: z.enum(["recent", "name", "kind"]).optional(),
-          cursor: z
-            .string()
-            .regex(/^\d{1,7}$/)
-            .optional()
-            .openapi({ description: "`nextCursor` of the page before." }),
-          limit: z.coerce.number().int().min(1).max(ARTIFACT_PAGE_MAX).optional(),
-        }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            artifacts: z.array(Artifact),
-            nextCursor: z.string().nullable().openapi({ description: "Where the next page starts; null at the end." }),
-            counts: z
-              .record(z.string(), z.number().int())
-              .optional()
-              .openapi({ description: "First page only: how many files per kind for these filters, kinds left out." }),
-          }),
-        ),
-        ...errors,
-      },
+      query: z.object({
+        q: z.string().max(200).optional(),
+        kind: Kind.optional(),
+        kinds: csv("Comma-separated kinds: any of them.", Kind),
+        channelId: scalar.optionalUuid,
+        channelIds: csv("Comma-separated channel or DM ids: in any of them.", scalar.uuid),
+        authorType: z.enum(["agent", "person"]).optional(),
+        authorId: scalar.optionalText,
+        /** With `authorType`/`authorId`: made or changed by them (any version), not only made. */
+        changed: z.literal("1").optional(),
+        authors: csv("Comma-separated `agent:<id>` or `person:<id>`: made or last changed by any of them.", AuthorKey),
+        who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
+        folderId: z
+          .union([scalar.uuid, z.literal("root")])
+          .optional()
+          .openapi({ description: "In this Drive folder; `root`: in no folder. Absent: anywhere." }),
+        deep: z
+          .literal("1")
+          .optional()
+          .openapi({ description: "With `folderId`: also in the folders under it (with `root`: anywhere)." }),
+        drafts: z.literal("1").optional().openapi({ description: "Only drafts." }),
+        sort: z.enum(["recent", "name", "kind"]).optional(),
+        cursor: z
+          .string()
+          .max(4096)
+          .regex(/^(?:\d{1,7}|v1\.[\w-]+\.[\w-]+\.[\w-]+)$/)
+          .optional()
+          .openapi({ description: "`nextCursor` of the page before." }),
+        limit: z.coerce.number().int().min(1).max(ARTIFACT_PAGE_MAX).optional(),
+      }),
+      responses: returns.object({
+        artifacts: z.array(Artifact),
+        nextCursor: described.nullableText("Where the next page starts; null at the end."),
+        counts: z
+          .record(scalar.text, scalar.integer)
+          .optional()
+          .openapi({ description: "First page only: how many files per kind for these filters, kinds left out." }),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       const query = c.req.valid("query");
       const author = query.authorType && query.authorId ? { type: query.authorType, id: query.authorId } : undefined;
       const filters = {
@@ -569,98 +555,79 @@ export function artifactRoutes(deps: AppDeps) {
         drafts: query.drafts === "1",
       };
       const limit = query.limit ?? 100;
-      const offset = Number(query.cursor ?? 0);
       const page = await listArtifactsPage(db, userId, orgId, {
         ...filters,
         sort: query.sort,
         limit,
-        offset,
+        cursorKey,
+        cursor: query.cursor,
         includeCounts: !query.cursor,
       });
       return c.json(page, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/week",
+  workspace.get(
+    "/artifacts/week",
     {
       summary: "How many files you see were made on each of the last seven days, in your time zone",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
-          tz: z.string().max(64).openapi({
-            description:
-              "The person's IANA time zone (`America/Sao_Paulo`, `EST5EDT`, `Japan`): whose days are counted. A name Postgres knows, never an offset like `+05:30`.",
-          }),
+      query: z.object({
+        who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
+        tz: z.string().max(64).openapi({
+          description:
+            "The person's IANA time zone (`America/Sao_Paulo`, `EST5EDT`, `Japan`): whose days are counted. A name Postgres knows, never an offset like `+05:30`.",
         }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            days: z.array(z.number().int()).openapi({ description: "Seven counts, oldest day first and today last." }),
-          }),
-        ),
-        ...errors,
-      },
+      }),
+      responses: returns.object({
+        days: z.array(scalar.integer).openapi({ description: "Seven counts, oldest day first and today last." }),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { who, tz } = c.req.valid("query");
       if (!(await knownTimeZone(db, tz)))
         throw new ValidationError("an IANA time zone name, never an offset", "artifact.time_zone");
-      const days = await artifactsMadeByDay(db, person(c.get("user").id), orgId, { who, timeZone: tz });
+      const days = await artifactsMadeByDay(db, person(userId), orgId, { who, timeZone: tz });
       return c.json({ days }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts",
+  workspace.post(
+    "/artifacts",
     {
       summary: "Create a file (in the Drive, or in a channel you belong to)",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            title: z.string().min(1).max(200),
-            channelId: z.uuid().nullable().optional(),
-            content: ContentInput,
-          }),
-        ),
-      },
-      responses: { 201: json(ArtifactDetail, "Created"), ...errors },
+      body: objectBody({
+        title: z.string().min(1).max(200),
+        channelId: z.uuid().nullable().optional(),
+        content: ContentInput,
+      }),
+      responses: returns.created(ArtifactDetail),
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, params, userId) => {
+      const { orgId } = params;
       const created = await createArtifact(artifacts(), person(userId), orgId, c.req.valid("json"));
       return c.json(await withFacts(userId, orgId, created), 201);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/files",
+  workspace.post(
+    "/artifacts/files",
     {
       summary: "Upload a file as is (any type, ≤ 2 GB) to the Drive, or to a channel you belong to",
-      request: {
-        params: OrgParams,
-        body: multipart({
-          title: { type: "string", description: "Default: the file name (at most 200 characters)." },
-          channelId: { type: "string", format: "uuid" },
-          threadId: { type: "string", format: "uuid" },
-          reviewId: {
-            type: "string",
-            format: "uuid",
-            description:
-              "A note's attachment: the file goes to that review's conversation, which every member may add to (docs/adr/doug-0014-review-for-everyone.md); `channelId` and `threadId` are ignored.",
-          },
-        }),
-      },
+      body: multipart({
+        title: { type: "string", description: "Default: the file name (at most 200 characters)." },
+        channelId: { type: "string", format: "uuid" },
+        threadId: { type: "string", format: "uuid" },
+        reviewId: {
+          type: "string",
+          format: "uuid",
+          description:
+            "A note's attachment: the file goes to that review's conversation, which every member may add to (docs/adr/doug-0014-review-for-everyone.md); `channelId` and `threadId` are ignored.",
+        },
+      }),
       responses: { 201: json(ArtifactDetail, "Created"), 413: errorResponse("The file is too large"), ...errors },
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, params, userId) => {
+      const { orgId } = params;
       return withUpload(c, async (fields, file) => {
         const reviewId = field(fields, "reviewId", 36, true);
         const review = reviewId ? await requireVideoReview(artifacts().db, userId, orgId, reviewId) : null;
@@ -686,32 +653,28 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/files/batch",
+  workspace.post(
+    "/artifacts/files/batch",
     {
       summary: "Upload several files at once (up to 10) to the Drive, or to a channel you belong to",
-      request: {
-        params: OrgParams,
-        body: multipart({
-          channelId: { type: "string", format: "uuid" },
-          threadId: { type: "string", format: "uuid" },
-          reviewId: {
-            type: "string",
-            format: "uuid",
-            description:
-              "A note's attachments: the files go to that review's conversation, which every member may add to.",
-          },
-        }),
-      },
+      body: multipart({
+        channelId: { type: "string", format: "uuid" },
+        threadId: { type: "string", format: "uuid" },
+        reviewId: {
+          type: "string",
+          format: "uuid",
+          description:
+            "A note's attachments: the files go to that review's conversation, which every member may add to.",
+        },
+      }),
       responses: {
         201: json(z.object({ artifacts: z.array(ArtifactDetail) }), "Created"),
         413: errorResponse("The upload is too large"),
         ...errors,
       },
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, params, userId) => {
+      const { orgId } = params;
       const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
       let upload: Awaited<ReturnType<typeof readStreamedUploadBatch>>;
       try {
@@ -761,20 +724,16 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/files",
+  workspace.post(
+    "/artifacts/{artifactId}/files",
     {
       summary: "Upload a new version of a file (any type, ≤ 2 GB)",
-      request: {
-        params: ArtifactParams,
-        body: multipart({ note: { type: "string", description: "At most 500 characters." } }),
-      },
+      params: ArtifactParams,
+      body: multipart({ note: { type: "string", description: "At most 500 characters." } }),
       responses: { 200: json(ArtifactDetail), 413: errorResponse("The file is too large"), ...errors },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
-      return withUpload(c, async (fields, file) => {
+    async (c, { orgId, artifactId }, userId) =>
+      withUpload(c, async (fields, file) => {
         const saved = await addFileVersion(artifacts(), person(userId), orgId, artifactId, {
           name: file.name,
           contentType: file.contentType,
@@ -782,21 +741,20 @@ export function artifactRoutes(deps: AppDeps) {
           note: field(fields, "note", 500) ?? null,
         });
         return c.json(await withFacts(userId, orgId, saved), 200);
-      });
-    },
+      }),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}",
+  workspace.get(
+    "/artifacts/{artifactId}",
     {
       summary: "A file at a version (default: latest), with content",
-      request: { params: ArtifactParams, query: VersionQuery },
-      responses: { 200: json(ArtifactDetail), ...errors },
+      params: ArtifactParams,
+      query: VersionQuery,
+      responses: returns.ok(ArtifactDetail),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { version } = c.req.valid("query");
-      const userId = c.get("user").id;
+
       const found = await withFacts(
         userId,
         orgId,
@@ -810,87 +768,73 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/conversation",
+  workspace.post(
+    "/artifacts/{artifactId}/conversation",
     {
       summary:
         "Open a live file's conversation (made on first use): its channel and thread root, for the chat's routes",
       description:
         "Whoever reads the file reads and writes there (ADR 0199). 404 for a file you don't read or in the trash, 400 `artifact.no_conversation` for a kind without one.",
-      request: { params: ArtifactParams },
-      responses: { 200: json(FileConversationRef), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(FileConversationRef),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json(await openFileConversation(artifacts(), c.get("user").id, orgId, artifactId), 200);
-    },
+    async (c, { orgId, artifactId }, userId) =>
+      c.json(await openFileConversation(artifacts(), userId, orgId, artifactId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}/versions",
+  workspace.get(
+    "/artifacts/{artifactId}/versions",
     {
       summary: "Versions, newest first, with who made each and why",
-      request: { params: ArtifactParams },
-      responses: {
-        200: json(
+      params: ArtifactParams,
+      responses: returns.object({
+        versions: z.array(
           z.object({
-            versions: z.array(
-              z.object({
-                version: z.number(),
-                author: Author,
-                note: z.string().nullable(),
-                createdAt: z.string(),
-                file: FileContent.pick({ contentType: true, size: true, width: true, height: true }).optional(),
-              }),
-            ),
+            version: scalar.number,
+            author: Author,
+            note: scalar.nullableText,
+            createdAt: scalar.text,
+            file: FileContent.pick({ contentType: true, size: true, width: true, height: true }).optional(),
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const versions = await listArtifactVersions(artifacts(), person(c.get("user").id), orgId, artifactId);
+    async (c, { orgId, artifactId }, userId) => {
+      const versions = await listArtifactVersions(artifacts(), person(userId), orgId, artifactId);
       return c.json({ versions }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/versions",
+  workspace.post(
+    "/artifacts/{artifactId}/versions",
     {
       summary: "Save a new version (documents and tables; files: upload to …/files); a stale baseVersion is 409",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            content: ContentInput,
-            note: z.string().max(500).nullable().optional(),
-            baseVersion: z.number().int().min(1),
-            title: z.string().min(1).max(200).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(ArtifactDetail), ...errors },
+      params: ArtifactParams,
+      body: objectBody({
+        content: ContentInput,
+        note: z.string().max(500).nullable().optional(),
+        baseVersion: z.number().int().min(1),
+        title: z.string().min(1).max(200).optional(),
+      }),
+      responses: returns.ok(ArtifactDetail),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       const saved = await updateArtifact(artifacts(), person(userId), orgId, artifactId, c.req.valid("json"));
       return c.json(await withFacts(userId, orgId, saved), 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}/download",
+  workspace.get(
+    "/artifacts/{artifactId}/download",
     {
       summary: "A short-lived download link (signed by the bucket, or served by us)",
-      request: { params: ArtifactParams, query: VersionQuery },
-      responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
+      params: ArtifactParams,
+      query: VersionQuery,
+      responses: returns.object({ url: scalar.text, expiresAt: scalar.text }),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { version } = c.req.valid("query");
-      return c.json(await artifactDownload(artifacts(), c.get("user").id, orgId, artifactId, version), 200);
+      return c.json(await artifactDownload(artifacts(), userId, orgId, artifactId, version), 200);
     },
   );
 
@@ -902,7 +846,7 @@ export function artifactRoutes(deps: AppDeps) {
    */
   const liveExport = async (userId: string, orgId: string, artifactId: string, asked: string | undefined) => {
     if (asked === "patch" || asked === "docx" || asked === "json") return null;
-    if (!z.uuid().safeParse(orgId).success || !z.uuid().safeParse(artifactId).success) return null;
+    if (!isUuid(orgId) || !isUuid(artifactId)) return null;
     const [row] = await db
       .select({ kind: schema.artifacts.kind })
       .from(schema.artifacts)
@@ -1050,70 +994,54 @@ export function artifactRoutes(deps: AppDeps) {
     });
   });
 
-  endpoints.put(
-    "/organizations/{orgId}/artifacts/{artifactId}/sharing",
+  workspace.put(
+    "/artifacts/{artifactId}/sharing",
     {
       summary:
         "Who sees a file on top of its conversation (Compartilhar); whoever reads it there may change it, a Drive file's maker and administrators",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            mode: z.enum(["conversation", "people", "everyone"]),
-            userIds: z.array(z.string()).max(200).optional(),
-            roleIds: z.array(z.string()).max(200).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(Artifact), ...errors },
+      params: ArtifactParams,
+      body: objectBody({
+        mode: z.enum(["conversation", "people", "everyone"]),
+        userIds: z.array(scalar.text).max(200).optional(),
+        roleIds: z.array(scalar.text).max(200).optional(),
+      }),
+      responses: returns.ok(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       const saved = await setFileSharing(artifacts(), userId, orgId, artifactId, c.req.valid("json"));
       return c.json(await withFacts(userId, orgId, saved), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/keep",
+  workspace.post(
+    "/artifacts/{artifactId}/keep",
     {
       summary: "Keep a block in the Drive (it lives only in its conversation until then)",
-      request: { params: ArtifactParams },
-      responses: { 200: json(Artifact), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
-      return c.json(await withFacts(userId, orgId, await keepBlock(artifacts(), userId, orgId, artifactId)), 200);
-    },
+    async (c, { orgId, artifactId }, userId) =>
+      c.json(await withFacts(userId, orgId, await keepBlock(artifacts(), userId, orgId, artifactId)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/reply",
+  workspace.post(
+    "/artifacts/{artifactId}/reply",
     {
       summary: "Send a block's answer to the agent that made it, as the person's own message",
       description: "The apps show this exact text beside the button, outside the block, before it goes.",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            text: z.string().min(1).max(BLOCK_REPLY_CHARS),
-            clientId: z.string().max(64).nullable().optional(),
-            opening: z
-              .object({ version: z.number().int().positive(), index: z.number().int().nonnegative() })
-              .optional(),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        text: z.string().min(1).max(BLOCK_REPLY_CHARS),
+        clientId: z.string().max(64).nullable().optional(),
+        opening: z.object({ version: z.number().int().positive(), index: z.number().int().nonnegative() }).optional(),
+      }),
       responses: {
-        201: json(z.object({ id: z.string() })),
+        201: json(z.object({ id: scalar.text })),
         ...errors,
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1133,30 +1061,25 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/press",
+  workspace.post(
+    "/blocks/{artifactId}/press",
     {
       summary: "Press a live block's button away from the block (a notification's button)",
       description:
         "Runs the button as it shows now, as the person, through the same calls a tap in the block makes: its values, its draw, its message to the agent (docs/adr/doug-0021-lock-screen.md). `clientId` keeps a press that arrives twice from sending twice. A button with a server action (`act`) is refused here: it runs at `…/blocks/{artifactId}/acts/{act}`.",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            version: z.number().int().min(1),
-            key: z.string().min(1).max(64),
-            clientId: z.string().max(64).nullable().optional(),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        version: z.number().int().min(1),
+        key: z.string().min(1).max(64),
+        clientId: z.string().max(64).nullable().optional(),
+      }),
       responses: {
-        200: json(z.object({ messageId: z.string().nullable(), changed: z.boolean() })),
+        200: json(z.object({ messageId: scalar.nullableText, changed: scalar.boolean })),
         ...errors,
         429: errorResponse("Too many presses (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1176,38 +1099,33 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/blocks/{artifactId}/state",
+  workspace.get(
+    "/blocks/{artifactId}/state",
     {
       summary: "What a live block shows, the same for everyone in its conversation (ADR 0113)",
-      request: { params: ArtifactParams, query: z.object({ version: z.coerce.number().int().min(1) }) },
-      responses: { 200: json(BlockState), ...errors },
+      params: ArtifactParams,
+      query: z.object({ version: z.coerce.number().int().min(1) }),
+      responses: returns.ok(BlockState),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { version } = c.req.valid("query");
-      return c.json(await getBlockState(artifacts(), c.get("user").id, orgId, artifactId, version), 200);
+      return c.json(await getBlockState(artifacts(), userId, orgId, artifactId, version), 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/blocks/{artifactId}/state",
+  workspace.put(
+    "/blocks/{artifactId}/state",
     {
       summary: "Set values in a live block, for everyone who sees it",
       description: "Merged into the block's state; everyone in the conversation gets `block.state`.",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            version: z.number().int().min(1),
-            values: z.record(z.string().max(64), z.unknown()).refine((v) => Object.keys(v).length <= BLOCK_STATE_KEYS),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        version: z.number().int().min(1),
+        values: z.record(z.string().max(64), z.unknown()).refine((v) => Object.keys(v).length <= BLOCK_STATE_KEYS),
+      }),
       responses: { 200: json(BlockState), ...errors, 429: errorResponse("Too many changes (`rate_limited`)") },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`block:${user.id}`, { limit: 60, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1215,27 +1133,22 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/draw",
+  workspace.post(
+    "/blocks/{artifactId}/draw",
     {
       summary: "Draw one of the options at random for a live block, once, the same for everyone",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            version: z.number().int().min(1),
-            name: z.string().min(1).max(64),
-            options: z
-              .array(z.union([z.string().max(200), z.number()]))
-              .min(2)
-              .max(DRAW_OPTIONS),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        version: z.number().int().min(1),
+        name: z.string().min(1).max(64),
+        options: z
+          .array(z.union([z.string().max(200), scalar.number]))
+          .min(2)
+          .max(DRAW_OPTIONS),
+      }),
       responses: { 200: json(BlockState), ...errors, 429: errorResponse("Too many changes (`rate_limited`)") },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`block:${user.id}`, { limit: 60, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1243,24 +1156,21 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/panorama",
+  workspace.post(
+    "/blocks/{artifactId}/panorama",
     {
       summary: "Export a block's continuous carousel as numbered slides",
       description:
         "Cuts the `panorama` part's photo as the block shows it now (offset and slide count) into slides that join, saves them in the block's conversation named in order, and writes their ids into `<name>_files` for everyone.",
-      request: {
-        params: ArtifactParams,
-        body: body(z.object({ version: z.number().int().min(1), name: z.string().min(1).max(64) })),
-      },
+      params: ArtifactParams,
+      body: objectBody({ version: z.number().int().min(1), name: z.string().min(1).max(64) }),
       responses: {
-        200: json(z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })), block: BlockState })),
+        200: json(z.object({ files: z.array(z.object({ id: scalar.text, name: scalar.text })), block: BlockState })),
         ...errors,
         429: errorResponse("Too many exports (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`panorama:${user.id}`, { limit: 6, windowMs: 60_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1272,77 +1182,62 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/polls/{artifactId}",
+  workspace.get(
+    "/polls/{artifactId}",
     {
       summary: "A vote in a conversation: who marked what, and when it closes",
-      request: { params: ArtifactParams },
-      responses: { 200: json(Poll), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(Poll),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json(await getPoll(artifacts(), c.get("user").id, orgId, artifactId), 200);
-    },
+    async (c, { orgId, artifactId }, userId) => c.json(await getPoll(artifacts(), userId, orgId, artifactId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/polls/{artifactId}/vote",
+  workspace.put(
+    "/polls/{artifactId}/vote",
     {
       summary: "Mark options in a vote, replacing your last choice (empty takes it back)",
-      request: {
-        params: ArtifactParams,
-        body: body(z.object({ options: z.array(z.number().int().min(0)).max(8) })),
-      },
-      responses: { 200: json(Poll), ...errors },
+      params: ArtifactParams,
+      body: objectBody({ options: z.array(z.number().int().min(0)).max(8) }),
+      responses: returns.ok(Poll),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json(await votePoll(artifacts(), c.get("user").id, orgId, artifactId, c.req.valid("json").options), 200);
-    },
+    async (c, { orgId, artifactId }, userId) =>
+      c.json(await votePoll(artifacts(), userId, orgId, artifactId, c.req.valid("json").options), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/choices/{artifactId}",
+  workspace.get(
+    "/choices/{artifactId}",
     {
       summary: "A choice card in a conversation: its answer, once someone picked (ADR 0124)",
-      request: { params: ArtifactParams },
-      responses: { 200: json(Choices), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(Choices),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json(await getChoices(artifacts(), c.get("user").id, orgId, artifactId), 200);
-    },
+    async (c, { orgId, artifactId }, userId) => c.json(await getChoices(artifacts(), userId, orgId, artifactId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/choices/{artifactId}/answer",
+  workspace.post(
+    "/choices/{artifactId}/answer",
     {
       summary:
         "Answer a choice card: one option per question, or a written answer, sent to its agent as the person's own message",
       description:
         'Once: the first answer in wins (409 `choices.answered` after that). A question answered in words ("Outra resposta") takes the pick one past its last option and the text at its place in `others`.',
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            picks: z.array(z.number().int().min(0)).min(1).max(ARTIFACT_LIMITS.choiceQuestions),
-            others: z
-              .array(z.string().max(MAX_MESSAGE_LENGTH).nullable())
-              .max(ARTIFACT_LIMITS.choiceQuestions)
-              .nullable()
-              .optional(),
-            clientId: z.string().max(64).nullable().optional(),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        picks: z.array(z.number().int().min(0)).min(1).max(ARTIFACT_LIMITS.choiceQuestions),
+        others: z
+          .array(z.string().max(MAX_MESSAGE_LENGTH).nullable())
+          .max(ARTIFACT_LIMITS.choiceQuestions)
+          .nullable()
+          .optional(),
+        clientId: z.string().max(64).nullable().optional(),
+      }),
       responses: {
-        200: json(z.object({ choices: Choices, messageId: z.string() })),
+        200: json(z.object({ choices: Choices, messageId: scalar.text })),
         ...errors,
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -1362,190 +1257,145 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/artifacts/{artifactId}",
+  workspace.delete(
+    "/artifacts/{artifactId}",
     {
       summary:
         "Delete a file (who created it, who asked the agent, the agent's owner, or an admin). Restorable for 30 days",
-      request: { params: ArtifactParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ArtifactParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      await deleteArtifact(artifacts(), c.get("user").id, orgId, artifactId);
+    async (c, { orgId, artifactId }, userId) => {
+      await deleteArtifact(artifacts(), userId, orgId, artifactId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/restore",
+  workspace.post(
+    "/artifacts/{artifactId}/restore",
     {
       summary: "Restore a deleted file (within 30 days)",
-      request: { params: ArtifactParams },
-      responses: { 200: json(z.object({ id: z.uuid(), title: z.string() }).passthrough()), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(z.object({ id: scalar.uuid, title: scalar.text }).passthrough()),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json(await restoreArtifact(artifacts(), c.get("user").id, orgId, artifactId), 200);
-    },
+    async (c, { orgId, artifactId }, userId) =>
+      c.json(await restoreArtifact(artifacts(), userId, orgId, artifactId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts-trash",
+  workspace.get(
+    "/artifacts-trash",
     {
       summary: "Lixeira: files deleted in the last 30 days that I may restore",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
+      responses: returns.object({
+        files: z.array(
           z.object({
-            files: z.array(
-              z.object({
-                id: z.uuid(),
-                title: z.string(),
-                kind: z.string(),
-                channelId: z.uuid().nullable(),
-                createdBy: z.object({ type: z.enum(["person", "agent"]), id: z.string() }),
-                deletedAt: z.string(),
-                purgeAt: z.string().openapi({ description: "When its contents go for good." }),
-              }),
-            ),
+            id: scalar.uuid,
+            title: scalar.text,
+            kind: scalar.text,
+            channelId: scalar.nullableUuid,
+            createdBy: z.object({ type: z.enum(["person", "agent"]), id: scalar.text }),
+            deletedAt: scalar.text,
+            purgeAt: described.text("When its contents go for good."),
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ files: await listDeletedArtifacts(db, c.get("user").id, orgId) }, 200);
-    },
+    async (c, { orgId }, userId) => c.json({ files: await listDeletedArtifacts(db, userId, orgId) }, 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/artifacts-trash/{artifactId}",
+  workspace.delete(
+    "/artifacts-trash/{artifactId}",
     {
       summary: "Delete a file in the trash for good, now (the same people who may restore it)",
-      request: { params: ArtifactParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ArtifactParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      await purgeArtifactNow(artifacts(), c.get("user").id, orgId, artifactId);
+    async (c, { orgId, artifactId }, userId) => {
+      await purgeArtifactNow(artifacts(), userId, orgId, artifactId);
       return c.body(null, 204);
     },
   );
 
   // ── Folders and drafts (docs/adr/doug-0036-drive-folders.md) ─────────────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/drive-folders",
+  workspace.get(
+    "/drive-folders",
     {
       summary: "The Drive's folders, with how many files I see in each",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
-          z.object({
-            folders: z.array(DriveFolder),
-            loose: z.number().int().openapi({ description: "Files I see in no folder." }),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        folders: z.array(DriveFolder),
+        loose: described.integer("Files I see in no folder."),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const actor = person(c.get("user").id);
+    async (c, { orgId }, userId) => {
+      const actor = person(userId);
       const [folders, counts] = await Promise.all([listFolders(db, actor, orgId), countByFolder(db, actor, orgId)]);
       return c.json({ folders: folders.map((f) => ({ ...f, files: counts[f.id] ?? 0 })), loose: counts[""] ?? 0 }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/drive-folders",
+  workspace.post(
+    "/drive-folders",
     {
       summary: "Make a folder (needs upload_files)",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ name: z.string().min(1).max(200), parentId: z.uuid().nullable().optional() })),
-      },
-      responses: { 201: json(DriveFolder.omit({ files: true }), "Created"), ...errors },
+      body: objectBody({ name: z.string().min(1).max(200), parentId: z.uuid().nullable().optional() }),
+      responses: returns.created(DriveFolder.omit({ files: true })),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createFolder(artifacts(), person(c.get("user").id), orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, userId) =>
+      c.json(await createFolder(artifacts(), person(userId), orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/drive-folders/{folderId}",
+  workspace.patch(
+    "/drive-folders/{folderId}",
     {
       summary: "Rename a folder or move it under another (null: the top)",
-      request: {
-        params: FolderParams,
-        body: body(z.object({ name: z.string().min(1).max(200).optional(), parentId: z.uuid().nullable().optional() })),
-      },
-      responses: { 200: json(DriveFolder.omit({ files: true })), ...errors },
+      params: FolderParams,
+      body: objectBody({ name: z.string().min(1).max(200).optional(), parentId: z.uuid().nullable().optional() }),
+      responses: returns.ok(DriveFolder.omit({ files: true })),
     },
-    async (c) => {
-      const { orgId, folderId } = c.req.valid("param");
-      return c.json(
-        await updateFolder(artifacts(), person(c.get("user").id), orgId, folderId, c.req.valid("json")),
-        200,
-      );
-    },
+    async (c, { orgId, folderId }, userId) =>
+      c.json(await updateFolder(artifacts(), person(userId), orgId, folderId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/drive-folders/{folderId}",
+  workspace.delete(
+    "/drive-folders/{folderId}",
     {
       summary: "Remove a folder; what is in it goes up to its parent (no file is deleted)",
-      request: { params: FolderParams },
-      responses: {
-        200: json(
-          z.object({ files: z.number().int(), folders: z.number().int() }).openapi({ description: "What moved up." }),
-        ),
-        ...errors,
-      },
+      params: FolderParams,
+      responses: returns.ok(
+        z.object({ files: scalar.integer, folders: scalar.integer }).openapi({ description: "What moved up." }),
+      ),
     },
-    async (c) => {
-      const { orgId, folderId } = c.req.valid("param");
-      return c.json(await deleteFolder(artifacts(), person(c.get("user").id), orgId, folderId), 200);
-    },
+    async (c, { orgId, folderId }, userId) =>
+      c.json(await deleteFolder(artifacts(), person(userId), orgId, folderId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/drive/file",
+  workspace.post(
+    "/drive/file",
     {
       summary: "File files in a folder (null: the top of the Drive); who sees them doesn't change",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ ids: z.array(z.uuid()).min(1).max(FILE_BATCH_MAX), folderId: z.uuid().nullable() })),
-      },
-      responses: { 200: json(z.object({ artifacts: z.array(Artifact) })), ...errors },
+      body: objectBody({ ids: z.array(scalar.uuid).min(1).max(FILE_BATCH_MAX), folderId: scalar.nullableUuid }),
+      responses: returns.object({ artifacts: z.array(Artifact) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       const { ids, folderId } = c.req.valid("json");
       const moved = await fileArtifacts(artifacts(), person(userId), orgId, ids, folderId);
       return c.json({ artifacts: await withPersonFacts(db, userId, orgId, moved) }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/artifacts/{artifactId}/draft",
+  workspace.delete(
+    "/artifacts/{artifactId}/draft",
     {
       summary: "Keep a draft: it no longer goes to the trash on its own",
-      request: { params: ArtifactParams },
-      responses: { 200: json(Artifact), ...errors },
+      params: ArtifactParams,
+      responses: returns.ok(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
-      return c.json(
+    async (c, { orgId, artifactId }, userId) =>
+      c.json(
         await withFacts(userId, orgId, await setDraft(artifacts(), person(userId), orgId, artifactId, false)),
         200,
-      );
-    },
+      ),
   );
 
   return app;

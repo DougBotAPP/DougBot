@@ -70,16 +70,29 @@ export const embeddingCostNanoUsd = (model: string, tokens: number) =>
   (EMBEDDING_CATALOG[model]?.pricePerToken ?? 0) * tokens;
 
 /** Each input must have exactly one vector; sorting alone can silently attach a vector to the wrong text. */
-function orderedEmbeddings(data: unknown, count: number): { embedding: number[]; index: number }[] {
+function orderedEmbeddings(data: unknown, count: number, model: string): number[][] {
   if (!Array.isArray(data) || data.length !== count)
     throw new ProviderError(
       `the embeddings server returned ${Array.isArray(data) ? data.length : 0} vectors for ${count} texts`,
       false,
     );
-  const ordered = [...data].sort((a, b) => (a?.index ?? -1) - (b?.index ?? -1));
-  if (ordered.some((entry, index) => entry?.index !== index))
-    throw new ProviderError("the embeddings server returned invalid or duplicate vector indices", false);
-  return ordered;
+  const vectors = new Array<number[]>(count);
+  for (const entry of data) {
+    const index = entry?.index;
+    if (!Number.isInteger(index) || index < 0 || index >= count || vectors[index])
+      throw new ProviderError("the embeddings server returned invalid or duplicate vector indices", false);
+    const v = entry.embedding;
+    if (!Array.isArray(v) || !v.length || !v.every(Number.isFinite))
+      throw new ProviderError("the embeddings server returned an invalid vector", false);
+    if (v.length > EMBEDDING_DIMENSIONS)
+      throw new ProviderError(
+        `${model} returns ${v.length} numbers per vector, more than the ${EMBEDDING_DIMENSIONS} search keeps`,
+        false,
+      );
+    vectors[index] =
+      v.length === EMBEDDING_DIMENSIONS ? v : v.concat(new Array<number>(EMBEDDING_DIMENSIONS - v.length).fill(0));
+  }
+  return vectors;
 }
 
 /** Voyage AI embeddings over its REST API (no SDK needed). Optional: enabled by env. */
@@ -114,7 +127,7 @@ export function createVoyageEmbeddings(
         data: { embedding: number[]; index: number }[];
         usage?: { total_tokens?: number };
       };
-      const vectors = orderedEmbeddings(body.data, texts.length).map((d) => d.embedding);
+      const vectors = orderedEmbeddings(body.data, texts.length, model);
       return { vectors, tokens: body.usage?.total_tokens ?? 0, model };
     },
   };
@@ -181,16 +194,7 @@ export function createOpenAIEmbeddings(options: {
         if (body.model !== undefined && body.model !== model && Object.hasOwn(EMBEDDING_CATALOG, body.model)) {
           throw new ProviderError(`the embeddings server runs ${body.model}, not ${model}`, false);
         }
-        const data = orderedEmbeddings(body.data, input.length);
-        for (const { embedding } of data) {
-          if (embedding.length > EMBEDDING_DIMENSIONS) {
-            throw new ProviderError(
-              `${model} returns ${embedding.length} numbers per vector, more than the ${EMBEDDING_DIMENSIONS} search keeps`,
-              false,
-            );
-          }
-          vectors.push(embedding.concat(new Array<number>(EMBEDDING_DIMENSIONS - embedding.length).fill(0)));
-        }
+        vectors.push(...orderedEmbeddings(body.data, input.length, model));
         tokens += body.usage?.total_tokens ?? body.usage?.prompt_tokens ?? 0;
       }
       return { vectors, tokens, model };

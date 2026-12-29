@@ -1,9 +1,23 @@
 import type { SearchHit } from "@dougbot/client";
 import { useSearchContext } from "@dougbot/client/lib/search-context";
+import { markTerms } from "@dougbot/client/lib/search-filters";
 import { Button, SwapLabel } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import "./search.css";
+
+export function markedHit(text: string, terms: readonly string[]) {
+  return markTerms(text, terms).map((s, i) =>
+    s.mark ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
+      <mark key={i} className="search-hit__mark">
+        {s.text}
+      </mark>
+    ) : (
+      s.text
+    ),
+  );
+}
 
 /** Keep the marked message and its own jump target in place while the neighbours load. */
 export function SearchHitContext({

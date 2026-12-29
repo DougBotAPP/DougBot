@@ -9,11 +9,12 @@ import {
   type PortalState,
   type PortalType,
 } from "@dougbot/adapters";
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import type { Database } from "@dougbot/db";
 import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import type { CardReview } from "./approval-portal-reviews";
 import { ValidationError } from "./errors";
-import { listMembers } from "./organizations";
+import { groupBy } from "./groups";
+import { workspaceNames } from "./organizations";
 import { type CardWorkflow, noWorkflows, type PortalApprovalChannel, type WorkflowsOf } from "./portal-card-workflow";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { isCreationPortalWork } from "./portal-task-sync";
@@ -162,11 +163,12 @@ export async function portalPlan(
   const sorted = [...cards]
     .sort(byOrder)
     .map((card) => planCard(card, mine, reviews.get(card.id) ?? null, workflows.get(card.id) ?? null));
+  const byList = groupBy(sorted, (card) => card.list);
   const carded = new Set(cards.map((card) => card.item).filter(Boolean));
   return {
     client,
     state: await portal.state(),
-    lists: lists.map((list) => ({ ...list, cards: sorted.filter((card) => card.list === list.id) })),
+    lists: lists.map((list) => ({ ...list, cards: byList.get(list.id) ?? [] })),
     unlisted: sorted.filter((card) => !card.list || !known.has(card.list)),
     loose: [...mine.values()].filter((item) => !carded.has(item.id)),
     labels,
@@ -265,11 +267,7 @@ export async function schedulePlace(
   clients.forEach((client, i) => {
     for (const [at, list] of (lists[i] ?? []).entries()) listAt.set(`${client}/${list.id}`, at);
   });
-  const groups = new Map<string, typeof cards>();
-  for (const card of cards) {
-    const key = `${card.client}/${card.list ?? ""}`;
-    groups.set(key, [...(groups.get(key) ?? []), card]);
-  }
+  const groups = groupBy(cards, (card) => `${card.client}/${card.list ?? ""}`);
   const place = new Map<string, number>();
   for (const [key, group] of groups) {
     const list = Math.min(listAt.get(key) ?? 9_999, 9_999);
@@ -282,51 +280,59 @@ export async function schedulePlace(
 
 // ---------- names for agents: a list, labels and members are said by name ----------
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const low = (s: string) => s.trim().toLowerCase();
 
-/** Label ids by name; a name the team doesn't have is refused with the ones it has. */
-export async function labelIdsByName(portal: ApprovalPortal, names: string[]): Promise<string[]> {
-  if (!names.length) return [];
-  const labels = await portal.labels();
-  return names.map((name) => {
-    const label = labels.find((l) => same(l.name, name));
-    if (!label) {
-      throw new ValidationError(`no label "${name}". The labels are: ${labels.map((l) => l.name).join(", ")}`);
-    }
-    return label.id;
+// Lazily load each directory once per call. Resolve in post order so the first bad field still wins.
+function lookup(load: () => Promise<(name: string) => string>) {
+  let resolve: ((name: string) => string) | undefined;
+  return async (names: string[]) => {
+    if (!names.length) return [];
+    resolve ??= await load();
+    return names.map(resolve);
+  };
+}
+
+function labelLookup(portal: ApprovalPortal) {
+  return lookup(async () => {
+    const labels = await portal.labels();
+    return (name) => {
+      const key = low(name);
+      const label = labels.find((l) => low(l.name) === key);
+      if (!label)
+        throw new ValidationError(`no label "${name}". The labels are: ${labels.map((l) => l.name).join(", ")}`);
+      return label.id;
+    };
   });
 }
 
-/**
- * Member ids by name: a person of the workspace (their name or its start) or one of its agents (name or handle, "@"
- * or not, or the start of either), as the card's own dialog puts either on a card and its task follows the first one
- * (ADR 9001 §11). An exact name wins over a start; an unknown or ambiguous name is refused with who there is.
- */
-export async function memberIdsByName(db: Database, orgId: string, names: string[]): Promise<string[]> {
-  if (!names.length) return [];
-  const people = (await listMembers(db, orgId)).map((m) => ({ id: m.userId, names: [m.name], shown: m.name }));
-  const bots = (
-    await db
-      .select({ id: schema.agents.id, name: schema.agents.name, handle: schema.agents.handle })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)))
-  ).map((a) => ({ id: a.id, names: [a.name, a.handle], shown: `${a.name} (@${a.handle})` }));
-  const all = [...people, ...bots];
-  const low = (text: string) => text.trim().toLowerCase();
-  return names.map((name) => {
-    const wanted = low(name).replace(/^@/, "");
-    const exact = all.filter((m) => m.names.some((n) => low(n) === wanted));
-    const found = exact.length ? exact : all.filter((m) => m.names.some((n) => low(n).startsWith(wanted)));
-    if (!wanted || found.length !== 1) {
-      throw new ValidationError(
-        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}". The people are: ${people
-          .map((m) => m.shown)
-          .join(", ")}. The agents are: ${bots.map((m) => m.shown).join(", ")}`,
-      );
-    }
-    return (found[0] as (typeof all)[number]).id;
+/** Exact names win over prefixes. Count an agent matching by both name and handle only once. */
+function memberLookup(db: Database, orgId: string) {
+  return lookup(async () => {
+    const [people, bots] = await workspaceNames(db, orgId);
+    const all = [
+      ...people.map((m) => ({ id: m.userId, keys: [low(m.name)] })),
+      ...bots.map((a) => ({ id: a.id, keys: [low(a.name), low(a.handle)] })),
+    ];
+    const resolved = new Map<string, string>();
+    return (name) => {
+      const key = low(name).replace(/^@/, "");
+      const known = resolved.get(key);
+      if (known !== undefined) return known;
+      const exact = all.filter((m) => m.keys.includes(key));
+      const matches = exact.length ? exact : all.filter((m) => m.keys.some((n) => n.startsWith(key)));
+      const [one, other] = matches;
+      if (!key || !one || other)
+        throw new ValidationError(
+          `${other ? "more than one member is" : "no member is"} called "${name}". The people are: ${people.map((m) => m.name).join(", ")}. The agents are: ${bots.map((a) => `${a.name} (@${a.handle})`).join(", ")}`,
+        );
+      resolved.set(key, one.id);
+      return one.id;
+    };
   });
 }
+
+export const labelIdsByName = (portal: ApprovalPortal, names: string[]) => labelLookup(portal)(names);
+export const memberIdsByName = (db: Database, orgId: string, names: string[]) => memberLookup(db, orgId)(names);
 
 export const PORTAL_PLAN_TOOL = "portal_plan";
 
@@ -395,6 +401,8 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
         const total = lists.reduce((sum, list) => sum + list.posts.length, 0);
         if (total > PORTAL_PLAN_POSTS) throw new ValidationError(`a plan takes at most ${PORTAL_PLAN_POSTS} posts`);
         // Every name is resolved before the first card is made: a typo stops the plan with nothing written.
+        const labelsFor = labelLookup(portal);
+        const membersFor = memberLookup(ctx.db, ctx.orgId);
         const resolved = [];
         for (const list of lists) {
           for (const p of list.posts) {
@@ -406,32 +414,30 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
             resolved.push({
               list: list.name,
               post: p,
-              labels: await labelIdsByName(portal, names(p.labels)),
-              members: await memberIdsByName(ctx.db as Database, ctx.orgId, names(p.members)),
+              labels: await labelsFor(names(p.labels)),
+              members: await membersFor(names(p.members)),
             });
           }
         }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const ids = new Map<string, string>();
         for (const list of lists) ids.set(list.name, (await portal.createList(client, list.name.trim())).id);
-        let order = Date.now() / 1000;
-        for (const { list, post: p, labels, members } of resolved) {
-          await portal.createCard(
-            client,
-            {
-              title: str(p.title).trim(),
-              type: (p.type as PortalType | undefined) ?? "image",
-              description: str(p.description),
-              caption: str(p.caption),
-              date: str(p.post_on) || null,
-              produceOn: str(p.produce_on) || null,
-              list: ids.get(list) ?? null,
-              order: order++,
-              labels,
-              members,
-            },
-            by,
-          );
+        const cards = resolved.map(({ list, post: p, labels, members }) => ({
+          title: str(p.title).trim(),
+          type: (p.type as PortalType | undefined) ?? "image",
+          description: str(p.description),
+          caption: str(p.caption),
+          date: str(p.post_on) || null,
+          produceOn: str(p.produce_on) || null,
+          list: ids.get(list) as string,
+          labels,
+          members,
+        }));
+        if (portal.appendPlan) await portal.appendPlan(client, cards, by);
+        else {
+          // The bridge still takes one card at a time in the plan's order.
+          let order = Date.now() / 1000;
+          for (const card of cards) await portal.createCard(client, { ...card, order: order++ }, by);
         }
         return {
           content: `Put ${total} post(s) on ${client}'s schedule, in ${lists.length} list(s): ${lists

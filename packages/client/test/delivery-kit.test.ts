@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
 import {
   type ApprovedDelivery,
   approvedKit,
@@ -332,5 +333,56 @@ describe("a QR code before it opens", () => {
     expect(hostParts("login.acme.com.br")).toEqual({ lead: "login.", site: "acme.com.br" });
     expect(hostParts("acme.com.br.evil.io")).toEqual({ lead: "acme.com.br.", site: "evil.io" });
     expect(hostParts("10.0.0.1")).toEqual({ lead: "", site: "10.0.0.1" });
+  });
+});
+
+test("unknown media types retain the original name even for Object property names", () => {
+  for (const contentType of [...Object.getOwnPropertyNames(Object.prototype), "new/content", ""]) {
+    expect(deliveryExtension({ kind: "file", fileName: "report.pdf", contentType })).toBe("pdf");
+    expect(deliveryExtension({ kind: "file", contentType })).toBe("bin");
+  }
+});
+
+test("numbered names always take the lowest available suffix across case variants and existing suffixes", () => {
+  const file = tuple(
+    pick(["A", "a", "a (2)", "A (3)", "A (2) (2)", "ΟΣ", "Οσ", "Ος", "Ⓓ", "d", "", "🪷"]),
+    pick([".JPG", ".jpg", ".ZIP", ".dat", ""]),
+  );
+  forAll(
+    array(file, { max: 70 }),
+    (data) => {
+      const names = data.map(([stem, ext]) => stem + ext);
+      const used = new Set<string>();
+      const expected = data.map(([stem, ext]) => {
+        let next = stem + ext;
+        let suffix = 1;
+        while (used.has(next.toLowerCase())) next = `${stem} (${++suffix})${ext.toLowerCase()}`;
+        used.add(next.toLowerCase());
+        return next;
+      });
+      expect(uniqueNames(names)).toEqual(expected);
+      expect(used.size).toBe(data.length);
+    },
+    { runs: 400 },
+  );
+});
+
+test("c87bdf04e9: a newer upload cannot replace the approved version, including kits with repeated names", () => {
+  forAll(array(tuple(int(1, 20), int(1, 20), pick(["yes", "missing", "rejected"] as const)), { max: 40 }), (rows) => {
+    const items = rows.map(([version, extra, state], i) => ({
+      ...item({ artifactId: String(i), version, latest: version + extra }),
+      approvedAt: state === "missing" ? "" : "2026-01-01",
+      approved: state !== "rejected",
+    }));
+    const kit = approvedKit(items, { folder: "Exports", fallback: "File" });
+    expect(kit.files).toHaveLength(rows.filter(([, , state]) => state === "yes").length);
+    expect(new Set(kit.files.map((f) => f.name.toLowerCase())).size).toBe(kit.files.length);
+    for (const f of kit.files) {
+      const original = items[Number(f.item.artifactId)];
+      if (!original) throw Error(f.path);
+      expect(f.item).toBe(original);
+      expect(original.approved && Boolean(original.approvedAt)).toBe(true);
+      expect(f.name).toMatch(new RegExp(` v${original.version}(?: |[.])`));
+    }
   });
 });

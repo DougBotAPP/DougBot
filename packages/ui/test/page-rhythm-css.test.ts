@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { exhaust } from "../testing/property";
 
 const kit = readFileSync(new URL("../src/styles/components.css", import.meta.url).pathname, "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
@@ -109,15 +110,6 @@ describe("one menu rhythm", () => {
     expect(body(".ac-tz__list")).toContain("gap: 2px;");
     expect(body(".ac-tz__list > div")).toContain("gap: 2px;");
     expect(body(".ac-filter__list")).toContain("gap: 2px;");
-    // The composer's suggestions and the palette group their rows in a listbox: the rows keep the 2 there too.
-    for (const list of [
-      '.ac-suggest > [role="listbox"] > [role="presentation"]',
-      '.ac-palette__list > [role="presentation"]',
-    ])
-      expect(body(list)).toContain("gap: 2px;");
-    expect(body(':is(.ac-menu--select, .ac-menu--dropdown) [role="group"]:not(.ac-menu__reactions)')).toContain(
-      "gap: 2px;",
-    );
     expect(body(".ac-mo__group")).toContain("--menu-pad: var(--space-2);");
     // The full-screen menu's 15px rows are the touch ones under any pointer: 20px of line and 10 above and below.
     expect(body(".ac-mo__item")).toContain("padding: 10px 14px;");
@@ -277,5 +269,38 @@ describe("a tab strip", () => {
     expect(body('.ac-tabs > .ac-tab:first-child[data-state="active"]::after')).toContain("left: 0;");
     expect(body(".ac-tabpanel > .ac-details__section:first-child")).toContain("border-top: 0;");
     expect(body(".ac-tabpanel > .ac-details__section:first-child")).toContain("padding-top: 0;");
+  });
+});
+
+test("390f1fe790: every menu group preserves column spacing", () => {
+  exhaust(
+    [
+      '.ac-suggest > [role="listbox"]',
+      '.ac-suggest > [role="listbox"] > [role="presentation"]',
+      ".ac-palette__list",
+      '.ac-palette__list > [role="presentation"]',
+      '.ac-palette__list > [role="group"]',
+      ':is(.ac-menu--select, .ac-menu--dropdown) [role="group"]:not(.ac-menu__reactions)',
+      '.ac-time__list > [role="listbox"]',
+    ],
+    (selector) => {
+      const rule = body(selector);
+      for (const declaration of ["display: flex;", "flex-direction: column;", "gap: 2px;"])
+        expect(rule).toContain(declaration);
+    },
+  );
+});
+
+test("6849e52421: the available height caps the menu and the list can shrink and scroll", () => {
+  exhaust([".ac-suggest", ".ac-tz__menu.ac-menu", ".ac-filter__menu.ac-menu"], (selector) => {
+    expect(body(selector).match(/max-height:[^;]+;/g)).toEqual([
+      "max-height: var(--radix-popover-content-available-height);",
+    ]);
+  });
+  exhaust([".ac-tz__list", ".ac-filter__list"], (selector) => {
+    const rule = body(selector);
+    expect(rule).not.toContain("max-height:");
+    for (const declaration of ["min-height: 0;", "overflow-y: auto;", "flex: 1 1 auto;"])
+      expect(rule).toContain(declaration);
   });
 });

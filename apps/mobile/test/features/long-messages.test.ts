@@ -88,7 +88,7 @@ describe("long messages on the phone", () => {
     expect(screen).toContain('if (!waits) toast({ title: errorText(t, error, i18n.language), icon: "x" });');
     expect(screen).toMatch(/else if \(sendNeedsEdit\(m\.sendFailure\)\) \{[\s\S]*?setCaptionBack\(\{ text: m\.body/);
     // The row leaves the list, so its text must reach the field even when something is being typed there.
-    expect(screen).toContain("setCaptionBack({ text: m.body, at: Date.now(), join: true });");
+    expect(screen).toContain("setCaptionBack({ text: m.body, at: nextHandoffAt(), join: true });");
     expect(src("ui/Composer.tsx").replace(/\s+/g, " ")).toContain("prefill.join ? joinDrafts(handed, current)");
   });
 

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import type { DirectMessage } from "../src/api/types";
 import { askStandsFor, homeUnread } from "../src/lib/home";
 
@@ -49,4 +50,51 @@ test("the most recent matching ask owns the tab's badge once, leaving the DM's o
   expect(unread.unreadDms).toMatchObject([{ channelId: "main", unread: 2 }]);
   expect(unread.dmChannels.has("tab")).toBe(true);
   expect(homeUnread([], [dm], []).unreadDms).toMatchObject([{ channelId: "tab", unread: 6 }]);
+});
+
+test("a9be2672f1, 0dff49590d: each tab's unread count goes once to an exact ask, a top-level fallback or its DM", () => {
+  const gen = record({
+    id: pick(["main", "tab", "unknown"]),
+    thread: bool,
+    kind: pick(["approval", "agent_question", "routine_alert"] as const),
+    messageId: pick(["old", "new", undefined]),
+    dm: bool,
+  });
+  forAll(record({ asks: array(gen), a: int(0, 100), b: int(0, 100) }), ({ asks, a, b }) => {
+    const rows = asks.map((ask, i) => ({
+      kind: ask.kind,
+      id: String(i),
+      source: {
+        channelId: ask.dm ? "other" : ask.id,
+        dmId: ask.dm ? ask.id : undefined,
+        threadId: ask.thread ? "t" : undefined,
+        messageId: ask.messageId,
+      },
+    }));
+    const lastMessage = { id: "new", createdAt: "2026-01-01T00:00:00Z", authorType: "agent" as const, body: "ok" };
+    const dm: DirectMessage = {
+      channelId: "main",
+      with: { type: "agent", id: "a", name: "Ada", handle: "ada" },
+      lastMessage,
+      unread: a,
+      tabs: [{ channelId: "tab", unread: b, lastMessage }],
+    };
+    const result = homeUnread(rows, [dm], []);
+    const expected = new Map<string, number>();
+    for (const [id, count] of [
+      ["main", a],
+      ["tab", b],
+    ] as const) {
+      if (!count) continue;
+      const exact = asks.findIndex((q) => q.id === id && q.messageId === "new");
+      const selected =
+        exact >= 0 ? exact : asks.findIndex((q) => q.id === id && !q.thread && q.kind !== "routine_alert");
+      if (selected >= 0) expected.set(String(selected), count);
+    }
+    expect(result.unreadByAsk).toEqual(expected);
+    const given = [...expected.values()].reduce((x, y) => x + y, 0);
+    expect((result.unreadDms[0]?.unread ?? 0) + given).toBe(a + b);
+    expect(result.count).toBe(Number(given < a + b));
+    expect(dm.unread).toBe(a);
+  });
 });

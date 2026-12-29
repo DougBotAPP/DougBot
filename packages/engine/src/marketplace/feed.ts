@@ -4,8 +4,8 @@ import { looksLikeSecret } from "../context/items";
 import { sha256 } from "../crypto";
 import { ValidationError } from "../errors";
 import { canonicalJson } from "../tools/json-schema";
+import { normalizeCategory, normalizeTags } from "./labels";
 import { botReleaseHash, skillReleaseHash } from "./parts";
-import { MARKETPLACE_CATEGORIES } from "./types";
 
 /**
  * The Marketplace's catalog over the internet (docs/adr/doug-0151-marketplace-feed.md): what the feed and a submission
@@ -244,7 +244,6 @@ function text(value: unknown, max: number, what: string, required = false): stri
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HANDLE = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 const KNOWLEDGE_KINDS = new Set(["rule", "lesson", "fact", "preference", "note"]);
-const CATEGORIES = new Set<string>(MARKETPLACE_CATEGORIES);
 
 function slug(value: unknown, what: string): string {
   if (typeof value !== "string" || !SLUG.test(value)) throw invalid(what);
@@ -255,18 +254,6 @@ function metadata(value: unknown): Record<string, unknown> | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value)) throw invalid("metadata");
   return value as Record<string, unknown>;
-}
-
-function tagsOf(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const out: string[] = [];
-  for (const tag of raw) {
-    if (typeof tag !== "string") continue;
-    const clean = tag.trim().toLowerCase().slice(0, 32);
-    if (clean && !out.includes(clean)) out.push(clean);
-    if (out.length >= 10) break;
-  }
-  return out;
 }
 
 /**
@@ -281,7 +268,6 @@ export function checkFeedContent(raw: unknown, options: { secrets: boolean }): M
   if (kind !== "bot" && kind !== "skill") throw invalid("kind");
   const rawPayload = item.payload as Record<string, unknown> | undefined;
   if (!rawPayload || typeof rawPayload !== "object") throw invalid("payload");
-  const category = typeof item.category === "string" ? item.category.trim().toLowerCase() : "";
   const locale = item.locale === "pt" || item.locale === "en" ? item.locale : null;
 
   let payload: MarketplaceFeedContent["payload"];
@@ -337,8 +323,8 @@ export function checkFeedContent(raw: unknown, options: { secrets: boolean }): M
     name: text(item.name, FEED_LIMITS.name, "name", true),
     summary: text(item.summary, FEED_LIMITS.summary, "summary"),
     description: text(item.description, FEED_LIMITS.description, "description"),
-    category: CATEGORIES.has(category) ? category : "productivity",
-    tags: tagsOf(item.tags),
+    category: normalizeCategory(item.category),
+    tags: normalizeTags(item.tags),
     locale,
     authorName: text(item.authorName, FEED_LIMITS.authorName, "authorName"),
     payload,

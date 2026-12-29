@@ -8,7 +8,7 @@ import {
   setUsageCaps,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, OrgParams, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Usage"];
 
@@ -23,32 +23,32 @@ const CapLimitsSchema = z
   .openapi("UsageCapLimits");
 
 const CapLimitsOutput = z.object({
-  dailyUsd: z.number().optional(),
-  monthlyUsd: z.number().optional(),
-  dailyTokens: z.number().optional(),
-  monthlyTokens: z.number().optional(),
+  dailyUsd: scalar.optionalNumber,
+  monthlyUsd: scalar.optionalNumber,
+  dailyTokens: scalar.optionalNumber,
+  monthlyTokens: scalar.optionalNumber,
 });
 
 const CapStateSchema = z
   .object({
-    id: z.string(),
+    id: scalar.text,
     scope: z.enum(["workspace", "agent"]),
-    agentId: z.string().nullable(),
+    agentId: scalar.nullableText,
     period: z.enum(["day", "month"]),
-    periodKey: z.string(),
+    periodKey: scalar.text,
     unit: z.enum(["usd", "tokens"]),
-    used: z.number(),
-    limit: z.number(),
-    percent: z.number(),
-    warn: z.boolean(),
-    reached: z.boolean(),
-    resetsAt: z.string(),
+    used: scalar.number,
+    limit: scalar.number,
+    percent: scalar.number,
+    warn: scalar.boolean,
+    reached: scalar.boolean,
+    resetsAt: scalar.text,
   })
   .openapi("UsageCapState");
 
 const BucketSchema = z.object({
-  today: z.object({ usd: z.number().optional(), tokens: z.number() }),
-  month: z.object({ usd: z.number().optional(), tokens: z.number() }),
+  today: z.object({ usd: scalar.optionalNumber, tokens: scalar.number }),
+  month: z.object({ usd: scalar.optionalNumber, tokens: scalar.number }),
 });
 
 const AlertPercentsSchema = z
@@ -59,13 +59,13 @@ const AlertPercentsSchema = z
 const UsageCapsViewSchema = z
   .object({
     stops: z.enum(["unattended", "everything"]),
-    money: z.boolean(),
-    canEdit: z.boolean(),
+    money: scalar.boolean,
+    canEdit: scalar.boolean,
     alertPercents: z.array(z.number().int().min(1).max(99)),
     workspace: CapLimitsOutput,
-    agents: z.record(z.string(), CapLimitsOutput),
+    agents: z.record(scalar.text, CapLimitsOutput),
     totals: BucketSchema,
-    agentTotals: z.record(z.string(), BucketSchema),
+    agentTotals: z.record(scalar.text, BucketSchema),
     states: z.array(CapStateSchema),
     blockedUnattended: CapStateSchema.nullable(),
     blockedEverything: CapStateSchema.nullable(),
@@ -74,10 +74,10 @@ const UsageCapsViewSchema = z
 
 const AgentUsageCapsViewSchema = z
   .object({
-    agentId: z.uuid(),
+    agentId: scalar.uuid,
     stops: z.enum(["unattended", "everything"]),
-    money: z.boolean(),
-    canEdit: z.boolean(),
+    money: scalar.boolean,
+    canEdit: scalar.boolean,
     alertPercents: z.array(z.number().int().min(1).max(99)),
     limits: CapLimitsOutput,
     totals: BucketSchema,
@@ -92,12 +92,12 @@ const SetUsageCapsBody = z
   .object({
     stops: z.enum(["unattended", "everything"]).optional(),
     workspace: CapLimitsSchema.optional(),
-    agents: z.record(z.string(), CapLimitsSchema).optional(),
+    agents: z.record(scalar.text, CapLimitsSchema).optional(),
     alertPercents: AlertPercentsSchema.nullish(),
   })
   .strict();
 
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
 
 /**
  * Daily and monthly usage caps in USD or tokens, per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
@@ -105,54 +105,47 @@ const AgentParams = OrgParams.extend({ agentId: z.uuid() });
  */
 export function usageCapsRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/usage/caps",
+  workspace.get(
+    "/usage/caps",
     {
       summary: "Workspace and agent daily/monthly usage caps and current UTC progress",
-      request: { params: OrgParams },
-      responses: { 200: json(UsageCapsViewSchema), ...errors },
+      responses: returns.ok(UsageCapsViewSchema),
     },
-    async (c) => c.json(await getUsageCapsView(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getUsageCapsView(db, userId, orgId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/usage/caps",
+  workspace.put(
+    "/usage/caps",
     {
       summary: "Configure workspace daily/monthly usage caps and enforcement mode",
-      request: { params: OrgParams, body: body(SetUsageCapsBody) },
-      responses: { 200: json(UsageCapsViewSchema), ...errors },
+      body: body(SetUsageCapsBody),
+      responses: returns.ok(UsageCapsViewSchema),
     },
-    async (c) => c.json(await setUsageCaps(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c, { orgId }, userId) => c.json(await setUsageCaps(db, userId, orgId, c.req.valid("json")), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/usage/caps",
+  workspace.get(
+    "/agents/{agentId}/usage/caps",
     {
       summary: "One agent's daily/monthly usage caps and current UTC progress",
-      request: { params: AgentParams },
-      responses: { 200: json(AgentUsageCapsViewSchema), ...errors },
+      params: AgentParams,
+      responses: returns.ok(AgentUsageCapsViewSchema),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await getAgentUsageCapsView(db, c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, userId) => c.json(await getAgentUsageCapsView(db, userId, orgId, agentId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/agents/{agentId}/usage/caps",
+  workspace.put(
+    "/agents/{agentId}/usage/caps",
     {
       summary: "Configure an agent's daily/monthly usage caps",
-      request: { params: AgentParams, body: body(CapLimitsSchema) },
-      responses: { 200: json(AgentUsageCapsViewSchema), ...errors },
+      params: AgentParams,
+      body: body(CapLimitsSchema),
+      responses: returns.ok(AgentUsageCapsViewSchema),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await setAgentUsageCaps(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, agentId }, userId) =>
+      c.json(await setAgentUsageCaps(db, userId, orgId, agentId, c.req.valid("json")), 200),
   );
 
   return app;

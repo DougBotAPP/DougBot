@@ -8,6 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { getMembership, type Membership, requirePermission } from "./organizations";
 import { ROLE_COLORS, ROLE_ICONS } from "./permissions";
+import { arrange, orderedIds, placeAt, writePositions } from "./positions";
 import { forgetTeam } from "./team";
 
 const { agentGroups, agents } = schema;
@@ -16,16 +17,10 @@ const { agentGroups, agents } = schema;
  * A group of agents as every app reads it (ADR 0083): the groups in the workspace's order, each with its agents in
  * theirs. Shown as a setor (ADR 0148): its mark, who leads it and who covers for them.
  */
-export interface AgentGroupView {
-  id: string;
-  name: string;
-  agentIds: string[];
-  color: string;
-  icon: string;
-  leadUserId: string | null;
-  backupUserId: string | null;
-  instructions: string;
-}
+export type AgentGroupView = Pick<
+  typeof agentGroups.$inferSelect,
+  "id" | "name" | "color" | "icon" | "leadUserId" | "backupUserId" | "instructions"
+> & { agentIds: string[] };
 
 /** What a group's look, people and standing instructions may change to; null clears a person. */
 export type AgentGroupPatch = AppApi.AgentGroupPatch;
@@ -45,12 +40,6 @@ const cleanName = (name: string) => {
   return n;
 };
 
-/** `item` at `index` among `others` (clamped to the ends). */
-const placeAt = <T>(others: T[], item: T, index: number) => {
-  const at = Math.max(0, Math.min(others.length, Math.trunc(index)));
-  return [...others.slice(0, at), item, ...others.slice(at)];
-};
-
 const groupRows = (db: Executor, orgId: string) =>
   db
     .select()
@@ -66,10 +55,12 @@ export async function agentGroupViews(db: Executor, orgId: string): Promise<Agen
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNotNull(agents.groupId), isNull(agents.archivedAt)))
     .orderBy(asc(agents.groupPosition), asc(agents.createdAt));
+  const byGroup = new Map(groups.map((g) => [g.id, [] as string[]]));
+  for (const a of members) if (a.groupId) byGroup.get(a.groupId)?.push(a.id);
   return groups.map((g) => ({
     id: g.id,
     name: g.name,
-    agentIds: members.filter((m) => m.groupId === g.id).map((m) => m.id),
+    agentIds: byGroup.get(g.id) ?? [],
     color: g.color,
     icon: g.icon,
     leadUserId: g.leadUserId,
@@ -131,12 +122,10 @@ async function lookOf(db: Executor, orgId: string, patch: AgentGroupPatch) {
 
 /** `ids` in this order inside `groupId` (null: in no group). */
 async function placeAgents(tx: Executor, orgId: string, groupId: string | null, ids: string[]) {
-  for (const [i, id] of ids.entries()) {
-    await tx
-      .update(agents)
-      .set({ groupId, groupPosition: i })
-      .where(and(eq(agents.id, id), eq(agents.orgId, orgId)));
-  }
+  if (ids.length)
+    await tx.execute(sql`update ${agents} a set group_id = ${groupId}::uuid, group_position = q.place - 1
+    from ${orderedIds(ids)} where a.org_id = ${orgId}::uuid and a.id = q.id
+    and (a.group_id is distinct from ${groupId}::uuid or a.group_position <> q.place - 1)`);
 }
 
 /**
@@ -183,9 +172,9 @@ export async function createAgentGroup(
     input.instructions === undefined
       ? ""
       : normalizeInstructions(input.instructions, GROUP_INSTRUCTIONS_MAX, "group instructions");
-  const ids = [...new Set(input.agentIds ?? [])];
+  const ids = [...new Set(input.agentIds?.map((id) => id.toLowerCase()))];
   const look = await lookOf(deps.db, orgId, { color: input.color, icon: input.icon });
-  await deps.db.transaction(async (tx) => {
+  await arrange(deps.db, orgId, "agent-groups", async (tx) => {
     const groups = await groupRows(tx, orgId);
     if (groups.length >= MAX_GROUPS) {
       throw new ValidationError(`A workspace holds at most ${MAX_GROUPS} groups`, "agent_group.too_many", {
@@ -214,31 +203,16 @@ export async function updateAgentGroup(
   patch: AgentGroupPatch,
 ): Promise<AgentGroupView[]> {
   await requirePermission(deps.db, userId, orgId, "manage_agents");
-  const groups = await groupRows(deps.db, orgId);
-  const group = groups.find((g) => g.id === groupId);
-  if (!group) throw groupNotFound();
-  const name = patch.name === undefined ? undefined : cleanName(patch.name);
-  const instructions =
-    patch.instructions === undefined
-      ? undefined
-      : normalizeInstructions(patch.instructions, GROUP_INSTRUCTIONS_MAX, "group instructions");
-  const set = {
-    ...(await lookOf(deps.db, orgId, patch)),
-    ...(name === undefined ? {} : { name }),
-    ...(instructions === undefined ? {} : { instructions }),
-  };
-  const index = patch.index;
-  await deps.db.transaction(async (tx) => {
-    if (Object.keys(set).length > 0) await tx.update(agentGroups).set(set).where(eq(agentGroups.id, group.id));
-    if (index === undefined) return;
-    const order = placeAt(
-      groups.filter((g) => g.id !== group.id),
-      group,
-      index,
-    );
-    for (const [i, g] of order.entries()) {
-      if (g.position !== i) await tx.update(agentGroups).set({ position: i }).where(eq(agentGroups.id, g.id));
-    }
+  const id = groupId.toLowerCase();
+  await arrange(deps.db, orgId, "agent-groups", async (tx) => {
+    const ids = (await groupRows(tx, orgId)).map((g) => g.id);
+    if (!ids.includes(id)) throw groupNotFound();
+    const set = await lookOf(tx, orgId, patch);
+    if (patch.name !== undefined) set.name = cleanName(patch.name);
+    if (patch.instructions !== undefined)
+      set.instructions = normalizeInstructions(patch.instructions, GROUP_INSTRUCTIONS_MAX, "group instructions");
+    if (Object.keys(set).length) await tx.update(agentGroups).set(set).where(eq(agentGroups.id, id));
+    if (patch.index !== undefined) await writePositions(tx, agentGroups, orgId, placeAt(ids, id, patch.index));
   });
   return announce(deps, userId, orgId);
 }
@@ -255,7 +229,7 @@ export async function deleteAgentGroup(
   groupId: string,
 ): Promise<AgentGroupView[]> {
   const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
-  await deps.db.transaction(async (tx) => {
+  await arrange(deps.db, orgId, "agent-groups", async (tx) => {
     // Locked, so no agent joins it between the check and the delete.
     const [group] = await tx
       .select({ id: agentGroups.id })
@@ -286,10 +260,11 @@ export async function moveAgentToGroup(
   input: { groupId: string | null; index?: number },
 ): Promise<AgentGroupView[]> {
   const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
-  await requireAgents(deps.db, orgId, [agentId], { userId, membership });
   const { groupId, index } = input;
-  await deps.db.transaction(async (tx) => {
-    if (groupId === null) return placeAgents(tx, orgId, null, [agentId]);
+  const id = agentId.toLowerCase();
+  await arrange(deps.db, orgId, "agent-groups", async (tx) => {
+    await requireAgents(tx, orgId, [id], { userId, membership });
+    if (groupId === null) return placeAgents(tx, orgId, null, [id]);
     const [group] = await tx
       .select({ id: agentGroups.id })
       .from(agentGroups)
@@ -300,8 +275,8 @@ export async function moveAgentToGroup(
       .from(agents)
       .where(and(eq(agents.orgId, orgId), eq(agents.groupId, group.id), isNull(agents.archivedAt)))
       .orderBy(asc(agents.groupPosition), asc(agents.createdAt));
-    const ids = others.map((a) => a.id).filter((id) => id !== agentId);
-    await placeAgents(tx, orgId, group.id, placeAt(ids, agentId, index ?? ids.length));
+    const ids = others.map((a) => a.id);
+    await placeAgents(tx, orgId, group.id, placeAt(ids, id, index));
   });
   return announce(deps, userId, orgId);
 }

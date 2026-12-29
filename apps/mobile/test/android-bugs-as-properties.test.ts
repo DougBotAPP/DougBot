@@ -518,12 +518,29 @@ describe("mechanical architecture & Android RAM/CPU invariant guards", () => {
   test("i18n feature & mobile locale maps have zero static ./locales/ imports and use lazy getters", () => {
     const localesSrc = src("features/i18n/locales.ts");
     const mergeSrc = src("i18n/merge.ts");
-    const providerSrc = src("providers/i18n.ts");
 
     expect(localesSrc).not.toMatch(/import\s+[^;]+\s+from\s+["']\.\/(locales|keys)/);
     expect(mergeSrc).not.toMatch(/import\s+[^;]+\s+from\s+["']\.\/(locales|keys)/);
-    expect(providerSrc).toContain("loadFeatureLocale(code)");
-    expect(mergeSrc).toContain("loadMobileLocale(code)");
+    // A fresh module graph distinguishes a lazy getter from an already populated cache.
+    const check = Bun.spawnSync({
+      cwd: join(import.meta.dir, ".."),
+      cmd: [
+        process.execPath,
+        "-e",
+        `
+        import {phoneBundles} from "./src/i18n/merge";
+        const files=()=>Object.keys(require.cache).filter(p=>p.includes("/i18n/")&&p.endsWith(".json"));
+        const initial=files();
+        void phoneBundles.fr.translation.mobile;
+        console.log(JSON.stringify([initial,files().map(path=>path.split("/i18n/").at(-1)).sort()]));
+      `,
+      ],
+    });
+    expect(check.exitCode).toBe(0);
+    expect(JSON.parse(check.stdout.toString())).toEqual([
+      [],
+      ["locales/fr.json", "locales/fr.json", "src/locales/fr.json"],
+    ]);
 
     for (const code of LOCALE_CODES) {
       expect(typeof Object.getOwnPropertyDescriptor(FEATURES, code)?.get).toBe("function");

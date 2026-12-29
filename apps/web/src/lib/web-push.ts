@@ -1,4 +1,6 @@
 import type { ApiClient, NotificationCount, NotificationEvent, PushDeviceInput } from "@dougbot/client";
+import { settledBy } from "@dougbot/client/lib/island";
+import { countsDropped, STALE_PUSH_BATCH as STALE_BATCH, stalePushBatches } from "@dougbot/client/lib/notifications";
 import type { AuthClient } from "@/auth/client";
 import { inDesktopApp } from "./desktop-env";
 import { inExtension } from "./extension-env";
@@ -322,8 +324,7 @@ export function listenForPushOpens(open: (click: PushOpen) => void): () => void 
 export const PUSH_CLEAR_MESSAGE = "push-clear";
 /** Page → service worker: which tags are shown now; the answer comes back on the message's port. */
 export const PUSH_SHOWN_MESSAGE = "push-shown";
-/** At most this many ids in one `api.push.stale` call (the route's limit). */
-export const STALE_BATCH = 100;
+export { countsDropped, STALE_BATCH };
 /** How long to wait for the service worker's answer: an older worker never answers. */
 export const SHOWN_WAIT_MS = 2000;
 /** After the badge drops, wait this long, so a burst of reads ("Marcar tudo como lido") asks the server once. */
@@ -339,29 +340,12 @@ export const isNotificationTag = (tag: unknown): tag is string => typeof tag ===
  * (`notification.upserted`), and one gone from the inbox (`notification.removed`: done, snoozed, resolved).
  */
 export function pushTagsToClear(event: NotificationEvent, now: number = Date.now()): string[] {
-  if (event.type === "notification.removed") return [event.id];
-  if (event.type !== "notification.upserted") return [];
-  const n = event.notification;
-  if (n.readAt || n.doneAt) return [n.id];
-  if (n.snoozedUntil && Date.parse(n.snoozedUntil) > now) return [n.id];
-  return [];
+  const id = settledBy(event, now);
+  return id === null ? [] : [id];
 }
 
-/**
- * Whether the badge went down: something was read or resolved without its own event ("Marcar tudo como lido"
- * sends only the new numbers), so the shown notifications are worth checking with the server.
- */
-export function countsDropped(before: NotificationCount | undefined, after: NotificationCount): boolean {
-  return before !== undefined && (after.unread < before.unread || after.waiting < before.waiting);
-}
-
-/** The shown tags worth asking the server about, once each, in groups of at most `STALE_BATCH`. */
-export function staleBatches(tags: readonly string[], size: number = STALE_BATCH): string[][] {
-  const ids = [...new Set(tags.filter(isNotificationTag))];
-  const batches: string[][] = [];
-  for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
-  return batches;
-}
+export const staleBatches = (tags: readonly string[], size = STALE_BATCH) =>
+  stalePushBatches(tags.filter(isNotificationTag), size);
 
 /** The service worker's answer to `PUSH_SHOWN_MESSAGE`: its tags, nothing else. */
 export function shownTagsOf(data: unknown): string[] {

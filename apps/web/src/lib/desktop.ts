@@ -5,10 +5,7 @@ import { noticeLine } from "@dougbot/client/lib/island";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { openTarget, targetPath } from "@dougbot/client/lib/notifications";
 import { clipWhole } from "@dougbot/ui/clip";
-import { useRouter } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useEffect, useRef } from "react";
-import { inDesktopApp, onDesktopIdle } from "./desktop-env";
 
 export * from "./desktop-env";
 
@@ -92,36 +89,4 @@ export function desktopNotice(
     ),
     path: target ? targetPath(orgId, target) : `/org/${encodeURIComponent(orgId)}/notifications`,
   };
-}
-
-/** Schedules desktop idle preloading of the first agent and person DM routes. */
-export function scheduleWarmDesktopDmRoutes(
-  router: ReturnType<typeof useRouter>,
-  orgId: string,
-  firstAgentId?: string,
-  firstPersonId?: string,
-) {
-  return onDesktopIdle(() => {
-    if (firstAgentId) {
-      void router
-        .preloadRoute({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId, agentId: firstAgentId } })
-        .catch(() => {});
-    }
-    if (firstPersonId) {
-      void router
-        .preloadRoute({ to: "/org/$orgId/dm/person/$userId", params: { orgId, userId: firstPersonId } })
-        .catch(() => {});
-    }
-  });
-}
-
-/** Preloads split DM route chunks once per org during desktop idle time so first DM switches render without skeletons. */
-export function useWarmDesktopDmRoutes(orgId: string, firstAgentId?: string, firstPersonId?: string) {
-  const router = useRouter();
-  const preloadedForRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!inDesktopApp() || (!firstAgentId && !firstPersonId) || preloadedForRef.current === orgId) return;
-    preloadedForRef.current = orgId;
-    return scheduleWarmDesktopDmRoutes(router, orgId, firstAgentId, firstPersonId);
-  }, [orgId, router, firstAgentId, firstPersonId]);
 }

@@ -1,9 +1,25 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { runAuthority } from "./authority";
-import { cachesEnabled, hasOrgResource, invalidateChannelLatest, markOrgResource } from "./cache";
+import { uniqueById } from "./batch-by-id";
+import { cachesEnabled, invalidateChannelLatest, markOrgResource } from "./cache";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
 import { hasUnrecoveredFailure } from "./continuation";
@@ -12,6 +28,7 @@ import { eligibleChannelAgents } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { cutMarked, cutText } from "./format";
+import { addToGroup } from "./groups";
 import { linkIssueToWork, setWorkIssueState } from "./issues";
 import { deliverLive, renderSteered } from "./live-steer";
 import { messageLink } from "./message-links";
@@ -19,7 +36,8 @@ import { ownTyped } from "./message-origin";
 import { insertMessage, type Message, messageView, replyExcerpt } from "./messages";
 import { missionOfThread } from "./missions";
 import { quietNoticeSql } from "./notices";
-import { enqueue } from "./outbox";
+import { mayHaveRows } from "./org-rows";
+import { type EnqueueInput, enqueue, enqueueMany } from "./outbox";
 import { lineLocale } from "./requester";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, passedOnTo } from "./run-inbox";
@@ -84,7 +102,7 @@ const { agentQuestions, agentRunSteps, agentWorks, agentRuns, issueActivity, mes
 
 export type WorkRow = typeof agentWorks.$inferSelect;
 export type WorkPlanItem = schema.WorkPlanItem;
-export type WorkStatus = "queued" | "live" | "done" | "failed" | "canceled";
+export type WorkStatus = AppApi.WorkStatus;
 
 /**
  * Long work (ADR 0121): the run that is already working steps out of its conversation's slot, posts an anchor
@@ -245,44 +263,7 @@ export function cleanPlan(input: unknown): WorkPlanItem[] | null {
 }
 
 /** What the apps draw for a work: its line under the anchor, its card's block and the agent's status. */
-export interface WorkView {
-  id: string;
-  agentId: string;
-  channelId: string;
-  title: string;
-  status: WorkStatus;
-  /** While live, what its run does: works, waits on a person, its plan or its computer, or waits in line. */
-  state: "working" | "waiting_approval" | "waiting_input" | "paused" | "waiting_computer" | "queued" | null;
-  how: "agent" | "auto";
-  anchorMessageId: string;
-  /** Where its updates are (the anchor's thread, or the thread the ask was in). */
-  threadId: string | null;
-  homeThreadId: string | null;
-  runId: string | null;
-  requestedByUserId: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-  nextUpdateAt: string | null;
-  /** When the agent expects to be done; null: it didn't say. */
-  estimateAt: string | null;
-  lastUpdate: { text: string; at: string; seq: number } | null;
-  /** Waiting on an answer: what its run asked (the first if it asked several), and the message that holds the card. */
-  question: { text: string; messageId: string | null; requestedForUserId: string | null } | null;
-  plan: WorkPlanItem[];
-  issue: { id: string; number: number } | null;
-  resultMessageId: string | null;
-  /** Queued: its place in its agent's line (1 = next). */
-  queuePosition: number | null;
-  /** Paused on usage: when it goes on, when known. */
-  pausedUntil: string | null;
-  /** Stopped by a person: who. */
-  canceledByUserId: string | null;
-  /** The right hand that made that stop at their word. */
-  canceledByAgentId: string | null;
-  errorCode: string | null;
-  /** True while paused after a computer drop and scheduled to resume automatically when it returns. */
-  retrying?: boolean;
-}
+export type WorkView = AppApi.WorkView<WorkPlanItem>;
 
 /** Views of these works (by id), with their current runs' sub-states. */
 export async function workViews(db: Executor, orgId: string, ids: string[]): Promise<Map<string, WorkView>> {
@@ -295,7 +276,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
     .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, unique)));
   if (rows.length === 0) return out;
   const runs = await db
-    .select({
+    .selectDistinctOn([agentRuns.workId], {
       id: agentRuns.id,
       workId: agentRuns.workId,
       status: agentRuns.status,
@@ -312,19 +293,10 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       until: sql<
         string | null
       >`case when ${agentRuns.status} = 'waiting_input' then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until') end`,
-      createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, orgId),
-        inArray(
-          agentRuns.workId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    )
-    .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id));
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.workId, unique)))
+    .orderBy(agentRuns.workId, desc(agentRuns.createdAt), desc(agentRuns.id));
   const asking = runs.filter((r) => r.status === "waiting_input" && !r.code && !r.waitingMachineId).map((r) => r.id);
   const questions = asking.length
     ? await db
@@ -343,12 +315,20 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
             eq(agentQuestions.status, "open"),
           ),
         )
-        .orderBy(asc(agentQuestions.createdAt))
+        .orderBy(asc(agentQuestions.createdAt), asc(agentQuestions.id))
     : [];
+  const firstQuestion = new Map<string, (typeof questions)[number]>();
+  for (const q of questions) {
+    const key = `${q.runId}:${q.channelId}`;
+    if (!firstQuestion.has(key)) firstQuestion.set(key, q);
+  }
   const queued = rows.filter((r) => r.status === "queued");
   const lines = queued.length
     ? await db
-        .select({ id: agentWorks.id, agentId: agentWorks.agentId })
+        .select({
+          id: agentWorks.id,
+          position: sql<number>`(row_number() over (partition by agent_id order by created_at, id))::int`,
+        })
         .from(agentWorks)
         .where(
           and(
@@ -357,8 +337,8 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
             inArray(agentWorks.agentId, [...new Set(queued.map((q) => q.agentId))]),
           ),
         )
-        .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id))
     : [];
+  const positions = new Map(lines.map((l) => [l.id, l.position]));
   const issueIds = rows.flatMap((r) => (r.issueId ? [r.issueId] : []));
   const numbers = issueIds.length
     ? new Map(
@@ -366,52 +346,45 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
           await db
             .select({ id: schema.issues.id, number: schema.issues.number })
             .from(schema.issues)
-            .where(inArray(schema.issues.id, issueIds))
+            .where(and(eq(schema.issues.orgId, orgId), inArray(schema.issues.id, issueIds)))
         ).map((i) => [i.id, i.number]),
       )
     : new Map<string, number>();
   // A run that ended `done` with a work that didn't finish (out of steps, stuck, cut off) says why on its report.
   // Also inspect the reply of a live/queued work whose latest run already reached a terminal state so views never report
   // a finished task as still running while `endWork` catches up.
-  const latestRunByWork = new Map<string, (typeof runs)[number]>();
-  for (const r of runs) if (r.workId && !latestRunByWork.has(r.workId)) latestRunByWork.set(r.workId, r);
-  const reportIds = [
-    ...new Set(
-      rows.flatMap((r) => {
-        if (r.status === "failed" && r.resultMessageId) return [r.resultMessageId];
-        if (r.status === "live" || r.status === "queued") {
-          const run = latestRunByWork.get(r.id);
-          if (run && isTerminal(run.status) && run.replyMessageId) return [run.replyMessageId];
-        }
-        return [];
-      }),
-    ),
-  ];
-  const reports = reportIds.length
-    ? new Map(
-        (
-          await db
-            .select({
-              id: messages.id,
-              workId: sql<string | null>`${messages.meta}->'workEnd'->>'id'`,
-              status: sql<string | null>`${messages.meta}->'workEnd'->>'status'`,
-              code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
-            })
-            .from(messages)
-            .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds)))
-        ).map((m) => [m.id, m]),
-      )
-    : new Map<string, { id: string; workId: string | null; status: string | null; code: string | null }>();
+  const latestRunByWork = new Map(runs.map((r) => [r.workId, r]));
+  const reportIds = rows.flatMap((w) => {
+    const run = latestRunByWork.get(w.id);
+    if (w.status === "failed") return w.resultMessageId ?? [];
+    if ((w.status === "live" || w.status === "queued") && run && isTerminal(run.status))
+      return w.resultMessageId ?? run.replyMessageId ?? [];
+    return [];
+  });
+  const reports = uniqueById(
+    reportIds.length
+      ? await db
+          .select({
+            id: messages.id,
+            workId: sql<string | null>`${messages.meta}->'workEnd'->>'id'`,
+            status: sql<string | null>`${messages.meta}->'workEnd'->>'status'`,
+            code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
+          })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds)))
+      : [],
+  );
   for (const w of rows) {
     const run = latestRunByWork.get(w.id);
     const rawStatus = w.status as WorkStatus;
     const runEnded = (rawStatus === "live" || rawStatus === "queued") && Boolean(run && isTerminal(run.status));
     const replyId = w.resultMessageId ?? (runEnded ? (run?.replyMessageId ?? null) : null);
-    const report = replyId ? reports.get(replyId) : undefined;
+    const candidate = replyId ? reports.get(replyId) : undefined;
+    const report = candidate?.workId === w.id ? candidate : null;
     const status: WorkStatus = runEnded
       ? run?.status === "canceled"
         ? "canceled"
-        : run?.status === "failed" || (report?.workId === w.id && report.status === "failed")
+        : run?.status === "failed" || report?.status === "failed"
           ? "failed"
           : "done"
       : rawStatus;
@@ -430,10 +403,8 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
                 : "waiting_input";
       } else state = "working";
     }
-    const mine = lines.filter((l) => l.agentId === w.agentId);
     // Only one asked in the work's own conversation: a view reaches whoever reads that one.
-    const asked =
-      state === "waiting_input" ? questions.find((q) => q.runId === run?.id && q.channelId === w.channelId) : undefined;
+    const asked = state === "waiting_input" ? firstQuestion.get(`${run?.id}:${w.channelId}`) : undefined;
     const detail = status === "failed" ? runErrorDetail(run?.error) : null;
     const stop = status === "canceled" ? personStopOf(run?.error) : null;
     out.set(w.id, {
@@ -467,7 +438,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       plan: w.plan,
       issue: w.issueId && numbers.has(w.issueId) ? { id: w.issueId, number: numbers.get(w.issueId) as number } : null,
       resultMessageId: replyId,
-      queuePosition: state === "queued" ? Math.max(1, mine.findIndex((l) => l.id === w.id) + 1) : null,
+      queuePosition: state === "queued" ? (positions.get(w.id) ?? 1) : null,
       pausedUntil: state === "paused" ? (run?.until ?? null) : null,
       canceledByUserId: stop?.userId ?? null,
       canceledByAgentId: stop?.agentId ?? null,
@@ -484,20 +455,36 @@ export async function workView(db: Executor, orgId: string, id: string) {
 
 /** Tells the conversation a work changed (its line redraws) and the workspace that its agent's status moved. */
 export async function announceWork(pubsub: PubSub | undefined, db: Executor, orgId: string, id: string) {
-  if (!pubsub) return;
-  const view = await workView(db, orgId, id);
-  if (!view) return;
-  invalidateChannelLatest(orgId, view.channelId);
-  await publishChannelEvent(pubsub, {
-    type: "agent.work",
-    channelId: view.channelId,
-    threadId: view.homeThreadId,
-    agentId: view.agentId,
-    runId: view.runId,
-    work: view,
-  });
+  if (pubsub) await announceWorks(pubsub, db, orgId, [id]);
+}
+
+async function announceWorks(pubsub: PubSub | undefined, db: Executor, orgId: string, ids: string[]) {
+  if (!ids.length) return;
+  if (!pubsub) {
+    if (!cachesEnabled()) return;
+    const rows = await db
+      .select({ channelId: agentWorks.channelId })
+      .from(agentWorks)
+      .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, ids)));
+    for (const row of rows) invalidateChannelLatest(orgId, row.channelId);
+    return;
+  }
+  const views = await workViews(db, orgId, ids);
   const { announceAgentStatus } = await import("./agent-status");
-  await announceAgentStatus(pubsub, orgId, view.agentId).catch(() => {});
+  for (const id of ids) {
+    const view = views.get(id);
+    if (!view) continue;
+    invalidateChannelLatest(orgId, view.channelId);
+    await publishChannelEvent(pubsub, {
+      type: "agent.work",
+      channelId: view.channelId,
+      threadId: view.homeThreadId,
+      agentId: view.agentId,
+      runId: view.runId,
+      work: view,
+    });
+    await announceAgentStatus(pubsub, orgId, view.agentId).catch(() => {});
+  }
 }
 
 type RunLike = Pick<
@@ -838,16 +825,34 @@ export const autoUpdateText = (locale: AppLocale, minutes: number, line?: { kind
   return `${head} ${serverText(locale, "work.autoUpdateNow", { now: lower })}`;
 };
 
-async function scheduleCheckIn(tx: Executor, work: Pick<WorkRow, "id" | "orgId" | "updateSeq" | "nextUpdateAt">) {
-  if (!work.nextUpdateAt) return;
-  await enqueue(tx, {
+function checkInJob(work: Pick<WorkRow, "id" | "orgId" | "updateSeq">, due: Date): EnqueueInput {
+  return {
     orgId: work.orgId,
     kind: WORK_CHECK_IN_JOB,
     payload: { workId: work.id, seq: work.updateSeq, phase: "nudge" },
-    dedupeKey: `${WORK_CHECK_IN_JOB}:${work.id}:${work.updateSeq}:${work.nextUpdateAt.getTime()}`,
-    runAt: work.nextUpdateAt,
+    dedupeKey: `${WORK_CHECK_IN_JOB}:${work.id}:${work.updateSeq}:${due.getTime()}`,
+    runAt: due,
     maxAttempts: 4,
-  });
+  };
+}
+
+async function scheduleCheckIn(tx: Executor, work: Pick<WorkRow, "id" | "orgId" | "updateSeq" | "nextUpdateAt">) {
+  if (work.nextUpdateAt) await enqueue(tx, checkInJob(work, work.nextUpdateAt));
+}
+
+// The id breaks ties when a continuation starts in the same transaction.
+const latestRunId = sql<string>`(select r.id from agent_runs r
+  where r.work_id = agent_works.id and r.org_id = agent_works.org_id
+  order by r.created_at desc, r.id desc limit 1)`;
+
+async function latestRun(db: Executor, work: Pick<WorkRow, "id" | "orgId">) {
+  const [run] = await db
+    .select()
+    .from(agentRuns)
+    .where(and(eq(agentRuns.workId, work.id), eq(agentRuns.orgId, work.orgId)))
+    .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
+    .limit(1);
+  return run;
 }
 
 /** The live work a run is (its newest work row), or null. */
@@ -953,12 +958,7 @@ export async function checkInWork(
   if (work.nextUpdateAt.getTime() > now.getTime() + 1000 && input.phase === "nudge") return "none";
   // The fallback belongs to the promise it was queued for: a wait in between restarted the timer (same seq).
   if (input.phase === "fallback" && input.due !== undefined && work.nextUpdateAt.getTime() !== input.due) return "none";
-  const [run] = await db
-    .select()
-    .from(agentRuns)
-    .where(and(eq(agentRuns.workId, work.id), eq(agentRuns.orgId, orgId)))
-    .orderBy(desc(agentRuns.createdAt))
-    .limit(1);
+  const run = await latestRun(db, work);
   if (!run || isTerminal(run.status)) return "none";
   // Waiting on a person, its plan or its computer: the card that stopped it is the update.
   if (run.status !== "running" && run.status !== "queued") return "none";
@@ -1063,6 +1063,27 @@ export async function workQueued(db: Executor, workId: string) {
   return w?.status === "queued";
 }
 
+// A continuation inserts its run and reopens the work in one transaction. If we wait
+// behind it, the ownership check needs a fresh READ COMMITTED snapshot after the lock.
+async function finishCurrentWork(
+  tx: Executor,
+  orgId: string,
+  id: string,
+  runId: string | null,
+  status: "done" | "failed" | "canceled",
+  now: Date,
+) {
+  const open = and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, id), inArray(agentWorks.status, ["live", "queued"]));
+  const [locked] = await tx.select({ id: agentWorks.id }).from(agentWorks).where(open).for("no key update");
+  if (!locked) return null;
+  const [work] = await tx
+    .update(agentWorks)
+    .set({ status, finishedAt: now, nextUpdateAt: null, updatedAt: now })
+    .where(and(open, runId ? eq(latestRunId, runId) : isNull(latestRunId)))
+    .returning();
+  return work ?? null;
+}
+
 /**
  * The work's run ended (§3, §7): closes it once (`finished_at is null`), with its report home. A report the run
  * already posted home (`meta.workEnd`) is kept, and its own status counts (a run that ran out of steps, got stuck or
@@ -1076,7 +1097,8 @@ export async function endWork(
   runStatus: "done" | "failed" | "canceled",
   now = new Date(),
 ): Promise<WorkRow | null> {
-  if (!run.workId) return null;
+  const { workId } = run;
+  if (!workId) return null;
   const { db } = deps;
   const ended = await db.transaction(async (tx) => {
     const [reply] = run.replyMessageId
@@ -1119,11 +1141,7 @@ export async function endWork(
     }
     const status =
       (report && runStatus === "done" && posted?.status === "failed") || emptyAfterFailure ? "failed" : runStatus;
-    const [work] = await tx
-      .update(agentWorks)
-      .set({ status, finishedAt: now, nextUpdateAt: null, updatedAt: now })
-      .where(and(eq(agentWorks.id, run.workId as string), inArray(agentWorks.status, ["live", "queued"])))
-      .returning();
+    const work = await finishCurrentWork(tx, run.orgId, workId, run.id, status, now);
     if (!work) return null;
     markOrgResource(run.orgId, "agentWorks");
     // If a real home reply was already posted (e.g. a background move committed right before the final answer landed),
@@ -1248,15 +1266,12 @@ export async function endWork(
   invalidateChannelLatest(ended.work.orgId, ended.work.channelId);
   if (ended.end && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(ended.end));
   if (ended.work.issueId) await setWorkIssueState(deps, ended.work, { ended: ended.status }).catch(() => null);
-  await announceWork(deps.pubsub, db, ended.work.orgId, ended.work.id);
-  if (ended.released.length > 0 && !deps.pubsub && cachesEnabled()) {
-    const releasedRows = await db
-      .select({ channelId: agentWorks.channelId })
-      .from(agentWorks)
-      .where(and(eq(agentWorks.orgId, ended.work.orgId), inArray(agentWorks.id, ended.released)));
-    for (const r of releasedRows) invalidateChannelLatest(ended.work.orgId, r.channelId);
-  }
-  for (const id of ended.released) await announceWork(deps.pubsub, db, ended.work.orgId, id);
+  await announceWorks(
+    deps.pubsub,
+    db,
+    ended.work.orgId,
+    deps.pubsub ? [ended.work.id, ...ended.released] : ended.released,
+  );
   return ended.work;
 }
 
@@ -1456,47 +1471,42 @@ const endText = (locale: AppLocale, status: "done" | "failed" | "canceled", minu
  */
 export async function releaseQueuedWorks(tx: Executor, orgId: string, now = new Date()): Promise<string[]> {
   await lockWorkCaps(tx, orgId);
-  const queued = await tx
-    .select()
-    .from(agentWorks)
-    .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.status, "queued")))
-    .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id))
-    .for("update", { skipLocked: true });
-  if (queued.length === 0) return [];
-  const live = await tx
-    .select({ agentId: agentWorks.agentId })
-    .from(agentWorks)
-    .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.status, "live")));
-  const perAgent = new Map<string, number>();
-  for (const l of live) perAgent.set(l.agentId, (perAgent.get(l.agentId) ?? 0) + 1);
-  let total = live.length;
-  const released: string[] = [];
-  for (const w of queued) {
-    if (total >= perOrgCap) break;
-    if ((perAgent.get(w.agentId) ?? 0) >= WORK_LIMITS.perAgent) continue;
-    const [row] = await tx
-      .update(agentWorks)
-      .set({
-        status: "live",
-        nextUpdateAt: new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000),
-        updatedAt: now,
-      })
-      .where(and(eq(agentWorks.id, w.id), eq(agentWorks.status, "queued")))
-      .returning();
-    if (!row) continue;
-    total++;
-    perAgent.set(w.agentId, (perAgent.get(w.agentId) ?? 0) + 1);
-    released.push(row.id);
-    await scheduleCheckIn(tx, row);
-    const [run] = await tx
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(eq(agentRuns.workId, row.id))
-      .orderBy(desc(agentRuns.createdAt))
-      .limit(1);
-    if (run) await wakeQueuedRun(tx, orgId, run.id, row.id);
-  }
-  return released;
+  const due = new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000);
+  // Lock before ranking. A locked work or one whose run ended consumes no slot.
+  const released = rowsOf<{ id: string; run_id: string; seq: number }>(
+    await tx.execute(sql`
+    with live as materialized (
+      select agent_id from agent_works where org_id = ${orgId} and status = 'live'
+    ), locked as materialized (
+      select id, org_id, agent_id, created_at from agent_works
+      where org_id = ${orgId} and status = 'queued'
+      order by created_at, id for update skip locked
+    ), heads as (
+      select distinct on (w.id) w.*, r.id as run_id, r.status
+      from locked w join agent_runs r on r.org_id=w.org_id and r.work_id=w.id
+      order by w.id, r.created_at desc, r.id desc
+    ), ranked as (
+      select q.*, row_number() over (partition by q.agent_id order by q.created_at,q.id)
+        + coalesce(l.used,0) as place
+      from heads q left join (select agent_id,count(*) as used from live group by agent_id) l using (agent_id)
+      where ${inArray(sql`q.status`, ACTIVE_RUN_STATUSES)}
+    ), chosen as (
+      select * from ranked where place <= ${WORK_LIMITS.perAgent}
+      order by created_at,id limit greatest(0, ${perOrgCap} - (select count(*) from live))
+    ), updated as (
+      update agent_works w set status='live',next_update_at=${due},updated_at=${now}
+      from chosen c where w.id=c.id and w.status='queued'
+      returning w.id,w.created_at,w.update_seq as seq,c.run_id
+    ) select * from updated order by created_at,id`),
+  );
+  await enqueueMany(
+    tx,
+    released.flatMap(({ id, run_id, seq }) => [
+      checkInJob({ id, orgId, updateSeq: seq }, due),
+      wakeJob(orgId, run_id, id, "release"),
+    ]),
+  );
+  return released.map((r) => r.id);
 }
 
 /** The wait a queued work's run parks on, and the job that brings it back. */
@@ -1510,13 +1520,17 @@ export async function wakeQueuedRun(
   workId: string,
   by: "release" | "parked" = "release",
 ) {
-  await enqueue(tx, {
+  await enqueue(tx, wakeJob(orgId, runId, workId, by));
+}
+
+function wakeJob(orgId: string, runId: string, workId: string, by: "release" | "parked"): EnqueueInput {
+  return {
     orgId,
     kind: "agent_run.execute",
     payload: { runId, wait: workQueueWaitId(workId) },
     dedupeKey: `agent_run.execute:${runId}:wait:${workQueueWaitId(workId)}:${by}`,
     maxAttempts: 4,
-  });
+  };
 }
 
 /** Moves made by the tool in this process, taken by the run's executor at its next step (no read needed). */
@@ -1528,32 +1542,32 @@ export const takeLocalMove = (runId: string) => localMoves.delete(runId);
  * queued works that fit are released. Returns how many it closed.
  */
 export async function reconcileWorks(deps: { db: Database; pubsub?: PubSub }): Promise<number> {
-  const open = await deps.db
-    .select({ id: agentWorks.id, orgId: agentWorks.orgId })
-    .from(agentWorks)
-    .where(inArray(agentWorks.status, ["live", "queued"]))
-    .orderBy(asc(agentWorks.createdAt))
-    .limit(500);
+  // No prefix limit: a long-lived run at the front must never hide an unfinished end.
+  // Read only headers. Recheck a candidate before applying its end, in case another run took over.
+  const open = rowsOf<{ id: string; orgId: string; status: string; runStatus: AgentRun["status"] | null }>(
+    await deps.db.execute(sql`
+      select * from (
+        select distinct on (w.id) w.id, w.org_id as "orgId", w.status, w.created_at, r.status as "runStatus"
+        from agent_works w left join agent_runs r on r.org_id=w.org_id and r.work_id=w.id
+        where w.status in ('live', 'queued')
+        order by w.id, r.created_at desc, r.id desc
+      ) heads where status='queued' or "runStatus" is null or "runStatus" in ('done','failed','canceled')
+      order by created_at, id`),
+  );
   let closed = 0;
   const orgs = new Set<string>();
   for (const w of open) {
-    orgs.add(w.orgId);
+    if (w.status === "queued") orgs.add(w.orgId);
+    if (w.runStatus && !isTerminal(w.runStatus)) continue;
     // One bad row never stops the sweep: the next tick tries it again.
     try {
-      const [run] = await deps.db
-        .select()
-        .from(agentRuns)
-        .where(eq(agentRuns.workId, w.id))
-        .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
-        .limit(1);
+      const run = w.runStatus ? await latestRun(deps.db, w) : undefined;
       if (run && !isTerminal(run.status)) continue;
       if (!run) {
         // Its run is gone: closed without a message (nothing to post it as).
-        const [gone] = await deps.db
-          .update(agentWorks)
-          .set({ status: "failed", finishedAt: new Date(), nextUpdateAt: null, updatedAt: new Date() })
-          .where(and(eq(agentWorks.id, w.id), inArray(agentWorks.status, ["live", "queued"])))
-          .returning({ id: agentWorks.id, channelId: agentWorks.channelId });
+        const gone = await deps.db.transaction((tx) =>
+          finishCurrentWork(tx, w.orgId, w.id, null, "failed", new Date()),
+        );
         if (gone) {
           closed++;
           invalidateChannelLatest(w.orgId, gone.channelId);
@@ -1568,7 +1582,7 @@ export async function reconcileWorks(deps: { db: Database; pubsub?: PubSub }): P
   for (const orgId of orgs) {
     try {
       const released = await deps.db.transaction((tx) => releaseQueuedWorks(tx, orgId));
-      for (const id of released) await announceWork(deps.pubsub, deps.db, orgId, id);
+      await announceWorks(deps.pubsub, deps.db, orgId, released);
     } catch {}
   }
   return closed;
@@ -1588,17 +1602,7 @@ export async function dropWorkNotices(db: Executor, runId: string) {
 
 /** Live and queued works of an agent in one conversation (channel), newest first. */
 export async function liveWorksHere(db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">) {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const any = await hasOrgResource(run.orgId, "agentWorks", async () => {
-      const [row] = await db
-        .select({ id: agentWorks.id })
-        .from(agentWorks)
-        .where(eq(agentWorks.orgId, run.orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!any) return [];
-  }
+  if (!(await mayHaveRows(db, run.orgId, "agentWorks"))) return [];
   return db
     .select()
     .from(agentWorks)
@@ -1627,27 +1631,35 @@ export const WORK_BRIEF_HEADING = "# Your background work here";
  * answer a person about one at once (its title, plan, updates and latest steps) and to pass a change on.
  */
 export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">) {
-  const any = await hasOrgResource(run.orgId, "agentWorks", async () => {
-    const [row] = await db
-      .select({ id: agentWorks.id })
-      .from(agentWorks)
-      .where(eq(agentWorks.orgId, run.orgId))
-      .limit(1);
-    return Boolean(row);
-  });
-  if (!any) return null;
   const list = await liveWorksHere(db, run);
   if (list.length === 0) return null;
   const now = new Date();
+  const heads = await db
+    .selectDistinctOn([agentRuns.workId], {
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      workId: agentRuns.workId,
+      status: agentRuns.status,
+      transcript: sql<
+        AgentRun["transcript"]
+      >`case when ${agentRuns.status} in ('waiting_input','waiting_approval') then ${agentRuns.transcript} end`,
+    })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, run.orgId),
+        inArray(
+          agentRuns.workId,
+          list.map((w) => w.id),
+        ),
+      ),
+    )
+    .orderBy(agentRuns.workId, desc(agentRuns.createdAt), desc(agentRuns.id));
+  const byWork = new Map(heads.map((r) => [r.workId, r]));
   const lines = (
     await Promise.all(
       list.map(async (w) => {
-        const [current] = await db
-          .select()
-          .from(agentRuns)
-          .where(and(eq(agentRuns.workId, w.id), eq(agentRuns.orgId, w.orgId)))
-          .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
-          .limit(1);
+        const current = byWork.get(w.id);
         // A work whose latest run already reached a terminal state is done (waiting on `endWork`/sweep), not live.
         if (current && isTerminal(current.status)) return null;
         const minutes = Math.max(0, Math.round((now.getTime() - w.startedAt.getTime()) / 60_000));
@@ -1745,12 +1757,7 @@ export async function steerWork(
   if (!work || work.agentId !== from.agentId || work.channelId !== from.channelId)
     return { ok: false, reason: "No background work of yours here has that id." };
   if (work.status !== "live" && work.status !== "queued") return { ok: false, reason: "That work already ended." };
-  const [target] = await deps.db
-    .select()
-    .from(agentRuns)
-    .where(eq(agentRuns.workId, work.id))
-    .orderBy(desc(agentRuns.createdAt))
-    .limit(1);
+  const target = await latestRun(deps.db, work);
   if (!target) return { ok: false, reason: "That work already ended." };
   const ids = [from.triggerMessageId, ...from.pendingMessageIds];
   const people = await deps.db
@@ -1838,25 +1845,17 @@ export async function steerWork(
 /** The current run of a work, for `stop_work` (its stop goes through `cancelRun`, for whoever may). */
 export async function workRunId(db: Executor, orgId: string, agentId: string, workId: string) {
   const [row] = await db
-    .select({ id: agentRuns.id, status: agentRuns.status, agentId: agentWorks.agentId })
+    .select({ id: agentRuns.id, status: agentRuns.status })
     .from(agentWorks)
-    .innerJoin(agentRuns, eq(agentRuns.workId, agentWorks.id))
-    .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, workId), eq(agentWorks.agentId, agentId)))
-    .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
-    .limit(1);
+    .innerJoin(agentRuns, eq(agentRuns.id, latestRunId))
+    .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, workId), eq(agentWorks.agentId, agentId)));
   return row && !isTerminal(row.status) ? row.id : null;
 }
 
 /** Live works per agent (for the status line and presence), newest first. */
 export async function liveWorksByAgent(db: Executor, orgId: string, agentIds?: string[]) {
   if (agentIds?.length === 0) return new Map<string, WorkView[]>();
-  if (cachesEnabled() && !("rollback" in db)) {
-    const any = await hasOrgResource(orgId, "agentWorks", async () => {
-      const [row] = await db.select({ id: agentWorks.id }).from(agentWorks).where(eq(agentWorks.orgId, orgId)).limit(1);
-      return Boolean(row);
-    });
-    if (!any) return new Map<string, WorkView[]>();
-  }
+  if (!(await mayHaveRows(db, orgId, "agentWorks"))) return new Map<string, WorkView[]>();
   const rows = await db
     .select({ id: agentWorks.id, agentId: agentWorks.agentId })
     .from(agentWorks)
@@ -1876,7 +1875,7 @@ export async function liveWorksByAgent(db: Executor, orgId: string, agentIds?: s
   const out = new Map<string, WorkView[]>();
   for (const r of rows) {
     const v = views.get(r.id);
-    if (v && (v.status === "live" || v.status === "queued")) out.set(r.agentId, [...(out.get(r.agentId) ?? []), v]);
+    if (v && (v.status === "live" || v.status === "queued")) addToGroup(out, r.agentId, v);
   }
   return out;
 }
@@ -1892,12 +1891,7 @@ export async function ensureWorkCard(
 ) {
   let [work] = await deps.db.select().from(agentWorks).where(eq(agentWorks.id, workId));
   if (!work || work.issueId) return work?.issueId ?? null;
-  const [run] = await deps.db
-    .select()
-    .from(agentRuns)
-    .where(eq(agentRuns.workId, work.id))
-    .orderBy(desc(agentRuns.createdAt))
-    .limit(1);
+  const run = await latestRun(deps.db, work);
   if (!run) return null;
   // A card needs a name: an unnamed work (its model failed at the move) is named now, else at its next check-in.
   if (!work.title) {

@@ -63,8 +63,15 @@ export const advancedDefaults = (kind: BrainKind, now: Advanced): Advanced =>
     : now.accountPinned === undefined
       ? ADVANCED_DEFAULTS
       : { ...ADVANCED_DEFAULTS, accountPinned: false };
-export const isAdvancedDefault = (kind: BrainKind, now: Advanced) =>
-  JSON.stringify(advancedDefaults(kind, now)) === JSON.stringify(now);
+export function isAdvancedDefault(kind: BrainKind, now: Advanced) {
+  const defaults = advancedDefaults(kind, now);
+  return (
+    now.effort === defaults.effort &&
+    now.speed === defaults.speed &&
+    now.contextTokens === defaults.contextTokens &&
+    now.accountPinned === defaults.accountPinned
+  );
+}
 
 type AdvancedOf = { kind: BrainKind; autoModel: boolean; now: Advanced };
 

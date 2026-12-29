@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { OVER_BUDGET_REASON, proposeChange, proposeSettings, WAITING_GROUP } from "@dougbot/engine";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("knowledge API: search, context items (add, pin, edit), reactions, correction → lesson, proposals", async () => {
-  t = await createTestServer({ embeddings: true, reply: () => ({ chunks: ["Builds run on Jenkins."] }) });
+  const t = await createTestServer({ embeddings: true, reply: () => ({ chunks: ["Builds run on Jenkins."] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId, agentId } = await seedOrg(owner);
@@ -123,7 +122,7 @@ test("knowledge API: search, context items (add, pin, edit), reactions, correcti
 });
 
 test("proposals an agent made for a teammate name it and say what they change: instructions, role, apps", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -183,7 +182,7 @@ test("proposals an agent made for a teammate name it and say what they change: i
 });
 
 test("a card's rows are read by id, and deciding one answers with it however many came after", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -224,7 +223,7 @@ test("a card's rows are read by id, and deciding one answers with it however man
 });
 
 test("a settings row a member can't decide: only they send it, once, and not once decided (ADR 0137)", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -265,7 +264,7 @@ test("a settings row a member can't decide: only they send it, once, and not onc
 });
 
 test("the server's own lessons reach people without their template, a proposal's reason included", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -320,7 +319,7 @@ test("the server's own lessons reach people without their template, a proposal's
 });
 
 test("the team week's reasons reach people as codes, and the list ends an inbox row with nothing left to decide", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { AgentBrain, AiComputer, Machine, MachineAccount } from "@dougbot/client";
+import type { AgentBrain, Machine, MachineAccount } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
@@ -17,9 +17,10 @@ import {
   pickRow,
   toScreen,
 } from "./ai-picker";
+import { brainCalls, brainCell, onMac, openBrain as open, pairMac, reportOwn, work } from "./brain-fixture";
 import { ADA_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { screen, settle } from "./render";
 
 /*
  * "Quem pensa" on the agent's page (ADR 0032 §5, addendum 2026-11-10): a dialog of screens, each saving its own
@@ -37,55 +38,9 @@ const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
   await settle(2);
 };
-const brainCalls = (state: ReturnType<typeof seedState>) =>
-  state.calls.filter((c) => c.method === "agents.setBrain").map((c) => c.args[2]);
 const callOrder = (state: ReturnType<typeof seedState>) =>
   state.calls.map((c) => c.method).filter((m) => m === "sandbox.setTarget" || m === "agents.setBrain");
 
-async function open(state = seedState(), api = createFakeApi(state)) {
-  const { services } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
-  await settle(8);
-  return { state, api, services };
-}
-/** "Como trabalha" under the name: where, who thinks, the browser. */
-const sentence = () => screen().getByRole("region", { name: "Como trabalha" });
-/** The "Pensa com" cell: what thinks (and its effort), and what pays (on the value's line in the fact sheet). */
-const brainCell = () => {
-  const cell = within(sentence()).getByRole("button", { name: "Mudar quem pensa" });
-  const value = cell.querySelector(".agp-cell__value")?.cloneNode(true) as HTMLElement | undefined;
-  value?.querySelector(".agp-cell__sub")?.remove();
-  return {
-    label: cell.querySelector("small")?.textContent,
-    value: value?.textContent,
-    sub: cell.querySelector(".agp-cell__sub")?.textContent,
-  };
-};
-/** The MacBook's row in the AI accounts: the own sign-ins its runner reported there. */
-const reportOwn = (api: ReturnType<typeof createFakeApi>, own: AiComputer["own"]) =>
-  fakeMachinesOf.get(api)?.setAiAccounts({
-    accounts: [],
-    computers: [
-      {
-        machineId: "machine_1",
-        name: "MacBook",
-        online: true,
-        mine: true,
-        canAdd: true,
-        keys: true,
-        brains: { claude_code: true, codex: true },
-        own,
-      },
-    ],
-  });
-/** A connected MacBook with Claude Code and Codex; its browser as given. */
-const pairMac = (api: ReturnType<typeof createFakeApi>, browser: boolean) =>
-  fakeMachinesOf.get(api)?.pair({
-    id: "machine_1",
-    name: "MacBook",
-    os: "darwin",
-    access: { folders: [], tools: { claude: true, codex: true, commands: true, browser } },
-    browser: { available: browser, version: browser ? "1" : null, chrome: null, reason: null },
-  });
 /** The current row of the first screen (`still`): what it thinks with now. */
 const inUse = (d: HTMLElement) => brainRows(d).find((r) => r.still);
 /** A row on "Trocar de conta" other than the one in use. */
@@ -443,21 +398,6 @@ describe("Quem pensa (its dialog)", () => {
 });
 
 describe("Quem pensa: the account on the computer and the effort (ADR 0041)", () => {
-  const work: MachineAccount = {
-    id: "acct_work",
-    kind: "claude_code",
-    label: "Trabalho",
-    email: "walt@acme.com",
-    plan: "Team",
-    status: "active",
-    ownerId: "u-walter",
-    ownerName: "Walter Nogueira",
-    mine: true,
-    usedBy: [],
-    usage: null,
-    provider: null,
-    keyHint: null,
-  };
   /** Walter's Claude account Theo thinks with: one more login of it is Ada's own (a login per agent). */
   const theos: MachineAccount = {
     ...work,
@@ -467,20 +407,6 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     plan: "Max",
     usedBy: ["Theo"],
   };
-  /**
-   * Ada thinks with Claude Code on the MacBook, which has the given accounts; `own`: the MacBook's own sign-ins its
-   * runner reported, as its row of the AI accounts says them.
-   */
-  async function onMac(patch: Partial<AgentBrain> = {}, own?: AiComputer["own"]) {
-    const state = seedState();
-    const api = createFakeApi(state);
-    pairMac(api, true);
-    await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
-    if (own) reportOwn(api, own);
-    api.agents.brain = async () =>
-      fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet", accounts: [work], ...patch });
-    return open(state, api);
-  }
   /**
    * A new login opened in the dialog: "Trocar de conta", the account another agent thinks with, then "Fazer login para
    * a Ada" (ADR 0032 addendum: a row that needs a sign-in opens it in the dialog). The add screen, its region.

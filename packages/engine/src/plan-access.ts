@@ -1,5 +1,6 @@
 import { and, type Executor, eq, inArray, isNull, ne, not, or, type SQL, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
+import { signInColumns } from "./own-sign-in";
 
 /*
  * Which AI plan thinks for which agent (ADR 0059 §3, amended 2026-12-21). The one place this is decided: whoever
@@ -52,7 +53,43 @@ export const ownSignInServesSql = (): SQL =>
 export function accountServesSql(ownerUserId: string | null | undefined): SQL | undefined {
   const { createdBy, serves } = schema.machineAccounts;
   const workspace = sql`(${createdBy} is not null and ${serves} is distinct from 'owner')`;
-  return ownerUserId ? or(eq(createdBy, ownerUserId), workspace) : workspace;
+  return ownerUserId != null ? or(eq(createdBy, ownerUserId), workspace) : workspace;
+}
+
+// Read ranks in PostgreSQL so two accounts created within a millisecond keep their exact order.
+const queueOrder = () => {
+  const { useOrder, createdAt, id } = schema.machineAccounts;
+  return [sql`${useOrder} asc nulls last`, createdAt, id];
+};
+
+/** Keep all requested rows for history, but only a current member's active queue can stand in. */
+export async function planAccounts(db: Executor, orgId: string, statuses?: string[]) {
+  const { machineAccounts: a, organizationMembers: m, users } = schema;
+  const accounts = await db
+    .select({ row: signInColumns(), ownerName: users.name, member: m.userId })
+    .from(a)
+    .leftJoin(users, eq(users.id, a.createdBy))
+    .leftJoin(m, and(eq(m.orgId, a.orgId), eq(m.userId, a.createdBy)))
+    .where(and(eq(a.orgId, orgId), statuses ? inArray(a.status, statuses) : undefined))
+    .orderBy(...queueOrder());
+  // Per computer and CLI, keep the first eligible row for each owner and for the workspace (null).
+  const queues = new Map<string, Map<string | null, typeof a.$inferSelect>>();
+  for (const { row, member } of accounts) {
+    if (member === null || row.status !== "active" || row.accountRole !== "queue") continue;
+    const key = `${row.machineId}:${row.kind}`;
+    let first = queues.get(key);
+    if (!first) {
+      first = new Map();
+      queues.set(key, first);
+    }
+    if (!first.has(member)) first.set(member, row);
+    if (servesWorkspace(row.serves) && !first.has(null)) first.set(null, row);
+  }
+  const standIn = (machineId: string, kind: string, owner: string | null) => {
+    const first = queues.get(`${machineId}:${kind}`);
+    return first?.get(owner) ?? first?.get(null);
+  };
+  return { accounts, standIn };
 }
 
 /** `accountServes` between a joined `machine_accounts` row and an `agents` one. */
@@ -136,12 +173,7 @@ export async function planAfterOwnerChange(
         accountServesSql(owner),
       ),
     )
-    .orderBy(
-      sql`${machineAccounts.createdBy} is not distinct from ${owner}::text desc`,
-      sql`${machineAccounts.useOrder} asc nulls last`,
-      machineAccounts.createdAt,
-      machineAccounts.id,
-    )
+    .orderBy(sql`${machineAccounts.createdBy} is not distinct from ${owner}::text desc`, ...queueOrder())
     .limit(1);
   return other
     ? { brainAccountId: other.id, brainAccountLentBy: lent(other.planOwner), planOwner: other.planOwner }

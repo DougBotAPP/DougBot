@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import { useApiMutation, useApiQuery, useRefreshOnSettled } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
@@ -152,11 +152,11 @@ export const useAiQuestionnaire = (orgId: string, enabled = true) =>
   });
 
 export const useAssessAgent = (orgId: string) =>
-  useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { agentId: string; answers: Record<string, boolean>; reviewEveryDays?: number | null }) =>
+  useRefreshOnSettled(
+    aiGovKeys.all(orgId),
+    (api, input: { agentId: string; answers: Record<string, boolean>; reviewEveryDays?: number | null }) =>
       gov(api).assess(orgId, input.agentId, { answers: input.answers, reviewEveryDays: input.reviewEveryDays }),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.all(orgId) }),
-  }));
+  );
 
 export const useAiOversight = (orgId: string, months = AI_GOV_MONTHS, enabled = true) =>
   useApiQuery(aiGovKeys.oversight(orgId, months), (api) => gov(api).oversight(orgId, months), { enabled });
@@ -173,10 +173,7 @@ export const useAccessReview = (orgId: string, reviewId: string | null) =>
   });
 
 export const useOpenAccessReview = (orgId: string) =>
-  useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: () => gov(api).openReview(orgId),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
-  }));
+  useRefreshOnSettled(aiGovKeys.reviews(orgId), (api) => gov(api).openReview(orgId));
 
 export const useCloseAccessReview = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
@@ -255,10 +252,7 @@ export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) =>
   }));
 
 export const useSetAccessReviewCadence = (orgId: string) =>
-  useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (everyMonths: number) => gov(api).setCadence(orgId, everyMonths),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
-  }));
+  useRefreshOnSettled(aiGovKeys.reviews(orgId), (api, everyMonths: number) => gov(api).setCadence(orgId, everyMonths));
 
 export const useAiIncidents = (orgId: string, enabled = true) =>
   useApiQuery(aiGovKeys.incidents(orgId), (api) => gov(api).incidents(orgId), { enabled });

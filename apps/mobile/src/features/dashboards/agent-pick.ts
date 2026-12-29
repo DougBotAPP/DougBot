@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -11,11 +12,11 @@ export interface AgentPick {
 }
 
 let current: AgentPick | null = null;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 function set(next: AgentPick | null) {
   current = next;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 export function openAgentPick(pick: AgentPick) {
@@ -36,13 +37,5 @@ export function closeAgentPick() {
 export const agentPickNow = (): AgentPick | null => current;
 
 export function useAgentPick(): AgentPick | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+  return useSyncExternalStore(listeners.subscribe, () => current);
 }

@@ -34,7 +34,7 @@ export interface ReceiptLine {
   more: number;
   mark: ReceiptMark;
   /** The words, an i18n key and the agents it names (`names` / `count`); null: faces and the mark only. */
-  words: { key: ReceiptWords; agents: string[]; quota?: QuotaWait } | null;
+  words: ReceiptLine["label"] | null;
   /** The words for a screen reader when the line shows none (`receipts.picked`, …). */
   label: { key: ReceiptWords; agents: string[]; quota?: QuotaWait };
   /** What a tap on the line's own button does: send it again, or connect an AI. */
@@ -45,20 +45,7 @@ export interface ReceiptLine {
 
 export type ReceiptWords =
   | "receipts.seenBy"
-  | "receipts.picked"
-  | "receipts.claimed"
-  | "receipts.waiting"
-  | "receipts.asking"
-  | "receipts.outage"
-  | "receipts.queued"
-  | "receipts.away"
-  | "receipts.plan"
-  | "receipts.budget"
-  | "receipts.line"
-  | "receipts.handled"
-  | "receipts.passed"
-  | "receipts.canceled"
-  | "receipts.failed"
+  | `receipts.${Exclude<ReceiptPhase, "seen" | "no_ai">}`
   | "receipts.nobody"
   | "receipts.platformCap"
   | "receipts.mentionNeeded"
@@ -85,51 +72,32 @@ export function receiptLine(receipt: MessageReceipt | undefined): ReceiptLine | 
     const words = { key: "receipts.seenBy" as const, agents: view.seen };
     return { ...faces(view.seen), mark, words, label: words, action: null, alert: false };
   }
-  switch (status.kind) {
-    case "picked":
-    case "claimed":
-    case "line":
-    case "handled":
-    case "passed":
-    case "canceled": {
-      const label = { key: `receipts.${status.kind}` as const, agents: status.agents };
-      return { ...faces(status.agents), mark, words: null, label, action: null, alert: false };
-    }
-    case "waiting":
-    case "asking": {
-      const words = { key: `receipts.${status.kind}` as const, agents: status.agents };
-      return { ...faces(status.agents), mark, words, label: words, action: null, alert: false };
-    }
-    case "outage": {
-      const quota = status.quota ? { quota: status.quota } : {};
-      const words = { key: "receipts.outage" as const, agents: status.agents, ...quota };
-      return { ...faces(status.agents), mark: "none", words, label: words, action: null, alert: false };
-    }
-    case "queued":
-    case "away":
-    case "plan":
-    case "budget": {
-      const words = { key: `receipts.${status.kind}` as const, agents: status.agents };
-      return { ...faces(status.agents), mark: "none", words, label: words, action: null, alert: false };
-    }
-    case "failed": {
-      const words = { key: "receipts.failed" as const, agents: status.agents };
-      return { ...faces(status.agents), mark: "none", words, label: words, action: "retry", alert: true };
-    }
-    case "nobody": {
-      const key = status.mentionNeeded ? ("receipts.mentionNeeded" as const) : ("receipts.nobody" as const);
-      const words = { key, agents: [] };
-      return { faces: [], more: 0, mark, words: null, label: words, action: null, alert: false };
-    }
-    case "platform_cap": {
-      const words = { key: "receipts.platformCap" as const, agents: [] };
-      return { faces: [], more: 0, mark: "none", words, label: words, action: null, alert: false };
-    }
-    case "no_ai": {
-      const words = { key: "noAi.receipt" as const, agents: [] };
-      return { ...faces(status.agents), mark: "none", words, label: words, action: "connect", alert: true };
-    }
+  if (status.kind === "nobody") {
+    const key = status.mentionNeeded ? ("receipts.mentionNeeded" as const) : ("receipts.nobody" as const);
+    return { faces: [], more: 0, mark, words: null, label: { key, agents: [] }, action: null, alert: false };
   }
+  if (status.kind === "platform_cap") {
+    const words = { key: "receipts.platformCap" as const, agents: [] };
+    return { faces: [], more: 0, mark: "none", words, label: words, action: null, alert: false };
+  }
+  if (status.kind === "no_ai") {
+    const words = { key: "noAi.receipt" as const, agents: [] };
+    return { ...faces(status.agents), mark: "none", words, label: words, action: "connect", alert: true };
+  }
+  const { kind, agents } = status;
+  const quota = status.kind === "outage" && status.quota ? { quota: status.quota } : {};
+  const label: ReceiptLine["label"] = { key: `receipts.${kind}`, agents, ...quota };
+  const failed = kind === "failed";
+  const separate =
+    failed || kind === "outage" || kind === "queued" || kind === "away" || kind === "plan" || kind === "budget";
+  return {
+    ...faces(agents),
+    mark: separate ? "none" : mark,
+    words: separate || kind === "asking" || kind === "waiting" ? label : null,
+    label,
+    action: failed ? "retry" : null,
+    alert: failed,
+  };
 }
 
 /**
@@ -239,15 +207,13 @@ export function receiptRows(
   receipt: MessageReceipt | undefined,
   reactedBy: readonly string[] = [],
 ): { agentId: string; phase: ReceiptRowPhase }[] {
-  const view = receiptView(receipt);
-  const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
-  return view.seen.map((agentId) => {
-    const phase = phases.get(agentId) ?? "seen";
-    // A reaction was its answer, whatever its run's state says.
-    if (reactedBy.includes(agentId)) return { agentId, phase: "reacted" };
-    if (phase === "seen" && view.referenced.includes(agentId)) return { agentId, phase: "referenced" };
-    return { agentId, phase };
-  });
+  if (!receipt || (receipt.picking && !receipt.routed)) return [];
+  const reacted = new Set(reactedBy);
+  const referenced = new Set(receipt.referenced);
+  return receipt.agents.map(([agentId, phase]) => ({
+    agentId,
+    phase: reacted.has(agentId) ? "reacted" : phase === "seen" && referenced.has(agentId) ? "referenced" : phase,
+  }));
 }
 
 /** The i18n key of an agent's phase in the sheet. */

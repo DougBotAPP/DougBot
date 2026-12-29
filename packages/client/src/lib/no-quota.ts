@@ -13,7 +13,7 @@ import { managesAgent } from "./audience";
 import { mayPickModel } from "./brain-picker";
 import { can } from "./permissions";
 import { usageWhen } from "./plan-usage";
-import { AUTO, modelChoices, usableModels } from "./providers";
+import { AUTO, hasUsableModel } from "./providers";
 import { isRightHand } from "./right-hand";
 
 /*
@@ -238,7 +238,7 @@ export function useQuotaSwitch(orgId: string, stuck: readonly StuckAgent[], opti
   const models = useModels().data?.models ?? [];
   const credentials = useCredentials(orgId, can(org, "manage_credentials"));
   const platform = usePlatformKey(orgId);
-  const hasKey = usableModels(modelChoices(models, credentials.data ?? [], platform.data ?? false)).size > 0;
+  const hasKey = hasUsableModel(models, credentials.data ?? [], platform.data ?? false);
   const targets = quotaTargets(ai.data, hasKey, ownTitle, stuck);
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set());
   const [chosenKey, setChosenKey] = useState<string | null>(null);

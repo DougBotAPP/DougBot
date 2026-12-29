@@ -1,5 +1,5 @@
 import { redactCommon } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
 import type { BlockChange, BlockState as BlockStateView } from "@dougbot/ui/blocks/contracts";
 import {
   ACTED_STATE,
@@ -15,14 +15,18 @@ import {
   type Value,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
+import { type VersionRef, validVersion, versionKey, whereVersions } from "./artifact-version";
 import { type ArtifactDeps, artifactRef, getArtifact } from "./artifacts";
+import { UUID } from "./authority";
+import { batchById } from "./batch-by-id";
 import { requireChannelAccess } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { can } from "./organizations";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+import { userNamesOf } from "./user-names";
 
-const { artifacts, blockStates, users } = schema;
+const { artifacts, blockStates } = schema;
 
 /**
  * One state per live block for everyone (ADR 0113): what a person sets in a block is kept here and reaches everyone
@@ -67,17 +71,31 @@ export type { BlockChange, BlockStateView };
 
 type Row = typeof blockStates.$inferSelect;
 
-async function namesOf(db: Database, ids: string[]) {
-  if (ids.length === 0) return new Map<string, string>();
-  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
-  return new Map(rows.map((r) => [r.id, r.name]));
-}
+const changedBy = (db: Executor, rows: Row[]) =>
+  userNamesOf(
+    db,
+    rows.flatMap((row) => Object.values(row.changes).map((c) => c.by)),
+  );
 
-async function viewOf(db: Database, id: string, version: number, row: Row | undefined): Promise<BlockStateView> {
+const stateRows = batchById(async (db, orgId, _key, refs: VersionRef[]) => {
+  const rows = await db
+    .select()
+    .from(blockStates)
+    .where(whereVersions(blockStates, orgId, refs));
+  return { byVersion: new Map(rows.map((row) => [versionKey(row), row])), names: await changedBy(db, rows) };
+});
+
+async function viewOf(
+  db: Database,
+  id: string,
+  version: number,
+  row: Row | undefined,
+  names?: Map<string, string>,
+): Promise<BlockStateView> {
   if (!row) return { id, version, state: {}, changes: {}, rev: 0 };
-  const names = await namesOf(db, [...new Set(Object.values(row.changes).map((c) => c.by))]);
+  const people = names ?? (await changedBy(db, [row]));
   const changes: Record<string, BlockChange> = {};
-  for (const [key, c] of Object.entries(row.changes)) changes[key] = { ...c, name: names.get(c.by) ?? "" };
+  for (const [key, c] of Object.entries(row.changes)) changes[key] = { ...c, name: people.get(c.by) ?? "" };
   return { id, version, state: row.state, changes, rev: row.rev };
 }
 
@@ -108,11 +126,10 @@ export async function getBlockState(
 ): Promise<BlockStateView> {
   const a = await artifactRef(deps, { type: "person", userId }, orgId, artifactId, version);
   if (a.kind !== "block" || !a.channelId) throw new NotFoundError("Block not found");
-  const [row] = await deps.db
-    .select()
-    .from(blockStates)
-    .where(and(eq(blockStates.artifactId, artifactId), eq(blockStates.version, version), eq(blockStates.orgId, orgId)));
-  return viewOf(deps.db, artifactId, version, row);
+  const ref = { artifactId, version: a.version };
+  const { byVersion, names } = await stateRows(deps.db, orgId, "", ref);
+  const row = byVersion.get(versionKey(ref));
+  return viewOf(deps.db, artifactId, version, row && { ...row, state: structuredClone(row.state) }, names);
 }
 
 /** Merges `values` into the block's state as `userId`'s change, and tells everyone looking. */
@@ -558,7 +575,7 @@ export async function blockStateNotes(
   zone?: string,
   specAt?: BlockSpecReader,
 ): Promise<Map<string, string>> {
-  const shown = new Map<string, { messageId: string; version: number }[]>();
+  const shown = new Map<string, VersionRef & { messageId: string }>();
   const notes = new Map<string, string>();
   for (const m of history) {
     const reply = m.meta?.blockReply as { opening?: unknown } | undefined;
@@ -571,39 +588,30 @@ export async function blockStateNotes(
     const files = m.meta?.artifacts;
     if (!Array.isArray(files)) continue;
     for (const f of files as { id?: unknown; version?: unknown }[]) {
-      if (typeof f?.id !== "string" || typeof f.version !== "number") continue;
-      shown.set(f.id, [...(shown.get(f.id) ?? []), { messageId: m.id, version: f.version }]);
+      if (typeof f?.id !== "string" || !UUID.test(f.id) || !validVersion(f.version)) continue;
+      const ref = { artifactId: f.id, version: f.version, messageId: m.id };
+      const key = versionKey(ref);
+      if (!shown.has(key)) shown.set(key, ref);
     }
   }
   if (shown.size === 0) return notes;
   const rows = await db
     .select({ row: blockStates, title: artifacts.title })
     .from(blockStates)
-    .innerJoin(artifacts, eq(artifacts.id, blockStates.artifactId))
-    .where(
-      and(
-        eq(blockStates.orgId, orgId),
-        inArray(blockStates.artifactId, [...shown.keys()]),
-        isNull(artifacts.deletedAt),
-      ),
-    );
-  const names = await namesOf(db, [...new Set(rows.flatMap((r) => Object.values(r.row.changes).map((c) => c.by)))]);
+    .innerJoin(artifacts, and(eq(artifacts.id, blockStates.artifactId), eq(artifacts.orgId, blockStates.orgId)))
+    .where(and(whereVersions(blockStates, orgId, [...shown.values()]), isNull(artifacts.deletedAt)));
+  const names = await changedBy(
+    db,
+    rows.map((r) => r.row),
+  );
   for (const { row, title } of rows) {
     if (row.rev === 0) continue;
-    const where = shown.get(row.artifactId)?.find((s) => s.version === row.version);
-    if (!where) continue;
-    const view: BlockStateView = {
-      id: row.artifactId,
-      version: row.version,
-      state: row.state,
-      changes: Object.fromEntries(
-        Object.entries(row.changes).map(([k, c]) => [k, { ...c, name: names.get(c.by) ?? "someone" }]),
-      ),
-      rev: row.rev,
-    };
+    const messageId = shown.get(versionKey(row))?.messageId;
+    if (messageId === undefined) continue;
+    const view = await viewOf(db, row.artifactId, row.version, row, names);
     const spec = specAt ? await specAt(orgId, row.artifactId, row.version).catch(() => null) : null;
     const text = blockStateText(title, view, zone, spec ? blockShows(spec, row.state) : undefined);
-    notes.set(where.messageId, notes.has(where.messageId) ? `${notes.get(where.messageId)}\n${text}` : text);
+    notes.set(messageId, notes.has(messageId) ? `${notes.get(messageId)}\n${text}` : text);
   }
   return notes;
 }

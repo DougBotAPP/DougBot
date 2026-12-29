@@ -91,34 +91,40 @@ const NOT_A_MODEL = new Set([EXTRA_USAGE_LABEL, "OAuth apps"]);
 /** A model's own quota: an `other` window named for a model or a group of them (Claude's `model_scoped`, Antigravity's groups). */
 const modelOwn = (w: { kind: string; label?: string }) => w.kind === "other" && !!w.label && !NOT_A_MODEL.has(w.label);
 
-/**
- * A model group's own quota as the runner names it (`<group> · 5h|7d`, the Antigravity CLI's groups): the group
- * ("Claude and GPT models" → "Claude and GPT") and the window it is. Null for any other window, a model's own week
- * named by the model alone (Claude's `model_scoped`) included.
- */
-export function modelQuota(w: { kind: string; label?: string }): {
-  group: string;
-  kind: "five_hour" | "seven_day";
-} | null {
-  if (!modelOwn(w) || !w.label) return null;
+type Quota = { group: string; kind: "five_hour" | "seven_day" };
+type ModelNames = { quota: Quota | null; names: string[] };
+// One parsing per label across agent and model checks. Never cache the reading, model or reset.
+const labels = new Map<string, ModelNames>();
+function modelNames(w: Pick<PlanMeterWindow, "kind" | "label">) {
+  if (!w.label || !modelOwn(w)) return;
+  const old = labels.get(w.label);
+  if (old) return old;
   const named = /^(.+?)\s*·\s*(5h|7d)$/.exec(w.label);
-  const group = named?.[1]?.replace(/\s+models?$/i, "").trim();
-  return group ? { group, kind: named?.[2] === "5h" ? "five_hour" : "seven_day" } : null;
-}
-
-/**
- * Whether a model's own quota (`modelOwn`) is `model`'s: its name, without the window's length and "models", each
- * model it names (`Claude and GPT models · 7d` → claude, gpt; `Gemini 4 Argon · 7d` → gemini-4-argon; `Fable`)
- * found in the model's id.
- */
-const quotaOfModel = (label: string, model: string) =>
-  label
+  const title = named?.[1] ?? w.label;
+  const group = named && title.replace(/\s+models?$/i, "").trim();
+  const quota: Quota | null = group ? { group, kind: named?.[2] === "5h" ? "five_hour" : "seven_day" } : null;
+  const names = title
     .toLowerCase()
-    .replace(/\s*·\s*(?:5h|7d)$/, "")
     .replace(/\bmodels?\b/g, "")
     .split(/\s+and\s+|,|\//)
     .map((name) => name.trim().replace(/\s+/g, "-"))
-    .some((name) => name !== "" && model.includes(name));
+    .filter(Boolean);
+  const result = { quota, names };
+  if (labels.size >= 128) labels.clear();
+  labels.set(w.label, result);
+  return result;
+}
+
+/** A named Antigravity pool, e.g. "Claude and GPT models · 7d". */
+export function modelQuota(w: Pick<PlanMeterWindow, "kind" | "label">): Quota | null {
+  const q = modelNames(w)?.quota;
+  return q ? { ...q } : null;
+}
+
+function quotaOfModel(w: PlanMeterWindow, model: string) {
+  const group = modelNames(w);
+  return group?.names.some((name) => model.includes(name)) ? group : undefined;
+}
 const passed = (iso: string | undefined, now: number) => iso !== undefined && Date.parse(iso) <= now;
 
 /**
@@ -151,21 +157,22 @@ export function planSummaryWindows<W extends PlanMeterWindow>(
   const age = now - Date.parse(usage.at ?? "");
   return planWindows(usage, now).filter((w) => {
     if (!planOwn(w)) return false;
-    if (w.resetsAt || !Number.isFinite(age)) return true;
-    if (w.kind === "five_hour") return age < 5 * 3600_000;
-    if (w.kind.startsWith("seven_day")) return age < 7 * 86400_000;
-    return w.kind !== "monthly" || age < 31 * 86400_000;
+    return (
+      !!w.resetsAt ||
+      !Number.isFinite(age) ||
+      age < (windowMs(w.kind.startsWith("seven_day") ? "seven_day" : w.kind) ?? Infinity)
+    );
   });
 }
 
 /** A window of the whole plan is full now. */
 export const planFull = (usage: { windows: readonly PlanMeterWindow[] }, now = Date.now()) =>
-  planWindows(usage, now).some((w) => planOwn(w) && w.used >= 100);
+  usage.windows.some((w) => planOwn(w) && w.usedPercent >= 100 && !passed(w.resetsAt, now));
 
 /** Every blocking window has to clear. A reset on a different window cannot fill in an unknown time. */
 function lastReset(windows: readonly PlanMeterWindow[]) {
   let last: PlanMeterWindow | undefined;
-  let latest = 0;
+  let latest = Number.NEGATIVE_INFINITY;
   for (const row of windows) {
     const at = Date.parse(row.resetsAt ?? "");
     if (!Number.isFinite(at)) return { ...row, resetsAt: undefined };
@@ -190,10 +197,16 @@ export function planState(
   usage: PlanMeterUsage,
   now = Date.now(),
 ): { state: PlanState; until: string | null; used: number } {
-  const rows = planWindows(usage, now).filter(planOwn);
-  const full = rows.filter((w) => w.used >= 100);
-  const refused = usage.limited === true && !usage.windows.some((w) => planOwn(w) && w.usedPercent >= 100);
-  const used = rows[0]?.used ?? 0;
+  const full: PlanMeterWindow[] = [];
+  let used = 0;
+  let refused = usage.limited === true;
+  for (const w of usage.windows) {
+    if (!planOwn(w)) continue;
+    if (w.usedPercent >= 100) refused = false;
+    if (passed(w.resetsAt, now)) continue;
+    used = Math.max(used, w.usedPercent);
+    if (w.usedPercent >= 100) full.push(w);
+  }
   if (full.length === 0 && !refused) return { state: used >= PLAN_ALMOST ? "almost" : "ok", until: null, used };
   const until = lastReset(full)?.resetsAt ?? null;
   return { state: "limited", until, used };
@@ -219,12 +232,11 @@ export function usageForModel<U extends PlanMeterUsage>(
 ): U {
   if (!ownPoolModel(kind, model)) return usage;
   const id = (model ?? "").toLowerCase();
-  const windows = usage.windows.flatMap((w) => {
-    const q = modelQuota(w);
-    return q && w.label && quotaOfModel(w.label, id)
-      ? [{ kind: q.kind, usedPercent: w.usedPercent, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}) }]
-      : [];
-  });
+  const windows: PlanMeterWindow[] = [];
+  for (const w of usage.windows) {
+    const q = quotaOfModel(w, id)?.quota;
+    if (q) windows.push({ kind: q.kind, usedPercent: w.usedPercent, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}) });
+  }
   const { limited: _refused, ...rest } = usage;
   return { ...rest, windows } as unknown as U;
 }
@@ -344,6 +356,7 @@ export function limitOffers<A extends OfferAccount>(
   const inUse = accounts.find((a) => a.id === current);
   const provider = inUse?.provider ?? null;
   const accountOf = (a: A) => a.sameAs ?? a.id;
+  const offered = new Set<string>();
   return accounts
     .filter(
       (a) =>
@@ -363,7 +376,12 @@ export function limitOffers<A extends OfferAccount>(
         (a.account.useOrder ?? Number.POSITIVE_INFINITY) - (b.account.useOrder ?? Number.POSITIVE_INFINITY) ||
         (a.used ?? 101) - (b.used ?? 101),
     )
-    .filter((o, i, all) => all.findIndex((x) => accountOf(x.account) === accountOf(o.account)) === i);
+    .filter(({ account }) => {
+      const id = accountOf(account);
+      if (offered.has(id)) return false;
+      offered.add(id);
+      return true;
+    });
 }
 
 /** From here long work pauses until the window resets (ADR 0118); replies to people go on until the limit. */
@@ -372,15 +390,13 @@ export const PLAN_PAUSE = 99;
 export const PLAN_NOTICE = 90;
 
 /** How long each window lasts: a reading with no reset counts for no longer than that. */
-const WINDOW_MS: Partial<Record<string, number>> = {
-  five_hour: 5 * 3600_000,
-  seven_day: 7 * 86_400_000,
-  seven_day_opus: 7 * 86_400_000,
-  seven_day_sonnet: 7 * 86_400_000,
-  monthly: 31 * 86_400_000,
-  // A model's own week.
-  other: 7 * 86_400_000,
-};
+function windowMs(kind: string) {
+  if (kind === "five_hour") return 5 * 3600_000;
+  if (kind === "monthly") return 31 * 86_400_000;
+  if (kind === "other" || kind === "seven_day" || kind === "seven_day_opus" || kind === "seven_day_sonnet")
+    return 7 * 86_400_000;
+  return undefined;
+}
 
 /** Extra usage that is on and still has room under its own cap: what long work may go on into. */
 export const extraUsageLeft = (usage: { windows: readonly PlanMeterWindow[] } | null | undefined) =>
@@ -401,20 +417,15 @@ export function planBinding(
   const now = options.now ?? Date.now();
   const model = (options.model ?? "").toLowerCase();
   const read = Date.parse(usage.at);
-  // A model on a group's own pool (Antigravity's "Claude and GPT models", `ownPoolModel`): the plan's windows are
-  // Gemini's and never bind it. Only the runner names a group's windows `<group> · 5h|7d` (`modelQuota`).
-  const pooled =
-    !!model &&
-    !/gemini|^auto$/.test(model) &&
-    usage.windows.some((w) => modelQuota(w) !== null && !!w.label && quotaOfModel(w.label, model));
+  // The account's windows are Gemini's. A matching separate pool stays separate even after it expires.
+  const pooled = ownPoolModel("antigravity", model) && usage.windows.some((w) => quotaOfModel(w, model)?.quota);
   let top: { kind: string; used: number; resetsAt?: string } | null = null;
   for (const w of usage.windows) {
-    if (pooled && w.kind !== "other") continue;
-    // A model's own week (Claude's `model_scoped`, stored as `other` with the model's name) counts for that model.
-    if (w.kind === "other" && (!w.label || NOT_A_MODEL.has(w.label) || !quotaOfModel(w.label, model))) continue;
+    const match = w.kind === "other" ? quotaOfModel(w, model) : undefined;
+    if (w.kind === "other" ? !match : pooled) continue;
     if (w.kind === "seven_day_opus" && !model.includes("opus")) continue;
     if (w.kind === "seven_day_sonnet" && !model.includes("sonnet")) continue;
-    const length = WINDOW_MS[w.kind] ?? 0;
+    const length = windowMs(match?.quota?.kind ?? w.kind) ?? 0;
     const live = w.resetsAt ? Date.parse(w.resetsAt) > now : Number.isFinite(read) && now - read < length;
     if (!live) continue;
     if (!top || w.usedPercent > top.used) {
@@ -432,17 +443,16 @@ export function planBinding(
 export function planWindowSections<W extends { kind: string; label?: string }>(
   rows: readonly W[],
 ): { w: W; group: string | null; first: boolean }[] | null {
-  if (!rows.some((w) => modelQuota(w))) return null;
-  const groups: (string | null)[] = [];
+  const groups = new Map<string | null, W[]>([[null, []]]);
   for (const w of rows) {
-    const group = modelQuota(w)?.group ?? null;
-    if (!groups.includes(group)) groups.push(group);
+    const group = modelNames(w)?.quota?.group ?? null;
+    const entries = groups.get(group);
+    if (entries) entries.push(w);
+    else groups.set(group, [w]);
   }
-  // The account's own (no group) lead whatever their usage.
-  groups.sort((a, b) => Number(a !== null) - Number(b !== null));
-  return groups.flatMap((group) =>
-    rows.filter((w) => (modelQuota(w)?.group ?? null) === group).map((w, i) => ({ w, group, first: i === 0 })),
-  );
+  return groups.size === 1
+    ? null
+    : [...groups].flatMap(([group, entries]) => entries.map((w, i) => ({ w, group, first: i === 0 })));
 }
 
 /** When the windows renew, on one line: "renova 9 nov às 07:00", or each after its short name when there are more. */

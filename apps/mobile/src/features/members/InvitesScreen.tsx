@@ -54,6 +54,7 @@ import {
   requestLine,
 } from "./logic";
 import { MembersFullNote } from "./MembersFullNote";
+import { useInviteGuard } from "./useInviteGuard";
 
 /**
  * Convites (ADR 0068, 0090, 0184), Configurações › Workspace › Pessoas: who waits on an answer, the links (each with
@@ -127,7 +128,7 @@ function Invites() {
           sender: invitationSender(t, inv, me),
           emails,
         })}
-        resent={Boolean(resent[inv.id])}
+        resentUntil={resent[inv.id]}
         onResent={(id, until) => setResent((all) => ({ ...all, [id]: until }))}
       />,
       { solid: true },
@@ -275,6 +276,7 @@ function LinkSheet({ link }: { link: InviteLink }) {
   const turnOff = useTurnOffInviteLink(orgId);
   const draft = { ...draftFrom(roles, link), addresses: [], note: "", expiresIn: null, maxUses: null };
   const gives = useStartFields(`sheet:${link.id}`, draft, { readOnly: true });
+  const usable = useInviteGuard(sheet.close);
   const url = link.url;
   const failed = (e: unknown) => toast({ title: errorText(t, e, i18n.language), icon: "x" });
   const off = async () => {
@@ -298,6 +300,7 @@ function LinkSheet({ link }: { link: InviteLink }) {
           icon: "copy",
           label: t("members.copyLink"),
           onPress: () =>
+            usable(link) &&
             void copyText(url).then((ok) => {
               if (!ok) return;
               sheet.close();
@@ -310,6 +313,7 @@ function LinkSheet({ link }: { link: InviteLink }) {
           icon: "share",
           label: t("mobile.joinRequests.share"),
           onPress: () =>
+            usable(link) &&
             void Share.share({ message: t("mobile.onb.shareMessage", { org: org?.name ?? "", url }) })
               .catch(() => undefined)
               .finally(sheet.close),

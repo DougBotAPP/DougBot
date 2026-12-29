@@ -43,8 +43,9 @@ function thinPoints(points: readonly number[], max: number): number[] {
 }
 
 /** The words a shape shows: its text, a frame's name, an arrow's label, an image's description or prompt. */
-function wordsOf(shape: ShapeView): string {
-  if (shape.text) return richText(shape.text);
+function wordsOf(map: ReturnType<typeof shapesMapOf>, shape: ShapeView): string {
+  const fragment = map.get(shape.id)?.get("text");
+  if (fragment instanceof Y.XmlFragment) return richText(readRich(fragment));
   return shape.name ?? shape.label ?? shape.alt ?? shape.gen?.prompt ?? shape.prompt ?? "";
 }
 
@@ -54,28 +55,22 @@ function wordsOf(shape: ShapeView): string {
  * words; an arrow its line, route and heads; a pen stroke a few of its points.
  */
 export function canvasPreview(doc: Y.Doc): CanvasPreview {
-  const all = readShapes(doc);
+  const all = readShapes(doc, { text: false });
   const byId = shapeIndex(all);
   const shapes = all.filter((shape) => !shape.hidden);
-  const bounds = union(shapes.map((shape) => shapeBounds(shape, byId)));
-  const area = new Map(
-    shapes.map((shape) => {
-      const box = shapeBounds(shape, byId);
-      return [shape.id, box.w * box.h] as const;
-    }),
-  );
+  const boxes = shapes.map((shape) => shapeBounds(shape, byId));
+  const bounds = union(boxes);
   const chosen = new Set(
-    [...shapes]
-      .sort(
-        (a, b) =>
-          Number(b.type === "frame") - Number(a.type === "frame") || (area.get(b.id) ?? 0) - (area.get(a.id) ?? 0),
-      )
+    boxes
+      .map((box, i) => ({ i, frame: Number(shapes[i]?.type === "frame"), area: box.w * box.h }))
+      .sort((a, b) => b.frame - a.frame || b.area - a.area)
       .slice(0, PREVIEW_SHAPES)
-      .map((shape) => shape.id),
+      .map(({ i }) => i),
   );
+  const map = shapesMapOf(doc);
   const out: CanvasPreviewShape[] = [];
-  for (const shape of shapes) {
-    if (!chosen.has(shape.id)) continue;
+  for (const [i, shape] of shapes.entries()) {
+    if (!chosen.has(i)) continue;
     const item: CanvasPreviewShape = { id: shape.id, type: shape.type, x: shape.x, y: shape.y, w: shape.w, h: shape.h };
     if (shape.rot) item.rot = shape.rot;
     const color = shape.color ?? shape.fill;
@@ -85,7 +80,7 @@ export function canvasPreview(doc: Y.Doc): CanvasPreview {
     if (shape.kind) item.kind = shape.kind;
     if (shape.asset) item.asset = shape.asset;
     if (shape.crop) item.crop = shape.crop;
-    const words = wordsOf(shape).replace(/\s+/g, " ").trim();
+    const words = wordsOf(map, shape).replace(/\s+/g, " ").trim();
     if (words) item.text = words.slice(0, PREVIEW_TEXT);
     if (shape.type === "arrow") {
       const from = resolveEnd(shape.from, byId);
@@ -108,31 +103,36 @@ const TEXT_CHARS = 20_000;
 
 /** The canvas's words: frame by frame (each frame's name, then what's in it, top to bottom), then the rest. */
 export function canvasText(doc: Y.Doc): string {
-  const shapes = readShapes(doc);
+  const shapes = readShapes(doc, { text: false });
+  const unvisited = shapeIndex(shapes);
   const children = new Map<string, ShapeView[]>();
+  const top: ShapeView[] = [];
+  // Push in reverse reading order. The original drawing order breaks position ties.
+  const order = (a: ShapeView, b: ShapeView) => a.y - b.y || a.x - b.x;
   for (const shape of shapes) {
-    const key = shape.parent ?? "";
-    const list = children.get(key) ?? [];
-    list.push(shape);
-    children.set(key, list);
+    if (!shape.parent || !unvisited.has(shape.parent)) top.push(shape);
+    else {
+      const group = children.get(shape.parent) ?? [];
+      group.push(shape);
+      children.set(shape.parent, group);
+    }
   }
+  // Nodes in a cycle have no root. Visit any leftovers in drawing order after the rooted trees.
+  const stack = shapes.slice().reverse().concat(top.sort(order).reverse());
   const lines: string[] = [];
   let length = 0;
-  const seen = new Set<string>();
-  const visit = (shape: ShapeView) => {
-    if (seen.has(shape.id) || length >= TEXT_CHARS) return;
-    seen.add(shape.id);
-    const words = wordsOf(shape).trim();
+  const map = shapesMapOf(doc);
+  while (stack.length && unvisited.size && length < TEXT_CHARS) {
+    const shape = stack.pop();
+    if (!shape || !unvisited.delete(shape.id)) continue;
+    const words = wordsOf(map, shape).trim();
     if (words) {
       lines.push(words);
       length += words.length + 1;
     }
-    const inside = [...(children.get(shape.id) ?? [])].sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const child of inside) visit(child);
-  };
-  const top = shapes.filter((shape) => !shape.parent || !shapes.some((s) => s.id === shape.parent));
-  for (const shape of top.sort((a, b) => a.y - b.y || a.x - b.x)) visit(shape);
-  for (const shape of shapes) visit(shape);
+    const group = children.get(shape.id);
+    if (group) stack.push(...group.sort(order).reverse());
+  }
   return lines.join("\n").slice(0, TEXT_CHARS);
 }
 

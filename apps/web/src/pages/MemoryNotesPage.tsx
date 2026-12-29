@@ -185,7 +185,7 @@ function Note({ slug, links, onOpen }: { slug: string; links: WikiLinkRenderer; 
         <h2 className="memo__note-title">{p.title}</h2>
         {editable && draft === null && (
           <Button size="sm" variant="ghost" icon="edit" onClick={() => setDraft(p.body)}>
-            {t("lab.edit")}
+            {t("common.edit")}
           </Button>
         )}
       </header>

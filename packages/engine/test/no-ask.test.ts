@@ -1,15 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { postPersonMessage } from "../src";
 import { asksNothingReal, toldNotToAsk } from "../src/no-ask";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Asks never put to a person: told not to, or nothing real asked (src/no-ask.ts). */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 test("a placeholder card asks nothing real; a real short decision still asks", () => {
   expect(asksNothingReal("teste", ["a", "b"])).toBe(true);
@@ -22,8 +18,7 @@ test("a placeholder card asks nothing real; a real short decision still asks", (
 });
 
 test("the person's own 'don't ask me' stops a card; a message without it doesn't", async () => {
-  f = await setup();
-  const fx = f;
+  const fx = await setup();
   const post = (body: string) =>
     postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, { body });
   const told = await post("Monte o plano de lançamento. Não me pergunte nada: decida e justifique.");

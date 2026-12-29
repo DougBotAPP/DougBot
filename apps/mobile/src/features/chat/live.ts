@@ -1,41 +1,19 @@
 import {
-  type AgentQuestion,
   ApiError,
-  applyBrowserHandoff,
-  applyChannelEvent,
   applyConsultEvent,
-  applyConversationEvent,
-  applyLiveEvent,
-  applyMembershipEvent,
-  applyReceiptEvent,
+  applyReplyEvent,
   applyTypingEvent,
-  type BlockState,
   type ChannelEvent,
   type ConsultsState,
-  cacheActionCard,
-  cacheAgentProposal,
-  cacheApproval,
-  cacheCardDelegate,
-  cacheDmRead,
-  cacheMessage,
-  cacheMessageActions,
-  cacheMessageComment,
-  cacheMessageMeta,
-  cacheMessageWork,
-  cachePinned,
   cacheReceipts,
-  cacheTeamCard,
-  callKeys,
   catchUpChannel,
   consultSeeds,
   consultsIn,
   dismissRun,
-  dropProvisional,
   emptyStreams,
-  expectReply,
+  expectReplies,
+  expireReplies,
   expireTyping,
-  guessedFrom,
-  guessReceipt,
   keys,
   type LiveConsult,
   type LiveRun,
@@ -43,38 +21,33 @@ import {
   markStopping,
   type OpenConsult,
   openConversation,
-  type ReactionCount,
+  PROVISIONAL_TTL_MS,
   type ReceiptsState,
   reconcileChannelWorks,
   reconcileConsults,
   reconcileRuns,
-  refreshRepliedThread,
-  repliedThread,
   runsInChannel,
-  type SecretRequest,
   type StreamsState,
-  seedReceipt,
   seedReceipts,
   staleProvisional,
-  startThreadCache,
   type TypingKind,
   type TypingState,
   typingFrames,
+  unavailableReplies,
   unmarkStopping,
   useApi,
 } from "@dougbot/client";
 import { type AgentUnavailableEvent, isAgentUnavailable } from "@dougbot/client/lib/audience";
-import { newerBlockState } from "@dougbot/client/lib/blocks";
-import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
-import { isReturnLine } from "@dougbot/client/lib/notices";
 import { playSound } from "@dougbot/client/lib/sounds";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { clearChannelStreams, publishChannelStreams } from "@/agent/bot-live-state";
-import { onSessionEvent } from "../sessions/session-summary";
 import { useConnection, useMeId } from "../shared/hooks";
+import { applyToCache } from "./live-cache";
+
+export { cacheContinued } from "./live-cache";
+
 import { watchActiveRuns } from "./runs-check";
-import { withContinued } from "./turn";
 
 /**
  * A conversation, live: subscribes to its channel while the screen is open,
@@ -109,19 +82,14 @@ type Action =
   | { type: "typed"; at: number }
   | { type: "unavailable"; event: AgentUnavailableEvent };
 
-/** A "pensando…" the server never confirmed is dropped after this long (the web's `PROVISIONAL_TTL_MS`). */
-export const PROVISIONAL_TTL_MS = 20_000;
+export { PROVISIONAL_TTL_MS };
 
 function reduce(state: LiveState, action: Action): LiveState {
   switch (action.type) {
     case "event": {
       const { event } = action;
-      const streams = applyChannelEvent(state.streams, event, action.at);
+      const { streams, receipts } = applyReplyEvent(state, event, action.at);
       const consults = applyConsultEvent(state.consults, event, action.at);
-      // A person's new message starts its receipt before the event itself lands on it (as on the web).
-      const seeded =
-        event.type === "message.created" && event.message ? seedReceipt(state.receipts, event.message) : state.receipts;
-      const receipts = applyReceiptEvent(seeded, event);
       const typing = applyTypingEvent(state.typing, event, action.at);
       // An event that changes none of them doesn't re-render.
       return streams === state.streams &&
@@ -131,14 +99,14 @@ function reduce(state: LiveState, action: Action): LiveState {
         ? state
         : { ...state, streams, consults, receipts, typing };
     }
-    // The agent won't answer me: its "pensando…" on that message goes, and the line says why, once per agent.
+    // The agent won't answer me: its "pensando…" on that message goes, and the line says why, once per agent in the visible conversation.
     case "unavailable": {
       const e = action.event;
-      const notices = [...state.notices.filter((n) => n.agentId !== e.agentId), e];
+      const notices = [...state.notices.filter((n) => n.agentId !== e.agentId || n.threadId !== e.threadId), e];
       return {
         ...state,
         notices,
-        streams: dismissRun(state.streams, `pending:${e.agentId}:${e.threadId ?? e.messageId}`),
+        ...unavailableReplies(state, e.channelId, [e]),
       };
     }
     case "typed": {
@@ -159,17 +127,8 @@ function reduce(state: LiveState, action: Action): LiveState {
         ...state,
         consults: reconcileConsults(state.consults, action.channelId, action.open, action.askedAt, action.at),
       };
-    case "expect": {
-      let streams = state.streams;
-      for (const agentId of action.agentIds)
-        streams = expectReply(
-          streams,
-          { channelId: action.channelId, threadId: action.threadId, agentId, messageId: action.messageId },
-          action.at,
-        );
-      // The message's receipt guesses the same agents until the server says (unconfirmed; the sweep drops it).
-      return { ...state, streams, receipts: guessReceipt(state.receipts, action.messageId, action.agentIds) };
-    }
+    case "expect":
+      return { ...state, ...expectReplies(state, action, action.at, state.notices) };
     case "stopping":
       return { ...state, streams: markStopping(state.streams, action.runId, action.byUserId) };
     case "unstopping":
@@ -177,212 +136,8 @@ function reduce(state: LiveState, action: Action): LiveState {
     case "dismiss":
       return { ...state, streams: dismissRun(state.streams, action.runId) };
     case "sweep": {
-      const stale = staleProvisional(state.streams, action.at, PROVISIONAL_TTL_MS);
-      if (stale.length === 0) return state;
-      const asked = new Set(stale.map(guessedFrom));
-      // A guess the server never confirmed goes with its "pensando…" (the conversation resyncs right after).
-      const receipts = Object.fromEntries(
-        Object.entries(state.receipts).filter(([id, r]) => !(asked.has(id) && !r.confirmed)),
-      );
-      return { ...state, streams: dropProvisional(state.streams, new Set(stale.map((r) => r.threadId))), receipts };
-    }
-  }
-}
-
-/** Reactions changed for everyone: the message's pills in every loaded list, and the reactions cache. */
-function cacheReactions(
-  qc: QueryClient,
-  orgId: string,
-  channelId: string,
-  messageId: string,
-  reactions: ReactionCount[],
-) {
-  qc.setQueryData(keys.reactions(orgId, messageId), reactions);
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, reactions } : m));
-  });
-}
-
-/**
- * A stopped reply was continued (my own "Continuar"; others' arrive as `run.continued`, `useContinuedRun`):
- * its "Continuar" goes away in every loaded list of the channel (`meta.canceled.continuedRunId`).
- */
-export function cacheContinued(qc: QueryClient, orgId: string, channelId: string, messageId: string, newRunId: string) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, meta: withContinued(m.meta, newRunId) } : m));
-  });
-}
-
-/** A question was asked or answered: its card (`meta.question`) in every loaded list of the channel. */
-function cacheQuestion(qc: QueryClient, orgId: string, channelId: string, question: AgentQuestion) {
-  if (!question.messageId) return;
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === question.messageId)) return data;
-    return list.map((m) => (m.id === question.messageId ? { ...m, meta: { ...m.meta, question } } : m));
-  });
-}
-
-/**
- * A secret was asked for, or the request closed (delivered, declined, expired, canceled; ADR 0027): its card
- * (`meta.secretRequest`) in every loaded list of the channel, threads included, so the card and the line above the
- * composer follow an answer given elsewhere.
- */
-function cacheSecret(qc: QueryClient, orgId: string, channelId: string, secretRequest: SecretRequest) {
-  if (!secretRequest.messageId) return;
-  cacheMessageMeta(qc, orgId, channelId, secretRequest.messageId, () => ({ secretRequest }));
-}
-
-/** What each event changes in the caches (the run rows are the reducer's). */
-function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: ChannelEvent) {
-  // Who is in one of the conversation's live files changed: its cards ask again (ADR 0196 §5).
-  if (applyLiveEvent(qc, orgId, event)) return;
-  switch (event.type) {
-    // "Nova sessão" here, or the closed session's summary (docs/adr/doug-0056-conversation-sessions.md).
-    case "conversation.session":
-      onSessionEvent(qc, orgId, event);
-      break;
-    case "phone.call":
-      qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);
-      break;
-    // A question to another agent went out, came back or waits on a person: the reply that asked redraws it, and its
-    // thread's link says how the work stands.
-    case "agent.consulting":
-    case "agent.consulted":
-    case "agent.consultation":
-      void qc.invalidateQueries({ queryKey: keys.consultations(orgId, channelId) });
-      void qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all") });
-      break;
-    case "message.created": {
-      if (event.message) cacheMessage(qc, orgId, event.message);
-      else void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
-      // A return set, canceled or come: the dock's line reads its list again.
-      if (event.message && isReturnLine(event.message.meta))
-        void qc.invalidateQueries({ queryKey: keys.followUps(orgId, channelId) });
-      // A new top-level message may get agent replies in its thread: start that list.
-      if (event.message) startThreadCache(qc, orgId, event.message);
-      // A reply: its root's "2 respostas" link and the thread's header.
-      const threadId = repliedThread(event);
-      if (threadId) refreshRepliedThread(qc, orgId, threadId);
-      // The conversation list's last line and unread.
-      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      break;
-    }
-    // A DM between people: the other one read it ("Visto" moves).
-    case "channel.read":
-      cacheDmRead(qc, orgId, event);
-      break;
-    case "message.pinned":
-    case "message.unpinned":
-      cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
-      void qc.invalidateQueries({ queryKey: keys.pins(orgId, channelId) });
-      break;
-    case "agent.run":
-    case "run.finished":
-      // "Trabalhando agora" on Início, and the task manager (an agent's DM header counts its tasks here too).
-      void qc.invalidateQueries({ queryKey: keys.working(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.taskManager(orgId) });
-      break;
-    case "message.reactions":
-      cacheReactions(qc, orgId, channelId, event.messageId, event.reactions);
-      break;
-    case "message.comment":
-      cacheMessageComment(qc, orgId, channelId, event.messageId, event.comment);
-      break;
-    case "poll.updated":
-      qc.setQueryData(keys.poll(orgId, event.poll.id), event.poll);
-      break;
-    case "block.state":
-      qc.setQueryData<BlockState>(keys.blockState(orgId, event.block.id, event.block.version), (old) =>
-        newerBlockState(old, event.block),
-      );
-      break;
-    case "choices.updated":
-      qc.setQueryData(keys.choices(orgId, event.choices.id), event.choices);
-      break;
-    case "message.actions":
-      // An agent's receipts changed (undone, redone, a new one): replace the list.
-      cacheMessageActions(qc, orgId, channelId, event.messageId, event.actions);
-      break;
-    case "agent.work":
-      // A long work moved, updated or ended (ADR 0121): its anchor's line redraws.
-      cacheMessageWork(qc, orgId, channelId, event.work);
-      break;
-    case "approval.created":
-    case "approval.decided":
-      cacheApproval(qc, orgId, event.approval);
-      break;
-    case "thread.updated":
-      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
-      if (["created", "context", "moved", "returned", "deleted"].includes(event.change))
-        void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", event.channelId] });
-      break;
-    case "mission.updated":
-      void qc.invalidateQueries({ queryKey: keys.missions(orgId) });
-      if (event.change === "suggestion" || event.change === "closed" || event.change === "done")
-        void qc.invalidateQueries({ queryKey: keys.thread(orgId, event.channelId, event.threadId) });
-      break;
-    case "question.asked":
-    case "question.answered":
-      cacheQuestion(qc, orgId, channelId, event.question);
-      break;
-    case "secret.requested":
-    case "secret.updated":
-      cacheSecret(qc, orgId, channelId, event.secretRequest);
-      break;
-    case "card.delegate":
-      cacheCardDelegate(qc, orgId, event, event.delegate);
-      break;
-    case "agent.proposal.updated":
-      // An agent's proposal of a new agent was created or denied (by anyone): its card.
-      cacheAgentProposal(qc, orgId, event, event);
-      break;
-    case "team.proposal.updated":
-      // The right hand's team card changed (created, failed, adjusted, dismissed, undone): the whole card.
-      cacheTeamCard(qc, orgId, event, event.card);
-      break;
-    case "calendar.proposal.updated":
-      // An agent's event proposal was confirmed or dismissed: its card says so.
-      cacheMessageMeta(qc, orgId, channelId, event.messageId, () => ({ calendarProposal: event.proposal }));
-      break;
-    case "feedback_offer.updated":
-      // A report an agent offered was sent or put away (on another device of the person's): its row follows.
-      cacheMessageMeta(qc, orgId, channelId, event.messageId, () => ({ feedbackOffer: event.offer }));
-      break;
-    case "action_card.updated":
-      // A right hand's card of a workspace change was applied, dismissed or sent on: the whole card.
-      cacheActionCard(qc, orgId, event, event.card);
-      break;
-    case "browser.handoff.updated": {
-      const { handoff } = event;
-      // An agent's browser request changed (ADR 0040): its card, the live view, the agent's open request.
-      applyBrowserHandoff(qc, orgId, handoff, { channelId: event.channelId, threadId: event.threadId });
-      // The card's own copy too (`meta.browserHandoff`, as the server keeps it): one that ended is no longer asked
-      // about. Its message has the request's id; a take over has no card.
-      if (handoff.kind === "ask")
-        cacheMessageMeta(qc, orgId, channelId, handoff.id, () => ({ browserHandoff: handoff }));
-      break;
-    }
-    case "machine.task":
-      if (event.task.threadId) void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, event.task.threadId) });
-      if (event.task.missionId) void qc.invalidateQueries({ queryKey: keys.mission(orgId, event.task.missionId) });
-      break;
-    default: {
-      // An agent's wait for a device ended (or changed): its card says how, without a reload.
-      const wait = deviceWaitEventOf(event);
-      if (wait) {
-        cacheMessageMeta(qc, orgId, wait.channelId, wait.messageId, () => ({ deviceWait: wait.deviceWait }));
-        if (wait.threadId) void qc.invalidateQueries({ queryKey: keys.thread(orgId, wait.channelId, wait.threadId) });
-      }
-      break;
+      const swept = expireReplies(state, action.at);
+      return swept ? { ...state, streams: swept.streams, receipts: swept.receipts } : state;
     }
   }
 }
@@ -499,9 +254,6 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       if (event.type === "user.typing" && event.userId === meRef.current) return;
       dispatch({ type: "event", event, at: Date.now() });
       applyToCache(qc, orgId, channelId, event);
-      applyMembershipEvent(qc, orgId, event);
-      // A file's cards (a deleted one says so) and an agent's memory list, as on the web.
-      applyConversationEvent(qc, orgId, event);
     });
     // Left, or the app went to the background: shown again, it reads what it missed, as on the web.
     return () => {

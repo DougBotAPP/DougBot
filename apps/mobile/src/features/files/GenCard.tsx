@@ -1,7 +1,8 @@
-import { useMediaOverview } from "@dougbot/client";
+import { aspectRatio, type GenSlide, generationCaption, useMediaOverview } from "@dougbot/client";
 import {
   ditherPass,
   dougPlace,
+  GEN_EXPECTED_MS,
   GEN_GROUND,
   GEN_SWEEP_LINE,
   GEN_TONES,
@@ -54,31 +55,9 @@ import { router } from "@/ui/navigation";
 import { openNewMedia } from "../media-gen/nav";
 import { ModelLogo } from "../media-gen/parts";
 import { useColors, useOrgId } from "../shared/hooks";
-import { aspectRatio, genCardWidth } from "./gen-card-logic";
+import { genCardWidth } from "./gen-card-logic";
 import { encodeFileList } from "./logic";
 import { pictureCopy } from "./source";
-
-/** How it was made, as the file's generation or the running one says it. */
-export interface GenFacts {
-  model: string;
-  quality?: string | null;
-  aspect?: string | null;
-  seconds?: number | null;
-  credits: number;
-}
-
-/** One picture or video of the card, as the web's `GenCard` takes it. */
-export interface GenSlide {
-  key: string;
-  kind: "image" | "video";
-  /** `loading`: not read yet, the ground alone. */
-  state: "loading" | "waiting" | "done" | "failed";
-  since: number;
-  expectedMs: number;
-  artifactId?: string | null;
-  version?: number;
-  facts?: GenFacts | null;
-}
 
 const GROUND = GEN_GROUND;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
@@ -156,19 +135,7 @@ function Foot({ slides, current }: { slides: GenSlide[]; current: GenSlide }) {
   const models = useMediaOverview(orgId, Boolean(facts)).data?.models;
   if (!facts) return null;
   const label = models?.find((m) => m.id === facts.model)?.label ?? "";
-  const many = slides.length > 1;
-  const what = many
-    ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
-    : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
-  // A phone's card is narrow: the quality stays in the picture's screen.
-  const line = [
-    what,
-    facts.aspect,
-    current.kind === "video" && facts.seconds ? t("mediaGen.secondsValue", { count: facts.seconds }) : null,
-  ].filter(Boolean);
-  const credits = slides.reduce((sum, s) => sum + (s.facts?.credits ?? 0), 0);
-  const words = t("mediaGen.credits", { count: credits, formatted: "\u0000" }).split("\u0000").join(" ").trim();
-  const ready = current.state === "done" && current.artifactId;
+  const { line, credits, words, ready } = generationCaption(t, slides, current, facts, true);
   return (
     <View style={[styles.foot, { borderTopColor: c.line }]}>
       <View style={[styles.face, { backgroundColor: c.sunken, borderColor: c.line }]} {...hidden}>
@@ -181,7 +148,7 @@ function Foot({ slides, current }: { slides: GenSlide[]; current: GenSlide }) {
           </Text>
         ) : null}
         <Text variant="caption" tone="muted">
-          {line.join(" · ")}
+          {line}
         </Text>
       </View>
       <View
@@ -463,7 +430,9 @@ function Waiting({ slide, width, height, visible }: WaitProps & { visible: boole
             {label}
           </Text>
         )}
-        {visible && slide.state === "waiting" ? <Bar since={slide.since} expectedMs={slide.expectedMs} /> : null}
+        {visible && slide.state === "waiting" ? (
+          <Bar since={slide.since} expectedMs={GEN_EXPECTED_MS[slide.kind]} />
+        ) : null}
       </View>
     </View>
   );

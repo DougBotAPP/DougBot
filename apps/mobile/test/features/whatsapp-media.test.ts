@@ -19,9 +19,11 @@ import {
   VIDEO_AS_VIDEO_MAX_BYTES,
   viewerItems,
   viewerStart,
+  viewerWindow,
 } from "../../src/features/whatsapp/media-rules";
 import { fileShape, runSender } from "../../src/features/whatsapp/rules";
 import { cancelUpload, orderedUploads, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
+import { whatsappWords } from "../../src/features/whatsapp/words";
 
 /** The phone's WhatsApp media and gestures (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21). */
 
@@ -160,14 +162,14 @@ describe("the conversation's rows", () => {
     const a = photo("2026-11-20T12:00:01Z");
     const v = message({ kind: "video", file: true, at: "2026-11-20T12:00:02Z" });
     const t = message({ body: "x" });
-    expect(viewerItems([v, t, a]).map((m) => m.id)).toEqual([a.id, v.id]);
+    expect(viewerItems([v, t, a]).items.map((m) => m.id)).toEqual([a.id, v.id]);
     // A photo or video sent as a document is one too; a PDF stays a file.
     const doc = (mimeType: string, at: string) =>
       message({ kind: "document", file: true, at, media: { mimeType, fileName: "IMG.X", seconds: null } });
     const mov = doc("video/quicktime", "2026-11-20T12:00:04Z");
     const jpg = doc("image/jpeg", "2026-11-20T12:00:03Z");
     const pdf = doc("application/pdf", "2026-11-20T12:00:05Z");
-    expect(viewerItems([pdf, mov, jpg, v, a]).map((m) => m.id)).toEqual([a.id, v.id, jpg.id, mov.id]);
+    expect(viewerItems([pdf, mov, jpg, v, a]).items.map((m) => m.id)).toEqual([a.id, v.id, jpg.id, mov.id]);
     expect([fileShape(jpg), fileShape(pdf), fileShape(doc("audio/mpeg", "2026-11-20T12:00:06Z"))]).toEqual([
       "picture",
       "row",
@@ -176,10 +178,10 @@ describe("the conversation's rows", () => {
   });
 
   test("the viewer opens on the tapped item, opened cold too: it waits, loads older pages, never lands on the first", () => {
-    const items = [{ id: "a" }, { id: "b" }];
+    const { positions: items } = viewerItems([photo("b", { id: "b" }), photo("a", { id: "a" })]);
     const idle = { loading: false, hasOlder: false, fetchingOlder: false };
     expect(viewerStart(items, "b", idle)).toEqual({ at: 1 });
-    expect(viewerStart([], "b", { ...idle, loading: true })).toBe("wait");
+    expect(viewerStart(new Map(), "b", { ...idle, loading: true })).toBe("wait");
     expect(viewerStart(items, "z", { ...idle, hasOlder: true })).toBe("older");
     expect(viewerStart(items, "z", { ...idle, hasOlder: true, fetchingOlder: true })).toBe("wait");
     // Nowhere in the conversation (deleted meanwhile): the first, rather than nothing.
@@ -372,9 +374,8 @@ describe("DougBot's look, WhatsApp's behavior", () => {
     expect(look).not.toContain("Pattern");
     // Pending/sending bubbles explicitly render the clock glyph instead of falling through to double-checks.
     expect(look).toContain('if (status === "sending") return <WaGlyph name="clock"');
-    const words = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/words.ts"), "utf8");
-    expect(words).toContain('sending: "Sending"');
-    expect(words).toContain('sending: "Enviando"');
+    expect(whatsappWords("en").tick.sending).toBe("Sending");
+    expect(whatsappWords("pt").tick.sending).toBe("Enviando");
     const list = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/WhatsAppChatsScreen.tsx"), "utf8");
     expect(list).toContain("<Stage />");
   });
@@ -386,4 +387,21 @@ describe("DougBot's look, WhatsApp's behavior", () => {
       expect(palette.toUpperCase()).not.toContain(theirs);
     }
   });
+});
+
+test("paging preserves the selected id across inserts and overlapping pages, mounting at most three items", () => {
+  for (const count of [1, 2, 3, 12, 1000]) {
+    const rows = Array.from({ length: count }, (_, i) => photo(String(i), { id: String(i) }));
+    const { items, positions } = viewerItems([...rows, ...rows.slice(-3), photo("older", { id: "older" })]);
+    expect(items.map((m) => m.id)).toEqual(["older", ...rows.map((m) => m.id).reverse()]);
+    for (const [i, m] of items.entries()) {
+      expect(viewerStart(positions, m.id, { loading: false, hasOlder: true, fetchingOlder: false })).toEqual({ at: i });
+      const { first, end } = viewerWindow(items.length, i);
+      const visible = items.slice(first, end);
+      expect(visible.length).toBeLessThanOrEqual(3);
+      expect(visible[i - first]).toBe(m);
+      expect(first + visible.length + items.length - end).toBe(items.length);
+      expect(visible).toEqual(items.slice(Math.max(0, i - 1), i + 2));
+    }
+  }
 });

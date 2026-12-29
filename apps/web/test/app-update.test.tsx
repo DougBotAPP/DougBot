@@ -6,7 +6,6 @@ setupDom();
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { AppUpdateCard } from "@/components/AppUpdateCard";
-import { createI18n } from "@/i18n";
 import {
   appDownloadUrl,
   createAppUpdateStore,
@@ -17,6 +16,7 @@ import {
   progressOf,
   REOPENING_MS,
 } from "@/lib/app-update";
+import { createI18n } from "./i18n";
 
 /**
  * The desktop app's new version, said in the window (apps/desktop `app-update.ts`). Before, only the tray's menu and

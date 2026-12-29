@@ -1,5 +1,5 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, or, type SQL, schema, sql } from "@dougbot/db";
 import {
   extraUsageLeft,
   modelQuota,
@@ -12,7 +12,7 @@ import {
 import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { UUID } from "./authority";
+import { UUID, uuidFromText } from "./authority";
 import { forgetPlanLimit, storedPlanUsage } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { mayStopRun, runRequester } from "./cancel";
@@ -21,7 +21,7 @@ import { publishMessageCreated } from "./events";
 import { messageAt } from "./message-place";
 import { type Message, messageView } from "./messages";
 import { type Membership, requireActiveMembership } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMissing } from "./outbox";
 import { isRightHand } from "./right-hand";
 import { missStaleRoutineRun } from "./routine-firing";
 import { isTerminal } from "./runs";
@@ -107,20 +107,70 @@ const sameReset = (a: LineRow, model: string | null | undefined) =>
 
 /** The order of a usage line: by group, then by when each first paused. Parking again never changes a place. */
 const inLineOrder = (a: LineRow, b: LineRow) =>
-  lineRank(a) - lineRank(b) || a.since - b.since || a.createdAt.getTime() - b.createdAt.getTime();
+  lineRank(a) - lineRank(b) ||
+  a.since - b.since ||
+  a.createdAt.getTime() - b.createdAt.getTime() ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const brainWait = sql`${schema.agentRuns.transcript}->'waitingForBrain'`;
+const lineFields = {
+  id: schema.agentRuns.id,
+  background: schema.agentRuns.background,
+  workId: schema.agentRuns.workId,
+  createdAt: schema.agentRuns.createdAt,
+  since: waitSinceSql,
+  waitId: sql<string | null>`case when jsonb_typeof(${brainWait}->'waitId')='string' then ${brainWait}->>'waitId' end`,
+  until: sql<string | null>`${brainWait}->>'until'`,
+};
+
+function ordered<T extends { since: string; createdAt: Date; id: string; background: boolean; workId: string | null }>(
+  rows: T[],
+) {
+  return rows
+    .map(({ since, ...r }) => ({ ...r, since: Number.isFinite(Number(since)) ? Number(since) : r.createdAt.getTime() }))
+    .sort(inLineOrder);
+}
+
+// A switch starts one clock per agent. A budget or plan change starts one clock for the whole line.
+async function scheduleLine(
+  db: Executor,
+  orgId: string,
+  rows: { id: string; waitId: string | null; agentId?: string }[],
+  reason: "switched" | "budget_raised" | "head" | "room_back" | "plan_back",
+  start: number,
+) {
+  const counts = new Map<string | undefined, number>();
+  const jobs = [];
+  for (const { id, waitId, agentId } of rows) {
+    if (!waitId) continue;
+    const position = counts.get(agentId) ?? 0;
+    counts.set(agentId, position + 1);
+    jobs.push({
+      payload: { runId: id, wait: waitId },
+      dedupeKey: `agent_run.execute:${id}:${reason}:${waitId}`,
+      runAt: new Date(start + (reason === "head" ? 0 : position * RESUME_GAP_MS)),
+    });
+  }
+  const kind = "agent_run.execute";
+  if (jobs.length === 1 && jobs[0]) await enqueue(db, { ...jobs[0], orgId, kind, maxAttempts: 4 });
+  else if (jobs.length)
+    await enqueueMissing(
+      db,
+      kind,
+      sql`
+    select ${orgId}::uuid, "dedupeKey", payload, "runAt"
+    from jsonb_to_recordset(${JSON.stringify(jobs)}::jsonb)
+      as jobs("dedupeKey" text,payload jsonb,"runAt" timestamptz)`,
+      4,
+    );
+  return jobs.map((j) => j.payload.runId);
+}
 
 /** The runs waiting on `key` (a plan's sign-in or a budget), in line order. */
-async function lineRows(db: Executor, orgId: string, key: string): Promise<LineRow[]> {
+async function lineRows(db: Executor, orgId: string, key: string) {
   const { agentRuns } = schema;
   const rows = await db
-    .select({
-      id: agentRuns.id,
-      background: agentRuns.background,
-      workId: agentRuns.workId,
-      since: waitSinceSql,
-      createdAt: agentRuns.createdAt,
-      model: waitModelSql,
-    })
+    .select({ ...lineFields, model: waitModelSql, resetsAt: sql<string | null>`${brainWait}->>'resetsAt'` })
     .from(agentRuns)
     .where(
       and(
@@ -128,9 +178,8 @@ async function lineRows(db: Executor, orgId: string, key: string): Promise<LineR
         eq(agentRuns.status, "waiting_input"),
         sql`${agentRuns.transcript}->'waitingForBrain'->>'waitKey' = ${key}`,
       ),
-    )
-    .limit(500);
-  return rows.map((r) => ({ ...r, since: Number(r.since) })).sort(inLineOrder);
+    );
+  return ordered(rows);
 }
 
 /**
@@ -182,29 +231,15 @@ export const LINE_SAFETY_MS = 24 * 3600_000;
  */
 export async function lineHeadLooks(db: Executor, orgId: string, key: string, now = Date.now()) {
   // The head of each reset the line waits for (one per model with a limit of its own).
-  const heads: LineRow[] = [];
-  for (const r of await lineRows(db, orgId, key)) if (!heads.some((h) => sameReset(h, r.model))) heads.push(r);
-  const { agentRuns } = schema;
+  const seen = new Set<string | null>();
   const soon = now + ladderDelay(0);
-  for (const head of heads) {
-    const [row] = await db
-      .select({
-        waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
-        resetsAt: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'resetsAt'`,
-        until: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'until'`,
-      })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, head.id));
-    if (!row?.waitId || row.resetsAt || Date.parse(row.until ?? "") <= soon) continue;
-    await enqueue(db, {
-      orgId,
-      kind: "agent_run.execute",
-      payload: { runId: head.id, wait: row.waitId },
-      dedupeKey: `agent_run.execute:${head.id}:head:${row.waitId}`,
-      runAt: new Date(soon),
-      maxAttempts: 4,
-    });
-  }
+  const heads = (await lineRows(db, orgId, key)).filter((row) => {
+    if (!row.waitId) return false;
+    const first = row.model === null ? !seen.size : !seen.has(null) && !seen.has(row.model);
+    seen.add(row.model);
+    return first && !row.resetsAt && !(Date.parse(row.until ?? "") <= soon);
+  });
+  await scheduleLine(db, orgId, heads, "head", soon);
 }
 
 /**
@@ -232,108 +267,55 @@ export async function wakePlanWaits(
   onlyPool = false,
 ): Promise<string[]> {
   const { agentRuns, agents } = schema;
-  const fields = {
-    id: agentRuns.id,
-    background: agentRuns.background,
-    workId: agentRuns.workId,
-    waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
-    until: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'until'`,
-    since: waitSinceSql,
-    parkedAt: sql<string | null>`${agentRuns.transcript}->'usageWait'->>'parkedAt'`,
-    createdAt: agentRuns.createdAt,
-  };
-  const parked = (code: SQL) =>
-    and(
-      eq(agentRuns.orgId, orgId),
-      eq(agentRuns.status, "waiting_input"),
-      code,
-      // Its own sign-in's line, or one of the other accounts it may go on with (`wakeKeys`): any of them with room again
-      // wakes it, and its resume starts on its agent's own account.
-      sql`(${agentRuns.transcript}->'waitingForBrain'->>'waitKey' = ${key}
-        or coalesce(${agentRuns.transcript}->'waitingForBrain'->'wakeKeys', '[]'::jsonb) ? ${key})`,
-      sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'steady')
-        or coalesce((${agentRuns.transcript}->'usageWait'->>'parkedAt')::bigint, 0) < ${now - REPARK_STEADY_MS})`,
-      room
-        ? sql`not (${agentRuns.transcript}->'waitingForBrain' ? 'scope')`
-        : sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'model') or ${agentRuns.transcript}->'waitingForBrain'->>'model' is not distinct from ${model})`,
-      onlyPool
-        ? sql`(${agentRuns.transcript}->'waitingForBrain'->>'model' !~* '(gemini|^auto$)' and trim(coalesce(${agentRuns.transcript}->'waitingForBrain'->>'model', '')) <> '')`
-        : undefined,
-    );
-  const limits = await db
-    .select(fields)
-    .from(agentRuns)
-    .where(parked(sql`${agentRuns.transcript}->'waitingForBrain'->>'code' = 'plan_limit'`))
-    .orderBy(agentRuns.createdAt)
-    .limit(100);
-  // Pauses have a query of their own, so the ones the reading leaves paused never take the limit waits' places.
   const reading = room?.usage;
-  const pauses = reading
-    ? (
-        await db
-          .select({
-            ...fields,
-            waitModel: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'model'`,
-            brainAccountLentBy: runLentBy,
-            builtin: agents.builtin,
-          })
-          .from(agentRuns)
-          .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-          .where(parked(sql`${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause'`))
-          .orderBy(agentRuns.createdAt)
-          .limit(100)
-      ).filter((r) => longWorkHasRoom(planReading(reading, r.waitModel, paysExtraUsage(r), now)))
-    : [];
-  const due = [...limits, ...pauses]
-    .map((r) => ({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) }))
-    .filter((r) => r.waitId && !(Date.parse(r.until ?? "") <= now + RESUME_GAP_MS) && !(room && r.parkedAt >= room.at))
-    .sort(inLineOrder);
-  const wokenIds = new Set(due.map((r) => r.id));
-  const [waitMachineId, waitKind, waitAccountId] = key.split(":");
-  if (room && waitMachineId && waitKind && /^[0-9a-f-]{36}$/i.test(waitMachineId)) {
-    const accountMatch =
-      waitAccountId && /^[0-9a-f-]{36}$/i.test(waitAccountId)
-        ? sql`(f.machine_account_id is null or f.machine_account_id = ${waitAccountId}::uuid)`
-        : sql`f.machine_account_id is null`;
-    const customParked = await db
-      .select(fields)
-      .from(agentRuns)
-      .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-      .where(
-        and(
-          eq(agentRuns.orgId, orgId),
-          eq(agentRuns.status, "waiting_input"),
-          eq(agents.fallbackMode, "custom"),
-          sql`${agentRuns.transcript}->'waitingForBrain'->>'code' in ('plan_limit', 'usage_pause')`,
-          sql`exists (
-            select 1 from agent_ai_fallbacks f
-            where f.org_id = ${agents.orgId}
-              and f.agent_id = ${agents.id}
-              and f.kind = ${waitKind}
-              and f.machine_id = ${waitMachineId}::uuid
-              and ${accountMatch}
-          )`,
+  const code = sql<string>`${brainWait}->>'code'`;
+  const waitModel = sql<string | null>`${brainWait}->>'model'`;
+  const plan = room && planOfWaitKey(key);
+  // A custom slot can become available independently of the primary line. The key starts with "plan:".
+  const fallback =
+    plan?.machineId && (plan.accountId || key.endsWith(":own")) && !onlyPool
+      ? sql`${agents.fallbackMode}='custom' and exists (
+      select 1 from agent_ai_fallbacks f
+      where f.org_id = ${agentRuns.orgId} and f.agent_id = ${agentRuns.agentId}
+        and f.kind = ${key.split(":")[2]} and f.machine_id = ${plan.machineId}::uuid
+        and f.machine_account_id is not distinct from ${plan.accountId}::uuid
+    )`
+      : undefined;
+  const found = await db
+    .select({
+      ...lineFields,
+      code,
+      waitModel,
+      parkedAt: sql<string | null>`${agentRuns.transcript}->'usageWait'->>'parkedAt'`,
+      brainAccountLentBy: runLentBy,
+      builtin: agents.builtin,
+    })
+    .from(agentRuns)
+    .innerJoin(agents, and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId)))
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.status, "waiting_input"),
+        or(
+          sql`${code}='plan_limit'`,
+          reading ? sql`${code}='usage_pause' and (${brainWait}->>'source') is distinct from 'budget'` : undefined,
         ),
-      )
-      .limit(100);
-    for (const r of customParked) {
-      if (!wokenIds.has(r.id) && r.waitId) {
-        wokenIds.add(r.id);
-        due.push({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) });
-      }
-    }
-  }
-  for (const [i, r] of due.entries()) {
-    await enqueue(db, {
-      orgId,
-      kind: "agent_run.execute",
-      payload: { runId: r.id, wait: r.waitId },
-      dedupeKey: `agent_run.execute:${r.id}:${room ? "room_back" : "plan_back"}:${r.waitId}`,
-      runAt: new Date(now + i * RESUME_GAP_MS),
-      maxAttempts: 4,
-    });
-  }
-  return due.map((r) => r.id);
+        or(sql`${brainWait}->>'waitKey'=${key}`, sql`${brainWait}->'wakeKeys' ? ${key}`, fallback),
+        sql`(not (${brainWait} ? 'steady') or coalesce((${agentRuns.transcript}->'usageWait'->>'parkedAt')::bigint,0)<${now - REPARK_STEADY_MS})`,
+        room
+          ? sql`not (${brainWait} ? 'scope')`
+          : sql`(not (${brainWait} ? 'model') or ${waitModel} is not distinct from ${model})`,
+        onlyPool ? sql`(${waitModel} !~* '(gemini|^auto$)' and trim(coalesce(${waitModel},'')) <> '')` : undefined,
+      ),
+    );
+  const due = found.filter(
+    (r) =>
+      r.waitId &&
+      !(Date.parse(r.until ?? "") <= now + RESUME_GAP_MS) &&
+      !(room && Number(r.parkedAt ?? r.since) >= room.at) &&
+      (r.code !== "usage_pause" || longWorkHasRoom(planReading(reading, r.waitModel, paysExtraUsage(r), now))),
+  );
+  return scheduleLine(db, orgId, ordered(due), room ? "room_back" : "plan_back", now);
 }
 
 /** A model on Antigravity's other group's pool (`ownPoolModel`): what a pool's cache entry is forgotten by. */
@@ -392,14 +374,7 @@ export async function resumeBudgetWaits(
 ): Promise<string[]> {
   const { agentRuns } = schema;
   const found = await db
-    .select({
-      id: agentRuns.id,
-      waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
-      background: agentRuns.background,
-      workId: agentRuns.workId,
-      since: waitSinceSql,
-      createdAt: agentRuns.createdAt,
-    })
+    .select(lineFields)
     .from(agentRuns)
     .where(
       and(
@@ -408,21 +383,8 @@ export async function resumeBudgetWaits(
         ...(agentId ? [eq(agentRuns.agentId, agentId)] : []),
         sql`(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'budget' or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause' and ${agentRuns.transcript}->'waitingForBrain'->>'source' = 'budget'))`,
       ),
-    )
-    .limit(500);
-  // In line order and 60 s apart, as after a reset: the conversations that paused first are answered first.
-  const rows = found.map((r) => ({ ...r, since: Number(r.since) })).sort(inLineOrder);
-  for (const [i, r] of rows.filter((r) => r.waitId).entries()) {
-    await enqueue(db, {
-      orgId,
-      kind: "agent_run.execute",
-      payload: { runId: r.id, wait: r.waitId },
-      dedupeKey: `agent_run.execute:${r.id}:budget_raised:${r.waitId}`,
-      runAt: new Date(now + i * RESUME_GAP_MS),
-      maxAttempts: 4,
-    });
-  }
-  return rows.map((r) => r.id);
+    );
+  return scheduleLine(db, orgId, ordered(found), "budget_raised", now);
 }
 
 /**
@@ -533,32 +495,56 @@ export async function pausedPlanReading(
 ) {
   if (!ref?.machineId) return null;
   const usage = await storedPlanUsage(db, orgId, ref.machineId, kind, ref.accountId).catch(() => null);
+  return pauseReading(usage, ref, extraUsage);
+}
+
+function pauseReading(usage: PlanUsage | null, ref: PlanReadingRef, extraUsage: boolean) {
   const top = planBinding(usage, { model: ref.model ?? null });
   return top ? { source: "plan" as const, used: top.used, extra: extraUsage && extraUsageLeft(usage) } : null;
 }
 
-/** Why Continuar agora on the paused run `runId` would go past its plan without extra usage (`continuesPastPlan`); null: it may go on. */
-export async function pauseContinuesPastPlan(
-  db: Executor,
-  orgId: string,
-  runId: string,
-): Promise<PastPlanReason | null> {
-  const { agentRuns, agents } = schema;
-  const [row] = await db
+/** Read the sign-in each run parked on, even if its agent has since moved to another one. */
+export async function pausesPastPlan(db: Executor, orgId: string, ids: string[]) {
+  const blocked = new Map<string, PastPlanReason>();
+  if (!ids.length) return blocked;
+  const { agentRuns, agents, machineAccounts, machines } = schema;
+  const wait = sql<{
+    kind?: BrainKind;
+    source?: string;
+    reading?: PlanReadingRef;
+  } | null>`${agentRuns.transcript}->'waitingForBrain'`;
+  const account = sql`${wait}->'reading'->>'accountId'`;
+  const machine = sql`${wait}->'reading'->>'machineId'`;
+  const rows = await db
     .select({
-      wait: sql<Record<string, unknown> | null>`${agentRuns.transcript}->'waitingForBrain'`,
+      id: agentRuns.id,
+      wait,
       brainAccountLentBy: runLentBy,
       builtin: agents.builtin,
+      accountUsage: machineAccounts.usage,
+      ownUsage: sql<PlanUsage | null>`${machines.executors}->'ownUsage'->(${wait}->>'kind')`,
     })
     .from(agentRuns)
-    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  const wait = row?.wait as { kind?: BrainKind; source?: string; reading?: PlanReadingRef } | null | undefined;
-  if (!row || !wait?.kind || wait.source === "budget") return null;
-  const extraUsage = paysExtraUsage(row);
-  const reading = await pausedPlanReading(db, orgId, wait.kind, wait.reading, extraUsage);
-  if (!continuesPastPlan(reading)) return null;
-  return extraUsage ? "extra_used_up" : "extra_off";
+    .innerJoin(agents, and(eq(agents.orgId, orgId), eq(agents.id, agentRuns.agentId)))
+    .leftJoin(machineAccounts, and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, uuidFromText(account))))
+    .leftJoin(
+      machines,
+      and(eq(machines.orgId, orgId), sql`nullif(${account}, '') is null`, eq(machines.id, uuidFromText(machine))),
+    )
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, ids)));
+  for (const row of rows) {
+    const w = row.wait;
+    if (!w?.kind || w.kind === "model" || w.source === "budget" || !w.reading?.machineId) continue;
+    const extra = paysExtraUsage(row);
+    const usage = w.reading.accountId ? (row.accountUsage as PlanUsage | null) : row.ownUsage;
+    if (continuesPastPlan(pauseReading(usage, w.reading, extra)))
+      blocked.set(row.id, extra ? "extra_used_up" : "extra_off");
+  }
+  return blocked;
+}
+
+export async function pauseContinuesPastPlan(db: Executor, orgId: string, runId: string) {
+  return (await pausesPastPlan(db, orgId, [runId])).get(runId) ?? null;
 }
 
 /** Refuses Continuar agora that would go past the plan without extra usage, as `<where>.continue_<reason>`. */
@@ -807,7 +793,7 @@ export async function wakeNextInLine(
   now = Date.now(),
 ): Promise<string | null> {
   const rows = await lineRows(db, orgId, key);
-  const next = rows.find((r) => sameReset(r, model));
+  const next = rows.find((r) => r.waitId && sameReset(r, model));
   if (!next) return null;
   const { outbox } = schema;
   const moved = await db
@@ -817,7 +803,7 @@ export async function wakeNextInLine(
       and(
         eq(outbox.kind, "agent_run.execute"),
         eq(outbox.status, "pending"),
-        sql`${outbox.payload} ? 'wait' and ${outbox.payload}->>'runId' = ${next.id}`,
+        sql`${outbox.payload}->>'wait' = ${next.waitId} and ${outbox.payload}->>'runId' = ${next.id}`,
         sql`${outbox.nextAttemptAt} <= ${new Date(now + RESUME_AFTER_MS + RESUME_GAP_MS * (rows.length + 1)).toISOString()}::timestamptz`,
       ),
     )
@@ -1314,54 +1300,46 @@ export async function wakeAgentUsageWaits(
   agentId: string,
   options: { pubsub?: PubSub; now?: number; delayMs?: number } = {},
 ) {
+  return wakeSwitched(db, orgId, eq(schema.agentRuns.agentId, agentId), options);
+}
+
+async function wakeSwitched(
+  db: Database,
+  orgId: string,
+  match: SQL,
+  options: { pubsub?: PubSub; now?: number; delayMs?: number },
+) {
   const { agentRuns } = schema;
   const now = options.now ?? Date.now();
-  const start = now + (options.delayMs ?? 0);
   const found = await db
     .select({
-      id: agentRuns.id,
-      waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
-      code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
-      executed: sql<number>`coalesce(jsonb_array_length(${agentRuns.transcript}->'interruptedTurn'->'executed'), 0)`,
+      ...lineFields,
+      agentId: agentRuns.agentId,
+      code: sql<string | null>`${brainWait}->>'code'`,
+      executed: sql<number>`case when jsonb_typeof(${agentRuns.transcript}->'interruptedTurn'->'executed')='array'
+    then jsonb_array_length(${agentRuns.transcript}->'interruptedTurn'->'executed') else 0 end`,
       cut: sql<string | null>`${agentRuns.transcript}->'interruptedTurn'->>'cause'`,
-      background: agentRuns.background,
-      workId: agentRuns.workId,
-      since: waitSinceSql,
-      createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
     .where(
       and(
         eq(agentRuns.orgId, orgId),
-        eq(agentRuns.agentId, agentId),
+        match,
         eq(agentRuns.status, "waiting_input"),
         sql`${agentRuns.transcript} ? 'waitingForBrain'`,
       ),
-    )
-    .limit(500);
-  const rows = found
-    .filter(
-      (r) => r.waitId && (USAGE_WAIT_CODES.has(r.code ?? "") || !turnStaysOnItsComputer(Number(r.executed), r.cut)),
-    )
-    .map((r) => ({ ...r, since: Number(r.since) }))
-    .sort(inLineOrder);
-  const woken: string[] = [];
-  for (const r of rows) {
-    // A usage wait's staleness is the executor's to judge (it names why it came too late).
-    if (r.background && !USAGE_WAIT_CODES.has(r.code ?? "")) {
-      if (await missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, new Date(now))) continue;
+    );
+  if (!found.length) return [];
+  const rows = [];
+  for (const r of ordered(found)) {
+    if (!r.waitId) continue;
+    if (!USAGE_WAIT_CODES.has(r.code ?? "")) {
+      if (turnStaysOnItsComputer(Number(r.executed), r.cut)) continue;
+      if (r.background && (await missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, new Date(now)))) continue;
     }
-    await enqueue(db, {
-      orgId,
-      kind: "agent_run.execute",
-      payload: { runId: r.id, wait: r.waitId },
-      dedupeKey: `agent_run.execute:${r.id}:switched:${r.waitId}`,
-      runAt: new Date(start + woken.length * RESUME_GAP_MS),
-      maxAttempts: 4,
-    });
-    woken.push(r.id);
+    rows.push(r);
   }
-  return woken;
+  return scheduleLine(db, orgId, rows, "switched", now + (options.delayMs ?? 0));
 }
 
 /**
@@ -1398,7 +1376,18 @@ export async function wakeAgentsBrainWaits(
   agentIds: string[],
   options: { delayMs?: number } = {},
 ) {
-  for (const id of new Set(agentIds)) {
-    await wakeAgentUsageWaits(deps.db, orgId, id, { pubsub: deps.pubsub, ...options }).catch(() => null);
+  const ids = [...new Set(agentIds)].filter((id) => UUID.test(id));
+  if (!ids.length) return;
+  const match =
+    ids.length === 1 && ids[0]
+      ? eq(schema.agentRuns.agentId, ids[0])
+      : sql`${schema.agentRuns.agentId} = any(${`{${ids.join(",")}}`}::uuid[])`;
+  try {
+    await wakeSwitched(deps.db, orgId, match, { pubsub: deps.pubsub, ...options });
+  } catch {
+    // One bad run must not strand the other agents in a bulk change.
+    if (ids.length > 1)
+      for (const id of ids)
+        await wakeAgentUsageWaits(deps.db, orgId, id, { pubsub: deps.pubsub, ...options }).catch(() => null);
   }
 }

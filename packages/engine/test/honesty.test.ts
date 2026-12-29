@@ -3,19 +3,14 @@ import { schema } from "@dougbot/db";
 import { type ModelRequest, textOf } from "@dougbot/providers";
 import { cancelRun, drainOutbox, postPersonMessage } from "../src";
 import { decideTurnEnd, UNBACKED_NUDGE } from "../src/continuation";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * An agent never claims a result it didn't produce (ADR 0167): a reply saying something was made, sent or done that
  * no call did is not posted, and the run goes on once to do it or say plainly it can't.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const lastUserText = (request: ModelRequest) => {
   const last = request.messages.at(-1);
@@ -24,7 +19,7 @@ const lastUserText = (request: ModelRequest) => {
 
 test("a reply claiming an image no call made is not posted; the run is told to do it or say it can't", async () => {
   let judged = 0;
-  f = await setup({
+  const f = await setup({
     judge: (kind) => (kind === "follow_through" ? (judged++ === 0 ? "unbacked" : "done") : undefined),
     reply: (_request, call) => ({
       chunks: [
@@ -78,7 +73,7 @@ const CLAIM = "Pronto! Aqui está a imagem do hambúrguer 🍔";
 
 test("a held reply is never posted later as the closing line of a turn that writes nothing", async () => {
   let judged = 0;
-  f = await setup({
+  const f = await setup({
     judge: (kind) => (kind === "follow_through" ? (judged++ === 0 ? "unbacked" : "done") : undefined),
     reply: (_request, call) => ({ chunks: call === 1 ? [CLAIM] : call === 2 ? [] : ["Não consigo gerar imagens."] }),
   });
@@ -92,7 +87,7 @@ test("a held reply is never posted later as the closing line of a turn that writ
 });
 
 test("a held reply is never shown in what a stopped run wrote", async () => {
-  f = await setup({
+  const f = await setup({
     judge: (kind) => (kind === "follow_through" ? "unbacked" : undefined),
     reply: (_request, call) => {
       if (call === 2) {

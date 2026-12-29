@@ -1,3 +1,5 @@
+import { groupBy } from "@dougbot/ui/groups";
+import { rowLookup } from "../lib/row-lookup";
 import type { VideoReviewSummary } from "./types";
 
 /**
@@ -6,6 +8,9 @@ import type { VideoReviewSummary } from "./types";
  * sent work themselves, "Meus ajustes" (the changes asked of them). What it is (a video or a design piece) is a filter
  * inside a tab, not a tab of its own. Pure rules: no React here.
  */
+
+/** The cards under messages share an immutable list. Defer indexing until a second lookup. */
+export const reviewById = rowLookup<VideoReviewSummary>((r) => r.id, "first", { onReuse: true });
 
 export type ReviewWho = "mine" | "agents" | "team";
 
@@ -91,33 +96,105 @@ export const mixedIn = (reviews: readonly Row[], who: ReviewWho, meId: string) =
 export function foldersByClient<R extends { client?: string | null }>(
   rows: readonly R[],
 ): { client: string; rows: R[] }[] {
-  const folders = new Map<string, R[]>();
-  for (const r of rows) {
-    const name = (r.client ?? "").trim();
-    const list = folders.get(name);
-    if (list) list.push(r);
-    else folders.set(name, [r]);
-  }
+  const folders = groupBy(rows, (r) => (r.client ?? "").trim());
   const named = [...folders].filter(([name]) => name !== "").map(([client, list]) => ({ client, rows: list }));
   const none = folders.get("");
   return none ? [...named, { client: "", rows: none }] : named;
 }
 
+/** Task parts are videos only. Group the filtered rows in encounter order,
+ * keeping a separate index over all videos for the progress shown in the header. */
+export const videoTask = (r: VideoReviewSummary) => (r.medium === "video" ? r.taskId || undefined : undefined);
+
+export function tasksTogether(list: readonly VideoReviewSummary[]) {
+  const groups: VideoReviewSummary[][] = [];
+  const byTask = new Map<string, VideoReviewSummary[]>();
+  for (const row of list) {
+    const task = videoTask(row);
+    const group = task && byTask.get(task);
+    if (group) group.push(row);
+    else {
+      const rows = [row];
+      groups.push(rows);
+      if (task) byTask.set(task, rows);
+    }
+  }
+  for (const rows of groups) if (rows.length > 1) rows.sort((a, b) => (a.taskPart ?? 1) - (b.taskPart ?? 1));
+  return groups;
+}
+
+/** Only a visible multi-part task needs a header. Count once across the unfiltered snapshot. */
+export function taskVideoCounts(all: readonly VideoReviewSummary[]) {
+  let counts: Map<string, { total: number; approved: number }> | undefined;
+  return (task: string) => {
+    if (!counts) {
+      counts = new Map();
+      for (const row of all) {
+        const id = videoTask(row);
+        if (!id) continue;
+        let count = counts.get(id);
+        if (!count) {
+          count = { total: 0, approved: 0 };
+          counts.set(id, count);
+        }
+        count.total++;
+        if (row.status === "approved") count.approved++;
+      }
+    }
+    return counts.get(task) ?? { total: 0, approved: 0 };
+  };
+}
+
 export type ReviewFeedFilter = "all" | "video" | "design" | "approved" | "changes" | "dismissed";
 
-/** The shared queue is for other people's work. The history also holds adjustments on work I sent. */
-export function reviewFeedRows<R extends Pick<VideoReviewSummary, "sender" | "status" | "medium" | "dismissed">>(
+type FeedRow = Pick<VideoReviewSummary, "sender" | "status" | "medium" | "dismissed">;
+
+/** A decision supersedes dismissal. Only the open queue excludes my submissions. */
+function feedKey(row: FeedRow, meId: string, history: boolean) {
+  if (row.status === "in_review") {
+    if (row.dismissed) return history ? "dismissed" : undefined;
+    if (!history && row.sender?.id !== meId) return row.medium;
+  } else if (history && row.status !== "archived") return row.status;
+}
+
+export function reviewFeedRows<R extends FeedRow>(
   rows: readonly R[],
   meId: string,
   filter: ReviewFeedFilter,
   history: boolean,
 ): R[] {
-  return rows.filter((r) => {
-    if (!history)
-      return (
-        r.status === "in_review" && r.sender?.id !== meId && !r.dismissed && (filter === "all" || filter === r.medium)
-      );
-    const state = r.status === "in_review" && r.dismissed ? "dismissed" : r.status;
-    return state !== "archived" && state !== "in_review" && (filter === "all" || filter === state);
+  return rows.filter((row) => {
+    const key = feedKey(row, meId, history);
+    return key !== undefined && (filter === "all" || filter === key);
   });
+}
+
+type Feed = Record<ReviewFeedFilter, VideoReviewSummary[]>;
+type Snapshot = { meId: string; history?: Feed; open?: Feed };
+const queues = new WeakMap<readonly VideoReviewSummary[], Snapshot>();
+
+/** One immutable query result per organization. Keep open and history independent
+ * so a badge updating in the shell cannot evict the history under the user. */
+export function reviewQueue(
+  rows: readonly VideoReviewSummary[],
+  meId: string,
+  history = false,
+): Readonly<Record<ReviewFeedFilter, readonly VideoReviewSummary[]>> {
+  let snapshot = queues.get(rows);
+  if (!snapshot || snapshot.meId !== meId) {
+    snapshot = { meId };
+    queues.set(rows, snapshot);
+  }
+  const kind = history ? "history" : "open";
+  const prior = snapshot[kind];
+  if (prior) return prior;
+  const feed: Feed = { all: [], video: [], design: [], changes: [], approved: [], dismissed: [] };
+  for (const row of rows) {
+    const key = feedKey(row, meId, history);
+    if (!key) continue;
+    feed.all.push(row);
+    feed[key].push(row);
+  }
+  snapshot[kind] = feed;
+  return feed;
 }

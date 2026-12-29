@@ -25,91 +25,50 @@ import { type BotTier, joinBotBudget } from "./bot-budget";
 
 export { FIGURA_DA_FORMA, opcoesDoBot };
 
-const IDLE_MOUNTS_PER_FRAME = 1;
-/** Only the page's first faces wait this long (the first screen settles first); every later one starts next frame. */
-const IDLE_MOUNT_DELAY_MS = 450;
-const idleMountQueue: (() => void)[] = [];
-let idleMountFrame = 0;
-let idleMountTimer: ReturnType<typeof setTimeout> | null = null;
-let idleMountsWarm = false;
-
-function flushIdleMounts() {
-  idleMountFrame = 0;
-  idleMountsWarm = true;
-  let mounted = 0;
-  while (mounted < IDLE_MOUNTS_PER_FRAME && idleMountQueue.length > 0) {
-    const fn = idleMountQueue.shift();
-    if (!fn) continue;
-    fn();
-    mounted += 1;
+/** One mount per frame and per queue. Separate tickets let identical callbacks cancel independently. */
+function mountQueue(delay = 0) {
+  const pending = new Set<() => void>();
+  // Keep the iterator between frames. Starting at the first deleted slot each time rescans the queue.
+  let cursor = pending.values();
+  let frame: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function flush() {
+    frame = undefined;
+    delay = 0;
+    const next = cursor.next().value;
+    if (!next) return;
+    pending.delete(next);
+    if (pending.size) frame = requestAnimationFrame(flush);
+    next();
   }
-  if (idleMountQueue.length > 0 && typeof requestAnimationFrame !== "undefined") {
-    idleMountFrame = requestAnimationFrame(flushIdleMounts);
-  }
-}
-
-/** Staggers idle avatar mounts across animation frames so initial paint and input stay responsive. */
-function scheduleBotMount(fn: () => void): () => void {
-  if (typeof requestAnimationFrame === "undefined") {
-    fn();
-    return () => {};
-  }
-  idleMountQueue.push(fn);
-  if (idleMountsWarm && !idleMountFrame) {
-    idleMountFrame = requestAnimationFrame(flushIdleMounts);
-  } else if (!idleMountFrame && idleMountTimer === null) {
-    idleMountTimer = setTimeout(() => {
-      idleMountTimer = null;
-      if (idleMountQueue.length > 0 && !idleMountFrame) {
-        idleMountFrame = requestAnimationFrame(flushIdleMounts);
-      }
-    }, IDLE_MOUNT_DELAY_MS);
-  }
-  return () => {
-    const idx = idleMountQueue.indexOf(fn);
-    if (idx !== -1) idleMountQueue.splice(idx, 1);
-    if (idleMountQueue.length === 0 && idleMountTimer !== null) {
-      clearTimeout(idleMountTimer);
-      idleMountTimer = null;
+  return (mount: () => void): (() => void) => {
+    if (typeof requestAnimationFrame !== "function") {
+      mount();
+      return () => {};
     }
+    const ticket = () => mount();
+    pending.add(ticket);
+    if (pending.size === 1) {
+      cursor = pending.values();
+      if (delay)
+        timer = setTimeout(() => {
+          timer = undefined;
+          frame = requestAnimationFrame(flush);
+        }, delay);
+      else frame = requestAnimationFrame(flush);
+    }
+    return () => {
+      if (!pending.delete(ticket) || pending.size) return;
+      if (timer !== undefined) clearTimeout(timer);
+      if (frame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+      timer = frame = undefined;
+    };
   };
 }
 
-const ACTIVE_MOUNTS_PER_FRAME = 1;
-const activeMountQueue: (() => void)[] = [];
-let activeMountFrame = 0;
-
-function flushActiveMounts() {
-  activeMountFrame = 0;
-  let mounted = 0;
-  while (mounted < ACTIVE_MOUNTS_PER_FRAME && activeMountQueue.length > 0) {
-    const fn = activeMountQueue.shift();
-    if (!fn) continue;
-    fn();
-    mounted += 1;
-  }
-  if (activeMountQueue.length > 0 && typeof requestAnimationFrame !== "undefined") {
-    activeMountFrame = requestAnimationFrame(flushActiveMounts);
-  }
-}
-
-/** Staggers active-state avatar mounts across consecutive frames so simultaneous runs don't bake multiple 3D volumes in one frame. */
-export function scheduleActiveBotMount(fn: () => void): () => void {
-  if (typeof requestAnimationFrame === "undefined") {
-    fn();
-    return () => {};
-  }
-  activeMountQueue.push(fn);
-  if (!activeMountFrame) activeMountFrame = requestAnimationFrame(flushActiveMounts);
-  return () => {
-    const idx = activeMountQueue.indexOf(fn);
-    if (idx !== -1) activeMountQueue.splice(idx, 1);
-    if (activeMountQueue.length === 0 && activeMountFrame) {
-      cancelAnimationFrame(activeMountFrame);
-      activeMountFrame = 0;
-    }
-  };
-}
+// Only the first idle faces wait for the page to settle.
+const scheduleBotMount = mountQueue(450);
+export const scheduleActiveBotMount = mountQueue();
 
 /**
  * Returns whether a mounted `BotVivo` should pause its loop for the current `sight` state (ADR 0228): while

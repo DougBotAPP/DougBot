@@ -122,9 +122,15 @@ export function AccessDialog<L extends string = string>({
   onSave,
   onClose,
 }: AccessDialogProps<L>) {
-  const open = subjects.filter((s) => levelsFor(s).length > 0);
-  const listed = open.filter((s) => levelOf(s) !== undefined);
-  const addable = open.filter((s) => levelOf(s) === undefined);
+  const listed: { subject: AccessSubject; value: L; options: AccessLevel<L>[] }[] = [];
+  const addable: AccessSubject[] = [];
+  for (const subject of subjects) {
+    const options = levelsFor(subject);
+    if (!options.length) continue;
+    const value = levelOf(subject);
+    if (value === undefined) addable.push(subject);
+    else listed.push({ subject, value, options });
+  }
   return (
     <Dialog
       open
@@ -173,12 +179,12 @@ export function AccessDialog<L extends string = string>({
                 onChange={(v) => b.onChange(v as L)}
               />
             ))}
-            {listed.map((s) => (
+            {listed.map(({ subject: s, value, options }) => (
               <AccessRow
                 key={s.id}
                 subject={s}
-                value={levelOf(s) as string}
-                options={levelsFor(s)}
+                value={value}
+                options={options}
                 label={labels.levelOf(s.name)}
                 onChange={(v) => onLevelChange(s, v as L)}
                 onRemove={() => onLevelChange(s, null)}

@@ -13,6 +13,7 @@ import {
   pipelineSteps,
   pipelineTiles,
   portalClientName,
+  portalPhotos,
   portalStatusWaits,
   portalTaskNumbers,
   portalTaskWork,
@@ -63,8 +64,7 @@ export const COLUMN_ICON: Record<PortalColumn, IconName> = {
  * A client's ring (docs/adr/doug-0055-redesign-vidro.md): how much of its open work got past the client's approval, in
  * whole percent; null with nothing open.
  */
-export function clientRing(own: readonly Pick<PortalPipelineEntry, "stage">[]) {
-  const steps = pipelineSteps(own);
+export function clientRing(steps: ReturnType<typeof pipelineSteps>) {
   const total = steps.reduce((n, s) => n + s.count, 0);
   if (total === 0) return null;
   const past = steps
@@ -280,7 +280,7 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const who = usePortalPeople();
-  const channels = useChannels(org.id).data ?? [];
+  const photoFor = portalPhotos(useChannels(org.id).data ?? []);
   const rows = pipelineClients(names, entries);
   const colors = usePortalClientColors();
   const logos = usePortalClientLogos();
@@ -293,11 +293,9 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
           const people = who.known(pipelinePeople(own));
           const next = portalWhen(i18n.language, pipelineNextPost(own, day));
           const waits = portalStatusWaits(status);
-          const ring = clientRing(own);
-          // A group named after the client lends it its photo.
-          const photo = channels.find(
-            (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
-          )?.icon;
+          const steps = pipelineSteps(own);
+          const ring = clientRing(steps);
+          const photo = photoFor(client, name);
           return (
             <li key={client}>
               <Link
@@ -326,7 +324,7 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
                   {statusText(t, status)}
                 </span>
                 <ol className="portal-stats" aria-label={t("portal.home.pipeline")}>
-                  {pipelineSteps(own).map((step) => (
+                  {steps.map((step) => (
                     <li
                       key={step.stage}
                       className="portal-stat"

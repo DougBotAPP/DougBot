@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { envPlatformCredentials, noPlatformCredentials, ROUTE_PROTOCOL } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
+import { product } from "@dougbot/ui/testing/property";
 import {
   type AiRouting,
   agentAiState,
@@ -16,9 +17,12 @@ import {
   orgHasAi,
   orgRouting,
   type RoutingSetup,
+  setAgentBrain,
 } from "../src";
+import { agentAiStates } from "../src/ai-status";
+import { enableCaches } from "../src/cache";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * ADR 0061 §1: whether an agent has an AI to think with — a key for its model brain (`auto` checked for
@@ -29,17 +33,7 @@ import { pairMachine } from "./machine-fixtures";
 let f: Fixture;
 afterEach(() => f?.close());
 
-const statusOf = (over: Partial<MachineStatus> = {}): MachineStatus => ({
-  id: "m1",
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: 8,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  ...over,
-});
+const statusOf = (over: Partial<MachineStatus> = {}): MachineStatus => macStatus("m1", over);
 
 const revokeKeys = () => f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
 
@@ -353,4 +347,114 @@ describe("who picks the agents (ADR 0074)", () => {
       routing: { by: "rules", mine: "rules", model: null, noSmallModel: "moonshot" },
     });
   });
+});
+
+test("AI inventory property: same states as individual checks, one credential check per distinct configuration", async () => {
+  f = await setup();
+  const { db, agent, org } = f;
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    ...agent,
+    id: crypto.randomUUID(),
+    handle: `tester${i}`,
+    name: `Tester ${i}`,
+    createdAt: new Date(agent.createdAt.getTime() + i + 1),
+    credentialId: i % 2 ? agent.credentialId : null,
+    model: i % 4 < 2 ? "auto" : agent.model,
+  }));
+  await db.insert(schema.agents).values(rows);
+  const all = [agent, ...rows];
+  const ids = [...all.map((a) => a.id), crypto.randomUUID(), agent.id.toUpperCase(), agent.id];
+  let calls = 0;
+  let available = false;
+  const gateway = {
+    hasModelCredential: async (a: Pick<typeof agent, "credentialId" | "model">) => {
+      calls++;
+      return available && a.credentialId !== null;
+    },
+  };
+  try {
+    for (const [enabled, ready] of product([false, true], [false, true])) {
+      enableCaches(enabled);
+      available = ready;
+      const deps = { db, gateway };
+      const expected = await Promise.all(all.map(async (a) => ({ agentId: a.id, ...(await agentAiState(deps, a)) })));
+      calls = 0;
+      const batch = await countQueries(() => agentAiStates(deps, org.id, ids));
+      expect(batch.result.size).toBe(all.length);
+      expect(all.map((a) => ({ agentId: a.id, ...batch.result.get(a.id) }))).toEqual(expected);
+      expect(calls).toBe(4);
+      expect(batch.queries).toBeLessThanOrEqual(10);
+      calls = 0;
+      expect(await orgAiStatus(deps, org.id)).toEqual({ any: ready, agents: expected });
+      expect(calls).toBe(4);
+      calls = 0;
+      expect(await orgHasAi(deps, org.id)).toBe(ready);
+      expect(calls).toBe(ready ? 1 : 4);
+      expect((await agentAiStates(deps, crypto.randomUUID(), ids)).size).toBe(0);
+    }
+  } finally {
+    enableCaches(false);
+  }
+});
+
+test("AI inventory property: deleted and archived rows never count, including inside a transaction", async () => {
+  f = await setup();
+  const { db, agent, org } = f;
+  const deps = { db, gateway: { hasModelCredential: async () => true } };
+  try {
+    for (const [deleted, archived, enabled] of product([true, false], [true, false], [true, false])) {
+      enableCaches(false);
+      await db
+        .update(schema.agents)
+        .set({ deletedAt: deleted ? new Date() : null, archivedAt: archived ? new Date() : null });
+      enableCaches(enabled);
+      const visible = !deleted && !archived;
+      expect((await agentAiStates(deps, org.id, [agent.id])).has(agent.id)).toBe(visible);
+      expect((await orgAiStatus(deps, org.id)).any).toBe(visible);
+      expect(await orgHasAi(deps, org.id)).toBe(visible);
+      await db.transaction(async (tx) => {
+        await tx.update(schema.agents).set({ deletedAt: visible ? new Date() : null, archivedAt: null });
+        expect((await agentAiStates({ ...deps, db: tx }, org.id, [agent.id])).has(agent.id)).toBe(!visible);
+      });
+    }
+  } finally {
+    enableCaches(false);
+  }
+});
+
+test("AI inventory property: only the agent with its own backup can use it, in either order", async () => {
+  f = await setup();
+  const { db, agent, org, owner, keyWrapper, gateway } = f;
+  const peer = { ...agent, id: crypto.randomUUID(), handle: "peer", name: "Peer" };
+  await db.insert(schema.agents).values(peer);
+  const key = await createCredential(db, keyWrapper, owner.id, org.id, {
+    provider: "openai",
+    label: "Backup",
+    apiKey: "sk-openai-backup-key-1234567890",
+  });
+  await setAgentBrain({ db }, owner.id, org.id, peer.id, {
+    fallbackMode: "custom",
+    fallbacks: [{ kind: "api", provider: "openai", credentialId: key.id, model: "gpt-6-sol" }],
+  });
+  await db
+    .update(schema.providerCredentials)
+    .set({ revokedAt: new Date() })
+    .where(eq(schema.providerCredentials.id, f.credential.id));
+  try {
+    for (const [enabled, ids] of product(
+      [false, true],
+      [
+        [peer.id, agent.id],
+        [agent.id, peer.id],
+      ],
+    )) {
+      enableCaches(enabled);
+      const states = await agentAiStates({ db, gateway }, org.id, ids);
+      expect(states.get(agent.id)).toEqual({ state: "no_ai", reason: "no_key" });
+      expect(states.get(peer.id)).toEqual({ state: "ready" });
+      expect(await orgHasAi({ db, gateway }, org.id)).toBe(true);
+    }
+  } finally {
+    enableCaches(false);
+  }
 });

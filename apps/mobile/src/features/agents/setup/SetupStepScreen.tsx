@@ -27,7 +27,7 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { addsAgentsTo } from "@dougbot/client/lib/permissions";
 import { AUTO } from "@dougbot/client/lib/providers";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { isRightHand, teamWithoutRightHand } from "@dougbot/client/lib/right-hand";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { firstRunAppList, setupRole, suggestedChannels, suggestedLevels } from "@dougbot/client/lib/setup-checklist";
 import {
@@ -210,11 +210,7 @@ function FirstRunAppsStep() {
   const catalog = useCatalog();
   const connections = useConnections(orgId);
   const connected = new Set((connections.data ?? []).filter((x) => !x.revokedAt).map((x) => x.connector));
-  const list = firstRunAppList(
-    catalog.data?.connectors ?? [],
-    connected,
-    dir.agents.filter((a) => !isRightHand(a)),
-  );
+  const list = firstRunAppList(catalog.data?.connectors ?? [], connected, teamWithoutRightHand(dir.agents));
   return (
     <SettingsPage title={t(modeKey(org, "agentSetup.firstRun.apps.title"))}>
       <GroupedFooter>{t(modeKey(org, "agentSetup.firstRun.apps.desc"))}</GroupedFooter>

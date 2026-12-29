@@ -1,13 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION, userTopic } from "@dougbot/adapters";
+import { userTopic } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { extraUsageLeft, planBinding } from "@dougbot/ui/plan-state";
 import {
   addChannelMember,
   answerNow,
   type Brain,
-  type BrainEvent,
-  type BrainTurn,
   COMPUTER_BUSY_RETRY_MS,
   COMPUTER_QUEUE_NOTE_MS,
   cancelRun,
@@ -27,7 +25,6 @@ import {
   insertMessage,
   isLongWork,
   listMessages,
-  type MachineStatus,
   notifyRoutineStalled,
   postPersonMessage,
   RESUME_AFTER_MS,
@@ -38,7 +35,7 @@ import {
 } from "../src";
 import { monthStartUtc } from "../src/usage";
 import { addMember, type Fixture, orderLookups, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { computerAgent, scriptedComputerBrain as scripted, macStatus as statusOf } from "./machine-fixtures";
 
 /** ADR 0118: long work pauses at 99% of its plan or budget, picks up at the reset, and Continuar agora lets it go on. */
 
@@ -319,56 +316,12 @@ test("a person's message during a pause is answered by a run of its own", async 
 
 // ── A computer brain on its plan ─────────────────────────────────────────────
 
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
-
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: 8,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-});
-
-async function computerAgent(fx: Fixture, over: Partial<typeof schema.agents.$inferInsert> = {}) {
-  const deps = { db: fx.db, pubsub: fx.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, fx.owner.id, fx.org.id, { name: "MacBook", ...RUNNER, exec: true });
-  await fx.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code", ...over })
-    .where(eq(schema.agents.id, fx.agent.id));
-  return paired.machineId;
-}
-
 async function storeOwnUsage(fx: Fixture, machineId: string, usage: Record<string, unknown>) {
   const [m] = await fx.db.select().from(schema.machines).where(eq(schema.machines.id, machineId));
   await fx.db
     .update(schema.machines)
     .set({ executors: { ...m?.executors, ownUsage: { claude_code: usage as never } } })
     .where(eq(schema.machines.id, machineId));
-}
-
-function scripted(script: (n: number) => BrainEvent[]) {
-  // A computer brain's turn also carries "# This turn".
-  const seen: (BrainTurn & { thisTurn?: string })[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn) {
-      const n = seen.length;
-      seen.push({ ...turn, system: "", messages: [] });
-      yield* script(n);
-    },
-  };
-  return { brain, seen };
 }
 
 const handlersWith = (fx: Fixture, brain: Brain) =>

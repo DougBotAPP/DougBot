@@ -1,15 +1,12 @@
 import type { Channel, OrgRole } from "@dougbot/client";
-import { daysBetween, formatShortDate, heldWhole, joinNames, relativeTime } from "@dougbot/client/lib/format";
+import { heldWhole, joinNames } from "@dougbot/client/lib/format";
+import { inviteItem } from "@dougbot/client/lib/invite-start";
 import { sortRoles } from "@dougbot/client/lib/roles";
 import { Icon, type IconName } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 
-/** "agora", "há 2 h", "ontem", "em 22 out": when something happened, to follow a verb. */
-export function whenWords(t: TFunction, locale: string, iso: string, now = new Date()) {
-  if (daysBetween(iso, now) > 1) return t("members.when.on", { date: formatShortDate(locale, iso) });
-  return relativeTime(t, locale, iso, now);
-}
+export { whenWords } from "@dougbot/client/lib/join-requests";
 
 /**
  * A request, an invitation, a link or a suggestion as a MediaRow: the face and who or what it is on one line, its
@@ -72,16 +69,16 @@ export function givesText(
     roles: readonly OrgRole[];
     channels: readonly Pick<Channel, "id" | "name">[];
     agentName: (id: string) => string | undefined;
-    general?: boolean;
+    general: Pick<Channel, "id" | "name"> | undefined;
     member?: boolean;
   },
 ) {
   const cargos = sortRoles(look.roles.filter((r) => (gives.roleIds ?? []).includes(r.id))).map((r) => r.name);
-  const general = look.general ? look.channels.find((c) => c.name === "general") : undefined;
+  const { general } = look;
   const channels = [
     ...(general ? [`#${general.name}`] : []),
     ...gives.channelIds.flatMap((id) => {
-      const c = look.channels.find((x) => x.id === id);
+      const c = inviteItem(look.channels, id);
       return c && c.id !== general?.id ? [heldWhole(`#${c.name}`)] : [];
     }),
   ];

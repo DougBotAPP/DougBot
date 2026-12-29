@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -5,21 +6,13 @@ import { useSyncExternalStore } from "react";
  * zone here before opening it, the picker shows it checked and writes the one picked, and the form takes it back.
  */
 let current: string | null = null;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 export function setRoutineZone(zone: string | null) {
   current = zone;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 export function useRoutineZone(): string | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+  return useSyncExternalStore(listeners.subscribe, () => current);
 }

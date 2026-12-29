@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -16,7 +17,7 @@ export const signupSettings = pgTable(
       .notNull()
       .default("invite"),
     /** When `mode` last changed; null: never. */
-    changedAt: timestamp({ withTimezone: true }),
+    changedAt: timestamptz(),
   },
   (t) => [
     check("signup_settings_one_row", sql`${t.id} = 1`),
@@ -40,18 +41,18 @@ export const earlyAccessInvitations = pgTable(
     locale: text().notNull().default("en"),
     /** The current link's token hash; null once used or revoked. */
     tokenHash: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /** The latest send. */
-    sentAt: timestamp({ withTimezone: true }).notNull(),
+    sentAt: timestamptz().notNull(),
     sends: integer().notNull().default(1),
     /** `sentAt` + 14 days: the link signs nobody up after it. */
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    revokedAt: timestamp({ withTimezone: true }),
+    expiresAt: timestamptz().notNull(),
+    revokedAt: timestamptz(),
     /** When an account was created with it, or the address's account was allowed (no link then). */
-    usedAt: timestamp({ withTimezone: true }),
+    usedAt: timestamptz(),
     userId: text().references(() => users.id, { onDelete: "set null" }),
     /** When its account created its first workspace. */
-    workspaceCreatedAt: timestamp({ withTimezone: true }),
+    workspaceCreatedAt: timestamptz(),
     workspaceId: uuid().references(() => organizations.id, { onDelete: "set null" }),
   },
   (t) => [

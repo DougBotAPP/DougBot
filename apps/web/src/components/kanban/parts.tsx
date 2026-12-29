@@ -3,6 +3,7 @@ import { listsAgent } from "@dougbot/client/lib/audience";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { type AvatarProps, AvatarStack, Button, Chip, Dialog, DialogFooter } from "@dougbot/ui";
 import type { TFunction } from "i18next";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -31,7 +32,10 @@ export function kanbanErrorText(t: TFunction, error: unknown, locale?: string): 
 export function useKanbanFailed() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  return (error: unknown) => toast.show(kanbanErrorText(t, error, i18n.language), "error");
+  return useCallback(
+    (error: unknown) => toast.show(kanbanErrorText(t, error, i18n.language), "error"),
+    [t, toast, i18n],
+  );
 }
 
 /** The address that opens one card in its board's dialog, copied to share it. */

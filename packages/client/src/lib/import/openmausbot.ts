@@ -1,4 +1,5 @@
 import type { AgentColor } from "@dougbot/tokens/look";
+import { addToGroup } from "@dougbot/ui/groups";
 import {
   atTime,
   baseName,
@@ -150,7 +151,7 @@ function fromPackage(pkg: Record<string, unknown>, d: Draft) {
         }),
     });
     if (obj(appearance.avatar).data) d.left("picture", name);
-    for (const c of list(raw.connections).map(str)) connectionUsers.set(c, [...(connectionUsers.get(c) ?? []), key]);
+    for (const c of list(raw.connections).map(str)) addToGroup(connectionUsers, c, key);
     for (const [path, text] of Object.entries(obj(obj(raw.seed).memory))) {
       d.note({ key: `${key}/${path}`, agent: key, kind: "note", content: str(text) });
     }

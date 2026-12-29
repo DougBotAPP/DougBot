@@ -1,6 +1,8 @@
 import * as Y from "yjs";
+import { canonicalRuns } from "./runs";
 import { normalizeRich, paragraphAttrs, richFromText, runMarks } from "./text";
 import type { RichDoc, RichParagraph, RichRun } from "./types";
+import { inlineNodes, inlineRuns, inTransaction, plainOf, textRuns } from "./xml";
 
 /**
  * Rich text in a `Y.XmlFragment` in y-prosemirror's encoding (ADR 0196 §2), read and written without ProseMirror so
@@ -16,70 +18,13 @@ import type { RichDoc, RichParagraph, RichRun } from "./types";
 
 type ParagraphAttrs = { [key: string]: string | number };
 
-/** y-prosemirror names a mark that may overlap itself `name--<hash>`; ours never do, but read both. */
-const HASHED_MARK = /^(.*)--[a-zA-Z0-9+/=]{8}$/;
-
-function markName(attribute: string): string {
-  return HASHED_MARK.exec(attribute)?.[1] ?? attribute;
-}
-
-function runOf(text: string, attributes: Record<string, unknown> | undefined): RichRun {
-  const run: RichRun = { text };
-  if (!attributes) return run;
-  for (const [attribute, value] of Object.entries(attributes)) {
-    if (value === null || value === undefined) continue;
-    switch (markName(attribute)) {
-      case "bold":
-        run.bold = true;
-        break;
-      case "italic":
-        run.italic = true;
-        break;
-      case "underline":
-        run.underline = true;
-        break;
-      case "strike":
-        run.strike = true;
-        break;
-      case "color": {
-        const color = (value as { color?: unknown }).color;
-        if (typeof color === "string") run.color = color;
-        break;
-      }
-      case "link": {
-        const href = (value as { href?: unknown }).href;
-        if (typeof href === "string") run.link = href;
-        break;
-      }
-    }
-  }
-  return run;
-}
-
-function textRuns(text: Y.XmlText | Y.Text): RichRun[] {
-  const runs: RichRun[] = [];
-  for (const op of text.toDelta() as { insert?: unknown; attributes?: Record<string, unknown> }[]) {
-    if (typeof op.insert === "string" && op.insert) runs.push(runOf(op.insert, op.attributes));
-  }
-  return runs;
-}
-
-function inlineRuns(node: Y.XmlElement | Y.XmlFragment): RichRun[] {
-  const runs: RichRun[] = [];
-  for (const child of node.toArray()) {
-    if (child instanceof Y.XmlText) runs.push(...textRuns(child));
-    else if (child instanceof Y.XmlElement) {
-      if (child.nodeName === "hard_break") runs.push({ text: "\n" });
-      else runs.push(...inlineRuns(child));
-    }
-  }
-  return runs;
+function attrsOf(node: Y.XmlElement | Y.XmlText | undefined) {
+  return node instanceof Y.XmlElement && node.nodeName === "paragraph" ? paragraphAttrs(node.getAttributes()) : {};
 }
 
 function paragraphOf(node: Y.XmlElement | Y.XmlText): RichParagraph {
   if (node instanceof Y.XmlText) return { runs: textRuns(node) };
-  const attrs = node.nodeName === "paragraph" ? paragraphAttrs(node.getAttributes()) : {};
-  return { ...attrs, runs: inlineRuns(node) };
+  return { ...attrsOf(node), runs: inlineRuns(node) };
 }
 
 /**
@@ -94,41 +39,6 @@ export function readRich(fragment: Y.XmlFragment): RichDoc {
   return normalizeRich(paragraphs);
 }
 
-function markAttributes(run: RichRun): Record<string, unknown> {
-  const attributes: Record<string, unknown> = {};
-  if (run.bold) attributes.bold = {};
-  if (run.italic) attributes.italic = {};
-  if (run.underline) attributes.underline = {};
-  if (run.strike) attributes.strike = {};
-  if (run.color) attributes.color = { color: run.color };
-  if (run.link) attributes.link = { href: run.link };
-  return attributes;
-}
-
-/** A paragraph's inline content: texts and line breaks, as y-prosemirror lays them out. */
-function inlineNodes(runs: readonly RichRun[]): (Y.XmlText | Y.XmlElement)[] {
-  const nodes: (Y.XmlText | Y.XmlElement)[] = [];
-  let pending: { insert: string; attributes: Record<string, unknown> }[] = [];
-  const flush = () => {
-    if (!pending.length) return;
-    const text = new Y.XmlText();
-    text.applyDelta(pending);
-    nodes.push(text);
-    pending = [];
-  };
-  for (const run of runs) {
-    run.text.split("\n").forEach((part, i) => {
-      if (i > 0) {
-        flush();
-        nodes.push(new Y.XmlElement("hard_break"));
-      }
-      if (part) pending.push({ insert: part, attributes: markAttributes(run) });
-    });
-  }
-  flush();
-  return nodes;
-}
-
 function paragraphElement(paragraph: RichParagraph): Y.XmlElement {
   const element = new Y.XmlElement<ParagraphAttrs>("paragraph");
   if (paragraph.align) element.setAttribute("align", paragraph.align);
@@ -136,12 +46,6 @@ function paragraphElement(paragraph: RichParagraph): Y.XmlElement {
   if (paragraph.list) element.setAttribute("list", paragraph.list);
   element.insert(0, inlineNodes(paragraph.runs));
   return element as unknown as Y.XmlElement;
-}
-
-function inTransaction(fragment: Y.XmlFragment, origin: unknown, fn: () => void): void {
-  const doc = fragment.doc;
-  if (doc) doc.transact(fn, origin);
-  else fn();
 }
 
 /**
@@ -178,12 +82,6 @@ export function fragmentText(fragment: Y.XmlFragment): string {
     .join("\n");
 }
 
-function plainOf(node: Y.XmlElement | Y.XmlText): string {
-  return paragraphOf(node)
-    .runs.map((r) => r.text)
-    .join("");
-}
-
 /**
  * The phone's editor (ADR 0196 §9): sets the paragraphs' texts to `texts`, touching as little as it can so other
  * people's edits in the same box merge. Paragraphs whose text didn't change keep everything; a changed paragraph is
@@ -207,7 +105,7 @@ export function editParagraphTexts(fragment: Y.XmlFragment, texts: readonly stri
       return;
     }
     const next = texts.length ? texts : [""];
-    const old = nodes.map((node) => plainOf(node));
+    const old = nodes.map(plainOf);
     let start = 0;
     while (start < old.length && start < next.length && old[start] === next[start]) start++;
     let endOld = old.length;
@@ -216,26 +114,24 @@ export function editParagraphTexts(fragment: Y.XmlFragment, texts: readonly stri
       endOld--;
       endNew--;
     }
-    const steps = alignTexts(old.slice(start, endOld), next.slice(start, endNew));
-    // Each new paragraph takes the attributes of the paragraph before it in the new order (a new line in a list
-    // stays in the list): worked out before anything changes.
-    const attrsAt: (Omit<RichParagraph, "runs"> | null)[] = [];
-    let before: Y.XmlElement | Y.XmlText | undefined = nodes[start - 1];
-    for (const step of steps) {
-      if (step.kind === "pair") before = nodes[start + step.i];
-      if (step.kind !== "insert") {
-        attrsAt.push(null);
-        continue;
-      }
-      const kept = steps.find((s): s is Exclude<AlignStep, { kind: "insert" }> => s.kind !== "insert");
-      const template = before ?? (kept ? nodes[start + kept.i] : undefined) ?? nodes[endOld];
-      const attrs = template ? paragraphOf(template) : { runs: [] };
-      attrsAt.push({
-        ...(attrs.align ? { align: attrs.align } : {}),
-        ...(attrs.level ? { level: attrs.level } : {}),
-        ...(attrs.list ? { list: attrs.list } : {}),
-      });
+    if (start === endOld && start === endNew) return;
+    // The first step that consumes an old paragraph always consumes index zero.
+    // Before the first pair, use the predecessor, or the first old node at the start of the fragment.
+    let attrs = attrsOf(nodes[start - 1] ?? nodes[start]);
+    const added = (text: string) => paragraphElement({ ...attrs, runs: canonicalRuns([{ text }], false) });
+    if (start === endOld) {
+      fragment.insert(start, next.slice(start, endNew).map(added));
+      return;
     }
+    if (start === endNew) {
+      fragment.delete(start, endOld - start);
+      return;
+    }
+    const steps = alignTexts(old.slice(start, endOld), next.slice(start, endNew));
+    const inserts = steps.map((step) => {
+      if (step.kind === "pair") attrs = attrsOf(nodes[start + step.i]);
+      return step.kind === "insert" ? added(next[start + step.j] ?? "") : undefined;
+    });
     // Applied from the end, so the positions of what comes before stay put.
     let oldAfter = endOld - start;
     for (let k = steps.length - 1; k >= 0; k--) {
@@ -249,8 +145,8 @@ export function editParagraphTexts(fragment: Y.XmlFragment, texts: readonly stri
         fragment.delete(start + step.i, 1);
         oldAfter = step.i;
       } else {
-        const runs = normalizeRich([{ runs: [{ text: next[start + step.j] ?? "" }] }])[0]?.runs ?? [];
-        fragment.insert(start + oldAfter, [paragraphElement({ ...(attrsAt[k] ?? {}), runs })]);
+        const node = inserts[k];
+        if (node) fragment.insert(start + oldAfter, [node]);
       }
     }
   });

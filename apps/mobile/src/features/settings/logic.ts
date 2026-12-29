@@ -310,18 +310,8 @@ export const AREA_ICON: Record<string, IconName> = {
 /** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
 export const SKILLS_INLINE = 6;
 
+export { isGithubSkillLink, searchSkills } from "@dougbot/client/lib/skills";
 export { skillSourceKey };
-
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-/** The skills whose name or description has the query, accents aside. */
-export function searchSkills<S extends Pick<Skill, "name" | "description">>(skills: S[], query: string): S[] {
-  const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(`${s.name} ${s.description}`).includes(q)) : skills;
-}
-
-/** A link to a skill's folder on GitHub (the only link the import reads). */
-export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
 
 /** "GitHub · Em agentes novos · v3 · 2 agentes usam": a skill's facts in the list. */
 export function skillLine(
@@ -344,12 +334,7 @@ export function skillLine(
     .join(" · ");
 }
 
-/** How often a long action's line moves on ("Baixando a skill…" → "Lendo os arquivos…"). */
-export const STEP_EVERY_MS = 2500;
-
-/** Which step of a long action to show, by the time since it started (the last one stays). */
-export const stepAt = (sinceMs: number, nowMs: number, steps: number, everyMs = STEP_EVERY_MS) =>
-  Math.min(steps - 1, Math.max(0, Math.floor((nowMs - sinceMs) / everyMs)));
+export { STEP_EVERY_MS, stepAt } from "@dougbot/client/lib/step-text";
 
 // ── Computadores ────────────────────────────────────────────────────────────
 

@@ -3,6 +3,7 @@
  * SUM does, arguments that take one value each, criteria (">=10", "maçã*") over ranges, and results that must be
  * finite.
  */
+import { LIVE_LIMITS } from "../../../limits";
 import type { CellError, CellValue } from "../../values";
 import {
   type ArrValue,
@@ -19,7 +20,6 @@ import {
   makeCriterion,
   type RefValue,
   spend,
-  textToNumber,
   toBool,
   toNumber,
   toText,
@@ -142,14 +142,24 @@ export function mathN(
 }
 
 /** Every value of an argument: a reference's or array's items (row by row), or the value itself. */
-export function valuesOf(v: Val | undefined, env: Env): CellValue[] {
-  if (v === undefined) return [];
-  if (isRef(v)) {
-    spend(env, (v.r2 - v.r1 + 1) * (v.c2 - v.c1 + 1));
-    return env.host.range(v).v;
-  }
-  if (isArr(v)) return v.v;
-  return [v];
+export function valuesOf(v: Val | undefined, env: Env): readonly CellValue[] {
+  return v === undefined ? [] : gridOf(v, env).v;
+}
+
+export const indexable = (length: number) => length >= 64 && length <= LIVE_LIMITS.spreadsheet.rows;
+
+/** SheetEngine replaces a range's immutable buffer on invalidation. Always read it through the host first,
+ * so dependencies and work charges still apply. Avoid retaining derived data for huge matrices. */
+export function byValues<T extends CellValue, R>(derive: (values: readonly T[]) => R) {
+  const cache = new WeakMap<readonly T[], R>();
+  return (values: readonly T[]): R => {
+    if (!indexable(values.length)) return derive(values);
+    const hit = cache.get(values);
+    if (hit !== undefined) return hit;
+    const result = derive(values);
+    cache.set(values, result);
+    return result;
+  };
 }
 
 /**
@@ -175,35 +185,25 @@ export function numbersOf(
       }
       continue;
     }
-    const v = arg as CellValue;
-    if (typeof v === "number") out.push(v);
-    else if (v === null) out.push(0);
-    else if (typeof v === "boolean") out.push(v ? 1 : 0);
-    else if (isErr(v)) {
-      if (!opts?.skipErrors) return v;
-    } else {
-      const n = textToNumber(v, env.calc);
-      if (n === null) {
-        if (!opts?.skipErrors) return ERR["#VALUE!"];
-      } else out.push(n);
-    }
+    const n = toNumber(arg, env.calc);
+    if (!isErr(n)) out.push(n);
+    else if (!opts?.skipErrors) return n;
   }
   return out;
 }
 
-/** An array argument's numbers only (LARGE's array, PERCENTILE's array…): errors stop it, the rest is skipped. */
-export function arrayNumbers(arg: Val | undefined, env: Env): number[] | CellError {
-  if (arg === undefined) return [];
-  if (!isRef(arg) && !isArr(arg)) {
-    const n = numArg(arg, env);
-    return isErr(n) ? n : [n];
-  }
+const numericValues = byValues((values: readonly CellValue[]) => {
   const out: number[] = [];
-  for (const v of valuesOf(arg, env)) {
+  for (const v of values) {
     if (typeof v === "number") out.push(v);
     else if (isErr(v)) return v;
   }
   return out;
+});
+
+/** One argument, ignoring non-numbers in a range and coercing a scalar. */
+export function arrayNumbers(arg: Val | undefined, env: Env): readonly number[] | CellError {
+  return arg !== undefined && (isRef(arg) || isArr(arg)) ? numericValues(valuesOf(arg, env)) : numbersOf([arg], env);
 }
 
 /** The dimensions of an argument (a reference, an array or one value). */
@@ -271,40 +271,83 @@ export function criteriaGrid(v: Val | undefined, env: Env, shape?: { rows: numbe
   return gridOf(v, env);
 }
 
-/**
- * The positions (row-major, in the first range's shape) where every (range, criterion) pair holds, for COUNTIFS,
- * SUMIFS and the rest; `#VALUE!` when the ranges differ in shape.
- */
-export function matchPositions(pairs: readonly { range: ArrValue; test: Criterion }[], env: Env): number[] | CellError {
-  const first = pairs[0];
-  if (!first) return [];
-  const { rows, cols } = first.range;
-  for (const p of pairs) if (p.range.rows !== rows || p.range.cols !== cols) return ERR["#VALUE!"];
-  const n = rows * cols;
-  spend(env, n * pairs.length);
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    let ok = true;
-    for (const p of pairs) {
-      if (!p.test(p.range.v[i] as CellValue)) {
-        ok = false;
-        break;
+type Aggregate = "count" | "sum" | "average" | "min" | "max";
+
+function sameSize(a: ArrValue, b: ArrValue) {
+  return a.rows === b.rows && a.cols === b.cols;
+}
+
+/** COUNTIF(S), SUMIF(S), AVERAGEIF(S), MINIFS and MAXIFS. Visit matches in row-major order without allocating
+ * either a list of positions or a second list of values. Only errors in selected cells propagate. */
+export function conditional(kind: Aggregate, multiple = false): FnSpec {
+  const counting = kind === "count";
+  const first = multiple && !counting ? 1 : 0;
+  const label = `${kind}_range`;
+  const pairs = ["criteria_range1", "criteria1", "criteria_range2", "criteria2"];
+  return {
+    min: 2 + first,
+    max: multiple ? VARIADIC : counting ? 2 : 3,
+    args: multiple
+      ? counting
+        ? pairs
+        : [label, ...pairs]
+      : counting
+        ? ["range", "criteria"]
+        : ["range", "criteria", label],
+    ...(multiple ? { repeat: 2 } : {}),
+    fn: (args, env) => {
+      // Preserve the order of dependency reads and budget checks even on malformed inputs.
+      const incomplete = multiple && (args.length - first) % 2 !== 0;
+      if (incomplete && kind === "sum") return ERR["#VALUE!"];
+      let values = first ? gridOf(args[0], env) : undefined;
+      if (incomplete) return ERR["#VALUE!"];
+      const ranges: ArrValue[] = [];
+      const criteria: (Val | undefined)[] = [];
+      for (let i = first; i < (multiple ? args.length : 2); i += 2) {
+        ranges.push(gridOf(args[i], env));
+        criteria.push(args[i + 1]);
       }
-    }
-    if (ok) out.push(i);
-  }
-  return out;
+      const where = ranges[0] as ArrValue;
+      if (!multiple && !counting) values = args[2] === undefined ? where : criteriaGrid(args[2], env, where);
+      const mismatch = values && !sameSize(values, where);
+      if (mismatch && !multiple && kind === "sum") return ERR["#VALUE!"];
+      const aligned = ranges.every((range) => sameSize(range, where));
+      return perCriteria(criteria, env, (tests) => {
+        if (!aligned || (mismatch && kind !== "sum")) return ERR["#VALUE!"];
+        const size = where.rows * where.cols;
+        spend(env, size * ranges.length);
+        if (mismatch) return ERR["#VALUE!"];
+        let count = 0,
+          total = 0;
+        cells: for (let i = 0; i < size; i++) {
+          for (let j = 0; j < tests.length; j++) {
+            if (!(tests[j] as Criterion)((ranges[j] as ArrValue).v[i] as CellValue)) continue cells;
+          }
+          if (!values) {
+            count++;
+            continue;
+          }
+          const v = values.v[i];
+          if (isErr(v)) return v;
+          if (typeof v !== "number") continue;
+          if (kind === "min" || kind === "max") {
+            if (!count || (kind === "min" ? v < total : v > total)) total = v;
+          } else total += v;
+          count++;
+        }
+        if (counting) return count;
+        if (kind === "average") return count ? num(total / count) : ERR["#DIV/0!"];
+        return kind === "sum" ? num(total) : total;
+      });
+    },
+  };
 }
 
 /**
  * Runs `f` once per criterion, or once per item when criteria are arrays or ranges (`=COUNTIF(A:A,C1:C3)` is three
  * counts), broadcasting them together.
  */
-export function perCriteria(
-  criteria: readonly (Val | undefined)[],
-  env: Env,
-  f: (tests: Criterion[]) => CellValue,
-): Val {
+function perCriteria(criteria: readonly (Val | undefined)[], env: Env, f: (tests: Criterion[]) => CellValue): Val {
   const vals = criteria.map((c) => (c === undefined ? null : deref(c, env)));
   let rows = 1;
   let cols = 1;

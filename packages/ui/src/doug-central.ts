@@ -24,6 +24,13 @@ export type DougCentralRisk = (typeof DOUG_CENTRAL_RISKS)[number];
 /** Doug Central is offered from this many workspaces on (one workspace has nothing to gather). */
 export const DOUG_CENTRAL_MIN_WORKSPACES = 2;
 
+/** At most this many workspaces in one send. */
+export const DOUG_CENTRAL_TARGETS_MAX = 20;
+/** A delegation's own instruction. */
+export const DOUG_CENTRAL_INSTRUCTION_MAX = 2000;
+/** At most this many decisions handed over in one go. */
+export const DOUG_CENTRAL_DELEGATE_MAX = 50;
+
 /** What the order reads of a decision. */
 export interface DougCentralDecisionOrder {
   key: string;

@@ -1,4 +1,5 @@
-import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -10,12 +11,8 @@ import { organizations } from "./tenancy";
 export const instinctPurchases = pgTable(
   "instinct_purchases",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** No foreign keys: history. */
     agentId: uuid(),
     runId: uuid(),
@@ -31,8 +28,8 @@ export const instinctPurchases = pgTable(
     /** `person`: approved on its card; `rule`: the owner's rule let it through. */
     decided: text().$type<"person" | "rule">().notNull(),
     decidedByUserId: text(),
-    usedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.itemKey, t.createdAt), index().on(t.orgId, t.runId)],
 );

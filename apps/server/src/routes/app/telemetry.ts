@@ -9,35 +9,47 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import { ClientVitalsReport, clientVitals } from "../../client-vitals";
 import { telemetryFacts } from "../../telemetry";
-import { type AppDeps, body, createAppRouter, errors, json, noContent, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  described,
+  errors,
+  json,
+  noContent,
+  objectBody,
+  requireSession,
+  scalar,
+  security,
+} from "./context";
 
 const tags = ["System"];
 
 const Size = z.object({
-  cpus: z.number().int(),
-  memoryGb: z.number(),
-  diskGb: z.number(),
+  cpus: scalar.integer,
+  memoryGb: scalar.number,
+  diskGb: scalar.number,
   limit: z
-    .object({ cpus: z.number().int(), memoryGb: z.number() })
+    .object({ cpus: scalar.integer, memoryGb: scalar.number })
     .optional()
     .openapi({ description: "What the process may use of the machine, when less (a container's limits)." }),
 });
 const Load = z
   .object({
-    loadAvg: z.number(),
-    loadPeak: z.number(),
-    memoryAvg: z.number(),
-    memoryPeak: z.number(),
-    hours: z.number(),
+    loadAvg: scalar.number,
+    loadPeak: scalar.number,
+    memoryAvg: scalar.number,
+    memoryPeak: scalar.number,
+    hours: scalar.number,
   })
   .nullable();
 
 const BrowserTraffic = z
   .object({
-    upMb: z.number().int(),
-    downMb: z.number().int(),
-    hours: z.number(),
-    computers: z.number().int(),
+    upMb: scalar.integer,
+    downMb: scalar.integer,
+    hours: scalar.number,
+    computers: scalar.integer,
   })
   .nullable()
   .openapi({
@@ -48,46 +60,46 @@ const BrowserTraffic = z
 const Report = z
   .object({
     report: z.literal(1),
-    instance: z.string().openapi({ description: "Random, made at the first start: the report's only id." }),
-    version: z.string(),
+    instance: described.text("Random, made at the first start: the report's only id."),
+    version: scalar.text,
     edition: z.enum(["selfhost", "cloud"]),
     install: z.enum(["docker", "native", "desktop"]),
-    os: z.string(),
-    arch: z.string(),
-    uptimeHours: z.number(),
-    host: z.object({ size: Size, container: z.boolean(), load: Load }),
-    organizations: z.number().int(),
+    os: scalar.text,
+    arch: scalar.text,
+    uptimeHours: scalar.number,
+    host: z.object({ size: Size, container: scalar.boolean, load: Load }),
+    organizations: scalar.integer,
     people: z.object({
-      total: z.number().int(),
-      active1d: z.number().int(),
-      active7d: z.number().int(),
-      active30d: z.number().int(),
+      total: scalar.integer,
+      active1d: scalar.integer,
+      active7d: scalar.integer,
+      active30d: scalar.integer,
     }),
-    agents: z.number().int(),
+    agents: scalar.integer,
     computers: z.array(
       z.object({
         kind: z.enum(["connected", "host", "managed"]),
-        os: z.string(),
-        arch: z.string(),
+        os: scalar.text,
+        arch: scalar.text,
         size: Size.nullable(),
-        count: z.number().int().openapi({ description: "How many computers are of this kind, system and size." }),
-        agents: z.number().int(),
+        count: described.integer("How many computers are of this kind, system and size."),
+        agents: scalar.integer,
         load: Load,
         browserTraffic: BrowserTraffic,
       }),
     ),
     lastDay: z.object({
-      runs: z.number().int(),
-      toolCalls: z.number().int(),
-      desktopMinutes: z.number().int(),
-      terminalMinutes: z.number().int(),
+      runs: scalar.integer,
+      toolCalls: scalar.integer,
+      desktopMinutes: scalar.integer,
+      terminalMinutes: scalar.integer,
       models: z.array(
         z.object({
-          provider: z.string(),
-          model: z.string(),
-          calls: z.number().int(),
-          inputTokens: z.number().int(),
-          outputTokens: z.number().int(),
+          provider: scalar.text,
+          model: scalar.text,
+          calls: scalar.integer,
+          inputTokens: scalar.integer,
+          outputTokens: scalar.integer,
         }),
       ),
     }),
@@ -96,10 +108,8 @@ const Report = z
 
 const Telemetry = z
   .object({
-    enabled: z.boolean().openapi({ description: "The owner's switch." }),
-    envOff: z
-      .boolean()
-      .openapi({ description: "`TELEMETRY=off` on the server: nothing is sent, whatever the switch." }),
+    enabled: described.boolean("The owner's switch."),
+    envOff: described.boolean("`TELEMETRY=off` on the server: nothing is sent, whatever the switch."),
     report: Report.openapi({ description: "Exactly what the next report sends." }),
   })
   .openapi("ServerTelemetry");
@@ -143,7 +153,7 @@ export function telemetryRoutes(deps: AppDeps) {
       tags,
       summary: "Turn the usage report on or off",
       security,
-      request: { body: body(z.object({ enabled: z.boolean() })) },
+      request: { body: objectBody({ enabled: scalar.boolean }) },
       responses: { 200: json(Telemetry), 401: errors[401], 404: errors[404] },
     }),
     async (c) => {

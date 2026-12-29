@@ -3,7 +3,7 @@ import { eq, schema } from "@dougbot/db";
 import { insertMessage } from "../src";
 import { createPurchaseToolSource, itemKeyOf, paymentStepOf, setPurchaseLimit } from "../src/purchases";
 import type { ToolContext, ToolSource } from "../src/tools/types";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 
 /** The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md). */
 
@@ -35,28 +35,7 @@ async function runCtx(): Promise<ToolContext> {
     author: { type: "person", userId: f.owner.id },
     body: "@dev compra mais 2 caixas",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id);
 }
 
 /** The tool's answer when it ran or was refused; `{}` when it became a card. */

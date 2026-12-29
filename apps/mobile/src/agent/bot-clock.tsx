@@ -8,7 +8,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { type SharedValue, useFrameCallback, useSharedValue } from "react-native-reanimated";
-import { CALM } from "@/ui/calm";
+import { botClockRuns } from "@/ui/calm";
 
 interface BotClockContextValue {
   time: SharedValue<number>;
@@ -42,7 +42,7 @@ export function BotClockProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const running = hasActive && appActive && !CALM;
+  const running = botClockRuns(hasActive, appActive);
 
   // One frame callback for the entire app, guarded by `ui-guard.ts` (`_frameCallbackRegistry`).
   const frame = useFrameCallback((info) => {

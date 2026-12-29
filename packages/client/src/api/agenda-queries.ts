@@ -2,7 +2,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { useMemo } from "react";
 import { agendaRange, withDone, withMoves } from "../lib/agenda";
 import { useApi } from "./context";
-import { keys } from "./keys";
+import { invalidate, keepWithin, keys } from "./keys";
 import type { Agenda, AgendaMove, AgendaTask, AgendaTaskInput } from "./types";
 
 /** How long the first read of a connected calendar is waited for before my days are asked for again. */
@@ -16,7 +16,7 @@ export function useAgenda(orgId: string, now: Date, enabled = true) {
     queryKey: keys.agendaFrom(orgId, range.from),
     queryFn: () => api.agenda.get(orgId, range),
     enabled,
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
     refetchInterval: (q) => (q.state.data?.calendar.syncing ? SYNCING_MS : false),
   });
 }
@@ -51,8 +51,7 @@ export function useAgendaActions(orgId: string) {
   const mutationKey = MUTATION(orgId);
   const settled = () => {
     if (qc.isMutating({ mutationKey }) > 1) return;
-    void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
-    void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    invalidate(qc, keys.calendar(orgId), keys.issues(orgId));
   };
   const plan = useMutation({
     mutationKey,

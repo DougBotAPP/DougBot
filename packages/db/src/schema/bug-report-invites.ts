@@ -1,5 +1,6 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -12,19 +13,17 @@ export const bugReportInvites = pgTable(
   "bug_report_invites",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** SHA-256 of the link's token, hex. */
     tokenHash: text().notNull().unique(),
     /** Whom the operator meant it for, in their own words. */
     label: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    usedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    usedAt: timestamptz(),
     usedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    revokedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamptz(),
     /** When the person who used it last opened `/reportabug` (at most every five minutes). */
-    lastSeenAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamptz(),
   },
   (t) => [index().on(t.orgId)],
 );

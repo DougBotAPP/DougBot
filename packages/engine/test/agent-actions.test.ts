@@ -32,12 +32,9 @@ import {
   undoMessageActions,
   updateIssue,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 
@@ -62,29 +59,7 @@ async function runContext(fx: Fixture, body = "please organize this", inThread =
     body,
   });
   // A real run on the person's message: who asked is read from it (ADR 0053's authority gate).
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: root?.id ?? trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: root?.id ?? trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { threadRootId: root?.id ?? trigger.id, status: "running" });
 }
 
 /** The run's reply: links the receipts to it, as the executor does when it posts (where the run answers). */
@@ -116,7 +91,7 @@ const rows = (fx: Fixture) => fx.db.select().from(schema.agentActions);
 
 describe("act with undo: issues", () => {
   test("create_issue leaves a receipt on the reply; undo cancels it, redo brings it back; notes reach the agent", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     const created = await call("create_issue", {
@@ -165,7 +140,7 @@ describe("act with undo: issues", () => {
   });
 
   test("update_issue: priority, labels, due date and assignee are receipts; a person's edit since blocks undo", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     const issue = await createIssue(deps(f), person(f.owner.id), f.org.id, { title: "Login quebra" });
@@ -196,7 +171,7 @@ describe("act with undo: issues", () => {
   });
 
   test("update_issue: an agent's GitHub link is a receipt, and undo takes it off", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     const issue = await createIssue(deps(f), person(f.owner.id), f.org.id, { title: "Login quebra" });
@@ -210,7 +185,7 @@ describe("act with undo: issues", () => {
   });
 
   test("update_issue: a project an agent set is a receipt, and undo puts back the one the task had", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     const was = await createIssueProject(deps(f), f.owner.id, f.org.id, { name: "Padaria Lia" });
@@ -227,7 +202,7 @@ describe("act with undo: issues", () => {
   });
 
   test("create_issue: a person's reply in the task's conversation since blocks undo", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     await call("create_issue", { title: "Uma" });
@@ -241,7 +216,7 @@ describe("act with undo: issues", () => {
   });
 
   test("who may undo; the window expires; Desfazer tudo goes newest first", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
     await call("create_issue", { title: "Uma" });
@@ -272,7 +247,7 @@ describe("act with undo: issues", () => {
   });
 
   test("end to end: the run's reply carries the receipt and the channel hears message.actions", async () => {
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) =>
         JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")
@@ -301,7 +276,7 @@ describe("act with undo: issues", () => {
 
 describe("act with undo: memory, routines, channels, wiki, threads", () => {
   test("memory: saved, changed and forgotten undo and redo", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f, "lembra que o deploy é às sextas");
     const call = await toolsOf([createContextToolSource(f.context)], ctx);
     await call("remember", { content: "O deploy é às sextas" });
@@ -333,7 +308,7 @@ describe("act with undo: memory, routines, channels, wiki, threads", () => {
   });
 
   test("routines: created and changed undo and redo", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f, "toda segunda me manda o resumo");
     const call = await toolsOf([createScheduleToolSource({ pubsub: f.pubsub, context: f.context })], ctx);
     const out = await call("create_routine", { schedule: "toda segunda às 9h", prompt: "Resumo da semana" });
@@ -364,7 +339,7 @@ describe("act with undo: memory, routines, channels, wiki, threads", () => {
   });
 
   test("an agent added to a channel; wiki pages created and edited; a thread renamed and closed", async () => {
-    f = await setup();
+    const f = await setup();
     // Asked in a thread: it is the thread the agent renames and closes.
     const ctx = await runContext(f, "organiza: chama a lia no #produto, salva na wiki e fecha a thread", true);
     const [lia] = await f.db

@@ -1,4 +1,4 @@
-import { keys, useApi, useChannels } from "@dougbot/client";
+import { refreshAgentRoster, useApi, useChannels } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import {
   AGENT_HANDLE,
@@ -121,7 +121,7 @@ export function AgentNewScreen({ channel }: { channel?: string | undefined }) {
       if (channel) {
         await api.agents.setChannels(orgId, created.id, [{ channelId: channel }]).catch(() => undefined);
       }
-      await qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      await refreshAgentRoster(qc, orgId);
       successHaptic();
       toast({
         title: t(modeKey(org, "newAgent.createdTitle"), { name: created.name }),

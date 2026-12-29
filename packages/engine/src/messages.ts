@@ -6,10 +6,12 @@ import {
   desc,
   type Executor,
   eq,
-  gt,
+  getTableColumns,
+  gte,
   inArray,
   isNull,
   lt,
+  lte,
   ne,
   or,
   rowsOf,
@@ -19,37 +21,24 @@ import {
 } from "@dougbot/db";
 import { mentionsEveryone } from "@dougbot/i18n/everyone";
 import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
-import { clipWhole } from "@dougbot/ui/clip";
-import { plainLine } from "@dougbot/ui/markdown";
-import { withoutQuotes } from "@dougbot/ui/quote";
+import { parseMentionHandles, plainExcerpt as replyExcerpt } from "@dougbot/ui/markdown";
+import { referenceProse } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
 import { audienceSql, messageAudienceSql, notifyBlocked, workingsOpenSql } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
-import {
-  caches,
-  cachesEnabled,
-  invalidateChannelLatest,
-  markOrgResource,
-  markRunsStarted,
-  rememberChannelLatestOrg,
-} from "./cache";
+import { cached, caches, cachesEnabled, invalidateChannelLatest, markOrgResource, markRunsStarted } from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { cleanGoogleFileRef, type OpenGoogleFileInput } from "./connectors/google-doc-ref";
 import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
-import {
-  type DecidedBy,
-  decidedByOf,
-  MENTION_NEEDED,
-  publishChannelEvent,
-  publishMessageCreated,
-  publishUserEvent,
-} from "./events";
+import { decidedByOf, MENTION_NEEDED, publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { withOwnFileLinks } from "./file-links";
+import { groupBy } from "./groups";
 import { pictureSize } from "./image-size";
 import {
   appAuthorOf,
@@ -64,6 +53,7 @@ import { OPEN_COMMENT } from "./live/comments";
 import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveRefOf } from "./live/conversation";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import type { MessageMemory } from "./message-memories";
+import { markedOutside } from "./message-origin";
 import { readableBody, voiceOf } from "./message-preview";
 import { isAutoMovedWork, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can } from "./organizations";
@@ -73,6 +63,7 @@ import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
 import { generationHint, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
+import { insertDecision } from "./routing-decision";
 import {
   type Arrival,
   askedBy,
@@ -123,20 +114,9 @@ export type Message = typeof messages.$inferSelect;
  */
 export const MAX_MESSAGE_LENGTH = 100_000;
 
-export interface MessageView {
-  id: string;
-  channelId: string;
-  threadId: string | null;
-  /** An app's id is its `meta.app.id` (ADR 0251): its name, color and sender are in `meta.app`. */
-  author: { type: "person" | "agent" | "app"; id: string | null };
-  body: string;
-  mentionedAgentIds: string[];
-  /** People mentioned by handle (`@ana`) who are in the channel. */
+export interface MessageView extends AppApi.ChatMessage {
   mentionedUserIds: string[];
-  agentRunId: string | null;
-  /** Structured attachments: `{ approvalId }`, `{ memoryUpdates }`, `{ clientId }`. */
   meta: Record<string, unknown>;
-  /** The sender's own id for the optimistic copy (echoed back). */
   clientId: string | null;
   /** Which agents saw it and which answered (in message lists; no router scores). */
   receipts?: Receipts;
@@ -150,8 +130,6 @@ export interface MessageView {
   reactions?: ReactionCount[];
   /** People's messages: what agents saved to memory from them (the memory mark). */
   memories?: MessageMemory[];
-  /** In message lists: `true` when pinned in its channel (absent: not pinned); live via `message.pinned`/`message.unpinned`. */
-  pinned?: boolean;
   /**
    * Agents' messages in lists: the changes the agent made with it, as
    * receipts with Undo (ADR 0037 round 2); live via `message.actions`.
@@ -161,33 +139,24 @@ export interface MessageView {
   longWork?: WorkView;
   /** `meta.liveRef` as the chat reads it (ADR 0199): the live file the message is about and what was selected in it. */
   liveRef?: LiveRef;
-  createdAt: string;
 }
 
-export interface ReactionCount {
-  reaction: string;
-  /** People and agents together. */
-  count: number;
-  /** People who reacted. */
-  userIds: string[];
-  /** Agents who reacted (the `react` tool). */
-  agentIds: string[];
-}
+export type ReactionCount = Required<AppApi.ReactionCount>;
 
 /** Rows (oldest first) → one entry per reaction, in the order each was first given. */
 export function groupReactions(rows: { reaction: string; userId: string | null; agentId: string | null }[]) {
-  const out: ReactionCount[] = [];
+  const groups = new Map<string, ReactionCount>();
   for (const row of rows) {
-    let found = out.find((x) => x.reaction === row.reaction);
+    let found = groups.get(row.reaction);
     if (!found) {
       found = { reaction: row.reaction, count: 0, userIds: [], agentIds: [] };
-      out.push(found);
+      groups.set(row.reaction, found);
     }
     found.count += 1;
     if (row.userId) found.userIds.push(row.userId);
     else if (row.agentId) found.agentIds.push(row.agentId);
   }
-  return out;
+  return [...groups.values()];
 }
 
 /** `meta.replyTo` of a quote reply: the message it answers, as it was when quoted. */
@@ -204,13 +173,8 @@ export interface ReplyRef {
   deleted?: true;
 }
 
-export const REPLY_EXCERPT_LENGTH = 200;
-
-/** One line of a message for a quote: its plain words, ~200 chars. */
-export function replyExcerpt(body: string, max = REPLY_EXCERPT_LENGTH): string {
-  // Doug: cut on a whole character, as the apps' `quoteExcerpt` does.
-  return clipWhole(plainLine(body, max), max);
-}
+export { REPLY_EXCERPT_LENGTH } from "@dougbot/ui/markdown";
+export { replyExcerpt };
 
 /** Files a person may attach to one message. */
 export const MAX_MESSAGE_ATTACHMENTS = 10;
@@ -234,6 +198,8 @@ export interface MessageUsage {
 /** A message as the people who read its conversation see it, with `meta.liveRef` read out (ADR 0199). */
 export const messageView = (m: Message): MessageView => {
   const liveRef = liveRefOf(m.meta);
+  const meta = m.meta.triage ? { ...m.meta } : m.meta;
+  if (meta.triage) delete meta.triage;
   return {
     id: m.id,
     channelId: m.channelId,
@@ -245,59 +211,47 @@ export const messageView = (m: Message): MessageView => {
     mentionedAgentIds: m.mentionedAgentIds,
     mentionedUserIds: m.mentionedUserIds,
     agentRunId: m.agentRunId,
-    meta: m.meta,
+    meta,
     clientId: typeof m.meta.clientId === "string" ? m.meta.clientId : null,
     ...(liveRef ? { liveRef } : {}),
     createdAt: m.createdAt.toISOString(),
   };
 };
 
-export interface Receipts {
-  seenBy: string[];
-  pickedBy: string[];
-  handled: {
-    agentId: string;
-    /** The run answering it: its own, the task it was steered into, or the run its answer resumed. */
-    runId: string;
-    status: "queued" | "running" | "waiting_approval" | "waiting_input" | "done" | "failed" | "canceled";
-    /** `no_ai`: it failed for want of an AI to think with. */
-    reason?: typeof NO_AI;
-    /** `failed` for another reason: why, for the app to word (`runErrorDetail`). */
-    errorCode?: string;
-    errorParams?: Record<string, string>;
-    /** `waiting_input` parked on a provider outage: it retries by itself. */
-    outage?: true;
-    /** That outage is a spent quota (docs/adr/doug-0122), with when it renews if known. */
-    quota?: { until?: string };
-    /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
-    computer?: "queued" | "away" | "line";
-    /** `waiting_input` on its plan's limit or its budget: it answers when that renews. */
-    usage?: "plan" | "budget";
-    /** It ended without answering: passed and posted nothing, or canceled before it started. */
-    passed?: true;
-  }[];
-  /** Agents it mentions that won't answer (they don't reply to this person, or a mission's agent). */
+export interface Receipts extends AppApi.MessageReceipts {
+  handled: (AppApi.AgentReceipt & { runId: string; reason?: typeof NO_AI })[];
   blocked: string[];
-  /** Agents it only mentions as part of the request to another agent: no run, by design (not blocked). */
-  referenced?: string[];
-  /** Routed to nobody: the organization had no AI connected. */
   noAi?: true;
-  /** Routed to nobody: the workspace used up its platform AI for the month, so only @mentions start agents. */
+  kept?: true;
   platformCap?: true;
-  /** The router's step that picked (ADR 0074); absent for a decision made before the chain. */
-  decidedBy?: DecidedBy;
-  /** No step could read it and no rule fit: only a mention reaches an agent. */
-  reason?: typeof MENTION_NEEDED;
 }
-
-/** `meta.referencedAgentIds`: agents a person's message only references (no run; see `classifyAddressees`). */
-export const referencedOf = (meta: Record<string, unknown>) =>
-  Array.isArray(meta.referencedAgentIds)
-    ? meta.referencedAgentIds.filter((v): v is string => typeof v === "string")
-    : [];
 
 // A stale metadata entry must not make an entire page fail its uuid[] query.
 const receiptId = (id: unknown) => (typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null);
+export const referencedOf = (meta: Record<string, unknown>) =>
+  Array.isArray(meta.referencedAgentIds)
+    ? [...new Set(meta.referencedAgentIds.flatMap((id) => receiptId(id) ?? []))]
+    : [];
+
+/** Live and reloaded receipts use the first run for each agent, in trigger, steering and answer order. */
+function receiptGroups<T extends { agentId: string }>(message: Message, rows: T[], selected?: string[]) {
+  const picked = new Set<string>();
+  const mine = rows.filter(({ agentId }) => {
+    if (picked.has(agentId)) return false;
+    picked.add(agentId);
+    return true;
+  });
+  const acting = selected && new Set(selected);
+  const referenced = new Set(
+    acting ? message.mentionedAgentIds.filter((id) => !acting.has(id)) : referencedOf(message.meta),
+  );
+  for (const id of picked) referenced.delete(id);
+  const blocked =
+    message.authorType === "person"
+      ? message.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.has(id))
+      : [];
+  return { mine, pickedBy: [...picked], blocked, referenced: [...referenced] };
+}
 const steeredOf = (m: Message) =>
   Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.flatMap((id) => receiptId(id) ?? []) : [];
 const questionOf = (m: Message) => receiptId(m.meta.answersQuestionId);
@@ -309,58 +263,12 @@ const questionOf = (m: Message) => receiptId(m.meta.answersQuestionId);
  * resumed (`meta.answersQuestionId`). Router off or no candidates → empty receipts.
  */
 export async function receiptsFor(db: Database, orgId: string, list: Message[]): Promise<Map<string, Receipts>> {
-  const ids = list.map((m) => m.id);
-  if (ids.length === 0) return new Map();
-  const steeredIds = [...new Set(list.flatMap(steeredOf))];
-  const questionIds = [...new Set(list.map(questionOf).filter((v): v is string => v !== null))];
-  const runFields = {
-    id: schema.agentRuns.id,
-    triggerMessageId: schema.agentRuns.triggerMessageId,
-    agentId: schema.agentRuns.agentId,
-    status: schema.agentRuns.status,
-    error: schema.agentRuns.error,
-    outage: outageParkedSql,
-    quota: outageQuotaSql,
-    computer: computerWaitSql,
-    usage: usageWaitSql,
-    passed: passedSql,
-  };
-  const [decisions, runs, steeredRuns, answeredRuns] = await Promise.all([
-    db
-      .select({
-        messageId: schema.routingDecisions.messageId,
-        candidates: schema.routingDecisions.candidates,
-        error: schema.routingDecisions.error,
-        strategy: schema.routingDecisions.strategy,
-        selected: schema.routingDecisions.selectedAgentIds,
-      })
-      .from(schema.routingDecisions)
-      .where(and(eq(schema.routingDecisions.orgId, orgId), inArray(schema.routingDecisions.messageId, ids))),
-    db
-      .select(runFields)
-      .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.triggerMessageId, ids))),
-    steeredIds.length
-      ? db
-          .select(runFields)
-          .from(schema.agentRuns)
-          .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.id, steeredIds)))
-      : Promise.resolve([]),
-    questionIds.length
-      ? db
-          .select({ questionId: agentQuestions.id, ...runFields })
-          .from(agentQuestions)
-          .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
-          .where(
-            and(
-              eq(agentQuestions.orgId, orgId),
-              eq(schema.agentRuns.orgId, orgId),
-              inArray(agentQuestions.id, questionIds),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-  return messageReceipts(list, { decisions, runs, steeredRuns, answeredRuns });
+  if (!list.length) return new Map();
+  const [row] = rowsOf<{ receipts: ReceiptRows }>(
+    await db.execute(sql`select json_build_object(${receiptFields(orgId, list)}) as receipts`),
+  );
+  if (!row) throw new Error("Missing message receipts");
+  return messageReceipts(list, row.receipts);
 }
 
 function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answeredRuns }: ReceiptRows) {
@@ -368,12 +276,7 @@ function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answer
   const byMessage = new Map(decisions.map((d) => [d.messageId, d]));
   const steeredById = new Map(steeredRuns.map((r) => [r.id, r]));
   const answeredByQuestion = new Map(answeredRuns.map((r) => [r.questionId, r]));
-  const runsByTrigger = new Map<string, typeof runs>();
-  for (const r of runs) {
-    const bucket = runsByTrigger.get(r.triggerMessageId);
-    if (bucket) bucket.push(r);
-    else runsByTrigger.set(r.triggerMessageId, [r]);
-  }
+  const runsByTrigger = groupBy(runs, (r) => r.triggerMessageId);
   for (const m of list) {
     const answered = answeredByQuestion.get(questionOf(m) ?? "");
     const all = [
@@ -381,25 +284,17 @@ function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answer
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
-    // First match per agent wins, in trigger, steering and answer order.
-    const picked = new Set<string>();
-    const mine = all.filter(({ agentId }) => {
-      if (picked.has(agentId)) return false;
-      picked.add(agentId);
-      return true;
-    });
     const decision = byMessage.get(m.id);
-    const seenBy = [
-      ...new Set([...(decision?.candidates ?? []).map((c) => c.agentId), ...m.mentionedAgentIds, ...picked]),
-    ];
     const selected =
       m.authorType === "agent" && decision?.strategy.startsWith("mention-") ? (decision.selected ?? []) : undefined;
-    const referenced = (
-      selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
-    ).filter((id) => !picked.has(id));
+    const { mine, pickedBy, blocked, referenced } = receiptGroups(m, all, selected);
+    const seenBy = [
+      ...new Set([...(decision?.candidates ?? []).map((c) => c.agentId), ...m.mentionedAgentIds, ...pickedBy]),
+    ];
     out.set(m.id, {
       seenBy,
-      pickedBy: [...picked],
+      pickedBy,
+      blocked,
       handled: mine.map((r) => ({
         agentId: r.agentId,
         runId: r.id,
@@ -413,12 +308,6 @@ function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answer
         ...(r.usage ? { usage: r.usage } : {}),
         ...(r.passed ? { passed: true as const } : {}),
       })),
-      // A person's mention always starts, steers or resumes a run, unless that agent can't answer them
-      // or the message only references it.
-      blocked:
-        m.authorType === "person"
-          ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
-          : [],
       ...(referenced.length > 0 ? { referenced } : {}),
       ...(decision?.error === NO_AI ? { noAi: true as const } : {}),
       ...(decision?.strategy === KEPT_ON_HOLD ? { kept: true as const } : {}),
@@ -437,20 +326,7 @@ function decisionOf(strategy: string | undefined, authorUserId: string | null): 
   return decidedBy ? { decidedBy } : {};
 }
 
-/**
- * `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions, nor is a name inside
- * a quote: whoever quotes a passage isn't calling who it names (docs/adr/doug-0232-quote-a-passage.md).
- */
-export function parseMentionHandles(body: string): string[] {
-  const found = new Set<string>();
-  for (const match of withoutQuotes(body).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
-    if (match[2]) found.add(match[2].toLowerCase());
-  }
-  return [...found];
-}
-
-/** Code and links, as the apps show them (a fence nobody closed runs to the end): what stands there stays as written. */
-const CODE_OR_LINK = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/;
+export { parseMentionHandles };
 
 /**
  * An agent's text with each `@Full Name` of a person among `members` as their `@handle`, its real mention: agents write
@@ -464,60 +340,70 @@ export function mentionsByName(
   members: { name: string | null; handle: string | null; person: boolean }[],
   outsiders: (string | null)[] = [],
 ): string {
-  const key = (name: string) => name.trim().normalize("NFC").toLowerCase();
-  const named = new Map<string, typeof members>();
-  for (const m of members) {
-    const name = key(m.name ?? "");
-    if (name) named.set(name, [...(named.get(name) ?? []), m]);
+  if (!body.includes("@")) return body;
+  const prose = referenceProse(body);
+  if (!prose.includes("@")) return body;
+  const key = (name: string) => name.normalize("NFC").toLowerCase();
+  // Look up only possible name lengths, longest first. Compiling a regexp with the
+  // whole workspace as alternatives used to dominate the cost of a single mention.
+  const handles = new Set<string>();
+  const names = new Map<string, string | null>();
+  const lengths = new Set<number>();
+  const remember = (name: string, replacement: string | null) => {
+    lengths.add(name.length);
+    lengths.add(name.normalize("NFD").length);
+    names.set(name, names.has(name) ? null : replacement);
+  };
+  for (const { name, handle, person } of members) {
+    if (handle) handles.add(handle.toLowerCase());
+    const normalized = name && key(name.trim());
+    if (normalized) remember(normalized, person && handle ? `@${handle}` : "");
   }
-  // One word is a handle's business, whoever holds it.
-  const elsewhere = outsiders.map((n) => key(n ?? "")).filter((n) => n.includes(" "));
-  if (named.size === 0 && elsewhere.length === 0) return body;
-  const handles = new Set(members.map((m) => m.handle));
-  const names = [...new Set([...named.keys(), ...elsewhere].flatMap((n) => [n, n.normalize("NFD")]))]
-    .sort((a, b) => b.length - a.length)
-    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|");
-  const mention = new RegExp(
-    `${CODE_OR_LINK.source}|(^|[^\\p{L}\\p{N}_@./])@(${names})(?![\\p{L}\\p{N}_@/-]|\\.[\\p{L}\\p{N}])`,
-    "giu",
-  );
-  return body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
-    if (written === undefined) return whole;
-    const name = key(written);
-    if (handles.has(name)) return whole;
-    const [one, other] = named.get(name) ?? [];
-    if (!one || other) return `${before}${written}`;
-    return one.person && one.handle ? `${before}@${one.handle}` : whole;
-  });
+  for (const raw of outsiders) {
+    const name = raw && key(raw.trim());
+    if (name?.includes(" ") && !names.has(name)) remember(name, null);
+  }
+  const sizes = [...lengths].sort((a, b) => b - a);
+  let out = "",
+    from = 0;
+  const endOfName = /(?![\p{L}\p{M}\p{N}_@/-]|\.[\p{L}\p{N}])/uy;
+  for (const match of prose.matchAll(/(?<![\p{L}\p{M}\p{N}_@./])@(?=\S)/gu)) {
+    const at = match.index;
+    if (at < from) continue;
+    for (const size of sizes) {
+      const end = at + 1 + size;
+      if (end > prose.length) continue;
+      endOfName.lastIndex = end;
+      if (!endOfName.test(prose) || endOfName.lastIndex !== end) continue;
+      const written = body.slice(at + 1, end);
+      const name = key(written);
+      const replacement = names.get(name);
+      if (replacement === undefined || written !== prose.slice(at + 1, end)) continue;
+      out +=
+        body.slice(from, at) + (handles.has(name) || replacement === "" ? `@${written}` : (replacement ?? written));
+      from = end;
+      break;
+    }
+  }
+  return out + body.slice(from);
 }
 
 /** `mentionsByName` for a message going to `channelId`: its people and agents, an agent's message only. */
 async function withNamedMentions(tx: Executor, input: NewMessage, body: string) {
-  if (input.author.type !== "agent" || !/@\p{L}/u.test(body)) return body;
-  const { organizationMembers, users } = schema;
-  // ponytail: reads every member's name for such a message; filter by the text in SQL if a workspace's size calls for it.
-  const people = await tx
-    .select({ name: users.name, handle: organizationMembers.handle, here: channelMembers.userId })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .leftJoin(
-      channelMembers,
-      and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, organizationMembers.userId)),
-    )
-    .where(eq(organizationMembers.orgId, input.orgId));
-  const teammates = await tx
-    .select({ name: agents.name, handle: agents.handle })
-    .from(channelMembers)
-    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
-    .where(and(eq(channelMembers.channelId, input.channelId), isNull(agents.archivedAt)));
+  if (input.author.type !== "agent" || !body.includes("@") || !/@\p{L}/u.test(referenceProse(body))) return body;
+  const rows = rowsOf<{ name: string | null; handle: string | null; here: boolean; person: boolean }>(
+    await tx.execute(sql`select u.name,om.handle,cm.user_id is not null as here,true as person
+      from ${schema.organizationMembers} om join ${schema.users} u on u.id=om.user_id
+      left join ${channelMembers} cm on cm.channel_id=${input.channelId}::uuid and cm.user_id=om.user_id
+      where om.org_id=${input.orgId}::uuid
+      union all
+      select a.name,a.handle,true,false from ${channelMembers} cm join ${agents} a on a.id=cm.agent_id
+      where cm.channel_id=${input.channelId}::uuid and a.org_id=${input.orgId}::uuid and a.archived_at is null`),
+  );
   return mentionsByName(
     body,
-    [
-      ...people.filter((p) => p.here).map((p) => ({ ...p, person: true })),
-      ...teammates.map((a) => ({ ...a, person: false })),
-    ],
-    people.filter((p) => !p.here).map((p) => p.name),
+    rows.filter((r) => r.here),
+    rows.filter((r) => !r.here).map((r) => r.name),
   );
 }
 
@@ -526,10 +412,8 @@ async function withNamedMentions(tx: Executor, input: NewMessage, body: string) 
  * typed), by the rule the apps share (`CHANNEL_REF`).
  */
 export function parseChannelNames(body: string): string[] {
-  const prose = body
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`\n]+`/g, " ")
-    .replace(/\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/g, " ");
+  if (!body.includes("#")) return [];
+  const prose = referenceProse(body, true);
   const found = new Set<string>();
   for (const match of prose.matchAll(CHANNEL_REF)) {
     if (match[2]) found.add(match[2].toLowerCase());
@@ -600,14 +484,16 @@ export async function unreachedPeople(
   input: { orgId: string; channelId: string; body: string },
 ): Promise<string[]> {
   if (!input.body.includes("@")) return [];
-  const handles = parseMentionHandles(input.body);
+  const prose = referenceProse(input.body);
+  if (!prose.includes("@")) return [];
+  const handles = parseMentionHandles(prose);
   const rows = rowsOf<{ handle: string }>(
     await db.execute(sql`select om.handle from ${schema.organizationMembers} om
       join ${schema.users} on ${schema.users.id} = om.user_id
       join ${channels} c on c.id = ${input.channelId}::uuid
       where om.org_id = ${input.orgId}::uuid and om.handle is not null and ${accountInUse}
         and (om.handle = any(${`{${handles.join(",")}}`}::text[])
-          or (strpos(${schema.users.name}, ' ') > 0 and strpos(lower(${input.body}::text), lower('@' || ${schema.users.name})) > 0))
+          or (strpos(${schema.users.name}, ' ') > 0 and strpos(lower(${prose}::text), lower('@' || ${schema.users.name})) > 0))
         and not exists (select 1 from ${channelMembers} cm where cm.channel_id = c.id and cm.user_id = om.user_id)
         and not (c.kind = 'channel' and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")})
         and not (c.kind = 'task' and ${taskReaderSql(sql`c.id`, sql`om.user_id`)})
@@ -711,7 +597,17 @@ export async function insertMessage(tx: Executor, input: NewMessage): Promise<Me
   return (await insertMessageWithRuns(tx, input, { startRuns: false })).message;
 }
 
+/** Call after the post commits. An early progress line can be the first marked message too. */
+export function markMessageResources(message: Message) {
+  if (markedOutside(message.meta)) markOrgResource(message.orgId, "readOutsideMessages");
+  if (message.body.includes("card=")) markOrgResource(message.orgId, "portalCardLinks");
+  if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
+    markOrgResource(message.orgId, "followUps");
+  }
+}
+
 interface RawMessage {
+  has_sessions?: boolean;
   id: string;
   created_at: Date | string;
   org_id: string;
@@ -775,12 +671,16 @@ export async function insertMessageWithRuns(
    */
   options: {
     startRuns: boolean;
+    /** Check for a boundary in the same snapshot as the reply, for late-session folding. */
+    checkSessions?: boolean;
     deliver?: boolean;
     localReport?: boolean;
+    triage?: boolean;
     kind?: (typeof schema.channels.$inferSelect)["kind"];
   },
 ): Promise<{
   message: Message;
+  hasSessions?: boolean;
   /** `replyInThread`: it answers under the message (ADR 0214). */
   runs: { id: string; agentId: string; replyInThread: boolean }[];
   blocked: string[];
@@ -855,7 +755,7 @@ export async function insertMessageWithRuns(
   // `@todos` (any language's word, `mentionsEveryone`) from a person who may `mention_everyone`: every member of the
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
-  const everyone = person && mentionsEveryone(withoutQuotes(body));
+  const everyone = person && body.includes("@") && mentionsEveryone(referenceProse(body));
   // Server-rendered private reports must not start downstream inference, including embeddings.
   const localReport = options.localReport === true;
   if (localReport && (speaker || threadId || options.startRuns)) throw new Error("Expected an agent report");
@@ -875,7 +775,7 @@ export async function insertMessageWithRuns(
   // `mode: "queue"` (docs/adr/doug-0158-external-ai-mcp-workflow.md). Written by the server, never by a client.
   const queueAfter = input.meta?.queueAfter === true;
   // Agents the person only referenced (`classifyAddressees`): mentioned, but no run and no steering.
-  const referenced = `{${(person ? referencedOf(input.meta ?? {}) : []).filter((v) => UUID.test(v)).join(",")}}`;
+  const referenced = `{${(person ? referencedOf(input.meta ?? {}) : []).join(",")}}`;
   // A quote reply to an agent's message is for that agent (`replyRefFor` wrote it, never the client).
   const quoted = person ? (input.meta?.replyTo as ReplyRef | undefined)?.author : undefined;
   const quotedAgentId = quoted?.type === "agent" && quoted.id && UUID.test(quoted.id) ? quoted.id : null;
@@ -966,7 +866,8 @@ export async function insertMessageWithRuns(
    * reads it reads no rows, as it would have. Its kept plan is started on every call, so each part costs every call
    * (docs/adr/doug-0143-built-in-database-keeps-its-statements.md).
    */
-  const only = (on: boolean, part: SQL, columns: string) => (on ? part : sql.raw(`select ${columns} where false`));
+  const only = (on: boolean, part: () => SQL, columns: string) =>
+    on ? part() : sql.raw(`select ${columns} where false`);
   /**
    * SQL: the conversation is of one of `kinds` (`kindIs`), or of none of them (`kindIsNot`). With the kind the caller
    * read it is a constant, and the parts only another kind can find rows for are left out (`kindMay`): their rules (a
@@ -996,24 +897,38 @@ export async function insertMessageWithRuns(
     localDesktopCommand(body, input.meta.desktopFocus);
   const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
   const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
+  // On the main timeline only a mention, a task or a DM can address an agent. A plain channel
+  // follow-up can still reach the floor or quote a card, but it never starts a run in this statement.
+  const mayStart = startRuns && (threadId !== null || mentions.length > 0 || everyone || kindMay("dm", "task"));
+  // A thread is its own conversation. Main-timeline messages reach a matching run in any DM,
+  // or while the agent is working or waiting for the computer or budget.
+  const addressedRun = () => {
+    if (!mayStart) return sql`false`;
+    const inThread = joinsRun(sql`r`, { thread: sql`coalesce(${threadId}::uuid, ${id}::uuid)` });
+    const inMain = threadId
+      ? sql`false`
+      : sql`(${joinsRun(sql`r`, main)} and (${kindIs("dm")} or r.status in ('queued', 'running')
+          or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)}))))`;
+    return sql`(r.agent_id in (select agent_id from answering) and (${inThread} or ${inMain}))`;
+  };
   const rows = rowsOf<RawMessage>(
     await tx.execute(sql`with archived as (${only(
       speaker && threadId !== null,
-      sql`
+      () => sql`
         -- An archived thread is read only for people and integration apps (ADR 0029); an agent's run already going still lands.
         select 1 from ${threads} th
-        where ${speaker}::boolean and ${threadId}::uuid is not null and th.org_id = ${input.orgId}::uuid
+        where th.org_id = ${input.orgId}::uuid
           and th.root_message_id = ${threadId}::uuid and th.state = 'archived'`,
       "1",
     )}
       ), claimed as (${only(
         clientId !== null,
-        sql`
+        () => sql`
         -- Only when the message will be written (same checks as m): a refused send claims nothing.
         -- Taken already (a resend, or the same send racing): no row, so nothing below writes anything.
         insert into ${schema.messageClientIds} (org_id, user_id, client_id, message_id)
         select ${input.orgId}::uuid, ${userId}::text, ${clientId}::text, ${id}::uuid
-        where ${clientId}::text is not null and ${threadOk} and not exists (select 1 from archived)
+        where ${threadOk} and not exists (select 1 from archived)
         on conflict do nothing
         returning message_id`,
         "null::uuid as message_id",
@@ -1023,7 +938,7 @@ export async function insertMessageWithRuns(
         select 1 where ${clientId}::text is null or exists (select 1 from claimed)
       ), task_readers_named as (${only(
         mentions.length > 0 && kindMay("task", "file"),
-        sql`
+        () => sql`
         -- A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them: who is named there and
         -- sees the task, or reads the file, is mentioned.
         select om.user_id from ${schema.organizationMembers} om
@@ -1035,15 +950,14 @@ export async function insertMessageWithRuns(
       )}
       ), muted as (${only(
         speaker && !mediaOnly && threadId !== null,
-        sql`
+        () => sql`
         -- A mission's thread (ADR 0029): only its owner and those who can decide make its agent act.
         -- Anyone else addressing it starts nothing: the message becomes a suggestion.
         select mi.id as mission_id, mi.agent_id,
           not exists (select 1 from ${schema.missionParticipants} mo
             where mo.mission_id = mi.id and mo.user_id = ${userId}) as outsider
         from ${schema.missions} mi
-        where ${speaker}::boolean and not ${mediaOnly}::boolean and ${threadId}::uuid is not null
-          and mi.org_id = ${input.orgId}::uuid
+        where mi.org_id = ${input.orgId}::uuid
           and mi.thread_root_id = ${threadId}::uuid and mi.status in ('proposed', 'active', 'paused', 'awaiting_close')
           and mi.owner_id is distinct from ${userId}
           and not exists (select 1 from ${schema.missionParticipants} mp
@@ -1052,15 +966,14 @@ export async function insertMessageWithRuns(
       )}
       ), everyone as (${only(
         everyone && kind !== "dm",
-        sql`
-        select 1 where ${everyone}::boolean
-          and ${maySql(sql`${input.orgId}::uuid`, sql`${userId}::text`, "mention_everyone")}
+        () => sql`
+        select 1 where ${maySql(sql`${input.orgId}::uuid`, sql`${userId}::text`, "mention_everyone")}
           and ${kindIsNot("dm")}`,
         "1",
       )}
       ), ${audience.cte}, named as (${only(
         mentions.length > 0,
-        sql`
+        () => sql`
         select a.id from ${agents} a
         where a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.handle = any(${handles}::text[])
@@ -1072,7 +985,7 @@ export async function insertMessageWithRuns(
       )}
       ), everyone_agents as (${only(
         everyone,
-        sql`
+        () => sql`
         -- The agents that answer this person here (the others aren't "blocked": nobody named them), the right hand
         -- only where it is a member (ADR 0137, addendum 2026-11-15), never one held (standing.ts: its run would only
         -- fail, as the router leaves it out).
@@ -1094,7 +1007,7 @@ export async function insertMessageWithRuns(
         select id from named union all select id from everyone_agents
       ), mentioned_people as (${only(
         mentions.length > 0 || everyone,
-        sql`
+        () => sql`
         select om.user_id from ${schema.organizationMembers} om
         left join ${channelMembers} pcm on pcm.user_id = om.user_id and pcm.channel_id = ${input.channelId}::uuid
         where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
@@ -1107,13 +1020,13 @@ export async function insertMessageWithRuns(
       )}
       ), answered as (${only(
         answers,
-        sql`
+        () => sql`
         -- A person's quote of an agent's question card answers it, unless it is for someone else
         -- (docs/adr/doug-0152-task-scoped-cards.md). Where no card shows (WhatsApp, a bridged chat), their reply where the agent
         -- asked (same channel and thread) does.
         update ${agentQuestions} q set status = 'answered', answer = ${body}, answered_by_user_id = ${userId},
           answered_at = now()
-        where ${answers}::boolean and q.status = 'open' and not exists (select 1 from archived)
+        where q.status = 'open' and not exists (select 1 from archived)
           and exists (select 1 from fresh) and q.id = (
             select oq.id from ${agentQuestions} oq
             where oq.org_id = ${input.orgId}::uuid and oq.channel_id = ${input.channelId}::uuid
@@ -1142,14 +1055,14 @@ export async function insertMessageWithRuns(
       )}
       ), work_thread as (${only(
         startRuns && threadId !== null && kindMay("channel"),
-        sql`
+        () => sql`
         -- A person's reply in the thread where an agent's background work posts (its anchor's, or the thread it was
         -- asked in) is for that agent, as a reply in a thread an agent works in always was: a reply turn of its own
         -- answers it now (ADR 0121 addendum 2026-11-06). In a DM the agent is addressed anyway. Naming a person there
         -- talks to them: the router decides.
         select distinct w.agent_id from ${schema.agentWorks} w
         join ${agents} wa on wa.id = w.agent_id and wa.archived_at is null
-        where ${startRuns}::boolean and ${threadId}::uuid is not null and not exists (select 1 from mentioned)
+        where not exists (select 1 from mentioned)
           and not exists (select 1 from mentioned_people)
           and w.org_id = ${input.orgId}::uuid and w.channel_id = ${input.channelId}::uuid
           and w.status in ('live', 'queued')
@@ -1162,26 +1075,26 @@ export async function insertMessageWithRuns(
       )}
       ), task_agent as (${only(
         startRuns && kindMay("task"),
-        sql`
+        () => sql`
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
         -- the router.
         select t.agent_id from (select ${taskAgentSql(sql`${input.channelId}::uuid`)} as agent_id) t
-        where ${startRuns}::boolean and not exists (select 1 from mentioned)
+        where not exists (select 1 from mentioned)
           and not exists (select 1 from mentioned_people) and not exists (select 1 from task_readers_named)
           and (${quotedAgentId}::uuid is null or t.agent_id = ${quotedAgentId}::uuid)
           and ${kindIs("task")}`,
         "null::uuid as agent_id",
       )}
       ), addressed as (${only(
-        startRuns,
-        sql`
+        mayStart,
+        () => sql`
         select a.id as agent_id,
           case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) then 'mention'
             else 'dm' end as trig,
           ${audience.allows("a")} as allowed
         from ${agents} a
-        where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
+        where a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
               and cm.channel_id = ${input.channelId}::uuid)
             or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)})
@@ -1197,14 +1110,14 @@ export async function insertMessageWithRuns(
         select agent_id, trig from addressed where allowed and agent_id not in (select agent_id from muted)
       ), floor_runs as (${only(
         startRuns && !threadId && deliver && kindMay("channel"),
-        sql`
+        () => sql`
         -- The floor (a follow-up without @ in a channel's main timeline): it goes to the agent still
         -- answering this same person there (who asked it: askedBy), asked within the last minutes. Deterministic,
         -- no router. Only while one agent is at it: with two answering them (a question to each), the next message
         -- may be for one of them or both, so the router decides.
         select r.id, r.agent_id from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
-        where ${startRuns && !threadId}::boolean and ${deliver}::boolean and not exists (select 1 from mentioned)
+        where not exists (select 1 from mentioned)
           and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.status in ('queued', 'running') and not r.background and ${joinsRun(sql`r`, main)}
           and ${askedBy(sql`r`, userId)}
@@ -1221,7 +1134,7 @@ export async function insertMessageWithRuns(
       )}
       ), active as (${only(
         deliver,
-        sql`
+        () => sql`
         -- One active run per agent and conversation: a new message goes to it instead of a second run.
         -- Addressed agents (mention, DM) with a run in this conversation, and, for a reply in a
         -- thread, an agent working in that thread the person talks to (talkingTo: no mention needed). A new
@@ -1237,7 +1150,7 @@ export async function insertMessageWithRuns(
         from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
         left join ${organizationSettings} os on os.org_id = r.org_id
-        where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
+        where r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.status in ('queued', 'running', 'waiting_input')
           and not r.background
           -- A run from before the conversation's latest "Nova sessão" takes nothing new: the message starts its own.
@@ -1258,17 +1171,7 @@ export async function insertMessageWithRuns(
           and not ${cardHolds(sql`r`)}
           and ${sharesWorkings(sql`r`)}
           and (
-            (r.agent_id in (select agent_id from answering)
-              and (${joinsRun(sql`r`, { thread: sql`coalesce(${threadId}::uuid, ${id}::uuid)` })}
-                -- In a DM the main timeline is one conversation; each thread (a mission's) is its own, so the
-                -- agent works in both at once instead of one taking the other's messages.
-                or ${
-                  threadId
-                    ? sql`false`
-                    : sql`(${joinsRun(sql`r`, main)} and (
-                  ${kindIs("dm")} or r.status in ('queued', 'running')
-                  or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)}))))`
-                }))
+            ${addressedRun()}
             ${
               threadId
                 ? sql`or (${joinsRun(sql`r`, { thread: sql`${threadId}::uuid` })}
@@ -1291,14 +1194,13 @@ export async function insertMessageWithRuns(
       )}
       ), held as (${only(
         startRuns && deliver && threadId !== null,
-        sql`
+        () => sql`
         -- A reply in a thread where the agent's run waits on an approval or, for a person's message that doesn't
         -- quote it, on any card (it takes nothing new): the agent answers it in a run of its own, as that run would
         -- have read it, and the card stays as it was.
         select distinct r.agent_id from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
-        where ${startRuns}::boolean and ${deliver}::boolean and ${threadId}::uuid is not null
-          and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
+        where r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.thread_root_id = ${threadId}::uuid and not r.background
           and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)}
             or (r.status in ('queued', 'running', 'waiting_input') and not ${sharesWorkings(sql`r`)}))
@@ -1312,7 +1214,7 @@ export async function insertMessageWithRuns(
       )}
       ), steered as (${only(
         deliver,
-        sql`
+        () => sql`
         -- Queued on the run only while it is still active: one that ended since (its unread messages
         -- already handed on) is never appended to; the message starts a run of its own below instead.
         -- In queue mode (docs/adr/doug-0091-steer-like-lab.md), a running run holds the message in
@@ -1366,6 +1268,16 @@ export async function insertMessageWithRuns(
             -- Delivered to a task in progress: nobody routes it again (no second run).
             || coalesce((select jsonb_build_object('steeredRunIds', jsonb_agg(st.id)) from steered st
                 having count(*) > 0), '{}'::jsonb)
+            -- Commit the routing hold with the inbox append. A worker can take the message before
+            -- the sender publishes message.created or starts the shared-channel check.
+            ${
+              options.triage && !steerNow && !quotedAgentId
+                ? sql`
+              || case when exists (select 1 from steered)
+                and not exists (select 1 from mentioned)
+                then '{"triage":true}'::jsonb else '{}'::jsonb end`
+                : sql``
+            }
             -- Addressed the mission's agent without the right to: a suggestion the owner decides.
             || coalesce((select jsonb_build_object('missionSuggestion',
                   jsonb_build_object('status', 'pending', 'missionId', mu.mission_id))
@@ -1381,7 +1293,7 @@ export async function insertMessageWithRuns(
         returning *
       ), opened as (${only(
         runId !== null && threadId !== null,
-        sql`
+        () => sql`
         -- What a run that answers under its trigger (ADR 0214 / 0261) first posts there opens that thread, as
         -- "Responder" does: from then on the channel shows one line for it.
         insert into ${threads} (id, org_id, channel_id, root_message_id, opened_by_reply_at)
@@ -1395,20 +1307,20 @@ export async function insertMessageWithRuns(
       )}
       ), reopened as (${only(
         !mediaOnly && threadId !== null,
-        sql`
+        () => sql`
         -- A person replying in a closed thread reopens it (one indexed update; no row = nothing to do), and so does
         -- an agent's reply in one that closed by itself when its run ended (closed by nobody). A GIF or a sticker
         -- alone doesn't, like a reaction.
         update ${threads} t set state = 'open', closed_by = null, closed_at = null, updated_at = now()
-        where (${person}::boolean or t.closed_by is null) and not ${mediaOnly}::boolean and ${threadId}::uuid is not null
+        where (${person}::boolean or t.closed_by is null)
           and t.org_id = ${input.orgId}::uuid
           and t.root_message_id = ${threadId}::uuid and t.state = 'closed' and exists (select 1 from m)
         returning t.id`,
         "null::uuid as id",
       )}
       ), runs as (${only(
-        startRuns,
-        sql`
+        mayStart,
+        () => sql`
         insert into ${agentRuns} (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop,
           stretch_id, reply_in_thread)
         select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
@@ -1466,7 +1378,7 @@ export async function insertMessageWithRuns(
         returning id
       ), assess as (${only(
         threadId !== null && !silent,
-        sql`
+        () => sql`
         -- A reply: the thread's title and "resolved?" are assessed a while later (threads.assess);
         -- a newer reply's job takes over. An agent's silent sticker or GIF
         -- after its reply leaves it to the reply's own job (the assessment doesn't count it as newer).
@@ -1474,13 +1386,19 @@ export async function insertMessageWithRuns(
         select gen_random_uuid(), ${input.orgId}::uuid, 'threads.assess',
           jsonb_build_object('threadRootId', m.thread_id, 'messageId', m.id), 'threads.assess:' || m.id, 2,
           now() + ${THREAD_ASSESS_DELAY_MS / 1000}::int * interval '1 second'
-        from m where m.thread_id is not null and not ${silent}::boolean
+        from m
         on conflict do nothing
         returning id`,
         "null::uuid as id",
       )}
       )
       select m.*,
+        ${
+          options.checkSessions
+            ? sql`exists(select 1 from ${schema.conversationSessions} cs
+          where cs.org_id = m.org_id and cs.channel_id = m.channel_id) as has_sessions,`
+            : sql``
+        }
         coalesce((select json_agg(json_build_object('id', r.id, 'agentId', r.agent_id, 'replyInThread', r.reply_in_thread))
           from runs r), '[]'::json) as runs,
         coalesce((select json_agg(ad.agent_id) from addressed ad where not ad.allowed), '[]'::json) as blocked,
@@ -1533,13 +1451,9 @@ export async function insertMessageWithRuns(
   }
   const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
   const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
-  if (cachesEnabled() && !("rollback" in tx)) {
+  if (cachesEnabled(tx)) {
     caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
-    if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
-    if (message.body.includes("card=")) markOrgResource(message.orgId, "portalCardLinks");
-    if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
-      markOrgResource(message.orgId, "followUps");
-    }
+    markMessageResources(message);
     if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
     for (const r of createdRuns) {
       caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
@@ -1547,6 +1461,7 @@ export async function insertMessageWithRuns(
   }
   return {
     message,
+    ...(options.checkSessions ? { hasSessions: row.has_sessions !== false } : {}),
     runs: createdRuns,
     blocked: parseJson(row.blocked ?? null, [] as string[]),
     steered: steeredRuns,
@@ -1716,6 +1631,8 @@ export async function postPersonMessage(
     place?: Awaited<ReturnType<typeof requireChannelAccess>>;
     /** Bind a live command to the durable message before publishing any chat events. */
     onCommitted?: (messageId: string) => void;
+    /** A choice and its new message must commit together, before any observer can see the reply. */
+    recordChoice?: (tx: Executor, messageId: string) => Promise<void>;
   } = {},
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
@@ -1763,6 +1680,8 @@ export async function postPersonMessage(
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
+  const { recordChoice } = options;
+  if (resent && recordChoice) throw new ConflictError("This message was already sent", "message.already_sent");
   if (resent) return resendView(deps, orgId, resent);
   // Quote, files and media: checked and resolved here, so the run's context reads them from the meta (no query there).
   const [replyTo, files, media] = await Promise.all([
@@ -1776,14 +1695,14 @@ export async function postPersonMessage(
       ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
       : null;
   // Several agents mentioned / mention of everyone: classify in parallel when a judge is present.
-  const [addressees, everyone] = await Promise.all([
-    deps.judge
-      ? classifyAddressees(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-      : Promise.resolve(null),
-    deps.judge && channel.kind !== "dm"
-      ? classifyEveryone(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-      : Promise.resolve(null),
-  ]);
+  const request = { orgId, channelId, userId, body: input.body };
+  const [addressees, everyone] =
+    deps.judge && input.body.includes("@")
+      ? await Promise.all([
+          classifyAddressees(deps.db, deps.judge, request),
+          channel.kind === "dm" ? null : classifyEveryone(deps.db, deps.judge, request),
+        ])
+      : [null, null];
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
     replyTo ||
@@ -1817,29 +1736,43 @@ export async function postPersonMessage(
       : input.meta;
   // One statement: the message, its jobs, and the runs of agents that will surely answer.
   // A resend with the same `clientId` (the first response was lost) gets the message already written.
-  const { message, runs, blocked, steered, answered, reopened, duplicate } = await insertMessageWithRuns(
-    deps.db,
-    {
-      orgId,
-      channelId,
-      threadId: input.threadId,
-      author: { type: "person", userId },
-      body: input.body,
-      origin: input.origin ?? "app",
-      clientId,
-      meta:
-        clientId || meta || input.steer === "now"
-          ? {
-              ...(meta ?? {}),
-              ...(clientId ? { clientId } : {}),
-              // A computer brain can't drop a turn halfway: its task stops and starts again from this message.
-              ...(input.steer === "now" ? { steerNow: true } : {}),
-            }
-          : undefined,
-    },
-    // Panel requests need their own trigger, even with a question or another run open.
-    { startRuns: true, kind: channel.kind, deliver: !input.meta?.googleDoc && !input.meta?.googleSlides },
-  );
+  const insert = (db: Database) =>
+    insertMessageWithRuns(
+      db,
+      {
+        orgId,
+        channelId,
+        threadId: input.threadId,
+        author: { type: "person", userId },
+        body: input.body,
+        origin: input.origin ?? "app",
+        clientId,
+        meta:
+          clientId || meta || input.steer === "now"
+            ? {
+                ...(meta ?? {}),
+                ...(clientId ? { clientId } : {}),
+                // A computer brain can't drop a turn halfway: its task stops and starts again from this message.
+                ...(input.steer === "now" ? { steerNow: true } : {}),
+              }
+            : undefined,
+      },
+      // Panel requests need their own trigger, even with a question or another run open.
+      {
+        startRuns: true,
+        kind: channel.kind,
+        triage: !!deps.judge && channel.kind === "channel",
+        deliver: !input.meta?.googleDoc && !input.meta?.googleSlides,
+      },
+    );
+  const { message, runs, blocked, steered, answered, reopened, duplicate } = recordChoice
+    ? await deps.db.transaction(async (tx) => {
+        const posted = await insert(tx);
+        if (posted.duplicate) throw new ConflictError("This message was already sent", "message.already_sent");
+        await recordChoice(tx, posted.message.id);
+        return posted;
+      })
+    : await insert(deps.db);
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
   options.onCommitted?.(message.id);
@@ -1856,14 +1789,14 @@ export async function postPersonMessage(
       !message.meta.replyTo &&
       !message.body.includes("[[") &&
       fileIdsOf(message.meta).length === 0;
-    if (isPlainTopLevel) {
+    if (isPlainTopLevel && !("rollback" in deps.db)) {
       appendChannelLatestView(orgId, channelId, view);
     } else {
       invalidateChannelLatest(orgId, channelId);
     }
   }
   // Right after the commit, before any routing: the sender's optimistic copy reconciles by `clientId`.
-  await publishMessageCreated(deps.pubsub, view, { orgId });
+  await publishMessageCreated(deps.pubsub, view, { orgId, pageUpdated: true });
   // One decision per message: the named agents' when there are several, else the mention of everyone's.
   const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
   if (decision) await recordAddressees(deps.db, message, decision);
@@ -1922,17 +1855,12 @@ export async function postPersonMessage(
   }
   // Receipts: who answers it — new runs, the task in progress it was steered into, the run its
   // answer resumes — and the mentioned agents that won't. Nothing else routes this message.
-  const answering = [
-    ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
-    ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
-    ...(answered ? [{ agentId: answered.agentId, runId: answered.id }] : []),
-  ].filter((r, i, all) => all.findIndex((o) => o.agentId === r.agentId) === i);
-  const picked = new Set(answering.map((r) => r.agentId));
-  const referenced = referencedOf(message.meta).filter((id) => !picked.has(id));
-  const wontAnswer =
-    message.mentionedAgentIds.length > 0
-      ? message.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
-      : [];
+  const {
+    mine: answering,
+    pickedBy,
+    referenced,
+    blocked: wontAnswer,
+  } = receiptGroups(message, [...runs, ...steered, ...(answered ? [answered] : [])]);
   const hint = runs.length ? generationHint(message.body) : undefined;
   const tailEvents: Promise<unknown>[] = [];
   if (answering.length > 0 || wontAnswer.length > 0 || referenced.length > 0) {
@@ -1941,9 +1869,9 @@ export async function postPersonMessage(
         type: "message.routed",
         channelId,
         messageId: message.id,
-        seenBy: [...new Set([...message.mentionedAgentIds, ...picked])],
-        pickedBy: [...picked],
-        runs: answering.flatMap((r) => (r.runId ? [{ agentId: r.agentId, runId: r.runId }] : [])),
+        seenBy: [...new Set([...message.mentionedAgentIds, ...pickedBy])],
+        pickedBy,
+        runs: answering.flatMap((r) => (r.id ? [{ agentId: r.agentId, runId: r.id }] : [])),
         ...(wontAnswer.length > 0 ? { blocked: wontAnswer } : {}),
         ...(referenced.length > 0 ? { referenced } : {}),
         strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
@@ -2000,6 +1928,39 @@ export interface AddresseeDecision {
   error?: string;
 }
 
+type MentionRequest = { orgId: string; channelId: string; userId: string; body: string };
+
+async function judgeMentions<T>(
+  db: Executor,
+  judge: Judge,
+  input: MentionRequest,
+  targets: { id: string; handle: string; name: string; role: string | null }[],
+  kind: "addressees" | "everyone",
+  classify: (judge: Judge, request: Parameters<typeof personMentionAddressees>[1]) => Promise<T>,
+  timeoutMs = ADDRESSEE_TIMEOUT_MS,
+) {
+  const [author] = await db
+    .select({ name: schema.users.name })
+    .from(schema.users)
+    .where(eq(schema.users.id, input.userId));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      classify(judge, {
+        orgId: input.orgId,
+        body: input.body,
+        author: author?.name ?? "a person",
+        targets: targets.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${kind}: timed out`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * A person's message that mentions two or more agents of the channel: which
  * of them is the person asking to act now, and which are only part of the
@@ -2013,11 +1974,12 @@ export interface AddresseeDecision {
 export async function classifyAddressees(
   db: Executor,
   judge: Judge,
-  input: { orgId: string; channelId: string; userId: string; body: string },
+  input: MentionRequest,
   options: { timeoutMs?: number } = {},
 ): Promise<AddresseeDecision | null> {
-  const handles = await currentHandles(db, input.orgId, parseMentionHandles(input.body));
-  if (handles.length < 2) return null;
+  const written = parseMentionHandles(input.body);
+  if (written.length < 2) return null;
+  const handles = await currentHandles(db, input.orgId, written);
   const targets = await db
     .select({ id: agents.id, handle: agents.handle, name: agents.name, role: agents.role })
     .from(agents)
@@ -2028,30 +1990,24 @@ export async function classifyAddressees(
     .where(and(eq(agents.orgId, input.orgId), inArray(agents.handle, handles), isNull(agents.archivedAt)));
   if (targets.length < 2) return null;
   const everyone = targets.map((t) => t.id);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const [author] = await db
-      .select({ name: schema.users.name })
-      .from(schema.users)
-      .where(eq(schema.users.id, input.userId));
-    const judged = await Promise.race([
-      personMentionAddressees(judge, {
-        orgId: input.orgId,
-        body: input.body,
-        author: author?.name ?? "a person",
-        targets: targets.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
-      }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("addressees: timed out")), options.timeoutMs ?? ADDRESSEE_TIMEOUT_MS);
-      }),
-    ]);
+    const judged = await judgeMentions(
+      db,
+      judge,
+      input,
+      targets,
+      "addressees",
+      personMentionAddressees,
+      options.timeoutMs,
+    );
     const scores = targets.map((t) => ({ agentId: t.id, score: judged.get(t.id) ?? 0 }));
     const addressees = pickAddressees(scores);
+    const acting = new Set(addressees);
     return {
       strategy: `addressees-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores,
       addressees,
-      referenced: everyone.filter((id) => !addressees.includes(id)),
+      referenced: everyone.filter((id) => !acting.has(id)),
     };
   } catch (error) {
     return {
@@ -2061,29 +2017,19 @@ export async function classifyAddressees(
       referenced: [],
       error: error instanceof Error ? error.message.slice(0, 300) : String(error),
     };
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 }
 
 /** The addressee decision, for audit (`routing_decisions`; never fails the post). */
 async function recordAddressees(db: Database, message: Message, d: AddresseeDecision) {
-  await db
-    .insert(schema.routingDecisions)
-    .values({
-      orgId: message.orgId,
-      channelId: message.channelId,
-      messageId: message.id,
-      strategy: d.strategy,
-      candidates: d.scores,
-      selectedAgentIds: d.addressees,
-      reason:
-        d.reason ??
-        (d.referenced.length > 0 ? `referenced only: ${d.referenced.length}` : "every mentioned agent acts"),
-      error: d.error ?? null,
-    })
-    .onConflictDoNothing()
-    .catch(() => undefined);
+  await insertDecision(db, message, {
+    strategy: d.strategy,
+    candidates: d.scores,
+    selectedAgentIds: d.addressees,
+    reason:
+      d.reason ?? (d.referenced.length > 0 ? `referenced only: ${d.referenced.length}` : "every mentioned agent acts"),
+    error: d.error ?? null,
+  }).catch(() => undefined);
 }
 
 /** `meta.everyoneShape`: how the agents answer a person's mention of everyone (`classifyEveryone`). */
@@ -2109,10 +2055,10 @@ export const everyoneShapeOf = (meta: Record<string, unknown> | null | undefined
 export async function classifyEveryone(
   db: Executor,
   judge: Judge,
-  input: { orgId: string; channelId: string; userId: string; body: string },
+  input: MentionRequest,
   options: { timeoutMs?: number } = {},
 ): Promise<(AddresseeDecision & { shape: EveryoneShapeMeta }) | null> {
-  if (!mentionsEveryone(withoutQuotes(input.body))) return null;
+  if (!mentionsEveryone(referenceProse(input.body))) return null;
   const handles = `{${(await currentHandles(db, input.orgId, parseMentionHandles(input.body))).join(",")}}`;
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   const targets = rowsOf<{ id: string; handle: string; name: string; role: string | null }>(
@@ -2146,39 +2092,23 @@ export async function classifyEveryone(
   const decide = (answer: EveryoneAnswer, best: string, error?: string) => {
     const chosen = answer === "one" && !named ? (leadId ?? best) : null;
     const runs = answer === "each" ? ids : chosen ? [chosen] : [];
+    const acting = new Set(runs);
     const scoreIds = chosen && !ids.includes(chosen) ? [...ids, chosen] : ids;
     return {
       strategy: `everyone-${judge.nameFor?.(input.orgId) ?? judge.name}`,
-      scores: scoreIds.map((agentId) => ({ agentId, score: runs.includes(agentId) ? 1 : 0 })),
+      scores: scoreIds.map((agentId) => ({ agentId, score: acting.has(agentId) ? 1 : 0 })),
       addressees: runs,
-      referenced: ids.filter((id) => !runs.includes(id)),
+      referenced: ids.filter((id) => !acting.has(id)),
       reason: `everyone: ${answer}${named ? " (an agent named too)" : chosen && chosen === leadId ? " (channel lead)" : ""}`,
       shape: { answer, ...(chosen ? { by: chosen } : {}) },
       ...(error ? { error } : {}),
     };
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const [author] = await db
-      .select({ name: schema.users.name })
-      .from(schema.users)
-      .where(eq(schema.users.id, input.userId));
-    const judged = await Promise.race([
-      everyoneShape(judge, {
-        orgId: input.orgId,
-        body: input.body,
-        author: author?.name ?? "a person",
-        targets: targets.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
-      }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("everyone: timed out")), options.timeoutMs ?? ADDRESSEE_TIMEOUT_MS);
-      }),
-    ]);
+    const judged = await judgeMentions(db, judge, input, targets, "everyone", everyoneShape, options.timeoutMs);
     return decide(judged.answer ?? "one", judged.best ?? first.id, judged.answer ? undefined : "everyone: no answer");
   } catch (error) {
     return decide("one", first.id, error instanceof Error ? error.message.slice(0, 300) : String(error));
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 }
 
@@ -2259,16 +2189,11 @@ async function replyRefFor(
     author: { type: row.authorType, id: authorIdOf(row) },
     authorName: (person ? row.userName : row.authorType === "app" ? appAuthorOf(row.meta)?.name : row.agentName) ?? "",
     // A file with no words is quoted by its name, so people and agents still see what is answered.
-    excerpt: replyExcerpt(readableBody(row.body, row.meta) || fileNameOf(row.meta)),
+    excerpt: replyExcerpt(readableBody(row.body, row.meta)),
     // A voice message with typed text is quoted by that text (`readableBody`), else named as one.
     ...(voice ? (voice.text ? {} : { mediaKind: "voice" as const }) : media ? { mediaKind: media.kind } : {}),
   };
 }
-
-const fileNameOf = (meta: Record<string, unknown>) => {
-  const title = (meta.artifacts as { title?: unknown }[] | undefined)?.[0]?.title;
-  return typeof title === "string" ? title : "";
-};
 
 /** The ids of the files on a message (`meta.artifacts`), in order. */
 export const fileIdsOf = (meta: Record<string, unknown> | undefined): string[] =>
@@ -2278,14 +2203,18 @@ export const fileIdsOf = (meta: Record<string, unknown> | undefined): string[] =
 
 /** Files a message may carry: this workspace's, its sender's uploads or of this channel, not deleted. Throws on others. */
 export async function attachmentRefsFor(db: Database, userId: string, orgId: string, channelId: string, ids: string[]) {
-  const wanted = [...new Set(ids)];
+  if (!ids.length) return [];
+  const wanted = [...new Set(ids.map((id) => id.toLowerCase()))];
   if (wanted.length > MAX_MESSAGE_ATTACHMENTS) {
     throw new ValidationError(`At most ${MAX_MESSAGE_ATTACHMENTS} files per message`, "message.too_many_attachments", {
       max: MAX_MESSAGE_ATTACHMENTS,
     });
   }
+  const missing = () =>
+    new ValidationError("Attach files you uploaded or files of this channel", "message.attachment_not_found");
+  if (!wanted.every((id) => UUID.test(id))) throw missing();
   // Fast path for freshly uploaded files already in the per-process artifact & version caches (0 SQL queries).
-  if (cachesEnabled() && wanted.length > 0) {
+  if (cachesEnabled(db)) {
     const cachedOut: { id: string; version: number; title: string; width?: number; height?: number }[] = [];
     for (const id of wanted) {
       const a = caches.artifacts.get(`${orgId}:${id}`) as typeof schema.artifacts.$inferSelect | null | undefined;
@@ -2315,23 +2244,16 @@ export async function attachmentRefsFor(db: Database, userId: string, orgId: str
         or(eq(a.channelId, channelId), and(eq(a.createdByType, "person"), eq(a.createdById, userId))),
       ),
     );
-  if (rows.length !== wanted.length) {
-    throw new ValidationError("Attach files you uploaded or files of this channel", "message.attachment_not_found");
-  }
   const byId = new Map(rows.map((r) => [r.id, r]));
   return wanted.map((id) => {
-    const r = byId.get(id) as (typeof rows)[number];
+    const r = byId.get(id);
+    if (!r) throw missing();
     // A picture's size: its card has its box before it loads.
     return { id: r.id, version: r.version, title: r.title, ...pictureSize(r) };
   });
 }
 
 const CHANNEL_LATEST_WINDOW = 100;
-
-interface ChannelLatestPage {
-  views: MessageView[];
-  complete: boolean;
-}
 
 export async function getMessage(db: Executor, orgId: string, messageId: string): Promise<Message | null> {
   const load = async () => {
@@ -2341,12 +2263,23 @@ export async function getMessage(db: Executor, orgId: string, messageId: string)
       .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
     return row ?? null;
   };
-  if ("rollback" in db) return load();
-  return caches.recentMessages.getOrLoad(
-    `${orgId}:${messageId}`,
-    load,
-    (row) => row !== null,
-  ) as Promise<Message | null>;
+  return cached(db, caches.recentMessages, `${orgId}:${messageId}`, load, (row) => row !== null);
+}
+
+/** Only a strictly newer millisecond proves the order. The database breaks ties at microsecond precision. */
+export function appendChannelLatestView(orgId: string, channelId: string, view: MessageView): void {
+  if (!cachesEnabled()) return;
+  const key = `${orgId}:${channelId}`;
+  const page = caches.channelLatest.get(key);
+  const last = page?.at(-1);
+  // Even a cold writer must retire a pending load here and a warm page in another process.
+  if (!page || (last && last.createdAt >= view.createdAt)) {
+    invalidateChannelLatest(orgId, channelId);
+    return;
+  }
+  const next = page.length < CHANNEL_LATEST_WINDOW ? page.slice() : page.slice(1);
+  next.push(view);
+  caches.channelLatest.updateAndNotify(key, next);
 }
 
 /**
@@ -2354,24 +2287,6 @@ export async function getMessage(db: Executor, orgId: string, messageId: string)
  * messages, newest page first (returned oldest → newest). With `threadId`:
  * the thread root and its replies.
  */
-/** Appends a plain top-level message view into the cached latest page (when warm) instead of evicting it. */
-export function appendChannelLatestView(orgId: string, channelId: string, view: MessageView): void {
-  if (!cachesEnabled()) return;
-  const key = `${orgId}:${channelId}`;
-  const kept = caches.channelLatest.get(key) as ChannelLatestPage | undefined;
-  if (!kept) return;
-  const last = kept.views[kept.views.length - 1];
-  if (last && last.id === view.id) return;
-  const next =
-    kept.views.length >= CHANNEL_LATEST_WINDOW
-      ? [...kept.views.slice(kept.views.length - CHANNEL_LATEST_WINDOW + 1), view]
-      : [...kept.views, view];
-  caches.channelLatest.updateAndNotify(key, {
-    views: next,
-    complete: kept.complete && next.length < CHANNEL_LATEST_WINDOW,
-  });
-}
-
 export async function listMessages(
   db: Database,
   userId: string,
@@ -2381,190 +2296,111 @@ export async function listMessages(
 ): Promise<MessageView[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
   const limit = Math.min(options.limit ?? 50, 200);
+  const readPage = async (size: number) => {
+    // Threads page backwards from the latest replies. Only top-level pages support forward sync.
+    const after = !options.threadId && options.after;
+    const order = after ? asc : desc;
+    // The wire truncates to milliseconds. Exclude the whole cursor millisecond without casting the index column.
+    const bound = after
+      ? gte(messages.createdAt, new Date(after.getTime() + 1))
+      : options.before
+        ? lt(messages.createdAt, options.before)
+        : undefined;
+    const rows = await db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channelId, channelId),
+          isNull(messages.deletedAt),
+          options.threadId ? eq(messages.threadId, options.threadId) : isNull(messages.threadId),
+          bound,
+        ),
+      )
+      .orderBy(order(messages.createdAt), order(messages.id))
+      .limit(size);
+    return after ? rows : rows.reverse();
+  };
+  if (options.threadId) {
+    const root = await getMessage(db, orgId, options.threadId);
+    if (!root || root.channelId !== channelId) throw new NotFoundError("Thread not found");
+    return withReceipts(db, orgId, [root, ...(await readPage(limit))]);
+  }
   if (
-    cachesEnabled() &&
-    !("rollback" in db) &&
-    !options.threadId &&
+    cachesEnabled(db) &&
     !options.before &&
     !options.after &&
     !options.includeReplies &&
     limit <= CHANNEL_LATEST_WINDOW
   ) {
     const key = `${orgId}:${channelId}`;
-    rememberChannelLatestOrg(orgId, channelId);
-    const page = (await caches.channelLatest.getOrLoad(key, async () => {
-      const rows = (
-        await db
-          .select()
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, orgId),
-              eq(messages.channelId, channelId),
-              isNull(messages.deletedAt),
-              isNull(messages.threadId),
-            ),
-          )
-          .orderBy(desc(messages.createdAt), desc(messages.id))
-          .limit(CHANNEL_LATEST_WINDOW)
-      ).reverse();
-      const views = await withReceipts(db, orgId, rows);
-      return { views, complete: rows.length < CHANNEL_LATEST_WINDOW } satisfies ChannelLatestPage;
-    })) as ChannelLatestPage;
-    return page.views.length <= limit ? page.views : page.views.slice(page.views.length - limit);
+    const page = await caches.channelLatest.getOrLoad(key, async () =>
+      withReceipts(db, orgId, await readPage(CHANNEL_LATEST_WINDOW)),
+    );
+    return page.length <= limit ? page : page.slice(page.length - limit);
   }
-  const scope = and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), isNull(messages.deletedAt));
-  if (options.threadId) {
-    const root = await getMessage(db, orgId, options.threadId);
-    if (!root || root.channelId !== channelId) throw new NotFoundError("Thread not found");
-    // The latest ones, as the channel's list: past the limit, a reply just said must not be the one left out.
-    const replies = await db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          scope,
-          eq(messages.threadId, options.threadId),
-          options.before ? lt(messages.createdAt, options.before) : undefined,
-        ),
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(limit);
-    return withReceipts(db, orgId, [root, ...replies.reverse()]);
-  }
-  const top = and(scope, isNull(messages.threadId));
-  let rows: Message[];
-  if (options.after) {
-    rows = await db
-      .select()
-      .from(messages)
-      .where(and(top, gt(messages.createdAt, options.after)))
-      .orderBy(asc(messages.createdAt), asc(messages.id))
-      .limit(limit);
-  } else {
-    rows = (
-      await db
-        .select()
-        .from(messages)
-        .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
-        .orderBy(desc(messages.createdAt), desc(messages.id))
-        .limit(limit)
-    ).reverse();
-  }
-  if (options.includeReplies) return listWithRepliesBatched(db, orgId, rows);
+  const rows = await readPage(limit);
+  if (options.includeReplies && rows.length) return listWithRepliesBatched(db, orgId, channelId, rows);
   return withReceipts(db, orgId, rows);
 }
 
-/**
- * Loads thread reply counts + up to 3 latest replies per root and enriches BOTH roots and latest replies in ONE
- * batched `withReceipts` pass (instead of calling `withReceipts` twice).
- */
-async function listWithRepliesBatched(db: Database, orgId: string, roots: Message[]): Promise<MessageView[]> {
-  if (roots.length === 0) return [];
-  const ids = roots.map((r) => r.id);
-  const idArray = `{${ids.join(",")}}`;
-  const [counts, recent] = await Promise.all([
-    db
-      .select({
-        threadId: messages.threadId,
-        n: sql<number>`count(*)::int`,
-        last: sql<string>`max(${messages.createdAt})`,
-      })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          sql`${messages.threadId} = any(${idArray}::uuid[])`,
-          isNull(messages.deletedAt),
-          // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
-          sql`${messages.meta}->>'mediaAfter' is null`,
-          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-        ),
-      )
-      .groupBy(messages.threadId),
-    db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          sql`${messages.threadId} = any(${idArray}::uuid[])`,
-          isNull(messages.deletedAt),
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
-        ),
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(Math.min(600, ids.length * 20)),
-  ]);
-  const latestByThread = new Map<string, Message[]>();
-  const allReplies: Message[] = [];
-  for (const m of recent) {
-    const key = m.threadId ?? "";
-    let list = latestByThread.get(key);
-    if (!list) {
-      list = [];
-      latestByThread.set(key, list);
-    }
-    if (list.length < 3) {
-      list.push(m);
-      allReplies.push(m);
-    }
-  }
-  const combinedViews = await withReceipts(db, orgId, allReplies.length > 0 ? [...roots, ...allReplies] : roots);
-  const rootViews = combinedViews.slice(0, roots.length);
-  const replyViewById = new Map<string, MessageView>();
-  for (let i = roots.length; i < combinedViews.length; i++) {
-    const v = combinedViews[i];
-    if (v) replyViewById.set(v.id, v);
-  }
-  const countBy = new Map(counts.map((c) => [c.threadId ?? "", c]));
-  return rootViews.map((r) => {
-    const c = countBy.get(r.id);
-    const latest = (latestByThread.get(r.id) ?? [])
-      .reverse()
-      .flatMap((m) => (replyViewById.has(m.id) ? [replyViewById.get(m.id) as MessageView] : []));
-    return {
-      ...r,
-      replies: { count: c?.n ?? 0, lastAt: c?.last ? new Date(c.last).toISOString() : null, latest },
-    };
-  });
-}
-
-/** Which of these messages are pinned (cached per channel via `caches.channelPins`, invalidated on pin/unpin). */
-async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<Set<string>> {
-  if (list.length === 0) return new Set();
-  const channelIds = [...new Set(list.map((m) => m.channelId))];
-  if (cachesEnabled()) {
-    const sets = await Promise.all(
-      channelIds.map((channelId) =>
-        caches.channelPins.getOrLoad(`${orgId}:${channelId}`, async () => {
-          const rows = await db
-            .select({ messageId: schema.messagePins.messageId })
-            .from(schema.messagePins)
-            .where(and(eq(schema.messagePins.orgId, orgId), eq(schema.messagePins.channelId, channelId)));
-          return new Set(rows.map((r) => r.messageId));
-        }),
-      ),
-    );
-    if (sets.length === 1) return sets[0] as Set<string>;
-    const merged = new Set<string>();
-    for (const s of sets) for (const id of s) merged.add(id);
-    return merged;
-  }
-  const p = schema.messagePins;
-  const rows = await db
-    .select({ messageId: p.messageId })
-    .from(p)
+/** Limit previews per thread. A busy neighbor must never displace another thread's latest replies. */
+async function listWithRepliesBatched(
+  db: Database,
+  orgId: string,
+  channelId: string,
+  roots: Message[],
+): Promise<MessageView[]> {
+  const ids = uuidArray(roots.map((r) => r.id));
+  const window = sql`over (partition by ${messages.threadId} order by ${messages.createdAt} desc, ${messages.id} desc
+    rows between unbounded preceding and unbounded following)`;
+  // A sticker attached to a reply stays in the preview without adding another reply or activity (ADR 0091).
+  const activity = sql`filter (where ${messages.meta}->>'mediaAfter' is null) ${window}`;
+  // Rank narrow keys first so the window need not buffer every reply body.
+  const ranked = db
+    .select({
+      id: messages.id,
+      createdAt: messages.createdAt,
+      position: sql<number>`row_number() ${window}`.as("position"),
+      n: sql<number>`(count(*) ${activity})::int`.as("n"),
+      last: sql<string | null>`max(${messages.createdAt}) ${activity}`.as("last"),
+    })
+    .from(messages)
     .where(
       and(
-        eq(p.orgId, orgId),
-        sql`${p.channelId} = any(${`{${channelIds.join(",")}}`}::uuid[])`,
-        sql`${p.messageId} = any(${`{${list.map((m) => m.id).join(",")}}`}::uuid[])`,
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        sql`${messages.threadId} = any(${ids}::uuid[])`,
+        isNull(messages.deletedAt),
+        sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
       ),
-    );
-  return new Set(rows.map((r) => r.messageId));
+    )
+    .as("ranked");
+  const recent = await db
+    .select({ ...getTableColumns(messages), n: ranked.n, last: ranked.last })
+    .from(ranked)
+    .innerJoin(messages, and(eq(messages.id, ranked.id), eq(messages.createdAt, ranked.createdAt)))
+    .where(lte(ranked.position, 3))
+    .orderBy(desc(ranked.position));
+  const views = await withReceipts(db, orgId, [...roots, ...recent]);
+  const summaries = new Map<string, NonNullable<MessageView["replies"]>>();
+  for (const [i, row] of recent.entries()) {
+    const reply = views[roots.length + i];
+    if (!row.threadId || !reply) continue;
+    const summary = summaries.get(row.threadId) ?? {
+      count: row.n,
+      lastAt: row.last ? new Date(row.last).toISOString() : null,
+      latest: [],
+    };
+    summary.latest.push(reply);
+    summaries.set(row.threadId, summary);
+  }
+  return views.slice(0, roots.length).map((root) => ({
+    ...root,
+    replies: summaries.get(root.id) ?? { count: 0, lastAt: null, latest: [] },
+  }));
 }
 
 interface ReceiptRun {
@@ -2593,6 +2429,7 @@ interface ReceiptRows {
 }
 
 interface MessageExtrasPayload extends ReceiptRows {
+  pins: string[];
   usage: { runId: string; model: string; input: number; output: number }[];
   reactions: { messageId: string; reaction: string; userId: string | null; agentId: string | null }[];
   memories: {
@@ -2612,22 +2449,12 @@ interface MessageExtrasPayload extends ReceiptRows {
   })[];
 }
 
-/**
- * Loads all per-page message enrichments (routing decisions, runs, steered/answered runs, usage, reactions,
- * memories, and agent actions) in ONE fixed-arity prepared SQL statement instead of 6–8 separate variable-arity queries.
- */
-async function loadMessageExtras(
-  db: Database,
-  orgId: string,
-  allIds: string[],
-  receiptIds: string[],
-  steeredIds: string[],
-  questionIds: string[],
-  runIds: string[],
-  personIds: string[],
-  agentMessageIds: string[],
-): Promise<MessageExtrasPayload> {
-  const arr = (ids: string[]) => `{${ids.join(",")}}`;
+const uuidArray = (ids: string[]) => `{${ids.join(",")}}`;
+
+function receiptFields(orgId: string, list: Message[]) {
+  const receiptIds = list.map((m) => m.id);
+  const steeredIds = [...new Set(list.flatMap(steeredOf))];
+  const questionIds = [...new Set(list.map(questionOf).filter((v): v is string => v !== null))];
   const runFields = sql`
     'id', agent_runs.id,
     'triggerMessageId', agent_runs.trigger_message_id,
@@ -2639,9 +2466,8 @@ async function loadMessageExtras(
     'computer', ${computerWaitSql},
     'usage', ${usageWaitSql},
     'passed', ${passedSql}`;
-  const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
-    await db.execute(sql`select json_build_object(
-      'decisions', case when cardinality(${arr(receiptIds)}::uuid[]) > 0 then coalesce((
+  return sql`
+      'decisions', case when cardinality(${uuidArray(receiptIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'messageId', d.message_id,
           'candidates', d.candidates,
@@ -2650,32 +2476,56 @@ async function loadMessageExtras(
           'selected', d.selected_agent_ids
         ))
         from ${schema.routingDecisions} d
-        where d.org_id = ${orgId}::uuid and d.message_id = any(${arr(receiptIds)}::uuid[])
+        where d.org_id = ${orgId}::uuid and d.message_id = any(${uuidArray(receiptIds)}::uuid[])
       ), '[]'::json) else '[]'::json end,
-      'runs', case when cardinality(${arr(receiptIds)}::uuid[]) > 0 then coalesce((
+      'runs', case when cardinality(${uuidArray(receiptIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
-        where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${arr(receiptIds)}::uuid[])
+        where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${uuidArray(receiptIds)}::uuid[])
       ), '[]'::json) else '[]'::json end,
-      'steeredRuns', case when cardinality(${arr(steeredIds)}::uuid[]) > 0 then coalesce((
+      'steeredRuns', case when cardinality(${uuidArray(steeredIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
-        where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${arr(steeredIds)}::uuid[])
+        where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${uuidArray(steeredIds)}::uuid[])
       ), '[]'::json) else '[]'::json end,
-      'answeredRuns', case when cardinality(${arr(questionIds)}::uuid[]) > 0 then coalesce((
+      'answeredRuns', case when cardinality(${uuidArray(questionIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'questionId', q.id,
           ${runFields}
         ))
         from ${agentQuestions} q
         inner join ${schema.agentRuns} agent_runs on agent_runs.id = q.run_id
-        where q.org_id = ${orgId}::uuid and agent_runs.org_id = q.org_id and q.id = any(${arr(questionIds)}::uuid[])
-      ), '[]'::json) else '[]'::json end,
-      'usage', case when cardinality(${arr(runIds)}::uuid[]) > 0 then coalesce((
+        where q.org_id = ${orgId}::uuid and agent_runs.org_id = q.org_id and q.id = any(${uuidArray(questionIds)}::uuid[])
+      ), '[]'::json) else '[]'::json end`;
+}
+
+/**
+ * Loads all per-page message enrichments (routing decisions, runs, steered/answered runs, usage, reactions,
+ * memories, pins and agent actions) in ONE fixed-arity prepared SQL statement instead of 6–8 separate variable-arity queries.
+ */
+async function loadMessageExtras(
+  db: Database,
+  orgId: string,
+  allIds: string[],
+  channelIds: string[],
+  receiptMessages: Message[],
+  runIds: string[],
+  personIds: string[],
+  agentMessageIds: string[],
+): Promise<MessageExtrasPayload> {
+  const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
+    await db.execute(sql`select json_build_object(
+      ${receiptFields(orgId, receiptMessages)},
+      'pins', coalesce((
+        select json_agg(p.channel_id || ':' || p.message_id) from ${schema.messagePins} p
+        where p.org_id = ${orgId}::uuid and p.channel_id = any(${uuidArray(channelIds)}::uuid[])
+          and p.message_id = any(${uuidArray(allIds)}::uuid[])
+      ), '[]'::json),
+      'usage', case when cardinality(${uuidArray(runIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'runId', u.run_id,
           'model', u.model,
@@ -2685,17 +2535,17 @@ async function loadMessageExtras(
         from (
           select u.run_id,
             max(u.model) as model,
-            coalesce(sum(u.input_tokens + u.cache_read_tokens + u.cache_write_tokens), 0)::int as input,
-            coalesce(sum(u.output_tokens), 0)::int as output
+            sum(u.input_tokens::bigint + u.cache_read_tokens + u.cache_write_tokens) as input,
+            sum(u.output_tokens) as output
           from ${schema.usageRecords} u
           where u.org_id = ${orgId}::uuid
-            and u.run_id = any(${arr(runIds)}::uuid[])
+            and u.run_id = any(${uuidArray(runIds)}::uuid[])
             and u.kind = 'agent'
             and u.provider <> ${WEB_USAGE_PROVIDER}
           group by u.run_id
         ) u
       ), '[]'::json) else '[]'::json end,
-      'reactions', case when cardinality(${arr(allIds)}::uuid[]) > 0 then coalesce((
+      'reactions', case when cardinality(${uuidArray(allIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'messageId', r.message_id,
           'reaction', r.reaction,
@@ -2703,9 +2553,9 @@ async function loadMessageExtras(
           'agentId', r.agent_id
         ) order by r.created_at asc)
         from ${schema.messageReactions} r
-        where r.org_id = ${orgId}::uuid and r.message_id = any(${arr(allIds)}::uuid[])
+        where r.org_id = ${orgId}::uuid and r.message_id = any(${uuidArray(allIds)}::uuid[])
       ), '[]'::json) else '[]'::json end,
-      'memories', case when cardinality(${arr(personIds)}::uuid[]) > 0 then coalesce((
+      'memories', case when cardinality(${uuidArray(personIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'id', ci.id,
           'agentId', ci.agent_id,
@@ -2722,9 +2572,9 @@ async function loadMessageExtras(
           and ci.superseded_by is null
           and ci.created_by_kind <> 'agent'
           and ci.kind in ('fact', 'preference', 'decision', 'note', 'lesson')
-          and ci.source_ids && ${arr(personIds)}::uuid[]
+          and ci.source_ids && ${uuidArray(personIds)}::uuid[]
       ), '[]'::json) else '[]'::json end,
-      'actions', case when cardinality(${arr(agentMessageIds)}::uuid[]) > 0 then coalesce((
+      'actions', case when cardinality(${uuidArray(agentMessageIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'id', aa.id,
           'orgId', aa.org_id,
@@ -2744,7 +2594,7 @@ async function loadMessageExtras(
           'redoneAt', aa.redone_at
         ) order by aa.created_at asc, aa.id asc)
         from ${schema.agentActions} aa
-        where aa.org_id = ${orgId}::uuid and aa.message_id = any(${arr(agentMessageIds)}::uuid[])
+        where aa.org_id = ${orgId}::uuid and aa.message_id = any(${uuidArray(agentMessageIds)}::uuid[])
       ), '[]'::json) else '[]'::json end
     ) as extras`),
   );
@@ -2754,6 +2604,7 @@ async function loadMessageExtras(
       runs: [],
       steeredRuns: [],
       answeredRuns: [],
+      pins: [],
       usage: [],
       reactions: [],
       memories: [],
@@ -2775,10 +2626,8 @@ export const withMessageDetails = (db: Database, orgId: string, list: Message[])
 export async function withReceipts(db: Database, orgId: string, list: Message[]): Promise<MessageView[]> {
   if (list.length === 0) return [];
   const allIds: string[] = [];
+  const channelIds = new Set<string>();
   const receiptMessages: Message[] = [];
-  const receiptIds: string[] = [];
-  const steeredSet = new Set<string>();
-  const questionSet = new Set<string>();
   const runIdSet = new Set<string>();
   const personById = new Map<string, Message>();
   const agentMessageIds: string[] = [];
@@ -2786,12 +2635,9 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
 
   for (const m of list) {
     allIds.push(m.id);
+    channelIds.add(m.channelId);
     if (m.authorType === "person" || m.authorType === "app" || m.mentionedAgentIds.length > 0) {
       receiptMessages.push(m);
-      receiptIds.push(m.id);
-      for (const id of steeredOf(m)) steeredSet.add(id);
-      const q = questionOf(m);
-      if (q) questionSet.add(q);
     }
     if (m.authorType === "agent") {
       agentMessageIds.push(m.id);
@@ -2803,22 +2649,21 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
     if (typeof workId === "string") workIds.push(workId);
   }
 
-  const [extras, pinned, works] = await Promise.all([
+  const [extras, works] = await Promise.all([
     loadMessageExtras(
       db,
       orgId,
       allIds,
-      receiptIds,
-      [...steeredSet],
-      [...questionSet],
+      [...channelIds],
+      receiptMessages,
       [...runIdSet],
       [...personById.keys()],
       agentMessageIds,
     ),
-    pinnedOf(db, orgId, list),
     workIds.length ? workViews(db, orgId, workIds) : Promise.resolve(new Map<string, WorkView>()),
   ]);
 
+  const pinned = new Set(extras.pins);
   const receipts = messageReceipts(receiptMessages, extras);
 
   const usage = new Map<string, MessageUsage>();
@@ -2883,7 +2728,7 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
       ...(runUsage ? { usage: runUsage } : {}),
       ...(reacted ? { reactions: reacted } : {}),
       ...(memories.has(m.id) ? { memories: memories.get(m.id) } : {}),
-      ...(pinned.has(m.id) ? { pinned: true } : {}),
+      ...(pinned.size && pinned.has(`${m.channelId}:${m.id}`) ? { pinned: true } : {}),
       ...(actions.has(m.id) ? { actions: actions.get(m.id) } : {}),
       ...longWorkOf(m, works),
     };

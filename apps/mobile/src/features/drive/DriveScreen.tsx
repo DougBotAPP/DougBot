@@ -7,7 +7,8 @@ import {
   useArtifacts,
   useDriveFolders,
 } from "@dougbot/client";
-import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
+import { artifactPlace } from "@dougbot/client/lib/drive";
+import { folderChildren, folderIndex, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -96,10 +97,11 @@ export function DriveScreen({
   const search = useDeferredValue(q.trim());
   const filtered = Boolean(search) || type !== "all" || who !== null || when !== "any" || chat !== null;
   const tree = useDriveFolders(orgId);
-  const allFolders = useMemo(() => tree.data?.folders ?? [], [tree.data]);
+  const allFolders = useMemo(() => folderIndex(tree.data?.folders ?? []), [tree.data]);
+  const children = useMemo(() => folderChildren(tree.data?.folders ?? []), [tree.data]);
   const marked = useArtifact(orgId, folderId ? null : highlightId);
   // The folder open; one gone meanwhile is the top.
-  const folder = folderChain(allFolders, folderId ?? marked.data?.folderId ?? null).at(-1) ?? null;
+  const folder = allFolders.get(folderId ?? marked.data?.folderId ?? "") ?? null;
   const here = folder?.id ?? null;
   // A server with no folders lists every file, as one list.
   const noFolders = tree.isError && !tree.data;
@@ -140,8 +142,8 @@ export function DriveScreen({
   const chats = useMemo(() => driveConversations(whole.artifacts ?? []), [whole.artifacts]);
   // The folders in the one open; while looking for something, only files, from every folder under it.
   const folders = useMemo(
-    () => (filtered ? [] : orderFiles(foldersIn(allFolders, here), order, i18n.language)),
-    [filtered, allFolders, here, order, i18n.language],
+    () => (filtered ? [] : orderFiles(foldersIn(children, here), order, i18n.language)),
+    [filtered, children, here, order, i18n.language],
   );
   const suggested = here || filtered ? [] : suggestedFiles(whole.artifacts ?? []);
 
@@ -230,7 +232,7 @@ export function DriveScreen({
   };
   const download = useDownload();
   const fileMenu = (a: Artifact) => {
-    const place = a.channelId && openable(a) ? a.channelId : null;
+    const place = artifactPlace(a) ? a.channelId : null;
     showActionSheet(a.title, [
       { label: t("mobile.drive.open"), onPress: () => openDriveItem(a) },
       { label: t("mobile.files.download"), onPress: () => void download(() => api.artifacts.get(orgId, a.id)) },
@@ -438,7 +440,7 @@ export function DriveScreen({
               </PressScale>
             </View>
             {folders.map((f) => {
-              const holds = folderLine(f, allFolders, (count) => t("drive.folders.files", { count }), i18n.language);
+              const holds = folderLine(f, children, (count) => t("drive.folders.files", { count }), i18n.language);
               return (
                 <DriveRow
                   key={f.id}
@@ -510,14 +512,6 @@ export function DriveScreen({
       ) : null}
     </View>
   );
-}
-
-/** A file whose conversation I can open (not one shared with me from a conversation I'm not in). */
-function openable(a: Artifact): boolean {
-  const au = a.audience;
-  if (au.kind === "channel") return !au.outside;
-  if (au.kind === "dm") return !au.between && !au.gone;
-  return true;
 }
 
 const styles = StyleSheet.create({

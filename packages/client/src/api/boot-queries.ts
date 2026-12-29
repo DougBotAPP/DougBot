@@ -1,10 +1,12 @@
 import {
   hashKey,
+  matchQuery,
   notifyManager,
   type Query,
   type QueryCache,
   type QueryCacheNotifyEvent,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useQuery,
   useQueryClient,
@@ -15,7 +17,7 @@ import { noAnswer } from "../lib/error-checks";
 import { LiveQueryClient } from "../lib/live-query-client";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
-import { keys, ME_HASH } from "./keys";
+import { keys, ME_HASH, queryEntry } from "./keys";
 import type { WorkspaceBoot } from "./types";
 
 // ── Shared query options (also used by route guards) ─────────────────────────
@@ -37,19 +39,19 @@ export function notifyOncePerFrame(
   maxWaitMs = 100,
 ): (callback: () => void) => void {
   let queue: (() => void)[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const flush = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    const due = queue;
-    queue = [];
-    for (const callback of due) callback();
-  };
   return (callback) => {
     queue.push(callback);
     if (queue.length > 1) return;
-    if (frame) frame(flush);
-    timer = setTimeout(flush, frame ? maxWaitMs : 0);
+    const due = queue;
+    const flush = () => {
+      if (queue !== due) return;
+      clearTimeout(timer);
+      queue = [];
+      for (const run of due) run();
+      due.length = 0;
+    };
+    const timer = setTimeout(flush, frame ? maxWaitMs : 0);
+    frame?.(flush);
   };
 }
 
@@ -94,12 +96,18 @@ export const BOOT_SEEDS: Record<
 export const BOOT_PART_NAMES = Object.keys(BOOT_SEEDS) as BootPartName[];
 const BOOT_FRESH_MS = 30_000;
 
-const booting = new Map<string, number>();
-const bootReads = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
+const bootReads = new Map<string, Map<QueryCache, Promise<boolean>>>();
 export const workspaces = new WeakMap<QueryClient, { api: ApiClient; orgId: string }>();
 
 /** Suppresses duplicate mount refetches on stale snapshot lists while `readBoot` for that workspace is in flight. */
-export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(String(query.queryKey[1]));
+export function unlessBooting(query: Pick<Query, "queryKey">) {
+  const reads = bootReads.get(String(query.queryKey[1]));
+  if (!reads) return true;
+  // A key alone asks about the workspace. A mounted query belongs to one cache.
+  if (!("queryHash" in query) || typeof query.queryHash !== "string") return false;
+  for (const cache of reads.keys()) if (cache.get(query.queryHash) === query) return false;
+  return true;
+}
 
 /** Remembers the active workspace and API client so `catchUpWorkspace` can refresh it selectively on reconnect. */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {
@@ -118,6 +126,7 @@ export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string
 
 /** A boot list's cache entry as it stood: how many times it was written (`dataUpdateCount`) and when last. */
 export interface BootEntryMark {
+  entry?: symbol;
   writes: number;
   at: number;
 }
@@ -125,26 +134,48 @@ export interface BootEntryMark {
 /** Each boot list's entry when a boot request left (`markBoot`): what was written since is newer than its answer. */
 export type BootMark = Readonly<Partial<Record<BootPartName, BootEntryMark>>>;
 
+// A removed and recreated list can repeat both the timestamp and the write count.
+const entryIds = new WeakMap<Query, symbol>();
+function entryMark(qc: QueryClient, queryKey: QueryKey): BootEntryMark {
+  const query = queryEntry(qc, queryKey);
+  if (!query) return { writes: 0, at: 0 };
+  let entry = entryIds.get(query);
+  if (!entry) {
+    entry = Symbol();
+    entryIds.set(query, entry);
+  }
+  return { entry, writes: query.state.dataUpdateCount, at: query.state.dataUpdatedAt };
+}
+
 /** Marks every boot list of `orgId` as it stands now, just before its boot request leaves. */
 export function markBoot(qc: QueryClient, orgId: string, asked: readonly BootPartName[] = BOOT_PART_NAMES): BootMark {
   const mark: Partial<Record<BootPartName, BootEntryMark>> = {};
-  for (const name of asked) {
-    const state = qc.getQueryState(BOOT_SEEDS[name].key(orgId));
-    mark[name] = { writes: state?.dataUpdateCount ?? 0, at: state?.dataUpdatedAt ?? 0 };
-  }
+  for (const name of asked) mark[name] = entryMark(qc, BOOT_SEEDS[name].key(orgId));
   return mark;
 }
 
 /**
  * Whether a boot answer may overwrite a list's entry: `now` as it stands, `before` as it stood when the request left
- * (none: no request was marked). Decided by the entry's own write count, never by the clock: a live event written in
+ * (none: no request was marked). Decided by the entry's identity and write count, never by the clock: a live event written in
  * the same millisecond the request left is still a write after it and stays, and what was written before it in that
  * millisecond is still older than the answer. With no mark only an entry that holds nothing takes the answer.
  */
 export function bootMayOverwrite(now: BootEntryMark | undefined, before: BootEntryMark | undefined): boolean {
   if (!now || now.writes === 0) return true;
   if (!before) return false;
-  return now.writes === before.writes && now.at === before.at;
+  return now.entry === before.entry && now.writes === before.writes && now.at === before.at;
+}
+
+// Most missing parts are reported together. Match the union once, including custom query hashes.
+function refreshMissing(qc: QueryClient, missing: QueryKey[]) {
+  if (!missing.length) return;
+  const hashes = new Set(missing.map(hashKey));
+  void qc.invalidateQueries({
+    predicate: (query) =>
+      query.options.queryKeyHashFn
+        ? missing.some((queryKey) => matchQuery({ queryKey, exact: true }, query))
+        : hashes.has(query.queryHash),
+  });
 }
 
 /** Seeds all 13 first-screen queries from a `GET …/boot` payload, invalidating any part that failed or was absent. */
@@ -154,30 +185,28 @@ export function seedBoot(
   boot: WorkspaceBoot,
   mark?: BootMark,
   asked: readonly BootPartName[] = BOOT_PART_NAMES,
+  current: () => boolean = () => true,
 ) {
   notifyManager.batch(() => {
+    const missing: QueryKey[] = [];
     for (const name of asked) {
+      if (!current()) return;
       const seed = BOOT_SEEDS[name];
       const part = boot.parts[name];
       const key = seed.key(orgId);
       const body = part?.status === 200 && part.body && typeof part.body === "object" ? part.body : null;
       const value = body ? seed.of(body as Record<string, unknown>) : undefined;
-      if (value === undefined) {
-        void qc.invalidateQueries({ queryKey: key, exact: true });
-        continue;
-      }
-      const state = qc.getQueryState(key);
-      const now = state ? { writes: state.dataUpdateCount, at: state.dataUpdatedAt } : undefined;
-      if (!bootMayOverwrite(now, mark?.[name])) continue;
-      qc.setQueryData(key, value);
+      if (value === undefined) missing.push(key);
+      else if (bootMayOverwrite(entryMark(qc, key), mark?.[name])) qc.setQueryData(key, value);
     }
-    qc.setQueryData(keys.boot(orgId), Date.now());
+    if (current()) refreshMissing(qc, missing);
+    if (current()) qc.setQueryData(keys.boot(orgId), Date.now());
   });
 }
 
 /**
  * Fetches `GET …/boot` once per workspace and seeds every first-screen cache. Joins any in-flight boot read for the
- * same client and workspace, ignores answers settled after sign-out, and falls back to individual invalidation on error.
+ * same cache and workspace, ignores answers after sign-out and refreshes the affected lists together on error.
  */
 export function readBoot(
   qc: QueryClient,
@@ -187,38 +216,48 @@ export function readBoot(
 ): Promise<boolean> {
   const boot = api.orgs.boot?.bind(api.orgs);
   if (!boot && !prefetched) return Promise.resolve(false);
-  const reads = bootReads.get(qc) ?? new Map<string, Promise<boolean>>();
-  bootReads.set(qc, reads);
-  const going = reads.get(orgId);
+  const cache = qc.getQueryCache();
+  const reads = bootReads.get(orgId) ?? new Map<QueryCache, Promise<boolean>>();
+  const going = reads.get(cache);
   if (going) return going;
-  const landed = qc.getQueryState(keys.boot(orgId))?.dataUpdatedAt ?? 0;
-  if (!force && Date.now() - landed < BOOT_FRESH_MS) return Promise.resolve(true);
+  const landed = qc.getQueryState(keys.boot(orgId))?.dataUpdatedAt;
+  if (!force && landed !== undefined && Date.now() - landed < BOOT_FRESH_MS) return Promise.resolve(true);
   const mark = markBoot(qc, orgId);
-  let cleared = false;
-  const stopWatching = qc.getQueryCache().subscribe((event) => {
-    if (event.type === "removed" && event.query.queryKey[0] === keys.me[0]) cleared = true;
+  // Release immediately on sign-out. Neither completion path may touch the next account's read.
+  const current = (): boolean => reads.get(cache) === read;
+  const release = () => {
+    if (!current()) return;
+    stopWatching();
+    reads.delete(cache);
+    if (!reads.size) bootReads.delete(orgId);
+  };
+  const stopWatching = cache.subscribe(({ type, query }) => {
+    if (type === "removed" && query.queryKey[0] === keys.me[0]) release();
   });
-  booting.set(orgId, (booting.get(orgId) ?? 0) + 1);
-  const req = prefetched ?? (boot as NonNullable<typeof boot>)(orgId);
-  const read = req
-    .then((answer) => {
-      if (cleared) return false;
-      seedBoot(qc, orgId, answer, mark);
-      return true;
-    })
-    .catch(() => {
-      for (const name of BOOT_PART_NAMES)
-        void qc.invalidateQueries({ queryKey: BOOT_SEEDS[name].key(orgId), exact: true });
+  const fetchAndSeed = async () => {
+    try {
+      const answer = await (prefetched ?? (boot as NonNullable<typeof boot>)(orgId));
+      seedBoot(qc, orgId, answer, mark, BOOT_PART_NAMES, current);
+      return current();
+    } catch {
+      if (current())
+        refreshMissing(
+          qc,
+          BOOT_PART_NAMES.map((name) => BOOT_SEEDS[name].key(orgId)),
+        );
       return false;
-    })
-    .finally(() => {
-      stopWatching();
-      const left = (booting.get(orgId) ?? 1) - 1;
-      if (left > 0) booting.set(orgId, left);
-      else booting.delete(orgId);
-      reads.delete(orgId);
-    });
-  reads.set(orgId, read);
+    } finally {
+      release();
+    }
+  };
+  // Publish before invoking the service. It can synchronously reenter or end the session.
+  let start!: () => void;
+  const read = new Promise<boolean>((resolve) => {
+    start = () => resolve(fetchAndSeed());
+  });
+  reads.set(cache, read);
+  bootReads.set(orgId, reads);
+  start();
   return read;
 }
 
@@ -334,10 +373,22 @@ export function onQueryEvent(cache: QueryCache, hash: string, types: readonly Qu
   const readers = byHash.get(hash) ?? new Set<QueryReader>();
   byHash.set(hash, readers);
   // After the render in course, never during it: the first reader to render makes the query, which says `added`.
-  const reader = { types, changed: notifyManager.batchCalls(changed) };
+  let pending = false;
+  const deliver = () => {
+    pending = false;
+    if (readers.has(reader)) changed();
+  };
+  const reader = {
+    types,
+    changed: () => {
+      if (pending) return;
+      pending = true;
+      notifyManager.schedule(deliver);
+    },
+  };
   readers.add(reader);
   return () => {
-    readers.delete(reader);
+    if (!readers.delete(reader)) return;
     if (readers.size > 0) return;
     if (byHash.get(hash) === readers) byHash.delete(hash);
     if (byHash.size > 0) return;

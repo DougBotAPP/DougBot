@@ -17,22 +17,25 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { cutText } from "@dougbot/tokens/text";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { clipWords, cutWhole } from "@dougbot/ui/clip";
+import { ROUTINE_EVENTS, type RoutineEvent } from "@dougbot/ui/routine-events";
 import { getAgent } from "./agents";
 import { type AiStatusDeps, rightHandWorkAi } from "./ai-status";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS, OWN_ACTION_NAME } from "./approval-rules";
 import { cancelRoutineAhead, type RoutineAheadView, routinesAhead } from "./approvals";
 import {
+  ACCESS_COLUMNS,
   audienceSql,
   canTalkTo,
   keptFor,
   managesRoutinesOf,
-  managesRoutinesSql,
   speakerFor,
   speakerOf,
   talkError,
 } from "./audience";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
 import { type BrainEffortSetting, brainOf } from "./brain-settings";
@@ -53,13 +56,14 @@ import {
   syncConnectorTrigger,
 } from "./connector-triggers";
 import { type ContextDeps, judgeOf, schedulesOf } from "./context/summaries";
-import { cronTimes, nextCronTime, zonedTimeForward } from "./cron";
-import { dashboardRights, viewerOf } from "./dashboards/access";
+import { type CronSpec, cronTimes, nextCronTime, parseCron, zonedTimeForward } from "./cron";
+import { dashboardSeerSql } from "./dashboards/access";
 import { isWidgetChangeRun, widgetFiring, widgetRunStarting } from "./dashboards/refresh-fire";
 import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboards/refresh-ledger";
 import { isPersonAgentDmKey, openDm, openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishMessageCreated, publishRoutineRuns, publishUserEvent } from "./events";
+import { groupBy } from "./groups";
 import { checkGuardrailPause } from "./guardrails";
 import { releaseRoutineEmails } from "./mail/inbound";
 import {
@@ -71,7 +75,6 @@ import {
   syncMailWatch,
   watchesOf,
 } from "./mail/watches";
-import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
 import { notifyRoutineFailed, resolveRoutinePaused } from "./notification-producers";
 import {
@@ -82,10 +85,10 @@ import {
   onceCancelIfOf,
   onceConditionMet,
 } from "./once-tasks";
-import { can, getMembership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
-import { maySql } from "./permissions";
 import { isRightHand } from "./right-hand";
+import { saidMany } from "./right-hand-proactive";
 import { localCheck, rondaGate, rondaModelOf } from "./ronda";
 import { isRondaTarget } from "./ronda-changes";
 import { finishLocalCheck, reviewAuthorized } from "./ronda-local";
@@ -104,12 +107,20 @@ import {
 } from "./routine-brief";
 import {
   enqueueRoutineJob,
+  insertRoutineSlots,
   lockRoutine,
   MAX_ROUTINE_COOLDOWN_MINUTES,
   queueEventRun,
   startGatheredRun,
 } from "./routine-events";
-import { claimRoutineRun, haltRoutineRuns, makeWayForRun, skipRoutineRun, unclaimRoutineRun } from "./routine-firing";
+import {
+  claimRoutineRun,
+  haltRoutineRuns,
+  makeWayForRun,
+  skipRoutineRun,
+  tooLate,
+  unclaimRoutineRun,
+} from "./routine-firing";
 import {
   DEFAULT_HOOK_METHODS,
   ensureRoutineHook,
@@ -144,16 +155,13 @@ import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type Sc
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
 import { calendarReader } from "./sector-cards/google-calendar";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
+import { storedZones } from "./time-zone-names";
+import { totalTokens } from "./token-counts";
 import { alwaysAsks } from "./tools/gateway";
 import { isRoutineSend } from "./tools/run-policy";
 import { checkUsageCap } from "./usage-caps";
-import {
-  assertMayContinuePause,
-  overrideUsagePause,
-  type PastPlanReason,
-  pauseContinuesPastPlan,
-  USAGE_WAIT_CODES,
-} from "./usage-pause";
+import { assertMayContinuePause, overrideUsagePause, pausesPastPlan, USAGE_WAIT_CODES } from "./usage-pause";
+import { userNamesOf } from "./user-names";
 
 export { startRoutineRun } from "./routine-room";
 
@@ -169,7 +177,6 @@ const {
   machineAccounts,
   machines,
   messages,
-  organizationMembers,
   users,
   webhookEndpoints,
   dashboards,
@@ -209,47 +216,7 @@ export type RoutineTarget =
   | { type: "widget"; widgetId: string; dashboardId: string };
 // App events are addressed to a binding. They cannot be selected by a workspace-wide subscription.
 export const APP_ROUTINE_EVENTS = ["app.record_created", "app.agent_trigger"] as const;
-export const ROUTINE_EVENTS = [
-  "sentry.issue_created",
-  "github.pr_opened",
-  "issue.created",
-  "issue.status_changed",
-  "issue.assigned",
-  "issue.overdue",
-  "deploy.succeeded",
-  /** A comment or reply on a file in Frame.io (its webhook, `webhooks.ts`). */
-  "frameio.comment_created",
-  /** A file finished uploading to Frame.io, a new version of one included. */
-  "frameio.file_uploaded",
-  /** New mail in a watched mailbox folder (only through an `email` trigger: it needs a watch). */
-  "email.received",
-  /** A call to the routine's own address (only through a `webhook` trigger: ADR 0106). */
-  "webhook.received",
-  /** A message to the workspace's Telegram bot: a private chat with it, or one that mentions or answers it (ADR 0170). */
-  "telegram.message",
-  /** Kanban board events (ADR doug-0089). */
-  "kanban.card_created",
-  "kanban.card_moved",
-  "kanban.card_updated",
-  "kanban.card_stale",
-  "kanban.card_due_soon",
-  /** WhatsApp proactive events (ADR doug-0089). */
-  "whatsapp.message_received",
-  "whatsapp.needs_person",
-  "whatsapp.chat_unanswered",
-  /** Calendar proactive events (ADR doug-0089). */
-  "calendar.event_starting_soon",
-  "calendar.event_ended",
-  /** Approval portal proactive events (ADR doug-0089). */
-  "portal.adjust_requested",
-  "portal.post_approved",
-  /**
-   * A notification from a connected MCP server (docs/adr/doug-0159-mcp-events.md): only through the routine's
-   * `mcp_event_subscriptions`, which say which server and which notifications.
-   */
-  "mcp.event",
-] as const;
-export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
+export { ROUTINE_EVENTS, type RoutineEvent };
 /**
  * The webhook an event comes through (`webhooks.ts`): a routine on it never runs while the workspace has none. The
  * GitHub App's own webhook (`github-app-installs.ts`) keeps installations in step and fires no routine.
@@ -305,36 +272,9 @@ export type RoutineTrigger =
   | { type: "event"; event: RoutineEvent }
   /** A one-off (reminders): fires once at `at`, then the routine is done (inactive). */
   | { type: "once"; at: string; timezone: string; description: string }
-  /**
-   * New mail in a mailbox folder (ADR 0038), filtered; stored as the event
-   * `email.received` plus a `mail_watches` row. `status`: the watch's state
-   * (`needs_reconnect` when the mailbox must be reconnected).
-   */
-  | {
-      type: "email";
-      accountId: string;
-      folder: string;
-      filter: MailFilter;
-      status?: "active" | "needs_reconnect" | "error";
-    }
-  /**
-   * A call to its own address (ADR 0106), stored as the event `webhook.received` plus a `routine_hooks` row. `url`
-   * only for who may manage it (null for everyone else and for agents); `signed`: calls must carry a signature.
-   */
-  | { type: "webhook"; url: string | null; signed: boolean; methods: HookMethod[] }
-  /**
-   * A connector's event (ADR 0130): stored as a webhook routine whose address the provider was given through the
-   * connection (`routine_hooks.source`). `status` `error`: the provider refused it (`lastError`).
-   */
-  | {
-      type: "connector";
-      connectionId: string;
-      event: ConnectorEventId;
-      inboxId: string | null;
-      filter: ConnectorTriggerFilter;
-      status: "active" | "error";
-      lastError: string | null;
-    };
+  | AppApi.RoutineEmailTrigger
+  | AppApi.RoutineWebhookTrigger<HookMethod>
+  | AppApi.RoutineConnectorTrigger;
 
 /**
  * A routine run as Rotinas shows it (ADR 0053 §5): the open ledger states read with its agent run
@@ -342,25 +282,7 @@ export type RoutineTrigger =
  */
 export type RoutineRunStatus = AppApi.RoutineRunStatus;
 
-export interface RoutineRunView {
-  id: string;
-  at: string;
-  status: RoutineRunStatus;
-  /** The coded reason of a skip, miss, failure or stop (the app translates it); `stopped` carries `by`. */
-  code: string | null;
-  codeParams?: Record<string, string>;
-  /** Its record or report, cut in `recentRuns`; '' when the viewer may not see what routines read. */
-  summary: string;
-  /** Recent runs only: its cost (tokens on a plan) relative to the priciest of them (0–1). A share, never money. */
-  weight?: number;
-  /** The brain that ran it (`model`, `claude_code`, `codex`). */
-  brain: string | null;
-  /** The agent's message people saw (its report), for readers. */
-  link: { channelId: string; threadId: string | null; messageId: string } | null;
-  /** While it waits for a person: the approval it waits on, if any (readers only). */
-  approvalId?: string | null;
-  finishedAt: string | null;
-}
+export type RoutineRunView = AppApi.RoutineRun;
 
 /** How much of a run's record a routine's list carries (`recentRuns`); its runs' own list has it whole. */
 const RECORD_EXCERPT = 500;
@@ -374,81 +296,15 @@ export const ROUTINE_WEEK_MS = 7 * 86_400_000;
 /** What a routine is doing now, for its line in Rotinas (`needs_webhook`: its event has no way in, `EVENT_WEBHOOK`). */
 export type RoutineState = AppApi.RoutineState;
 
-export interface RoutineView {
-  reviewId?: string;
-  reviewAi?: boolean;
-  id: string;
-  name: string;
-  agentId: string;
-  /** Null when the viewer may not see it (a DM, Drive or private-channel routine they don't read). */
-  prompt: string | null;
+/** The server always includes the fields that older releases could omit. */
+export interface RoutineView extends AppApi.RoutineSummary<BrainKind, BrainEffortSetting> {
   target: RoutineTarget;
   trigger: RoutineTrigger;
-  active: boolean;
-  nextRunAt: string | null;
-  createdAt: string;
-  access: RoutineAccess;
-  report: RoutineReport;
-  /** Connected-app actions its runs do without asking (`routines.own_actions`): the job its creator set it up for. */
   ownActions: string[];
-  /** An event routine's least minutes between runs (what arrives meanwhile waits and goes together); null: none. */
   cooldownMinutes: number | null;
-  /** Why it turned itself off (a coded reason the app translates); null when a person paused it, or it runs. */
-  pausedReason: string | null;
-  failuresInRow: number;
-  state: RoutineState;
-  /** Its run waits for the agent's computer since then. */
-  waitingFor: { machineId: string; machineName: string; since: string } | null;
-  /**
-   * Its run waits on its plan or budget (`usage_paused`): paused near the limit (ADR 0118) or stopped at it (`limit`).
-   * It picks up at `resetsAt` (null: not known yet). `extraOff`: a plan pause whose window is used up, on an agent
-   * whose long work never uses paid extra usage (`paysExtraUsage`), so Continuar agora is refused
-   * (`pauseContinuesPastPlan`); `extraUsedUp`: the same with no extra usage left. Who may press it: `canManage`.
-   */
-  usagePause: {
-    source: "plan" | "budget";
-    resetsAt: string | null;
-    /** Stopped at the limit itself (not paused near it): nothing to continue, it runs after the reset. */
-    limit: boolean;
-    /** The plan it waits for in words ("Claude", "ChatGPT"); null for a budget. */
-    plan: string | null;
-    extraOff: boolean;
-    extraUsedUp: boolean;
-  } | null;
-  /** Where it thinks: the effective brain (`routines.brain`, else the agent's) and, on a computer brain, the computer's name. */
-  brain: {
-    kind: BrainKind;
-    machineName: string | null;
-    /** True when the routine has an AI of its own (`routines.brain`), false when it follows its agent's. */
-    own?: boolean;
-    /** The routine's own model (or ronda's model), else null. */
-    model?: string | null;
-    /** The routine's own effort when `own` is true, else null. */
-    effort?: BrainEffortSetting | null;
-  };
-  /**
-   * The last week's runs by outcome (`ok`: reported; `skipped`: slots that didn't run, replaced ones too, as in
-   * the run strip; `total`: their sum, without the runs a person stopped).
-   */
-  health: { ok: number; silent: number; failed: number; skipped: number; missed: number; total: number };
-  /** The viewer reads its records and reports (its creator, who manages the agent's routines, its conversation). */
-  canSeeDetails: boolean;
-  /**
-   * The viewer may change, pause, stop or delete it: its creator, and who manages the agent's routines
-   * (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it reaches).
-   */
-  canManage: boolean;
-  /** Whose reach it has (ADR 0053 §2): its creator, kept on edit; null once they left. */
+  usagePause: Required<AppApi.RoutineUsagePause> | null;
   createdByUserId: string | null;
-  lastRun: RoutineRunView | null;
-  /** The last runs, newest first (at most RECENT_RUNS). */
-  recentRuns: RoutineRunView[];
-  /** The last week: runs that started the agent, tokens and cost; `plan` when a computer brain's plan paid. */
-  usage: { runs: number; tokens: number; costNanoUsd: number; billedTo: "api" | "plan" | "mixed" };
-  /** Actions approved ahead for its runs (or waiting to be) that may still run, soonest first; readers only. */
   ahead: RoutineAheadView[];
-  /** A widget's routine (ADR 0135 §4): the widget it redoes, which it opens; absent for any other routine. */
-  widget?: { id: string; dashboardId: string; title: string } | null;
 }
 
 export interface RoutineInput {
@@ -532,31 +388,37 @@ const widgetIdOf = (r: RoutineRow) => {
   return t.type === "widget" ? t.widgetId : "";
 };
 
-/** The board of a widget routine's widget ('' for any other routine). */
-const widgetBoardOf = (r: RoutineRow) => {
-  const t = targetOf(r);
-  return t.type === "widget" ? t.dashboardId : "";
-};
-
 /**
  * Routines lists a widget's routine only while the widget updates on a schedule (ADR 0135 §4): one that updates only
  * when asked has no slot of its own to show.
  */
 const listedInRoutines = (r: RoutineRow) => targetOf(r).type !== "widget" || Boolean(r.cron);
 
+type RoutineSchedule = Pick<RoutineRow, "rule" | "cron" | "timezone">;
+
+/** Memoize a single scheduling decision within one tick, including exhausted series. */
+function scheduleLookup(now: Date, compute: typeof nextRoutineTime) {
+  const times = new Map<string, Date | null>();
+  return (r: RoutineSchedule) => {
+    const key = JSON.stringify([r.rule, r.cron, r.timezone]);
+    if (!times.has(key)) times.set(key, compute(r, now));
+    return times.get(key) ?? null;
+  };
+}
+
 /** The next slot of a scheduled routine after `after`: its rule, else its cron (older routines). */
-export function nextRoutineTime(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, after: Date): Date | null {
+export function nextRoutineTime(r: RoutineSchedule, after: Date): Date | null {
   if (r.rule) return nextOccurrence(r.rule as unknown as ScheduleRule, after);
   return r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", after) : null;
 }
 
-function scheduledTimes(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date) {
+function scheduledTimes(r: RoutineSchedule, from: Date, to: Date, parsed?: CronSpec) {
   if (r.rule) return ruleTimes(r.rule as unknown as ScheduleRule, from, to);
-  return r.cron ? cronTimes(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1), to) : [];
+  return r.cron ? cronTimes(parsed ?? r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1), to) : [];
 }
 
 /** Slots of a scheduled routine in [from, to) (the calendar). */
-export function routineSlots(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date, limit = 200) {
+export function routineSlots(r: RoutineSchedule, from: Date, to: Date, limit = 200) {
   return takeTimes(scheduledTimes(r, from, to), limit);
 }
 
@@ -682,17 +544,13 @@ interface RunDetails {
 
 type RoutineWeekUsage = { routineId: string; tokens: string; cost: string; plan: boolean; api: boolean };
 
-/** Every token a call used (as the usage page counts them). */
-const TOKENS = sql`${usageRecords.inputTokens} + ${usageRecords.outputTokens}
-  + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}`;
-
 /** A lookup that runs only when there is something to look up (else no rows, no round trip). */
 function lookup<T>(keys: readonly unknown[], query: () => PromiseLike<T[]>): Promise<T[]> {
   return keys.length === 0 ? Promise.resolve([]) : Promise.resolve(query());
 }
 
 async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<RunDetails> {
-  const ids = runs.flatMap((r) => (r.agentRunId ? [r.agentRunId] : []));
+  const ids = [...new Set(runs.flatMap((r) => r.agentRunId ?? []))];
   const messageIds = runs.flatMap((r) => (r.messageId ? [r.messageId] : []));
   const [agentRows, usageRows, linkRows] = await Promise.all([
     lookup(ids, () =>
@@ -732,7 +590,7 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
         .select({
           runId: usageRecords.runId,
           cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-          tokens: sql<string>`coalesce(sum(${TOKENS}), 0)`,
+          tokens: sql<string>`coalesce(sum(${totalTokens}), 0)`,
         })
         .from(usageRecords)
         .where(and(eq(usageRecords.orgId, orgId), inArray(usageRecords.runId, ids)))
@@ -747,13 +605,7 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
   ]);
   const waiting = agentRows.filter((a) => a.status === "waiting_approval").map((a) => a.id);
   // Who stopped a run: in its agent run's error, or kept on the routine run when it never started one.
-  const stoppers = [
-    ...new Set([
-      ...agentRows.flatMap((a) => canceledBy(a.error) ?? []),
-      ...runs.flatMap((r) => (r.status === "canceled" && r.summary ? [r.summary] : [])),
-    ]),
-  ];
-  const [approvalRows, nameRows] = await Promise.all([
+  const [approvalRows, names] = await Promise.all([
     lookup(waiting, () =>
       db
         .select({ id: approvals.id, runId: approvals.runId })
@@ -761,9 +613,10 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
         .where(and(eq(approvals.orgId, orgId), inArray(approvals.runId, waiting), eq(approvals.status, "pending")))
         .orderBy(desc(approvals.createdAt)),
     ),
-    lookup(stoppers, () =>
-      db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, stoppers)),
-    ),
+    userNamesOf(db, [
+      ...agentRows.map((a) => canceledBy(a.error)),
+      ...runs.map((r) => (r.status === "canceled" ? r.summary : null)),
+    ]),
   ]);
   const pending = new Map<string, string>();
   for (const a of approvalRows) if (a.runId && !pending.has(a.runId)) pending.set(a.runId, a.id);
@@ -772,7 +625,7 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
     usage: new Map(usageRows.map((u) => [u.runId ?? "", { cost: Number(u.cost), tokens: Number(u.tokens) }])),
     links: new Map(linkRows.map((m) => [m.id, { channelId: m.channelId, threadId: m.threadId }])),
     approvals: pending,
-    names: new Map(nameRows.map((u) => [u.id, u.name])),
+    names,
   };
 }
 
@@ -854,86 +707,124 @@ interface ViewerRights {
   readsServices: boolean;
 }
 
-/**
- * The rights of `viewerId` on each routine; null `viewerId` is the engine itself (an agent's read tool
- * filters on its own): it reads everything and manages nothing.
- */
+type RoutineReader = Pick<RoutineRow, "agentId" | "createdByUserId"> & Partial<Pick<RoutineRow, "target">>;
+
+async function visibleWidgets(
+  db: Database,
+  orgId: string,
+  viewerId: string | null,
+  member: Membership | null,
+  widgetIds: string[],
+  list = false,
+) {
+  // Check the widget's current board too. A stale target must never reveal a moved widget (ADR 0135 §8, §16).
+  const widgets = await lookup(widgetIds, () =>
+    db
+      .select({
+        id: dashboardWidgets.id,
+        dashboardId: dashboardWidgets.dashboardId,
+        title: dashboardWidgets.title,
+      })
+      .from(dashboardWidgets)
+      .innerJoin(
+        dashboards,
+        and(eq(dashboards.id, dashboardWidgets.dashboardId), eq(dashboards.orgId, dashboardWidgets.orgId)),
+      )
+      .where(
+        and(
+          eq(dashboardWidgets.orgId, orgId),
+          inArray(dashboardWidgets.id, widgetIds),
+          isNull(dashboards.deletedAt),
+          list ? eq(dashboardWidgets.draft, false) : undefined,
+          viewerId !== null
+            ? or(
+                and(eq(dashboardWidgets.draft, true), eq(dashboardWidgets.createdByUserId, viewerId)),
+                and(
+                  eq(dashboardWidgets.draft, false),
+                  dashboardSeerSql("dashboards", viewerId, can(member, "administrator")),
+                ),
+              )
+            : undefined,
+        ),
+      ),
+  );
+  return new Map(widgets.map((w) => [w.id, w]));
+}
+
+/** One membership and just the agents and widgets needed by this read. Without rows, agent status needs every agent. */
+async function routineAccess(
+  db: Database,
+  orgId: string,
+  viewerId: string | null,
+  rows?: RoutineRow[],
+  checked?: Membership,
+  list = false,
+) {
+  const agentIds = rows && [...new Set(rows.map((r) => r.agentId))];
+  const widgetIds = [...new Set(rows?.map(widgetIdOf).filter(Boolean))];
+  const [member, agentRows] = await Promise.all([
+    checked ?? (viewerId ? getMembership(db, viewerId, orgId) : null),
+    db
+      .select({ id: agents.id, brain: agents.brain, machineId: agents.machineId, ...ACCESS_COLUMNS })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), agentIds && inArray(agents.id, agentIds))),
+  ]);
+  const talks = speakerOf(member);
+  const managers = new Set<string>();
+  const listed = new Set<string>();
+  if (viewerId && member)
+    for (const a of agentRows) {
+      if (managesRoutinesOf(a, viewerId, member)) managers.add(a.id);
+      if (canTalkTo(a, viewerId, talks) && keptFor(a, viewerId, talks.roleIds)) listed.add(a.id);
+    }
+  const widgetById = await visibleWidgets(db, orgId, viewerId, member, widgetIds, list);
+  const manages = (r: RoutineReader) => !!member && (r.createdByUserId === viewerId || managers.has(r.agentId));
+  const sees = (r: RoutineReader) => {
+    if (viewerId !== null && (!member || !(manages(r) || listed.has(r.agentId)))) return false;
+    const t = r.target as RoutineTarget | undefined;
+    return t?.type !== "widget" || (!!t.dashboardId && widgetById.get(t.widgetId)?.dashboardId === t.dashboardId);
+  };
+  return { member, agentRows, widgetById, manages, sees };
+}
+
+/** The engine reads everything. A person reads records as manager or as a member of the target conversation. */
 async function viewerRights(
   db: Database,
   orgId: string,
   rows: RoutineRow[],
   viewerId: string | null,
-): Promise<Map<string, ViewerRights>> {
+  access: Awaited<ReturnType<typeof routineAccess>>,
+) {
   const channelIds = [...new Set(rows.flatMap((r) => conversationOf(targetOf(r)) ?? []))];
-  const agentIds = [...new Set(rows.map((r) => r.agentId))];
-  const [member, perAgent, channelRows, joined] = await Promise.all([
-    lookup(viewerId ? [viewerId] : [], () =>
-      db
-        .select({
-          approves: maySql(orgId, viewerId ?? "", "approve_actions"),
-          connectors: maySql(orgId, viewerId ?? "", "manage_connectors"),
-        })
-        .from(organizationMembers)
-        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, viewerId ?? ""))),
-    ),
-    lookup(viewerId ? agentIds : [], () =>
-      db
-        .select({ id: agents.id, routines: managesRoutinesSql("agents", sql`${viewerId ?? ""}::text`) })
-        .from(agents)
-        .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds))),
-    ),
-    lookup(channelIds, () =>
-      db
-        .select({ id: channels.id, kind: channels.kind, visibility: channels.visibility })
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
-    ),
-    lookup(viewerId ? channelIds : [], () =>
-      db
-        .select({ channelId: channelMembers.channelId })
-        .from(channelMembers)
-        .where(
-          and(
-            eq(channelMembers.orgId, orgId),
-            eq(channelMembers.userId, viewerId ?? ""),
-            inArray(channelMembers.channelId, channelIds),
-          ),
+  const channelRows = await lookup(channelIds, () =>
+    db
+      .select({ id: channels.id, kind: channels.kind, visibility: channels.visibility, joined: channelMembers.userId })
+      .from(channels)
+      .leftJoin(
+        channelMembers,
+        and(
+          eq(channelMembers.orgId, channels.orgId),
+          eq(channelMembers.channelId, channels.id),
+          eq(channelMembers.userId, viewerId ?? ""),
         ),
-    ),
-  ]);
-  const [me] = member;
-  const managesRoutinesOfAgent = new Set(perAgent.filter((a) => a.routines === true).map((a) => a.id));
-  const publicChannels = new Set(
-    channelRows.filter((c) => c.kind === "channel" && c.visibility === "public").map((c) => c.id),
+      )
+      .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
   );
-  const inChannel = new Set(joined.map((m) => m.channelId));
-  const out = new Map<string, ViewerRights>();
+  const byId = new Map(channelRows.map((c) => [c.id, c]));
+  const rights = new Map<string, ViewerRights>();
   for (const r of rows) {
-    const target = targetOf(r);
-    const channelId = conversationOf(target);
-    const manages = !!viewerId && (r.createdByUserId === viewerId || managesRoutinesOfAgent.has(r.agentId));
-    out.set(r.id, {
+    const channel = byId.get(conversationOf(targetOf(r)) ?? "");
+    const manages = access.manages(r);
+    rights.set(r.id, {
       manages,
-      reads: !viewerId || manages || (!!channelId && inChannel.has(channelId)),
-      publicPrompt: !!channelId && publicChannels.has(channelId),
-      cancelsAhead: manages || me?.approves === true,
-      readsServices: me?.connectors === true,
+      reads: viewerId === null || manages || !!channel?.joined,
+      publicPrompt: channel?.kind === "channel" && channel.visibility === "public",
+      cancelsAhead: manages || can(access.member, "approve_actions"),
+      readsServices: can(access.member, "manage_connectors"),
     });
   }
-  return out;
+  return rights;
 }
-
-const BRAINS: readonly BrainKind[] = [
-  "model",
-  "claude_code",
-  "codex",
-  "cursor",
-  "opencode",
-  "grok",
-  "antigravity",
-  "devin",
-];
-const brainKindOf = (v: unknown): BrainKind => (BRAINS.includes(v as BrainKind) ? (v as BrainKind) : "model");
 
 /** Who paid the week: a computer brain's plan, the API, or both; no usage yet: what its brain would bill. */
 function billedTo(
@@ -957,13 +848,18 @@ async function views(
   rows: RoutineRow[],
   viewerId: string | null,
   hooks?: RoutineHookConfig,
-  now = new Date(),
-  model = false,
+  options: { membership?: Membership; model?: boolean; list?: boolean } = {},
 ): Promise<RoutineView[]> {
+  const { membership, model } = options;
+  const now = new Date();
   const first = rows[0];
   if (!first) return [];
   const orgId = first.orgId;
-  const closed = closedRefusal(await orgStanding(db, orgId)) !== null;
+  const access = await routineAccess(db, orgId, viewerId, rows, membership, options.list);
+  const { agentRows, widgetById } = access;
+  if (membership || model) rows = rows.filter(access.sees);
+  if (!rows.length) return [];
+  const closed = closedRefusal(membership ? membership.standing : await orgStanding(db, orgId)) !== null;
   const ids = rows.map((r) => r.id);
   const since = new Date(now.getTime() - ROUTINE_WEEK_MS);
   const selected = db
@@ -980,18 +876,13 @@ async function views(
     .as("latest");
   const result = await db.select().from(selected).innerJoinLateral(latest, sql`true`).orderBy(desc(latest.createdAt));
   const recentRows = result.map((row) => row.latest);
-  const recent = new Map<string, RunRow[]>();
-  for (const run of recentRows) {
-    const group = recent.get(run.routineId);
-    if (group) group.push(run);
-    else recent.set(run.routineId, [run]);
-  }
+  const recent = groupBy(recentRows, (run) => run.routineId);
   const inWeek = and(eq(routineRuns.orgId, orgId), inArray(routineRuns.routineId, ids), gte(routineRuns.at, since));
   const webhookOf = (r: RoutineRow) => (r.triggerType === "event" ? EVENT_WEBHOOK[r.event as RoutineEvent] : undefined);
   const wantedHooks = [...new Set(rows.flatMap((r) => webhookOf(r) ?? []))];
-  const [details, rights, watches, hookKeys, weekRows, usageRows, agentRows, hookRows, ahead] = await Promise.all([
+  const [details, rights, watches, hookKeys, weekRows, usageRows, hookRows, ahead] = await Promise.all([
     runDetails(db, orgId, recentRows),
-    viewerRights(db, orgId, rows, viewerId),
+    viewerRights(db, orgId, rows, viewerId, access),
     watchesOf(
       db,
       rows.filter((r) => r.event === "email.received").map((r) => r.id),
@@ -1018,24 +909,19 @@ async function views(
         db
           .select({
             routineId: routineRuns.routineId,
-            tokens: sql<string>`coalesce(sum(${TOKENS}), 0)`,
+            tokens: sql<string>`coalesce(sum(${totalTokens}), 0)`,
             cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
             plan: sql<boolean>`coalesce(bool_or(${usageRecords.billedTo} = 'plan'), false)`,
             api: sql<boolean>`coalesce(bool_or(${usageRecords.billedTo} <> 'plan'), false)`,
           })
           .from(routineRuns)
-          .innerJoin(usageRecords, eq(usageRecords.runId, routineRuns.agentRunId))
+          .innerJoin(
+            usageRecords,
+            and(eq(usageRecords.orgId, routineRuns.orgId), eq(usageRecords.runId, routineRuns.agentRunId)),
+          )
           .where(inWeek)
           .groupBy(routineRuns.routineId),
     ),
-    db
-      .select({
-        id: agents.id,
-        brain: agents.brain,
-        machineId: agents.machineId,
-      })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...new Set(rows.map((r) => r.agentId))]))),
     lookup(wantedHooks, () =>
       db
         .selectDistinct({ provider: webhookEndpoints.provider })
@@ -1075,20 +961,7 @@ async function views(
   );
   const machineName = new Map(machineRows.map((m) => [m.id, m.name]));
   const agentById = new Map(agentRows.map((a) => [a.id, a]));
-  // A widget's routine is shown with its widget (ADR 0135 §4).
-  const widgetIds = [...new Set(rows.map(widgetIdOf).filter(Boolean))];
-  const widgetRows = await lookup(widgetIds, () =>
-    db
-      .select({ id: dashboardWidgets.id, dashboardId: dashboardWidgets.dashboardId, title: dashboardWidgets.title })
-      .from(dashboardWidgets)
-      .where(and(eq(dashboardWidgets.orgId, orgId), inArray(dashboardWidgets.id, widgetIds))),
-  );
-  const widgetById = new Map(widgetRows.map((w) => [w.id, w]));
-  const week = new Map<string, { status: string; runs: number; started: number }[]>();
-  for (const w of weekRows) {
-    const entry = { status: w.status, runs: Number(w.runs), started: Number(w.started) };
-    week.set(w.routineId, [...(week.get(w.routineId) ?? []), entry]);
-  }
+  const week = groupBy(weekRows, (row) => row.routineId);
   const usageOf = new Map(usageRows.map((u) => [u.routineId, u]));
   const personalIds = [...new Set([...hookKeys.values()].flatMap((h) => h.source?.connectionId ?? []))];
   const personalOf = new Map(
@@ -1108,12 +981,10 @@ async function views(
     }
   }
   // Paused plan runs Continuar agora would take past the plan with extra usage off: their button is greyed.
-  const pastPlan = new Map<string, PastPlanReason>();
-  for (const a of details.agentRuns.values()) {
-    if (a.waitingCode !== "usage_pause" || a.waitSource === "budget" || !usageWaiting(a)) continue;
-    const reason = await pauseContinuesPastPlan(db, orgId, a.id);
-    if (reason) pastPlan.set(a.id, reason);
-  }
+  const pausedIds = [...details.agentRuns.values()].flatMap((a) =>
+    a.waitingCode === "usage_pause" && a.waitSource !== "budget" && usageWaiting(a) ? [a.id] : [],
+  );
+  const pastPlan = await pausesPastPlan(db, orgId, pausedIds);
   return rows.map((r): RoutineView => {
     const right = rights.get(r.id) as ViewerRights;
     const lastRuns = recent.get(r.id) ?? [];
@@ -1145,7 +1016,7 @@ async function views(
     const agent = agentById.get(r.agentId);
     const ownBrain = routineBrainOf(r.brain);
     const rondaModel = rondaModelOf(r.target).model ?? null;
-    const kind = ownBrain ? ownBrain.brain : rondaModel ? "model" : brainKindOf(agent?.brain);
+    const kind = ownBrain ? ownBrain.brain : rondaModel ? "model" : brainOf(agent?.brain);
     const effectiveMachineId =
       kind !== "model"
         ? ((ownBrain?.account ? accountMachineId.get(ownBrain.account) : undefined) ?? agent?.machineId ?? null)
@@ -1183,9 +1054,9 @@ async function views(
     const outcomes = new Map<string, number>();
     let started = 0;
     for (const w of week.get(r.id) ?? []) {
-      started += w.started;
+      started += Number(w.started);
       const end = endedAs(w.status);
-      if (end) outcomes.set(end, (outcomes.get(end) ?? 0) + w.runs);
+      if (end) outcomes.set(end, (outcomes.get(end) ?? 0) + Number(w.runs));
     }
     const count = (status: RoutineRunStatus) => outcomes.get(status) ?? 0;
     // The week as the app says it, adding up: a slot the next one replaced is a skip (as in the run strip),
@@ -1275,11 +1146,11 @@ export async function getRoutineView(
   id: string,
   hooks?: RoutineHookConfig,
 ) {
-  await requirePermission(db, actorId, orgId, "read");
+  const membership = await requirePermission(db, actorId, orgId, "read");
   const row = await loadRoutine(db, orgId, id);
-  if (!(await routineSeer(db, orgId, actorId))(row)) throw new NotFoundError("Routine not found");
-  const [view] = await views(db, [row], actorId, hooks);
-  return view as RoutineView;
+  const [view] = await views(db, [row], actorId, hooks, { membership });
+  if (!view) throw new NotFoundError("Routine not found");
+  return view;
 }
 
 /** The reader of schedule phrases; none without the context deps (then only cron expressions are read). */
@@ -1301,12 +1172,10 @@ export async function routineTimezone(db: Database, actorId: string, orgId: stri
       throw new ValidationError("Unknown time zone", "schedule.unknown_timezone", { timezone: chosen });
     return chosen;
   }
-  const settings = await getOrgSettings(db, actorId, orgId);
-  const [me] = await db
-    .select({ timezone: schema.organizationMembers.timezone })
-    .from(schema.organizationMembers)
-    .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, actorId)));
-  return me?.timezone || settings.timezone || "UTC";
+  await requirePermission(db, actorId, orgId, "read");
+  const row = await storedZones(db, orgId, actorId);
+  if (!row) throw new NotFoundError("Organization not found");
+  return row.personal || row.workspace || "UTC";
 }
 
 /** A schedule phrase (any language) → cron and rule in the creator's time zone, read by the schedule reader. */
@@ -1432,12 +1301,25 @@ async function resolveTrigger(
   return { ...none, triggerType: "event", event: trigger.event as string | null, nextRunAt: null as Date | null };
 }
 
+async function requireWidgetAccess(db: Database, actorId: string, member: Membership, routine: RoutineRow) {
+  const target = targetOf(routine);
+  if (target.type !== "widget") return;
+  const seen = await visibleWidgets(db, routine.orgId, actorId, member, [target.widgetId]);
+  if (!target.dashboardId || seen.get(target.widgetId)?.dashboardId !== target.dashboardId)
+    throw new NotFoundError("Routine not found");
+}
+
 /**
  * Who manages the agent's routines (`managesRoutinesOf`, ADR 0085 addendum of 2026-11-17): who edits the agent (its
  * owner, who manages it, its "Quem pode editar") and "Criar rotinas" where it reaches, never a private agent's.
  */
-export async function requireRoutineManager(db: Database, actorId: string, orgId: string, agentId: string) {
+export async function requireRoutineManager(db: Database, actorId: string, orgId: string, source: string | RoutineRow) {
+  const agentId = typeof source === "string" ? source : source.agentId;
   const membership = await requirePermission(db, actorId, orgId, "read");
+  if (typeof source !== "string") {
+    if (source.orgId !== orgId) throw new NotFoundError("Routine not found");
+    await requireWidgetAccess(db, actorId, membership, source);
+  }
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!managesRoutinesOf(agent, actorId, membership))
@@ -1541,6 +1423,44 @@ function cooldownOf(minutes: number | null | undefined, triggerType: string): nu
 const startsRuns = (triggerType: string, target: RoutineTarget) =>
   triggerType !== "once" && !(target.type === "conversation" && target.reminder);
 
+// Temporal is optional on older runtimes. Only the transition iterator is needed here.
+interface ZoneInstant {
+  epochMilliseconds: number;
+  offsetNanoseconds: number;
+  getTimeZoneTransition(direction: "next"): ZoneInstant | null;
+}
+const temporal = (
+  globalThis as typeof globalThis & {
+    Temporal?: { Instant: { fromEpochMilliseconds(ms: number): { toZonedDateTimeISO(zone: string): ZoneInstant } } };
+  }
+).Temporal;
+
+/**
+ * When every wall minute has the same remainder and offsets are multiples of the interval, so do all real slots.
+ * A spring gap can introduce one other minute (the end of the gap). Folds and duplicate slots only remove runs.
+ * If we can't establish that spacing, inspect the actual series below.
+ */
+function evenlySpaced(minutes: number[], zone: string, start: number) {
+  const step = MIN_ROUTINE_INTERVAL_MS / 60_000;
+  const residue = (minutes[0] ?? 0) % step;
+  if (60 % step || !minutes.every((m) => m % step === residue)) return false;
+  if (zone === "UTC") return true;
+  try {
+    let at = temporal?.Instant.fromEpochMilliseconds(start - 1).toZonedDateTimeISO(zone);
+    if (!at || at.offsetNanoseconds % (MIN_ROUTINE_INTERVAL_MS * 1e6)) return false;
+    while (true) {
+      const next: ZoneInstant | null = at.getTimeZoneTransition("next");
+      if (!next || next.epochMilliseconds >= start + FREQUENCY_WINDOW_MS) return true;
+      if (next.offsetNanoseconds % (MIN_ROUTINE_INTERVAL_MS * 1e6)) return false;
+      if (next.offsetNanoseconds > at.offsetNanoseconds && (next.epochMilliseconds / 60_000 - residue) % step)
+        return false;
+      at = next;
+    }
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Refuses a schedule whose real occurrences (DST and month ends included) come closer than the
  * minimum interval anywhere in the next year.
@@ -1551,8 +1471,12 @@ export function checkFrequency(
   now = new Date(),
 ) {
   if (r.triggerType !== "schedule" || !startsRuns(r.triggerType, target)) return;
+  const rule = r.rule as unknown as ScheduleRule | null;
+  const cron = !rule && r.cron ? parseCron(r.cron) : undefined;
+  const minutes = cron ? [...cron.minutes] : (rule?.times ?? ["09:00"]).map((t) => Number(t.split(":")[1]));
+  if (evenlySpaced(minutes, rule?.timezone ?? r.timezone ?? "UTC", now.getTime())) return;
   let previous = Number.NEGATIVE_INFINITY;
-  for (const at of scheduledTimes(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS))) {
+  for (const at of scheduledTimes(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS), cron)) {
     if (at.getTime() - previous < MIN_ROUTINE_INTERVAL_MS) {
       throw new ValidationError("A routine can run at most every 15 minutes", "routine.too_frequent", {
         minutes: MIN_ROUTINE_INTERVAL_MS / 60_000,
@@ -1650,12 +1574,7 @@ export const ROUTINE_NAME_FROM_PROMPT = 60;
  * with "…" when it is longer. Cut mid-word, a name read "…nesta DM privada com" with the person's name gone.
  */
 export function routineNameOf(prompt: string): string {
-  const line = (prompt.split("\n")[0] ?? "").trim();
-  if (line.length <= ROUTINE_NAME_FROM_PROMPT) return line;
-  const cut = line.slice(0, ROUTINE_NAME_FROM_PROMPT - 1);
-  const space = cut.lastIndexOf(" ");
-  const words = (space > ROUTINE_NAME_FROM_PROMPT / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/u, "");
-  return `${words}…`;
+  return clipWords(prompt.split("\n", 1)[0]?.trim() ?? "", ROUTINE_NAME_FROM_PROMPT);
 }
 
 /** A claim belongs to the account, including after a rename, pause or deletion. The job and claim commit together. */
@@ -1807,7 +1726,7 @@ export async function createRoutine(
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   // A routine asks the agent on its creator's behalf: only people who can talk to it create one.
   if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
-  const prompt = input.prompt.trim().slice(0, 10_000);
+  const prompt = cutText(input.prompt.trim(), 10_000);
   if (!prompt) throw new ValidationError("Say what the agent should do", "routine.prompt_required");
   await checkTarget(db, orgId, agent.id, input.target, actorId);
   const trigger = await resolveTrigger(deps, actorId, orgId, input.trigger);
@@ -1832,7 +1751,7 @@ export async function createRoutine(
         input.brain,
       )
     : null;
-  const name = input.name?.trim().slice(0, 120) || routineNameOf(prompt) || "Routine";
+  const name = cutWhole(input.name?.trim() ?? "", 120) || routineNameOf(prompt) || "Routine";
   if (input.reviewId) {
     if (
       trigger.triggerType !== "schedule" ||
@@ -1959,63 +1878,19 @@ export async function listRoutines(db: Database, actorId: string, orgId: string,
     .from(routines)
     .where(and(eq(routines.orgId, orgId), isNull(routines.deletedAt)))
     .orderBy(routines.createdAt);
-  const sees = await routineSeer(db, orgId, actorId);
-  // A widget's routine shows only to who sees its board (ADR 0135 §8): a private board's are its owner's alone.
-  const boardIds = [...new Set(rows.map(widgetBoardOf).filter(Boolean))];
-  const viewer = viewerOf(membership, actorId);
-  const boards = await lookup(boardIds, () =>
-    db
-      .select()
-      .from(dashboards)
-      .where(and(eq(dashboards.orgId, orgId), inArray(dashboards.id, boardIds))),
-  );
-  const seenBoards = new Set(boards.filter((b) => dashboardRights(b, viewer).see).map((b) => b.id));
-  const listed = (r: RoutineRow) => listedInRoutines(r) && (!widgetBoardOf(r) || seenBoards.has(widgetBoardOf(r)));
-  return views(
-    db,
-    rows.filter((r) => sees(r) && listed(r)),
-    actorId,
-    hooks,
-  );
+  return views(db, rows.filter(listedInRoutines), actorId, hooks, { membership, list: true });
 }
 
-/**
- * Whether `viewerId` sees a routine at all (its name, schedule, runs): its creator, who manages the agent's routines
- * (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it reaches) or who talks to the agent and whose workings weren't kept from them (`keptFor`). A
- * private agent's routines stay hidden from who merely holds "Criar rotinas" or "Editar qualquer agente" (ADR 0085 addendum
- * of 2026-11-17), so an agent hidden from someone doesn't show through its routines on Início, Rotinas or the calendar.
- */
+/** The same audience for routine names in the calendar, impact review and agent status (ADR 0085). */
 export async function routineSeer(
   db: Database,
   orgId: string,
   viewerId: string,
-): Promise<(r: Pick<RoutineRow, "agentId" | "createdByUserId">) => boolean> {
-  const [membership, agentRows] = await Promise.all([
-    getMembership(db, viewerId, orgId),
-    db
-      .select({
-        id: agents.id,
-        ownerUserId: agents.ownerUserId,
-        audienceMode: agents.audienceMode,
-        audienceUserIds: agents.audienceUserIds,
-        audienceRoleIds: agents.audienceRoleIds,
-        editorUserIds: agents.editorUserIds,
-        editorRoleIds: agents.editorRoleIds,
-      })
-      .from(agents)
-      .where(eq(agents.orgId, orgId)),
-  ]);
-  const talks = speakerOf(membership);
-  const listed = new Set(
-    agentRows
-      .filter(
-        (a) =>
-          (canTalkTo(a, viewerId, talks) && keptFor(a, viewerId, talks.roleIds)) ||
-          managesRoutinesOf(a, viewerId, membership),
-      )
-      .map((a) => a.id),
-  );
-  return (r) => r.createdByUserId === viewerId || listed.has(r.agentId);
+  rows?: RoutineRow[],
+  membership?: Membership,
+) {
+  if (rows?.length === 0) return (_r: RoutineReader) => false;
+  return (await routineAccess(db, orgId, viewerId, rows, membership)).sees;
 }
 
 /**
@@ -2040,7 +1915,7 @@ export async function listOrgRoutines(
       ),
     )
     .orderBy(routines.createdAt);
-  return views(db, rows, options.viewerId ?? null, undefined, undefined, true);
+  return views(db, rows, options.viewerId ?? null, undefined, { model: true, list: true });
 }
 
 async function loadRoutine(db: Database, orgId: string, id: string, options: { deleted?: boolean } = {}) {
@@ -2055,6 +1930,7 @@ async function loadRoutine(db: Database, orgId: string, id: string, options: { d
 /** Edit: its creator, or who manages the agent's routines (`managesRoutinesOf`, ADR 0085 addendum of 2026-11-17). */
 async function requireRoutineEditor(db: Database, actorId: string, orgId: string, routine: RoutineRow) {
   const membership = await requirePermission(db, actorId, orgId, "read");
+  await requireWidgetAccess(db, actorId, membership, routine);
   if (routine.createdByUserId === actorId) return membership;
   const agent = await getAgent(db, orgId, routine.agentId);
   if (!agent || !managesRoutinesOf(agent, actorId, membership)) {
@@ -2195,12 +2071,12 @@ export async function updateRoutine(
     }
   }
   if (patch.name !== undefined) {
-    const name = patch.name.trim().slice(0, 120);
+    const name = cutWhole(patch.name.trim(), 120);
     if (!name) throw new ValidationError("Give the routine a name", "routine.name_required");
     set.name = name;
   }
   if (patch.prompt !== undefined) {
-    const prompt = patch.prompt.trim().slice(0, 10_000);
+    const prompt = cutText(patch.prompt.trim(), 10_000);
     if (!prompt) throw new ValidationError("Say what the agent should do", "routine.prompt_required");
     set.prompt = prompt;
   }
@@ -2568,7 +2444,7 @@ export async function duplicateRoutine(
 ) {
   const { db } = deps;
   const current = await loadRoutine(db, orgId, id);
-  const membership = await requireRoutineManager(db, actorId, orgId, current.agentId);
+  const membership = await requireRoutineManager(db, actorId, orgId, current);
   if (current.proactivity?.reviewId) throw new ForbiddenError("Only one review per connection");
   // A widget has one routine (ADR 0135 §4): a copy would redo it twice.
   if (targetOf(current).type === "widget") throw new ForbiddenError(WIDGET_ROUTINE_FIXED, "routine.widget_fixed");
@@ -2594,7 +2470,7 @@ export async function duplicateRoutine(
       ...copy,
       ...(isRondaTarget(current.target) ? { proactivity: { ...current.proactivity, scheduledAi: false } } : {}),
       brain: copiedBrain,
-      name: (options.name?.trim() || `${current.name} (copy)`).slice(0, 120),
+      name: cutWhole(options.name?.trim() ?? "", 120) || cutWhole(`${current.name} (copy)`, 120),
       active: false,
       nextRunAt: null,
       pausedReason: null,
@@ -2638,7 +2514,7 @@ export async function setRoutineActive(
   active: boolean,
 ): Promise<RoutineView> {
   const current = await loadRoutine(deps.db, orgId, id);
-  await requireRoutineManager(deps.db, actorId, orgId, current.agentId);
+  await requireRoutineManager(deps.db, actorId, orgId, current);
   // A routine waiting on a person's own connection stays off unless it is theirs.
   const waitsOn = active ? await connectorOf(deps.db, current.id) : null;
   const refusal = waitsOn ? await connectorRefusal(deps.db, current, waitsOn.connectionId) : null;
@@ -2704,37 +2580,66 @@ export async function resumeRoutineBySystem(
   id: string,
   actor: { type: "agent" | "system"; id: string | null },
 ): Promise<boolean> {
-  const current = await loadRoutine(deps.db, orgId, id);
-  if (current.triggerType !== "schedule") return false;
-  const [row] = await deps.db
-    .update(routines)
-    .set({
-      active: true,
-      nextRunAt: nextRoutineTime(current, new Date()),
-      updatedAt: new Date(),
-      pausedReason: null,
-      failuresInRow: 0,
-    })
-    .where(
-      and(
-        eq(routines.id, id),
-        eq(routines.orgId, orgId),
-        eq(routines.active, false),
-        eq(routines.pausedReason, "failing"),
-      ),
-    )
-    .returning({ id: routines.id });
-  if (!row) return false;
-  await recordAudit(deps.db, {
-    orgId,
-    actor,
-    action: "routine.resumed",
-    target: { type: "routine", id },
-    details: { name: current.name, after: "failing" },
+  return (await resumeRoutinesBySystem(deps, orgId, id, actor)) > 0;
+}
+
+/** Lock in a common order. A schedule or pause edited since the readiness check waits for a new check.
+ * The receipt, audit and resume must either all commit or all be retried. */
+export async function resumeRoutinesBySystem(
+  deps: { db: Database; pubsub?: PubSub },
+  orgId: string,
+  requested: string | { id: string; version: string; receipt: string }[],
+  actor: { type: "agent" | "system"; id: string | null },
+) {
+  if (typeof requested !== "string" && !requested.length) return 0;
+  const resumed = await deps.db.transaction(async (tx) => {
+    const candidates =
+      typeof requested === "string"
+        ? sql`select ${requested}::uuid as id,null::text as version,null::text as receipt`
+        : sql`select * from jsonb_to_recordset(${JSON.stringify(requested)}::jsonb) as x(id uuid,version text,receipt text)`;
+    const locked = rowsOf<
+      Pick<RoutineRow, "id" | "name" | "cron" | "rule" | "timezone" | "triggerType" | "active" | "pausedReason"> & {
+        receipt: string | null;
+      }
+    >(
+      await tx.execute(sql`
+        select r.id,r.name,r.rule,r.cron,r.timezone,r.trigger_type as "triggerType",r.active,r.paused_reason as "pausedReason",c.receipt
+        from routines r join (${candidates}) c on r.id=c.id
+        where r.org_id=${orgId} and r.deleted_at is null and (c.version is null or r.xmin::text=c.version)
+        order by r.id for update of r`),
+    );
+    if (typeof requested === "string" && !locked.length) throw new NotFoundError("Routine not found");
+    const rows = locked.filter((r) => !r.active && r.triggerType === "schedule" && r.pausedReason === "failing");
+    if (!rows.length) return [];
+    const now = new Date();
+    const next = scheduleLookup(now, nextRoutineTime);
+    const changes = rows.map((r) => ({ id: r.id, next: next(r) }));
+    await tx.execute(sql`update routines r set active=true,next_run_at=v.next,updated_at=${now.toISOString()},
+      paused_reason=null,failures_in_row=0
+      from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as v(id uuid,next timestamptz)
+      where r.id=v.id and r.org_id=${orgId}`);
+    await saidMany(
+      tx,
+      orgId,
+      rows.flatMap((r) => r.receipt ?? []),
+    );
+    await recordAuditBatch(
+      tx,
+      orgId,
+      rows.map((r) => ({
+        actor,
+        action: "routine.resumed",
+        target: { type: "routine", id: r.id },
+        details: { name: r.name, after: "failing" },
+      })),
+    );
+    return rows.map((r) => r.id);
   });
-  await resolveRoutinePaused(deps, orgId, id).catch(() => {});
-  await publishListChanged(deps.pubsub, orgId, "routines");
-  return true;
+  if (resumed.length) {
+    await resolveRoutinePaused(deps, orgId, resumed).catch(() => {});
+    await publishListChanged(deps.pubsub, orgId, "routines");
+  }
+  return resumed.length;
 }
 
 /**
@@ -2748,27 +2653,23 @@ export async function queueRoutineRun(
   trigger: "schedule" | "manual",
 ) {
   return deps.db.transaction(async (tx) => {
-    const [run] = await tx
-      .insert(routineRuns)
-      .values({
+    const [run] = await insertRoutineSlots(tx, [
+      {
         orgId: routine.orgId,
         routineId: routine.id,
         at,
         trigger,
         ...(trigger === "manual" && routine.proactivity?.reviewId ? { event: { reviewRequested: true } } : {}),
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!run) return null;
-    await enqueueRoutineJob(tx, run);
-    return run;
+      },
+    ]);
+    return run ?? null;
   });
 }
 
 /** "Rodar agora". */
 export async function runRoutineNow(deps: RoutineDeps, actorId: string, orgId: string, id: string) {
   const routine = await loadRoutine(deps.db, orgId, id);
-  await requireRoutineManager(deps.db, actorId, orgId, routine.agentId);
+  await requireRoutineManager(deps.db, actorId, orgId, routine);
   // A person is waiting on this one: told now, where a scheduled slot just passes.
   await assertCanWork(deps.db, orgId, routine.agentId);
   // A try queued for later after a failure (`retryOutsideFailure`, the only scheduled run queued ahead of its time)
@@ -2804,9 +2705,10 @@ export async function listRoutineRuns(
   orgId: string,
   id: string,
 ): Promise<RoutineRunView[]> {
-  await requirePermission(db, actorId, orgId, "read");
+  const membership = await requirePermission(db, actorId, orgId, "read");
   const routine = await loadRoutine(db, orgId, id, { deleted: true });
-  if (!(await routineSeer(db, orgId, actorId))(routine)) throw new NotFoundError("Routine not found");
+  const access = await routineAccess(db, orgId, actorId, [routine], membership);
+  if (!access.sees(routine)) throw new NotFoundError("Routine not found");
   const [runs, rights] = await Promise.all([
     db
       .select()
@@ -2814,7 +2716,7 @@ export async function listRoutineRuns(
       .where(and(eq(routineRuns.orgId, orgId), eq(routineRuns.routineId, routine.id), NOT_HELD))
       .orderBy(desc(routineRuns.at))
       .limit(100),
-    viewerRights(db, orgId, [routine], actorId),
+    viewerRights(db, orgId, [routine], actorId, access),
   ]);
   const details = await runDetails(db, orgId, runs);
   const reads = rights.get(routine.id)?.reads ?? false;
@@ -2843,18 +2745,12 @@ const fireSpread = sql`case
 const firesAt = sql`${routines.nextRunAt} + ((hashtext(${routines.id}::text) & 2147483647) % ${fireSpread}) * interval '1 second'`;
 
 /** The latest slot of a scheduled routine still worth running at `now` (`ROUTINE_CATCH_UP_MS`), if it has one. */
-function latestSlotInTime(r: RoutineRow, now: Date): Date | null {
-  if (r.triggerType !== "schedule") return null;
+function latestSlotInTime(r: RoutineSchedule, now: Date): Date | null {
   let latest: Date | null = null;
-  let at = nextRoutineTime(r, new Date(now.getTime() - ROUTINE_CATCH_UP_MS));
-  while (at && at <= now) {
-    latest = at;
-    at = nextRoutineTime(r, at);
-  }
+  const from = new Date(now.getTime() - ROUTINE_CATCH_UP_MS);
+  for (const at of scheduledTimes(r, from, new Date(now.getTime() + 1))) latest = at;
   return latest;
 }
-
-const tooLate = (slot: Date, now: Date) => now.getTime() - slot.getTime() > ROUTINE_CATCH_UP_MS;
 
 /** A one-off that missed its time never runs: the person who scheduled it hears so, and what was approved for it ends. */
 async function onceMissed(deps: RoutineDeps, run: Pick<RunRow, "id" | "orgId" | "routineId">) {
@@ -2879,58 +2775,54 @@ async function onceMissed(deps: RoutineDeps, run: Pick<RunRow, "id" | "orgId" | 
 export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
   const missed: { run: RunRow; once: boolean }[] = [];
   const count = await deps.db.transaction(async (tx) => {
-    const due = await tx
-      .select()
+    // Restrict the volatile advisory lock to the ordered, row-locked batch.
+    const { id, orgId, triggerType, nextRunAt, cron, rule, timezone } = routines;
+    const candidates = tx
+      .select({ id, orgId, triggerType, nextRunAt, cron, rule, timezone })
       .from(routines)
       .where(
         and(
           eq(routines.active, true),
+          isNull(routines.deletedAt),
           inArray(routines.triggerType, ["schedule", "once"]),
-          isNotNull(routines.nextRunAt),
           lte(routines.nextRunAt, now),
           sql`${firesAt} <= ${now.toISOString()}::timestamptz`,
         ),
       )
       .orderBy(firesAt)
       .limit(100)
-      .for("update", { skipLocked: true });
-    let fired = 0;
-    for (const r of due) {
-      const lock = rowsOf<{ ok: boolean }>(
-        await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${`routine:${r.id}`}, 0)) as ok`),
-      );
-      if (lock[0]?.ok === false) continue;
+      .for("update", { skipLocked: true })
+      .as("due");
+    const due = await tx
+      .select()
+      .from(candidates)
+      .where(sql`pg_try_advisory_xact_lock(hashtextextended('routine:' || ${candidates.id}::text,0))`);
+    if (!due.length) return 0;
+
+    const next = scheduleLookup(now, nextRoutineTime);
+    const latest = scheduleLookup(now, latestSlotInTime);
+    const slots: (typeof routineRuns.$inferInsert)[] = [];
+    const ended = new Map<string, boolean>();
+    const changes = due.map((r) => {
+      const once = r.triggerType === "once";
       const slot = r.nextRunAt as Date;
-      const next = r.triggerType === "schedule" ? nextRoutineTime(r, now) : null;
-      await tx.update(routines).set({ nextRunAt: next, updatedAt: now }).where(eq(routines.id, r.id));
+      const base = { routineId: r.id, orgId: r.orgId, trigger: "schedule" };
       const late = tooLate(slot, now);
-      const at = late ? latestSlotInTime(r, now) : slot;
-      if (late) {
-        const [gone] = await tx
-          .insert(routineRuns)
-          .values({
-            orgId: r.orgId,
-            routineId: r.id,
-            at: slot,
-            trigger: "schedule",
-            status: "missed",
-            code: "stale",
-            finishedAt: now,
-          })
-          .onConflictDoNothing()
-          .returning();
-        // With a newer slot about to run, nothing follows the old one's end.
-        if (gone && !at) missed.push({ run: gone, once: r.triggerType === "once" });
-      }
-      if (!at) continue;
-      const [run] = await tx
-        .insert(routineRuns)
-        .values({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" })
-        .onConflictDoNothing()
-        .returning();
-      if (!run) continue;
-      await enqueueRoutineJob(tx, run);
-      fired++;
+      const at = late ? (once ? null : latest(r)) : slot;
+      if (late) slots.push({ ...base, at: slot, status: "missed", code: "stale", finishedAt: now });
+      if (at) slots.push({ ...base, at });
+      else ended.set(r.id, once);
+      return { id: r.id, next: once ? null : next(r) };
+    });
+    // Even a conflicting run consumes its slot. Only a miss without a replacement has end effects.
+    await tx.execute(sql`update routines r set next_run_at=v.next,updated_at=${now.toISOString()}
+      from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as v(id uuid,next timestamptz)
+      where r.id=v.id`);
+    const inserted = await insertRoutineSlots(tx, slots);
+    let fired = 0;
+    for (const run of inserted) {
+      if (run.status === "queued") fired++;
+      else if (ended.has(run.routineId)) missed.push({ run, once: ended.get(run.routineId) === true });
     }
     return fired;
   });
@@ -3027,7 +2919,7 @@ export async function executeRoutineRun(deps: RoutineDeps, routineRunId: string)
     await endRoutineRun(
       deps,
       { orgId: run.orgId, routineId: run.routineId, routineRunId: run.id },
-      { status: "failed", code: "error", detail: reason.slice(0, 300) },
+      { status: "failed", code: "error", detail: cutText(reason, 300) },
     );
   }
 }
@@ -3074,10 +2966,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   }
   // A plain reminder only posts the agent's message, with no model call: a spent usage cap never holds it, or the
   // person misses what they asked to be told for a reason that has nothing to do with it.
-  const plainReminder = (() => {
-    const t = targetOf(routine);
-    return t.type === "conversation" && t.reminder === true;
-  })();
+  const target = targetOf(routine);
+  const plainReminder = target.type === "conversation" && target.reminder === true;
   if (routine.proactivity?.reviewId && run.trigger === "manual" && !reviewAuthorized(routine.proactivity, run))
     return skip("ronda_nothing");
   const local = localCheck(routine, run.trigger);
@@ -3104,7 +2994,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   const paused = async (reason: RoutinePausedReason) => {
     await pauseRoutine(deps, routine, reason);
     // A widget's routine says it on its widget (ADR 0135 §6).
-    if (targetOf(routine).type === "widget") await widgetRoutineHeld(deps, routine, reason).catch(() => {});
+    if (target.type === "widget") await widgetRoutineHeld(deps, routine, reason).catch(() => {});
     return skip(reason);
   };
   const creator = routine.createdByUserId;
@@ -3118,7 +3008,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   if (!canTalkTo(agent, creator, speakerOf(membership))) return paused("audience");
   const reviewId = routine.proactivity?.reviewId;
   const owner =
-    typeof reviewId === "string" && targetOf(routine).type === "dm"
+    typeof reviewId === "string" && target.type === "dm"
       ? await reviewOwner(db, run.orgId, creator, reviewId, agent.id)
       : null;
   if (reviewId && !owner) return skip("ronda_nothing");
@@ -3139,7 +3029,6 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       await cancelRoutineAhead(deps, routine.orgId, routine.id, null);
     }
   };
-  const target = targetOf(routine);
   const ref = { orgId: routine.orgId, routineId: routine.id, routineRunId: run.id };
 
   if (target.type === "conversation" && target.reminder) {
@@ -3489,7 +3378,7 @@ export async function takeOverRoutine(
 ): Promise<RoutineView> {
   const { db } = deps;
   const current = await loadRoutine(db, orgId, routineId);
-  await requireRoutineManager(db, actorId, orgId, current.agentId);
+  await requireRoutineManager(db, actorId, orgId, current);
   const agent = await getAgent(db, orgId, current.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
@@ -3548,6 +3437,66 @@ const reminderView = (r: RoutineRow): ReminderView => {
   };
 };
 
+type OnceInput = { agentId: string; channelId: string; threadId: string | null; at: Date; timezone: string };
+
+async function onceAgent(db: Database, requesterId: string, orgId: string, agentId: string) {
+  const membership = await requirePermission(db, requesterId, orgId, "post");
+  const agent = await getAgent(db, orgId, agentId);
+  if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
+  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw talkError(agent);
+  return agent;
+}
+
+// One-off runs can act and always report. A plain reminder posts its text directly.
+async function saveOnce(
+  { db, pubsub }: RoutineDeps,
+  requesterId: string,
+  orgId: string,
+  { at, timezone, agentId }: OnceInput,
+  {
+    target,
+    ...fields
+  }: { name: string; prompt: string; description: string; target: Extract<RoutineTarget, { type: "conversation" }> },
+) {
+  const [row] = await db
+    .insert(routines)
+    .values({
+      ...fields,
+      orgId,
+      agentId,
+      target,
+      triggerType: "once",
+      access: "act",
+      report: "always",
+      timezone,
+      onceAt: at,
+      nextRunAt: at,
+      createdByUserId: requesterId,
+    })
+    .returning();
+  if (!row) throw new Error("one-off insert returned nothing");
+  markOrgResource(orgId, "onceRoutines");
+  const { delivery, recipient, cancelIf } = target;
+  await recordAudit(db, {
+    orgId,
+    ...(delivery ? { actor: { type: "person" as const, id: requesterId } } : actingFor(requesterId)),
+    action: "routine.created",
+    target: { type: "routine", id: row.id },
+    details: {
+      agentId,
+      trigger: "once",
+      via: "agent",
+      delivery,
+      recipient: recipient?.kind,
+      cancelIf: cancelIf?.waitFor,
+    },
+  });
+  await publishListChanged(pubsub, orgId, "routines");
+  return row;
+}
+
+const reminderName = (message: string) => cutWhole(message.split("\n", 1)[0] ?? "", 60) || "…";
+
 /**
  * A one-off reminder in the conversation it was asked in (a routine with
  * `trigger: once`, listed in Rotinas, cancellable). The person who asked is
@@ -3557,12 +3506,7 @@ export async function createReminder(
   deps: RoutineDeps,
   requesterId: string,
   orgId: string,
-  input: {
-    agentId: string;
-    channelId: string;
-    threadId: string | null;
-    at: Date;
-    timezone: string;
+  input: OnceInput & {
     description: string;
     message: string;
     forUserId?: string;
@@ -3571,11 +3515,8 @@ export async function createReminder(
   },
 ): Promise<ReminderView> {
   const { db } = deps;
-  const membership = await requirePermission(db, requesterId, orgId, "post");
-  const agent = await getAgent(db, orgId, input.agentId);
-  if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw talkError(agent);
-  const message = input.message.trim().slice(0, 2000);
+  const agent = await onceAgent(db, requesterId, orgId, input.agentId);
+  const message = cutText(input.message.trim(), 2000);
   if (!message) throw new ValidationError("Say what to remind", "reminder.text_required");
   if (input.forUserId && input.forUserId !== requesterId) {
     const [member] = await db
@@ -3591,37 +3532,18 @@ export async function createReminder(
     reminder: !input.askAgent,
     forUserId: input.forUserId ?? requesterId,
   };
-  const [row] = await db
-    .insert(routines)
-    .values({
-      orgId,
-      agentId: agent.id,
-      // The app marks it as a reminder (translated); the name is just its text.
-      name: message.split("\n")[0]?.slice(0, 60) ?? "",
-      prompt: message,
-      target: target as unknown as Record<string, unknown>,
-      triggerType: "once",
-      access: "act",
-      // Asked to do it at that time: that run reports, every time (a one-off has nothing to compare with).
-      report: "always",
-      timezone: input.timezone,
-      description: input.description,
-      onceAt: input.at,
-      nextRunAt: input.at,
-      createdByUserId: requesterId,
-    })
-    .returning();
-  if (!row) throw new Error("reminder insert returned nothing");
-  markOrgResource(orgId, "onceRoutines");
-  await recordAudit(db, {
+  const row = await saveOnce(
+    deps,
+    requesterId,
     orgId,
-    ...actingFor(requesterId),
-    action: "routine.created",
-    target: { type: "routine", id: row.id },
-    details: { agentId: agent.id, trigger: "once", via: "agent" },
-  });
-  // Rotinas and the calendar show it at once.
-  await publishListChanged(deps.pubsub, orgId, "routines");
+    { ...input, agentId: agent.id },
+    {
+      name: reminderName(message),
+      prompt: message,
+      target,
+      description: input.description,
+    },
+  );
   return reminderView(row);
 }
 
@@ -3639,12 +3561,7 @@ export async function createOnceTask(
   deps: RoutineDeps,
   requesterId: string,
   orgId: string,
-  input: {
-    agentId: string;
-    channelId: string;
-    threadId: string | null;
-    at: Date;
-    timezone: string;
+  input: OnceInput & {
     title: string;
     text: string;
     recipient?: OnceRecipient | null;
@@ -3655,11 +3572,8 @@ export async function createOnceTask(
   now = new Date(),
 ): Promise<RoutineView> {
   const { db } = deps;
-  const membership = await requirePermission(db, requesterId, orgId, "post");
-  const agent = await getAgent(db, orgId, input.agentId);
-  if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw talkError(agent);
-  const text = input.text.trim().slice(0, MAX_ONCE_TASK_TEXT);
+  const agent = await onceAgent(db, requesterId, orgId, input.agentId);
+  const text = cutText(input.text.trim(), MAX_ONCE_TASK_TEXT);
   if (!text) throw new ValidationError("Say what to do or send", "once.text_required");
   if (Number.isNaN(input.at.getTime()) || input.at.getTime() <= now.getTime()) {
     throw new ValidationError("That time has already passed.", "when.past");
@@ -3691,43 +3605,19 @@ export async function createOnceTask(
     ...(recipient ? { recipient } : {}),
     ...(input.cancelIf ? { cancelIf: { ...input.cancelIf, since: now.toISOString() } } : {}),
   };
-  const name = input.title.trim().slice(0, 120) || routineNameOf(text) || "Task";
-  const [row] = await db
-    .insert(routines)
-    .values({
-      orgId,
-      agentId: agent.id,
+  const name = cutWhole(input.title.trim(), 120) || routineNameOf(text) || "Task";
+  const row = await saveOnce(
+    deps,
+    requesterId,
+    orgId,
+    { ...input, agentId: agent.id, timezone },
+    {
       name,
       prompt: text,
-      target: target as unknown as Record<string, unknown>,
-      triggerType: "once",
-      access: "act",
-      // It happens once: its run tells how it went, never "only when there is news".
-      report: "always",
-      timezone,
+      target,
       description: describeWhen(input.at, timezone, now),
-      onceAt: input.at,
-      nextRunAt: input.at,
-      createdByUserId: requesterId,
-    })
-    .returning();
-  if (!row) throw new Error("one-off task insert returned nothing");
-  markOrgResource(orgId, "onceRoutines");
-  await recordAudit(db, {
-    orgId,
-    actor: { type: "person", id: requesterId },
-    action: "routine.created",
-    target: { type: "routine", id: row.id },
-    details: {
-      agentId: agent.id,
-      trigger: "once",
-      via: "agent",
-      delivery: input.delivery,
-      ...(recipient ? { recipient: recipient.kind } : {}),
-      ...(input.cancelIf ? { cancelIf: input.cancelIf.waitFor } : {}),
     },
-  });
-  await publishListChanged(deps.pubsub, orgId, "routines");
+  );
   const [view] = await views(db, [row], requesterId, deps.hooks);
   return view as RoutineView;
 }
@@ -3745,7 +3635,7 @@ export async function calendarReminders(
   from: Date,
   to: Date,
   channelIds: ReadonlySet<string>,
-  sees: (r: RoutineRow) => boolean,
+  viewer: Membership | ((r: RoutineRow) => boolean),
 ) {
   const rows = await db
     .select()
@@ -3762,6 +3652,7 @@ export async function calendarReminders(
       ),
     )
     .orderBy(routines.nextRunAt);
+  const sees = typeof viewer === "function" ? viewer : await routineSeer(db, orgId, userId, rows, viewer);
   return rows.flatMap((r) => {
     const { id, message, at, forUserId, channelId, threadId } = reminderView(r);
     const canCancel = r.createdByUserId === userId;
@@ -3773,22 +3664,32 @@ export async function calendarReminders(
   });
 }
 
-/** The person's pending reminders (created by them), soonest first. */
-export async function listReminders(db: Database, requesterId: string, orgId: string) {
+const pendingOnce = (requesterId: string, orgId: string) =>
+  and(
+    eq(routines.orgId, orgId),
+    eq(routines.createdByUserId, requesterId),
+    eq(routines.triggerType, "once"),
+    eq(routines.active, true),
+  );
+
+async function pendingReminders(db: Database, requesterId: string, orgId: string, conversationOnly: boolean) {
   const rows = await db
     .select()
     .from(routines)
     .where(
       and(
-        eq(routines.orgId, orgId),
-        eq(routines.createdByUserId, requesterId),
-        eq(routines.triggerType, "once"),
-        eq(routines.active, true),
+        pendingOnce(requesterId, orgId),
+        conversationOnly ? sql`${routines.target}->>'type' = 'conversation'` : undefined,
       ),
     )
     .orderBy(routines.nextRunAt)
-    .limit(50);
+    .limit(conversationOnly ? 100 : 50);
   return rows.map(reminderView);
+}
+
+/** The person's pending reminders (created by them), soonest first. */
+export function listReminders(db: Database, requesterId: string, orgId: string) {
+  return pendingReminders(db, requesterId, orgId, false);
 }
 
 /**
@@ -3807,15 +3708,7 @@ export async function cancelReminder(
   const [row] = await db
     .update(routines)
     .set({ active: false, nextRunAt: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(routines.id, id),
-        eq(routines.orgId, orgId),
-        eq(routines.createdByUserId, requesterId),
-        eq(routines.triggerType, "once"),
-        eq(routines.active, true),
-      ),
-    )
+    .where(and(eq(routines.id, id), pendingOnce(requesterId, orgId)))
     .returning();
   if (!row) throw new NotFoundError("Reminder not found");
   await cancelRoutineAhead(deps, orgId, id, requesterId);
@@ -3866,7 +3759,7 @@ export async function updateReminder(
   now = new Date(),
 ): Promise<ReminderView> {
   const { db } = deps;
-  const message = change.message?.trim().slice(0, 2000);
+  const message = change.message && cutText(change.message.trim(), 2000);
   if (!change.at && !message) throw new ValidationError("Say what to change", "reminder.nothing_to_change");
   if (change.at && change.at.at.getTime() <= now.getTime()) {
     throw new ValidationError("That time has already passed.", "when.past");
@@ -3888,18 +3781,10 @@ export async function updateReminder(
             description: change.at.description,
           }
         : {}),
-      ...(message ? { prompt: message, name: message.split("\n")[0]?.slice(0, 60) ?? "" } : {}),
+      ...(message ? { prompt: message, name: reminderName(message) } : {}),
       updatedAt: now,
     })
-    .where(
-      and(
-        eq(routines.id, id),
-        eq(routines.orgId, orgId),
-        eq(routines.createdByUserId, requesterId),
-        eq(routines.triggerType, "once"),
-        eq(routines.active, true),
-      ),
-    )
+    .where(and(eq(routines.id, id), pendingOnce(requesterId, orgId)))
     .returning();
   if (!row) throw new NotFoundError("Reminder not found");
   await recordAudit(db, {
@@ -4014,19 +3899,5 @@ export async function createReminderFromApp(
 /** The person's pending reminders in conversations (from the app or asked to an agent), soonest first. */
 export async function listMyReminders(db: Database, requesterId: string, orgId: string): Promise<ReminderView[]> {
   await requirePermission(db, requesterId, orgId, "read");
-  const rows = await db
-    .select()
-    .from(routines)
-    .where(
-      and(
-        eq(routines.orgId, orgId),
-        eq(routines.createdByUserId, requesterId),
-        eq(routines.triggerType, "once"),
-        eq(routines.active, true),
-        sql`${routines.target}->>'type' = 'conversation'`,
-      ),
-    )
-    .orderBy(routines.nextRunAt)
-    .limit(100);
-  return rows.map(reminderView);
+  return pendingReminders(db, requesterId, orgId, true);
 }

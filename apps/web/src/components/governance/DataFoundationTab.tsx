@@ -289,7 +289,7 @@ function EntryForm({ source, onDone }: { source: DataSource; onDone: () => void 
           {t("governance.discard")}
         </Button>
         <Button variant="primary" loading={save.isPending} onClick={submit}>
-          {t("governance.save")}
+          {t("common.save")}
         </Button>
       </div>
     </div>

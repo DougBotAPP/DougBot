@@ -36,6 +36,7 @@ import {
   wakeFollowUp,
 } from "../src";
 import { decideTurnEnd, type TurnEnd } from "../src/continuation";
+import { agentInGeneral, alertFrom, gateRun, workingRun } from "./autonomy-fixtures";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /** Autonomy brakes (ADR 0131): proactive agents, bounded where nobody asked. */
@@ -50,54 +51,12 @@ afterEach(async () => {
 
 const { agentRuns, autonomySignals, messages, outbox } = schema;
 
-async function agentOf(name: string, handle: string, brakes: Record<string, unknown> = {}) {
-  const a = await createAgent(
-    f.db,
-    f.owner.id,
-    f.org.id,
-    { name, handle, role: "Dev", credentialId: f.credential.id },
-    { model: "claude-sonnet-5-5" },
-  );
-  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: a.id });
-  if (Object.keys(brakes).length > 0)
-    await f.db.update(schema.agents).set({ autonomyBrakes: brakes }).where(eq(schema.agents.id, a.id));
-  return a;
-}
-
 /** The agent under test set to ask before costly work nobody asked for (the default is to go ahead). */
 const askFirst = () =>
   f.db
     .update(schema.agents)
     .set({ autonomyBrakes: { costly: "ask" } })
     .where(eq(schema.agents.id, f.agent.id));
-
-/** An agent's message nobody asked for (no run, no person at its root): a routine's or an alert's. */
-const alert = (agentId: string, body: string) =>
-  insertMessage(f.db, {
-    orgId: f.org.id,
-    channelId: f.general.id,
-    author: { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
-    body,
-  });
-
-/** A run of `agentId` working on `trigger`. */
-async function working(agentId: string, triggerId: string, status: "running" | "done" = "running") {
-  const [run] = await f.db
-    .insert(agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: f.general.id,
-      threadRootId: triggerId,
-      triggerMessageId: triggerId,
-      trigger: "mention",
-      hop: 2,
-      status,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return run;
-}
 
 const signalsOf = async (kind: string) => (await f.db.select().from(autonomySignals)).filter((s) => s.kind === kind);
 const jobsOf = async (kind: string) => (await f.db.select().from(outbox)).filter((j) => j.kind === kind);
@@ -161,7 +120,7 @@ describe("asking means waiting (§1)", () => {
     const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "olha o benchmark",
     });
-    const run = await working(f.agent.id, asked.id, "done");
+    const run = await workingRun(f, f.agent.id, asked.id, "done");
     await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
@@ -181,8 +140,8 @@ describe("asking means waiting (§1)", () => {
 
 test("§1: a follow-up of work nobody asked for, whose question is open, waits and looks again; it isn't canceled, and says it's held once", async () => {
   f = await setup();
-  const trigger = await alert(f.agent.id, "Benchmark noturno ficou 30% mais lento");
-  const run = await working(f.agent.id, trigger.id, "done");
+  const trigger = await alertFrom(f, f.agent.id, "Benchmark noturno ficou 30% mais lento");
+  const run = await workingRun(f, f.agent.id, trigger.id, "done");
   await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
@@ -236,15 +195,7 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
   test("the first try posts one proposal card; go lets that run do it; the run hears each decision", async () => {
     f = await setup();
     await askFirst();
-    const trigger = await alert(f.agent.id, "Erro novo em produção");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Erro novo em produção");
     // A person's request never meets the gate.
     expect(await costlyGate(f, at, { kind: "person", personId: f.owner.id }, "pr", "gh pr create")).toBeNull();
     // Nor a routine's own run: its brief is its creator's go.
@@ -275,15 +226,7 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
 
   test("what a source the workspace set up sends is asked-for work: no card, only the hourly PR cap", async () => {
     f = await setup();
-    const trigger = await alert(f.agent.id, "Sentry: TypeError em checkout https://sentry.example.com/issues/7/");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Sentry: TypeError em checkout https://sentry.example.com/issues/7/");
     await f.db
       .update(schema.agents)
       .set({ autonomyBrakes: { never: ["install"], maxPrsPerHour: 1 } })
@@ -302,20 +245,12 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
   test("a go clicked after the asking run ended reaches the run it wakes: no second card", async () => {
     f = await setup();
     await askFirst();
-    const trigger = await alert(f.agent.id, "Erro novo em produção");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Erro novo em produção");
     expect((await costlyGate(f, at, UNATTENDED, "pr", "gh pr create"))?.code).toBe("autonomy.needs_go");
-    await f.db.update(agentRuns).set({ status: "done" }).where(eq(agentRuns.id, run.id));
+    await f.db.update(agentRuns).set({ status: "done" }).where(eq(agentRuns.id, at.runId));
     const [proposal] = await signalsOf("proposal");
     await decideCostlyProposal(f, f.owner.id, f.org.id, proposal?.id ?? "", "go");
-    const woken = (await f.db.select().from(agentRuns)).filter((r) => r.id !== run.id);
+    const woken = (await f.db.select().from(agentRuns)).filter((r) => r.id !== at.runId);
     expect(woken).toHaveLength(1);
     const next = woken[0];
     if (!next) throw new Error("no woken run");
@@ -332,15 +267,7 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
       .update(schema.agents)
       .set({ autonomyBrakes: { costly: "ask", never: ["install"], maxPrsPerHour: 1 } })
       .where(eq(schema.agents.id, f.agent.id));
-    const trigger = await alert(f.agent.id, "Erro novo em produção");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Erro novo em produção");
     expect(await costlyGate(f, at, UNATTENDED, "long", "step 41", true)).toBeNull();
     expect(await costlyGate(f, at, UNATTENDED, "pr", "gh pr create a", true)).toBeNull();
     expect((await costlyGate(f, at, UNATTENDED, "pr", "gh pr create b", true))?.code).toBe("autonomy.pr_limit");
@@ -351,15 +278,7 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
   test("the person a card is for says go or not now; only the agent's owner or an admin says always or never", async () => {
     f = await setup();
     await askFirst();
-    const trigger = await alert(f.agent.id, "Erro novo em produção");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Erro novo em produção");
     const member = await addMember(f.db, f.org.id, "member", "Rui");
     await costlyGate(f, at, UNATTENDED, "pr", "gh pr create");
     // A card for a person who doesn't manage the agent (as a routine's creator would get).
@@ -381,21 +300,13 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
   test("always and never are remembered on the agent; the hourly PR cap holds even with a go", async () => {
     f = await setup();
     await askFirst();
-    const trigger = await alert(f.agent.id, "Sentry: TypeError em checkout");
-    const run = await working(f.agent.id, trigger.id);
-    const at = {
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-    };
+    const at = await gateRun(f, "Sentry: TypeError em checkout");
     await costlyGate(f, at, UNATTENDED, "install", "npm install left-pad");
     const [proposal] = await signalsOf("proposal");
     await decideCostlyProposal(f, f.owner.id, f.org.id, proposal?.id ?? "", "never");
     const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
     expect(autonomySettings(agent?.autonomyBrakes).never).toEqual(["install"]);
-    const other = await working(f.agent.id, (await alert(f.agent.id, "outro")).id);
+    const other = await workingRun(f, f.agent.id, (await alertFrom(f, f.agent.id, "outro")).id);
     expect((await costlyGate(f, { ...at, runId: other.id }, UNATTENDED, "install", "npm i x"))?.code).toBe(
       "autonomy.never",
     );
@@ -420,8 +331,8 @@ describe("costly work an agent starts on its own, set to ask first, needs a go (
     };
     f = await setup({ toolSources: [{ name: "fake-prompt", tools: async () => [prompt] }] });
     await askFirst();
-    const trigger = await alert(f.agent.id, "Sentry: erro antigo de freeze");
-    const run = await working(f.agent.id, trigger.id);
+    const trigger = await alertFrom(f, f.agent.id, "Sentry: erro antigo de freeze");
+    const run = await workingRun(f, f.agent.id, trigger.id);
     const tools = f.tools;
     if (!tools) throw new Error("no tools");
     const out = await tools.invoke(
@@ -463,12 +374,13 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("the same alert while the agent is still on it joins that run instead of a second one", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     const body = "Sentry: TypeError em checkout https://sentry.example.com/issues/42/?ref=1";
-    const one = await alert(f.agent.id, body);
+    const one = await alertFrom(f, f.agent.id, body);
     expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, one, [ada.id])).wake).toEqual([ada.id]);
-    const run = await working(ada.id, one.id);
-    const again = await alert(
+    const run = await workingRun(f, ada.id, one.id);
+    const again = await alertFrom(
+      f,
       f.agent.id,
       "Sentry: TypeError em checkout (3 events) https://sentry.example.com/issues/42",
     );
@@ -482,9 +394,9 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("a burst of one alert starts one run: a wake whose run is still starting counts as open work", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     const body = "Sentry: TypeError em checkout https://sentry.example.com/issues/42/";
-    const burst = await Promise.all([1, 2, 3].map(() => alert(f.agent.id, body)));
+    const burst = await Promise.all([1, 2, 3].map(() => alertFrom(f, f.agent.id, body)));
     const outs = await Promise.all(burst.map((m) => brakeWakes({ db: f.db, judge: fakeJudge(0) }, m, [ada.id])));
     expect(outs.filter((o) => o.wake.length > 0)).toHaveLength(1);
     expect(outs.filter((o) => o.held.get(ada.id) === "linked")).toHaveLength(2);
@@ -493,15 +405,15 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test(`${LOOP_MAX} tries at one item in a day: it stops and a person hears it once`, async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     const body = (n: number) => `Sentry: ANR freeze on main thread ${n}ms https://sentry.example.com/issues/7/`;
     for (let i = 0; i < LOOP_MAX; i++) {
-      const m = await alert(f.agent.id, body(100 + i));
+      const m = await alertFrom(f, f.agent.id, body(100 + i));
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, m, [ada.id])).wake).toEqual([ada.id]);
-      await working(ada.id, m.id, "done");
+      await workingRun(f, ada.id, m.id, "done");
     }
     for (const n of [1, 2]) {
-      const m = await alert(f.agent.id, body(200 + n));
+      const m = await alertFrom(f, f.agent.id, body(200 + n));
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, m, [ada.id])).held.get(ada.id)).toBe("loop");
     }
     const stops = (await f.db.select().from(messages)).filter(
@@ -513,9 +425,9 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("noise goes to one digest an hour later, not to work", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     for (const n of [1, 2, 3]) {
-      const m = await alert(f.agent.id, `Sentry: ResizeObserver loop limit exceeded (${n})`);
+      const m = await alertFrom(f, f.agent.id, `Sentry: ResizeObserver loop limit exceeded (${n})`);
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0.9) }, m, [ada.id])).held.get(ada.id)).toBe("digest");
     }
     expect(await postAutonomyDigests(f)).toBe(0);
@@ -531,11 +443,11 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("an agent at its cap of unrequested work looks again later", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada", { maxUnrequested: 1 });
-    const first = await alert(f.agent.id, "Deploy falhou no job build-web");
+    const ada = await agentInGeneral(f, "Ada", "ada", { maxUnrequested: 1 });
+    const first = await alertFrom(f, f.agent.id, "Deploy falhou no job build-web");
     expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, first, [ada.id])).wake).toEqual([ada.id]);
-    await working(ada.id, first.id);
-    const second = await alert(f.agent.id, "Fila de e-mails parada há 20 min");
+    await workingRun(f, ada.id, first.id);
+    const second = await alertFrom(f, f.agent.id, "Fila de e-mails parada há 20 min");
     expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, second, [ada.id])).held.get(ada.id)).toBe("later");
     const [later] = await jobsOf(LATER_JOB);
     expect(later?.payload).toMatchObject({ messageId: second.id, agentId: ada.id, look: 1 });
@@ -543,20 +455,20 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("a run of work nobody asked for parked on a person or an approval holds no room: the next one starts", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada", { maxUnrequested: 1 });
-    const first = await alert(f.agent.id, "Deploy falhou no job build-web");
+    const ada = await agentInGeneral(f, "Ada", "ada", { maxUnrequested: 1 });
+    const first = await alertFrom(f, f.agent.id, "Deploy falhou no job build-web");
     expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, first, [ada.id])).wake).toEqual([ada.id]);
-    const parked = await working(ada.id, first.id);
+    const parked = await workingRun(f, ada.id, first.id);
     for (const status of ["waiting_input", "waiting_approval"] as const) {
       await f.db.update(agentRuns).set({ status }).where(eq(agentRuns.id, parked.id));
-      const next = await alert(f.agent.id, `Fila de e-mails parada (${status})`);
+      const next = await alertFrom(f, f.agent.id, `Fila de e-mails parada (${status})`);
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, next, [ada.id])).wake).toEqual([ada.id]);
     }
   });
 
   test("parked runs of work nobody asked for still meet a ceiling: a burst of items can't each open a card", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada", { maxUnrequested: 1 });
+    const ada = await agentInGeneral(f, "Ada", "ada", { maxUnrequested: 1 });
     const items = [
       "Deploy falhou",
       "Fila de e-mails parada",
@@ -566,19 +478,23 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
     ];
     expect(items).toHaveLength(UNREQUESTED_OPEN_PER_SLOT);
     for (const body of items) {
-      const item = await alert(f.agent.id, body);
+      const item = await alertFrom(f, f.agent.id, body);
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, item, [ada.id])).wake).toEqual([ada.id]);
-      const run = await working(ada.id, item.id);
+      const run = await workingRun(f, ada.id, item.id);
       await f.db.update(agentRuns).set({ status: "waiting_approval" }).where(eq(agentRuns.id, run.id));
     }
-    const next = await alert(f.agent.id, "Webhook de pagamentos falhando");
+    const next = await alertFrom(f, f.agent.id, "Webhook de pagamentos falhando");
     expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, next, [ada.id])).held.get(ada.id)).toBe("later");
   });
 
   test("work an agent handed on on purpose is never set aside as noise", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
-    const note = await alert(f.agent.id, "Sentry: ResizeObserver loop limit exceeded, veja se é o mesmo do checkout");
+    const ada = await agentInGeneral(f, "Ada", "ada");
+    const note = await alertFrom(
+      f,
+      f.agent.id,
+      "Sentry: ResizeObserver loop limit exceeded, veja se é o mesmo do checkout",
+    );
     const out = await brakeWakes({ db: f.db, judge: fakeJudge(0.9) }, note, [ada.id], { triage: false });
     expect(out.wake).toEqual([ada.id]);
     expect(await signalsOf("digest")).toHaveLength(0);
@@ -586,11 +502,11 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("work held only for room is never digested as noise: past the hour it looks slower, after a day it starts", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada", { maxUnrequested: 1 });
-    const first = await alert(f.agent.id, "Deploy falhou no job build-web");
+    const ada = await agentInGeneral(f, "Ada", "ada", { maxUnrequested: 1 });
+    const first = await alertFrom(f, f.agent.id, "Deploy falhou no job build-web");
     await brakeWakes({ db: f.db, judge: fakeJudge(0) }, first, [ada.id]);
-    await working(ada.id, first.id);
-    const outage = await alert(f.agent.id, "Checkout fora do ar para todos os clientes");
+    await workingRun(f, ada.id, first.id);
+    const outage = await alertFrom(f, f.agent.id, "Checkout fora do ar para todos os clientes");
     const at = (look: number) => brakeWakes({ db: f.db, judge: null }, outage, [ada.id], { look });
     expect((await at(LATER_LOOKS)).held.get(ada.id)).toBe("later");
     const slow = (await jobsOf(LATER_JOB)).find((j) => j.payload.look === LATER_LOOKS + 1);
@@ -601,16 +517,16 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 
   test("only alerts count as items: hand-offs and recurring reports with a dashboard link never link or stop", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     expect(signatureOf("@bob pode revisar?")?.alert).toBe(false);
     expect(signatureOf("Relatório de vendas — 14h: https://dash.example.com")?.alert).toBe(false);
     expect(signatureOf("Novo erro https://sentry.example.com/issues/42/")?.alert).toBe(true);
     expect(signatureOf("TypeError: x is undefined")?.alert).toBe(true);
     for (let i = 0; i < LOOP_MAX + 2; i++) {
-      const m = await alert(f.agent.id, `@ada Relatório de vendas — ${8 + i}h: https://dash.example.com`);
+      const m = await alertFrom(f, f.agent.id, `@ada Relatório de vendas — ${8 + i}h: https://dash.example.com`);
       expect((await brakeWakes({ db: f.db, judge: fakeJudge(0) }, m, [ada.id])).wake).toEqual([ada.id]);
       // Still working on the first one: a new report is no duplicate of it.
-      await working(ada.id, m.id, i === 0 ? "running" : "done");
+      await workingRun(f, ada.id, m.id, i === 0 ? "running" : "done");
     }
     expect(await signalsOf("loop")).toEqual([]);
     expect(await signalsOf("linked")).toEqual([]);
@@ -628,10 +544,10 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
 describe("who an agent may call (§8)", () => {
   test("its list, nobody, or only its own project", async () => {
     f = await setup();
-    const ada = await agentOf("Ada", "ada", { project: "app-mobile" });
-    const kai = await agentOf("Kai", "kai", { project: "site" });
-    const rio = await agentOf("Rio", "rio");
-    const caller = await agentOf("Theo", "theo", { project: "app-mobile" });
+    const ada = await agentInGeneral(f, "Ada", "ada", { project: "app-mobile" });
+    const kai = await agentInGeneral(f, "Kai", "kai", { project: "site" });
+    const rio = await agentInGeneral(f, "Rio", "rio");
+    const caller = await agentInGeneral(f, "Theo", "theo", { project: "app-mobile" });
     expect(await callableAgents(f.db, f.org.id, caller.id, [ada.id, kai.id, rio.id])).toEqual(
       new Set([ada.id, rio.id]),
     );
@@ -648,7 +564,7 @@ describe("who an agent may call (§8)", () => {
   test("an agent's mention of an agent it may not call wakes nobody and tells it why", async () => {
     // The mention needs Ada: without the setting it would wake her.
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0 : undefined) });
-    const ada = await agentOf("Ada", "ada");
+    const ada = await agentInGeneral(f, "Ada", "ada");
     await f.db
       .update(schema.agents)
       .set({ autonomyBrakes: { callAgents: "none" } })

@@ -127,7 +127,7 @@ const isAck = (column: string, need: string) => {
  */
 const ACTED = sql.raw(`((s.kind = 'tool_call' and coalesce(s.data->>'name', '') not in
     ('react', 'pass', 'set_status', 'say_now', 'load_skill', 'read_skill_file')
-    and coalesce(s.data->>'name', '') not like '%find_tools')
+    and coalesce(s.data->>'name', '') !~ '(^|_)find_tools$')
   or s.kind = 'approval' or (s.kind = 'model_call' and coalesce((s.data->>'executed')::int, 0) > 0))`);
 
 /**
@@ -139,11 +139,13 @@ const SPOKE = sql.raw(`(a.author_type = 'agent' and a.deleted_at is null
   and not ((a.meta ? 'notice' and not a.meta ? 'talker') or a.meta ? 'noAi' or a.meta ? 'sayNow')
   and coalesce(a.meta->'actionCard'->>'kind', '') <> 'stretch_paused')`);
 
-/**
- * SQL: a run `w` of the report's runs, matching `on`, ended done without a word (it passed, or only reacted): the
- * message that woke it counts with that noise run, never also as a stall (each event on one side).
- */
-const wokeQuiet = (on: string) => sql.raw(`exists (select 1 from runs w where w.quiet and ${on})`);
+// A wake after midnight can belong to a different reporting day than its trigger.
+// Look up the run by ID or trigger independently of the range used for daily totals.
+const wokeQuiet = (on: string) =>
+  sql.raw(`exists (
+  select 1 from agent_runs w where ${on} and w.status = 'done' and not w.background
+    and not exists (select 1 from agent_run_steps step where step.run_id = w.id and step.kind = 'message')
+)`);
 
 /** SQL: message `a` is in message `m`'s conversation: its timeline, or a thread opened under it. */
 const SAME_CONVERSATION = sql.raw(
@@ -219,7 +221,7 @@ export function autonomySql(range: AutonomyRange) {
       left join routing_decisions rd on rd.message_id = r.reply_message_id
       cross join lateral (
         select coalesce(bool_or(s.kind = 'message'), false) as posted,
-          coalesce(bool_or(${ACTED}), false) as acted,
+          max(s.seq) filter (where ${ACTED}) as last_action,
           min(s.seq) filter (where s.kind = 'context' and s.data->>'nudged' = 'promise') as nudged_at,
           min(s.seq) filter (where s.kind = 'context' and s.data->>'nudged' = 'untried') as untried_at,
           coalesce(bool_or(s.kind = 'context' and s.data ? 'heldBack'), false) as held_back,
@@ -238,8 +240,8 @@ export function autonomySql(range: AutonomyRange) {
     ),
     noise as (
       select r.id, r.org_id, r.day, r.quiet,
-        r.posted and not r.acted and ${isAck("t.body", "td.needs_agent_score")} as ack,
-        r.status = 'done' and r.trigger = 'mention' and t.author_type = 'agent' and not r.acted
+        r.posted and r.last_action is null and ${isAck("t.body", "td.needs_agent_score")} as ack,
+        r.status = 'done' and r.trigger = 'mention' and t.author_type = 'agent' and r.last_action is null
           and (not r.posted or ${isAck("r.reply_body", "r.reply_need")}) as idle
       from runs r
       left join messages t on t.org_id = r.org_id and t.id = r.trigger_message_id
@@ -306,14 +308,13 @@ export function autonomySql(range: AutonomyRange) {
       union all
       select r.day, r.org_id, 'promiseIgnored', count(*) from runs r
         where r.nudged_at is not null and r.status = 'done'
-          and not exists (select 1 from agent_run_steps s where s.run_id = r.id and s.seq > r.nudged_at and ${ACTED})
+          and (r.last_action is null or r.last_action <= r.nudged_at)
         group by 1, 2
       union all
       select day, org_id, 'untriedNudged', count(*) from runs where untried_at is not null group by 1, 2
       union all
       select r.day, r.org_id, 'untriedResolved', count(*) from runs r
-        where r.untried_at is not null and r.status = 'done'
-          and exists (select 1 from agent_run_steps s where s.run_id = r.id and s.seq > r.untried_at and ${ACTED})
+        where r.status = 'done' and r.last_action > r.untried_at
         group by 1, 2
       union all
       select day, org_id, 'endedRuns', count(*) from runs where ended group by 1, 2
@@ -344,7 +345,7 @@ export function autonomySql(range: AutonomyRange) {
         where m.reached and not exists (select 1 from messages a where ${SAME_CONVERSATION} and ${SPOKE}
           and a.author_agent_id = m.agent_id and a.created_at > m.created_at
           and a.created_at <= m.created_at + ${ANSWER_WITHIN.handoff}::interval)
-          and not ${wokeQuiet("w.trigger_message_id = m.id and w.agent_id = m.agent_id")}
+          and not ${wokeQuiet("w.org_id = m.org_id and w.trigger_message_id = m.id and w.agent_id = m.agent_id")}
         group by 1, 2
       union all
       select (m.created_at at time zone 'UTC')::date, m.org_id, 'handoffUnanswered', count(*) from messages m
@@ -356,7 +357,7 @@ export function autonomySql(range: AutonomyRange) {
           and not exists (select 1 from messages a where a.org_id = m.org_id and a.channel_id = m.channel_id
             and ${SPOKE} and a.author_agent_id is distinct from m.author_agent_id and a.created_at > m.created_at
             and a.created_at <= m.created_at + ${ANSWER_WITHIN.handoff}::interval)
-          and not ${wokeQuiet("w.trigger_message_id = m.id")}
+          and not ${wokeQuiet("w.org_id = m.org_id and w.trigger_message_id = m.id")}
         group by 1, 2
       union all
       select (q.created_at at time zone 'UTC')::date, q.org_id, 'handoffUnanswered', count(*)
@@ -365,14 +366,14 @@ export function autonomySql(range: AutonomyRange) {
         where q.created_at >= ${start}::timestamptz and q.created_at < ${end}::timestamptz
           -- Closing stamps answered_at whatever the outcome: an expired or failed question has one too.
           and (q.status <> 'answered' or q.answered_at > q.created_at + ${ANSWER_WITHIN.handoff}::interval)
-          and not ${wokeQuiet("w.id = q.target_run_id")}
+          and not ${wokeQuiet("w.org_id = q.org_id and w.id = q.target_run_id")}
         group by 1, 2
       union all
       select m.day, m.org_id, 'personUnanswered', count(*) from people m
         where m.meant and not exists (select 1 from messages a where ${SAME_CONVERSATION} and ${SPOKE}
           and (m.targets is null or a.author_agent_id = any(m.targets))
           and a.created_at > m.created_at and a.created_at <= m.created_at + ${ANSWER_WITHIN.person}::interval)
-          and not ${wokeQuiet("w.trigger_message_id = m.id and (m.targets is null or w.agent_id = any(m.targets))")}
+          and not ${wokeQuiet("w.org_id = m.org_id and w.trigger_message_id = m.id and (m.targets is null or w.agent_id = any(m.targets))")}
         group by 1, 2
       union all
       select (t.created_at at time zone 'UTC')::date, t.org_id, 'taskStartFailed', count(*) from machine_tasks t
@@ -391,7 +392,7 @@ export function autonomySql(range: AutonomyRange) {
       select day, org_id, 'noiseRuns', count(*) from noise_runs group by 1, 2
       union all
       select n.day, n.org_id, 'noiseTokens',
-          sum(u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens)
+          sum(u.input_tokens::bigint + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens)
         from noise_runs n join usage_records u on u.org_id = n.org_id and u.run_id = n.id
         where u.created_at >= ${start}::timestamptz and u.created_at < ${end}::timestamptz + interval '1 day'
         group by 1, 2

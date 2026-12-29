@@ -27,7 +27,7 @@ import {
   withPersonFacts,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, mentionRun, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 import { agentRunRow, channelRoutine, fire, messagesIn, routineDeps } from "./routine-fixtures";
 
@@ -316,20 +316,7 @@ describe("where a saved file lands, and who finds it", () => {
       .returning();
     const [message] = lone;
     if (!message) throw new Error("no message");
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: bia.id,
-        channelId: message.channelId,
-        threadRootId: message.id,
-        triggerMessageId: message.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, message.id, { agentId: bia.id, channelId: message.channelId, status: "running" });
     expect((await save(ctxOf(run))).content).toContain("No person sees it");
     expect(await titles(f.owner.id)).toEqual([]);
   });
@@ -546,20 +533,7 @@ describe("the wiki in a routine", () => {
       .values({ orgId: f.org.id, channelId: room.id, authorType: "agent", authorAgentId: bia.id, body: "nota" })
       .returning();
     if (!message) throw new Error("no message");
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: bia.id,
-        channelId: room.id,
-        threadRootId: message.id,
-        triggerMessageId: message.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, message.id, { agentId: bia.id, channelId: room.id, status: "running" });
     const out = await call(ctxOf(run), "create_wiki_page", { title: "Resumo", body: "# Resumo" });
     expect(out.isError).toBe(true);
     expect(out.content).toContain("a routine a person set up");
@@ -626,20 +600,7 @@ async function unattendedRun(agentId: string, channelId: string) {
     .values({ orgId: f.org.id, channelId, authorType: "agent", authorAgentId: agentId, body: "nota" })
     .returning();
   if (!message) throw new Error("no message");
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId,
-      threadRootId: message.id,
-      triggerMessageId: message.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, message.id, { agentId, channelId, status: "running" });
   return run;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Channel, OrgRole, OrgRoles, Person } from "@dougbot/client";
-import { COMPUTERS_ROW, giveRole, newRoleInput, roleLock } from "@dougbot/client/lib/roles";
+import { COMPUTERS_ROW, giveRole, newRoleInput, permissionAreas, roleLock } from "@dougbot/client/lib/roles";
 import { sectorMarkSvg } from "@dougbot/ui/brand/sector-marks";
 import { memberActions, withAddresses } from "../../src/features/members/logic";
 import {
@@ -44,54 +44,7 @@ const APP = join(import.meta.dir, "..", "..", "app", "(app)");
 const SRC = join(import.meta.dir, "..", "..", "src");
 const read = (path: string) => readFileSync(join(SRC, path), "utf8");
 
-/** The server's areas (`PERMISSION_AREAS` in packages/engine/src/permissions.ts), as `GET …/roles` sends them. */
-const AREAS: OrgRoles["areas"] = [
-  {
-    id: "chat",
-    use: ["post", "create_channels"],
-    keys: ["post", "create_channels", "mention_everyone", "manage_channels"],
-  },
-  {
-    id: "agents",
-    use: ["talk_to_agents", "view_all_agents", "assign_work", "manage_routines"],
-    keys: [
-      "talk_to_agents",
-      "view_all_agents",
-      "assign_work",
-      "manage_routines",
-      "approve_actions",
-      "create_agents",
-      "manage_agents",
-    ],
-  },
-  {
-    id: "tools",
-    use: ["pair_computers"],
-    keys: [
-      "pair_computers",
-      "own_browsers",
-      "own_computers",
-      "control_browsers",
-      "control_computers",
-      "manage_connectors",
-      "manage_credentials",
-    ],
-  },
-  { id: "knowledge", use: ["edit_wiki", "upload_files"], keys: ["edit_wiki", "upload_files", "review_memory"] },
-  {
-    id: "org",
-    use: ["invite_people"],
-    keys: [
-      "invite_people",
-      "view_usage",
-      "view_audit",
-      "configure",
-      "manage_members",
-      "manage_roles",
-      "manage_billing",
-    ],
-  },
-];
+const AREAS = permissionAreas();
 /** A new workspace's Todos (`EVERYONE_DEFAULTS`). */
 const DEFAULTS = [
   "post",

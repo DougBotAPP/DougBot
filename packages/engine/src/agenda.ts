@@ -15,18 +15,13 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
-import { type CalendarProposalView, calendarRange } from "./calendar";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { AGENDA_MOVES_MAX, isTaskDay } from "@dougbot/ui/calendar-days";
+import { type CalendarProposalView, calendarEventRange, pendingProposals } from "./calendar";
 import { ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assigneesOf } from "./issue-assignees";
-import {
-  agentWorkOnIssues,
-  createIssue,
-  type IssueDeps,
-  type IssuePriority,
-  type IssueWork,
-  updateIssue,
-} from "./issues";
+import { agentWorkOnIssues, createIssue, type IssueDeps, updateIssue } from "./issues";
 import { isValidTimeZone } from "./management";
 import { freshExternalCalendars, type MeetingHubDeps } from "./meetings-hub";
 import { notify } from "./notifications";
@@ -47,74 +42,18 @@ const { issues, issueAssignees, issueActivity, issueProjects, meetingScheduledEv
 export const AGENDA_DAYS_MAX = 45;
 const TASKS_MAX = 400;
 const TEAM_MAX = 60;
-/** The most one press moves: a day's tasks fitted at once. */
-export const AGENDA_MOVES_MAX = 60;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export { AGENDA_MOVES_MAX };
 /** How long before its time a task is said. */
 export const REMIND_BEFORE_MS = 10 * 60_000;
 /** A time set this close is one the person has just chosen: no reminder of it. */
 const JUST_SET_MS = 12 * 60_000;
 
-export interface AgendaEventView {
-  id: string;
-  provider: "internal" | "google_calendar" | "microsoft_teams";
-  title: string;
-  start: string;
-  end: string;
-  allDay: boolean;
-  /** All-day: the local days, inclusive. */
-  startDate: string | null;
-  endDate: string | null;
-  location: string | null;
-  /** How many go besides the person. */
-  others: number;
-  /** A call whose link `agendaMeetingLink` opens. */
-  call: "google_meet" | "microsoft_teams" | null;
-}
+export type AgendaEventView = AppApi.AgendaEvent;
 
-export interface AgendaTaskView {
-  id: string;
-  number: number;
-  title: string;
-  status: "todo" | "in_progress" | "done";
-  priority: IssuePriority;
-  /** The deadline, the task's own. */
-  dueDate: string | null;
-  /** This person's plan: the day, the time and how long. */
-  day: string | null;
-  at: string | null;
-  minutes: number | null;
-  project: { id: string; name: string; color: string } | null;
-  repeat: RepeatRule | null;
-  blocked: boolean;
-  assignees: { type: "person" | "agent"; id: string }[];
-  /** Only this person's, made by them: its deadline follows their plan while both are the same day. */
-  own: boolean;
-  /** Done: when. */
-  doneAt: string | null;
-}
-
-export interface AgendaTeamView {
-  id: string;
-  number: number;
-  title: string;
-  agentId: string;
-  status: "todo" | "in_progress" | "in_review";
-  /** `review` waits on a person's look; else what the agent's run is doing (null: nothing yet). */
-  state: "review" | IssueWork["state"] | null;
-  runId: string | null;
-  since: string;
-}
-
-export interface AgendaView {
-  events: AgendaEventView[];
-  tasks: AgendaTaskView[];
-  done: AgendaTaskView[];
-  team: AgendaTeamView[];
-  proposals: CalendarProposalView[];
-  /** `connected`: a calendar outside DougBot is read here. `syncing`: it is being read now, ask again shortly. */
-  calendar: { connected: boolean; syncing: boolean };
-}
+export type AgendaTaskView = AppApi.AgendaTask;
+export type AgendaTeamView = AppApi.AgendaTeamItem;
+export type AgendaView = AppApi.Agenda<CalendarProposalView>;
 
 export interface AgendaDeps extends IssueDeps {
   /** The person's calendars; null: only DougBot's. */
@@ -123,8 +62,7 @@ export interface AgendaDeps extends IssueDeps {
 }
 
 const checkDay = (value: string, name: string) => {
-  if (!DAY.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)))
-    throw new ValidationError(`${name} must be a date (YYYY-MM-DD)`);
+  if (!isTaskDay(value)) throw new ValidationError(`${name} must be a date (YYYY-MM-DD)`);
   return value;
 };
 const instant = (value: string, name: string) => {
@@ -188,8 +126,9 @@ export async function personAgenda(
   const calendar = deps.hub
     ? await freshExternalCalendars(deps.hub, userId, orgId).catch(() => ({ connected: false, syncing: false }))
     : { connected: false, syncing: false };
-  const [range, outside, open, finished, team] = await Promise.all([
-    calendarRange({ db, pubsub: deps.pubsub }, userId, orgId, query.from, query.to),
+  const [{ events }, proposals, outside, open, finished, team] = await Promise.all([
+    calendarEventRange(db, userId, orgId, from, to, "agenda"),
+    pendingProposals(db, userId, orgId),
     db
       .select()
       .from(meetingScheduledEvents)
@@ -253,7 +192,7 @@ export async function personAgenda(
   };
   return {
     events: [
-      ...range.events
+      ...events
         // Theirs only: not a channel's they weren't asked to, nor one they said no to.
         .filter((e) => e.rsvp.some((a) => a.type === "person" && a.id === userId && a.status !== "declined"))
         .map(
@@ -291,7 +230,7 @@ export async function personAgenda(
     tasks: open.map(view).filter((t) => t.assignees[0]?.type !== "agent"),
     done: finished.map(view).filter((t) => t.doneAt !== null),
     team,
-    proposals: range.proposals,
+    proposals,
     calendar,
   };
 }
@@ -362,14 +301,7 @@ async function teamOf(db: Database, userId: string, orgId: string): Promise<Agen
     .sort((a, b) => rank(a) - rank(b));
 }
 
-export interface AgendaMove {
-  issueId: string;
-  /** The day the person means to do it; null: back to the deadline's day, or to none. */
-  day: string | null;
-  /** The time of that day (ISO 8601); null: any time. */
-  at: string | null;
-  minutes?: number | null;
-}
+export type AgendaMove = AppApi.AgendaMove;
 
 /** A plan as stored: a time is always inside its day in the person's zone, which the caller's app decided. */
 function planOf(move: Pick<AgendaMove, "day" | "at" | "minutes">, now: Date) {
@@ -402,61 +334,48 @@ export async function planTasks(deps: AgendaDeps, userId: string, orgId: string,
   const { db } = deps;
   await requirePermission(db, userId, orgId, "post");
   if (moves.length > AGENDA_MOVES_MAX) throw new ValidationError(`At most ${AGENDA_MOVES_MAX} tasks at once`);
-  const byId = new Map(moves.map((m) => [m.issueId, m]));
-  if (byId.size === 0) return;
+  const byId = new Map(moves.map((m) => [m.issueId.toLowerCase(), m]));
+  if (!byId.size) return;
   const now = deps.now?.() ?? new Date();
-  const rows = await db
-    .select(taskFields)
-    .from(issues)
-    .innerJoin(issueAssignees, queueJoin)
-    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        inArray(issues.id, [...byId.keys()]),
-        eq(issueAssignees.assigneeType, "person"),
-        eq(issueAssignees.assigneeId, userId),
-        taskSeenSql("issues", sql`${userId}::text`),
-      ),
+  const plans = Array.from(byId, ([issueId, move]) => ({
+    issueId,
+    ...planOf(move, now),
+    changeMinutes: move.minutes !== undefined,
+  }));
+  const changed = await db.transaction(async (tx) => {
+    // Capture the old day while locking each assignment. A concurrent removal
+    // must roll back the other moves, even when it commits while we wait.
+    const rows = rowsOf<{ id: string; follows: boolean }>(
+      await tx.execute(sql`
+      with targets as (
+        select a.id, a.issue_id, p.*,
+          (i.created_by_type = 'person' and i.created_by_id = ${userId}
+            and a.plan_day = i.due_date and a.plan_day is distinct from p."planDay"
+            and not exists (select from issue_assignees other where other.issue_id = i.id and other.id <> a.id)) as follows
+        from jsonb_to_recordset(${JSON.stringify(plans)}::jsonb) p("issueId" uuid, "planDay" date,
+          "planAt" timestamptz, "planMinutes" integer, "changeMinutes" boolean, "planRemindedAt" timestamptz)
+        join issues i on i.id = p."issueId"
+        join issue_assignees a on a.issue_id = i.id and a.org_id = i.org_id
+        where i.org_id = ${orgId} and a.assignee_type = 'person' and a.assignee_id = ${userId}
+          and ${taskSeenSql("i", sql`${userId}::text`)}
+        order by a.id for update of a
+      )
+      update issue_assignees a set plan_day = t."planDay", plan_at = t."planAt",
+        plan_minutes = case when t."changeMinutes" then t."planMinutes" else a.plan_minutes end,
+        plan_reminded_at = t."planRemindedAt"
+      from targets t where a.id = t.id
+      returning t.issue_id as id, t.follows`),
     );
-  if (rows.length !== byId.size) throw new ValidationError("Only a task you have can be on your agenda");
-  const assignees = await assigneesOf(
-    db,
-    rows.map((r) => r.id),
-  );
-  const plans = rows.map((r) => ({ row: r, plan: planOf(byId.get(r.id) as AgendaMove, now) }));
-  await db.transaction(async (tx) => {
-    for (const { row, plan } of plans)
-      await tx
-        .update(issueAssignees)
-        .set(plan)
-        .where(
-          and(
-            eq(issueAssignees.issueId, row.id),
-            eq(issueAssignees.assigneeType, "person"),
-            eq(issueAssignees.assigneeId, userId),
-          ),
-        );
+    if (rows.length !== plans.length) throw new ValidationError("Only a task you have can be on your agenda");
+    return rows;
   });
-  for (const { row, plan } of plans) {
-    const own =
-      (assignees.get(row.id)?.length ?? 0) === 1 && row.createdByType === "person" && row.createdById === userId;
-    if (own && row.day && row.dueDate === row.day && plan.planDay !== row.day)
-      await updateIssue(deps, { type: "person", userId }, orgId, row.id, { dueDate: plan.planDay });
-  }
+  for (const { id, follows } of changed)
+    if (follows) await updateIssue(deps, { type: "person", userId }, orgId, id, { dueDate: byId.get(id)?.day });
   // The person's other screens: the plan is theirs, so nobody else hears it.
   await publishUserEvent(deps.pubsub, orgId, userId, { type: "calendar.changed" });
 }
 
-export interface AgendaTaskInput {
-  title: string;
-  day?: string | null;
-  at?: string | null;
-  minutes?: number | null;
-  priority?: IssuePriority;
-  projectId?: string | null;
-  repeat?: RepeatRule | null;
-}
+export type AgendaTaskInput = AppApi.AgendaTaskInput;
 
 /**
  * A task written on the agenda: the person's, seen by them (and administrators, ADR 0151) until they open it to

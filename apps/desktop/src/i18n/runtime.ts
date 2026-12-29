@@ -1,6 +1,7 @@
-import { loadStrings } from "@dougbot/i18n/load";
-import { LOCALE_CODES, readyLocales } from "@dougbot/i18n/locale";
-import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
+import { renderCatalog } from "@dougbot/i18n/catalog";
+import { latestLocaleRequest, loadStrings } from "@dougbot/i18n/load";
+import { languageChoices, translationOptions } from "@dougbot/i18n/locale";
+import type { LocaleStrings } from "@dougbot/i18n/plurals";
 import i18next, { type i18n as I18n, type InitOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { Platform } from "../control/platform";
@@ -11,27 +12,17 @@ export type { AppLocale };
 export { DEFAULT_LOCALE, detectedLocale, LOCALE_PREF, pickLocale, systemLocale };
 
 /** The languages people can pick, each by its own name. */
-export const locales = readyLocales().map((l) => ({ code: l.code, label: l.native }));
+export const locales = languageChoices();
 
 /** `{{device}}` is filled in for every string, so callers never pass it. */
-export const i18nOptions = (lng: AppLocale, platform: Platform, device?: string): InitOptions => ({
-  lng,
-  fallbackLng: DEFAULT_LOCALE,
-  supportedLngs: LOCALE_CODES,
-  load: "currentOnly",
-  interpolation: { escapeValue: false, defaultVariables: { device: device ?? FALLBACK_DEVICE[platform] } },
-  initAsync: false,
-  returnNull: false,
-});
+export const i18nOptions = (lng: AppLocale, platform: Platform, device?: string): InitOptions =>
+  translationOptions(lng, device ?? FALLBACK_DEVICE[platform]);
 
-/** One language's shared strings, downloaded, with the desktop's own under `desktop`. */
-const bundleFor = (lng: AppLocale, webStrings: boolean) =>
-  Promise.all([webStrings ? loadStrings[lng]() : Promise.resolve({}), loadDesktopStrings(lng)]).then(
-    ([strings, desktop]) => ({
-      ...strings,
-      desktop: fillPluralGaps(lng, desktop),
-    }),
-  );
+/** Render only after both languages finish downloading. A client name can arrive in between. */
+async function bundleFor(lng: AppLocale, webStrings: boolean) {
+  const [shared, desktop] = await Promise.all([webStrings ? loadStrings[lng]() : {}, loadDesktopStrings(lng)]);
+  return () => ({ ...renderCatalog(shared), desktop: renderCatalog(desktop) });
+}
 
 /** The app's instance with only `lng` and English (every key's fallback) loaded; English if `lng` can't load. */
 export async function loadDesktopI18n(
@@ -40,10 +31,12 @@ export async function loadDesktopI18n(
   options?: { webStrings?: boolean },
 ): Promise<I18n> {
   const webStrings = options?.webStrings ?? true;
-  const [en, own] = await Promise.all([
+  const [english, selected] = await Promise.all([
     bundleFor(DEFAULT_LOCALE, webStrings),
     lng === DEFAULT_LOCALE ? null : bundleFor(lng, webStrings).catch(() => null),
   ]);
+  const en = english();
+  const own = selected?.();
   const use = own ? lng : DEFAULT_LOCALE;
   const active = own ?? en;
   const device = deviceNameFromStrings(active.desktop, platform);
@@ -55,9 +48,6 @@ export async function loadDesktopI18n(
   return instance;
 }
 
-/** The language picked last (a slower download of an earlier pick must not win). */
-let wanted: AppLocale | null = null;
-
 /** Shows `instance` in `lng`, with `{{device}}` in that language's words. */
 export function switchDesktopLocale(
   instance: I18n,
@@ -65,24 +55,27 @@ export function switchDesktopLocale(
   platform: Platform,
   options?: { webStrings?: boolean },
 ) {
-  wanted = lng;
   const webStrings = options?.webStrings ?? true;
-  const apply = (device: string) => {
-    if (wanted !== lng) return;
+  const show = latestLocaleRequest(instance, () => {
     const interpolation = instance.options.interpolation;
-    if (interpolation) interpolation.defaultVariables = { device };
+    const desktop = instance.getResource(lng, "translation", "desktop") as LocaleStrings | undefined;
+    if (interpolation) interpolation.defaultVariables = { device: deviceNameFromStrings(desktop, platform) };
     void instance.changeLanguage(lng);
-    document.documentElement.lang = lng;
-  };
-  const existing = instance.getResource(lng, "translation", "desktop") as LocaleStrings | undefined;
-  if (instance.hasResourceBundle(lng, "translation")) {
-    apply(deviceNameFromStrings(existing, platform));
-  } else {
-    bundleFor(lng, webStrings)
-      .then((strings) => {
-        instance.addResourceBundle(lng, "translation", strings);
-        apply(deviceNameFromStrings(strings.desktop, platform));
-      })
-      .catch(() => {});
-  }
+    if (typeof document !== "undefined") document.documentElement.lang = lng;
+  });
+  // A helper window may have installed just desktop.* before the full app needs shared strings.
+  const ready = (code: AppLocale) =>
+    instance.hasResourceBundle(code, "translation") &&
+    (!webStrings || instance.getResource(code, "translation", "app.tabTitle") !== undefined);
+  const missing = (lng === DEFAULT_LOCALE ? [lng] : [DEFAULT_LOCALE, lng]).filter((code) => !ready(code));
+  if (!missing.length) return show();
+  const load = async (code: AppLocale) => ({ code, render: await bundleFor(code, webStrings) });
+  return Promise.all(missing.map(load))
+    .then((downloads) => {
+      for (const { code, render } of downloads) {
+        if (!ready(code)) instance.addResourceBundle(code, "translation", render(), false, false, { skipCopy: true });
+      }
+      show();
+    })
+    .catch(() => {});
 }

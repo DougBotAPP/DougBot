@@ -33,9 +33,10 @@ type Result = Portrait | "failed";
 type Listener = (result: Result) => void;
 const portraits = new Map<string, Result>();
 const waiting = new Map<string, Set<Listener>>();
-const queue: { key: string; run: () => "async" | Portrait | null }[] = [];
+const queue = new Map<string, () => "async" | Portrait | null>();
+let cursor = queue.entries();
 let kitLoading: Promise<Kit | null> | null = null;
-let frame = 0;
+let frame: number | undefined;
 /** At most this long of drawing per frame: a page of new faces fills in over a few frames, never in one long task. */
 const FRAME_BUDGET_MS = 8;
 
@@ -132,16 +133,24 @@ function drawPortrait(
       scratchCtx.drawImage(canvas, 0, 0);
       const epoch = drawEpoch;
       encodingAsync = true;
-      sharedScratch.toBlob((blob) => {
-        if (epoch !== drawEpoch) return;
+      try {
+        sharedScratch.toBlob((blob) => {
+          if (epoch !== drawEpoch) return;
+          encodingAsync = false;
+          let result: Result = "failed";
+          try {
+            if (blob) result = { src: URL.createObjectURL(blob), left, top, width, height };
+          } catch {
+            // Object URLs can be unavailable even when the canvas encoded successfully.
+          } finally {
+            settle(key, result);
+            scheduleDraw();
+          }
+        }, "image/png");
+      } catch (error) {
         encodingAsync = false;
-        if (blob) {
-          settle(key, { src: URL.createObjectURL(blob), left, top, width, height });
-        } else {
-          settle(key, "failed");
-        }
-        if (queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
-      }, "image/png");
+        throw error;
+      }
       return "async";
     }
 
@@ -171,23 +180,30 @@ function settle(key: string, result: Portrait | "failed"): void {
   if (told) for (const fn of told) fn(result);
 }
 
+function scheduleDraw() {
+  if (!encodingAsync && queue.size && frame === undefined) frame = requestAnimationFrame(drain);
+}
+
 function drain(): void {
-  frame = 0;
+  frame = undefined;
   if (encodingAsync) return;
   const start = performance.now();
-  while (queue.length > 0 && performance.now() - start < FRAME_BUDGET_MS) {
-    const next = queue.shift();
-    if (!next || portraits.has(next.key)) continue;
+  while (queue.size && performance.now() - start < FRAME_BUDGET_MS) {
+    const next = cursor.next();
+    if (next.done) break;
+    const [key, run] = next.value;
+    queue.delete(key);
+    if (portraits.has(key)) continue;
     let made: "async" | Portrait | null = null;
     try {
-      made = next.run();
+      made = run();
     } catch {
       made = null;
     }
     if (made === "async") break;
-    settle(next.key, made ?? "failed");
+    settle(key, made ?? "failed");
   }
-  if (!encodingAsync && queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
+  scheduleDraw();
 }
 
 /**
@@ -218,17 +234,16 @@ function portraitFor(
         settle(key, "failed");
         return;
       }
-      queue.push({ key, run: () => drawPortrait(k, key, bot, o) });
-      if (!frame && !encodingAsync) frame = requestAnimationFrame(drain);
+      if (!queue.size) cursor = queue.entries();
+      queue.set(key, () => drawPortrait(k, key, bot, o));
+      scheduleDraw();
     });
   }
   return () => {
     told.delete(onReady);
     if (told.size === 0 && waiting.get(key) === told) {
       waiting.delete(key);
-      for (let i = queue.length - 1; i >= 0; i -= 1) {
-        if (queue[i]?.key === key) queue.splice(i, 1);
-      }
+      queue.delete(key);
     }
   };
 }
@@ -303,9 +318,10 @@ export function resetBotPortraits(): void {
   for (const entry of portraits.values()) revokePortrait(entry);
   portraits.clear();
   waiting.clear();
-  queue.length = 0;
-  if (frame && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(frame);
-  frame = 0;
+  queue.clear();
+  cursor = queue.entries();
+  if (frame !== undefined && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(frame);
+  frame = undefined;
   sharedStage?.remove();
   sharedStage = null;
   sharedScratch = null;

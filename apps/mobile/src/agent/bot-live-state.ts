@@ -2,80 +2,72 @@
  * Mobile live bot state store (docs/adr/doug-0083-bot-alive.md).
  *
  * Bridges active channel `StreamsState` (`apps/mobile/src/features/chat/live.ts`) to every mounted `AgentFace` on the
- * phone using `@dougbot/client`'s `botStateIn` and `createFinishTracker` (4000 ms `terminou` celebration hop).
+ * phone using `@dougbot/client`'s `botStateOfRun` and `createFinishTracker` (4000 ms `terminou` celebration hop).
  *
  * `useAgentLiveBotState` returns a single primitive string via `useSyncExternalStore`, so a run update for one agent
  * never triggers re-renders on any other agent's face in a 200-row conversation list or chat timeline.
  */
 import {
   type BotKitState,
-  botStateIn,
+  botStateOfRun,
   createFinishTracker,
   type RunBotState,
   type StreamsState,
+  strongerBotState,
 } from "@dougbot/client";
-import { useSyncExternalStore } from "react";
+import { keyedListeners } from "@dougbot/client/lib/keyed-listeners";
+import { useCallback, useSyncExternalStore } from "react";
 
-const channelStreams = new Map<string, StreamsState>();
-/** Last known `botStateIn` per `(channelId, agentId)` so transitions out of work trigger `terminou`. */
-const lastChannelAgentState = new Map<string, Map<string, RunBotState>>();
-const listeners = new Set<() => void>();
+type Faces = Map<string, RunBotState>;
+const byChannel = new Map<string, Faces>();
+let aggregate: Faces | undefined;
+const listeners = keyedListeners<string>();
 const finishTracker = createFinishTracker();
+listeners.attach((id, notify) => finishTracker.subscribe(notify, id));
 
-const notify = () => {
-  for (const l of listeners) l();
-};
+export const subscribeLiveBotState = listeners.subscribe;
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  const stopFinish = finishTracker.subscribe(listener);
-  return () => {
-    listeners.delete(listener);
-    stopFinish();
-  };
-};
+function include(faces: Faces, id: string, state: RunBotState) {
+  faces.set(id, strongerBotState(faces.get(id), state));
+}
 
-const BOT_RANK: Record<RunBotState, number> = { pensando: 1, trabalhando: 2, pedindo: 3 };
-
-/** Reads an agent's active run state from the published channel streams (optionally scoped to one channel). */
 export function liveRunBotStateOf(agentId: string, channelId?: string): RunBotState | null {
-  if (channelId) {
-    const s = channelStreams.get(channelId);
-    return s ? botStateIn(s, agentId, channelId) : null;
+  if (channelId) return byChannel.get(channelId)?.get(agentId) ?? null;
+  if (!aggregate) {
+    aggregate = new Map();
+    for (const faces of byChannel.values()) for (const [id, state] of faces) include(aggregate, id, state);
   }
-  let best: RunBotState | null = null;
-  for (const [cid, s] of channelStreams.entries()) {
-    const state = botStateIn(s, agentId, cid);
-    if (state && (!best || BOT_RANK[state] > BOT_RANK[best])) best = state;
-  }
-  return best;
+  return aggregate.get(agentId) ?? null;
 }
 
-/** Publishes a channel's latest `StreamsState` and tracks finish transitions for the celebration hop (`terminou`). */
+// Keep only the states shown by mounted faces. Drafts change much more often than these do.
 export function publishChannelStreams(channelId: string, streams: StreamsState, now = Date.now()): void {
-  const prevByAgent = lastChannelAgentState.get(channelId) ?? new Map<string, RunBotState>();
-  const nextByAgent = new Map<string, RunBotState>();
-  const agentIds = new Set<string>(prevByAgent.keys());
-  for (const r of Object.values(streams.runs)) {
-    if (r.channelId === channelId) agentIds.add(r.agentId);
+  const previous = byChannel.get(channelId);
+  const next: Faces = new Map();
+  for (const run of Object.values(streams.runs)) {
+    if (run.channelId !== channelId) continue;
+    const state = botStateOfRun(run);
+    if (state) include(next, run.agentId, state);
   }
-  for (const agentId of agentIds) {
-    const prev = prevByAgent.get(agentId) ?? null;
-    const next = botStateIn(streams, agentId, channelId);
-    if (next) nextByAgent.set(agentId, next);
-    finishTracker.onTransition(agentId, prev, next, now);
-  }
-  channelStreams.set(channelId, streams);
-  lastChannelAgentState.set(channelId, nextByAgent);
-  notify();
+  if (next.size === (previous?.size ?? 0) && [...next].every(([id, state]) => previous?.get(id) === state)) return;
+  if (next.size) byChannel.set(channelId, next);
+  else byChannel.delete(channelId);
+  aggregate = undefined;
+  if (previous)
+    for (const [id, state] of previous) {
+      // Leaving work already notifies this agent through the finish tracker.
+      if (!next.has(id) && !finishTracker.onTransition(id, state, null, now)) listeners.notify(id);
+    }
+  for (const [id, state] of next) if (previous?.get(id) !== state) listeners.notify(id);
 }
 
-/** Removes a channel's streams when its screen unmounts (without triggering false celebration hops). */
+/** Unmounting a conversation does not finish its runs. */
 export function clearChannelStreams(channelId: string): void {
-  if (!channelStreams.has(channelId)) return;
-  channelStreams.delete(channelId);
-  lastChannelAgentState.delete(channelId);
-  notify();
+  const previous = byChannel.get(channelId);
+  if (!previous) return;
+  byChannel.delete(channelId);
+  aggregate = undefined;
+  for (const id of previous.keys()) listeners.notify(id);
 }
 
 /** Snapshot of an agent's live run or celebration state (`""` when neither). */
@@ -92,7 +84,7 @@ function snapshotOf(agentId: string | null | undefined, channelId?: string): Bot
  */
 export function useAgentLiveBotState(agentId: string | null | undefined, channelId?: string): BotKitState | null {
   const value = useSyncExternalStore<BotKitState | "">(
-    subscribe,
+    useCallback((read: () => void) => (agentId ? subscribeLiveBotState(agentId, read) : () => {}), [agentId]),
     () => snapshotOf(agentId, channelId),
     () => "",
   );
@@ -101,8 +93,7 @@ export function useAgentLiveBotState(agentId: string | null | undefined, channel
 
 /** Resets all published streams and celebration timers (tests). */
 export function resetBotLiveState(): void {
-  channelStreams.clear();
-  lastChannelAgentState.clear();
+  byChannel.clear();
+  aggregate = undefined;
   finishTracker.reset();
-  notify();
 }

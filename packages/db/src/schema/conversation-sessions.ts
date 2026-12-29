@@ -1,5 +1,6 @@
-import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /** A stretch of an earlier session a reopened one carries on: its messages are in the new one's context again. */
@@ -23,12 +24,10 @@ export const conversationSessions = pgTable(
   "conversation_sessions",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     channelId: uuid().notNull(),
     startedBy: text().references(() => users.id, { onDelete: "set null" }),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
     /** The session this one reopened, if any. */
     continuesId: uuid(),
     spans: jsonb().$type<SessionSpan[]>().notNull().default([]),
@@ -46,14 +45,12 @@ export const conversationSessions = pgTable(
 export const conversationSessionNames = pgTable(
   "conversation_session_names",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     channelId: uuid().notNull(),
     tab: text().notNull(),
     title: text().notNull(),
     namedBy: text().references(() => users.id, { onDelete: "set null" }),
-    namedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    namedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.channelId, t.tab] }), index().on(t.orgId, t.channelId)],
 );
@@ -89,15 +86,13 @@ export const sessionSummaries = pgTable(
   "session_summaries",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     channelId: uuid().notNull(),
     sessionId: uuid(),
     closedBy: uuid().notNull(),
     /** The session's own stretch: from its start (null: the conversation's beginning) to the boundary. */
-    fromAt: timestamp({ withTimezone: true }),
-    untilAt: timestamp({ withTimezone: true }).notNull(),
+    fromAt: timestamptz(),
+    untilAt: timestamptz().notNull(),
     status: text().$type<"pending" | "done" | "empty" | "failed">().notNull().default("pending"),
     title: text(),
     summary: text(),
@@ -109,8 +104,8 @@ export const sessionSummaries = pgTable(
     /** How many distilled items it saved to memory. */
     items: integer().notNull().default(0),
     lastError: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.closedBy), index().on(t.orgId, t.channelId, t.untilAt)],
 );

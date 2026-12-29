@@ -2963,8 +2963,22 @@
 
   window.geometry = {
     /** Puts a captured screen in the page and waits for the type its words use. */
-    async load(html) {
+    async load(html, mode = "workspace") {
       document.body.innerHTML = html;
+      // capture.ts saves only the body. The workspace mirrors its shape on <html> for the sidebar and portals.
+      const workspace = document.querySelector('.shell[data-shape="lab"]');
+      if (mode !== "base" && workspace) document.documentElement.dataset.shape = "lab";
+      else delete document.documentElement.dataset.shape;
+      // Only the explicit baseline run may replay compatibility fixtures with a classic sidebar.
+      const sidebars = document.querySelectorAll("nav.sidebar");
+      if (
+        (mode === "current-sidebar" && !sidebars.length) ||
+        (mode !== "base" && [...sidebars].some((nav) => !nav.matches('.shell[data-shape="lab"] nav.lab-side')))
+      ) {
+        document.body.replaceChildren();
+        delete document.documentElement.dataset.shape;
+        throw new Error("Expected the current workspace sidebar");
+      }
       // The tests' DOM measures nothing, so a captured popover says it has no room (-24px) and its cap folds it to
       // nothing: it gets the window's, as Radix gives a card on a side with the room.
       for (const w of document.querySelectorAll("[data-radix-popper-content-wrapper]")) {

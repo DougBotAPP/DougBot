@@ -7,7 +7,7 @@ import { publishChannelEvent } from "./events";
 import { hiddenInReport } from "./hidden-instructions";
 import { isHeadsUp, realReplyIds } from "./notices";
 import { hiddenInPageRef } from "./page-ref";
-import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, type InboxRun, releaseInbox, stoppedToSend } from "./run-inbox";
 import type { AgentRun } from "./runs";
 import { ANSWER_ON_THE_WAY, answersOnTheWay, type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
 import { liftersIn } from "./unblock";
@@ -225,12 +225,6 @@ export async function renderSteered(
   });
 }
 
-/** The run fields `releaseInbox` needs. */
-type InboxRun = Pick<
-  AgentRun,
-  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
->;
-
 /**
  * Puts taken messages back at the front of the run's inbox (read with its next step). A run that
  * ended meanwhile (stopped while its turn ran) hands them on at once, as every ending does, unless it was stopped
@@ -239,13 +233,18 @@ type InboxRun = Pick<
 export async function returnToInbox(db: Database, pubsub: PubSub | undefined, run: InboxRun, ids: string[]) {
   if (ids.length === 0) return;
   const list = sql`array[${sql.join(
-    ids.map((id) => sql`${id}::uuid`),
+    [...new Set(ids)].map((id) => sql`${id}::uuid`),
     sql`, `,
   )}]::uuid[]`;
   const [row] = await db
     .update(agentRuns)
-    .set({ pendingMessageIds: sql`${list} || ${agentRuns.pendingMessageIds}` })
-    .where(eq(agentRuns.id, run.id))
+    // A retry may have requeued a claimed id in either list. Preserve its placement under the row lock.
+    .set({
+      pendingMessageIds: sql`array(select item from unnest(${list}) with ordinality as batch(item,pos)
+      where item <> all(${agentRuns.pendingMessageIds}) and item <> all(${agentRuns.afterMessageIds})
+      order by pos) || ${agentRuns.pendingMessageIds}`,
+    })
+    .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)))
     .returning({ status: agentRuns.status, background: agentRuns.background, createdAt: agentRuns.createdAt });
   if (row && !(ACTIVE_RUN_STATUSES as readonly string[]).includes(row.status)) {
     // Stopped to read a message ("Parar e mandar"): its worker starts it again from that message with what it knows,
@@ -330,6 +329,36 @@ export function listenLiveSteering(
     retry = undefined;
   };
 
+  // A fast runner can confirm a read before the steer call returns. Buffer only
+  // this offer's UUIDs. Waiting for its reply inside read would deadlock that runner.
+  let offered = new Set<string>();
+  const early = new Set<string>();
+  const read = (uuids: string[]) => {
+    const confirmed = new Set(uuids);
+    for (const uuid of confirmed) if (offered.has(uuid)) early.add(uuid);
+    const rows: SteeredText[] = [];
+    for (const [uuid, row] of handed)
+      if (confirmed.has(uuid)) {
+        rows.push(row);
+        handed.delete(uuid);
+      }
+    if (rows.length === 0) return;
+    const applied = Promise.resolve(hooks.onRead(rows));
+    const done = applied
+      .then(() =>
+        publishChannelEvent(deps.pubsub, { type: "agent.run.read", ...where, messageIds: rows.map((r) => r.id) }),
+      )
+      .catch(() => {});
+    reads.add(done);
+    done.finally(() => reads.delete(done));
+    return applied.catch(() => {});
+  };
+  const restore = async (ids: string[]) => {
+    if (!ids.length) return;
+    await returnToInbox(deps.db, deps.pubsub, run, ids);
+    hooks.onReturned?.(ids);
+  };
+
   /**
    * Hands the run's inbox to `turn` while it is still the turn in flight. `messageId`: the one a send asks
    * about (true when it was handed); null flushes whatever waits.
@@ -339,57 +368,57 @@ export function listenLiveSteering(
     if (!turn || turn !== steer || refused) return { delivered: false };
     const ids = await hooks.take();
     if (ids.length === 0) return { delivered: false };
-    // Never steer a run that just transitioned to a person-facing wait (`suspendRunForTool`) or already ended.
-    const [current] = await deps.db
-      .select({ status: agentRuns.status })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, run.id));
-    if (
-      current &&
-      (current.status === "waiting_approval" ||
-        current.status === "waiting_input" ||
-        !(ACTIVE_RUN_STATUSES as readonly string[]).includes(current.status))
-    ) {
-      await returnToInbox(deps.db, deps.pubsub, run, ids);
-      hooks.onReturned?.(ids);
-      return { delivered: false };
-    }
+    // The listener may be replaced or closed while take, rendering or a status read is in flight.
     const rows = await renderSteered(deps.db, run.orgId, ids, {
       workId: hooks.workId?.() ?? null,
       live: true,
       brain: hooks.brain?.(),
     });
+    const [current] = await deps.db
+      .select({ status: agentRuns.status })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
+    if (turn !== steer || (current?.status !== "running" && current?.status !== "queued")) {
+      await restore(ids);
+      return { delivered: false };
+    }
     if (rows.length === 0) return { delivered: false };
     if (urgent && messageId) pendingUrgent.add(messageId);
     const sent = rows.map((r) => ({ row: r, uuid: randomUUID() }));
-    const reply = await turn(
-      sent.map(({ row, uuid }) => ({
-        uuid,
-        text: row.text,
-        ...(pendingUrgent.has(row.id) ? { urgent: true } : {}),
-        ...(row.waitsForRunningTools ? { waitsForRunningTools: true } : {}),
-      })),
-    ).catch((): SteerReply => ({ status: "no_turn" }));
+    offered = new Set(sent.map((s) => s.uuid));
+    let reply: SteerReply;
+    try {
+      reply = await turn(
+        sent.map(({ row, uuid }) => ({
+          uuid,
+          text: row.text,
+          ...(pendingUrgent.has(row.id) ? { urgent: true } : {}),
+          ...(row.waitsForRunningTools ? { waitsForRunningTools: true } : {}),
+        })),
+      );
+    } catch {
+      reply = { status: "no_turn" };
+    }
+    offered.clear();
+    const confirmed = [...early];
+    early.clear();
     const ok = new Set(reply.status === "accepted" ? reply.accepted : []);
-    if (reply.status === "unsupported") refused = true;
+    if (reply.status === "unsupported" && turn === steer) refused = true;
     const back = sent.filter((s) => !ok.has(s.uuid)).map((s) => s.row.id);
     const taken = sent.filter((s) => ok.has(s.uuid));
-    for (const s of taken) {
-      handed.set(s.uuid, s.row);
-      pendingUrgent.delete(s.row.id);
-    }
-    if (reply.status === "unsupported") {
-      for (const id of back) pendingUrgent.delete(id);
+    const takenIds = taken.map((s) => s.row.id);
+    for (const id of takenIds) pendingUrgent.delete(id);
+    if (reply.status === "unsupported") for (const id of back) pendingUrgent.delete(id);
+    if (takenIds.length) {
+      for (const s of taken) handed.set(s.uuid, s.row);
+      hooks.onHanded?.(takenIds);
+      await publishChannelEvent(deps.pubsub, { type: "agent.run.delivered", ...where, messageIds: takenIds });
+      if (confirmed.length) await read(confirmed);
     }
     // Deleted meanwhile (not rendered): dropped, as the loop drops them.
-    await returnToInbox(deps.db, deps.pubsub, run, back);
-    if (back.length) hooks.onReturned?.(back);
+    await restore(back);
     const starting = reply.status === "no_turn" && back.length > 0 && turn === steer && !refused;
     if (starting) retryLater(turn);
-    if (taken.length === 0) return { delivered: false, ...(starting ? { starting: true } : {}) };
-    const takenIds = taken.map((s) => s.row.id);
-    hooks.onHanded?.(takenIds);
-    await publishChannelEvent(deps.pubsub, { type: "agent.run.delivered", ...where, messageIds: takenIds });
     return {
       delivered: messageId !== null && takenIds.includes(messageId),
       ...(starting ? { starting: true } : {}),
@@ -443,23 +472,7 @@ export function listenLiveSteering(
       retries = 0;
       if (steer && !refused) flush(steer);
     },
-    read(uuids) {
-      const rows = uuids.flatMap((u) => {
-        const row = handed.get(u);
-        handed.delete(u);
-        return row ? [row] : [];
-      });
-      if (rows.length === 0) return;
-      const applied = Promise.resolve(hooks.onRead(rows));
-      const done = applied
-        .then(() =>
-          publishChannelEvent(deps.pubsub, { type: "agent.run.read", ...where, messageIds: rows.map((r) => r.id) }),
-        )
-        .catch(() => {});
-      reads.add(done);
-      done.finally(() => reads.delete(done));
-      return applied.catch(() => {});
-    },
+    read,
     async remark(text) {
       if (!steer || refused) return false;
       const uuid = randomUUID();

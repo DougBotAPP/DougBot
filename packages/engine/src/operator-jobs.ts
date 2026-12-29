@@ -13,6 +13,7 @@ import {
   uuidOf,
 } from "./operator-paging";
 import { LANE_SLOW_FOR_MS } from "./outbox";
+import { totalTokens } from "./token-counts";
 
 /**
  * Jobs and usage for the operator API (ADR 0056): what waits in the queue or failed there, and what model calls
@@ -255,8 +256,6 @@ const GROUPS: Record<UsageGroup, SQL<string | null>> = {
   provider: sql`${usageRecords.provider}`,
   payer: sql`${usageRecords.billedTo}`,
 };
-const TOKENS = sql`sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}
-  + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens})`;
 
 export interface OperatorUsageQuery {
   orgId?: string;
@@ -318,7 +317,7 @@ export async function operatorUsage(db: Database, query: OperatorUsageQuery, now
           .from(usageRecords)
           .where(where)
           .groupBy(group, usageRecords.billedTo)
-          .orderBy(...(timed ? [] : [desc(TOKENS)]), asc(group), asc(usageRecords.billedTo))
+          .orderBy(...(timed ? [] : [desc(sql`sum(${totalTokens})`)]), asc(group), asc(usageRecords.billedTo))
           .limit(query.limit + 1)
       : [],
   ]);

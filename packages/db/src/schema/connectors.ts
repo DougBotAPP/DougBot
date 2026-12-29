@@ -10,7 +10,6 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
@@ -18,6 +17,7 @@ import {
 import { agents } from "./agents";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -31,8 +31,8 @@ export const connectorSignIns = pgTable("connector_sign_ins", {
   /** Who first brought it to another workspace. */
   userId: text().references(() => users.id, { onDelete: "set null" }),
   /** While in the future, one call is renewing its tokens for every connection of it. */
-  refreshingUntil: timestamp({ withTimezone: true }),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  refreshingUntil: timestamptz(),
+  createdAt: timestampNow(),
 });
 
 /**
@@ -51,9 +51,7 @@ export const connectorConnections = pgTable(
   "connector_connections",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     connector: text().notNull(),
     label: text().notNull(),
     serverUrl: text().notNull(),
@@ -66,7 +64,7 @@ export const connectorConnections = pgTable(
     wrappedDataKey: text(),
     kekId: text(),
     /** When the OAuth access token expires (refreshed before calls). */
-    tokenExpiresAt: timestamp({ withTimezone: true }),
+    tokenExpiresAt: timestamptz(),
     /** Account on the other side, as the provider names it ("Acme"), for display. */
     accountLabel: text(),
     /** The provider's id of that account (`acct_…`): the same account connected again is that row. */
@@ -79,7 +77,7 @@ export const connectorConnections = pgTable(
      */
     toolPrefix: text().notNull(),
     /** Custom servers: when an admin last saved the tool classification (null = nothing exposed yet). */
-    reviewedAt: timestamp({ withTimezone: true }),
+    reviewedAt: timestamptz(),
     /** MCP-native OAuth: the client registered with the server's authorization server (`oauth_clients`). */
     oauthClientId: uuid(),
     /** MCP-native OAuth: the protected resource it was authorized for (RFC 8707), sent again with every refresh. */
@@ -88,7 +86,7 @@ export const connectorConnections = pgTable(
      * While in the future, one call is refreshing the OAuth tokens and the others wait for them: one refresh at a time
      * across processes, with no transaction open while the provider answers.
      */
-    refreshingUntil: timestamp({ withTimezone: true }),
+    refreshingUntil: timestamptz(),
     /** Custom servers: the server's own icon, kept by us (`/api/app/connector-icons/…`); null = a monogram. */
     icon: text(),
     /** A service through Composio: its connected account (`ca_…`). */
@@ -125,9 +123,9 @@ export const connectorConnections = pgTable(
      * give it to agents, and its tools serve only runs they are behind. Null: the team's. It leaves with them.
      */
     ownerUserId: text().references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    revokedAt: timestamptz(),
   },
   (t) => [
     // One live connection per catalog connector for the team, and one for each person.
@@ -151,13 +149,9 @@ export const oauthStates = pgTable(
   "oauth_states",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     connector: text().notNull(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: cascadeText(() => users.id),
     stateHash: text().notNull().unique(),
     verifierCiphertext: text(),
     wrappedDataKey: text(),
@@ -178,9 +172,9 @@ export const oauthStates = pgTable(
     personal: boolean().notNull().default(false),
     /** Incremental OAuth: requested scope string kept across the authorization round trip (`EXTRA_COLUMNS`). */
     oauthScopes: text(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    usedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    usedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -194,9 +188,7 @@ export const oauthClients = pgTable(
   "oauth_clients",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     issuer: text().notNull(),
     authorizationEndpoint: text().notNull(),
     tokenEndpoint: text().notNull(),
@@ -220,7 +212,7 @@ export const oauthClients = pgTable(
      */
     redirectUri: text(),
     clientName: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("oauth_clients_org_issuer_client").on(t.orgId, t.issuer, t.redirectUri, t.clientName)],
 );
@@ -235,9 +227,7 @@ export const customTools = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => connectorConnections.id, { onDelete: "cascade" }),
+    connectionId: cascadeUuid(() => connectorConnections.id),
     name: text().notNull(),
     description: text().notNull().default(""),
     readOnlyHint: boolean(),
@@ -248,9 +238,9 @@ export const customTools = pgTable(
     access: text(),
     /** Shown to people (approval cards, permissions), in pt-BR. */
     label: text().notNull().default(""),
-    firstSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    firstSeenAt: timestampNow(),
     /** The server stopped listing it. */
-    removedAt: timestamp({ withTimezone: true }),
+    removedAt: timestamptz(),
     /**
      * Where the suggestion came from: `annotation` (the server's hints), `verb`
      * (the tool's name), `preset` (a one-click server's read-only list),
@@ -263,7 +253,7 @@ export const customTools = pgTable(
     /** Deletes, sends, pays, publishes…: may only ask for approval or be off. */
     sensitive: boolean().notNull().default(false),
     /** A person confirmed the level of an ambiguous tool (until then it waits in "needs your decision"). */
-    confirmedAt: timestamp({ withTimezone: true }),
+    confirmedAt: timestamptz(),
   },
   (t) => [unique().on(t.connectionId, t.name), index().on(t.orgId)],
 );
@@ -279,19 +269,17 @@ export const connectorToolPins = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => connectorConnections.id, { onDelete: "cascade" }),
+    connectionId: cascadeUuid(() => connectorConnections.id),
     toolName: text().notNull(),
     /** sha256 of the canonical JSON of `{description, inputSchema}`. */
     fingerprint: text().notNull(),
     description: text().notNull().default(""),
     inputSchema: jsonb().$type<Record<string, unknown>>().notNull(),
-    pinnedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    pinnedAt: timestampNow(),
     pendingFingerprint: text(),
     pendingDescription: text(),
     pendingSchema: jsonb().$type<Record<string, unknown>>(),
-    changedAt: timestamp({ withTimezone: true }),
+    changedAt: timestamptz(),
   },
   (t) => [unique().on(t.orgId, t.connectionId, t.toolName), index().on(t.connectionId)],
 );
@@ -305,12 +293,10 @@ export const composioUsage = pgTable(
   "composio_usage",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     month: text().notNull(),
     calls: integer().notNull().default(0),
-    cappedAt: timestamp({ withTimezone: true }),
+    cappedAt: timestamptz(),
   },
   (t) => [uniqueIndex("composio_usage_org_month").on(t.orgId, t.month)],
 );
@@ -325,9 +311,7 @@ export const githubAppInstallations = pgTable(
   "github_app_installations",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** GitHub's installation id: one installation belongs to one organization. */
     installationId: bigint({ mode: "number" }).notNull().unique(),
     /** The GitHub account it's installed on (user or organization), for display. */
@@ -337,10 +321,10 @@ export const githubAppInstallations = pgTable(
     /** `all` or `selected`. */
     repositorySelection: text().notNull().default("selected"),
     /** Suspended on GitHub: no tokens until it's unsuspended. */
-    suspendedAt: timestamp({ withTimezone: true }),
+    suspendedAt: timestamptz(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -355,24 +339,20 @@ export const githubItems = pgTable(
   "github_items",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** `owner/name`, lowercased: GitHub's names don't tell case apart. */
     repo: text().notNull(),
     number: integer().notNull(),
     agentId: uuid().notNull(),
     /** The agent opened it: its being merged or closed tells the agent. */
     authored: boolean().notNull().default(false),
-    channelId: uuid()
-      .notNull()
-      .references(() => channels.id, { onDelete: "cascade" }),
+    channelId: cascadeUuid(() => channels.id),
     /** Where the run's replies went: a thread's root, or null for the conversation's main timeline. */
     threadId: uuid(),
     /** The last run on a task that wrote on it, else the last that did: its task is what a merge or a close changes. */
     runId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -398,9 +378,7 @@ export const connectorUsageDays = pgTable(
     day: date({ mode: "string" }).notNull(),
     connector: text().notNull(),
     via: text().$type<ConnectorVia>().notNull(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     /**
      * The server's own tool name or our verb (`search`, `git_clone`), never the name the model sees. `other` for a
@@ -431,9 +409,7 @@ export const composioUsageDays = pgTable(
   {
     day: date({ mode: "string" }).notNull(),
     toolkit: text().notNull(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     action: text().notNull(),
     executions: integer().notNull().default(0),
     /** Executions Composio answered as failed. */
@@ -454,12 +430,8 @@ export const telegramUpdates = pgTable(
   "telegram_updates",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    connectionId: uuid()
-      .notNull()
-      .references(() => connectorConnections.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    connectionId: cascadeUuid(() => connectorConnections.id),
     updateId: bigint({ mode: "number" }),
     chatId: text().notNull(),
     chatType: text().notNull(),
@@ -471,7 +443,7 @@ export const telegramUpdates = pgTable(
     /** `message`, `edited`, `sent` (the bot's own) or `member` (the bot added, removed or made admin: `status`). */
     kind: text().notNull(),
     status: text(),
-    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    receivedAt: timestampNow(),
   },
   (t) => [
     unique().on(t.connectionId, t.updateId),

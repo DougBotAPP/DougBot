@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNotNull, ne, schema, sql } from "@dougbot/db";
-import { en } from "@dougbot/i18n/en";
+import { and, type Database, type Executor, eq, isNotNull, ne, type SQL, schema, sql } from "@dougbot/db";
+import { loadEnglish } from "@dougbot/i18n/sync";
 import { enqueueAccountContact } from "./account-contacts";
 import { recordAudit } from "./audit";
 import { profileIdOfKey } from "./browser/profiles";
@@ -136,17 +136,22 @@ const FLAGGED = "automated checks flagged activity that seems to involve ";
  * (`standing.cloud.reviewWhat`), in the standing's text, which people read in an error's message and in a computer's
  * refused call. A run keeps the words in its error, and `standingErrorDetail` reads the reason back from them.
  */
-const REVIEW_FLAGGED = new Map<string, string>(
-  Object.entries(en.standing.cloud.reviewWhat).map(([category, what]) => [`review.${category}`, `${FLAGGED}${what}`]),
-);
+let flagged: Map<string, string> | undefined;
+const reviewFlagged = () =>
+  (flagged ??= new Map(
+    Object.entries(loadEnglish().standing.cloud.reviewWhat).map(([category, what]) => [
+      `review.${category}`,
+      `${FLAGGED}${what}`,
+    ]),
+  ));
 
-/** The told reason in a standing's text: back from the words of `REVIEW_FLAGGED`, else as it was written. */
-const reasonIn = (said: string) => [...REVIEW_FLAGGED].find(([, words]) => words === said)?.[0] ?? said;
+/** The told reason in a standing's text: back from the words of `reviewFlagged()`, else as it was written. */
+const reasonIn = (said: string) => [...reviewFlagged()].find(([, words]) => words === said)?.[0] ?? said;
 
 /** What the workspace reads when work is refused; silent, only that it is paused. */
 export function standingText(s: Pick<OrgStanding, "state" | "reason" | "notice">): string {
   const reason = toldReason(s);
-  const said = reason && ((cloudNotices && REVIEW_FLAGGED.get(reason)) || reason);
+  const said = reason && ((cloudNotices && reviewFlagged().get(reason)) || reason);
   if (s.state === "suspended") return said ? `${SUSPENDED}${said}` : UNAVAILABLE;
   return said ? `${ON_HOLD}${said}` : PAUSED;
 }
@@ -558,6 +563,13 @@ export async function isUserBlocked(db: Executor, userId: string) {
  * no membership, no mention, no DM, no email or push.
  */
 export const accountInUse = sql<boolean>`(${users.blockedAt} is null and ${users.deletionDueAt} is null)`;
+
+/** Membership and readRefusal in the statement that records a read, independent of cache invalidations. */
+export const workspaceReaderSql = (orgId: string | SQL, userId: string | SQL) => sql`exists (
+  select 1 from ${organizationMembers} m
+  join ${users} on ${users.id} = m.user_id
+  join ${organizations} on ${organizations.id} = m.org_id
+  where m.org_id = ${orgId} and m.user_id = ${userId} and ${accountInUse} and ${organizations.standing} <> 'suspended')`;
 
 /** Whether this account can't join or make anything: blocked, or waiting for its deletion. */
 export async function accountClosed(db: Executor, userId: string) {

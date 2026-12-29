@@ -259,11 +259,22 @@ function closing(parts: Inline[]): [head: Inline[], tail: Inline[]] {
   const last = parts.at(-1);
   if (typeof last === "object" && "nobr" in last) return [parts, []];
   let spaces = 0;
+  let inWord = false;
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i] ?? "";
     // An address or a `{ nobr }` inside the text is one word.
-    const text = typeof p === "string" ? p : "b" in p ? p.b : "";
-    for (let at = text.lastIndexOf(" "); at >= 0; at = at > 0 ? text.lastIndexOf(" ", at - 1) : -1) {
+    if (typeof p !== "string" && !("b" in p)) {
+      inWord = true;
+      continue;
+    }
+    const text = typeof p === "string" ? p : p.b;
+    for (let at = text.length - 1; at >= 0; at--) {
+      if (text[at] !== " ") {
+        inWord = true;
+        continue;
+      }
+      if (!inWord) continue;
+      inWord = false;
       if (++spaces < 2) continue;
       const piece = (s: string): Inline[] => (!s ? [] : typeof p === "string" ? [s] : [{ b: s }]);
       return [

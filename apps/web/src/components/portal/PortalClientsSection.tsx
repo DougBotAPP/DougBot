@@ -166,7 +166,7 @@ function PortalClients() {
                   {changes && (
                     <div className="portal-clients__acts">
                       <Button variant="link" onClick={() => setEditing(client)}>
-                        {t("portalClients.edit")}
+                        {t("common.edit")}
                       </Button>
                       <Button variant="link" onClick={() => setRemoving(client)}>
                         {t("portalClients.remove")}
@@ -238,7 +238,7 @@ function PortalClients() {
                         onFocus={(e) => e.currentTarget.select()}
                       />
                       <Button size="sm" icon="copy" onClick={() => copy(links[client.client] as string)}>
-                        {t("portalClients.copy")}
+                        {t("common.copyLink")}
                       </Button>
                       <Button size="sm" icon="chart" onClick={() => copy(`${links[client.client]}#resultados`)}>
                         {t("portalClients.brand.copyReport")}

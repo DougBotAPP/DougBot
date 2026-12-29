@@ -122,6 +122,26 @@ test("board columns API: list, add, rename, move a task, delete with a destinati
   const moved = await api(`/issues/${issue.id}`, { method: "PATCH", json: { columnId: qa.id } });
   expect(await moved.json()).toMatchObject({ status: "in_review", columnId: qa.id });
 
+  const place = (id: string, json: Record<string, unknown>) => api(`/issues/${id}`, { method: "PATCH", json });
+  const neighbours = [];
+  for (const boardRank of [-1.7e12, -1.7e12 + 2 ** -12]) {
+    const { id } = (await (await api("/issues", { json: { title: String(boardRank) } })).json()) as { id: string };
+    neighbours.push(id);
+    expect((await place(id, { columnId: qa.id, boardRank })).status).toBe(200);
+  }
+  if (!neighbours[0] || !neighbours[1]) throw new Error("Missing neighbours");
+  const anchor = { boardBeforeId: neighbours[1] };
+  expect((await place(issue.id, anchor)).status).toBe(400);
+  expect((await place(issue.id, { columnId: qa.id, boardBeforeId: Bun.randomUUIDv7() })).status).toBe(400);
+  const order = async () => {
+    const { issues } = (await (await api("/issues")).json()) as { issues: { id: string; boardRank: number }[] };
+    return issues.sort((a, b) => a.boardRank - b.boardRank).map((i) => i.id);
+  };
+  expect((await place(issue.id, { ...anchor, columnId: qa.id, boardRank: 42 })).status).toBe(200);
+  expect(await order()).toEqual([neighbours[0], issue.id, neighbours[1]]);
+  expect((await place(issue.id, { columnId: qa.id, boardBeforeId: null })).status).toBe(200);
+  expect(await order()).toEqual([...neighbours, issue.id]);
+
   const done = start.columns.find((c) => c.stage === "done");
   const deleted = await api(`/issue-columns/${qa.id}?moveTo=${done?.id}`, { method: "DELETE" });
   expect(deleted.status).toBe(200);

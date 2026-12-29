@@ -36,7 +36,7 @@ import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@dougbo
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, EmptyState, FoldRow, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -99,12 +99,12 @@ export function HomePage() {
   const [waitingExpanded, setWaitingExpanded] = useState(false);
 
   const listed = (id: string) => listsAgent(org, dir.agentById.get(id));
-  const waiting = homeWaiting(allItems(waitingList.data), now);
-  // My widgets that stopped updating wait on me too (ADR 0135), with Resolve.
-  const failures = homeWidgetFailures(allItems(inbox.data), now);
+  const waiting = useMemo(() => homeWaiting(allItems(waitingList.data), now), [waitingList.data, now]);
+  const { failures, mentions, done } = useMemo(() => {
+    const items = allItems(inbox.data);
+    return { failures: homeWidgetFailures(items, now), mentions: homeMentions(items, now), done: homeDone(items, now) };
+  }, [inbox.data, now]);
   const missions = mine.filter((m) => waitingParts(m).length > 0);
-  const mentions = homeMentions(allItems(inbox.data), now);
-  const done = homeDone(allItems(inbox.data), now);
   // A run stopped on my ok or my answer waits on me: it is in "Esperando você", not working.
   const working = workByAgent(
     workingNow(runs.data, active.data?.missions).filter((w) => !w.waiting && listed(w.agentId)),
@@ -496,7 +496,7 @@ function useSetAside() {
     toast.show(
       t("home.setAside"),
       "info",
-      { label: t("notifications.toast.undo"), run: () => act.mutate({ type: "done", item: n, done: false }) },
+      { label: t("common.undo"), run: () => act.mutate({ type: "done", item: n, done: false }) },
       n.kind === "approval" ? t("notifications.toast.doneApproval") : undefined,
     );
   };

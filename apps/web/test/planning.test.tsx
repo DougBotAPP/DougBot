@@ -5,6 +5,7 @@ setupDom();
 
 import { ApiError, type Issue, type IssueWork } from "@dougbot/client";
 import { toYmd } from "@dougbot/client/lib/format";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
@@ -81,53 +82,58 @@ describe("Issues (board and list)", () => {
     expect(timeout.querySelector('[title="1 de 2 critérios de aceite"]')?.textContent).toBe("1/2");
   });
 
-  test("ten agents on tasks: the ones at work stay on the board, the stalled one is the line above it, and the board still ends its page", async () => {
-    const state = seedState();
-    const [ada] = state.agents;
-    if (!ada) throw new Error("no agent");
-    const names = ["Bento", "Cora", "Davi", "Elis", "Faro", "Gael", "Hana", "Iris", "Juno"];
-    state.agents.push(
-      ...names.map((name, k) => ({ ...ada, id: `agent-at-work-${k}`, name, handle: name.toLowerCase() })),
-    );
-    const states: IssueWork["state"][] = ["running", "waiting_approval", "running", "waiting_input", "running"];
-    const api = createFakeApi(state);
-    const list = api.issues.list;
-    api.issues.list = async (orgId, filters) => {
-      const all = await list(orgId, filters);
-      const at = all.find((i) => i.work);
-      const work = at?.work;
-      if (!at || !work) return all;
-      const extra = names.map(
-        (name, k): Issue => ({
-          ...at,
-          id: `iss-at-work-${k}`,
-          number: 200 + k,
-          title: `${name} revisa a integração do agendamento com o calendário da clínica, etapa ${k + 1} de ${names.length}`,
-          assignees: [{ type: "agent", id: `agent-at-work-${k}` }],
-          pullRequests: [],
-          work: {
-            ...work,
-            agentId: `agent-at-work-${k}`,
-            state: k === names.length - 1 ? "stalled" : (states[k % states.length] ?? "running"),
-            steps: [{ tool: "update_issue", detail: `#${200 + k}`, at: work.since }],
-          },
-        }),
+  test.each([1, 3, 4, 5, 9])(
+    "7dd353aefa: only stalled agents are named above the board, up to four of %i",
+    async (count) => {
+      const state = seedState();
+      const [ada] = state.agents;
+      if (!ada) throw new Error("no agent");
+      const names = ["Bento", "Cora", "Davi", "Elis", "Faro", "Gael", "Hana", "Iris", "Juno"];
+      state.agents.push(
+        ...names.map((name, k) => ({ ...ada, id: `agent-at-work-${k}`, name, handle: name.toLowerCase() })),
       );
-      return [...all, ...extra];
-    };
-    await go("issues", api);
-    // Nobody at work gets a card above the board: their own cards on it already say so.
-    expect(screen().queryByRole("region", { name: "Agentes trabalhando agora" })).toBeNull();
-    const line = screen().getByRole("region", { name: "Tarefas paradas" });
-    expect(line.querySelector(".issues-stalled")).toBeTruthy();
-    expect(line.textContent).toContain("Juno");
-    expect(line.textContent).not.toContain("Bento");
-    // Nothing comes after the board's split, up to the work area: when what is above squeezes it, it keeps a window's
-    // height and the page scrolls down to it (over-pages.css), with nothing for its columns to run over.
-    let el: Element | null = document.querySelector(".issues-boardframe.page-split");
-    expect(el).toBeTruthy();
-    for (; el && !el.matches(".shell__main"); el = el.parentElement) expect(el.nextElementSibling).toBeNull();
-  });
+      const states: IssueWork["state"][] = ["running", "waiting_approval", "running", "waiting_input", "running"];
+      const api = createFakeApi(state);
+      const list = api.issues.list;
+      api.issues.list = async (orgId, filters) => {
+        const all = await list(orgId, filters);
+        const at = all.find((i) => i.work);
+        const work = at?.work;
+        if (!at || !work) return all;
+        const extra = names.map(
+          (name, k): Issue => ({
+            ...at,
+            id: `iss-at-work-${k}`,
+            number: 200 + k,
+            title: `${name} revisa a integração do agendamento com o calendário da clínica, etapa ${k + 1} de ${names.length}`,
+            assignees: [{ type: "agent", id: `agent-at-work-${k}` }],
+            pullRequests: [],
+            work: {
+              ...work,
+              agentId: `agent-at-work-${k}`,
+              state: k >= names.length - count ? "stalled" : (states[k % states.length] ?? "running"),
+              steps: [{ tool: "update_issue", detail: `#${200 + k}`, at: work.since }],
+            },
+          }),
+        );
+        return [...all, ...extra];
+      };
+      await go("issues", api);
+      // Nobody at work gets a card above the board: their own cards on it already say so.
+      expect(screen().queryByRole("region", { name: "Agentes trabalhando agora" })).toBeNull();
+      const line = screen().getByRole("region", { name: "Tarefas paradas" });
+      expect(line.querySelector(".issues-stalled")).toBeTruthy();
+      const expected = names.slice(-count).slice(0, 4);
+      exhaust(names, (name) => {
+        expect(line.querySelector(".issues-stalled__who")?.textContent?.includes(name)).toBe(expected.includes(name));
+      });
+      // Nothing comes after the board's split, up to the work area: when what is above squeezes it, it keeps a window's
+      // height and the page scrolls down to it (over-pages.css), with nothing for its columns to run over.
+      let el: Element | null = document.querySelector(".issues-boardframe.page-split");
+      expect(el).toBeTruthy();
+      for (; el && !el.matches(".shell__main"); el = el.parentElement) expect(el.nextElementSibling).toBeNull();
+    },
+  );
 
   test("a click opens the details dialog (kept in the URL); Escape closes it", async () => {
     const { router } = await go("issues");

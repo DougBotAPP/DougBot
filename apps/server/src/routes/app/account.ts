@@ -37,6 +37,7 @@ import {
   listMembers,
   listMemberships,
   memberPasswordLink,
+  membershipPortals,
   myAccount,
   NotFoundError,
   needsWorkspaceAllowance,
@@ -46,8 +47,6 @@ import {
   onboardingStepOf,
   orgLogoFile,
   pinnedOwner,
-  portalEmbeddedOf,
-  portalOf,
   previewInvitation,
   queueInvitationEmail,
   removalPreview,
@@ -119,12 +118,16 @@ import {
   type AppDeps,
   body,
   createAppRouter,
+  described,
   errors,
   iso,
   json,
   noContent,
   OrgParams,
+  objectBody,
   requireSession,
+  returns,
+  scalar,
   sessionRoutes,
 } from "./context";
 import { emailStates, InvitationEmail } from "./email-delivery";
@@ -149,8 +152,8 @@ const PROOF_TEXT =
   "Proof that it's you: the `code` emailed by `POST …/deletion/code` (403 `reauth.code` without one; `reauth.code_wrong`, `reauth.code_expired` or `reauth.code_tries` when refused, and 429 `reauth.code_limit` for every code once the account's 10 wrong tries of the day are spent; it works once, for this deletion only). On a server that sends no email, `password` instead (403 `reauth.password` without it or wrong, 429 after 5 in 15 minutes), or nothing from the owner `GET /me` marks `confirmsOnThisMac` who signed in less than 10 minutes ago (403 `reauth.sign_in` past that).";
 const Sent = json(
   z.object({
-    email: z.string().openapi({ description: "Where it went: the account's own address." }),
-    resendIn: z.number().int().openapi({ description: "Seconds before another can go." }),
+    email: described.text("Where it went: the account's own address."),
+    resendIn: described.integer("Seconds before another can go."),
   }),
   "Sent",
 );
@@ -168,39 +171,30 @@ const LEGACY_ONBOARDING_KEYS = Object.keys(LEGACY_ONBOARDING_STEPS) as (keyof ty
 const Me = z
   .object({
     user: z.object({
-      id: z.string(),
-      name: z.string(),
-      email: z.string(),
-      image: z.string().nullable(),
-      hasPassword: z.boolean().openapi({
-        description:
-          "Signs in with a password. False for social sign-ins only, and for the owner the desktop app signs in.",
-      }),
-      emailVerified: z.boolean().openapi({
-        description: "The person opened the link that confirms their email address.",
-      }),
-      confirmsOnThisMac: z.boolean().openapi({
-        description:
-          "A sign-in in the last 10 minutes is their proof before a deletion, with no password or code: the installation's owner on the desktop app's own server (an owner key, no email), whom the app signs in again with Continue on this Mac.",
-      }),
-      locale: z.string().nullable().openapi({
-        description: "The app's language (`PATCH /me`); null until an app said one.",
-      }),
-      localeAuto: z.boolean().openapi({
-        description: "The language follows each device's own until the person picks one (ADR 0122).",
-      }),
+      id: scalar.text,
+      name: scalar.text,
+      email: scalar.text,
+      image: scalar.nullableText,
+      hasPassword: described.boolean(
+        "Signs in with a password. False for social sign-ins only, and for the owner the desktop app signs in.",
+      ),
+      emailVerified: described.boolean("The person opened the link that confirms their email address."),
+      confirmsOnThisMac: described.boolean(
+        "A sign-in in the last 10 minutes is their proof before a deletion, with no password or code: the installation's owner on the desktop app's own server (an owner key, no email), whom the app signs in again with Continue on this Mac.",
+      ),
+      locale: described.nullableText("The app's language (`PATCH /me`); null until an app said one."),
+      localeAuto: described.boolean("The language follows each device's own until the person picks one (ADR 0122)."),
       workArea: z.enum(WORK_AREA_ANSWERS).nullable().openapi({
         description:
           "The person's own area (`PUT /me/work-area`), asked once during the onboarding, or `skipped`; null until asked.",
       }),
-      canCreateWorkspace: z.boolean().openapi({
-        description:
-          "`POST /organizations` would make a workspace for them. False on DougBot Cloud while sign-up is by invitation, unless early access allowed their account and its address is confirmed (ADR 0078). `org.create_refused` and `org.create_unpaid` (ADR 0079) can still refuse it.",
-      }),
+      canCreateWorkspace: described.boolean(
+        "`POST /organizations` would make a workspace for them. False on DougBot Cloud while sign-up is by invitation, unless early access allowed their account and its address is confirmed (ADR 0078). `org.create_refused` and `org.create_unpaid` (ADR 0079) can still refuse it.",
+      ),
       deletion: z
         .object({
-          dueAt: z.string().nullable().openapi({ description: "When it goes for good; null once that date passed." }),
-          requestedAt: z.string().nullable(),
+          dueAt: described.nullableText("When it goes for good; null once that date passed."),
+          requestedAt: scalar.nullableText,
         })
         .optional()
         .openapi({
@@ -209,20 +203,13 @@ const Me = z
         }),
     }),
     organizations: z.array(Organization),
-    clientCode: z.string().nullable().openapi({
-      description:
-        "This installation's client code (`DOUG_CLIENT_CODE`), shown in Support. Null: none. Never on the sign-in screen (`GET /auth-config`).",
-    }),
+    clientCode: described.nullableText(
+      "This installation's client code (`DOUG_CLIENT_CODE`), shown in Support. Null: none. Never on the sign-in screen (`GET /auth-config`).",
+    ),
     client: z
       .object({
-        name: z
-          .string()
-          .nullable()
-          .openapi({ description: "What this client's apps call the product; null: the product's own name." }),
-        accent: z
-          .string()
-          .nullable()
-          .openapi({ description: "The color its apps highlight, `#rrggbb`; null: the product's own." }),
+        name: described.nullableText("What this client's apps call the product; null: the product's own name."),
+        accent: described.nullableText("The color its apps highlight, `#rrggbb`; null: the product's own."),
       })
       .optional()
       .openapi({
@@ -231,11 +218,11 @@ const Me = z
       }),
     updateAvailable: z
       .object({
-        current: z.object({ version: z.string().nullable(), commit: z.string().nullable() }),
-        latest: z.object({ version: z.string().nullable(), commit: z.string(), date: z.string().nullable() }),
-        notes: z.array(z.string()).openapi({ description: "What the newer server brings, newest first." }),
+        current: z.object({ version: scalar.nullableText, commit: scalar.nullableText }),
+        latest: z.object({ version: scalar.nullableText, commit: scalar.text, date: scalar.nullableText }),
+        notes: z.array(scalar.text).openapi({ description: "What the newer server brings, newest first." }),
         howTo: z.object({
-          guideUrl: z.string(),
+          guideUrl: scalar.text,
           command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
           pinned: z.literal(true).optional().openapi({
             description:
@@ -250,10 +237,10 @@ const Me = z
       }),
     dougCentral: z
       .object({
-        enabled: z.boolean(),
-        offerDismissed: z.boolean(),
-        startHere: z.boolean(),
-        shouldOffer: z.boolean(),
+        enabled: scalar.boolean,
+        offerDismissed: scalar.boolean,
+        startHere: scalar.boolean,
+        shouldOffer: scalar.boolean,
       })
       .openapi({
         description:
@@ -262,12 +249,12 @@ const Me = z
   })
   .openapi("Me");
 
-const RightHandId = z.uuid().nullable().openapi({
-  description: "The right hand, whose DM the workspace opens in (ADR 0137); null when it has none.",
-});
+const RightHandId = described.nullableUuid(
+  "The right hand, whose DM the workspace opens in (ADR 0137); null when it has none.",
+);
 const Created = z.object({
   organization: Organization,
-  generalChannelId: z.uuid(),
+  generalChannelId: scalar.uuid,
   rightHandId: RightHandId,
   me: Me.optional().openapi({ description: "`GET /me` as it is now." }),
 });
@@ -320,25 +307,11 @@ export function accountRoutes(deps: AppDeps) {
         db,
         memberships.map((m) => m.orgId),
       ),
-      deps.adapters.approvalPortal
-        ? Promise.all(
-            memberships.map(async (m) => {
-              const portal = await portalOf(db, deps.adapters.approvalPortal, m.orgId);
-              const embedded =
-                Boolean(portal) &&
-                (await portalEmbeddedOf(
-                  db,
-                  deps.adapters.approvalPortal,
-                  m.orgId,
-                  deps.adapters.approvalPortalEmbedded,
-                ));
-              return [m.orgId, { here: Boolean(portal), embedded }] as const;
-            }),
-          ).then((list) => new Map(list))
-        : Promise.resolve(new Map<string, { here: boolean; embedded: boolean }>()),
+      membershipPortals(db, deps.adapters.approvalPortal, memberships, deps.adapters.approvalPortalEmbedded),
       updateNoticeFor(user.id, memberships),
     ]);
     const now = Date.now();
+    const visible = memberships.filter((m) => !hidesBugDesk(bugReportDesk(config), m));
     return {
       user: {
         id: user.id,
@@ -363,57 +336,52 @@ export function accountRoutes(deps: AppDeps) {
       },
       // The installation's code, shown in Support: only a signed-in person reads it, never the sign-in screen.
       clientCode: config.DOUG_CLIENT_CODE ?? null,
-      dougCentral: dougCentralView(
-        account.dougCentral,
-        memberships.filter((m) => !hidesBugDesk(bugReportDesk(config), m)),
-      ),
+      dougCentral: dougCentralView(account.dougCentral, visible),
       // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
-      organizations: memberships
-        .filter((m) => !hidesBugDesk(bugReportDesk(config), m))
-        .map((m) => {
-          const setup = onboardingOf(m.orgId);
-          const deleting = deletions.get(m.orgId);
-          return {
-            id: m.orgId,
-            name: m.orgName,
-            role: m.role,
-            permissions: [...m.permissions],
-            rank: m.rank,
-            logo: m.orgLogo ?? null,
-            ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
-            ...(m.start ? { start: m.start } : {}),
-            showActivity: m.showActivity ?? false,
-            agentStyle: m.agentStyle ?? null,
-            chatPrefs: m.chatPrefs ?? {},
-            mode: m.mode ?? "team",
-            hiddenTools: m.hiddenTools ?? [],
-            projectManagement: m.projectManagement ?? true,
-            portal: portals.get(m.orgId)?.here ?? false,
-            portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
-            ...(m.standing
-              ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
-              : {}),
-            ...(setup
-              ? {
-                  onboarding: {
-                    // A row an older server left on a step that is gone reads as the one that took its place.
-                    step: onboardingStepOf(setup.organization.onboardingStep),
-                    generalChannelId: setup.general.id,
-                    ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
-                  },
-                }
-              : {}),
-            ...(deleting
-              ? {
-                  deletion: {
-                    dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
-                    requestedAt: iso(deleting.requestedAt),
-                    requestedBy: deleting.requestedBy,
-                  },
-                }
-              : {}),
-          };
-        }),
+      organizations: visible.map((m) => {
+        const setup = onboardingOf(m.orgId);
+        const deleting = deletions.get(m.orgId);
+        return {
+          id: m.orgId,
+          name: m.orgName,
+          role: m.role,
+          permissions: [...m.permissions],
+          rank: m.rank,
+          logo: m.orgLogo ?? null,
+          ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
+          ...(m.start ? { start: m.start } : {}),
+          showActivity: m.showActivity ?? false,
+          agentStyle: m.agentStyle ?? null,
+          chatPrefs: m.chatPrefs ?? {},
+          mode: m.mode ?? "team",
+          hiddenTools: m.hiddenTools ?? [],
+          projectManagement: m.projectManagement ?? true,
+          portal: portals.has(m.orgId),
+          portalEmbedded: portals.get(m.orgId) ?? false,
+          ...(m.standing
+            ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
+            : {}),
+          ...(setup
+            ? {
+                onboarding: {
+                  // A row an older server left on a step that is gone reads as the one that took its place.
+                  step: onboardingStepOf(setup.organization.onboardingStep),
+                  generalChannelId: setup.general.id,
+                  ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
+                },
+              }
+            : {}),
+          ...(deleting
+            ? {
+                deletion: {
+                  dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
+                  requestedAt: iso(deleting.requestedAt),
+                  requestedBy: deleting.requestedBy,
+                },
+              }
+            : {}),
+        };
+      }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       ...updateNotice,
@@ -494,139 +462,111 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
-            socialProviders: z.object({ google: z.boolean(), github: z.boolean(), apple: z.boolean() }),
-            googleRelay: z.boolean().openapi({
-              description:
-                "Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md): the web's button goes to `/api/auth/google-relay/start`.",
-            }),
-            signupOpen: z
-              .boolean()
-              .openapi({ description: "Offer the sign-up form (invited people can always sign up)." }),
-            firstRun: z.boolean().openapi({ description: "No account exists yet: show first-run setup." }),
-            ownerClaim: z.boolean().openapi({
-              description: "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
-            }),
-            ownerGoogle: z.boolean().openapi({
-              description: "The private owner link can create the first account through the Google relay.",
-            }),
-            localOnly: z.boolean().optional().openapi({
-              description: "This installation's address only works on its own computer. Do not offer invitation links.",
-            }),
-            tunnelDomain: z.string().optional(),
-            passwordReset: z.boolean().openapi({ description: 'Offer "forgot password" (e-mail is configured).' }),
-            composeService: z.string().nullable().openapi({
-              description:
-                "The app's service name in this server's compose file (`DOUG_COMPOSE_SERVICE`), for the new-password link's command (ADR 0158). Null: not known.",
-            }),
-            termsUrl: z
-              .string()
-              .nullable()
-              .openapi({ description: "Terms of service linked on the sign-in screen (TERMS_URL)." }),
-            privacyUrl: z
-              .string()
-              .nullable()
-              .openapi({ description: "Privacy policy linked on the sign-in screen (PRIVACY_URL)." }),
-            supportEmail: z.string().nullable().openapi({
-              description: "Where people write to whoever runs this server (SUPPORT_EMAIL): hold, suspension.",
-            }),
+            socialProviders: z.object({ google: scalar.boolean, github: scalar.boolean, apple: scalar.boolean }),
+            googleRelay: described.boolean(
+              "Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md): the web's button goes to `/api/auth/google-relay/start`.",
+            ),
+            signupOpen: described.boolean("Offer the sign-up form (invited people can always sign up)."),
+            firstRun: described.boolean("No account exists yet: show first-run setup."),
+            ownerClaim: described.boolean(
+              "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
+            ),
+            ownerGoogle: described.boolean(
+              "The private owner link can create the first account through the Google relay.",
+            ),
+            localOnly: described.optionalBoolean(
+              "This installation's address only works on its own computer. Do not offer invitation links.",
+            ),
+            tunnelDomain: scalar.optionalText,
+            passwordReset: described.boolean('Offer "forgot password" (e-mail is configured).'),
+            composeService: described.nullableText(
+              "The app's service name in this server's compose file (`DOUG_COMPOSE_SERVICE`), for the new-password link's command (ADR 0158). Null: not known.",
+            ),
+            termsUrl: described.nullableText("Terms of service linked on the sign-in screen (TERMS_URL)."),
+            privacyUrl: described.nullableText("Privacy policy linked on the sign-in screen (PRIVACY_URL)."),
+            supportEmail: described.nullableText(
+              "Where people write to whoever runs this server (SUPPORT_EMAIL): hold, suspension.",
+            ),
             support: z
               .object({
-                email: z.string().nullable(),
-                whatsapp: z.string().nullable(),
+                email: scalar.nullableText,
+                whatsapp: scalar.nullableText,
               })
               .nullable()
               .openapi({
                 description:
                   "How people reach whoever runs this installation (`SUPPORT_EMAIL`, `SUPPORT_WHATSAPP`), shown in Support under the account; null: neither is set, and Support shows nothing.",
               }),
-            clientCode: z.string().nullable().openapi({
-              description:
-                "Always null: a server from before this reached `GET /me` said it here, and a signed-in person reads it there now.",
-            }),
-            feedback: z.boolean().openapi({
-              description:
-                "The apps offer the feedback form (FEEDBACK_EMAIL is set, or FEEDBACK_RELAY is on): `POST /api/app/feedback`.",
-            }),
-            feedbackRelay: z.boolean().openapi({
-              description:
-                "Feedback goes to the DougBot team rather than to whoever runs this server (no FEEDBACK_EMAIL): the form says so and takes pictures only.",
-            }),
-            workspaceComputer: z.boolean().openapi({
-              description:
-                "Every workspace gets a computer of its own (MACHINE_PROVISIONING=external): a new person's setup has none to connect.",
-            }),
-            approvalPortal: z.boolean().openapi({
-              description:
-                "This server has approval portals (ADR 9001): the apps show the Portal page in the workspaces `GET /me` says `portal` of.",
-            }),
-            approvalPortalEmbedded: z.boolean().openapi({
-              description:
-                "Every workspace's portal is kept in this server (docs/adr/doug-0031-embedded-approval-portal.md), none a bridge's: they manage their clients and links here. `portalEmbedded` in `GET /me` says it per workspace.",
-            }),
-            zimMedia: z.boolean().openapi({
-              description:
-                "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011, or through DougBot's wallet relay while it answers, docs/adr/doug-0135-doug-wallet.md): the apps show the Mídia page.",
-            }),
+            clientCode: described.nullableText(
+              "Always null: a server from before this reached `GET /me` said it here, and a signed-in person reads it there now.",
+            ),
+            feedback: described.boolean(
+              "The apps offer the feedback form (FEEDBACK_EMAIL is set, or FEEDBACK_RELAY is on): `POST /api/app/feedback`.",
+            ),
+            feedbackRelay: described.boolean(
+              "Feedback goes to the DougBot team rather than to whoever runs this server (no FEEDBACK_EMAIL): the form says so and takes pictures only.",
+            ),
+            workspaceComputer: described.boolean(
+              "Every workspace gets a computer of its own (MACHINE_PROVISIONING=external): a new person's setup has none to connect.",
+            ),
+            approvalPortal: described.boolean(
+              "This server has approval portals (ADR 9001): the apps show the Portal page in the workspaces `GET /me` says `portal` of.",
+            ),
+            approvalPortalEmbedded: described.boolean(
+              "Every workspace's portal is kept in this server (docs/adr/doug-0031-embedded-approval-portal.md), none a bridge's: they manage their clients and links here. `portalEmbedded` in `GET /me` says it per workspace.",
+            ),
+            zimMedia: described.boolean(
+              "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011, or through DougBot's wallet relay while it answers, docs/adr/doug-0135-doug-wallet.md): the apps show the Mídia page.",
+            ),
             wallet: z.enum(["direct", "relay"]).nullable().openapi({
               description:
                 "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay, once this server reached it) or null (no wallet, or a relay never reached).",
             }),
-            walletUnreached: z.boolean().openapi({
-              description:
-                "The wallet goes through DougBot's wallet relay and this server never reached it (`wallet` is null meanwhile): the wallet's page says so, and nothing offers credits.",
-            }),
-            localApps: z.boolean().openapi({
-              description:
-                "DougBot Apps are turned on for this server (`LOCAL_APPS`, docs/adr/doug-0133-mini-apps.md): the apps show Apps and Save as app. On by default.",
-            }),
-            appsHosting: z.boolean().openapi({
-              description: "Hosted DougBot Apps publishing is turned on for this server (`APPS_HOSTING`).",
-            }),
-            appsDomain: z.string().nullable().openapi({
-              description:
-                "Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`), or null when served under `/a/<slug>`.",
-            }),
-            appsHostPrefix: z.string().nullable().openapi({
-              description:
-                "Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`), or null.",
-            }),
-            homeWidgets: z.boolean().openapi({
-              description:
-                "Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md): the apps show Widgets and its routes answer. Off by default.",
-            }),
-            billingUrl: z.string().nullable().openapi({
-              description:
-                "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
-            }),
-            cloud: z.boolean().openapi({
-              description:
-                "One of DougBot's own servers (`cloud` in `GET /api/instance`): the apps show no About screen there, which every other server shows.",
-            }),
-            sourceDownload: z.string().nullable().openapi({
-              description:
-                "This server's own source archive (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md): the apps offer it on sign-in, About and the client's page, DougBot's own servers included. Null: it offers none.",
-            }),
-            landingPage: z.boolean().openapi({
-              description:
-                "`/` shows DougBot's landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise it opens sign-in.",
-            }),
-            companyRequests: z.boolean().openapi({
-              description:
-                "The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests (the companies that asked for DougBot on `/empresas`) is theirs.",
-            }),
-            turnstileSiteKey: z.string().nullable().openapi({
-              description:
-                "The bot check's site key (`TURNSTILE_SITE_KEY`, ADR 0075): pages run Cloudflare Turnstile and send its token in `x-captcha-response`. Null: no check, and nothing loads from Cloudflare.",
-            }),
+            walletUnreached: described.boolean(
+              "The wallet goes through DougBot's wallet relay and this server never reached it (`wallet` is null meanwhile): the wallet's page says so, and nothing offers credits.",
+            ),
+            localApps: described.boolean(
+              "DougBot Apps are turned on for this server (`LOCAL_APPS`, docs/adr/doug-0133-mini-apps.md): the apps show Apps and Save as app. On by default.",
+            ),
+            appsHosting: described.boolean(
+              "Hosted DougBot Apps publishing is turned on for this server (`APPS_HOSTING`).",
+            ),
+            appsDomain: described.nullableText(
+              "Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`), or null when served under `/a/<slug>`.",
+            ),
+            appsHostPrefix: described.nullableText(
+              "Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`), or null.",
+            ),
+            homeWidgets: described.boolean(
+              "Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md): the apps show Widgets and its routes answer. Off by default.",
+            ),
+            billingUrl: described.nullableText(
+              "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
+            ),
+            cloud: described.boolean(
+              "One of DougBot's own servers (`cloud` in `GET /api/instance`): the apps show no About screen there, which every other server shows.",
+            ),
+            sourceDownload: described.nullableText(
+              "This server's own source archive (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md): the apps offer it on sign-in, About and the client's page, DougBot's own servers included. Null: it offers none.",
+            ),
+            landingPage: described.boolean(
+              "`/` shows DougBot's landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise it opens sign-in.",
+            ),
+            companyRequests: described.boolean(
+              "The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests (the companies that asked for DougBot on `/empresas`) is theirs.",
+            ),
+            turnstileSiteKey: described.nullableText(
+              "The bot check's site key (`TURNSTILE_SITE_KEY`, ADR 0075): pages run Cloudflare Turnstile and send its token in `x-captcha-response`. Null: no check, and nothing loads from Cloudflare.",
+            ),
             errorReports: z
-              .object({ dsn: z.string(), environment: z.string(), release: z.string() })
+              .object({ dsn: scalar.text, environment: scalar.text, release: scalar.text })
               .nullable()
               .openapi({
                 description:
                   "Where the app reports its own errors (`SENTRY_WEB_DSN`, a Sentry-compatible server, ADR 0104), and under which environment and release. Null: it reports nothing and loads no reporting code.",
               }),
             mobileErrorReports: z
-              .object({ dsn: z.string(), environment: z.string(), release: z.string() })
+              .object({ dsn: scalar.text, environment: scalar.text, release: scalar.text })
               .nullable()
               .openapi({
                 description:
@@ -705,34 +645,31 @@ export function accountRoutes(deps: AppDeps) {
       description:
         "Tells whether the e-mail has an account, so it is rate limited per IP, and guarded by the bot check when this server has one (`human_check`, `human_check_blocked`).",
       request: {
-        body: body(
-          z.object({
-            email: z.email().max(254),
-            access: z.string().max(64).optional().catch(undefined).openapi({
-              type: "string",
-              maxLength: 64,
-              description:
-                "The token of an early-access link (`/signup?access=`, ADR 0078), when the page has one. Any other value counts as absent.",
-            }),
+        body: objectBody({
+          email: z.email().max(254),
+          access: z.string().max(64).optional().catch(undefined).openapi({
+            type: "string",
+            maxLength: 64,
+            description:
+              "The token of an early-access link (`/signup?access=`, ADR 0078), when the page has one. Any other value counts as absent.",
           }),
-        ),
+        }),
       },
       responses: {
         200: json(
           z.object({
-            account: z.boolean(),
-            password: z.boolean().openapi({ description: "The account has a password." }),
+            account: scalar.boolean,
+            password: described.boolean("The account has a password."),
             providers: z
               .array(z.enum(["google", "github", "apple"]))
               .openapi({ description: "Social sign-ins linked." }),
-            canSignUp: z.boolean().openapi({ description: "No account, and this e-mail may create one." }),
+            canSignUp: described.boolean("No account, and this e-mail may create one."),
             accessExpired: z.literal(true).optional().openapi({
               description: "`access` is the link of an invitation to this same address, and it expired.",
             }),
-            pass: z.string().optional().openapi({
-              description:
-                "Only with the bot check on: sent as `x-captcha-response` in place of a token, it stands for the check at this address's sign-in, sign-up or password reset, from the same network, for ten minutes and a few calls (ADR 0075).",
-            }),
+            pass: described.optionalText(
+              "Only with the bot check on: sent as `x-captcha-response` in place of a token, it stands for the check at this address's sign-in, sign-up or password reset, from the same network, for ten minutes and a few calls (ADR 0075).",
+            ),
           }),
         ),
         429: errorResponse("Too many attempts (`rate_limited`)"),
@@ -767,15 +704,15 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Preview an invitation",
       description:
         "Public. For an invitation link (ADR 0068), also what the signed-in person's request stands at (`you`).",
-      request: { params: z.object({ token: z.string() }) },
+      request: { params: z.object({ token: scalar.text }) },
       responses: {
         200: json(
           z.object({
-            orgName: z.string(),
-            email: z.string().openapi({ description: "Empty for an org-wide invite link." }),
+            orgName: scalar.text,
+            email: described.text("Empty for an org-wide invite link."),
             role: Role,
             kind: z.enum(["email", "link"]),
-            invitedBy: z.string().nullable().openapi({ description: "Who invited (their name), when known." }),
+            invitedBy: described.nullableText("Who invited (their name), when known."),
             mode: z
               .enum(WORKSPACE_MODES)
               .optional()
@@ -795,9 +732,9 @@ export function accountRoutes(deps: AppDeps) {
             agents: z
               .array(
                 z.object({
-                  id: z.uuid(),
-                  name: z.string(),
-                  appearance: z.object({ color: z.string(), eyes: z.string(), accessory: z.string() }).nullable(),
+                  id: scalar.uuid,
+                  name: scalar.text,
+                  appearance: z.object({ color: scalar.text, eyes: scalar.text, accessory: scalar.text }).nullable(),
                 }),
               )
               .openapi({
@@ -815,7 +752,7 @@ export function accountRoutes(deps: AppDeps) {
                   "page's host is the first.",
               }),
             roles: z
-              .array(z.object({ name: z.string(), color: z.string(), icon: z.string() }))
+              .array(z.object({ name: scalar.text, color: scalar.text, icon: scalar.text }))
               .optional()
               .openapi({
                 description:
@@ -836,11 +773,11 @@ export function accountRoutes(deps: AppDeps) {
                   "A link turned off, expired, or whose workspace is paused, or an invitation to a workspace paused " +
                   "or being deleted: nobody can ask or join.",
               }),
-            expiresAt: z.string().optional().openapi({ description: "An email invitation: until when it works." }),
+            expiresAt: described.optionalText("An email invitation: until when it works."),
             account: z
               .object({
-                exists: z.boolean(),
-                password: z.boolean(),
+                exists: scalar.boolean,
+                password: scalar.boolean,
                 providers: z.array(z.enum(["google", "github", "apple"])),
               })
               .optional()
@@ -858,11 +795,11 @@ export function accountRoutes(deps: AppDeps) {
               }),
             you: z
               .object({
-                member: z.boolean(),
-                orgId: z.uuid().optional().openapi({ description: "Only when a member." }),
-                email: z.string(),
+                member: scalar.boolean,
+                orgId: described.optionalUuid("Only when a member."),
+                email: scalar.text,
                 request: z
-                  .object({ status: z.enum(["pending", "approved", "denied"]), reason: z.string().nullable() })
+                  .object({ status: z.enum(["pending", "approved", "denied"]), reason: scalar.nullableText })
                   .nullable()
                   .openapi({
                     description:
@@ -906,12 +843,12 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.discriminatedUnion("state", [
-            z.object({ state: z.literal("accepted"), orgId: z.uuid(), orgName: z.string(), at: z.string() }),
+            z.object({ state: z.literal("accepted"), orgId: scalar.uuid, orgName: scalar.text, at: scalar.text }),
             z.object({
               state: z.literal("expired"),
-              orgName: z.string(),
-              invitedBy: z.string().nullable(),
-              at: z.string(),
+              orgName: scalar.text,
+              invitedBy: scalar.nullableText,
+              at: scalar.text,
             }),
           ]),
         ),
@@ -954,15 +891,15 @@ export function accountRoutes(deps: AppDeps) {
           z.object({
             accounts: z.array(
               z.object({
-                current: z.boolean(),
+                current: scalar.boolean,
                 user: z.object({
-                  id: z.string(),
-                  name: z.string(),
-                  email: z.string(),
-                  image: z.string().nullable(),
+                  id: scalar.text,
+                  name: scalar.text,
+                  email: scalar.text,
+                  image: scalar.nullableText,
                 }),
                 organizations: z.array(Organization),
-                unread: z.array(z.object({ orgId: z.string(), unread: z.number().int(), waiting: z.number().int() })),
+                unread: z.array(z.object({ orgId: scalar.text, unread: scalar.integer, waiting: scalar.integer })),
               }),
             ),
           }),
@@ -995,7 +932,7 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Move this browser to another account signed in on it",
       description:
         "Makes `userId`'s session the browser's (ADR 0183); every account stays signed in. 404 when that person isn't signed in on this browser.",
-      request: { body: body(z.object({ userId: z.string().min(1).max(200) })) },
+      request: { body: objectBody({ userId: z.string().min(1).max(200) }) },
       responses: { 204: noContent[204], 404: errors[404] },
     }),
     async (c) => {
@@ -1014,8 +951,8 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Sign one account out of this browser",
       description:
         "Ends the session of `userId` on this browser, the request's own without it (ADR 0183); the other accounts stay signed in. `signedIn`: the browser still has an account, the next one when its own left.",
-      request: { body: body(z.object({ userId: z.string().min(1).max(200).optional() })) },
-      responses: { 200: json(z.object({ signedIn: z.boolean() })), 404: errors[404] },
+      request: { body: objectBody({ userId: z.string().min(1).max(200).optional() }) },
+      responses: { 200: json(z.object({ signedIn: scalar.boolean })), 404: errors[404] },
     }),
     async (c) => {
       const out = await signOutDeviceAccount(deps.auth, c.req.raw.headers, c.req.valid("json").userId);
@@ -1049,9 +986,7 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
-            organizations: z.array(
-              z.object({ orgId: z.string(), unread: z.number().int(), waiting: z.number().int() }),
-            ),
+            organizations: z.array(z.object({ orgId: scalar.text, unread: scalar.integer, waiting: scalar.integer })),
           }),
         ),
         401: errors[401],
@@ -1071,9 +1006,9 @@ export function accountRoutes(deps: AppDeps) {
       description:
         "The language of the apps on every device and of the emails and pushes sent to you (ADR 0122). `auto: true` when a device detected it (Automático: each device follows its own until you pick one), false when you picked it.",
       request: {
-        body: body(z.object({ locale: z.enum(USER_LOCALES), auto: z.boolean().default(false) })),
+        body: objectBody({ locale: z.enum(USER_LOCALES), auto: z.boolean().default(false) }),
       },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       const { locale, auto } = c.req.valid("json");
@@ -1088,8 +1023,8 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Say your own area",
       description:
         "The person's own area, asked once during the onboarding (about the person, never a workspace): one of the ids, or `skipped` when they skipped the question. The operator API's account reads it.",
-      request: { body: body(z.object({ area: z.enum(WORK_AREA_ANSWERS) })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { body: objectBody({ area: z.enum(WORK_AREA_ANSWERS) }) },
+      responses: returns.done,
     },
     async (c) => {
       await setMyWorkArea(db, c.get("user").id, c.req.valid("json").area);
@@ -1103,8 +1038,8 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Add a password, or set a new one",
       description:
         "For an account that signs in another way (Google, Apple, or the desktop app that runs this server), so it can also sign in with its email from other browsers, and to set a new password in place of one (ADR 0158 §4: the server's owner after Continue on this Mac, or anyone who just signed in). Needs a sign-in in the last 10 minutes (403 `reauth.sign_in`): a password proves it's the person, so a session alone can't set one. A new password ends every other session and cuts off the AI apps the old one let in.",
-      request: { body: body(z.object({ password: z.string().min(8).max(128) })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { body: objectBody({ password: z.string().min(8).max(128) }) },
+      responses: returns.done,
     },
     async (c) => {
       const startedAt = Date.now();
@@ -1138,9 +1073,9 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         201: json(
           z.object({
-            token: z.string(),
-            server: z.string(),
-            expiresIn: z.number().int().openapi({ description: "Seconds the token lasts, from this answer." }),
+            token: scalar.text,
+            server: scalar.text,
+            expiresIn: described.integer("Seconds the token lasts, from this answer."),
           }),
           "Created",
         ),
@@ -1176,9 +1111,9 @@ export function accountRoutes(deps: AppDeps) {
     "/account/tunnel-alias",
     {
       summary: "Reserve the installation's permanent public shortcut",
-      request: { body: body(z.object({ label: z.string().refine(validTunnelName) })) },
+      request: { body: objectBody({ label: z.string().refine(validTunnelName) }) },
       responses: {
-        200: json(z.object({ url: z.string() }), "Shortcut reserved"),
+        200: json(z.object({ url: scalar.text }), "Shortcut reserved"),
         ...errors,
         409: errorResponse("Name unavailable"),
         503: errorResponse("Address unavailable"),
@@ -1208,24 +1143,13 @@ export function accountRoutes(deps: AppDeps) {
             closes: z
               .array(
                 z.object({
-                  id: z.uuid(),
-                  name: z.string(),
-                  agents: z
-                    .number()
-                    .int()
-                    .optional()
-                    .openapi({ description: "Its agents, unless already being deleted." }),
-                  messages: z
-                    .number()
-                    .int()
-                    .optional()
-                    .openapi({ description: "Its messages, unless already being deleted." }),
+                  id: scalar.uuid,
+                  name: scalar.text,
+                  agents: described.optionalInteger("Its agents, unless already being deleted."),
+                  messages: described.optionalInteger("Its messages, unless already being deleted."),
                   deletion: z
                     .object({
-                      dueAt: z
-                        .string()
-                        .nullable()
-                        .openapi({ description: "When it goes for good; null once that date passed." }),
+                      dueAt: described.nullableText("When it goes for good; null once that date passed."),
                     })
                     .optional()
                     .openapi({ description: "It is being deleted already, and keeps its date." }),
@@ -1236,26 +1160,27 @@ export function accountRoutes(deps: AppDeps) {
                   "Workspaces only they are in: they close now and are deleted for good 7 days later, or on their own date when already being deleted.",
               }),
             leaves: z
-              .array(z.object({ id: z.uuid(), name: z.string(), role: Role }))
+              .array(z.object({ id: scalar.uuid, name: scalar.text, role: Role }))
               .openapi({ description: "Workspaces with others in them, which they leave." }),
-            soleOwner: z.array(z.object({ id: z.uuid(), name: z.string() })).openapi({
+            soleOwner: z.array(z.object({ id: scalar.uuid, name: scalar.text })).openapi({
               description:
                 "Workspaces they are the only owner of, with others in them and not being deleted: make someone else an owner, or delete the workspace, first (`sole_owner`).",
             }),
-            computers: z.array(z.object({ orgId: z.uuid(), id: z.uuid(), name: z.string() })).openapi({
+            computers: z.array(z.object({ orgId: scalar.uuid, id: scalar.uuid, name: scalar.text })).openapi({
               description:
                 "Computers they connected in the workspaces they leave, not in system mode: removed with the account.",
             }),
             staysBehind: z
-              .array(z.object({ orgId: z.uuid(), kind: z.enum(["key", "connection", "mailbox"]), name: z.string() }))
+              .array(
+                z.object({ orgId: scalar.uuid, kind: z.enum(["key", "connection", "mailbox"]), name: scalar.text }),
+              )
               .openapi({
                 description:
                   "Keys, connections and mailboxes they added to the workspaces they leave: the workspace's, so they stay. Disconnect one first if it's theirs.",
               }),
-            serverOwner: z.boolean().openapi({
-              description:
-                "They set up this server: its own settings will have no owner here, only in its environment (ADR 0073).",
-            }),
+            serverOwner: described.boolean(
+              "They set up this server: its own settings will have no owner here, only in its environment (ADR 0073).",
+            ),
           }),
         ),
         401: errors[401],
@@ -1320,29 +1245,27 @@ export function accountRoutes(deps: AppDeps) {
       description:
         "The same account under `newEmail` (ADR 0088 §2, addendum 2026-11-13), the only way to change it: Better Auth's `/api/auth/change-email` is off. Refused for the address it has (400 `email.same`) and for one another account just left (409 `email.held`, held 7 days for its “This wasn't me”). On a server that sends email it takes the 6-digit `code` emailed to the account's current address for this new one, with every emailed code's rules (`reauth.code_wrong`, `reauth.code_expired`, `reauth.code_tries`, 429 `reauth.code_wait` with `retryIn` and `reauth.code_limit`), or a sign-in in the last 10 minutes instead. Without either it emails that code and answers 202 `code`, except to an address the account never confirmed, which gets no code (403 `reauth.sign_in`: a fresh sign-in is the proof there). With the proof, 200 `sent`: a link goes to `newEmail` and the address changes once it is opened, when the old one, only if the account had confirmed it, gets a notice with “This wasn't me” (`POST /email-undo`). 5 links an hour and 10 a day per account (429 `rate_limited`). On a server that sends no email, 200 `changed` at once, as an unconfirmed address only (409 `email.no_mail` for a confirmed one, 409 `email.taken` when another account has it).",
       request: {
-        body: body(
-          z.object({
-            newEmail: z.email().max(254),
-            code: z
-              .string()
-              .regex(new RegExp(`^\\d{${CODE_LENGTH}}$`))
-              .optional(),
-          }),
-        ),
+        body: objectBody({
+          newEmail: z.email().max(254),
+          code: z
+            .string()
+            .regex(new RegExp(`^\\d{${CODE_LENGTH}}$`))
+            .optional(),
+        }),
       },
       responses: {
         200: json(
           z.object({
             status: z.enum(["sent", "changed"]),
-            email: z.string().openapi({ description: "The new address." }),
+            email: described.text("The new address."),
           }),
           "Sent, or changed at once",
         ),
         202: json(
           z.object({
             status: z.literal("code"),
-            email: z.string().openapi({ description: "Where the code went: the account's current address." }),
-            resendIn: z.number().int().openapi({ description: "Seconds before another can go." }),
+            email: described.text("Where the code went: the account's current address."),
+            resendIn: described.integer("Seconds before another can go."),
           }),
           "A code went to the current address",
         ),
@@ -1376,10 +1299,10 @@ export function accountRoutes(deps: AppDeps) {
       summary: "“This wasn't me”: put the account's old email address back",
       description:
         "Public, from the page the notice to an account's old address links to (`/email-undo?token=`), never from the link itself: mail scanners open links. Within 7 days of the change and once, it puts that address back (confirmed), ends every session and cuts off every AI app and token, as a new password does. It also removes what the other mailbox got since the change was asked: the sign-ins made since then, every reset link still waiting and the phones' push registrations, and it clears the password, which “Forgot my password” at the address that came back sets anew. A sign-in under way when it runs gets nothing. It voids the newer ones of the same account, never the older. 404 `email.undo_gone` once used, run out or its account gone; 409 `email.undo_taken` (`params.email`) when another account has the address, which changes nothing. 10 tries per 10 minutes per IP address (429 `rate_limited`).",
-      request: { body: body(z.object({ token: z.string().min(16).max(200) })) },
+      request: { body: objectBody({ token: z.string().min(16).max(200) }) },
       responses: {
         ...errors,
-        200: json(z.object({ email: z.string().openapi({ description: "The address the account has again." }) })),
+        200: json(z.object({ email: described.text("The address the account has again.") })),
         404: errorResponse("Used, run out, or its account is gone (`email.undo_gone`)"),
         409: errorResponse("Another account has the address (`email.undo_taken`)"),
         429: errorResponse("Too many tries (`rate_limited`)"),
@@ -1450,23 +1373,21 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Set your photo (JPEG, PNG or WebP up to 2 MB; metadata is removed). It is yours in every organization.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            imageBase64: z
-              .string()
-              .min(1)
-              .max(3_000_000)
-              .openapi({ description: "The image bytes in base64 (a data: URL prefix is accepted)." }),
-            contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-            portrait: z.string().max(400).optional().openapi({
-              description:
-                'For a portrait drawn in the app: the recipe it was drawn from ("1." and its values between dots). It is kept on the photo\'s address as a `#px=` fragment.',
-            }),
+        body: objectBody({
+          imageBase64: z
+            .string()
+            .min(1)
+            .max(3_000_000)
+            .openapi({ description: "The image bytes in base64 (a data: URL prefix is accepted)." }),
+          contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+          portrait: z.string().max(400).optional().openapi({
+            description:
+              'For a portrait drawn in the app: the recipe it was drawn from ("1." and its values between dots). It is kept on the photo\'s address as a `#px=` fragment.',
           }),
-        ),
+        }),
       },
       responses: {
-        200: json(z.object({ avatarUrl: z.string() })),
+        200: json(z.object({ avatarUrl: scalar.text })),
         429: errorResponse("Too many photo changes"),
         ...errors,
       },
@@ -1487,7 +1408,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "Remove your photo (back to initials)",
       request: { params: OrgParams },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
@@ -1504,19 +1425,17 @@ export function accountRoutes(deps: AppDeps) {
       summary: "Set the workspace logo (JPEG, PNG or WebP up to 2 MB; metadata is removed). Admins.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            imageBase64: z
-              .string()
-              .min(1)
-              .max(3_000_000)
-              .openapi({ description: "The image bytes in base64 (a data: URL prefix is accepted)." }),
-            contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-          }),
-        ),
+        body: objectBody({
+          imageBase64: z
+            .string()
+            .min(1)
+            .max(3_000_000)
+            .openapi({ description: "The image bytes in base64 (a data: URL prefix is accepted)." }),
+          contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+        }),
       },
       responses: {
-        200: json(z.object({ logo: z.string() })),
+        200: json(z.object({ logo: scalar.text })),
         429: errorResponse("Too many logo changes"),
         ...errors,
       },
@@ -1539,7 +1458,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "Remove the workspace logo (back to the agent mark). Admins.",
       request: { params: OrgParams },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       await removeOrgLogo({ db, blobs: deps.adapters.platformBlobs }, c.get("user").id, c.req.valid("param").orgId);
@@ -1579,25 +1498,23 @@ export function accountRoutes(deps: AppDeps) {
       description:
         "Its owner sets it up in the onboarding, already past its first step (`onboarding` in `GET /me` until `PATCH …/onboarding` says it's finished, or `finished` here). While they have one they haven't finished, that one comes back (200) instead of a new one, so a stale tab or a second press makes no other, even one waiting for its first plan; `timezone`, `memberTimezone` and `finished` apply to it as they would to a new one. The answer says where it opens (`rightHandId`) and carries `GET /me` as it is now, so an app opens it without asking again. 403 `org.create_refused` while your account is blocked or you are in a workspace suspended or on a hold the billing service didn't set; 403 `org.create_unpaid` (`params.orgId`) while you own a workspace waiting for its first plan; 403 `org.create_invite_only` on DougBot Cloud while sign-up is by invitation, unless early access allowed the person's account and its address is confirmed (ADR 0078). With BILLING_HOLD_NEW_WORKSPACES it starts on the `payment` hold (ADR 0079). 429 after 10 tries in a day; 401 once your account is deleted.",
       request: {
-        body: body(
-          z.object({
-            name: Name,
-            context: Context.optional(),
-            teamSize: z.enum(["solo", "small", "medium", "large"]).optional(),
-            timezone: z.string().max(64).optional().openapi({ description: "IANA zone, e.g. America/Sao_Paulo." }),
-            memberTimezone: z.string().max(64).optional().openapi({
-              description:
-                "The owner's own zone in it (`PATCH …/me`), when it isn't the workspace's. An unknown one is left out.",
-            }),
-            finished: z.literal(true).optional().openapi({
-              description: "Its onboarding is over at once (`PATCH …/onboarding`'s `finished`).",
-            }),
-            mode: z
-              .enum(WORKSPACE_MODES)
-              .optional()
-              .openapi({ description: "Who it is for (ADR 0159): `team` (the default) or `personal`." }),
+        body: objectBody({
+          name: Name,
+          context: Context.optional(),
+          teamSize: z.enum(["solo", "small", "medium", "large"]).optional(),
+          timezone: z.string().max(64).optional().openapi({ description: "IANA zone, e.g. America/Sao_Paulo." }),
+          memberTimezone: z.string().max(64).optional().openapi({
+            description:
+              "The owner's own zone in it (`PATCH …/me`), when it isn't the workspace's. An unknown one is left out.",
           }),
-        ),
+          finished: z.literal(true).optional().openapi({
+            description: "Its onboarding is over at once (`PATCH …/onboarding`'s `finished`).",
+          }),
+          mode: z
+            .enum(WORKSPACE_MODES)
+            .optional()
+            .openapi({ description: "Who it is for (ADR 0159): `team` (the default) or `personal`." }),
+        }),
       },
       responses: {
         201: json(Created, "Created"),
@@ -1654,33 +1571,26 @@ export function accountRoutes(deps: AppDeps) {
         "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`). `holdBrand` (docs/adr/doug-0030-time-doug.md): the app draws the brand step itself and asks to be held by it, which answers 409 `onboarding.brand_pending` while the Doug team's brand still waits; without it the workspace finishes, and the brand is then asked for in the DM.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            step: z
-              .enum([...ONBOARDING_STEPS, ...LEGACY_ONBOARDING_KEYS])
-              .optional()
-              .openapi({
-                description:
-                  "An older app's names for the steps the onboarding no longer has (`context`, `import`, `brand`, `computer`) are taken and saved as the step that took their place (docs/adr/doug-0042-onboarding-curto.md).",
-              }),
-            finished: z.literal(true).optional(),
-            holdBrand: z.literal(true).optional().openapi({
-              description: "The app draws the brand step: 409 while it still waits, instead of finishing.",
+        body: objectBody({
+          step: z
+            .enum([...ONBOARDING_STEPS, ...LEGACY_ONBOARDING_KEYS])
+            .optional()
+            .openapi({
+              description:
+                "An older app's names for the steps the onboarding no longer has (`context`, `import`, `brand`, `computer`) are taken and saved as the step that took their place (docs/adr/doug-0042-onboarding-curto.md).",
             }),
+          finished: z.literal(true).optional(),
+          holdBrand: z.literal(true).optional().openapi({
+            description: "The app draws the brand step: 409 while it still waits, instead of finishing.",
           }),
-        ),
+        }),
       },
-      responses: {
-        200: json(
-          z.object({
-            step: z.enum(ONBOARDING_STEPS).openapi({ description: "The furthest step reached." }),
-            finished: z.boolean(),
-            rightHandId: RightHandId.optional(),
-            me: Me.optional(),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        step: z.enum(ONBOARDING_STEPS).openapi({ description: "The furthest step reached." }),
+        finished: scalar.boolean,
+        rightHandId: RightHandId.optional(),
+        me: Me.optional(),
+      }),
     },
     async (c) => {
       const user = c.get("user");
@@ -1696,7 +1606,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "An organization you belong to",
       request: { params: OrgParams },
-      responses: { 200: json(Organization), ...errors },
+      responses: returns.ok(Organization),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -1723,8 +1633,8 @@ export function accountRoutes(deps: AppDeps) {
     "/organizations/{orgId}",
     {
       summary: "Rename or change the organization context",
-      request: { params: OrgParams, body: body(z.object({ name: Name.optional(), context: Context.optional() })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { params: OrgParams, body: objectBody({ name: Name.optional(), context: Context.optional() }) },
+      responses: returns.done,
     },
     async (c) => {
       await updateOrganization(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
@@ -1741,7 +1651,7 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         202: json(
           z.object({
-            deletion: z.object({ dueAt: z.string().openapi({ description: "When it goes for good." }) }),
+            deletion: z.object({ dueAt: described.text("When it goes for good.") }),
           }),
           "Being deleted",
         ),
@@ -1800,7 +1710,7 @@ export function accountRoutes(deps: AppDeps) {
       responses: {
         202: json(
           z.object({
-            reset: z.object({ startedAt: z.string().openapi({ description: "When it started." }) }),
+            reset: z.object({ startedAt: described.text("When it started.") }),
           }),
           "Resetting",
         ),
@@ -1866,7 +1776,7 @@ export function accountRoutes(deps: AppDeps) {
       description:
         "Any owner, before its date; it opens again and its members are told. 409 `org.not_restorable` when it isn't being deleted or its date passed; 403 `forbidden` for anyone but an owner, `org.suspended` while suspended, `org.create_unpaid` (`params.orgId`) when it waits for its first plan and you own another that does; 404 once it is gone.",
       request: { params: OrgParams },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -1882,7 +1792,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "People in the organization",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ members: z.array(Member) })), ...errors },
+      responses: returns.object({ members: z.array(Member) }),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -1901,17 +1811,17 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  const MemberParams = OrgParams.extend({ userId: z.string() });
+  const MemberParams = OrgParams.extend({ userId: scalar.text });
   /** The right hand's people card it was applied from, for the audit's "via" (ADR 0137 §4). */
-  const ViaQuery = z.object({ via: z.uuid().optional() });
+  const ViaQuery = z.object({ via: scalar.optionalUuid });
   endpoints.patch(
     "/organizations/{orgId}/members/{userId}",
     {
       summary: "Make a member an owner, or not (owners)",
       description:
         "Only an owner does it; the last owner stays one. What anyone may do is their roles (`PUT …/roles`).",
-      request: { params: MemberParams, query: ViaQuery, body: body(z.object({ role: Role })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { params: MemberParams, query: ViaQuery, body: objectBody({ role: Role }) },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
@@ -1923,25 +1833,20 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  const Named = z.object({ id: z.string(), name: z.string() });
+  const Named = z.object({ id: scalar.text, name: scalar.text });
   endpoints.get(
     "/organizations/{orgId}/members/{userId}/removal",
     {
       summary: "What removing a member (or leaving) does",
       description: "Refused exactly as the removal would be. 404 when they aren't a member.",
       request: { params: MemberParams },
-      responses: {
-        200: json(
-          z.object({
-            heir: z.object({ userId: z.string(), name: z.string() }).nullable(),
-            agents: z.array(Named),
-            losePlan: z.array(Named),
-            computers: z.array(Named),
-            routines: z.number().int(),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        heir: z.object({ userId: scalar.text, name: scalar.text }).nullable(),
+        agents: z.array(Named),
+        losePlan: z.array(Named),
+        computers: z.array(Named),
+        routines: scalar.integer,
+      }),
     },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
@@ -1956,7 +1861,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "Remove a member (or leave)",
       request: { params: MemberParams, query: ViaQuery },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
@@ -1976,7 +1881,7 @@ export function accountRoutes(deps: AppDeps) {
         "ADR 0158: the reset link the email would carry, for a member who forgot their password on a server that sends no email. It works once, for an hour, and ends the earlier one; the audit log keeps who made it, never the link. 403 for oneself, the server's owner (`password_link.server_owner`) and someone who also belongs to a workspace the caller doesn't own (`password_link.other_workspace`); 409 `password_link.email` where the server emails it.",
       request: { params: MemberParams },
       responses: {
-        201: json(z.object({ url: z.string(), expiresAt: z.string() }), "Created"),
+        201: json(z.object({ url: scalar.text, expiresAt: scalar.text }), "Created"),
         ...errors,
         409: errorResponse("The server emails the person their own link (`password_link.email`)"),
         429: errorResponse("Too many links"),
@@ -2006,10 +1911,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "Pending invitations",
       request: { params: OrgParams },
-      responses: {
-        200: json(z.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) })),
-        ...errors,
-      },
+      responses: returns.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) }),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -2039,29 +1941,27 @@ export function accountRoutes(deps: AppDeps) {
       description: "Returns the invitation link to share. Only a hash of its token is stored.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            email: z.email(),
-            role: Role.optional().openapi({ description: "`owner` invites an owner (owners only); else a member." }),
-            roleIds: z
-              .array(z.string().uuid())
-              .max(50)
-              .optional()
-              .openapi({ description: "Roles they get on accepting, below your own (ADR 0085)." }),
-            channelIds: z
-              .array(z.string().uuid())
-              .max(INVITE_CHOICES_MAX)
-              .optional()
-              .openapi({ description: "Channels they join on accepting, as the batch's (ADR 0184)." }),
-            agentIds: z
-              .array(z.string().uuid())
-              .max(INVITE_CHOICES_MAX)
-              .optional()
-              .openapi({ description: "Agents they start with, as the batch's (ADR 0184)." }),
-          }),
-        ),
+        body: objectBody({
+          email: z.email(),
+          role: Role.optional().openapi({ description: "`owner` invites an owner (owners only); else a member." }),
+          roleIds: z
+            .array(z.string().uuid())
+            .max(50)
+            .optional()
+            .openapi({ description: "Roles they get on accepting, below your own (ADR 0085)." }),
+          channelIds: z
+            .array(z.string().uuid())
+            .max(INVITE_CHOICES_MAX)
+            .optional()
+            .openapi({ description: "Channels they join on accepting, as the batch's (ADR 0184)." }),
+          agentIds: z
+            .array(z.string().uuid())
+            .max(INVITE_CHOICES_MAX)
+            .optional()
+            .openapi({ description: "Agents they start with, as the batch's (ADR 0184)." }),
+        }),
       },
-      responses: { 201: json(z.object({ invitation: Invitation, url: z.string() }), "Created"), ...errors },
+      responses: returns.created(z.object({ invitation: Invitation, url: scalar.text })),
     },
     async (c) => {
       const { invitation, token } = await createInvitation(db, c.get("user").id, c.req.valid("param").orgId, {
@@ -2099,8 +1999,8 @@ export function accountRoutes(deps: AppDeps) {
     "/organizations/{orgId}/invitations/{invitationId}",
     {
       summary: "Revoke an invitation",
-      request: { params: OrgParams.extend({ invitationId: z.uuid() }) },
-      responses: { 204: noContent[204], ...errors },
+      request: { params: OrgParams.extend({ invitationId: scalar.uuid }) },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
@@ -2114,7 +2014,7 @@ export function accountRoutes(deps: AppDeps) {
     {
       summary: "Accept an invitation (signed in with the invited email)",
       request: {
-        params: z.object({ token: z.string() }),
+        params: z.object({ token: scalar.text }),
         query: z.object({
           mail: z
             .string()
@@ -2127,7 +2027,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
         }),
       },
-      responses: { 200: json(z.object({ orgId: z.uuid() })), ...errors },
+      responses: returns.object({ orgId: scalar.uuid }),
     },
     async (c) => {
       const user = c.get("user");

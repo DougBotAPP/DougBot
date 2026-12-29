@@ -13,10 +13,11 @@ import {
   type TaskExecutor,
 } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, planOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
@@ -122,37 +123,7 @@ export const taskModeOf = (v: unknown): MachineTaskMode | null =>
   typeof v === "string" && (MACHINE_TASK_MODES as readonly string[]).includes(v) ? (v as MachineTaskMode) : null;
 
 /** A task as the app and the agent's tools see it. */
-export interface MachineTaskView {
-  id: string;
-  agentId: string;
-  machineId: string;
-  channelId: string;
-  threadId: string | null;
-  /** The mission it works for (ADR 0029), or null. */
-  missionId: string | null;
-  title: string;
-  executor: string;
-  status: MachineTaskStatus;
-  exitCode: number | null;
-  seconds: number | null;
-  lastLine: string | null;
-  files: string[];
-  /** A pull request it opened (from the executor's tools or its output), or null. */
-  prUrl: string | null;
-  branch: string | null;
-  cwd: string | null;
-  /** A mission task's kind (ADR 0044): `write`, `read` or `setup`; null for other tasks. */
-  mode: MachineTaskMode | null;
-  /** A write item's `HEAD` when it started and after its commit (equal: it changed nothing). */
-  startSha: string | null;
-  endSha: string | null;
-  resumedFromId: string | null;
-  resumedTaskId: string | null;
-  startedAt: string | null;
-  endedAt: string | null;
-  lastEventAt: string | null;
-  createdAt: string;
-}
+export type MachineTaskView = Required<AppApi.MachineTask>;
 
 export function machineTaskView(row: MachineTaskRow): MachineTaskView {
   return {

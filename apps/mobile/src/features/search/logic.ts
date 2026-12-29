@@ -1,16 +1,15 @@
 import type { Agent, Channel, DirectMessage, SearchHit, SearchKind } from "@dougbot/client";
 import {
   DM_SEARCH_OPS,
-  dedupe,
+  firstMatches,
   inDmOnly,
-  parseSearch,
+  narrowingPicker,
+  replyThread,
   SEARCH_OPS,
   type SearchChip,
-  type SearchDirectory,
-  type SearchOp,
   type SearchPlace,
-  type SearchWords,
 } from "@dougbot/client/lib/search-filters";
+import { fold as foldText } from "@dougbot/ui/search";
 import { type AppHref, chatHref } from "../links/logic";
 
 /**
@@ -31,12 +30,11 @@ export type SearchFilter = "all" | "chats" | "team" | "messages" | "files";
 export const SEARCH_FILTERS: SearchFilter[] = ["all", "chats", "team", "messages", "files"];
 
 /** Lowercase, no accents: "Ação" matches "acao". */
-export const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export const fold = (s: string) => foldText(s).trim();
 
-export const matches = (q: string, ...fields: (string | null | undefined)[]) => {
-  const n = fold(q);
-  return !n || fields.some((f) => f && fold(f).includes(n));
-};
+const contains = (n: string, ...fields: (string | null | undefined)[]) =>
+  !n || fields.some((f) => f && fold(f).includes(n));
+export const matches = (q: string, ...fields: (string | null | undefined)[]) => contains(fold(q), ...fields);
 
 export interface SearchResults {
   actions: SearchAction[];
@@ -49,6 +47,14 @@ export interface SearchResults {
   files: SearchHit[];
 }
 
+export function createChatPickers() {
+  return {
+    agents: narrowingPicker<Agent>((a, q) => contains(q, a.name, a.role, a.handle)),
+    channels: narrowingPicker<Channel>((c, q) => contains(q, c.name, c.topic)),
+    dms: narrowingPicker<DirectMessage>((d, q) => contains(q, d.with.name, d.with.handle)),
+  };
+}
+
 /** What to show for `q`, given the action labels in the person's language. */
 export function searchResults(
   q: string,
@@ -59,17 +65,18 @@ export function searchResults(
     dms: DirectMessage[];
     hits: SearchHit[];
   },
+  pick = createChatPickers(),
 ): SearchResults {
-  const words = Boolean(fold(q));
+  const words = fold(q);
+  const hits = words ? input.hits : [];
   return {
-    actions: SEARCH_ACTIONS.filter((a) => matches(q, input.actionLabels[a])),
-    agents: input.agents.filter((a) => matches(q, a.name, a.role, a.handle)).slice(0, 8),
-    channels: input.channels.filter((c) => matches(q, c.name, c.topic)).slice(0, 8),
-    dms: input.dms.filter((d) => matches(q, d.with.name, d.with.handle)).slice(0, 8),
-    // Only hits that open in the app; with no words, nothing.
-    team: words ? input.hits.filter((h) => h.kind === "action" && h.channelIds.length > 0).slice(0, 20) : [],
-    messages: words ? input.hits.filter((h) => h.kind === "message" && h.channelIds.length > 0).slice(0, 20) : [],
-    files: words ? input.hits.filter((h) => h.kind === "file").slice(0, 20) : [],
+    actions: SEARCH_ACTIONS.filter((a) => contains(words, input.actionLabels[a])),
+    agents: pick.agents(input.agents, words),
+    channels: pick.channels(input.channels, words),
+    dms: pick.dms(input.dms, words),
+    team: firstMatches(hits, 20, (h) => h.kind === "action" && h.channelIds.length > 0),
+    messages: firstMatches(hits, 20, (h) => h.kind === "message" && h.channelIds.length > 0),
+    files: firstMatches(hits, 20, (h) => h.kind === "file"),
   };
 }
 
@@ -102,33 +109,9 @@ export function filterResults(r: SearchResults, filter: SearchFilter): SearchRes
   }
 }
 
-export const isEmpty = (r: SearchResults) =>
-  r.actions.length +
-    r.agents.length +
-    r.channels.length +
-    r.dms.length +
-    r.team.length +
-    r.messages.length +
-    r.files.length ===
-  0;
+export const isEmpty = (r: SearchResults) => !r.actions.length && !searchCounts(r).all;
 
-/**
- * What the box holds after `value` is typed: a space after a complete operator makes it a chip, unless one of them
- * isn't offered here (`ops`), then it all stays as typed.
- */
-export function typeSearch(
-  value: string,
-  chips: readonly SearchChip[],
-  dir: SearchDirectory,
-  words: SearchWords,
-  ops: readonly SearchOp[] = SEARCH_OPS,
-): { chips: SearchChip[]; q: string } {
-  if (!/\s$/.test(value)) return { chips: [...chips], q: value };
-  const parsed = parseSearch(value, dir, words);
-  if (parsed.chips.length === 0 || parsed.chips.some((c) => !ops.includes(c.op)))
-    return { chips: [...chips], q: value };
-  return { chips: dedupe([...chips, ...parsed.chips]), q: parsed.text ? `${parsed.text} ` : "" };
-}
+export { typeSearch } from "@dougbot/client/lib/search-filters";
 
 /**
  * The search inside one conversation, as the web's header search: a channel starts in itself (an `in:` chip the
@@ -149,11 +132,8 @@ export const idleIn = (place: SearchPlace, searched: readonly SearchChip[], text
   !text.trim() && searched.every((c) => c.op === "in" && c.place.id === place.id);
 
 type HitPlace = Pick<SearchHit, "channelIds" | "messageId" | "threadId">;
-/** A thread's root says its own id as its thread: it stands on the timeline. */
-const threadOf = (hit: HitPlace) => (hit.threadId && hit.threadId !== hit.messageId ? hit.threadId : null);
-
 /** Where a message hit opens: its conversation at it, a reply in its thread. */
-export const hitHref = (hit: HitPlace): AppHref => chatHref(hit.channelIds[0] ?? "", threadOf(hit), hit.messageId);
+export const hitHref = (hit: HitPlace): AppHref => chatHref(hit.channelIds[0] ?? "", replyThread(hit), hit.messageId);
 
 /**
  * Where a message hit goes from the conversation `channelId`: one on its own timeline is gone to in place (lit for a
@@ -163,7 +143,7 @@ export function hitTarget(
   hit: HitPlace,
   channelId: string,
 ): { kind: "here"; messageId: string } | { kind: "open"; href: AppHref } {
-  if (hit.channelIds[0] === channelId && !threadOf(hit) && hit.messageId)
+  if (hit.channelIds[0] === channelId && !replyThread(hit) && hit.messageId)
     return { kind: "here", messageId: hit.messageId };
   return { kind: "open", href: hitHref(hit) };
 }

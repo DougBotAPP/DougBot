@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DECISION_CHIPS, decisionCounts, decisionKindOf, decisionsFor } from "../../src/features/activity/logic";
+import { DECISION_CHIPS, decisionKindOf, decisionsFor } from "../../src/features/activity/logic";
 
 // Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) read what the server already sends as waiting: approvals,
 // connection requests, money and anything else, never a store of their own.
@@ -27,5 +27,10 @@ test("a chip shows its kind in the list's order, Tudo everything, and the counts
   expect(decisionsFor(items, "approve").map((n) => n.id)).toEqual(["a", "e"]);
   expect(decisionsFor(items, "connect").map((n) => n.id)).toEqual(["b"]);
   expect(decisionsFor(items, "spend").map((n) => n.id)).toEqual(["d"]);
-  expect(decisionCounts(items)).toEqual({ all: 5, approve: 2, connect: 1, spend: 1 });
+  expect(Object.fromEntries(DECISION_CHIPS.map((chip) => [chip, decisionsFor(items, chip).length]))).toEqual({
+    all: 5,
+    approve: 2,
+    connect: 1,
+    spend: 1,
+  });
 });

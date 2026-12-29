@@ -1,18 +1,8 @@
 import { sql } from "drizzle-orm";
-import {
-  boolean,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  unique,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import type { SkillMarketplaceStamp } from "./marketplace-stamp";
 import { organizations } from "./tenancy";
 
@@ -50,12 +40,8 @@ export interface SkillPendingUpdate {
 export const skills = pgTable(
   "skills",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The skill's `name` (kebab-case, ≤ 64), unique among the team's skills and among each person's. */
     slug: text().notNull(),
     name: text().notNull(),
@@ -101,14 +87,14 @@ export const skills = pgTable(
     agentsImprove: boolean(),
     /** `load_skill` calls, for an agent-made skill's decay. */
     useCount: integer().notNull().default(0),
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamptz(),
     /** "Atualizar sozinha": read from its link every day, with the rights of `autoUpdateUserId` (who turned it on). */
     autoUpdate: boolean().notNull().default(false),
     autoUpdateUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** What its link held when last read (`skillSourceHash`): the same again is no new version. */
     sourceHash: text(),
     /** When its link was last read to update it. */
-    checkedAt: timestamp({ withTimezone: true }),
+    checkedAt: timestamptz(),
     /**
      * An update from its link that adds or changes what runs (scripts, other executables), waiting for a person who
      * manages skills: what it held (`hash`) and those files. `dismissed`: said no to; the same content isn't raised again.
@@ -154,15 +140,15 @@ export const skills = pgTable(
      * When an agent told the conversation it learned this (ADR 0120, addendum 2026-11-20): the line comes once per
      * skill, however often it changes later. Created by `EXTRA_COLUMNS`.
      */
-    learnedSaidAt: timestamp({ withTimezone: true }),
+    learnedSaidAt: timestamptz(),
     /**
      * Marketplace origin & 3-way part-hash stamp (`r`/`w`) for safe updates (docs/adr/doug-0114-marketplace-bots-skills.md).
      * Never exposed directly on wire responses. Created by `EXTRA_COLUMNS`.
      */
     marketplaceSource: jsonb().$type<SkillMarketplaceStamp | null>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     uniqueIndex("skills_team_slug").on(t.orgId, t.slug).where(sql`${t.ownerUserId} is null`),
@@ -177,9 +163,7 @@ export const skillFiles = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    skillId: uuid()
-      .notNull()
-      .references(() => skills.id, { onDelete: "cascade" }),
+    skillId: cascadeUuid(() => skills.id),
     version: integer().notNull(),
     path: text().notNull(),
     size: integer().notNull(),
@@ -191,7 +175,7 @@ export const skillFiles = pgTable(
     status: text().notNull(),
     storageConfigId: uuid(),
     blobKey: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.skillId, t.version, t.path), index().on(t.orgId)],
 );
@@ -203,16 +187,14 @@ export const agentSkills = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    skillId: uuid()
-      .notNull()
-      .references(() => skills.id, { onDelete: "cascade" }),
+    skillId: cascadeUuid(() => skills.id),
     enabled: boolean().notNull().default(true),
     /**
      * Revision in `skill_revisions` currently installed for this agent (docs/adr/doug-0096-memory-reviewer.md).
      * Null falls back to `skills.body`. Created by `EXTRA_COLUMNS`.
      */
     installedRevision: integer(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.agentId, t.skillId), index().on(t.orgId)],
 );
@@ -226,19 +208,15 @@ export const skillRevisions = pgTable(
   "skill_revisions",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    skillId: uuid()
-      .notNull()
-      .references(() => skills.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    skillId: cascadeUuid(() => skills.id),
     revision: integer().notNull(),
     description: text().notNull(),
     body: text().notNull(),
     metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     createdByKind: text().$type<"person" | "agent" | "reviewer">().notNull(),
     createdById: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("skill_revisions_skill_id_revision_idx").on(t.skillId, t.revision), index().on(t.orgId)],
 );

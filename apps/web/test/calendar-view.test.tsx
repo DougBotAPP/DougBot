@@ -6,7 +6,9 @@ setupDom();
 import type { CalendarReminder } from "@dougbot/client";
 import { HOUR_PX, mondayOf } from "@dougbot/client/lib/calendar";
 import { toYmd } from "@dougbot/client/lib/format";
+import { forAll, int, record } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { Route as calendarRoute } from "../src/routes/org.$orgId.calendar";
 import { pinFileClock } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -557,4 +559,59 @@ describe("Calendário: reminders", () => {
     await settle(2);
     expect(chip()).toBeNull();
   });
+});
+
+test("1068346c4e: a link to a nonexistent date clears the raw day and still opens the calendar", () => {
+  const validate = calendarRoute.options.validateSearch;
+  if (typeof validate !== "function") throw new Error("Missing calendar search validation");
+  forAll(record({ year: int(1990, 2100), month: int(0, 13), date: int(0, 33) }), ({ year, month, date }) => {
+    const day = [year, month, date].map((n) => String(n).padStart(2, "0")).join("-");
+    const exists = month >= 1 && month <= 12 && date >= 1 && date <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+    expect(validate({ day })).toMatchObject({ view: "calendar", day: exists ? day : undefined });
+  });
+});
+
+test("the selected clock keeps UTC 02:30 through display, moving and creating on a device with no 02:30", async () => {
+  const was = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    const state = seedState();
+    const api = createFakeApi(state);
+    await api.calendar.create(ORG_ID, {
+      title: "Passagem",
+      start: "2026-03-08T02:30:00.000Z",
+      end: "2026-03-08T03:00:00.000Z",
+      recurrence: "none",
+      participants: [],
+    });
+    await renderApp(`/org/${ORG_ID}/calendar?day=2026-03-08`, { api });
+    await settle(8);
+    const show = screen().queryByRole("button", { name: "Mostrar painel" });
+    if (show) await click(show);
+    await click(screen().getByRole("combobox", { name: "Fuso do calendário" }));
+    const list = screen().getByRole("listbox", { name: "Fusos horários" });
+    const utc = within(list)
+      .getAllByRole("option")
+      .find((o) => o.querySelector(".ac-tz__name")?.textContent === "UTC");
+    if (!utc) throw new Error("UTC unavailable");
+    await click(utc);
+    await settle(6);
+    const col = document.querySelector('[data-day="2026-03-08"]') as HTMLElement;
+    const chip = within(col).getByRole("button", { name: "Passagem, 02:30–03:00" });
+    expect(chip.style.top).toBe(`${2.5 * HOUR_PX + 1}px`);
+    await drag(chip, HOUR_PX / 4);
+    expect(state.calls.find((c) => c.method === "calendar.update")?.args[1]).toMatchObject({
+      start: "2026-03-08T02:45:00.000Z",
+      end: "2026-03-08T03:15:00.000Z",
+    });
+    await act(async () => fireEvent.pointerDown(col, { button: 0, clientX: 10, clientY: 2.5 * HOUR_PX }));
+    await act(async () => fireEvent.pointerUp(window));
+    await settle(3);
+    expect((document.getElementById("ev-st") as HTMLInputElement).value).toBe("02:30");
+    expect((document.getElementById("ev-et") as HTMLInputElement).value).toBe("03:00");
+  } finally {
+    cleanup();
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
 });

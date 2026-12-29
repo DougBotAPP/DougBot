@@ -76,6 +76,22 @@ describe("geometry check", () => {
     expect(coverage(["c", "b", "a"], (name) => html[name] as string)).toEqual(["a", "c"]);
   });
 
+  test("78691f615c: only a current shell with its sidebar can supply a workspace preview", () => {
+    for (const extra of ["", " lab-side--rail", " dev-side"]) {
+      const current = `<nav class="sidebar lab-side${extra}"></nav>`;
+      const body = (lab: boolean, nav: string) => `<div class="shell"${lab ? ' data-shape="lab"' : ""}>${nav}</div>`;
+      const screens = [
+        body(false, '<nav class="sidebar"></nav>'),
+        body(false, current),
+        body(true, '<nav class="sidebar"></nav>'),
+        body(true, current),
+      ];
+      // The first three taken together contain all the edges of the last one.
+      expect(coverage(screens, (s) => s, true)).toEqual([screens[3]]);
+      expect(coverage(screens.slice(0, 3), (s) => s, true)).toEqual([]);
+    }
+  });
+
   test("CI's archive and all shards together measure the local selection exactly once", () => {
     const names = Array.from({ length: 19 }, (_, i) => `${i}.html`);
     const read = (file: string) => `<div class="page-${Number.parseInt(file, 10) % 13}"></div>`;

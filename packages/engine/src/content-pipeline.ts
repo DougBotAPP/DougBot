@@ -258,9 +258,8 @@ function tokensOf(text: string): Set<string> {
 }
 
 /** How alike two titles are by their words (Dice: twice the shared words over all of them), 0..1. */
-function titleLikeness(a: string, b: string): number {
+function titleLikeness(a: string, y: ReadonlySet<string>): number {
   const x = tokensOf(a);
-  const y = tokensOf(b);
   if (x.size === 0 || y.size === 0) return 0;
   let shared = 0;
   for (const t of x) if (y.has(t)) shared += 1;
@@ -426,17 +425,15 @@ function matchList(lists: BlockPipelineListOption[], ctx: Pick<PipelineContext, 
 /** Lists in the order a person picks from: this week, the weeks ahead, lists with no week, then past weeks. */
 function sortLists(lists: BlockPipelineListOption[], today: string) {
   const group = (l: BlockPipelineListOption) => (l.isCurrentWeek ? 0 : !l.week ? 2 : l.week.from > today ? 1 : 3);
-  return lists
-    .map((l, i) => ({ l, i }))
-    .sort((a, b) => {
-      const ga = group(a.l);
-      const gb = group(b.l);
-      if (ga !== gb) return ga - gb;
-      if (ga === 1) return (a.l.week?.from ?? "").localeCompare(b.l.week?.from ?? "");
-      if (ga === 3) return (b.l.week?.from ?? "").localeCompare(a.l.week?.from ?? "");
-      return a.i - b.i;
-    })
-    .map((x) => x.l);
+  // The caller owns this array. A stable sort keeps the portal's order within ties.
+  return lists.sort((a, b) => {
+    const ga = group(a);
+    const gb = group(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 1) return (a.week?.from ?? "").localeCompare(b.week?.from ?? "");
+    if (ga === 3) return (b.week?.from ?? "").localeCompare(a.week?.from ?? "");
+    return 0;
+  });
 }
 
 const producerOption = (producer: Producer): BlockPipelineAgentOption => ({
@@ -638,7 +635,7 @@ async function loadPortal(deps: ContentPipelineDeps, orgId: string, ctx: Pipelin
       .where(eq(portalClients.orgId, orgId)),
   ]);
   ctx.cards = cards;
-  ctx.taskRefs = new Map([...taskRefs].map(([cardId, ref]) => [cardId, { id: ref.id, number: ref.number }]));
+  ctx.taskRefs = taskRefs;
   const keptBy = new Map(kept.map((k) => [k.client, k]));
   const slugs = new Set([
     ...cards.map((c) => c.client),
@@ -659,6 +656,14 @@ async function loadPortal(deps: ContentPipelineDeps, orgId: string, ctx: Pipelin
     .sort((x, y) => x.name.localeCompare(y.name))
     .slice(0, CLIENTS_READ);
 
+  // Count history too. Only the picker excludes completed cards.
+  const counts = new Map<string, number>();
+  const byId = new Map<string, PortalCard>();
+  for (const card of cards) {
+    const list = card.list;
+    if (list !== null) counts.set(list, (counts.get(list) ?? 0) + 1);
+    if (!card.finance && !card.material) byId.set(card.id, card);
+  }
   const listNames = new Map<string, string>();
   const lists = await inBatches(ctx.clients, LISTS_AT_ONCE, async (c) => ({
     client: c.client,
@@ -676,33 +681,38 @@ async function loadPortal(deps: ContentPipelineDeps, orgId: string, ctx: Pipelin
           name: l.name,
           label: formatPortalWeekLabel(l, ctx.locale),
           week: l.week ?? null,
-          cardCount: cards.filter((card) => card.list === l.id).length,
+          cardCount: counts.get(l.id) ?? 0,
           isCurrentWeek: !!l.week && l.week.from <= ctx.today && ctx.today <= l.week.to,
         }),
       );
     ctx.listsByClient[client] = sortLists(plan, ctx.today);
   }
 
-  const visible = cards.filter((card) => !card.finance && !card.material);
-  const byId = new Map(visible.map((card) => [card.id, card]));
   const found = await linkedCardId(deps, orgId, ctx, byId);
   const linked = found.confirmed ? byId.get(found.confirmed) : undefined;
   ctx.linkedCard = linked ? linkedOf(linked, listNames, ctx.taskRefs) : null;
-  const preferred = ctx.linkedCard?.client ?? matchClient(ctx)?.client ?? null;
-  // A card that only looks like this work is offered first, never taken on its own.
-  const likely = new Map(found.candidates.map((id, i) => [id, found.candidates.length - i]));
-  const open = visible.filter(isOpenCard);
-  const byOrder = (x: PortalCard, y: PortalCard) =>
-    (likely.get(y.id) ?? 0) - (likely.get(x.id) ?? 0) || y.updatedAt - x.updatedAt;
-  const ofPreferred = preferred ? open.filter((c) => c.client === preferred).sort(byOrder) : [];
-  const ofOthers = (preferred ? open.filter((c) => c.client !== preferred) : open).sort(byOrder);
-  const picked =
-    ofPreferred.length > 0
-      ? [
-          ...ofPreferred.slice(0, PREFERRED_EXISTING_CARDS),
-          ...ofOthers.slice(0, EXISTING_CARDS - Math.min(ofPreferred.length, PREFERRED_EXISTING_CARDS)),
-        ]
-      : ofOthers.slice(0, EXISTING_CARDS);
+  const preferred = linked?.client ?? matchClient(ctx)?.client;
+  const mine: PortalCard[] = [];
+  const others: PortalCard[] = [];
+  for (const card of cards) {
+    if (isOpenCard(card)) (card.client === preferred ? mine : others).push(card);
+  }
+  // Conversation suggestions come first. Similar titles never confirm a link.
+  const rank = found.candidates;
+  if (!linked && mine.length) {
+    const title = tokensOf(ctx.compiled.title);
+    const alike = mine
+      .map((card) => ({ id: card.id, score: titleLikeness(card.title, title) }))
+      .filter((c) => c.score >= 0.6)
+      .sort((x, y) => y.score - x.score);
+    for (const c of alike) if (!rank.has(c.id)) rank.set(c.id, rank.size);
+  }
+  const recent = (x: PortalCard, y: PortalCard) => y.updatedAt - x.updatedAt;
+  const byOrder = rank.size
+    ? (x: PortalCard, y: PortalCard) => (rank.get(x.id) ?? rank.size) - (rank.get(y.id) ?? rank.size) || recent(x, y)
+    : recent;
+  const picked = mine.sort(byOrder).slice(0, PREFERRED_EXISTING_CARDS);
+  picked.push(...others.sort(byOrder).slice(0, EXISTING_CARDS - picked.length));
   ctx.existingCards = picked.map((card) => linkedOf(card, listNames, ctx.taskRefs));
 }
 
@@ -711,19 +721,15 @@ async function loadPortal(deps: ContentPipelineDeps, orgId: string, ctx: Pipelin
  * was tied to; the card of the task whose conversation this is; one another block of the same thread was tied to;
  * outside a thread, one another block of the conversation was tied to, only when this block reviews finished work, so
  * art made after a copy's approval lands on that copy's card while a new copy never takes an old copy's card. Cards
- * that only look like the work (another block's outside a thread, an open card of its client with nearly the same
- * title) are `candidates`: offered first, never taken without the person picking one.
+ * of other blocks outside a thread are offered as candidates, never taken without the person picking one.
  */
 async function linkedCardId(
   deps: ContentPipelineDeps,
   orgId: string,
   ctx: PipelineContext,
   cards: Map<string, PortalCard>,
-): Promise<{ confirmed: string | null; candidates: string[] }> {
-  const candidates: string[] = [];
-  const offer = (id: string) => {
-    if (cards.has(id) && !candidates.includes(id)) candidates.push(id);
-  };
+): Promise<{ confirmed: string | null; candidates: Map<string, number> }> {
+  const candidates = new Map<string, number>();
   const own = ctx.persisted?.cardId;
   if (own && cards.has(own)) return { confirmed: own, candidates };
 
@@ -748,9 +754,12 @@ async function linkedCardId(
     )
     .orderBy(desc(blockStates.updatedAt))
     .limit(10);
+  const nearby: string[] = [];
   for (const row of near) {
     const id = readPipelineState(row.state)?.cardId;
-    if (row.artifactId === ctx.artifactId && id && cards.has(id)) return { confirmed: id, candidates };
+    if (!id || !cards.has(id)) continue;
+    if (row.artifactId === ctx.artifactId) return { confirmed: id, candidates };
+    nearby.push(id);
   }
 
   const tasks = await deps.db
@@ -782,21 +791,9 @@ async function linkedCardId(
   for (const ref of linked) if (cards.has(ref.cardId)) return { confirmed: ref.cardId, candidates };
 
   const sameWork = !!ctx.threadId || ctx.classified.initialStage === "review";
-  for (const row of near) {
-    const id = readPipelineState(row.state)?.cardId;
-    if (!id || !cards.has(id)) continue;
+  for (const id of nearby) {
     if (sameWork) return { confirmed: id, candidates };
-    offer(id);
-  }
-
-  const client = matchClient(ctx);
-  if (client) {
-    const alike = [...cards.values()]
-      .filter((card) => card.client === client.client && isOpenCard(card))
-      .map((card) => ({ id: card.id, score: titleLikeness(card.title, ctx.compiled.title) }))
-      .filter((c) => c.score >= 0.6)
-      .sort((x, y) => y.score - x.score);
-    for (const c of alike) offer(c.id);
+    if (!candidates.has(id)) candidates.set(id, candidates.size);
   }
   return { confirmed: null, candidates };
 }
@@ -1785,11 +1782,11 @@ export async function executeBlockPipeline(
   if (done.cardId && ctx.portal) {
     // Re-read the card after any create, update, attach or send so the returned plan reflects its new files, list and post.
     const card = (await ctx.portal.cards().catch((): PortalCard[] => [])).find((c) => c.id === done.cardId);
-    const refs = await portalTaskRefs(deps.db, orgId).catch(() => new Map());
     if (card) {
+      const refs = await portalTaskRefs(deps.db, orgId, card.id).catch(() => new Map());
       const names = new Map(Object.values(ctx.listsByClient).flatMap((ls) => ls.map((l) => [l.id, l.name] as const)));
       if (done.listId && done.listName) names.set(done.listId, done.listName);
-      const fresh = linkedOf(card, names, new Map([...refs].map(([k, r]) => [k, { id: r.id, number: r.number }])));
+      const fresh = linkedOf(card, names, refs);
       after.linkedCard = fresh;
       after.existingCards = [fresh, ...ctx.existingCards.filter((c) => c.id !== fresh.id)];
     }
@@ -1853,7 +1850,7 @@ async function runAction(
     }
   };
   const taskOf = async (cardId: string) => {
-    const ref = (await portalTaskRefs(deps.db, orgId).catch(() => new Map())).get(cardId);
+    const ref = (await portalTaskRefs(deps.db, orgId, cardId).catch(() => new Map())).get(cardId);
     return { taskId: ref?.id ?? null, taskNumber: ref?.number ?? null };
   };
   const clientOf = () => {

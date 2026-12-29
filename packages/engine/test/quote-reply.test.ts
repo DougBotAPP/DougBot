@@ -118,6 +118,21 @@ test("a quote of a file with no words names the file; one with nothing to say st
   expect(quotedLine({ replyTo: { authorName: "Ana", excerpt: "" } })).toBe("(replying to Ana)\n");
 });
 
+// 7ebfa70cdf. Stored rows from older clients can have whitespace or a removed file before the live one.
+test("a stored quote uses the first live file and never substitutes it for audio", async () => {
+  f = await setup();
+  const original = await post("initial");
+  const live = { title: "report.pdf" };
+  for (const body of ["", "  ", "\n"]) {
+    for (const voice of [undefined, { clipId: "clip", durationMs: 1200 }]) {
+      const meta = { artifacts: [{ title: "gone", deleted: true }, live], voice };
+      await f.db.update(schema.messages).set({ body, meta }).where(eq(schema.messages.id, original.id));
+      const reply = await post("ok", { replyTo: original.id });
+      expect(reply.meta.replyTo).toMatchObject(voice ? { excerpt: "", mediaKind: "voice" } : { excerpt: live.title });
+    }
+  }
+});
+
 test("an agent reading a thread sees which message each reply answers", async () => {
   f = await setup();
   const root = await post("o deploy falhou");

@@ -2,15 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { runMigration } from "@dougbot/db/testing";
 import { COMPOSIO_EXECUTOR, composioToolkitUrl } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 test("tools locked only by a server's warning are unlocked at the level they had; our verbs and Composio stay locked", async () => {
-  f = await setup();
+  const f = await setup();
   const orgId = f.org.id;
   const connection = async (toolPrefix: string, serverUrl: string) => {
     const [c] = await f.db

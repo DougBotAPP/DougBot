@@ -289,6 +289,29 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
     expect(within(back).getByRole("button", { name: "Mover para Produto" })).toBeTruthy();
   });
 
+  test("undoing a category deletion restores even the channels pinned outside its section", async () => {
+    for (const n of [1, 3]) {
+      const state = withCategory();
+      const ids = state.channels.filter((c) => c.categoryId === ENGINEERING).map((c) => c.id);
+      state.sidebarView = {
+        agentSort: "recent",
+        showAllAgents: false,
+        pins: { agents: [], channels: ids.slice(0, n), people: [] },
+      };
+      await go(state);
+      expect(category("Grupos").body.contains(channel("eng"))).toBe(true);
+      await openMenu(screen().getByRole("button", { name: "Opções de Engenharia" }));
+      await click(screen().getByRole("menuitem", { name: /Excluir categoria/ }));
+      expect(state.channelCategories).toEqual([]);
+      await click(screen().getByRole("button", { name: "Desfazer" }));
+      const restored = state.channelCategories?.[0]?.id;
+      expect(restored).toBeDefined();
+      expect(state.channels.filter((c) => c.categoryId === restored).map((c) => c.id)).toEqual(ids);
+      cleanup();
+      localStorage.clear();
+    }
+  });
+
   test("Renomear categoria: its new name in the list once saved", async () => {
     const seeded = seedLegacyState();
     seeded.channelCategories = [{ id: "cat-produto", name: "Produto", position: 0 }];

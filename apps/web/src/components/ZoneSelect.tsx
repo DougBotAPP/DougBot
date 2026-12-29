@@ -1,7 +1,7 @@
 import { useSettings } from "@dougbot/client";
-import { browserTimezone, zoneDisplayName } from "@dougbot/client/lib/routines";
+import { browserTimezone, isTimeZone, zoneDisplayName } from "@dougbot/client/lib/routines";
 import { TimezoneSelect } from "@dougbot/ui";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -29,9 +29,9 @@ export function ZoneSelect({
   const dir = useDirectory(org.id);
   const orgZone = settings.data?.timezone;
   const people = dir.members.map((m) => m.timezone).join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `people` stands for the members' zones
+  // Another device can suggest a zone this runtime cannot display.
   const suggested = useMemo(
-    () => [browserTimezone() ?? "", orgZone ?? "", ...dir.members.map((m) => m.timezone), "UTC"].filter(Boolean),
+    () => [...new Set([browserTimezone() ?? "", orgZone ?? "", ...people.split(","), "UTC"])].filter(isTimeZone),
     [orgZone, people],
   );
   return (
@@ -63,6 +63,8 @@ export function ZonePicker({
   "aria-label"?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const { language } = i18n;
+  const nameOf = useCallback((z: string) => zoneDisplayName(z, language), [language]);
   return (
     <TimezoneSelect
       value={value}
@@ -70,7 +72,7 @@ export function ZonePicker({
       id={id}
       disabled={disabled}
       aria-label={ariaLabel}
-      nameOf={(z) => zoneDisplayName(z, i18n.language)}
+      nameOf={nameOf}
       suggested={suggested}
       labels={{
         search: t("timezone.search"),

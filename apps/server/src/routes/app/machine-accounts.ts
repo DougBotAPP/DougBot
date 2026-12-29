@@ -24,14 +24,15 @@ import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
+  described,
   errors,
   json,
   noContent,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 import {
   AccountKind,
@@ -45,25 +46,24 @@ import { SecretBox } from "./secrets";
 
 const tags = ["Connected computers"];
 
-const MachineParams = OrgParams.extend({ machineId: z.uuid() });
-const LoginParams = MachineParams.extend({ loginId: z.uuid() });
-const AccountParams = MachineParams.extend({ accountId: z.uuid() });
-const PlanParams = OrgParams.extend({ accountId: z.uuid() });
+const MachineParams = OrgParams.extend({ machineId: scalar.uuid });
+const LoginParams = MachineParams.extend({ loginId: scalar.uuid });
+const AccountParams = MachineParams.extend({ accountId: scalar.uuid });
+const PlanParams = OrgParams.extend({ accountId: scalar.uuid });
 
 const AccountLogin = z
   .object({
-    loginId: z.uuid(),
+    loginId: scalar.uuid,
     kind: AccountKind,
-    url: z.string().openapi({
-      description: "The provider's page: Claude's sign-in, Codex's device page, or where a coding plan's key is made.",
-    }),
-    provider: z.string().optional().openapi({ description: "A coding plan's key account: the plan." }),
-    publicKey: z.string().optional().openapi({
-      description:
-        "Claude Code: the computer's key for this sign-in (raw P-256, base64). The browser seals the pasted code to it (AAD `loginId|orgId|account`).",
-    }),
-    userCode: z.string().optional().openapi({ description: "Codex: the one-time code to type on its page." }),
-    expiresAt: z.string(),
+    url: described.text(
+      "The provider's page: Claude's sign-in, Codex's device page, or where a coding plan's key is made.",
+    ),
+    provider: described.optionalText("A coding plan's key account: the plan."),
+    publicKey: described.optionalText(
+      "Claude Code: the computer's key for this sign-in (raw P-256, base64). The browser seals the pasted code to it (AAD `loginId|orgId|account`).",
+    ),
+    userCode: described.optionalText("Codex: the one-time code to type on its page."),
+    expiresAt: scalar.text,
   })
   .openapi("AccountLogin");
 
@@ -71,51 +71,49 @@ const AccountLoginStatus = z
   .object({
     state: z.enum(["waiting", "done", "failed", "expired"]),
     account: MachineAccount.optional().openapi({ description: "Once `done`: the account, stored." }),
-    error: z.string().optional().openapi({ description: "`failed`: why, for people." }),
+    error: described.optionalText("`failed`: why, for people."),
     code: z.enum(ACCOUNT_LOGIN_FAILURES).optional().openapi({
       description:
         "`failed` or `expired` on the computer: why, for the app to say in its own words. `not_installed`, `no_tty` (no terminal to take the code), `network` (the provider out of reach), `bad_code` (the provider refused the pasted code), `cli_exit` (the CLI stopped with an error of its own), `not_signed_in_after_login` (it finished, but its status says signed out), `status_unknown` (its status didn't answer), `no_token`, `not_kept`, `sandbox` (Grok Build signed in, but its sandbox doesn't start there for an agent), `timeout` (`expired`), `canceled`. An older runner sends none.",
     }),
-    message: z.string().optional().openapi({
-      description: "With `code`: what the CLI itself said (English, credentials masked, at most 300 characters).",
-    }),
-    duplicate: z.object({ label: z.string(), account: MachineAccount }).optional().openapi({
+    message: described.optionalText(
+      "With `code`: what the CLI itself said (English, credentials masked, at most 300 characters).",
+    ),
+    duplicate: z.object({ label: scalar.text, account: MachineAccount }).optional().openapi({
       description:
         "`failed`: the account that signed in is one the caller already has on this computer (named `label`, and `account` itself). A new sign-in is removed there; signing in again leaves the account signed out.",
     }),
-    signedInAs: z.string().optional().openapi({
-      description: "`failed`: signing in again came back as another account, this email; the account stays signed out.",
-    }),
+    signedInAs: described.optionalText(
+      "`failed`: signing in again came back as another account, this email; the account stays signed out.",
+    ),
   })
   .openapi("AccountLoginStatus");
 
 const AiLimit = z
   .object({
-    id: z.uuid().openapi({ description: "The episode: dismissing the alert hides this one only." }),
-    accountId: z.uuid(),
-    machineId: z.uuid(),
+    id: described.uuid("The episode: dismissing the alert hides this one only."),
+    accountId: scalar.uuid,
+    machineId: scalar.uuid,
     kind: AccountKind,
-    provider: z.string().nullable(),
-    label: z.string(),
-    plan: z.string().nullable(),
+    provider: scalar.nullableText,
+    label: scalar.text,
+    plan: scalar.nullableText,
     email: z
       .string()
       .nullable()
       .optional()
       .openapi({ description: "The account's email, to its owner only (`mine`); null for anyone else or unknown." }),
-    until: z.string().nullable().openapi({ description: "When it resets; null when the plan didn't say." }),
-    since: z.string(),
-    mine: z
-      .boolean()
-      .openapi({ description: "The caller's own account: only then `backup` and the order are theirs." }),
-    agents: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    until: described.nullableText("When it resets; null when the plan didn't say."),
+    since: scalar.text,
+    mine: described.boolean("The caller's own account: only then `backup` and the order are theirs."),
+    agents: z.array(z.object({ id: scalar.uuid, name: scalar.text })),
     backup: z
       .object({
-        accountId: z.uuid(),
-        label: z.string(),
-        plan: z.string().nullable(),
+        accountId: scalar.uuid,
+        label: scalar.text,
+        plan: scalar.nullableText,
         kind: AccountKind,
-        provider: z.string().nullable(),
+        provider: scalar.nullableText,
       })
       .nullable()
       .openapi({
@@ -141,70 +139,55 @@ const offline = {
 export function machineAccountRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const withHub = () => {
     const hub = deps.extras?.sandbox?.machines?.hub;
     if (!hub) throw new ValidationError("Connected computers are not available on this server");
     return { db, pubsub, hub, ...(deps.log ? { log: deps.log } : {}) };
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/machines/{machineId}/accounts",
+  workspace.get(
+    "/machines/{machineId}/accounts",
     {
       summary:
         "The computer's Claude, ChatGPT and coding plan accounts (the person who connected it, an admin, or anyone where nobody did)",
       description:
         "Emails only of the caller's own accounts. Changes come as `machine.updated` org events with `accounts: true`.",
-      request: { params: MachineParams },
-      responses: {
-        200: json(
-          z.object({
-            accounts: z.array(MachineAccount),
-            canManage: z.boolean().openapi({
-              description:
-                "The caller adds accounts there (they connected it, or nobody did) and its runner knows accounts (protocol 13).",
-            }),
-            supported: z.boolean().openapi({ description: "Its runner knows accounts (protocol 13)." }),
-          }),
+      params: MachineParams,
+      responses: returns.object({
+        accounts: z.array(MachineAccount),
+        canManage: described.boolean(
+          "The caller adds accounts there (they connected it, or nobody did) and its runner knows accounts (protocol 13).",
         ),
-        ...errors,
-      },
+        supported: described.boolean("Its runner knows accounts (protocol 13)."),
+      }),
     },
-    async (c) => {
-      const { orgId, machineId } = c.req.valid("param");
-      return c.json(await getMachineAccounts({ db }, c.get("user").id, orgId, machineId), 200);
-    },
+    async (c, { orgId, machineId }, userId) => c.json(await getMachineAccounts({ db }, userId, orgId, machineId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/machines/{machineId}/account-logins",
+  workspace.post(
+    "/machines/{machineId}/account-logins",
     {
       summary: "Start signing in an account on the computer, through the provider's own CLI there",
       description:
         "The account is the caller's from now on. The person who connected the computer adds accounts there, or anyone on a computer nobody connected.",
-      request: {
-        params: MachineParams,
-        body: body(
-          z.object({
-            kind: AccountKind,
-            accountId: z
-              .string()
-              .uuid()
-              .optional()
-              .openapi({ description: "Sign in again to this account of the caller's (it was signed out)." }),
-            email: z.string().max(254).optional().openapi({
-              description:
-                "Claude Code: which account to sign in to (the CLI's login hint). Letters, digits and `._+-` only (`account.invalid_email`).",
-            }),
-            provider: z.string().max(20).optional().openapi({
-              description:
-                "A coding plan on Claude Code (`zai`, `kimi`, `minimax`, `opencode`), `cursor` for a Cursor API key or `zen` for an OpenCode key: a key account. The key is sent next like a code, sealed to the computer. `enterprise` on `antigravity`: a Gemini Enterprise sign-in, not a key (`account.invalid_plan`; a runner without plans' keys: `account.runner_old`).",
-            }),
-          }),
-        ),
-      },
+      params: MachineParams,
+      body: objectBody({
+        kind: AccountKind,
+        accountId: z
+          .string()
+          .uuid()
+          .optional()
+          .openapi({ description: "Sign in again to this account of the caller's (it was signed out)." }),
+        email: z.string().max(254).optional().openapi({
+          description:
+            "Claude Code: which account to sign in to (the CLI's login hint). Letters, digits and `._+-` only (`account.invalid_email`).",
+        }),
+        provider: z.string().max(20).optional().openapi({
+          description:
+            "A coding plan on Claude Code (`zai`, `kimi`, `minimax`, `opencode`), `cursor` for a Cursor API key or `zen` for an OpenCode key: a key account. The key is sent next like a code, sealed to the computer. `enterprise` on `antigravity`: a Gemini Enterprise sign-in, not a key (`account.invalid_plan`; a runner without plans' keys: `account.runner_old`).",
+        }),
+      }),
       responses: {
         201: json(AccountLogin, "Started"),
         429: errorResponse("Too many sign-ins started"),
@@ -212,10 +195,9 @@ export function machineAccountRoutes(deps: AppDeps) {
         ...offline,
       },
     },
-    async (c) => {
-      const { orgId, machineId } = c.req.valid("param");
+    async (c, { orgId, machineId }, userId) => {
       const { kind, accountId, email, provider } = c.req.valid("json");
-      const userId = c.get("user").id;
+
       // Each one starts the provider's CLI on the computer, and on a shared one any member may.
       const limit = await deps.adapters.rateLimiter.consume(`account-login:${userId}:${machineId}`, {
         limit: 10,
@@ -227,115 +209,106 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/machines/{machineId}/account-logins/{loginId}/code",
+  workspace.post(
+    "/machines/{machineId}/account-logins/{loginId}/code",
     {
       summary:
         "Hand the Claude code (or a coding plan's key), sealed in the browser to the computer's key, to the waiting sign-in",
       description:
         "Only the person who started the sign-in. We relay it to the computer in memory and keep nothing of it.",
-      request: { params: LoginParams, body: body(z.object({ box: SecretBox })) },
+      params: LoginParams,
+      body: objectBody({ box: SecretBox }),
       responses: { 204: noContent[204], ...errors, ...offline },
     },
-    async (c) => {
-      const { orgId, machineId, loginId } = c.req.valid("param");
-      await sendAccountLoginCode(withHub(), c.get("user").id, orgId, machineId, loginId, c.req.valid("json").box);
+    async (c, { orgId, machineId, loginId }, userId) => {
+      await sendAccountLoginCode(withHub(), userId, orgId, machineId, loginId, c.req.valid("json").box);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/machines/{machineId}/account-logins/{loginId}",
+  workspace.get(
+    "/machines/{machineId}/account-logins/{loginId}",
     {
       summary: "Where a sign-in is; once done, the account is stored and returned (the person who started it)",
-      request: { params: LoginParams },
+      params: LoginParams,
       responses: { 200: json(AccountLoginStatus), ...errors, ...offline },
     },
-    async (c) => {
-      const { orgId, machineId, loginId } = c.req.valid("param");
-      return c.json(await accountLoginStatus(withHub(), c.get("user").id, orgId, machineId, loginId), 200);
-    },
+    async (c, { orgId, machineId, loginId }, userId) =>
+      c.json(await accountLoginStatus(withHub(), userId, orgId, machineId, loginId), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/machines/{machineId}/account-logins/{loginId}",
+  workspace.delete(
+    "/machines/{machineId}/account-logins/{loginId}",
     {
       summary: "Cancel a sign-in (the computer stops the CLI and removes its folder; the person who started it)",
-      request: { params: LoginParams },
+      params: LoginParams,
       responses: { 204: noContent[204], ...errors, ...offline },
     },
-    async (c) => {
-      const { orgId, machineId, loginId } = c.req.valid("param");
-      await cancelAccountLogin(withHub(), c.get("user").id, orgId, machineId, loginId);
+    async (c, { orgId, machineId, loginId }, userId) => {
+      await cancelAccountLogin(withHub(), userId, orgId, machineId, loginId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/ai-accounts",
+  workspace.get(
+    "/ai-accounts",
     {
       summary: "The caller's AI accounts on the organization's computers, and where they can add one (any member)",
       description:
         "Their plans and keys, each with its computer (emails and key hints are the caller's own). Changes come as `machine.updated` org events with `accounts: true`.",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
-          z
-            .object({
-              accounts: z.array(MachineAccount.extend({ machineId: z.uuid(), computer: z.string() })),
-              computers: z.array(AiComputer),
-            })
-            .openapi("AiAccounts"),
-        ),
-        ...errors,
-      },
+      responses: returns.ok(
+        z
+          .object({
+            accounts: z.array(MachineAccount.extend({ machineId: scalar.uuid, computer: scalar.text })),
+            computers: z.array(AiComputer),
+          })
+          .openapi("AiAccounts"),
+      ),
     },
-    async (c) => c.json(await listAiAccounts({ db }, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await listAiAccounts({ db }, userId, orgId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/ai-accounts/refresh",
+  workspace.post(
+    "/ai-accounts/refresh",
     {
       summary: "Look the caller's plans' usage up again (an accounts screen is open)",
       description:
         "The caller's accounts, and the own sign-ins of the computers they connected, on every online computer. Each computer looks at most every few minutes per account; what it finds comes as `machine.updated` org events with `accounts: true`.",
-      request: { params: OrgParams },
       responses: { 202: { description: "Asked" }, ...errors },
     },
-    async (c) => {
-      await refreshAiAccounts(withHub(), c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      await refreshAiAccounts(withHub(), userId, orgId);
       return c.body(null, 202);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/ai-accounts/{accountId}/recheck",
+  workspace.post(
+    "/ai-accounts/{accountId}/recheck",
     {
       summary: "Ask an account read as at its limit again, without signing in again (its owner)",
       description:
         "ADR doug-0003, addendum 2026-12-11: what held the account back (this server's cached limit and failure hold, the stored refusal, its open limit alert) is asked again, the runs parked on it try again, and its computer reads its usage now. A window full with a known reset stays. What it finds comes as `machine.updated` org events with `accounts: true`.",
-      request: { params: PlanParams },
+      params: PlanParams,
       responses: { 202: { description: "Asked" }, ...errors },
     },
-    async (c) => {
-      const { orgId, accountId } = c.req.valid("param");
-      await recheckAiAccount(withHub(), c.get("user").id, orgId, accountId);
+    async (c, { orgId, accountId }, userId) => {
+      await recheckAiAccount(withHub(), userId, orgId, accountId);
       return c.body(null, 202);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/machines/{machineId}/accounts/{accountId}",
+  workspace.patch(
+    "/machines/{machineId}/accounts/{accountId}",
     {
       summary: "Rename an account (its owner)",
-      request: { params: AccountParams, body: body(z.object({ label: z.string().min(1).max(40) })) },
-      responses: { 200: json(MachineAccount), ...errors },
+      params: AccountParams,
+      body: objectBody({ label: z.string().min(1).max(40) }),
+      responses: returns.ok(MachineAccount),
     },
-    async (c) => {
-      const { orgId, machineId, accountId } = c.req.valid("param");
+    async (c, { orgId, machineId, accountId }, userId) => {
       const account = await renameMachineAccount(
         { db, pubsub },
-        c.get("user").id,
+        userId,
         orgId,
         machineId,
         accountId,
@@ -345,102 +318,75 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/machines/{machineId}/accounts/{accountId}",
+  workspace.delete(
+    "/machines/{machineId}/accounts/{accountId}",
     {
       summary:
         "Remove an account: the computer signs it out and deletes its folder; agents that used it go back to the computer's own sign-in",
       description:
         "Its owner, the person who connected the computer, or an admin where the computer or the account has no person. With the computer off, it is removed there when it comes back.",
-      request: { params: AccountParams },
-      responses: { 204: noContent[204], ...errors },
+      params: AccountParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, machineId, accountId } = c.req.valid("param");
-      await removeMachineAccount(withHub(), c.get("user").id, orgId, machineId, accountId);
+    async (c, { orgId, machineId, accountId }, userId) => {
+      await removeMachineAccount(withHub(), userId, orgId, machineId, accountId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/ai-accounts/{accountId}/take-back",
+  workspace.post(
+    "/ai-accounts/{accountId}/take-back",
     {
       summary: "Take a plan back from agents someone else gave it to (its owner)",
       description:
         "ADR 0059 §3: an agent that thinks with the caller's account because someone who may use other people's plans gave it (`use_others_plans`) loses it, as when an account goes. `agentId`: that agent only; omitted: every such agent. Audited as `account.taken_back`; the `plan_lent` notifications are done.",
-      request: {
-        params: PlanParams,
-        body: body(z.object({ agentId: z.uuid().optional() })),
-      },
-      responses: { 200: json(z.object({ agentIds: z.array(z.uuid()) })), ...errors },
+      params: PlanParams,
+      body: objectBody({ agentId: scalar.optionalUuid }),
+      responses: returns.object({ agentIds: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      const { orgId, accountId } = c.req.valid("param");
-      const result = await takeBackPlan(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").agentId,
-      );
+    async (c, { orgId, accountId }, userId) => {
+      const result = await takeBackPlan({ db, pubsub }, userId, orgId, accountId, c.req.valid("json").agentId);
       if (result.agentIds.length) await publishMachineAgentsChanged(pubsub, orgId);
       return c.json(result, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/ai-accounts/{accountId}/serves",
+  workspace.put(
+    "/ai-accounts/{accountId}/serves",
     {
       summary: "Choose who a plan thinks for: everyone in the workspace, or only you (the person who connected it)",
       description:
         "ADR 0059 §3: `everyone` (the default) lets every person's right hand and any agent think with it; `owner` keeps it to the caller's own, moving other people's agents off it as when a plan is taken back. Every login of the account changes together. Audited as `account.serves`; its `plan_serves` notification is done.",
-      request: {
-        params: PlanParams,
-        body: body(z.object({ serves: z.enum(["everyone", "owner"]) })),
-      },
-      responses: {
-        200: json(z.object({ serves: z.enum(["everyone", "owner"]), agentIds: z.array(z.uuid()) })),
-        ...errors,
-      },
+      params: PlanParams,
+      body: objectBody({ serves: z.enum(["everyone", "owner"]) }),
+      responses: returns.object({ serves: z.enum(["everyone", "owner"]), agentIds: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      const { orgId, accountId } = c.req.valid("param");
-      const result = await setAccountServes(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").serves,
-      );
+    async (c, { orgId, accountId }, userId) => {
+      const result = await setAccountServes({ db, pubsub }, userId, orgId, accountId, c.req.valid("json").serves);
       if (result.agentIds.length) await publishMachineAgentsChanged(pubsub, orgId);
       return c.json(result, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/ai-accounts/stand-in-order",
+  workspace.put(
+    "/ai-accounts/stand-in-order",
     {
       summary: "Choose the order of your accounts that think when an agent's account reaches 90% of its plan",
       description:
         "ADR doug-0003, addendum 2026-11-14: from 90% of a window (or at its limit) the account an agent thinks with gives way to the first of these, on the same computer and under that line, of any brain (ChatGPT runs GPT-6.1 Sol and Gemini runs Gemini 4 Hydrogen). `accountIds`: the caller's own accounts, first first; the rest leave the order; empty clears it. `efforts`: how hard an account of the list thinks while it stands in, by its id (`null`: automatic; one left out keeps its own), only a level its AI takes. Audited as `account.stand_in_order`.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            accountIds: z.array(z.uuid()).max(STAND_IN_ORDER_MAX),
-            efforts: z.record(z.uuid(), BrainEffort.nullable()).optional(),
-            models: z.record(z.uuid(), z.string().max(80).nullable()).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
+      body: objectBody({
+        accountIds: z.array(scalar.uuid).max(STAND_IN_ORDER_MAX),
+        efforts: z.record(scalar.uuid, BrainEffort.nullable()).optional(),
+        models: z.record(scalar.uuid, z.string().max(80).nullable()).optional(),
+      }),
+      responses: returns.object({ accountIds: z.array(scalar.uuid) }),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const payload = c.req.valid("json");
       const result = await setStandInOrder(
         { db, pubsub },
-        c.get("user").id,
-        c.req.valid("param").orgId,
+        userId,
+        orgId,
         payload.accountIds,
         payload.efforts,
         payload.models,
@@ -449,66 +395,54 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/ai-accounts/{accountId}/policy",
+  workspace.put(
+    "/ai-accounts/{accountId}/policy",
     {
       summary: "Update role, primary slot promotion, stand-in model/effort, and guardrails for one of your AI accounts",
       description:
         "Owner-only (`docs/adr/doug-0171-surgical-plan-control.md`). Supports setting `accountRole` (`queue`/`isolated`/`paused`), promoting to primary (`makePrimary: true`), `standInModel`, `standInEffort`, and `policy` (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`).",
-      request: {
-        params: PlanParams,
-        body: body(
-          z.object({
-            accountRole: MachineAccountRole.optional(),
-            makePrimary: z.boolean().optional(),
-            standInEffort: BrainEffort.nullable().optional(),
-            standInModel: z.string().max(80).nullable().optional(),
-            policy: MachineAccountPolicy.nullable().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(MachineAccount.extend({ machineId: z.uuid(), computer: z.string() })), ...errors },
+      params: PlanParams,
+      body: objectBody({
+        accountRole: MachineAccountRole.optional(),
+        makePrimary: scalar.optionalBoolean,
+        standInEffort: BrainEffort.nullable().optional(),
+        standInModel: z.string().max(80).nullable().optional(),
+        policy: MachineAccountPolicy.nullable().optional(),
+      }),
+      responses: returns.ok(MachineAccount.extend({ machineId: scalar.uuid, computer: scalar.text })),
     },
-    async (c) => {
-      const { orgId, accountId } = c.req.valid("param");
-      const updated = await setAccountPolicy({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json"));
+    async (c, { orgId, accountId }, userId) => {
+      const updated = await setAccountPolicy({ db, pubsub }, userId, orgId, accountId, c.req.valid("json"));
       return c.json(updated, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/ai-limits",
+  workspace.get(
+    "/ai-limits",
     {
       summary: "AI accounts at their plan's limit with agents stopped on them (the alert at the top of the apps)",
       description:
         "ADR doug-0003, addendum 2026-11-27: the caller's own accounts, and for an administrator the accounts that serve everyone, while their limit holds (until its reset, a turn going through or a reading with room), the agents stopped on each and, for the caller's own, an account that could be the backup. None while a stand-in covers. The user event `ai.limit` says when to read it again.",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ alerts: z.array(AiLimit) })), ...errors },
+      responses: returns.object({ alerts: z.array(AiLimit) }),
     },
-    async (c) => {
-      const alerts = await aiLimitAlertsFor({ db, pubsub }, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const alerts = await aiLimitAlertsFor({ db, pubsub }, userId, orgId);
       return c.json({ alerts: alerts as z.infer<typeof AiLimit>[] }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/ai-limits/{accountId}/backup",
+  workspace.post(
+    "/ai-limits/{accountId}/backup",
     {
       summary: "Use another of your accounts as the backup of one at its limit",
       description:
         "ADR doug-0003, addendum 2026-11-27: `backupId` goes at the end of the caller's stand-in order and the runs waiting on `accountId`'s limit go on at once. Both accounts must be the caller's, on the same computer. Audited as `account.stand_in_order`.",
-      request: { params: PlanParams, body: body(z.object({ backupId: z.uuid() })) },
-      responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
+      params: PlanParams,
+      body: objectBody({ backupId: scalar.uuid }),
+      responses: returns.object({ accountIds: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      const { orgId, accountId } = c.req.valid("param");
-      const result = await chooseBackup(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").backupId,
-      );
+    async (c, { orgId, accountId }, userId) => {
+      const result = await chooseBackup({ db, pubsub }, userId, orgId, accountId, c.req.valid("json").backupId);
       return c.json(result, 200);
     },
   );

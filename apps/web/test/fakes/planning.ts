@@ -39,7 +39,9 @@ import type {
   WebhookProvider,
   WebhookSetup,
 } from "@dougbot/client";
+import { groupByColumn } from "@dougbot/client/lib/issues";
 import { nextOccurrences } from "@dougbot/ui";
+import { issuePlacement } from "@dougbot/ui/issue-rank";
 import { fromApiRule } from "@/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
 
@@ -644,7 +646,7 @@ export function createMockPlanning(
         const i = await findIssue(orgId, id);
         const author = await me();
         const s = await columnsOf(orgId);
-        const { columnId, criteria, projectId, removeFiles, ...rest } = patch;
+        const { columnId, boardBeforeId, criteria, projectId, removeFiles, ...rest } = patch;
         let change: Omit<IssuePatch, "columnId" | "criteria" | "projectId" | "removeFiles"> = rest;
         // As the server does: a file taken off leaves the task's Anexos, said once in the activity.
         const gone = i.artifacts.filter((f) => removeFiles?.includes(f.id));
@@ -680,6 +682,18 @@ export function createMockPlanning(
         const column = columnId ? s.columns.find((c) => c.id === columnId) : undefined;
         if (columnId && !column) throw new MockNotFoundError("Coluna não encontrada.");
         if (column) {
+          if (boardBeforeId !== undefined) {
+            const others =
+              groupByColumn(
+                s.issues.filter((row) => row.id !== id),
+                s.columns,
+              ).get(column.id) ?? [];
+            const index = boardBeforeId === null ? others.length : others.findIndex((r) => r.id === boardBeforeId);
+            if (index < 0) throw new MockNotFoundError("Issue não encontrada.");
+            const placement = issuePlacement(others, index);
+            change.boardRank = placement.boardRank;
+            for (const row of others) row.boardRank = placement.changes?.get(row.id) ?? row.boardRank;
+          }
           change = { ...change, status: column.stage };
           i.columnId = column.id;
         } else if (change.status && change.status !== i.status) {

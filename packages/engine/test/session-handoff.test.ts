@@ -32,7 +32,7 @@ import {
   systemWithConversation,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, MAC_RUNNER as RUNNER } from "./machine-fixtures";
 
 /**
  * Deterministic replacement-session history handoff (<= 32,000 chars; routine <= 8,000 chars),
@@ -47,15 +47,6 @@ afterEach(async () => {
   f = undefined as unknown as Fixture;
   await open?.close();
 });
-
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
 
 const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
   id: machineId,

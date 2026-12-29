@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync, verify } from "node:crypto";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import { appleClientSecret } from "../src/auth";
 import type { SocketData } from "../src/realtime/ws";
 import {
@@ -220,8 +220,7 @@ describe("push devices", () => {
     const { orgId } = await seedOrg(owner);
     await fromApp(owner, "/api/app/push/devices", { json: { token: TOKEN, platform: "ios", locale: "en" } });
     const userId = (await t.db.select().from(schema.pushDevices))[0]?.userId ?? "";
-    const other = browser(t);
-    await signUp(other, "other@example.com");
+    const other = await addPerson(owner, orgId, "other@example.com");
     await fromApp(other, "/api/app/push/devices", {
       json: { token: "9f8e7d6c".repeat(8), platform: "ios", locale: "en" },
     });
@@ -250,6 +249,11 @@ describe("push devices", () => {
     expect(stale.sort()).toEqual([read, done, snoozed, notMine, missing].sort());
     // The other person's own notification is open for them.
     expect(await (await ask(other, [notMine])).json()).toEqual({ stale: [] });
+
+    // A notification row can outlive the recipient's access to the workspace.
+    const members = schema.organizationMembers;
+    await t.db.delete(members).where(and(eq(members.orgId, orgId), eq(members.userId, otherId)));
+    expect(await (await ask(other, [notMine])).json()).toEqual({ stale: [notMine] });
 
     expect((await ask(owner, ["not-an-id"])).status).toBe(400);
     expect(

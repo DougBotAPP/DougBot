@@ -4,10 +4,9 @@ import { existsSync } from "node:fs";
 import { createFakeComposioClient, createFakeErrorReporter, createFakeMailConnector } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { type McpConnect, mcpPreset } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("connectors API: catalog, API-key connection (masked), agent scopes, OAuth start and callback", async () => {
   let challenge = "";
@@ -21,7 +20,7 @@ test("connectors API: catalog, API-key connection (masked), agent scopes, OAuth 
       ? Response.json({ access_token: "gho_live", expires_in: 3600 })
       : Response.json({ error: "bad" }, { status: 400 });
   }) as unknown as typeof fetch;
-  t = await createTestServer({
+  const t = await createTestServer({
     http,
     env: { CONNECTOR_GITHUB_CLIENT_ID: "gh-id", CONNECTOR_GITHUB_CLIENT_SECRET: "gh-secret" },
   });
@@ -105,7 +104,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
       ? Response.json({ access_token: "gho_live", expires_in: 3600 })
       : Response.json({ error: "bad" }, { status: 400 });
   }) as unknown as typeof fetch;
-  t = await createTestServer({
+  const t = await createTestServer({
     http,
     // A second person (the stranger below) signs up too.
     env: { ALLOW_SIGNUP: "true", CONNECTOR_GITHUB_CLIENT_ID: "gh-id", CONNECTOR_GITHUB_CLIENT_SECRET: "gh-secret" },
@@ -226,7 +225,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
 });
 
 test("a connector's return that didn't connect lands where it started, with why as a code, never words", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     http: (async () => Response.json({ error: "bad" }, { status: 400 })) as unknown as typeof fetch,
     env: { ALLOW_SIGNUP: "true", CONNECTOR_GITHUB_CLIENT_ID: "gh-id", CONNECTOR_GITHUB_CLIENT_SECRET: "gh-secret" },
   });
@@ -261,7 +260,7 @@ test("a connector's return that didn't connect lands where it started, with why 
 
 test("the provider refusing this server's OAuth app: `misconfigured` with the connector, reported as an error", async () => {
   const errors = createFakeErrorReporter();
-  t = await createTestServer({
+  const t = await createTestServer({
     http: (async () => Response.json({ error: "invalid_client" }, { status: 401 })) as unknown as typeof fetch,
     env: { CONNECTOR_GITHUB_CLIENT_ID: "gh-id", CONNECTOR_GITHUB_CLIENT_SECRET: "not-the-real-secret" },
     errors,
@@ -307,7 +306,7 @@ type Listed = {
 };
 
 test("catalog: one list of our connectors and the one-click MCP servers, one entry per service, brand icons", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { connectors } = (await (await owner("/api/app/connectors/catalog")).json()) as { connectors: Listed[] };
@@ -350,7 +349,7 @@ test("catalog: one list of our connectors and the one-click MCP servers, one ent
 });
 
 test("catalog on the Cloud: no API key for Intercom's servers (US and EU), whose terms forbid asking for one; the others keep it", async () => {
-  t = await createTestServer({ env: { PUBLIC_URL: "https://app.agentes.chat" } });
+  const t = await createTestServer({ env: { PUBLIC_URL: "https://app.agentes.chat" } });
   const owner = browser(t);
   const signedUp = await owner("/api/auth/sign-up/email", {
     json: { email: "owner@example.com", password: "correct horse battery", name: "owner" },
@@ -398,7 +397,7 @@ test("one-click servers that haven't approved agentes.chat: `soon`, refused by i
     }
     return new Response("not found", { status: 404 });
   }) as unknown as typeof fetch;
-  t = await createTestServer({ http, resolveHost: async () => ["93.184.216.34"] });
+  const t = await createTestServer({ http, resolveHost: async () => ["93.184.216.34"] });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -438,7 +437,7 @@ test("one-click servers that haven't approved agentes.chat: `soon`, refused by i
 });
 
 test("catalog: with its OAuth app configured, our Linear connector replaces the one-click server", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { CONNECTOR_LINEAR_CLIENT_ID: "lin-id", CONNECTOR_LINEAR_CLIENT_SECRET: "lin-secret" },
   });
   const owner = browser(t);
@@ -460,7 +459,7 @@ test("connector tools API: classified on listing (judge for ambiguous names), se
     callTool: async () => ({ content: "ok", isError: false }),
     close: async () => {},
   });
-  t = await createTestServer({
+  const t = await createTestServer({
     mcpConnect,
     resolveHost: async () => ["93.184.216.34"],
     judge: (kind, id) =>
@@ -605,7 +604,7 @@ function stripeServers() {
 }
 
 test("connector accounts: another Stripe account, the outcome back from OAuth, Reconectar into another account, renaming", async () => {
-  t = await createTestServer({ ...stripeServers(), resolveHost: async () => ["93.184.216.34"] });
+  const t = await createTestServer({ ...stripeServers(), resolveHost: async () => ["93.184.216.34"] });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -688,7 +687,7 @@ test("through Composio (ADR 0107): Drive from the catalog, Composio's page with 
     { slug: "GOOGLEDRIVE_CREATE_PERMISSION", description: "Share", inputSchema: { type: "object" }, tags: [] },
   ]);
   composio.answer("GOOGLEDRIVE_GET_ABOUT", { user: { emailAddress: "ana@acme.com" } });
-  t = await createTestServer({
+  const t = await createTestServer({
     mail: { composio: { client: composio.client, connector: createFakeMailConnector().connector }, imap: null },
     env: { COMPOSIO_CALLS_PER_MONTH: "5000" },
   });
@@ -782,7 +781,7 @@ test("request headers for a server by address (ADR 0186): taken by the route, na
       close: async () => {},
     };
   };
-  t = await createTestServer({
+  const t = await createTestServer({
     mcpConnect,
     resolveHost: async () => ["93.184.216.34"],
     // The server answers whoever asks with the headers.

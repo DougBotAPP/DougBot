@@ -49,24 +49,10 @@ export function StepsSheet({
   /** "Dar uma ideia": the field takes the focus, and what is sent reaches the run while it works (ADR 0029). */
   onIdea?: (() => void) | undefined;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const [tab, setTab] = useState<Tab>("now");
-  const { org } = useOrg();
-  const dir = useDirectory();
-  // Simple screens (doug-0046): the steps in words alone (`toolPhrase`), no tool name, nothing a call ran or got.
-  const simple = !org || simpleScreens(org);
-  // A long work's own plan when it has one (the agent's steps with what each found); a run's calls otherwise.
-  const steps = plan?.length
-    ? planTimeline(plan)
-    : run
-      ? stepsTimeline(
-          turnItems(run),
-          (line) => toolPhrase(t, line, i18n.language || "pt-BR", true),
-          (line) => (line.count > 1 ? t("chat.work.times", { count: line.count }) : null),
-        )
-      : [];
   const since = run?.startedAt ?? run?.workingSince;
   const minutes = since ? Math.max(0, Math.floor((Date.now() - since) / 60_000)) : null;
   const when =
@@ -103,16 +89,8 @@ export function StepsSheet({
             { key: "files", label: t("mobile.vidro.chat.tabFiles") },
           ]}
         />
-        {tab === "now" && simple ? (
-          <Timeline steps={steps} />
-        ) : tab === "now" && run ? (
-          // Technical screens keep the reply's own block, already open (doug-0046: the steps one tap behind the line).
-          <TurnTools
-            open
-            items={turnItems(run)}
-            agentName={agentName}
-            color={agentLook(dir.agentById.get(agentId)).color}
-          />
+        {tab === "now" ? (
+          <CurrentSteps run={run} agentId={agentId} agentName={agentName} plan={plan} />
         ) : tab === "screen" ? (
           <GlassCard radius={20} style={styles.panel}>
             <RNText style={[styles.panelWords, { color: ink.ink2 }]}>
@@ -153,6 +131,42 @@ export function StepsSheet({
       </View>
     </Sheet>
   );
+}
+
+// Sheet mounts its children only while visible, including the slide out.
+function CurrentSteps({
+  run,
+  agentId,
+  agentName,
+  plan,
+}: {
+  run: LiveRun | undefined;
+  agentId: string;
+  agentName: string;
+  plan: readonly PlanStep[] | null | undefined;
+}) {
+  const { org } = useOrg();
+  const dir = useDirectory();
+  const { t, i18n } = useTranslation();
+  if (!run) return null;
+  if (org && !simpleScreens(org)) {
+    return (
+      <TurnTools
+        open
+        items={turnItems(run)}
+        agentName={agentName}
+        color={agentLook(dir.agentById.get(agentId)).color}
+      />
+    );
+  }
+  const steps = plan?.length
+    ? planTimeline(plan)
+    : stepsTimeline(
+        turnItems(run),
+        (line) => toolPhrase(t, line, i18n.language || "pt-BR", true),
+        (line) => (line.count > 1 ? t("chat.work.times", { count: line.count }) : null),
+      );
+  return <Timeline steps={steps} />;
 }
 
 /** The steps on a line (`.tl`): a lime rule fading down, a dot per step (done ✓, now lit, next hollow). */

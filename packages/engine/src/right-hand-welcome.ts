@@ -1,6 +1,6 @@
 import { and, type Database, type Executor, eq, gt, ne, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
-import { en } from "@dougbot/i18n/en";
+import { serverText } from "@dougbot/i18n/server";
+import { loadEnglish } from "@dougbot/i18n/sync";
 import { personAgentDmKey } from "./dms";
 import type { JobDeps } from "./jobs";
 import { enqueue } from "./outbox";
@@ -48,10 +48,12 @@ export const NEWCOMER_DAYS = 30;
  * this package cannot import). "Something else" is left out, since typing is that answer and the words alone tell the
  * right hand nothing.
  */
-const AREAS = Object.keys(en.onboarding.flow.area.options).filter((id) => id !== "other");
+let areas: string[] | undefined;
+const greetingAreas = () =>
+  (areas ??= Object.keys(loadEnglish().onboarding.flow.area.options).filter((id) => id !== "other"));
 
 /** Their area as the onboarding saved it, when it names one: not skipped, not "something else". */
-const areaOf = (workArea: string | null) => (workArea && AREAS.includes(workArea) ? workArea : null);
+const areaOf = (workArea: string | null) => (workArea && greetingAreas().includes(workArea) ? workArea : null);
 
 /** The ask for a first task, queued when an owner's onboarding ends (docs/adr/doug-0041-doug-defaults.md). */
 export const FIRST_TASK_JOB = "right_hand.first_task";
@@ -87,7 +89,7 @@ export async function postWelcome(deps: JobDeps, orgId: string, payload: Record<
   if (!lodi) return;
   const locale = await personLocale(db, userId);
   const chips: ReplyChips = {
-    choices: AREAS.map((id) => serverText(locale, `onboarding.flow.area.options.${id}`)),
+    choices: greetingAreas().map((id) => serverText(locale, `onboarding.flow.area.options.${id}`)),
     multiple: false,
     step: 1,
     of: 1,

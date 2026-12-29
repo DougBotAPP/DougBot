@@ -93,10 +93,6 @@ html:not([data-pointer]) .brw-site button:focus-visible {
 .brw-sites__add {
   width: 220px;
 }
-.brw-off {
-  opacity: 0.5;
-  pointer-events: none;
-}
 .brw-status {
   display: flex;
   align-items: center;
@@ -246,28 +242,6 @@ html:not([data-pointer]) .brw-site button:focus-visible {
 }
 .brw-dim--sky .brw-dim__box {
   position: relative;
-}
-html:not([data-pointer]) .brw-key:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-}
-.brw-key {
-  all: unset;
-  cursor: pointer;
-  height: var(--control-h-sm);
-  padding: 0 10px;
-  border-radius: var(--control-r-sm);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: normal;
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  display: inline-flex;
-  align-items: center;
-}
-.brw-key:hover {
-  background: var(--plate);
-  color: var(--ink);
 }
 .brw-reasons {
   display: flex;
@@ -1230,9 +1204,6 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 
 .brw-dim__row > .ac-icon {
   color: var(--muted);
-}
-.brw-ac__tt.is-static {
-  cursor: default;
 }
 
 /* The address bar: under the card's head, like a browser's own; its arrows and reload before the field. */

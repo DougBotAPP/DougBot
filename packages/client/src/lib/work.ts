@@ -1,9 +1,12 @@
+import { addToGroup, groupBy } from "@dougbot/ui/groups";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { TFunction } from "i18next";
 import type { ConnectorDef, Message, OrgSummary, Run, RunStep } from "../api/types";
 import type { LiveCode, LiveOutput, LiveRun, LiveStep, LiveWork } from "../realtime/streams";
 import { type Activity, type ActivityKind, activityVerb, appLabel, PERMISSION_TOOL, toolActivity } from "./activity";
 import { appConnector } from "./connected";
 import { POSTGRES_MARK } from "./databases";
+import { formatBytes } from "./files";
 import { capitalize, joinNames, lowerFirst, shortTarget } from "./format";
 import { workDuration } from "./long-work";
 import { MAIL_BRANDS } from "./mail";
@@ -180,9 +183,21 @@ export function workSteps(w: WorkMeta, skip: (name: string) => boolean = () => f
 /** How the Tool Gateway answers a call whose arguments it refuses (`tools/gateway.ts`). */
 const SLIP = "Invalid input:";
 
-/** Refused for its arguments, then made right: a later call of the same tool worked (or is at it). No failure for people. */
-const madeRight = (slip: { tool: string }, later: { tool: string; failed?: boolean; held?: boolean }[]) =>
-  later.some((c) => c.tool === slip.tool && !c.failed && !c.held);
+/** Walk back once. A later usable call fixes an argument error. A live run can still be retrying its last tool. */
+function quietSlips(calls: (WorkItem | Extract<LiveWork, { kind: "call" }>)[], stopped: boolean) {
+  const quiet = new Set<number>();
+  const worked = new Set<string>();
+  let retrying = !stopped;
+  const last = calls.at(-1)?.tool;
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const call = calls[i];
+    if (!call) continue;
+    retrying = retrying && call.slip === true && call.tool === last;
+    if (call.slip && (retrying || worked.has(call.tool))) quiet.add(i);
+    if (!call.failed && !call.held && !(stopped && "running" in call && call.running)) worked.add(call.tool);
+  }
+  return quiet;
+}
 
 const DRIVE: ActivityKind[] = ["readingDrive", "writingDrive", "exportingFile", "importingFile"];
 const time = (iso: string) => new Date(iso).getTime();
@@ -196,7 +211,7 @@ export function workFromSteps(steps: RunStep[], run?: Pick<Run, "createdAt" | "f
   }
   const items: WorkItem[] = [];
   const narration: WorkNarration[] = [];
-  const connectors: string[] = [];
+  const connectors = new Set<string>();
   // Permission checks waiting on a person, by their request (Claude Code may ask twice while the card is open): the
   // runner asking again brings the answer.
   const waiting = new Map<string, { item: WorkItem; since: number }[]>();
@@ -223,7 +238,7 @@ export function workFromSteps(steps: RunStep[], run?: Pick<Run, "createdAt" | "f
     });
     if (unlisted(name, a)) continue;
     const app = a.kind === "consulting" ? a.app : DRIVE.includes(a.kind) ? "Drive" : undefined;
-    if (app && !connectors.includes(app)) connectors.push(app);
+    if (app) connectors.add(app);
     const input = (s.data.input ?? {}) as Record<string, unknown>;
     const content = typeof result?.data.content === "string" ? result.data.content : "";
     const check = name === PERMISSION_TOOL ? checkAnswer(content) : null;
@@ -301,8 +316,7 @@ export function workFromSteps(steps: RunStep[], run?: Pick<Run, "createdAt" | "f
         : {}),
     };
     items.push(item);
-    if (check?.request)
-      waiting.set(check.request, [...(waiting.get(check.request) ?? []), { item, since: time(s.createdAt) }]);
+    if (check?.request) addToGroup(waiting, check.request, { item, since: time(s.createdAt) });
   }
   const first = steps[0];
   const last = steps[steps.length - 1];
@@ -312,7 +326,7 @@ export function workFromSteps(steps: RunStep[], run?: Pick<Run, "createdAt" | "f
       : first && last
         ? Math.max(0, time(last.createdAt) - time(first.createdAt))
         : null;
-  return { steps: items, narration, connectors, durationMs };
+  return { steps: items, narration, connectors: [...connectors], durationMs };
 }
 
 /** Calls that read as the same line ("Usou o navegador") with the same logo; an unknown tool's line names the tool. */
@@ -436,16 +450,54 @@ export function stopsMovedOn(
   const busy = new Set(working);
   const moved = new Set<string>();
   const stops = messages.filter((m) => m.author.type === "agent" && m.agentRunId && m.meta?.canceled);
+  if (!stops.length) return moved;
+  // A single stop needs no index and can finish at the first qualifying reply.
+  const only = stops.length === 1 ? stops[0] : undefined;
+  if (only?.agentRunId) {
+    if (
+      busy.has(only.author.id ?? "") ||
+      messages.some(
+        (m) =>
+          m.author.type === "agent" &&
+          m.author.id === only.author.id &&
+          (m.threadId ?? null) === (only.threadId ?? null) &&
+          m.agentRunId &&
+          m.agentRunId !== only.agentRunId &&
+          !m.meta?.notice &&
+          compareUtc(m.createdAt, only.createdAt) > 0,
+      )
+    )
+      moved.add(only.agentRunId);
+    return moved;
+  }
+  // Only the two latest distinct runs can matter: one of them differs from the stopped run.
+  type Row = (typeof messages)[number];
+  const latest = new Map<string | null, Map<string | null, { first: Row; other?: Row }>>();
+  for (const m of messages) {
+    if (m.author.type !== "agent" || !m.agentRunId || m.meta?.notice) continue;
+    let threads = latest.get(m.author.id);
+    if (!threads) {
+      threads = new Map();
+      latest.set(m.author.id, threads);
+    }
+    const thread = m.threadId ?? null;
+    const pair = threads.get(thread);
+    if (!pair) threads.set(thread, { first: m });
+    else if (compareUtc(m.createdAt, pair.first.createdAt) > 0) {
+      if (m.agentRunId !== pair.first.agentRunId) pair.other = pair.first;
+      pair.first = m;
+    } else if (
+      m.agentRunId !== pair.first.agentRunId &&
+      (!pair.other || compareUtc(m.createdAt, pair.other.createdAt) > 0)
+    ) {
+      pair.other = m;
+    }
+  }
   for (const stop of stops) {
-    const wroteAgain = (m: (typeof messages)[number]) =>
-      m.author.type === "agent" &&
-      m.author.id === stop.author.id &&
-      (m.threadId ?? null) === (stop.threadId ?? null) &&
-      Boolean(m.agentRunId) &&
-      m.agentRunId !== stop.agentRunId &&
-      !m.meta?.notice &&
-      m.createdAt > stop.createdAt;
-    if (busy.has(stop.author.id ?? "") || messages.some(wroteAgain)) moved.add(stop.agentRunId as string);
+    const pair = latest.get(stop.author.id)?.get(stop.threadId ?? null);
+    const next = pair?.first.agentRunId === stop.agentRunId ? pair?.other : pair?.first;
+    if (busy.has(stop.author.id ?? "") || (next && compareUtc(next.createdAt, stop.createdAt) > 0))
+      moved.add(stop.agentRunId as string);
   }
   return moved;
 }
@@ -468,7 +520,9 @@ const shortJson = (input: Record<string, unknown>) => {
 
 /** The first line of an error, short ("Connection to app_production timed out after 5s"). */
 export const firstLine = (text: string) => {
-  const line = text.trim().split("\n")[0]?.trim() ?? "";
+  const trimmed = text.trim();
+  const end = trimmed.indexOf("\n");
+  const line = end < 0 ? trimmed : trimmed.slice(0, end).trimEnd();
   return line ? clip(line, 160) : null;
 };
 
@@ -592,15 +646,20 @@ const sameLine = (a: ToolLine, b: Activity & { tool: string }) =>
  */
 export function toolItemsLive(work: LiveWork[], stopped = false): ToolItem[] {
   const items: ToolItem[] = [];
-  const listed = work.filter(listedCall);
-  work.forEach((w) => {
-    if (w.kind === "steer") return;
-    const a = toolActivity(w.tool, w.connector, w.detail, w);
-    if (unlisted(w.tool, a)) return;
-    const later = listed.slice(listed.indexOf(w) + 1);
-    const atIt = !stopped && later.every((c) => c.slip && c.tool === w.tool);
-    const trying = w.slip === true && atIt && later.length === 0;
-    const slip = w.slip === true && (atIt || madeRight(w, stopped ? later.filter((c) => !c.running) : later));
+  const listed: Extract<LiveWork, { kind: "call" }>[] = [];
+  const activities: Activity[] = [];
+  for (const w of work) {
+    if (w.kind !== "call") continue;
+    const activity = toolActivity(w.tool, w.connector, w.detail, w);
+    if (unlisted(w.tool, activity)) continue;
+    listed.push(w);
+    activities.push(activity);
+  }
+  const quiet = quietSlips(listed, stopped);
+  listed.forEach((w, i) => {
+    const a = activities[i] as Activity;
+    const slip = quiet.has(i);
+    const trying = slip && !stopped && i === listed.length - 1;
     // Held (it waits on a person, so it never ran) reads like a call stopped before it ended.
     const state: ToolState =
       trying || (w.running && !stopped)
@@ -655,41 +714,54 @@ export function toolItemsLive(work: LiveWork[], stopped = false): ToolItem[] {
 
 /** A saved run's work (`workFromSteps`) as the block's items, the narration where it was said. */
 export function toolItemsSaved(work: Work): ToolItem[] {
-  return work.steps.flatMap((s, i): ToolItem[] => {
-    const slip = s.slip === true && madeRight(s, work.steps.slice(i + 1));
-    return [
-      ...work.narration.filter((n) => n.at === i).map((n) => ({ kind: "say" as const, key: n.key, text: n.text })),
-      {
-        kind: "call",
+  const quiet = quietSlips(work.steps, true);
+  const narration = groupBy(work.narration, (n) => n.at);
+  const items: ToolItem[] = [];
+  work.steps.forEach((s, i) => {
+    const slip = quiet.has(i);
+    for (const n of narration.get(i) ?? []) items.push({ kind: "say", key: n.key, text: n.text });
+    items.push({
+      kind: "call",
+      key: s.key,
+      line: {
         key: s.key,
-        line: {
-          key: s.key,
-          kind: s.kind,
-          ...(s.app ? { app: s.app } : {}),
-          ...(s.service ? { service: s.service } : {}),
-          ...(s.icon ? { icon: s.icon } : {}),
-          tool: s.tool,
-          state: slip ? "stop" : s.failed ? "fail" : s.held ? "stop" : "done",
-          ...(slip ? { slip: true } : {}),
-          hint: s.hint ?? null,
-          ms: s.ms,
-          count: s.count,
-          why: s.why ?? null,
-          refusal: s.refusal ?? null,
-          input: s.input ?? null,
-          result: s.result ?? null,
-          ...(s.autoApproved ? { autoApproved: s.autoApproved } : {}),
-          ...(s.code ? { code: s.code, output: s.output ?? [] } : {}),
-        },
+        kind: s.kind,
+        ...(s.app ? { app: s.app } : {}),
+        ...(s.service ? { service: s.service } : {}),
+        ...(s.icon ? { icon: s.icon } : {}),
+        tool: s.tool,
+        state: slip ? "stop" : s.failed ? "fail" : s.held ? "stop" : "done",
+        ...(slip ? { slip: true } : {}),
+        hint: s.hint ?? null,
+        ms: s.ms,
+        count: s.count,
+        why: s.why ?? null,
+        refusal: s.refusal ?? null,
+        input: s.input ?? null,
+        result: s.result ?? null,
+        ...(s.autoApproved ? { autoApproved: s.autoApproved } : {}),
+        ...(s.code ? { code: s.code, output: s.output ?? [] } : {}),
       },
-    ];
+    });
   });
+  return items;
+}
+
+/** A working task can still receive a result for the last pending call. Items are fresh for each snapshot. */
+export function taskToolItems(steps: RunStep[], run: Pick<Run, "createdAt" | "finishedAt">, working: boolean) {
+  const items = toolItemsSaved(workFromSteps(steps, run));
+  const last = working && toolNow(items);
+  if (last && last.state === "stop") last.state = "run";
+  return items;
 }
 
 const linesOf = (items: ToolItem[]) => items.flatMap((i) => (i.kind === "call" ? [i.line] : []));
 
 /** How many calls the items stand for (a folded line counts each). */
-export const toolCalls = (items: ToolItem[]) => linesOf(items).reduce((n, l) => n + l.count, 0);
+export const toolCalls = (items: ToolItem[]) => items.reduce((n, i) => n + (i.kind === "call" ? i.line.count : 0), 0);
+
+/** The live header counts each listed call once, including calls folded into a single line. */
+export const liveToolCalls = (work: readonly LiveWork[]) => work.reduce((n, w) => n + Number(listedCall(w)), 0);
 
 /** How many logos the block's line stacks: a few, so its words keep the room. */
 const LOGOS_MAX = 4;
@@ -699,10 +771,12 @@ export const appKey = (a: Activity) =>
   a.service ? `service:${a.service}` : a.kind === "consulting" ? `app:${a.app ?? ""}` : `kind:${a.kind}`;
 
 /** Each app once, in order of first use, the first few. */
-function uniqueApps(activities: Activity[]) {
+function uniqueApps(activities: (Activity | ToolItem)[]) {
   const apps: Activity[] = [];
-  for (const a of activities) {
+  for (const item of activities) {
     if (apps.length === LOGOS_MAX) break;
+    if (item.kind === "say") continue;
+    const a = item.kind === "call" ? item.line : item;
     if (apps.some((b) => appKey(b) === appKey(a))) continue;
     apps.push({
       kind: a.kind,
@@ -715,7 +789,86 @@ function uniqueApps(activities: Activity[]) {
 }
 
 /** The apps it used, in order of first use (the block's logos, a few at most). */
-export const toolApps = (items: ToolItem[]) => uniqueApps(linesOf(items));
+export const toolApps = (items: ToolItem[]) => uniqueApps(items);
+
+/** Icon names for built-in activity, in web and phone order. Each app checks its own icon vocabulary. */
+const TOOL_ICONS = {
+  readingDrive: ["drive", "drive"],
+  writingDrive: ["drive", "drive"],
+  exportingFile: ["drive", "drive"],
+  importingFile: ["drive", "drive"],
+  uploadingArtifact: ["drive", "drive"],
+  fetchingFile: ["file", "file"],
+  creatingIssue: ["issues", "issue"],
+  updatingIssue: ["issues", "issue"],
+  readingIssues: ["issues", "issue"],
+  startingTask: ["issues", "issue"],
+  listingTasks: ["issues", "issue"],
+  checkingTask: ["issues", "issue"],
+  cancelingTask: ["issues", "issue"],
+  searchingMemory: ["bulb", "brain"],
+  updatingMemory: ["bulb", "brain"],
+  gettingContext: ["bulb", "brain"],
+  checkingCalendar: ["calendar", "clock"],
+  schedulingEvent: ["calendar", "clock"],
+  schedulingReminder: ["bell", "bell"],
+  cancelingReminder: ["bell", "bell"],
+  listingReminders: ["bell", "bell"],
+  followingUp: ["clock", "clock"],
+  cancelingFollowUp: ["clock", "clock"],
+  creatingRoutine: ["routines", "clock"],
+  updatingRoutine: ["routines", "clock"],
+  listingRoutines: ["routines", "clock"],
+  writingWiki: ["book", "doc"],
+  readingWiki: ["book", "doc"],
+  linkingWiki: ["book", "doc"],
+  askingQuestion: ["question", "help"],
+  reacting: ["smile", "smile"],
+  sendingGif: ["sticker", "image"],
+  sendingSticker: ["sticker", "smile"],
+  openingSkill: ["layers", "sparkle"],
+  consultingSkill: ["layers", "sparkle"],
+  runningSkillScript: ["code", "code"],
+  runningSkillScriptAny: ["code", "code"],
+  runningCode: ["code", "code"],
+  browsing: ["globe", "globe"],
+  pcFiles: ["file", "file"],
+  creatingImage: ["image", "image"],
+  checkingComputer: ["computer", "laptop"],
+  checkingUsage: ["chart", "chart"],
+  findingAgent: ["search", "agent"],
+  proposingMission: ["flag", "flag"],
+  messagingMission: ["flag", "flag"],
+  updatingPlan: ["flag", "flag"],
+  reportingProgress: ["flag", "flag"],
+  askingDecision: ["flag", "flag"],
+  requestingReview: ["flag", "flag"],
+  requestingApproval: ["approve", "shield"],
+  creatingChannel: ["channel", "hash"],
+  offeringConnectAi: ["plug", "server"],
+  offeringConnectApp: ["plug", "server"],
+  offeringInvites: ["personAdd", "server"],
+  findingTools: ["search", "search"],
+  runningCommand: ["code", "code"],
+  runningCommandAny: ["code", "code"],
+  usingScreen: ["computer", "laptop"],
+  testingOnPhone: ["phone", "server"],
+  waitingForDevice: ["waiting", "wait"],
+  cloningRepo: ["repo", "code"],
+  openingPullRequest: ["pullRequest", "code"],
+  handingOff: ["routines", "clock"],
+  recordingFindings: ["flag", "flag"],
+  deliveringMission: ["flag", "flag"],
+  requestingAccess: ["key", "shield"],
+  requestingSecret: ["lock", "lock"],
+  queryingDatabase: ["database", "server"],
+  askingAgent: ["plug", "agent"],
+  tellingAgent: ["plug", "agent"],
+  interruptingAgent: ["plug", "agent"],
+} as const satisfies Partial<Record<ActivityKind, readonly [string, string]>>;
+
+export const toolIcons = (kind: ActivityKind) =>
+  Object.hasOwn(TOOL_ICONS, kind) ? TOOL_ICONS[kind as keyof typeof TOOL_ICONS] : (["plug", "server"] as const);
 
 /**
  * How a call's logo is drawn, as the connectors screens draw the service: our own icon for one of our tools
@@ -748,7 +901,7 @@ export function callLogo(
 }
 
 /** The line the closed block shows while it works: the call running now, else the last one. */
-export const toolNow = (items: ToolItem[]) => linesOf(items).at(-1) ?? null;
+export const toolNow = (items: ToolItem[]) => items.findLast((i) => i.kind === "call")?.line ?? null;
 
 /**
  * A line's phrase: "Consultando o GitHub…" while it runs, "Consultou o GitHub" once done, "Deu erro
@@ -778,6 +931,37 @@ export function toolPhrase(
   return t(`chat.work.step.${l.kind}`, { app: appLabel(l), tool: toolWords(t, l.tool, locale) });
 }
 
+/** Count output chunks individually. A surrogate pair split over two chunks is encoded separately. */
+export function toolLineLabel(t: TFunction, locale: string, line: ToolLine, simple: boolean) {
+  if (simple || !line.code || line.state !== "done") return toolPhrase(t, line, locale, simple);
+  let count = 1;
+  const { source, language } = line.code;
+  for (let i = source.indexOf("\n"); i >= 0; i = source.indexOf("\n", i + 1)) count++;
+  const encoder = new TextEncoder();
+  const bytes = line.output?.reduce((n, o) => n + encoder.encode(o.text).length, 0) ?? 0;
+  return t("code.ranSummary", { count, language, size: formatBytes(locale, bytes) });
+}
+
+/** Running headers name the latest call. Finished headers sum the durations of the folded lines. */
+export function toolHead(
+  t: TFunction,
+  locale: string,
+  items: ToolItem[],
+  calls: number,
+  current: ToolLine | null,
+  simple: boolean,
+) {
+  if (current)
+    return {
+      text: toolLineLabel(t, locale, current, simple),
+      textKey: `${current.key}-${current.state}`,
+      state: current.state,
+      count: t("chat.work.steps", { count: calls }),
+    };
+  const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
+  return { text: t("chat.work.used", { count: calls }), time: total > 0 ? formatDuration(t, total) : undefined };
+}
+
 /** A turn quicker than this shows nothing new: its step line says the agent's own words only past it. */
 export const STEP_WORDS_AFTER_MS = 1500;
 
@@ -789,22 +973,21 @@ export const STEP_WORDS_AFTER_MS = 1500;
  * (a file, an address, a tool's name) nor the brain's own words for the call, often a command (ADR doug-0046).
  */
 export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: LiveStep, simple = false): string {
-  const last = (work ?? []).findLast((w) => w.kind === "call");
-  if (last?.kind === "call" && last.held) return t("chat.wait.held");
+  const last = work?.findLast((w) => w.kind === "call");
+  if (last?.held) return t("chat.wait.held");
   if (step?.said && !simple) return t("chat.wait.said", { text: step.said });
-  const now = toolNow(toolItemsLive(work ?? []));
+  // Folding keeps the last listed call's state. Its final input error is still retrying (quietSlips).
+  const listed = work?.findLast(listedCall);
   // Simple, a command's own name ("rodando: git") reads as "rodando um comando".
   const said = (a: Activity) =>
     capitalize(activityVerb(t, simple && a.kind === "runningCommand" ? { kind: "runningCommandAny" } : a));
-  if (now?.state !== "run") {
+  if (!listed || (!listed.running && !listed.slip)) {
     return step?.tool ? `${said(toolActivity(step.tool))}…` : t("chat.wait.thinking");
   }
+  const now = toolActivity(listed.tool, listed.connector, listed.detail, listed);
   const verb = said(now);
   if (simple) return `${verb}…`;
-  // The folded line keeps its first call's hint; the step line names the call running now, one the block lists: a call
-  // it leaves out (the line before slow work, after a call refused for its arguments) never lends it its name.
-  const listed = (work ?? []).findLast(listedCall);
-  const hint = listed?.running ? toolHint(listed.tool, now, listed.detail) : now.hint;
+  const hint = toolHint(listed.tool, now, listed.detail);
   const target = hint ? shortTarget(hint) : "";
   return target ? `${verb} · ${target}…` : `${verb}…`;
 }
@@ -823,8 +1006,8 @@ export function barStep(
 ): string {
   // Its provider failed the turn for now: the attempt and the countdown say more than "thinking".
   if (run.retry) return lowerFirst(retryWords(t, run.retry, now), locale);
-  const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
-  if (!calling && run.status === "running") return `${activityVerb(t, { kind: "writing" })}…`;
+  if (run.status === "running" && !run.work?.findLast((w) => w.kind === "call" && w.running))
+    return `${activityVerb(t, { kind: "writing" })}…`;
   const long = now - (run.workingSince ?? run.startedAt ?? now) >= STEP_WORDS_AFTER_MS;
   return lowerFirst(waitStep(t, run.work, long ? run.step : undefined, simple), locale);
 }
@@ -920,8 +1103,13 @@ export const quietLine = (
 
 /** The turn's only tool work is a quiet read (`quietLine`): no card, live, kept or saved. */
 export const quietWork = (items: ToolItem[]) => {
-  const lines = linesOf(items);
-  return lines.length === 1 && lines[0] !== undefined && quietLine(lines[0]);
+  let only: ToolLine | undefined;
+  for (const item of items) {
+    if (item.kind !== "call") continue;
+    if (only) return false;
+    only = item.line;
+  }
+  return !!only && quietLine(only);
 };
 
 /**
@@ -935,10 +1123,19 @@ export function savedOneLine(
   skip: (name: string) => boolean = () => false,
 ): ToolLine | null {
   const w = workMeta(meta);
-  if (!w) return null;
+  return w ? compactLine(meta, w, workSteps(w, skip), skip) : null;
+}
+
+export function compactLine(
+  meta: Record<string, unknown> | undefined,
+  w: WorkMeta,
+  shown: number,
+  skip: (name: string) => boolean,
+): ToolLine | null {
+  if (shown !== 1) return null;
   // Besides the calls another card shows, one call left: its line.
   const rest = w.calls.filter((c) => !skip(c.name));
-  const call = workSteps(w, skip) === 1 && rest.length === 1 ? rest[0] : undefined;
+  const call = rest.length === 1 ? rest[0] : undefined;
   if (!call) return null;
   const { ms, failed } = (w.steps === 1 ? (meta?.work ?? {}) : call) as { ms?: unknown; failed?: unknown };
   const a = toolActivity(call.name, call.connector, null, call);
@@ -977,9 +1174,11 @@ export interface LiveCalmSummary {
  */
 export function reasoningHeadline(reasoning?: string | null, maxLen = 84): string | null {
   if (!reasoning) return null;
-  const lines = reasoning.split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const raw = lines[i]?.trim();
+  let end = reasoning.length;
+  while (end > 0) {
+    const start = reasoning.lastIndexOf("\n", end - 1) + 1;
+    const raw = reasoning.slice(start, end).trim();
+    end = start - 1;
     if (!raw) continue;
     const clean = raw
       .replace(/^#+\s*/, "")
@@ -1004,11 +1203,12 @@ export function liveCalmSummary(
   locale?: string,
   simple = true,
   now = Date.now(),
+  expanded = true,
 ): LiveCalmSummary {
   if (!run) {
     return { headline: t("chat.wait.thinking"), reasoning: null, steps: [], hasDetails: false };
   }
-  const lines = linesOf(toolItemsLive(run.work ?? []));
+  const lines = expanded ? linesOf(toolItemsLive(run.work ?? [])) : [];
   const steps: LiveCalmStep[] = lines.map((line) => {
     const label = toolPhrase(t, line, locale, simple);
     return {
@@ -1018,7 +1218,7 @@ export function liveCalmSummary(
     };
   });
   const reasoning = run.reasoning?.trim() || null;
-  const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
+  const calling = run.work?.findLast((w) => w.kind === "call" && w.running);
   let headline: string;
   if (run.retry) {
     headline = retryWords(t, run.retry, now);

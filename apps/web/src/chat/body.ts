@@ -1,3 +1,5 @@
+import { HANDLE_MENTION } from "@dougbot/ui/markdown";
+
 /**
  * Message text → tokens: fenced code blocks, inline code and @mentions.
  * Everything else is plain text (no HTML is ever interpreted). Mono only for
@@ -9,9 +11,6 @@ export type BodyToken =
   | { type: "codeblock"; text: string }
   | { type: "mention"; handle: string };
 
-/** Same rule as the backend (`parseMentionHandles`): emails are not mentions. */
-const MENTION = /(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g;
-
 function inline(text: string, out: BodyToken[]) {
   const parts = text.split(/(`[^`\n]+`)/g);
   for (const part of parts) {
@@ -21,9 +20,9 @@ function inline(text: string, out: BodyToken[]) {
       continue;
     }
     let last = 0;
-    for (const match of part.matchAll(MENTION)) {
+    for (const match of part.matchAll(HANDLE_MENTION)) {
       const prefix = match[1] ?? "";
-      const start = (match.index ?? 0) + prefix.length;
+      const start = match.index + prefix.length;
       if (start > last) out.push({ type: "text", text: part.slice(last, start) });
       out.push({ type: "mention", handle: match[2] ?? "" });
       last = start + 1 + (match[2]?.length ?? 0);
@@ -39,11 +38,5 @@ export function tokenizeBody(body: string): BodyToken[] {
     if (i % 2 === 1) out.push({ type: "codeblock", text: chunk.replace(/\n$/, "") });
     else if (chunk) inline(chunk, out);
   });
-  // Merge adjacent text tokens.
-  return out.reduce<BodyToken[]>((acc, tok) => {
-    const prev = acc[acc.length - 1];
-    if (tok.type === "text" && prev?.type === "text") prev.text += tok.text;
-    else acc.push({ ...tok });
-    return acc;
-  }, []);
+  return out;
 }

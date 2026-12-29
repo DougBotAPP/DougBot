@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { cleanup, render } from "@testing-library/react";
 import { copyPillAddresses, withPillAddresses } from "@/chat/link-pill-copy";
 import { MessageBody } from "@/chat/MessageBody";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 beforeAll(() => createI18n("pt-BR"));
 afterEach(() => cleanup());

@@ -17,21 +17,16 @@ import {
   suggestAccess,
 } from "../src";
 import { fakeGithubMcp } from "./fake-mcp";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const post = (body: string, threadId?: string) =>
+const post = (f: Fixture, body: string, threadId?: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body, threadId });
 
 describe("what earlier runs did", () => {
   test("a new run in the thread sees the issue the previous one created, and is told to verify with the tool", async () => {
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) => {
         const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -46,7 +41,7 @@ describe("what earlier runs did", () => {
     });
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:write" }]);
     const events = f.listen(f.general.id);
-    const root = await post("@dev cria a issue da integração");
+    const root = await post(f, "@dev cria a issue da integração");
     await drainOutbox(f.db, f.handlers);
     // The activity bar: a tool started, then ended.
     await Bun.sleep(5);
@@ -64,7 +59,7 @@ describe("what earlier runs did", () => {
     expect(end?.failed).toBeUndefined();
     // What it came to, for the line under the step in the agent's pane: the task it made (`stepResult`).
     expect(end?.result).toBe("#1");
-    await post("@dev você criou mesmo?", root.id);
+    await post(f, "@dev você criou mesmo?", root.id);
     await drainOutbox(f.db, f.handlers);
     const prompt = systemText(f.provider.calls.at(-1)?.request.system ?? "");
     expect(prompt).toContain("# Recent actions in this thread");
@@ -79,7 +74,7 @@ describe("what earlier runs did", () => {
 describe("connectors the agent can't use yet", () => {
   test("the prompt says what is missing and who can fix it", async () => {
     const tickets = fakeGithubMcp(); // any MCP server will do: its tools come in unclassified
-    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ reply: () => ({ chunks: ["ok"] }) });
     const deps: ConnectorDeps & { connect: typeof tickets.connect } = {
       db: f.db,
       keyWrappers: [f.keyWrapper],
@@ -102,7 +97,7 @@ describe("connectors the agent can't use yet", () => {
       ...f.jobDeps,
       tools: createToolGateway({ sources: [createConnectorToolSource(deps)] }),
     });
-    await post("@dev consegue ver o himetrica?");
+    await post(f, "@dev consegue ver o himetrica?");
     await drainOutbox(f.db, handlers);
     const prompt = systemText(f.provider.calls.at(-1)?.request.system ?? "");
     expect(prompt).toContain("Organization connectors you can't use yet:");
@@ -117,7 +112,7 @@ describe("connectors the agent can't use yet", () => {
     expect(suggestAccess({ name: "wipe", destructiveHint: true })).toBe("approval");
     expect(suggestAccess({ name: "get_pull_request" })).toBe("read");
     const mcp = fakeGithubMcp();
-    f = await setup();
+    const f = await setup();
     const deps = {
       db: f.db,
       keyWrappers: [f.keyWrapper],
@@ -146,7 +141,7 @@ describe("connectors the agent can't use yet", () => {
 
 test("in a DM, actions of earlier runs show up too (DMs are flat)", async () => {
   let n = 0;
-  f = await setup({
+  const f = await setup({
     issueTools: true,
     reply: (req: ModelRequest) => {
       n++;

@@ -1,39 +1,10 @@
-import type { Message, Proposal } from "@dougbot/client";
-import {
-  keys,
-  useActOnTeamWeek,
-  useAgentActions,
-  useApprovals,
-  useCardProposals,
-  useChannels,
-  useDecideProposal,
-  useModelLabel,
-  useSetTeamWeekPrefs,
-  useTeamWeekPrefs,
-  useWaitingOnMe,
-} from "@dougbot/client";
+import type { Message } from "@dougbot/client";
+import { keys, useAgentActions, useSetTeamWeekPrefs, useTeamWeekPrefs } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { clockAt, formatUsd, joinNames } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { type TeamWeekPeriod, teamWeekOn, teamWeekWhen } from "@dougbot/client/lib/right-hand-prefs";
-import {
-  appliesInBulk,
-  skipsAlone,
-  type TeamWeekCard,
-  type TeamWeekNames,
-  type TeamWeekPlace,
-  type TeamWeekRow,
-  type TeamWeekRowState,
-  teamWeekDoneText,
-  teamWeekRowMessage,
-  teamWeekRowPlace,
-  teamWeekRowState,
-  teamWeekRowText,
-  teamWeekTitleKey,
-  waitingNowOf,
-  withWaitingNow,
-} from "@dougbot/client/lib/team-week";
+import { type TeamWeekCard, type TeamWeekPlace, teamWeekTitleKey } from "@dougbot/client/lib/team-week";
+import { type TeamWeekFix, useTeamWeek } from "@dougbot/client/lib/use-team-week";
 import { Button, Icon, Popover } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -49,26 +20,6 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./team-week.css";
 
-const NANO = 1_000_000_000;
-
-/** The names a row's words need, from the reader's directory. */
-export function useTeamWeekNames(): TeamWeekNames {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const channels = useChannels(org.id).data ?? [];
-  const modelLabel = useModelLabel();
-  return {
-    agent: (id) => (id ? dir.anyAgent(id)?.name : undefined) ?? t("channel.unknownAgent"),
-    handle: (id) => (id ? (dir.anyAgent(id)?.handle ?? null) : null),
-    channel: (id) => channels.find((c) => c.id === id)?.name ?? "…",
-    usd: (n) => formatUsd(i18n.language, Math.round(n / NANO)),
-    join: (names) => joinNames(names, t),
-    since: (iso) => clockAt(i18n.language, iso),
-    model: (id) => modelLabel(id) ?? id,
-  };
-}
-
 /**
  * Lodi's weekly card (ADR 0137 §9) in the admin's DM: four numbers, what worked, then a row per fix, each applied as
  * whoever clicks through its own card's path (the settings proposal with Undo, the approvals as the conversation
@@ -79,33 +30,8 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const names = useTeamWeekNames();
-  const proposals = useCardProposals(org.id, card.proposalIds);
-  const approvals = useApprovals(org.id);
-  const decide = useDecideProposal(org.id);
-  const act = useActOnTeamWeek(org.id);
-  const waiting = useWaitingOnMe(org.id);
   const navigate = useNavigate();
   const toast = useToast();
-  const [applying, setApplying] = useState(false);
-  const locale = i18n.language;
-  const lodi = dir.agents.find(isRightHand);
-  // Today's day card says what waits on the person now, Decisões' own count, on its tile and its row alike.
-  const decisions = useDecisionsCount();
-  const waitingNow = waitingNowOf(card, message.createdAt, decisions);
-  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
-    row,
-    state: teamWeekRowState(card, row, {
-      proposals,
-      approvals: approvals.data,
-      waiting: waiting.data?.items.map((i) => i.id),
-    }),
-    text: teamWeekRowText(t, locale, row, names),
-  }));
-  const open = rows.filter((r) => r.state === "open");
-  const bulk = open.filter((r) => appliesInBulk(r.row));
-  // What waits or is stuck is opened, not applied: the head counts only what the card suggests.
-  const suggested = open.filter((r) => !teamWeekRowPlace(r.row));
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
   const params = { orgId: org.id };
   const go = (place: TeamWeekPlace) =>
@@ -116,28 +42,33 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
         : place.to === "dm"
           ? navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { ...params, agentId: place.agentId } })
           : navigate({ to: "/org/$orgId/c/$channelId", params: { ...params, channelId: place.channelId } });
-  const apply = async (row: TeamWeekRow) => {
-    const place = teamWeekRowPlace(row);
-    if (place) await go(place);
-    else if ("proposalId" in row) await decide.mutateAsync({ id: row.proposalId, decision: "accept" });
-    else if (row.kind !== "approvals")
-      await act.mutateAsync({
-        messageId: message.id,
-        act: { rowId: row.id, text: teamWeekRowMessage(t, row, names) },
-      });
-  };
-  const applyAll = async () => {
-    setApplying(true);
-    try {
-      for (const r of bulk) await apply(r.row);
-    } catch (e) {
-      failed(e);
-    } finally {
-      setApplying(false);
-    }
-  };
-  const { stats } = card;
-  const dismissed = !!card.dismissedAt;
+  const decisions = useDecisionsCount();
+  const {
+    names,
+    rows,
+    waitingNow,
+    open,
+    bulk,
+    suggested,
+    applyAll,
+    dismiss,
+    applying,
+    dismissing,
+    busy,
+    dismissed,
+    stats,
+  } = useTeamWeek({
+    orgId: org.id,
+    dir,
+    message,
+    card,
+    t,
+    locale: i18n.language,
+    failed,
+    decisions,
+    // Approvals expand in place on the web.
+    go: (place) => (place.to === "approval" ? undefined : go(place)),
+  });
   return (
     // Its week ("Como foi a semana do time, de 28 out. a 3 nov.") is the message's text, above.
     <div className="tw">
@@ -192,26 +123,8 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
             <section className="tw__sec">
               <h4 className="tw__sec-t">{t(card.period === "day" ? "teamWeek.needsYou" : "teamWeek.improve")}</h4>
               <div className="tw__rows">
-                {rows.map(({ row, state, text }) => (
-                  <FixRow
-                    key={row.id}
-                    message={message}
-                    row={row}
-                    state={state}
-                    title={text.title}
-                    line={text.line}
-                    action={text.action}
-                    proposal={proposals.find((p) => "proposalId" in row && p.id === row.proposalId)}
-                    doneText={teamWeekDoneText(t, row, lodi?.name ?? "Lodi")}
-                    onApply={() => apply(row).catch(failed)}
-                    onSkip={
-                      skipsAlone(row)
-                        ? () =>
-                            act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed)
-                        : undefined
-                    }
-                    busy={applying || act.isPending}
-                  />
+                {rows.map((fix) => (
+                  <FixRow key={fix.row.id} {...fix} />
                 ))}
               </div>
             </section>
@@ -220,24 +133,12 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
         <div className="rq__foot ac-tailrow">
           {/* One row to apply has its own button for it: the footer's would only repeat it. */}
           {!dismissed && bulk.length > 1 && (
-            <Button
-              size="sm"
-              variant="primary"
-              loading={applying}
-              disabled={act.isPending}
-              onClick={() => void applyAll()}
-            >
+            <Button size="sm" variant="primary" loading={applying} disabled={busy} onClick={() => void applyAll()}>
               {t("teamWeek.applyAll", { count: bulk.length })}
             </Button>
           )}
           {!dismissed && open.length > 0 && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={applying}
-              loading={act.isPending}
-              onClick={() => act.mutate({ messageId: message.id, act: { dismiss: true } }, { onError: failed })}
-            >
+            <Button size="sm" variant="ghost" disabled={busy} loading={dismissing} onClick={dismiss}>
               {t("teamWeek.notNow")}
             </Button>
           )}
@@ -272,28 +173,15 @@ function FixRow({
   onApply,
   onSkip,
   busy,
-}: {
-  message: Message;
-  row: TeamWeekRow;
-  state: TeamWeekRowState;
-  title: string;
-  line: string;
-  action: string;
-  proposal: Proposal | undefined;
-  doneText: string;
-  onApply: () => Promise<void>;
-  /** "Dispensar": puts this one suggestion away for good. Absent on a row that has none. */
-  onSkip?: () => Promise<unknown>;
-  busy: boolean;
-}) {
+  pending,
+  skipping,
+}: TeamWeekFix) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useAgentActions(org.id, message.channelId);
   const qc = useQueryClient();
   const toast = useToast();
-  const [pending, setPending] = useState(false);
-  const [skipping, setSkipping] = useState(false);
   const [showing, setShowing] = useState(false);
   const agentId = "agentId" in row ? row.agentId : null;
   const lead: ReactNode = agentId ? (
@@ -348,28 +236,11 @@ function FixRow({
       </Button>
     ) : (
       <>
-        <Button
-          size="sm"
-          loading={pending}
-          disabled={busy || skipping}
-          onClick={() => {
-            setPending(true);
-            void onApply().finally(() => setPending(false));
-          }}
-        >
+        <Button size="sm" loading={pending} disabled={busy || skipping} onClick={onApply}>
           {action}
         </Button>
         {onSkip && (
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={skipping}
-            disabled={busy || pending}
-            onClick={() => {
-              setSkipping(true);
-              void onSkip().finally(() => setSkipping(false));
-            }}
-          >
+          <Button size="sm" variant="ghost" loading={skipping} disabled={busy || pending} onClick={onSkip}>
             {t("teamWeek.skip")}
           </Button>
         )}

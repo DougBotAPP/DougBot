@@ -658,6 +658,38 @@ describe("server restarts", () => {
     expect(f.provider.calls).toHaveLength(1);
   });
 
+  for (const marker of ["NO_REPLY", "**No-Reply**", "NO_RE"]) {
+    test(`a restart keeps the unfinished answer without tool narration or ${marker}`, async () => {
+      const { run } = await interruptedRun();
+      await orphan(run.id);
+      const messages = [
+        { role: "assistant", content: "Already posted." },
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "Working." },
+            { type: "tool_use", id: "call", name: "long_task", input: {} },
+          ],
+        },
+        { role: "user", content: "Private input" },
+        { role: "assistant", content: marker },
+        { role: "assistant", content: "  Result.  " },
+      ];
+      await f.db
+        .update(schema.agentRuns)
+        .set({
+          heartbeatAt: new Date(Date.now() - RESUME_MAX_AGE_MS - 60_000),
+          transcript: { postedUpTo: 1, messages },
+        })
+        .where(eq(schema.agentRuns.id, run.id));
+      expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+      const last = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1);
+      expect(last?.body).toStartWith("Result.\n\n");
+      expect(last?.meta.interrupted).toMatchObject({ text: "Result." });
+      expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([]);
+    });
+  }
+
   test("an orphan cut while it wrote again a reply held for its wording posts that reply with the notice", async () => {
     const { run } = await interruptedRun();
     await orphan(run.id);

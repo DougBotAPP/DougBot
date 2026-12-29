@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { array, forAll, int } from "@dougbot/ui/testing/property";
 import { draftLinks, isOwnFileLink, linkTrouble } from "../src/lib/link-check";
-import { findPromise, promisePhrase, rewritePromise } from "../src/lib/promise-check";
+import { filePath } from "../src/lib/message-links";
+import { findPromise, promiseDayName, promisePhrase, rewritePromise } from "../src/lib/promise-check";
 
 // Wednesday 2026-12-16, 10:00 on the device's clock.
 const now = new Date(2026, 11, 16, 10, 0);
@@ -97,4 +99,63 @@ describe("na pele do cliente: a draft's links", () => {
       ]).map((c) => c.url),
     ).toEqual(["c", "b"]);
   });
+});
+
+test("91b99f854c: the links DougBot gives agents and people are checked as local files, including older links", () => {
+  const origin = "https://app.example";
+  const org = "00000000-0000-4000-8000-0000000000a1";
+  const id = "00000000-0000-4000-8000-0000000000b1";
+  for (const path of [
+    filePath(org, id),
+    filePath(org, id, 42),
+    `/org/${org}/drive/${id}`,
+    ...["file", "download"].map((kind) => `/api/app/organizations/${org}/artifacts/${id}/${kind}?version=2`),
+  ]) {
+    for (const suffix of ["", "#view"]) {
+      const link = origin + path + suffix;
+      expect(isOwnFileLink(link, origin)).toBe(true);
+      expect(isOwnFileLink(link.toLowerCase(), "https://elsewhere.example")).toBe(false);
+      expect(isOwnFileLink(link.replace(id, "0".repeat(36)), origin)).toBe(false);
+      expect(isOwnFileLink(link, null)).toBe(false);
+    }
+  }
+});
+
+test("04957afed4: checking stops at five distinct draft links in first occurrence order", () => {
+  forAll(array(int(1, 10), { max: 30 }), (ids) => {
+    const links = ids.map((id) => `https://docs.example/page/${id}`);
+    expect(draftLinks(`${links.join(",\n")}.`)).toEqual([...new Set(links)].slice(0, 5));
+  });
+});
+
+test("04957afed4: a promised calendar day keeps its label through midnight and month boundaries", () => {
+  for (let month = 0; month < 12; month++)
+    for (const hour of [0, 12, 23]) {
+      const start = new Date(2028, month + 1, 0, hour, 59);
+      for (const offset of [0, 1]) {
+        const date = new Date(2028, month + 1, offset);
+        const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+          .map((n) => String(n).padStart(2, "0"))
+          .join("-");
+        expect(promiseDayName(day, "en", start)).toBe(offset ? "Tomorrow" : "Today");
+      }
+    }
+});
+
+test("numbered deadlines keep the day written, including leap days and the next month", () => {
+  for (const year of [2027, 2028]) {
+    for (let month = 1; month <= 12; month++) {
+      const now = new Date(year, month, 0, 9);
+      for (let n = 1; n <= 31; n++) {
+        const bare = findPromise(`entrego dia ${n}`, now);
+        const explicit = findPromise(`entrego dia ${n}/${month}`, now);
+        const digits = String(n).padStart(2, "0");
+        if (bare) expect(bare.day.slice(-2)).toBe(digits);
+        if (explicit) expect(explicit.day.slice(-5)).toBe(`${String(month).padStart(2, "0")}-${digits}`);
+      }
+    }
+  }
+  expect(findPromise("entrego dia 30", new Date(2027, 0, 31))).toBeNull();
+  expect(findPromise("entrego dia 29/02", new Date(2028, 2, 1))).toBeNull();
+  expect(findPromise("entrego dia 29/02", new Date(2027, 11, 1))?.day).toBe("2028-02-29");
 });

@@ -10,7 +10,7 @@
 
 export interface WindowStartInput {
   /** The timeline's row keys, oldest first. */
-  keys: readonly string[];
+  keys: Pick<readonly string[], "length" | "indexOf">;
   /** How many rows the window holds when it is set again. */
   limit: number;
   /** The key of the first row mounted now, or null when the window is being set again (opened, trimmed). */

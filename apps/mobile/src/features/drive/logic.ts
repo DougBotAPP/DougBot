@@ -1,141 +1,51 @@
 import type { Artifact, ArtifactContent, ArtifactLiveContent, DriveFolder } from "@dougbot/client";
-import { documentPreview, parsePatch } from "@dougbot/client/lib/artifacts";
+import { changedLines, documentPreview } from "@dougbot/client/lib/artifacts";
+import { artifactPlace } from "@dougbot/client/lib/drive";
 import { foldersIn } from "@dougbot/client/lib/drive-folders";
-import { fileIcon, previewKind } from "@dougbot/client/lib/files";
+import { type FileIconName, fileIcon, previewKind } from "@dougbot/client/lib/files";
 import { daysBetween } from "@dougbot/client/lib/format";
 
-/**
- * The Drive on the phone: the type chips, the sections by day
- * (Hoje, Esta semana, then by month) and what each card's real preview shows. Pure: the screen draws it.
- */
+/** Server kinds and, for uploads, the icon that identifies the type within a page of results. */
+const FILTERS = {
+  documents: { kinds: ["document", "file"], upload: "document" },
+  spreadsheets: { kinds: ["spreadsheet"] },
+  presentations: { kinds: ["slides", "file"], upload: "slides" },
+  canvases: { kinds: ["canvas"] },
+  images: { kinds: ["file"], upload: "image" },
+  tables: { kinds: ["table", "file"], upload: "table" },
+  diffs: { kinds: ["diff"] },
+} satisfies Record<string, { kinds: Artifact["kind"][]; upload?: FileIconName }>;
 
-export type DriveType =
-  | "all"
-  | "documents"
-  | "spreadsheets"
-  | "presentations"
-  | "canvases"
-  | "images"
-  | "tables"
-  | "diffs";
-/** The chips in their order: the live files (ADR 0196 §9) after documents. */
-export const DRIVE_TYPES: DriveType[] = [
-  "all",
-  "documents",
-  "spreadsheets",
-  "presentations",
-  "canvases",
-  "images",
-  "tables",
-  "diffs",
-];
+export type DriveType = "all" | keyof typeof FILTERS;
+export const DRIVE_TYPES: DriveType[] = ["all", ...(Object.keys(FILTERS) as (keyof typeof FILTERS)[])];
 
-/** What a card shows before (or without) its content: by kind, uploaded files by their name. */
+type FileSummary = Pick<Artifact, "kind" | "title">;
+
+export function kindsOfType(type: DriveType): Artifact["kind"][] | undefined {
+  return type === "all" ? undefined : [...FILTERS[type].kinds];
+}
+
+export function matchesType(a: FileSummary, type: DriveType): boolean {
+  if (type === "all") return true;
+  const filter = FILTERS[type];
+  if (a.kind === "file") return "upload" in filter && fileIcon(a.title) === filter.upload;
+  const kinds: Artifact["kind"][] = filter.kinds;
+  return kinds.includes(a.kind);
+}
+
+/** A grid card shows a preview for these kinds and for uploaded images. */
 export type CardShape = "document" | "table" | "diff" | "image" | "spreadsheet" | "slides" | "canvas" | "file";
 
-export function cardShape(a: Pick<Artifact, "kind" | "title">): CardShape {
-  switch (a.kind) {
-    case "document":
-      return "document";
-    case "table":
-      return "table";
-    case "diff":
-      return "diff";
-    // A live file (ADR 0196): its card draws the preview it carries.
-    case "spreadsheet":
-    case "slides":
-    case "canvas":
-      return a.kind;
-    case "file":
-      return fileIcon(a.title) === "image" ? "image" : "file";
-    default:
-      // Diagrams and HTML pages: a file tile.
-      return "file";
-  }
-}
-
-/**
- * The kinds a type may be among, for the server to look through every file and not only the pages loaded: an uploaded
- * file's type is in its name, so `matchesType` still picks among those.
- */
-export function kindsOfType(type: DriveType): Artifact["kind"][] | undefined {
-  switch (type) {
-    case "all":
-      return undefined;
-    case "documents":
-      return ["document", "file"];
-    case "images":
-      return ["file"];
-    case "tables":
-      return ["table", "file"];
-    case "presentations":
-      return ["slides", "file"];
-    case "diffs":
-      return ["diff"];
-    case "spreadsheets":
-      return ["spreadsheet"];
-    case "canvases":
-      return ["canvas"];
-  }
-}
-
-export function matchesType(a: Pick<Artifact, "kind" | "title">, type: DriveType): boolean {
-  if (type === "all") return true;
-  const icon = a.kind === "file" ? fileIcon(a.title) : null;
-  switch (type) {
-    case "documents":
-      return a.kind === "document" || icon === "document";
-    case "images":
-      return icon === "image";
-    case "tables":
-      return a.kind === "table" || icon === "table";
-    case "diffs":
-      return a.kind === "diff";
-    case "spreadsheets":
-      return a.kind === "spreadsheet";
-    // An uploaded deck is a presentation too (it opens as its slides, ADR 0198).
-    case "presentations":
-      return a.kind === "slides" || icon === "slides";
-    case "canvases":
-      return a.kind === "canvas";
-  }
-}
-
-export type DriveSectionKey = { kind: "today" } | { kind: "week" } | { kind: "month"; year: number; month: number };
-
-export interface DriveDaySection {
-  /** Stable key: "today", "week", "2026-09". */
-  key: string;
-  label: DriveSectionKey;
-  items: Artifact[];
-}
-
-/**
- * By the last update, newest first: "Hoje", "Esta semana" (the last 7 days), then one section per month.
- */
-export function driveSections(list: Artifact[], now = new Date()): DriveDaySection[] {
-  const sorted = [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const out: DriveDaySection[] = [];
-  for (const a of sorted) {
-    const days = daysBetween(a.updatedAt, now);
-    let key: string;
-    let label: DriveSectionKey;
-    if (days <= 0) {
-      key = "today";
-      label = { kind: "today" };
-    } else if (days < 7) {
-      key = "week";
-      label = { kind: "week" };
-    } else {
-      const d = new Date(a.updatedAt);
-      key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      label = { kind: "month", year: d.getFullYear(), month: d.getMonth() };
-    }
-    const last = out[out.length - 1];
-    if (last?.key === key) last.items.push(a);
-    else out.push({ key, label, items: [a] });
-  }
-  return out;
+export function cardShape({ kind, title }: FileSummary): CardShape {
+  if (kind === "file" && fileIcon(title) === "image") return "image";
+  return kind === "document" ||
+    kind === "table" ||
+    kind === "diff" ||
+    kind === "spreadsheet" ||
+    kind === "slides" ||
+    kind === "canvas"
+    ? kind
+    : "file";
 }
 
 /** The 2-column grid's rows. */
@@ -153,7 +63,7 @@ export const DIFF_LINES = 6;
 export type CardPreview =
   | { kind: "document"; head: string; lines: string[] }
   | { kind: "table"; columns: string[]; rows: string[][] }
-  | { kind: "diff"; lines: { kind: "add" | "del" | "same"; text: string }[] }
+  | { kind: "diff"; lines: ReturnType<typeof changedLines> }
   | { kind: "image" }
   /** A live file: its card draws the preview it carries (ADR 0196 §7). */
   | { kind: "live"; content: ArtifactLiveContent }
@@ -176,19 +86,8 @@ export function cardPreview(title: string, content: ArtifactContent): CardPrevie
         rows: content.rows.slice(0, TABLE_ROWS).map((r) => columns.map((_, j) => r[j] ?? "")),
       };
     }
-    case "diff": {
-      const lines: { kind: "add" | "del" | "same"; text: string }[] = [];
-      for (const f of content.files) {
-        for (const l of parsePatch(f.patch)) {
-          if (l.kind === "hunk") continue;
-          // The changed lines tell the story; context only between them.
-          if (l.kind === "same" && lines.length === 0) continue;
-          lines.push({ kind: l.kind, text: l.text });
-          if (lines.length === DIFF_LINES) return { kind: "diff", lines };
-        }
-      }
-      return { kind: "diff", lines };
-    }
+    case "diff":
+      return { kind: "diff", lines: changedLines(content.files, DIFF_LINES) };
     case "file":
       return previewKind(content.contentType) === "image"
         ? { kind: "image" }
@@ -209,60 +108,33 @@ export function cardPreview(title: string, content: ArtifactContent): CardPrevie
 }
 
 /** The kind chip on the preview: `mobile.drive.kind.<key>`. */
-export function kindKey(
-  a: Pick<Artifact, "kind" | "title">,
-): "document" | "table" | "diff" | "image" | "spreadsheet" | "slides" | "canvas" | "file" {
-  const shape = cardShape(a);
-  if (shape !== "file") return shape;
-  if (a.kind !== "file") return "file";
+export function kindKey(a: FileSummary): CardShape {
+  if (a.kind !== "file") return cardShape(a);
   const icon = fileIcon(a.title);
-  return icon === "document" ? "document" : icon === "slides" ? "slides" : "file";
+  return icon === "document" || icon === "slides" || icon === "image" ? icon : "file";
 }
-
-// ── The list (the files screen as people know it from the phone's file apps) ──────────────────────────────────
 
 /** A row's type mark: its tile's color and glyph (a text, a table, slides, a PDF, a picture…). */
 export type FileMark = "doc" | "sheet" | "slide" | "pdf" | "image" | "video" | "code" | "zip" | "file";
 
-/** What a row's tile shows, from the item's kind and, for an uploaded file, its name. */
-export function fileMark(a: Pick<Artifact, "kind" | "title">): FileMark {
-  switch (a.kind) {
-    case "document":
-      return "doc";
-    case "table":
-    case "spreadsheet":
-      return "sheet";
-    case "diff":
-      return "code";
-    case "diagram":
-    case "html":
-    case "slides":
-      return "slide";
-    case "file":
-      break;
-    default:
-      return "file";
-  }
-  if (/\.pdf$/i.test(a.title)) return "pdf";
-  if (/\.(ppt|pptx|key|odp)$/i.test(a.title)) return "slide";
-  switch (fileIcon(a.title)) {
-    case "image":
-      return "image";
-    case "video":
-      return "video";
-    case "document":
-      return "doc";
-    case "table":
-      return "sheet";
-    case "code":
-      return "code";
-    case "page":
-      return "slide";
-    case "archive":
-      return "zip";
-    default:
-      return "file";
-  }
+const MARKS: Partial<Record<Artifact["kind"] | FileIconName, FileMark>> = {
+  document: "doc",
+  table: "sheet",
+  spreadsheet: "sheet",
+  diff: "code",
+  diagram: "slide",
+  html: "slide",
+  slides: "slide",
+  image: "image",
+  video: "video",
+  code: "code",
+  page: "slide",
+  archive: "zip",
+};
+
+export function fileMark({ kind, title }: FileSummary): FileMark {
+  if (kind === "file" && /\.pdf$/i.test(title)) return "pdf";
+  return MARKS[kind === "file" ? fileIcon(title) : kind] ?? "file";
 }
 
 /** How long back "Modificado" reaches. */
@@ -301,11 +173,8 @@ export interface DriveConversation {
 export function driveConversations(list: readonly Artifact[]): DriveConversation[] {
   const byId = new Map<string, DriveConversation>();
   for (const a of [...list].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))) {
-    if (!a.channelId || byId.has(a.channelId)) continue;
+    if (!a.channelId || byId.has(a.channelId) || !artifactPlace(a)) continue;
     const au = a.audience;
-    if (au.kind === "workspace") continue;
-    if (au.kind === "channel" && au.outside) continue;
-    if (au.kind === "dm" && (au.between || au.gone)) continue;
     byId.set(a.channelId, {
       id: a.channelId,
       name: au.kind === "channel" ? au.name : null,
@@ -321,7 +190,7 @@ export function driveConversations(list: readonly Artifact[]): DriveConversation
  */
 export function folderLine(
   folder: Pick<DriveFolder, "id" | "files">,
-  folders: DriveFolder[],
+  folders: ReadonlyMap<string | null, DriveFolder[]>,
   files: (count: number) => string,
   locale: string,
 ): string {

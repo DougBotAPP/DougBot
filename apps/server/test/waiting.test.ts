@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
 import { grantScopes, type ToolSource } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 interface Waiting {
   items: {
@@ -33,7 +32,7 @@ const github: ToolSource = {
 };
 
 test("GET /waiting lists an approval the person may decide, its conversation's only on request, and the person's topic hears it come and go", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     // The person from another workspace signs up too.
     env: { ALLOW_SIGNUP: "true" },
     toolSources: [github],

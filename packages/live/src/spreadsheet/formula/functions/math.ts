@@ -6,18 +6,17 @@
 import type { CellError, CellValue } from "../../values";
 import { type ArrValue, type Env, ERR, isArr, isErr, isRef, type Val } from "../runtime";
 import {
+  byValues,
   cleanFloor,
   cleanTrunc,
-  criteriaGrid,
+  conditional,
   type FnSpec,
   gridOf,
-  matchPositions,
   math1,
   mathN,
   num,
   numArg,
   numbersOf,
-  perCriteria,
   roundTo,
   VARIADIC,
   valuesOf,
@@ -37,16 +36,15 @@ function power(x: number, y: number): number | CellError {
   return Number.isNaN(r) ? ERR["#NUM!"] : r;
 }
 
-/** SUMIF's and SUMIFS's sum: numbers at the matched positions; an error there is the result. */
-function sumAt(values: ArrValue, positions: readonly number[]): CellValue {
-  let s = 0;
-  for (const i of positions) {
-    const v = values.v[i] as CellValue;
-    if (typeof v === "number") s += v;
+// Only cache a whole single-argument sum. Combining partial sums changes floating-point rounding.
+const sumRange = byValues((values: readonly CellValue[]) => {
+  let total = 0;
+  for (const v of values) {
+    if (typeof v === "number") total += v;
     else if (isErr(v)) return v;
   }
-  return num(s);
-}
+  return num(total);
+});
 
 function integers(args: readonly (Val | undefined)[], env: Env): number[] | CellError {
   const xs = numbersOf(args, env);
@@ -85,6 +83,7 @@ export const MATH: Record<string, FnSpec> = {
         if (a === undefined) continue;
         if (isRef(a) || isArr(a)) {
           const values = valuesOf(a, env);
+          if (args.length === 1) return sumRange(values);
           for (let i = 0; i < values.length; i++) {
             const v = values[i];
             if (typeof v === "number") s += v;
@@ -148,47 +147,8 @@ export const MATH: Record<string, FnSpec> = {
       return num(s);
     },
   },
-  SUMIF: {
-    min: 2,
-    max: 3,
-    args: ["range", "criteria", "sum_range"],
-    fn: ([range, criteria, sumRange], env) => {
-      const where = criteriaGrid(range, env);
-      const values = sumRange === undefined ? where : criteriaGrid(sumRange, env, where);
-      if (values.rows !== where.rows || values.cols !== where.cols) return ERR["#VALUE!"];
-      return perCriteria([criteria], env, ([test]) => {
-        const at = matchPositions([{ range: where, test: test as (v: CellValue) => boolean }], env);
-        return isErr(at) ? at : sumAt(values, at);
-      });
-    },
-  },
-  SUMIFS: {
-    min: 3,
-    max: VARIADIC,
-    args: ["sum_range", "criteria_range1", "criteria1", "criteria_range2", "criteria2"],
-    repeat: 2,
-    fn: (args, env) => {
-      if ((args.length - 1) % 2 !== 0) return ERR["#VALUE!"];
-      const values = criteriaGrid(args[0], env);
-      const ranges: ArrValue[] = [];
-      const criteria: (Val | undefined)[] = [];
-      for (let i = 1; i < args.length; i += 2) {
-        ranges.push(criteriaGrid(args[i], env));
-        criteria.push(args[i + 1]);
-      }
-      return perCriteria(criteria, env, (tests) => {
-        const at = matchPositions(
-          ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
-          env,
-        );
-        if (isErr(at)) return at;
-        if (values.rows !== (ranges[0] as ArrValue).rows || values.cols !== (ranges[0] as ArrValue).cols) {
-          return ERR["#VALUE!"];
-        }
-        return sumAt(values, at);
-      });
-    },
-  },
+  SUMIF: conditional("sum"),
+  SUMIFS: conditional("sum", true),
   ROUND: mathN(["number", "num_digits"], 2, [], ([x, d]) => roundTo(x as number, d as number)),
   ROUNDUP: mathN(["number", "num_digits"], 2, [], ([x, d]) => roundTo(x as number, d as number, "up")),
   ROUNDDOWN: mathN(["number", "num_digits"], 2, [], ([x, d]) => roundTo(x as number, d as number, "down")),

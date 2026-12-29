@@ -51,7 +51,7 @@ const WORLD_KINDS: ContextKind[] = ["decision", "fact", "preference", "open_ques
 export const kindFamily = (kind: ContextKind): ContextKind[] => (WORLD_KINDS.includes(kind) ? WORLD_KINDS : [kind]);
 
 /** Words of 3+ letters (accents and case aside). No word lists: nothing here depends on the language. */
-const terms = (text: string) =>
+export const overlapTerms = (text: string) =>
   new Set(
     normalizeSubject(text)
       .split(" ")
@@ -60,7 +60,7 @@ const terms = (text: string) =>
 
 /** Shared words over the smaller set: paraphrases keep their nouns ("Railway", "deploy") even when the rest differs. */
 export function overlap(a: string, b: string) {
-  return shared(terms(a), terms(b));
+  return sharedTerms(overlapTerms(a), overlapTerms(b));
 }
 
 /** Find earlier claims with at least the given overlap. A replaced claim leaves the index with its slot. */
@@ -68,7 +68,7 @@ export function claimIndex(minimum: number) {
   const slots: Set<string>[] = [];
   const postings = new Map<string, Set<number>>();
   return (text: string) => {
-    const words = terms(text);
+    const words = overlapTerms(text);
     const counts: number[] = [];
     const matches: number[] = [];
     for (const w of words) {
@@ -103,17 +103,7 @@ export function claimIndex(minimum: number) {
   };
 }
 
-/** Words found in more than half of `texts` (only with enough texts to tell). */
-function commonTerms(texts: string[]) {
-  const common = new Set<string>();
-  if (texts.length < 6) return common;
-  const counts = new Map<string, number>();
-  for (const t of texts) for (const w of terms(t)) counts.set(w, (counts.get(w) ?? 0) + 1);
-  for (const [w, n] of counts) if (n > texts.length / 2) common.add(w);
-  return common;
-}
-
-const shared = (ta: Set<string>, tb: Set<string>) => {
+export const sharedTerms = (ta: Set<string>, tb: Set<string>) => {
   if (ta.size === 0 || tb.size === 0) return 0;
   let inter = 0;
   for (const w of ta) if (tb.has(w)) inter++;
@@ -128,31 +118,50 @@ const sameChannels = (a: string[], b: string[]) => {
 
 const textOf = (i: { title?: string | null; content: string }) => `${i.title ?? ""} ${i.content}`;
 
-/**
- * Active items the new one could duplicate, refine, update or contradict:
- * same org, kind family, owner agent and scope type, ranked by shared words,
- * plus an exact subject match (today's rule). Read straight from the table,
- * so items written moments ago (one reflection writes several) see each other.
- */
-export async function findCandidates(db: Executor, input: NewContextItem, limit = MAX_CANDIDATES) {
-  const subjectKey = normalizeSubject(input.subject ?? input.title ?? input.content.slice(0, 120));
+/** One scope's newest active items, shared only within a daily pass until the next mutation. */
+export async function candidatePool(db: Executor, input: NewContextItem, subjectKey: string) {
   const rows = await db
     .select()
     .from(contextItems)
     .where(and(memoryScope(input, subjectKey), inArray(contextItems.kind, kindFamily(input.kind))))
-    .orderBy(desc(contextItems.updatedAt))
+    .orderBy(desc(contextItems.updatedAt), desc(contextItems.id))
     .limit(SCAN_LIMIT);
-  const text = textOf(input);
-  // Words in most of the scope's items ("the", "que", the team's name) say nothing about the topic.
-  const common = commonTerms(rows.map(textOf));
-  const own = (t: string) => new Set([...terms(t)].filter((w) => !common.has(w)));
-  const mine = own(text);
-  return rows
-    .map((row) => ({ row, score: row.subjectKey === subjectKey ? 2 : shared(mine, own(textOf(row))) }))
-    .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((c) => c.row);
+  const words = new Map(rows.map((row) => [row, overlapTerms(textOf(row))]));
+  // A term in most of a large enough scope says nothing about the topic.
+  const counts = new Map<string, number>();
+  if (rows.length >= 6)
+    for (const terms of words.values()) for (const w of terms) counts.set(w, (counts.get(w) ?? 0) + 1);
+  function distinct(terms: Set<string>) {
+    for (const w of terms) if ((counts.get(w) ?? 0) > rows.length / 2) terms.delete(w);
+    return terms;
+  }
+  for (const terms of words.values()) distinct(terms);
+  return {
+    rows,
+    rank(
+      item: NewContextItem | ContextItem,
+      subject: string,
+      eligible?: (row: ContextItem) => boolean,
+      limit = MAX_CANDIDATES,
+    ) {
+      const mine = ("id" in item && words.get(item)) || distinct(overlapTerms(textOf(item)));
+      const found: { row: ContextItem; score: number }[] = [];
+      for (const [row, terms] of words) {
+        if (eligible && !eligible(row)) continue;
+        const score = row.subjectKey === subject ? 2 : sharedTerms(mine, terms);
+        if (score > 0) found.push({ row, score });
+      }
+      return found
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit)
+        .map((c) => c.row);
+    },
+  };
+}
+
+export async function findCandidates(db: Executor, input: NewContextItem, limit = MAX_CANDIDATES) {
+  const subject = normalizeSubject(input.subject ?? input.title ?? input.content.slice(0, 120));
+  return (await candidatePool(db, input, subject)).rank(input, subject, undefined, limit);
 }
 
 export interface Judged {
@@ -194,8 +203,12 @@ export async function judgeRelations(
   });
   return candidates.map((candidate, i) => {
     const a = answers[`rel_${i}`];
-    const relation = (a?.choice && a.choice in RELATIONS ? a.choice : "unrelated") as Relation;
-    return { candidate, relation, p: a?.probabilities?.[relation] ?? 0 };
+    const choice = a?.choice;
+    if (typeof choice === "string" && Object.hasOwn(RELATIONS, choice)) {
+      const p = a?.probabilities?.[choice];
+      if (typeof p === "number" && p >= 0 && p <= 1) return { candidate, relation: choice as Relation, p };
+    }
+    return { candidate, relation: "unrelated" as const, p: 0 };
   });
 }
 

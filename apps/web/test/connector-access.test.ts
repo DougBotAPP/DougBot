@@ -17,8 +17,8 @@ import {
   toolsToReview,
 } from "@dougbot/client/lib/custom-tools";
 import { connectorName } from "@dougbot/client/lib/scopes";
-import { createI18n } from "@/i18n";
 import { CATALOG } from "./fake-api";
+import { createI18n } from "./i18n";
 
 const server = (reviewedAt: string | null, accesses: (ToolDecision | null)[]): CustomServer => ({
   id: "s",

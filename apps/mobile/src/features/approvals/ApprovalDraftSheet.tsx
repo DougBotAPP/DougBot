@@ -2,18 +2,16 @@ import { type Approval, useApprovalsDeciding } from "@dougbot/client";
 import {
   approvalDrafts,
   type DraftEntry,
-  type DraftProblem,
-  draftAddresses,
   draftComparison,
   draftEdits,
   draftEmail,
   draftProblems,
+  draftProblemText,
   editableOf,
-  isDraftAddress,
   useApprovalDraft,
+  useDraftButton,
 } from "@dougbot/client/lib/approval-draft";
-import { approvalLetter, approvalLetterTo } from "@dougbot/client/lib/approval-words";
-import type { TFunction } from "i18next";
+import { draftRecipients, editedWords } from "@dougbot/client/lib/approval-words";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -22,59 +20,12 @@ import { useColors, useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
 import { ApprovalEmailLetter, EmailFiles } from "./parts";
 
-/** What approving an edited message does: save a draft, post it, or send it. */
-function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
-  if (approval.email?.verb === "draft" || /(^|_)draft(_|$)/i.test(approval.tool)) return "save";
-  if (/message|send|reply|forward/i.test(approval.tool)) return "send";
-  return /post|tweet|publish/i.test(approval.tool) ? "publish" : "send";
-}
-
 /** Button state and copy for an approval whose outbound message can be edited before sending. */
 export function useMobileDraftButton(approval: Pick<Approval, "id" | "tool" | "email">) {
   const { t } = useTranslation();
-  const entry = useApprovalDraft(approval.id);
-  const edited = entry ? draftEdits(entry.editable, entry.values) !== undefined : false;
-  const blocked = entry ? Object.keys(draftProblems(entry.editable, entry.values)).length > 0 : false;
-  const kind = editedKind(approval);
-  return {
-    edited,
-    blocked,
-    label: t(`approval.draft.${kind}`),
-    slideLabel: kind === "publish" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend"),
-  };
-}
-
-function recipientsLine(t: TFunction, approval: Approval) {
-  const email = approval.email;
-  if (email) {
-    const to = [...email.to, ...email.cc].join(", ");
-    return to ? t("approval.email.toList", { to }) : "";
-  }
-  const letter = approvalLetter(approval);
-  if (letter) return approvalLetterTo(t, letter);
-  const phone = approval.params.phone;
-  return typeof phone === "string" && phone.trim() ? t("approval.email.toList", { to: phone.trim() }) : "";
-}
-
-function problemText(t: TFunction, problem: DraftProblem | undefined, entry: DraftEntry) {
-  if (!problem) return undefined;
-  const { editable, values } = entry;
-  switch (problem) {
-    case "body_required":
-      return t("errors.approval.bodyRequired");
-    case "body_long":
-      return t("errors.approval.textTooLong", { max: editable.body.maxLength });
-    case "subject_required":
-      return t("errors.approval.subjectRequired");
-    case "subject_long":
-      return t("errors.approval.textTooLong", { max: editable.subject?.maxLength ?? 0 });
-    case "bcc_many":
-      return t("errors.approval.bccTooMany", { max: editable.bcc?.max ?? 0 });
-    case "bcc_invalid":
-      return t("errors.approval.bccInvalid", {
-        value: draftAddresses(values.bcc).find((a) => !isDraftAddress(a)) ?? "",
-      });
-  }
+  const state = useDraftButton(approval);
+  const { label, slide } = editedWords(t, approval);
+  return { ...state, label, slideLabel: slide };
 }
 
 function DraftChanges({ fields }: Pick<ReturnType<typeof draftComparison>, "fields">) {
@@ -150,10 +101,10 @@ export function ApprovalDraftPreview({
   const edits = entry ? draftEdits(entry.editable, entry.values) : undefined;
   const problems = entry ? draftProblems(entry.editable, entry.values) : {};
   const blocked = Object.keys(problems).length > 0;
-  const bodyError = problems.body ? problemText(t, problems.body, entry as DraftEntry) : undefined;
-  const subjectError = problems.subject ? problemText(t, problems.subject, entry as DraftEntry) : undefined;
-  const bccError = problems.bcc ? problemText(t, problems.bcc, entry as DraftEntry) : undefined;
-  const to = recipientsLine(t, approval);
+  const bodyError = entry ? draftProblemText(t, problems.body, entry) : undefined;
+  const subjectError = entry ? draftProblemText(t, problems.subject, entry) : undefined;
+  const bccError = entry ? draftProblemText(t, problems.bcc, entry) : undefined;
+  const to = draftRecipients(t, approval);
   const email = approval.email && entry && draftEmail(approval.email, entry);
 
   const openEditor = () => {

@@ -8,14 +8,9 @@ import {
   insertMessage,
   postPersonMessage,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /**
  * A long thread reads its newest messages whole and a summary of the rest. A summary that ends before the oldest
@@ -24,7 +19,7 @@ afterEach(async () => {
  */
 test("a summary that leaves a gap before the messages read whole is rewritten before the run thinks", async () => {
   let n = 0;
-  f = await setup({
+  const f = await setup({
     reply: (req) =>
       systemText(req.system).includes("short summaries") ? { chunks: [`Summary v${++n}`] } : { chunks: ["ok"] },
   });

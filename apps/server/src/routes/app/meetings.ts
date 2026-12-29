@@ -46,24 +46,23 @@ import {
   startMeetingScreenShare,
   startMeetingSession,
   stopMeetingScreenShare,
-  syncUpcomingMeetings,
   updateMeetingHubRules,
   updateMeetingSettings,
   updateScheduledMeeting,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
-  body,
   createAppRouter,
-  errors,
-  json,
   OrgParams,
+  objectBody,
   requireSession,
+  returns,
   routineConnectorDeps,
-  security,
+  scalar,
   whatsappVoiceOut,
+  workspaceRoutes,
 } from "./context";
 
 /**
@@ -75,24 +74,24 @@ import {
  * rules and the transcripts library; its routes are registered before `/{sessionId}` so their paths win.
  */
 
-const SessionParams = OrgParams.extend({ sessionId: z.uuid() });
+const SessionParams = OrgParams.extend({ sessionId: scalar.uuid });
 
 const ParticipantSchema = z.object({
-  id: z.string().nullable(),
-  name: z.string(),
+  id: scalar.nullableText,
+  name: scalar.text,
 });
 
 const SegmentSchema = z.object({
-  id: z.uuid(),
-  seq: z.number().int(),
+  id: scalar.uuid,
+  seq: scalar.integer,
   kind: z.enum(["speech", "assistant", "gap", "system"]),
-  speakerName: z.string(),
+  speakerName: scalar.text,
   speakerConfidence: z.enum(["high", "medium", "low"]),
-  text: z.string(),
-  startMs: z.number().int(),
-  endMs: z.number().int(),
-  sttProvider: z.string().nullable(),
-  createdAt: z.string(),
+  text: scalar.text,
+  startMs: scalar.integer,
+  endMs: scalar.integer,
+  sttProvider: scalar.nullableText,
+  createdAt: scalar.text,
 });
 
 const AssistantStateEnum = z.enum(["idle", "listening", "thinking", "speaking", "sharing"]);
@@ -102,21 +101,21 @@ const ScreenSourceEnum = z.enum(
 
 const MediaCapabilitiesSchema = z.object({
   version: z.literal(2),
-  microphone: z.boolean(),
-  screen: z.boolean(),
-  screenAudio: z.boolean(),
-  maxWidth: z.number().int(),
-  maxHeight: z.number().int(),
-  maxFps: z.number().int(),
+  microphone: scalar.boolean,
+  screen: scalar.boolean,
+  screenAudio: scalar.boolean,
+  maxWidth: scalar.integer,
+  maxHeight: scalar.integer,
+  maxFps: scalar.integer,
 });
 
 const ScreenShareSchema = z.object({
-  shareId: z.string(),
+  shareId: scalar.text,
   source: ScreenSourceEnum,
-  label: z.string(),
-  artifactId: z.string().optional(),
-  dashboardId: z.string().optional(),
-  startedAt: z.string(),
+  label: scalar.text,
+  artifactId: scalar.optionalText,
+  dashboardId: scalar.optionalText,
+  startedAt: scalar.text,
 });
 
 // The structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2).
@@ -124,28 +123,28 @@ const TemplateEnum = z.enum(MEETING_SUMMARY_TEMPLATES);
 
 const StructuredSummarySchema = z.object({
   templateId: TemplateEnum,
-  generatedAt: z.string(),
-  overview: z.string(),
-  highlights: z.array(z.object({ label: z.string(), value: z.string() })),
-  decisions: z.array(z.object({ id: z.string(), text: z.string(), quoteSeq: z.number().int().nullable() })),
+  generatedAt: scalar.text,
+  overview: scalar.text,
+  highlights: z.array(z.object({ label: scalar.text, value: scalar.text })),
+  decisions: z.array(z.object({ id: scalar.text, text: scalar.text, quoteSeq: scalar.nullableInteger })),
   actionItems: z.array(
     z.object({
-      id: z.string(),
-      title: z.string(),
-      ownerHint: z.string().nullable(),
-      dueHint: z.string().nullable(),
-      quoteSeq: z.number().int().nullable(),
-      issueId: z.uuid().nullable(),
-      issueNumber: z.number().int().nullable(),
+      id: scalar.text,
+      title: scalar.text,
+      ownerHint: scalar.nullableText,
+      dueHint: scalar.nullableText,
+      quoteSeq: scalar.nullableInteger,
+      issueId: scalar.nullableUuid,
+      issueNumber: scalar.nullableInteger,
     }),
   ),
-  topics: z.array(z.string()),
+  topics: z.array(scalar.text),
   talkShare: z.array(
     z.object({
-      speakerName: z.string(),
-      segmentCount: z.number().int(),
-      durationMs: z.number().int(),
-      sharePct: z.number(),
+      speakerName: scalar.text,
+      segmentCount: scalar.integer,
+      durationMs: scalar.integer,
+      sharePct: scalar.number,
     }),
   ),
 });
@@ -154,277 +153,186 @@ const StructuredSummarySchema = z.object({
 const PlatformEnum = z.enum(MEETING_SESSION_PLATFORMS);
 
 const SessionSchema = z.object({
-  id: z.uuid(),
-  orgId: z.uuid(),
-  channelId: z.uuid(),
-  threadId: z.uuid().nullable(),
-  cardMessageId: z.uuid().nullable(),
-  transcriptArtifactId: z.uuid().nullable(),
+  id: scalar.uuid,
+  orgId: scalar.uuid,
+  channelId: scalar.uuid,
+  threadId: scalar.nullableUuid,
+  cardMessageId: scalar.nullableUuid,
+  transcriptArtifactId: scalar.nullableUuid,
   platform: PlatformEnum,
-  urlLabel: z.string(),
-  title: z.string(),
-  displayName: z.string(),
+  urlLabel: scalar.text,
+  title: scalar.text,
+  displayName: scalar.text,
   egressMode: z.enum(["direct", "fixed_ip"]),
   speechMode: z.enum(["local_only", "chain"]),
-  status: z.string(),
-  failureReason: z.string().nullable(),
-  transparencyPostedAt: z.string().nullable(),
-  lastTransparencyAt: z.string().nullable(),
+  status: scalar.text,
+  failureReason: scalar.nullableText,
+  transparencyPostedAt: scalar.nullableText,
+  lastTransparencyAt: scalar.nullableText,
   participants: z.array(ParticipantSchema),
-  durationSeconds: z.number().int(),
-  startedAt: z.string().nullable(),
-  endedAt: z.string().nullable(),
-  createdAt: z.string(),
+  durationSeconds: scalar.integer,
+  startedAt: scalar.nullableText,
+  endedAt: scalar.nullableText,
+  createdAt: scalar.text,
   templateId: z.enum(MEETING_SUMMARY_TEMPLATES),
   summaryJson: StructuredSummarySchema.nullable(),
-  interactive: z.boolean(),
+  interactive: scalar.boolean,
   assistantState: AssistantStateEnum,
-  followUpUntil: z.string().nullable(),
+  followUpUntil: scalar.nullableText,
   mediaCapabilities: MediaCapabilitiesSchema.nullable(),
   screenShare: ScreenShareSchema.nullable(),
   recentSegments: z.array(SegmentSchema).optional(),
 });
 
 const SettingsSchema = z.object({
-  available: z.boolean(),
-  workersOnline: z.number().int(),
-  workersBusy: z.number().int(),
+  available: scalar.boolean,
+  workersOnline: scalar.integer,
+  workersBusy: scalar.integer,
   speechMode: z.enum(["local_only", "chain"]),
   defaultSpeechMode: z.enum(["local_only", "chain"]),
-  speechAvailable: z.boolean(),
-  localSpeechFirst: z.boolean(),
+  speechAvailable: scalar.boolean,
+  localSpeechFirst: scalar.boolean,
   egressMode: z.enum(["direct", "fixed_ip"]),
-  fixedIpAvailable: z.boolean(),
+  fixedIpAvailable: scalar.boolean,
   platforms: z.object({
-    google_meet: z.boolean(),
-    microsoft_teams: z.boolean(),
+    google_meet: scalar.boolean,
+    microsoft_teams: scalar.boolean,
   }),
-  displayName: z.string(),
-  useLogoCamera: z.boolean(),
-  relay: z.object({ on: z.boolean(), next: z.boolean(), interactiveNext: z.boolean().optional() }).nullable(),
-  interactive: z.boolean(),
-  voice: z.string().nullable(),
+  displayName: scalar.text,
+  useLogoCamera: scalar.boolean,
+  relay: z.object({ on: scalar.boolean, next: scalar.boolean, interactiveNext: scalar.optionalBoolean }).nullable(),
+  interactive: scalar.boolean,
+  voice: scalar.nullableText,
   voiceEngine: z.enum(["local", "gpt-live", "elevenlabs", "none"]),
   voicePaidBy: z.enum(["own", "wallet", "none"]),
-  hasBotAccount: z.boolean(),
-  interactiveAvailable: z.boolean(),
+  hasBotAccount: scalar.boolean,
+  interactiveAvailable: scalar.boolean,
   interactiveUnavailableReason: z.enum(["local_only", "no_v2_worker", "no_voice"]).nullable().optional(),
-  canConfigure: z.boolean(),
+  canConfigure: scalar.boolean,
 });
 
-const statusRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/status",
-  tags: ["Meetings"],
-  security,
-  request: { params: OrgParams },
-  responses: { 200: json(SettingsSchema, "Meeting bot readiness and workspace settings"), ...errors },
-});
+const statusRoute = {
+  responses: returns.ok(SettingsSchema, "Meeting bot readiness and workspace settings"),
+};
 
-const updateSettingsRoute = createRoute({
-  method: "put",
-  path: "/organizations/{orgId}/meetings/settings",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        speechMode: z.enum(["local_only", "chain"]).optional(),
-        egressMode: z.enum(["direct", "fixed_ip"]).optional(),
-        platforms: z
-          .object({
-            google_meet: z.boolean().optional(),
-            microsoft_teams: z.boolean().optional(),
-          })
-          .optional(),
-        displayName: z.string().min(2).max(48).optional(),
-        useLogoCamera: z.boolean().optional(),
-        relay: z.boolean().optional(),
-        interactive: z.boolean().optional(),
-        voice: z.string().min(1).max(80).nullable().optional(),
-      }),
-    ),
-  },
-  responses: { 200: json(SettingsSchema, "Updated meeting bot settings"), ...errors },
-});
+const updateSettingsRoute = {
+  body: objectBody({
+    speechMode: z.enum(["local_only", "chain"]).optional(),
+    egressMode: z.enum(["direct", "fixed_ip"]).optional(),
+    platforms: z
+      .object({
+        google_meet: scalar.optionalBoolean,
+        microsoft_teams: scalar.optionalBoolean,
+      })
+      .optional(),
+    displayName: z.string().min(2).max(48).optional(),
+    useLogoCamera: scalar.optionalBoolean,
+    relay: scalar.optionalBoolean,
+    interactive: scalar.optionalBoolean,
+    voice: z.string().min(1).max(80).nullable().optional(),
+  }),
+  responses: returns.ok(SettingsSchema, "Updated meeting bot settings"),
+};
 
-const listRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    query: z.object({
-      channelId: z.uuid().optional(),
-      limit: z.coerce.number().int().min(1).max(50).optional(),
-    }),
-  },
-  responses: {
-    200: json(z.object({ sessions: z.array(SessionSchema) }), "Workspace meeting sessions"),
-    ...errors,
-  },
-});
+const listRoute = {
+  query: z.object({
+    channelId: scalar.optionalUuid,
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  }),
+  responses: returns.object({ sessions: z.array(SessionSchema) }, "Workspace meeting sessions"),
+};
 
-const joinRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/join",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        meetingUrl: z.string().min(10).max(2048),
-        title: z.string().max(120).optional(),
-        channelId: z.uuid().optional(),
-        threadId: z.uuid().optional(),
-        interactive: z.boolean().optional(),
-      }),
-    ),
-  },
-  responses: {
-    200: json(z.object({ session: SessionSchema, deduplicated: z.boolean() }), "Meeting session started or attached"),
-    ...errors,
-  },
-});
+const joinRoute = {
+  body: objectBody({
+    meetingUrl: z.string().min(10).max(2048),
+    title: z.string().max(120).optional(),
+    channelId: scalar.optionalUuid,
+    threadId: scalar.optionalUuid,
+    interactive: scalar.optionalBoolean,
+  }),
+  responses: returns.object(
+    { session: SessionSchema, deduplicated: scalar.boolean },
+    "Meeting session started or attached",
+  ),
+};
 
-const captureRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/capture",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        title: z.string().min(1).max(120),
-        channelId: z.uuid().optional(),
-        threadId: z.uuid().optional(),
-      }),
-    ),
-  },
-  responses: { 200: json(SessionSchema, "A recording from this person's browser, started"), ...errors },
-});
+const captureRoute = {
+  body: objectBody({
+    title: z.string().min(1).max(120),
+    channelId: scalar.optionalUuid,
+    threadId: scalar.optionalUuid,
+  }),
+  responses: returns.ok(SessionSchema, "A recording from this person's browser, started"),
+};
 
-const capturePieceRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/capture",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: SessionParams,
-    body: body(
-      z.object({
-        elapsedMs: z.number().int().min(0).max(86_400_000),
-        piece: z
-          .object({
-            seq: z.number().int().min(1).max(100_000),
-            from: z.enum(["me", "meeting"]),
-            startMs: z.number().int().min(0).max(86_400_000),
-            /** Base64 of a 16-bit mono WAV at 16 kHz. */
-            audio: z
-              .string()
-              .min(1)
-              .max(Math.ceil(CAPTURE_MAX_PIECE_BYTES / 3) * 4),
-          })
-          .optional(),
-      }),
-    ),
-  },
-  responses: {
-    200: json(z.object({ segment: SegmentSchema.nullable() }), "The recording goes on; what the piece said, if any"),
-    ...errors,
-  },
-});
+const capturePieceRoute = {
+  params: SessionParams,
+  body: objectBody({
+    elapsedMs: z.number().int().min(0).max(86_400_000),
+    piece: z
+      .object({
+        seq: z.number().int().min(1).max(100_000),
+        from: z.enum(["me", "meeting"]),
+        startMs: z.number().int().min(0).max(86_400_000),
+        /** Base64 of a 16-bit mono WAV at 16 kHz. */
+        audio: z
+          .string()
+          .min(1)
+          .max(Math.ceil(CAPTURE_MAX_PIECE_BYTES / 3) * 4),
+      })
+      .optional(),
+  }),
+  responses: returns.object(
+    { segment: SegmentSchema.nullable() },
+    "The recording goes on; what the piece said, if any",
+  ),
+};
 
-const getRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/{sessionId}",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: SessionParams,
-    query: z.object({ limit: z.coerce.number().int().min(1).max(200).optional() }),
-  },
-  responses: { 200: json(SessionSchema, "Meeting session state and recent segments"), ...errors },
-});
+const getRoute = {
+  params: SessionParams,
+  query: z.object({ limit: z.coerce.number().int().min(1).max(200).optional() }),
+  responses: returns.ok(SessionSchema, "Meeting session state and recent segments"),
+};
 
-const leaveRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/leave",
-  tags: ["Meetings"],
-  security,
-  request: { params: SessionParams },
-  responses: { 200: json(SessionSchema, "Meeting leave requested"), ...errors },
-});
+const leaveRoute = {
+  params: SessionParams,
+  responses: returns.ok(SessionSchema, "Meeting leave requested"),
+};
 
-const speakRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/speak",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: SessionParams,
-    body: body(z.object({ text: z.string().min(1).max(600) })),
-  },
-  responses: {
-    200: json(z.object({ ok: z.literal(true), utteranceId: z.string() }), "Assistant line queued to speak"),
-    ...errors,
-  },
-});
+const speakRoute = {
+  params: SessionParams,
+  body: objectBody({ text: z.string().min(1).max(600) }),
+  responses: returns.object({ ok: z.literal(true), utteranceId: scalar.text }, "Assistant line queued to speak"),
+};
 
-const silenceRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/silence",
-  tags: ["Meetings"],
-  security,
-  request: { params: SessionParams },
-  responses: { 200: json(SessionSchema, "Assistant silenced in the call"), ...errors },
-});
+const silenceRoute = {
+  params: SessionParams,
+  responses: returns.ok(SessionSchema, "Assistant silenced in the call"),
+};
 
-const shareRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/share",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: SessionParams,
-    body: body(
-      z.object({
-        source: ScreenSourceEnum,
-        artifactId: z.uuid().optional(),
-        dashboardId: z.uuid().optional(),
-        label: z.string().max(120).optional(),
-        includeAudio: z.boolean().optional(),
-      }),
-    ),
-  },
-  responses: {
-    200: json(
-      z.object({ ok: z.literal(true), shareId: z.string(), label: z.string(), session: SessionSchema }),
-      "Screen sharing started in the call",
-    ),
-    ...errors,
-  },
-});
+const shareRoute = {
+  params: SessionParams,
+  body: objectBody({
+    source: ScreenSourceEnum,
+    artifactId: scalar.optionalUuid,
+    dashboardId: scalar.optionalUuid,
+    label: z.string().max(120).optional(),
+    includeAudio: scalar.optionalBoolean,
+  }),
+  responses: returns.object(
+    { ok: z.literal(true), shareId: scalar.text, label: scalar.text, session: SessionSchema },
+    "Screen sharing started in the call",
+  ),
+};
 
-const stopShareRoute = createRoute({
-  method: "delete",
-  path: "/organizations/{orgId}/meetings/{sessionId}/share",
-  tags: ["Meetings"],
-  security,
-  request: { params: SessionParams },
-  responses: {
-    200: json(z.object({ stopped: z.boolean(), session: SessionSchema }), "Screen sharing stopped in the call"),
-    ...errors,
-  },
-});
+const stopShareRoute = {
+  params: SessionParams,
+  responses: returns.object({ stopped: scalar.boolean, session: SessionSchema }, "Screen sharing stopped in the call"),
+};
 
 // ─── Meetings hub (docs/adr/doug-0127-meetings-hub.md) ───────────────────────
 
-const EventParams = OrgParams.extend({ eventId: z.uuid() });
+const EventParams = OrgParams.extend({ eventId: scalar.uuid });
 const ProviderEnum = z.enum(["internal", "google_calendar", "microsoft_teams"]);
 const AutoJoinModeEnum = z.enum(
   MEETING_AUTO_JOIN_MODES as unknown as ["manual", "ask_before", "auto_external", "auto_all"],
@@ -432,231 +340,165 @@ const AutoJoinModeEnum = z.enum(
 const OverrideEnum = z.enum(MEETING_AUTO_JOIN_OVERRIDES as unknown as ["inherit", "always", "never"]);
 
 const AttendeeSchema = z.object({
-  email: z.string(),
-  name: z.string().nullable(),
-  responseStatus: z.string().optional(),
+  email: scalar.text,
+  name: scalar.nullableText,
+  responseStatus: scalar.optionalText,
 });
 
 const UpcomingSchema = z.object({
-  id: z.uuid(),
+  id: scalar.uuid,
   provider: ProviderEnum,
-  title: z.string(),
-  description: z.string(),
-  startAt: z.string(),
-  endAt: z.string(),
+  title: scalar.text,
+  description: scalar.text,
+  startAt: scalar.text,
+  endAt: scalar.text,
   platform: z.enum(["google_meet", "microsoft_teams"]).nullable(),
-  meetingUrlLabel: z.string().nullable(),
-  hasMeetingUrl: z.boolean(),
+  meetingUrlLabel: scalar.nullableText,
+  hasMeetingUrl: scalar.boolean,
   attendees: z.array(AttendeeSchema),
-  isPrivate: z.boolean(),
+  isPrivate: scalar.boolean,
   autoJoinOverride: OverrideEnum,
   autoJoin: z.object({
     decision: z.enum(["join", "ask", "skip"]),
-    reason: z.string(),
-    willAutoJoin: z.boolean(),
+    reason: scalar.text,
+    willAutoJoin: scalar.boolean,
   }),
-  linkedSession: z.object({ id: z.uuid(), status: z.string(), urlLabel: z.string() }).nullable(),
-  canEdit: z.boolean(),
-  syncedAt: z.string(),
+  linkedSession: z.object({ id: scalar.uuid, status: scalar.text, urlLabel: scalar.text }).nullable(),
+  canEdit: scalar.boolean,
+  syncedAt: scalar.text,
 });
 
 const ConnectionSchema = z.object({
   provider: ProviderEnum,
-  connected: z.boolean(),
-  syncable: z.boolean(),
-  canSchedule: z.boolean(),
-  accountLabel: z.string().nullable(),
-  personal: z.boolean().nullable(),
+  connected: scalar.boolean,
+  syncable: scalar.boolean,
+  canSchedule: scalar.boolean,
+  accountLabel: scalar.nullableText,
+  personal: scalar.nullableBoolean,
 });
 
 const RulesSchema = z.object({
   autoJoinMode: AutoJoinModeEnum,
-  skipPrivate: z.boolean(),
-  skipOneOnOne: z.boolean(),
-  followUpDays: z.number().int(),
-  leadMinutes: z.number().int(),
-  defaultChannelId: z.uuid().nullable(),
+  skipPrivate: scalar.boolean,
+  skipOneOnOne: scalar.boolean,
+  followUpDays: scalar.integer,
+  leadMinutes: scalar.integer,
+  defaultChannelId: scalar.nullableUuid,
 });
 
 const UpcomingListSchema = z.object({
   meetings: z.array(UpcomingSchema),
   connections: z.array(ConnectionSchema),
   rules: RulesSchema,
-  bridgeAvailable: z.boolean(),
-  syncedAt: z.string().nullable(),
-  syncErrors: z.array(z.object({ provider: ProviderEnum, message: z.string() })),
+  bridgeAvailable: scalar.boolean,
+  syncedAt: scalar.nullableText,
+  syncErrors: z.array(z.object({ provider: ProviderEnum, message: scalar.text })),
 });
 
 const LibraryItemSchema = z.object({
-  id: z.uuid(),
-  title: z.string(),
+  id: scalar.uuid,
+  title: scalar.text,
   platform: PlatformEnum,
-  urlLabel: z.string(),
-  status: z.string(),
-  failureReason: z.string().nullable(),
-  channelId: z.uuid(),
-  transcriptArtifactId: z.uuid().nullable(),
-  durationSeconds: z.number().int(),
+  urlLabel: scalar.text,
+  status: scalar.text,
+  failureReason: scalar.nullableText,
+  channelId: scalar.uuid,
+  transcriptArtifactId: scalar.nullableUuid,
+  durationSeconds: scalar.integer,
   participants: z.array(ParticipantSchema),
-  segmentCount: z.number().int(),
-  startedAt: z.string().nullable(),
-  endedAt: z.string().nullable(),
-  createdAt: z.string(),
+  segmentCount: scalar.integer,
+  startedAt: scalar.nullableText,
+  endedAt: scalar.nullableText,
+  createdAt: scalar.text,
 });
 
 const AttendeesInput = z.array(z.string().min(3).max(320)).max(50);
 
-const upcomingRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/upcoming",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    query: z.object({ days: z.coerce.number().int().min(1).max(60).optional() }),
-  },
-  responses: { 200: json(UpcomingListSchema, "The person's upcoming meetings, calendars and rules"), ...errors },
-});
+const upcomingRoute = {
+  query: z.object({ days: z.coerce.number().int().min(1).max(60).optional() }),
+  responses: returns.ok(UpcomingListSchema, "The person's upcoming meetings, calendars and rules"),
+};
 
-const syncRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/upcoming/sync",
-  tags: ["Meetings"],
-  security,
-  request: { params: OrgParams, body: body(z.object({ days: z.number().int().min(1).max(60).optional() })) },
-  responses: { 200: json(UpcomingListSchema, "The agenda read again from the calendars"), ...errors },
-});
+const syncRoute = {
+  body: objectBody({ days: z.number().int().min(1).max(60).optional() }),
+  responses: returns.ok(UpcomingListSchema, "The agenda read again from the calendars"),
+};
 
-const scheduleRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/schedule",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        title: z.string().min(1).max(200),
-        description: z.string().max(4000).optional(),
-        startAt: z.string().min(10).max(64),
-        endAt: z.string().min(10).max(64).optional(),
-        durationMinutes: z.number().int().min(5).max(1440).optional(),
-        attendees: AttendeesInput.optional(),
-        calendar: z.enum(["internal", "google_calendar"]),
-        createMeet: z.boolean().optional(),
-        meetingUrl: z.string().max(2048).nullable().optional(),
-        timeZone: z.string().max(64).optional(),
-      }),
-    ),
-  },
-  responses: { 200: json(UpcomingSchema, "The meeting made and its invitations sent"), ...errors },
-});
+const scheduleRoute = {
+  body: objectBody({
+    title: z.string().min(1).max(200),
+    description: z.string().max(4000).optional(),
+    startAt: z.string().min(10).max(64),
+    endAt: z.string().min(10).max(64).optional(),
+    durationMinutes: z.number().int().min(5).max(1440).optional(),
+    attendees: AttendeesInput.optional(),
+    calendar: z.enum(["internal", "google_calendar"]),
+    createMeet: scalar.optionalBoolean,
+    meetingUrl: z.string().max(2048).nullable().optional(),
+    timeZone: z.string().max(64).optional(),
+  }),
+  responses: returns.ok(UpcomingSchema, "The meeting made and its invitations sent"),
+};
 
-const patchUpcomingRoute = createRoute({
-  method: "patch",
-  path: "/organizations/{orgId}/meetings/upcoming/{eventId}",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: EventParams,
-    body: body(
-      z.object({
-        title: z.string().min(1).max(200).optional(),
-        description: z.string().max(4000).optional(),
-        startAt: z.string().min(10).max(64).optional(),
-        endAt: z.string().min(10).max(64).optional(),
-        durationMinutes: z.number().int().min(5).max(1440).optional(),
-        attendees: AttendeesInput.optional(),
-      }),
-    ),
-  },
-  responses: { 200: json(UpcomingSchema, "The meeting as changed"), ...errors },
-});
+const patchUpcomingRoute = {
+  params: EventParams,
+  body: objectBody({
+    title: z.string().min(1).max(200).optional(),
+    description: z.string().max(4000).optional(),
+    startAt: z.string().min(10).max(64).optional(),
+    endAt: z.string().min(10).max(64).optional(),
+    durationMinutes: z.number().int().min(5).max(1440).optional(),
+    attendees: AttendeesInput.optional(),
+  }),
+  responses: returns.ok(UpcomingSchema, "The meeting as changed"),
+};
 
-const cancelUpcomingRoute = createRoute({
-  method: "delete",
-  path: "/organizations/{orgId}/meetings/upcoming/{eventId}",
-  tags: ["Meetings"],
-  security,
-  request: { params: EventParams },
-  responses: { 200: json(z.object({ id: z.uuid(), canceled: z.literal(true) }), "The meeting canceled"), ...errors },
-});
+const cancelUpcomingRoute = {
+  params: EventParams,
+  responses: returns.object({ id: scalar.uuid, canceled: z.literal(true) }, "The meeting canceled"),
+};
 
-const autoJoinRoute = createRoute({
-  method: "put",
-  path: "/organizations/{orgId}/meetings/upcoming/{eventId}/auto-join",
-  tags: ["Meetings"],
-  security,
-  request: { params: EventParams, body: body(z.object({ override: OverrideEnum })) },
-  responses: { 200: json(UpcomingSchema, "Whether the bot joins this meeting"), ...errors },
-});
+const autoJoinRoute = {
+  params: EventParams,
+  body: objectBody({ override: OverrideEnum }),
+  responses: returns.ok(UpcomingSchema, "Whether the bot joins this meeting"),
+};
 
-const joinUpcomingRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/upcoming/{eventId}/join",
-  tags: ["Meetings"],
-  security,
-  request: { params: EventParams },
-  responses: {
-    200: json(z.object({ session: SessionSchema, deduplicated: z.boolean() }), "The bot sent into the meeting"),
-    ...errors,
-  },
-});
+const joinUpcomingRoute = {
+  params: EventParams,
+  responses: returns.object({ session: SessionSchema, deduplicated: scalar.boolean }, "The bot sent into the meeting"),
+};
 
-const rulesRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/hub-rules",
-  tags: ["Meetings"],
-  security,
-  request: { params: OrgParams },
-  responses: { 200: json(RulesSchema, "The person's auto-join rules"), ...errors },
-});
+const rulesRoute = {
+  responses: returns.ok(RulesSchema, "The person's auto-join rules"),
+};
 
-const putRulesRoute = createRoute({
-  method: "put",
-  path: "/organizations/{orgId}/meetings/hub-rules",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        autoJoinMode: AutoJoinModeEnum.optional(),
-        skipPrivate: z.boolean().optional(),
-        skipOneOnOne: z.boolean().optional(),
-        followUpDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).optional(),
-        leadMinutes: z.number().int().min(0).max(30).optional(),
-        defaultChannelId: z.uuid().nullable().optional(),
-      }),
-    ),
-  },
-  responses: { 200: json(RulesSchema, "The person's auto-join rules, saved"), ...errors },
-});
+const putRulesRoute = {
+  body: objectBody({
+    autoJoinMode: AutoJoinModeEnum.optional(),
+    skipPrivate: scalar.optionalBoolean,
+    skipOneOnOne: scalar.optionalBoolean,
+    followUpDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).optional(),
+    leadMinutes: z.number().int().min(0).max(30).optional(),
+    defaultChannelId: z.uuid().nullable().optional(),
+  }),
+  responses: returns.ok(RulesSchema, "The person's auto-join rules, saved"),
+};
 
-const libraryRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/library",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    query: z.object({
-      q: z.string().max(200).optional(),
-      platform: PlatformEnum.optional(),
-      limit: z.coerce.number().int().min(1).max(200).optional(),
-    }),
-  },
-  responses: {
-    200: json(
-      z.object({
-        sessions: z.array(LibraryItemSchema),
-        totals: z.object({ meetings: z.number().int(), minutes: z.number().int() }),
-      }),
-      "Past and live meeting sessions the person can read",
-    ),
-    ...errors,
-  },
-});
+const libraryRoute = {
+  query: z.object({
+    q: z.string().max(200).optional(),
+    platform: PlatformEnum.optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+  }),
+  responses: returns.object(
+    {
+      sessions: z.array(LibraryItemSchema),
+      totals: z.object({ meetings: scalar.integer, minutes: scalar.integer }),
+    },
+    "Past and live meeting sessions the person can read",
+  ),
+};
 
 // ─── Minutes, send to project, follow-up and briefing (doug-0127 phase 2) ─────
 
@@ -664,238 +506,179 @@ const ItemParams = SessionParams.extend({ itemId: z.string().min(1).max(80) });
 
 const ProgressSchema = z.array(
   z.object({
-    sessionId: z.uuid(),
-    itemId: z.string(),
-    title: z.string(),
-    issueNumber: z.number().int(),
+    sessionId: scalar.uuid,
+    itemId: scalar.text,
+    title: scalar.text,
+    issueNumber: scalar.integer,
     status: z.enum(["todo", "in_progress", "in_review", "done", "canceled"]),
-    dueDate: z.string().nullable(),
-    assignees: z.array(z.object({ type: z.enum(["person", "agent"]), id: z.string() })),
+    dueDate: scalar.nullableText,
+    assignees: z.array(z.object({ type: z.enum(["person", "agent"]), id: scalar.text })),
   }),
 );
 
-const progressRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/{sessionId}/progress",
-  tags: ["Meetings"],
-  security,
-  request: { params: SessionParams },
-  responses: {
-    200: json(ProgressSchema, "Visible tasks from these minutes or previous related meetings during a call"),
-    ...errors,
-  },
-});
+const progressRoute = {
+  params: SessionParams,
+  responses: returns.ok(ProgressSchema, "Visible tasks from these minutes or previous related meetings during a call"),
+};
 
 const BriefingSchema = z.object({
   taskProgress: ProgressSchema.optional(),
-  generatedAt: z.string(),
+  generatedAt: scalar.text,
   relatedSessions: z.array(
-    z.object({ id: z.uuid(), title: z.string(), endedAt: z.string().nullable(), overview: z.string() }),
+    z.object({ id: scalar.uuid, title: scalar.text, endedAt: scalar.nullableText, overview: scalar.text }),
   ),
   openActionItems: z.array(
     z.object({
-      sessionId: z.uuid(),
-      sessionTitle: z.string(),
-      itemId: z.string(),
-      title: z.string(),
-      ownerHint: z.string().nullable(),
-      dueHint: z.string().nullable(),
+      sessionId: scalar.uuid,
+      sessionTitle: scalar.text,
+      itemId: scalar.text,
+      title: scalar.text,
+      ownerHint: scalar.nullableText,
+      dueHint: scalar.nullableText,
     }),
   ),
-  recentDecisions: z.array(z.object({ sessionId: z.uuid(), sessionTitle: z.string(), text: z.string() })),
-  attendeeCount: z.number().int(),
+  recentDecisions: z.array(z.object({ sessionId: scalar.uuid, sessionTitle: scalar.text, text: scalar.text })),
+  attendeeCount: scalar.integer,
 });
 
-const briefingRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/upcoming/{eventId}/briefing",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: EventParams,
-    query: z.object({ refresh: z.enum(["true", "false", "1", "0"]).optional() }),
-  },
-  responses: { 200: json(BriefingSchema, "What to know before this meeting"), ...errors },
-});
+const briefingRoute = {
+  params: EventParams,
+  query: z.object({ refresh: z.enum(["true", "false", "1", "0"]).optional() }),
+  responses: returns.ok(BriefingSchema, "What to know before this meeting"),
+};
 
-const summaryRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/summary",
-  tags: ["Meetings"],
-  security,
-  request: { params: SessionParams, body: body(z.object({ templateId: TemplateEnum.optional() })) },
-  responses: { 200: json(SessionSchema, "The meeting with its structured minutes written"), ...errors },
-});
+const summaryRoute = {
+  params: SessionParams,
+  body: objectBody({ templateId: TemplateEnum.optional() }),
+  responses: returns.ok(SessionSchema, "The meeting with its structured minutes written"),
+};
 
-const sendToProjectRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/action-items/{itemId}/send-to-project",
-  tags: ["Meetings"],
-  security,
-  request: { params: ItemParams, body: body(z.object({ projectId: z.uuid().nullable().optional() })) },
-  responses: {
-    200: json(
-      z.object({ issueId: z.uuid(), issueNumber: z.number().int(), created: z.boolean(), session: SessionSchema }),
-      "The task the next step became",
-    ),
-    ...errors,
-  },
-});
+const sendToProjectRoute = {
+  params: ItemParams,
+  body: objectBody({ projectId: z.uuid().nullable().optional() }),
+  responses: returns.object(
+    { issueId: scalar.uuid, issueNumber: scalar.integer, created: scalar.boolean, session: SessionSchema },
+    "The task the next step became",
+  ),
+};
 
-const followUpRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/{sessionId}/follow-up",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: SessionParams,
-    body: body(z.object({ channel: z.enum(["email", "whatsapp"]), recipientHint: z.string().max(120).optional() })),
-  },
-  responses: {
-    200: json(
-      z.object({ channel: z.enum(["email", "whatsapp"]), subject: z.string().nullable(), body: z.string() }),
-      "A follow-up draft to copy",
-    ),
-    ...errors,
-  },
-});
+const followUpRoute = {
+  params: SessionParams,
+  body: objectBody({ channel: z.enum(["email", "whatsapp"]), recipientHint: z.string().max(120).optional() }),
+  responses: returns.object(
+    { channel: z.enum(["email", "whatsapp"]), subject: scalar.nullableText, body: scalar.text },
+    "A follow-up draft to copy",
+  ),
+};
 
 // ─── Search, questions and insights across meetings (doug-0127 phase 3) ─────────
 
 const HistoryHitSchema = z.object({
-  sessionId: z.uuid(),
-  sessionTitle: z.string(),
+  sessionId: scalar.uuid,
+  sessionTitle: scalar.text,
   platform: PlatformEnum,
-  endedAt: z.string().nullable(),
-  seq: z.number().int(),
-  startMs: z.number().int(),
-  endMs: z.number().int(),
-  speakerName: z.string(),
-  excerpt: z.string(),
-  score: z.number(),
+  endedAt: scalar.nullableText,
+  seq: scalar.integer,
+  startMs: scalar.integer,
+  endMs: scalar.integer,
+  speakerName: scalar.text,
+  excerpt: scalar.text,
+  score: scalar.number,
 });
 
-const searchRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/search",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    query: z.object({
-      q: z.string().max(300).optional(),
-      platform: PlatformEnum.optional(),
-      speaker: z.string().max(120).optional(),
-      days: z.coerce.number().int().min(1).max(3650).optional(),
-      limit: z.coerce.number().int().min(1).max(50).optional(),
-    }),
-  },
-  responses: {
-    200: json(z.object({ hits: z.array(HistoryHitSchema) }), "Lines of the meetings the person reads, best first"),
-    ...errors,
-  },
-});
+const searchRoute = {
+  query: z.object({
+    q: z.string().max(300).optional(),
+    platform: PlatformEnum.optional(),
+    speaker: z.string().max(120).optional(),
+    days: z.coerce.number().int().min(1).max(3650).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  }),
+  responses: returns.object({ hits: z.array(HistoryHitSchema) }, "Lines of the meetings the person reads, best first"),
+};
 
-const askRoute = createRoute({
-  method: "post",
-  path: "/organizations/{orgId}/meetings/ask",
-  tags: ["Meetings"],
-  security,
-  request: {
-    params: OrgParams,
-    body: body(
-      z.object({
-        question: z.string().min(1).max(500),
-        days: z.number().int().min(1).max(3650).optional(),
-        platform: PlatformEnum.optional(),
-      }),
-    ),
-  },
-  responses: {
-    200: json(
-      z.object({
-        answer: z.string(),
-        mode: z.enum(["llm", "extractive", "empty"]),
-        citations: z.array(
-          z.object({
-            index: z.number().int(),
-            sessionId: z.uuid(),
-            sessionTitle: z.string(),
-            platform: PlatformEnum,
-            endedAt: z.string().nullable(),
-            seq: z.number().int(),
-            startMs: z.number().int(),
-            speakerName: z.string(),
-            excerpt: z.string(),
-          }),
-        ),
-      }),
-      "An answer from the meetings the person reads, with its citations",
-    ),
-    ...errors,
-  },
-});
-
-const insightsRoute = createRoute({
-  method: "get",
-  path: "/organizations/{orgId}/meetings/insights",
-  tags: ["Meetings"],
-  security,
-  request: { params: OrgParams, query: z.object({ range: z.enum(MEETING_INSIGHT_RANGES).optional() }) },
-  responses: {
-    200: json(
-      z.object({
-        range: z.enum(MEETING_INSIGHT_RANGES),
-        totals: z.object({
-          sessionsCount: z.number().int(),
-          totalMinutes: z.number().int(),
-          meetCount: z.number().int(),
-          teamsCount: z.number().int(),
-          decisionsCount: z.number().int(),
-          openActionItemsCount: z.number().int(),
+const askRoute = {
+  body: objectBody({
+    question: z.string().min(1).max(500),
+    days: z.number().int().min(1).max(3650).optional(),
+    platform: PlatformEnum.optional(),
+  }),
+  responses: returns.object(
+    {
+      answer: scalar.text,
+      mode: z.enum(["llm", "extractive", "empty"]),
+      citations: z.array(
+        z.object({
+          index: scalar.integer,
+          sessionId: scalar.uuid,
+          sessionTitle: scalar.text,
+          platform: PlatformEnum,
+          endedAt: scalar.nullableText,
+          seq: scalar.integer,
+          startMs: scalar.integer,
+          speakerName: scalar.text,
+          excerpt: scalar.text,
         }),
-        topTopics: z.array(z.object({ topic: z.string(), count: z.number().int() })),
-        recentDecisions: z.array(
-          z.object({
-            sessionId: z.uuid(),
-            sessionTitle: z.string(),
-            endedAt: z.string().nullable(),
-            id: z.string(),
-            text: z.string(),
-            quoteSeq: z.number().int().nullable(),
-          }),
-        ),
-        openActionItems: z.array(
-          z.object({
-            sessionId: z.uuid(),
-            sessionTitle: z.string(),
-            endedAt: z.string().nullable(),
-            itemId: z.string(),
-            title: z.string(),
-            ownerHint: z.string().nullable(),
-            dueHint: z.string().nullable(),
-            quoteSeq: z.number().int().nullable(),
-          }),
-        ),
-        topSpeakers: z.array(
-          z.object({
-            speakerName: z.string(),
-            durationMs: z.number().int(),
-            sharePct: z.number(),
-            sessionsCount: z.number().int(),
-          }),
-        ),
+      ),
+    },
+    "An answer from the meetings the person reads, with its citations",
+  ),
+};
+
+const insightsRoute = {
+  query: z.object({ range: z.enum(MEETING_INSIGHT_RANGES).optional() }),
+  responses: returns.object(
+    {
+      range: z.enum(MEETING_INSIGHT_RANGES),
+      totals: z.object({
+        sessionsCount: scalar.integer,
+        totalMinutes: scalar.integer,
+        meetCount: scalar.integer,
+        teamsCount: scalar.integer,
+        decisionsCount: scalar.integer,
+        openActionItemsCount: scalar.integer,
       }),
-      "The meetings of the period, aggregated",
-    ),
-    ...errors,
-  },
-});
+      topTopics: z.array(z.object({ topic: scalar.text, count: scalar.integer })),
+      recentDecisions: z.array(
+        z.object({
+          sessionId: scalar.uuid,
+          sessionTitle: scalar.text,
+          endedAt: scalar.nullableText,
+          id: scalar.text,
+          text: scalar.text,
+          quoteSeq: scalar.nullableInteger,
+        }),
+      ),
+      openActionItems: z.array(
+        z.object({
+          sessionId: scalar.uuid,
+          sessionTitle: scalar.text,
+          endedAt: scalar.nullableText,
+          itemId: scalar.text,
+          title: scalar.text,
+          ownerHint: scalar.nullableText,
+          dueHint: scalar.nullableText,
+          quoteSeq: scalar.nullableInteger,
+        }),
+      ),
+      topSpeakers: z.array(
+        z.object({
+          speakerName: scalar.text,
+          durationMs: scalar.integer,
+          sharePct: scalar.number,
+          sessionsCount: scalar.integer,
+        }),
+      ),
+    },
+    "The meetings of the period, aggregated",
+  ),
+};
 
 export function meetingRoutes(deps: AppDeps) {
   const router = createAppRouter(deps);
   router.use("/organizations/:orgId/meetings*", requireSession(deps.auth));
 
+  const workspace = workspaceRoutes(router, ["Meetings"]);
   let fallbackMeetings: MeetingDeps | null = null;
   const meetingDeps = (): MeetingDeps => {
     if (deps.extras?.meetings) return deps.extras.meetings;
@@ -982,62 +765,45 @@ export function meetingRoutes(deps: AppDeps) {
     };
 
   // Hub routes first: `/meetings/{sessionId}` would otherwise read their paths as a session id.
-  router.openapi(upcomingRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
-    const { days } = c.req.valid("query");
-    return c.json(await listUpcomingMeetings(hubDeps(), c.get("user").id, orgId, { days }), 200);
+  workspace.get("/meetings/upcoming", upcomingRoute, async (c, { orgId }, userId) => {
+    return c.json(await listUpcomingMeetings(hubDeps(), userId, orgId, c.req.valid("query")), 200);
   });
 
-  router.openapi(syncRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
-    const { days } = c.req.valid("json");
-    const userId = c.get("user").id;
-    const { errors: syncErrors } = await syncUpcomingMeetings(hubDeps(), userId, orgId, { days });
-    const list = await listUpcomingMeetings(hubDeps(), userId, orgId, { days });
-    return c.json({ ...list, syncErrors }, 200);
+  workspace.post("/meetings/upcoming/sync", syncRoute, async (c, { orgId }, userId) => {
+    return c.json(await listUpcomingMeetings(hubDeps(), userId, orgId, { ...c.req.valid("json"), refresh: true }), 200);
   });
 
-  router.openapi(scheduleRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
+  workspace.post("/meetings/schedule", scheduleRoute, async (c, { orgId }, userId) => {
     const input = c.req.valid("json");
-    return c.json(await scheduleMeeting(hubDeps(), { ...input, orgId, userId: c.get("user").id, source: "ui" }), 200);
+    return c.json(await scheduleMeeting(hubDeps(), { ...input, orgId, userId, source: "ui" }), 200);
   });
 
-  router.openapi(patchUpcomingRoute, async (c) => {
-    const { orgId, eventId } = c.req.valid("param");
-    return c.json(await updateScheduledMeeting(hubDeps(), c.get("user").id, orgId, eventId, c.req.valid("json")), 200);
+  workspace.patch("/meetings/upcoming/{eventId}", patchUpcomingRoute, async (c, { orgId, eventId }, userId) => {
+    return c.json(await updateScheduledMeeting(hubDeps(), userId, orgId, eventId, c.req.valid("json")), 200);
   });
 
-  router.openapi(cancelUpcomingRoute, async (c) => {
-    const { orgId, eventId } = c.req.valid("param");
-    return c.json(await cancelScheduledMeeting(hubDeps(), c.get("user").id, orgId, eventId), 200);
+  workspace.delete("/meetings/upcoming/{eventId}", cancelUpcomingRoute, async (c, { orgId, eventId }, userId) => {
+    return c.json(await cancelScheduledMeeting(hubDeps(), userId, orgId, eventId), 200);
   });
 
-  router.openapi(autoJoinRoute, async (c) => {
-    const { orgId, eventId } = c.req.valid("param");
+  workspace.put("/meetings/upcoming/{eventId}/auto-join", autoJoinRoute, async (c, { orgId, eventId }, userId) => {
     const { override } = c.req.valid("json");
-    return c.json(await setScheduledEventAutoJoin(hubDeps(), c.get("user").id, orgId, eventId, override), 200);
+    return c.json(await setScheduledEventAutoJoin(hubDeps(), userId, orgId, eventId, override), 200);
   });
 
-  router.openapi(joinUpcomingRoute, async (c) => {
-    const { orgId, eventId } = c.req.valid("param");
-    return c.json(await joinScheduledMeeting(hubDeps(), c.get("user").id, orgId, eventId), 200);
+  workspace.post("/meetings/upcoming/{eventId}/join", joinUpcomingRoute, async (c, { orgId, eventId }, userId) => {
+    return c.json(await joinScheduledMeeting(hubDeps(), userId, orgId, eventId), 200);
   });
 
-  router.openapi(briefingRoute, async (c) => {
-    const { orgId, eventId } = c.req.valid("param");
+  workspace.get("/meetings/upcoming/{eventId}/briefing", briefingRoute, async (c, { orgId, eventId }, userId) => {
     const { refresh } = c.req.valid("query");
     const fresh = refresh === "true" || refresh === "1";
-    return c.json(
-      await getUpcomingMeetingBriefing(meetingDeps(), c.get("user").id, orgId, eventId, { refresh: fresh }),
-      200,
-    );
+    return c.json(await getUpcomingMeetingBriefing(meetingDeps(), userId, orgId, eventId, { refresh: fresh }), 200);
   });
 
-  router.openapi(searchRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
+  workspace.get("/meetings/search", searchRoute, async (c, { orgId }, userId) => {
     const q = c.req.valid("query");
-    const hits = await searchMeetingHistory(meetingDeps(), c.get("user").id, orgId, {
+    const hits = await searchMeetingHistory(meetingDeps(), userId, orgId, {
       query: q.q ?? "",
       platform: q.platform,
       speaker: q.speaker,
@@ -1047,60 +813,49 @@ export function meetingRoutes(deps: AppDeps) {
     return c.json({ hits }, 200);
   });
 
-  router.openapi(askRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
-    return c.json(await askMeetingsHistory(meetingDeps(), c.get("user").id, orgId, c.req.valid("json")), 200);
+  workspace.post("/meetings/ask", askRoute, async (c, { orgId }, userId) => {
+    return c.json(await askMeetingsHistory(meetingDeps(), userId, orgId, c.req.valid("json")), 200);
   });
 
-  router.openapi(insightsRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
+  workspace.get("/meetings/insights", insightsRoute, async (c, { orgId }, userId) => {
     const { range } = c.req.valid("query");
-    return c.json(await getMeetingsInsights(meetingDeps(), c.get("user").id, orgId, { range }), 200);
+    return c.json(await getMeetingsInsights(meetingDeps(), userId, orgId, { range }), 200);
   });
 
-  router.openapi(rulesRoute, async (c) =>
-    c.json(await getMeetingHubRules(hubDeps(), c.get("user").id, c.req.valid("param").orgId), 200),
+  workspace.get("/meetings/hub-rules", rulesRoute, async (c, { orgId }, userId) =>
+    c.json(await getMeetingHubRules(hubDeps(), userId, orgId), 200),
   );
 
-  router.openapi(putRulesRoute, async (c) =>
-    c.json(
-      await updateMeetingHubRules(hubDeps(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),
-      200,
-    ),
+  workspace.put("/meetings/hub-rules", putRulesRoute, async (c, { orgId }, userId) =>
+    c.json(await updateMeetingHubRules(hubDeps(), userId, orgId, c.req.valid("json")), 200),
   );
 
-  router.openapi(libraryRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
-    return c.json(await listMeetingLibrary(hubDeps(), c.get("user").id, orgId, c.req.valid("query")), 200);
+  workspace.get("/meetings/library", libraryRoute, async (c, { orgId }, userId) => {
+    return c.json(await listMeetingLibrary(hubDeps(), userId, orgId, c.req.valid("query")), 200);
   });
 
-  router.openapi(statusRoute, async (c) =>
-    c.json(await meetingSettingsView(meetingDeps(), c.get("user").id, c.req.valid("param").orgId), 200),
+  workspace.get("/meetings/status", statusRoute, async (c, { orgId }, userId) =>
+    c.json(await meetingSettingsView(meetingDeps(), userId, orgId), 200),
   );
 
-  router.openapi(updateSettingsRoute, async (c) =>
-    c.json(
-      await updateMeetingSettings(meetingDeps(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),
-      200,
-    ),
+  workspace.put("/meetings/settings", updateSettingsRoute, async (c, { orgId }, userId) =>
+    c.json(await updateMeetingSettings(meetingDeps(), userId, orgId, c.req.valid("json")), 200),
   );
 
-  router.openapi(listRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
+  workspace.get("/meetings", listRoute, async (c, { orgId }, userId) => {
     const q = c.req.valid("query");
-    const sessions = await listMeetingSessions(meetingDeps(), c.get("user").id, orgId, {
+    const sessions = await listMeetingSessions(meetingDeps(), userId, orgId, {
       channelId: q.channelId,
       limit: q.limit,
     });
     return c.json({ sessions }, 200);
   });
 
-  router.openapi(joinRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
+  workspace.post("/meetings/join", joinRoute, async (c, { orgId }, userId) => {
     const input = c.req.valid("json");
     const result = await startMeetingSession(meetingDeps(), {
       orgId,
-      userId: c.get("user").id,
+      userId,
       meetingUrl: input.meetingUrl,
       title: input.title ?? null,
       channelId: input.channelId ?? null,
@@ -1111,19 +866,14 @@ export function meetingRoutes(deps: AppDeps) {
     return c.json(result, 200);
   });
 
-  router.openapi(captureRoute, async (c) => {
-    const { orgId } = c.req.valid("param");
-    return c.json(
-      await startCapturedMeeting(meetingDeps(), { orgId, userId: c.get("user").id, ...c.req.valid("json") }),
-      200,
-    );
+  workspace.post("/meetings/capture", captureRoute, async (c, { orgId }, userId) => {
+    return c.json(await startCapturedMeeting(meetingDeps(), { orgId, userId, ...c.req.valid("json") }), 200);
   });
 
-  router.openapi(capturePieceRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
+  workspace.post("/meetings/{sessionId}/capture", capturePieceRoute, async (c, { orgId, sessionId }, userId) => {
     const { elapsedMs, piece } = c.req.valid("json");
     return c.json(
-      await keepCapturedMeeting(meetingDeps(), c.get("user").id, orgId, sessionId, {
+      await keepCapturedMeeting(meetingDeps(), userId, orgId, sessionId, {
         elapsedMs,
         piece: piece && { ...piece, audio: new Uint8Array(Buffer.from(piece.audio, "base64")) },
       }),
@@ -1131,46 +881,38 @@ export function meetingRoutes(deps: AppDeps) {
     );
   });
 
-  router.openapi(getRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
+  workspace.get("/meetings/{sessionId}", getRoute, async (c, { orgId, sessionId }, userId) => {
     const { limit } = c.req.valid("query");
-    return c.json(await getMeetingSessionView(meetingDeps(), c.get("user").id, orgId, sessionId, limit ?? 30), 200);
+    return c.json(await getMeetingSessionView(meetingDeps(), userId, orgId, sessionId, limit ?? 30), 200);
   });
 
-  router.openapi(progressRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
-    return c.json(await meetingActionProgress(meetingDeps(), c.get("user").id, orgId, sessionId), 200);
+  workspace.get("/meetings/{sessionId}/progress", progressRoute, async (c, { orgId, sessionId }, userId) => {
+    return c.json(await meetingActionProgress(meetingDeps(), userId, orgId, sessionId), 200);
   });
 
-  router.openapi(summaryRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
+  workspace.post("/meetings/{sessionId}/summary", summaryRoute, async (c, { orgId, sessionId }, userId) => {
     const { templateId } = c.req.valid("json");
-    return c.json(
-      await generateMeetingStructuredSummary(meetingDeps(), c.get("user").id, orgId, sessionId, { templateId }),
-      200,
-    );
+    return c.json(await generateMeetingStructuredSummary(meetingDeps(), userId, orgId, sessionId, { templateId }), 200);
   });
 
-  router.openapi(sendToProjectRoute, async (c) => {
-    const { orgId, sessionId, itemId } = c.req.valid("param");
-    const { projectId } = c.req.valid("json");
-    return c.json(
-      await sendMeetingActionItemToProject(meetingDeps(), c.get("user").id, orgId, sessionId, itemId, { projectId }),
-      200,
-    );
+  workspace.post(
+    "/meetings/{sessionId}/action-items/{itemId}/send-to-project",
+    sendToProjectRoute,
+    async (c, { orgId, sessionId, itemId }, userId) => {
+      const { projectId } = c.req.valid("json");
+      return c.json(
+        await sendMeetingActionItemToProject(meetingDeps(), userId, orgId, sessionId, itemId, { projectId }),
+        200,
+      );
+    },
+  );
+
+  workspace.post("/meetings/{sessionId}/follow-up", followUpRoute, async (c, { orgId, sessionId }, userId) => {
+    return c.json(await generateMeetingFollowUp(meetingDeps(), userId, orgId, sessionId, c.req.valid("json")), 200);
   });
 
-  router.openapi(followUpRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
-    return c.json(
-      await generateMeetingFollowUp(meetingDeps(), c.get("user").id, orgId, sessionId, c.req.valid("json")),
-      200,
-    );
-  });
-
-  router.openapi(leaveRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
-    return c.json(await leaveMeetingSession(meetingDeps(), c.get("user").id, orgId, sessionId), 200);
+  workspace.post("/meetings/{sessionId}/leave", leaveRoute, async (c, { orgId, sessionId }, userId) => {
+    return c.json(await leaveMeetingSession(meetingDeps(), userId, orgId, sessionId), 200);
   });
 
   const requireOwnedSession = async (userId: string, orgId: string, sessionId: string) => {
@@ -1180,10 +922,9 @@ export function meetingRoutes(deps: AppDeps) {
     return session;
   };
 
-  router.openapi(speakRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
+  workspace.post("/meetings/{sessionId}/speak", speakRoute, async (c, { orgId, sessionId }, userId) => {
     const { text } = c.req.valid("json");
-    const userId = c.get("user").id;
+
     const session = await requireOwnedSession(userId, orgId, sessionId);
     const cleaned = speakable(text, { code: " ", link: " " }).slice(0, 600);
     if (!cleaned) throw new ValidationError("Provide plain spoken text.", "meeting.speak_empty");
@@ -1198,9 +939,7 @@ export function meetingRoutes(deps: AppDeps) {
     return c.json({ ok: true as const, utteranceId: said.utteranceId }, 200);
   });
 
-  router.openapi(silenceRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
-    const userId = c.get("user").id;
+  workspace.post("/meetings/{sessionId}/silence", silenceRoute, async (c, { orgId, sessionId }, userId) => {
     const mDeps = meetingDeps();
     const session = await requireOwnedSession(userId, orgId, sessionId);
     await silenceMeetingAssistant(mDeps, session);
@@ -1215,10 +954,9 @@ export function meetingRoutes(deps: AppDeps) {
     return c.json(sessionRowToView(updated), 200);
   });
 
-  router.openapi(shareRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
+  workspace.post("/meetings/{sessionId}/share", shareRoute, async (c, { orgId, sessionId }, userId) => {
     const input = c.req.valid("json");
-    const userId = c.get("user").id;
+
     const mDeps = meetingDeps();
     const session = await requireOwnedSession(userId, orgId, sessionId);
     const shared = await startMeetingScreenShare(mDeps, {
@@ -1242,9 +980,7 @@ export function meetingRoutes(deps: AppDeps) {
     );
   });
 
-  router.openapi(stopShareRoute, async (c) => {
-    const { orgId, sessionId } = c.req.valid("param");
-    const userId = c.get("user").id;
+  workspace.delete("/meetings/{sessionId}/share", stopShareRoute, async (c, { orgId, sessionId }, userId) => {
     const mDeps = meetingDeps();
     const session = await requireOwnedSession(userId, orgId, sessionId);
     const cancelledPending = await cancelShareTurns(mDeps, session.id);

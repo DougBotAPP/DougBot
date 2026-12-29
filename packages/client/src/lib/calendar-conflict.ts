@@ -1,8 +1,8 @@
 import type { Agenda, CalendarEvent } from "../api/types";
 import { agendaRange, taskMinutes } from "./agenda";
 import { addDays } from "./calendar";
-import { clockHour, dateOnly, toYmd } from "./format";
-import { zoneInstant, zoneWall } from "./zone-clock";
+import { clockHour, dateFormat, dateOnly, toYmd } from "./format";
+import { zoneDayStart, zoneInstant, zoneWall } from "./zone-clock";
 
 export interface EventSlot {
   start: Date;
@@ -20,10 +20,7 @@ export const agendaAnchor = (start: Date) => new Date(start.getTime() - ZONE_SPA
 export function eventInstant(day: string, time: string, zone: string, exact?: Date) {
   const prior = exact && zoneWall(exact, zone);
   if (prior?.day === day && prior.time === time) return exact;
-  const at = zoneInstant(day, time, zone);
-  const wall = at && zoneWall(at, zone);
-  // A spring-forward gap has no such time. Don't silently save a different one.
-  return wall?.day === day && wall.time === time ? at : null;
+  return zoneInstant(day, time, zone);
 }
 
 /**
@@ -45,8 +42,8 @@ export function calendarConflict(
     if (e.provider === "internal" && e.id === editing?.id && Date.parse(e.start) === Date.parse(editing.start))
       continue;
     // All-day dates travel with the calendar, unlike timed events. The stored last date is inclusive.
-    const from = e.allDay && e.startDate ? zoneInstant(e.startDate, "00:00", zone) : new Date(e.start);
-    const to = e.allDay && e.endDate ? zoneInstant(shiftDay(e.endDate, 1), "00:00", zone) : new Date(e.end);
+    const from = e.allDay && e.startDate ? zoneDayStart(e.startDate, zone) : new Date(e.start);
+    const to = e.allDay && e.endDate ? zoneDayStart(shiftDay(e.endDate, 1), zone) : new Date(e.end);
     if (from && to && to > from) busy.push({ start: from.getTime(), end: to.getTime() });
   }
   for (const task of agenda.tasks) {
@@ -74,7 +71,7 @@ export function calendarConflict(
 
 /** A slot on the form's clock. Include the date wherever the time alone would be ambiguous. */
 export function slotClock(locale: string, zone: string, at: Date, day: string) {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     timeZone: zone,
     hour: clockHour(locale),
     minute: "2-digit",

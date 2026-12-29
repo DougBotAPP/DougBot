@@ -4,6 +4,7 @@ import {
   desc,
   type Executor,
   eq,
+  escapeLike,
   gte,
   inArray,
   like,
@@ -16,21 +17,27 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type { AuditActorType, AuditQuery, AuditRow } from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor, annotationCovers, auditAnnotations } from "./audit-chain";
 import type { RunAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
 import { othersLabel } from "./connectors/personal";
 import { serverUrlShown } from "./connectors/presets";
+import { spreadsheetCsv } from "./csv";
 import { cutText } from "./format";
 import { can, type Membership, requirePermission } from "./organizations";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL } from "./secrets";
 import { taskSeenSql } from "./task-access";
 import { redactCredentials as masked } from "./tool-detail";
 import type { ToolOutput } from "./tools/types";
-import { visibleWikiPageIds } from "./wiki-links";
+import { userNamesOf } from "./user-names";
+import { UUID } from "./uuid";
+import { wikiPageVisibleSql } from "./wiki-links";
 
-const { auditLog, agents, approvals, channels, issues, routines, secretRequests, users } = schema;
+export { csvCell } from "./csv";
+
+const { auditLog, agents, approvals, channels, issues, routines, secretRequests, wikiPages } = schema;
 
 /**
  * The audit of what agents do: every tool call that matters, written by the
@@ -55,10 +62,11 @@ const MAX_INPUT = 4000;
  * Enough to tell what the agent did (to whom, which repository, what title),
  * never a key someone could use.
  */
-export function auditInput(input: Record<string, unknown>): Record<string, unknown> {
+export function auditInput(input: Record<string, unknown>, omitName?: string | null): Record<string, unknown> {
+  const shown = (text: string) => (omitName ? text.replaceAll(omitName, "the secret") : text);
   const clean = (value: unknown, depth: number): unknown => {
     if (typeof value === "string") {
-      const text = masked(value);
+      const text = masked(shown(value));
       return text.length > MAX_STRING ? `${cutText(text, MAX_STRING)}…` : text;
     }
     if (value === null || typeof value !== "object") return value;
@@ -69,7 +77,7 @@ export function auditInput(input: Record<string, unknown>): Record<string, unkno
     }
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([k, v]) => [
-        k,
+        shown(k),
         SECRET_KEY.test(k) ? "***" : clean(v, depth + 1),
       ]),
     );
@@ -93,9 +101,9 @@ export function auditsCall(
 ): boolean {
   // Its row is what hides its result from a run's other readers (`othersPersonalTools`).
   if (kind === "directory") return Boolean(tool.ownerUserId);
-  if (outcome === "refused" || outcome === "failed") return kind !== "directory";
+  if (outcome === "refused" || outcome === "failed") return true;
   if (kind === "read") return Boolean(tool.connectionId);
-  return kind !== "directory" && kind !== "pass" && kind !== "self" && kind !== "here";
+  return kind !== "pass" && kind !== "self" && kind !== "here";
 }
 
 const MAX_TITLE = 200;
@@ -164,7 +172,6 @@ export async function recordToolCall(
   const named = call.tool === REQUEST_SECRET_TOOL || call.tool === MAKE_KEY_TOOL;
   const asked = named && typeof secretName === "string" && secretName ? secretName : null;
   const unnamed = (text: string) => (asked ? text.replaceAll(asked, "the secret") : text);
-  const input = asked === null ? call.input : (JSON.parse(unnamed(JSON.stringify(rest))) as Record<string, unknown>);
   const reason = call.reason && unnamed(call.reason);
   await recordAudit(db, {
     orgId: call.orgId,
@@ -174,12 +181,12 @@ export async function recordToolCall(
     details: {
       kind: call.kind,
       ...(call.connector ? { connector: call.connector } : {}),
-      ...(call.title ? { title: cutText(masked(call.title), MAX_TITLE) } : {}),
+      ...(call.title ? { title: cutText(masked(unnamed(call.title)), MAX_TITLE) } : {}),
       behind: call.authority?.kind ?? null,
       ...(call.authority?.kind === "routine" && call.authority.brief
         ? { routine: { id: call.authority.brief.routineId, name: call.authority.brief.name } }
         : {}),
-      input: auditInput(input),
+      input: auditInput(asked ? rest : call.input, asked),
       ...(reason ? { reason: cutText(masked(reason), MAX_STRING) } : {}),
       ...(call.refusal ? { refusal: call.refusal } : {}),
       ...(call.approvalId ? { approvalId: call.approvalId } : {}),
@@ -233,73 +240,11 @@ const TOOL_CALL_ECHOES = [
 /** A mailbox tool's own rows (`mail.sent`, `mail.archive`…), echoes too. */
 const MAIL_ECHO = "mail.%";
 
-export type AuditActorType = "person" | "agent" | "system" | "routine";
-
-export interface AuditFilter {
-  actorType?: AuditActorType;
-  /** An agent's or a person's id. */
-  actorId?: string;
-  /** An agent's id: what it did, and what people applied from its cards (`details.via`). */
-  via?: string;
-  /** Any of these endings (`refused` and `failed` together: what went wrong). */
-  outcome?: schema.AuditOutcome[];
-  /** Only calls whose approval nobody has answered yet. */
-  waiting?: boolean;
-  /** `tool`: agents' tool calls only; `change`: everything else. */
-  kind?: "tool" | "change";
-  /**
-   * Words to look for (trimmed, at most `AUDIT_QUERY_MAX` characters, taken literally: `%` and `_` are no wildcards)
-   * in the action, the target's id and the details a reader is shown: the title, the reason, the gateway's refusal
-   * and the connector. A row matches only on what this reader sees of it (`matchesShown`), so a hidden title, someone
-   * else's own connection or a masked secret never answers a search.
-   */
-  q?: string;
-  /** Rows at or after this moment (an ISO date or timestamp); ignored when it isn't one. */
-  from?: string;
-  /** Rows at or before this moment; a bare date (`YYYY-MM-DD`) takes that whole day (UTC). Ignored when invalid. */
-  to?: string;
-  /** Only what guardrails stopped or changed: refusals, guardrail rules, denied approvals and the workspace's brakes. */
-  guardrailsOnly?: boolean;
-  /** Only workspace, agent, access, connector and governance configuration changes (excludes tool calls and chatter). */
-  configOnly?: boolean;
-  /**
-   * A bulk operation's id (docs/adr/doug-0152-auditable-ai-governance.md): its rows, unfolded. Without it, an operation
-   * reads as its one `audit.operation` line.
-   */
-  operation?: string;
+export type { AuditActorType, AuditRow } from "@dougbot/ui/app-api";
+export interface AuditFilter extends AuditQuery {
   /** Rows older than this id (ids grow with time): the next page. */
   before?: string;
   limit?: number;
-}
-
-export interface AuditRow {
-  id: string;
-  at: string;
-  actor: { type: AuditActorType; id: string | null; name: string | null };
-  action: string;
-  target: { type: string; id: string | null };
-  details: Record<string, unknown>;
-  runId: string | null;
-  channelId: string | null;
-  /** Where it happened; null when there is no conversation or it was deleted. */
-  channel: { id: string; name: string; kind: schema.ChannelKind } | null;
-  onBehalfOf: { id: string; name: string | null } | null;
-  outcome: schema.AuditOutcome | null;
-  /** The approval a call waited for (or ran after), as it stands now: a `pending` row may be decided since. */
-  approval: { id: string; status: string; decidedBy: { id: string; name: string | null } | null } | null;
-  /** The secret a call waited for, as it stands now (`pending`, `delivered`, `declined`, `expired`, `canceled`). */
-  secret: { id: string; status: (typeof schema.secretRequestStatusEnum.enumValues)[number] } | null;
-  /** Its place in the workspace's hash chain and its hash (docs/adr/doug-0152-auditable-ai-governance.md); null before it. */
-  seq: number | null;
-  hash: string | null;
-  /** The bulk operation it belongs to. */
-  operationId: string | null;
-  /** An `audit.operation` line: what the operation was and how many rows it holds (`?operation=<id>` opens them). */
-  operation: { kind: string; summary: string; count: number } | null;
-  /** What set it off: a message, an approval, a routine, a run, a job, a sync or a request. */
-  cause: schema.AuditCause | null;
-  /** Corrections appended later that cover this row (`annotateAudit`); history itself is never rewritten. */
-  annotations: { id: string; at: string; note: string; key: string | null }[];
 }
 
 export const AUDIT_PAGE = 50;
@@ -319,13 +264,7 @@ const GUARDRAIL_ACTIONS = [
 /** The details a search reads (`AuditFilter.q`), as the reader is shown them. */
 const SEARCHED_DETAILS = ["title", "reason", "refusal", "connector"] as const;
 
-/** `text` taken literally inside a LIKE pattern: backslash, `%` and `_` escaped (Postgres' default escape is `\`). */
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
-
-const searchOf = (q: string | undefined) => {
-  const text = q?.trim().slice(0, AUDIT_QUERY_MAX).trim();
-  return text ? text : null;
-};
+const searchOf = (q: string | undefined) => q && cutText(q.trim(), AUDIT_QUERY_MAX).trimEnd();
 
 /** A moment from a filter's string, or null when it isn't one; `endOfDay`: a bare date reaches the next midnight. */
 function momentOf(value: string | undefined, endOfDay: boolean): { at: Date; before: boolean } | null {
@@ -333,7 +272,7 @@ function momentOf(value: string | undefined, endOfDay: boolean): { at: Date; bef
   const text = value.trim();
   const bareDate = /^\d{4}-\d{2}-\d{2}$/.test(text);
   const at = new Date(bareDate ? `${text}T00:00:00.000Z` : text);
-  if (Number.isNaN(at.getTime())) return null;
+  if (Number.isNaN(at.getTime()) || (bareDate && !at.toISOString().startsWith(text))) return null;
   if (bareDate && endOfDay) return { at: new Date(at.getTime() + 86_400_000), before: true };
   return { at, before: false };
 }
@@ -471,37 +410,44 @@ function subjectOf(r: AuditLogRow): ToolCallSubject | null {
  * anyone else shows a task's or a page's title only to who sees it. A tool call that doesn't say what it wrote (from
  * before it did, or one that failed) goes by its conversation: who doesn't read it doesn't get what was typed there.
  */
-async function hiddenFrom(db: Database, orgId: string, userId: string, rows: AuditLogRow[]) {
+async function hiddenFrom(db: Database, membership: Membership, orgId: string, userId: string, rows: AuditLogRow[]) {
+  const hidden = new Set<string>();
+  if (can(membership, "administrator")) return hidden;
   const subjects = rows.map((r) => [r, subjectOf(r)] as const);
-  const ids = (type: ToolCallSubject["type"]) => subjects.flatMap(([, s]) => (s?.type === type ? [s.id] : []));
-  const issueIds = ids("issue");
-  const unnamed = rows.filter((r) => r.action === TOOL_CALL && CONTENT_TOOLS.test(r.targetId ?? "") && !subjectOf(r));
-  const places = [...new Set(unnamed.flatMap((r) => (r.channelId ? [r.channelId] : [])))];
-  const [seenIssues, seenPages, read, open] = await Promise.all([
+  const ids = (type: ToolCallSubject["type"]) => [
+    ...new Set(subjects.flatMap(([, s]) => (s?.type === type && UUID.test(s.id) ? [s.id] : []))),
+  ];
+  const issueIds = ids("issue"),
+    pageIds = ids("wiki_page");
+  const needsChannel = (r: AuditLogRow) => r.action === TOOL_CALL && CONTENT_TOOLS.test(r.targetId ?? "");
+  const places = subjects.flatMap(([r, s]) => (!s && needsChannel(r) && r.channelId ? [r.channelId] : []));
+  const [tasks, pages, read] = await Promise.all([
     issueIds.length
       ? db
           .select({ id: issues.id })
           .from(issues)
-          .where(and(inArray(issues.id, issueIds), taskSeenSql("issues", sql`${userId}::text`)))
-      : Promise.resolve([]),
-    visibleWikiPageIds(db, userId, ids("wiki_page")),
-    readableChannelIds(db, orgId, userId, places),
-    places.length
+          .where(
+            and(
+              eq(issues.orgId, orgId),
+              inArray(issues.id, issueIds),
+              taskSeenSql("issues", sql`${userId}::text`, { notAdmin: true }),
+            ),
+          )
+      : [],
+    pageIds.length
       ? db
-          .select({ id: channels.id })
-          .from(channels)
-          .where(and(inArray(channels.id, places), eq(channels.kind, "channel"), eq(channels.visibility, "public")))
-      : Promise.resolve([]),
+          .select({ id: wikiPages.id })
+          .from(wikiPages)
+          .where(and(eq(wikiPages.orgId, orgId), inArray(wikiPages.id, pageIds), wikiPageVisibleSql(userId)))
+      : [],
+    auditChannelsShown(db, membership, orgId, userId, places),
   ]);
-  const seen = new Set([...seenIssues.map((i) => i.id), ...seenPages]);
-  const publicPlaces = new Set(open.map((c) => c.id));
-  const hidden = new Set<string>();
+  const seen = new Map([
+    ["issue", new Set(tasks.map((r) => r.id))],
+    ["wiki_page", new Set(pages.map((r) => r.id))],
+  ]);
   for (const [r, s] of subjects) {
-    if (
-      s
-        ? !seen.has(s.id)
-        : unnamed.includes(r) && !(r.channelId && (read.has(r.channelId) || publicPlaces.has(r.channelId)))
-    )
+    if (s ? !seen.get(s.type)?.has(s.id) : needsChannel(r) && !(r.channelId && read?.has(r.channelId)))
       hidden.add(r.id);
   }
   return hidden;
@@ -527,7 +473,14 @@ export async function auditChannelsShown(
     db
       .select({ id: channels.id })
       .from(channels)
-      .where(and(inArray(channels.id, places), eq(channels.kind, "channel"), eq(channels.visibility, "public"))),
+      .where(
+        and(
+          eq(channels.orgId, orgId),
+          inArray(channels.id, places),
+          eq(channels.kind, "channel"),
+          eq(channels.visibility, "public"),
+        ),
+      ),
   ]);
   return new Set([...read, ...open.map((c) => c.id)]);
 }
@@ -560,8 +513,19 @@ export async function listAudit(
   filter: AuditFilter = {},
   options: { recordRead?: boolean } = {},
 ): Promise<{ rows: AuditRow[]; next: string | null }> {
-  const membership = await requirePermission(db, actorId, orgId, "view_audit");
   const limit = Math.min(Math.max(filter.limit ?? AUDIT_PAGE, 1), AUDIT_PAGE_MAX);
+  return readAuditPage(db, actorId, orgId, filter, limit, options.recordRead !== false);
+}
+
+async function readAuditPage(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  filter: AuditFilter,
+  limit: number,
+  recordRead: boolean,
+) {
+  const membership = await requirePermission(db, actorId, orgId, "view_audit");
   const q = searchOf(filter.q);
   const from = momentOf(filter.from, false);
   const to = momentOf(filter.to, true);
@@ -583,11 +547,10 @@ export async function listAudit(
         filter.waiting
           ? and(
               eq(auditLog.outcome, "pending"),
-              sql`(exists (select 1 from ${approvals} where ${approvals.orgId} = ${auditLog.orgId}
-                and ${approvals.id}::text = ${auditLog.details}->>'approvalId' and ${approvals.status} = 'pending')
-              or exists (select 1 from ${secretRequests} where ${secretRequests.orgId} = ${auditLog.orgId}
-                and ${secretRequests.id}::text = ${auditLog.details}->>'secretRequestId'
-                and ${secretRequests.status} = 'pending'))`,
+              sql`(lower(${auditLog.details}->>'approvalId') in (
+                select ${approvals.id}::text from ${approvals} where ${approvals.orgId} = ${orgId} and ${approvals.status} = 'pending')
+                or lower(${auditLog.details}->>'secretRequestId') in (
+                select ${secretRequests.id}::text from ${secretRequests} where ${secretRequests.orgId} = ${orgId} and ${secretRequests.status} = 'pending'))`,
             )
           : undefined,
         sql`not (${auditLog.actorType} = 'agent' and (${inArray(auditLog.action, TOOL_CALL_ECHOES)}
@@ -610,7 +573,7 @@ export async function listAudit(
   const page = found.slice(0, limit);
   const rows = await auditRowsShown(db, membership, actorId, orgId, page);
   // Reading the trail is on the trail (ADR doug-0152): every page past the first, once per page.
-  if (filter.before && options.recordRead !== false) {
+  if (filter.before && recordRead) {
     await recordAudit(db, {
       orgId,
       ...actingFor(actorId),
@@ -640,82 +603,70 @@ export async function auditRowsShown(
   orgId: string,
   page: AuditLogRow[],
 ): Promise<AuditRow[]> {
-  const hidden = can(membership, "administrator") ? new Set<string>() : await hiddenFrom(db, orgId, actorId, page);
+  if (!page.length) return [];
+  const hidden = await hiddenFrom(db, membership, orgId, actorId, page);
   // A call in someone else's personal connection keeps only that it happened, for admins too.
   for (const r of page)
     if (r.action === TOOL_CALL && typeof r.details.personalOf === "string" && r.details.personalOf !== actorId)
       hidden.add(r.id);
 
-  const approvalOf = (r: (typeof page)[number]) =>
-    typeof r.details.approvalId === "string" ? r.details.approvalId : null;
-  const secretOf = (r: (typeof page)[number]) =>
-    typeof r.details.secretRequestId === "string" ? r.details.secretRequestId : null;
-  const ids = (of: (r: (typeof page)[number]) => string | null) => [
-    ...new Set(page.map(of).filter((id): id is string => Boolean(id))),
-  ];
-  const approvalIds = ids(approvalOf);
-  const secretIds = ids(secretOf);
-  const channelIds = ids((r) => r.channelId);
-  const [approvalRows, secretRows, channelRows] = await Promise.all([
-    approvalIds.length
-      ? db
-          .select({ id: approvals.id, status: approvals.status, decidedBy: approvals.decidedByUserId })
-          .from(approvals)
-          .where(and(eq(approvals.orgId, orgId), inArray(approvals.id, approvalIds)))
-      : Promise.resolve([]),
-    secretIds.length
-      ? db
-          .select({ id: secretRequests.id, status: secretRequests.status })
-          .from(secretRequests)
-          .where(and(eq(secretRequests.orgId, orgId), inArray(secretRequests.id, secretIds)))
-      : Promise.resolve([]),
-    channelIds.length
-      ? db
+  const ref = (id: unknown) => (typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null);
+  const approvalOf = (r: AuditLogRow) => ref(r.details.approvalId);
+  const secretOf = (r: AuditLogRow) => ref(r.details.secretRequestId);
+  const actor = (type: AuditActorType) => (r: AuditLogRow) => (r.actorType === type ? ref(r.actorId) : null);
+  async function lookup<T extends { id: string }>(
+    key: (r: AuditLogRow) => string | null,
+    query: (ids: string[]) => PromiseLike<T[]>,
+  ) {
+    const ids = [...new Set(page.map(key).filter((id): id is string => !!id))];
+    const rows = ids.length ? await query(ids) : [];
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+  const [approvalById, secretById, channelById, agentById, routineById, annotations] = await Promise.all([
+    lookup(approvalOf, (ids) =>
+      db
+        .select({ id: approvals.id, status: approvals.status, decidedBy: approvals.decidedByUserId })
+        .from(approvals)
+        .where(and(eq(approvals.orgId, orgId), inArray(approvals.id, ids))),
+    ),
+    lookup(secretOf, (ids) =>
+      db
+        .select({ id: secretRequests.id, status: secretRequests.status })
+        .from(secretRequests)
+        .where(and(eq(secretRequests.orgId, orgId), inArray(secretRequests.id, ids))),
+    ),
+    lookup(
+      (r) => r.channelId,
+      (ids) =>
+        db
           .select({ id: channels.id, name: channels.name, kind: channels.kind })
           .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
-      : Promise.resolve([]),
+          .where(and(eq(channels.orgId, orgId), inArray(channels.id, ids))),
+    ),
+    lookup(actor("agent"), (ids) =>
+      db
+        .select({ id: agents.id, name: agents.name })
+        .from(agents)
+        .where(and(eq(agents.orgId, orgId), inArray(agents.id, ids))),
+    ),
+    lookup(actor("routine"), (ids) =>
+      db
+        .select({ id: routines.id, name: routines.name })
+        .from(routines)
+        .where(and(eq(routines.orgId, orgId), inArray(routines.id, ids))),
+    ),
+    auditAnnotations(db, orgId),
   ]);
-  const approvalById = new Map(approvalRows.map((a) => [a.id, a]));
-  const secretById = new Map(secretRows.map((s) => [s.id, s]));
-  const channelById = new Map(channelRows.map((c) => [c.id, c]));
-
-  const agentIds = new Set<string>();
-  const userIds = new Set<string>();
-  const routineIds = new Set<string>();
-  for (const r of page) {
-    if (r.actorType === "routine" && r.actorId) routineIds.add(r.actorId);
-    if (r.actorType === "agent" && r.actorId) agentIds.add(r.actorId);
-    if (r.actorType === "person" && r.actorId) userIds.add(r.actorId);
-    if (r.onBehalfOfUserId) userIds.add(r.onBehalfOfUserId);
+  const userName = await userNamesOf(db, [
+    ...page.flatMap((r) => (r.actorType === "person" ? [r.actorId, r.onBehalfOfUserId] : [r.onBehalfOfUserId])),
+    ...Array.from(approvalById.values(), (a) => a.decidedBy),
+  ]);
+  function nameOf(type: string, id: string | null) {
+    if (!id) return null;
+    if (type === "person") return userName.get(id) ?? null;
+    const actors = type === "agent" ? agentById : type === "routine" ? routineById : null;
+    return actors?.get(id.toLowerCase())?.name ?? null;
   }
-  for (const a of approvalRows) if (a.decidedBy) userIds.add(a.decidedBy);
-  const [agentRows, userRows, routineRows, annotations] = await Promise.all([
-    agentIds.size
-      ? db
-          .select({ id: agents.id, name: agents.name })
-          .from(agents)
-          .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...agentIds])))
-      : Promise.resolve([]),
-    userIds.size
-      ? db
-          .select({ id: users.id, name: users.name })
-          .from(users)
-          .where(inArray(users.id, [...userIds]))
-      : Promise.resolve([]),
-    routineIds.size
-      ? db
-          .select({ id: routines.id, name: routines.name })
-          .from(routines)
-          .where(and(eq(routines.orgId, orgId), inArray(routines.id, [...routineIds])))
-      : Promise.resolve([]),
-    page.length ? auditAnnotations(db, orgId) : Promise.resolve([]),
-  ]);
-  const agentName = new Map(agentRows.map((a) => [a.id, a.name]));
-  const userName = new Map(userRows.map((u) => [u.id, u.name]));
-  const routineName = new Map(routineRows.map((r) => [r.id, r.name]));
-  const names: Record<string, Map<string, string>> = { agent: agentName, person: userName, routine: routineName };
-  const nameOf = (type: string, id: string | null) => (id ? (names[type]?.get(id) ?? null) : null);
 
   return page.map((r) => ({
     id: r.id,
@@ -751,7 +702,8 @@ export async function auditRowsShown(
           ),
     runId: r.runId,
     channelId: r.channelId,
-    channel: (r.channelId && (channelById.get(r.channelId) as AuditRow["channel"])) || null,
+    // Migration 0216 removed the retired forum kind from all rows.
+    channel: (channelById.get(r.channelId ?? "") as AuditRow["channel"]) ?? null,
     onBehalfOf: r.onBehalfOfUserId ? { id: r.onBehalfOfUserId, name: userName.get(r.onBehalfOfUserId) ?? null } : null,
     outcome: r.outcome ?? null,
     approval: (() => {
@@ -816,16 +768,6 @@ const CSV_HEADER = [
   "annotations",
 ];
 
-/**
- * One CSV cell: a text a spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab, carriage return first) gets a
- * leading `'`, then RFC 4180 quoting where a comma, quote or line break needs it.
- */
-export function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
 const detailText = (row: AuditRow, key: string) => {
   const v = row.details[key];
   return typeof v === "string" ? v : "";
@@ -833,8 +775,9 @@ const detailText = (row: AuditRow, key: string) => {
 
 /** Rows as the export's CSV (also the evidence pack's trail, docs/adr/doug-0152-auditable-ai-governance.md). */
 export function auditCsv(rows: AuditRow[]): string {
-  const lines = rows.map((r) =>
-    [
+  return spreadsheetCsv([
+    CSV_HEADER,
+    ...rows.map((r) => [
       r.id,
       r.at,
       r.actor.type,
@@ -854,16 +797,12 @@ export function auditCsv(rows: AuditRow[]): string {
       r.operationId,
       r.cause ? `${r.cause.type}:${r.cause.id ?? ""}` : "",
       r.annotations.map((a) => a.note).join(" | "),
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-  // The byte order mark lets spreadsheets read it as UTF-8.
-  return `\uFEFF${[CSV_HEADER.join(","), ...lines].join("\r\n")}\r\n`;
+    ]),
+  ]);
 }
 
 /**
- * Up to `max` rows newest first, read page by page through `listAudit` (so with its permission and masking), and
+ * Up to `max` rows newest first, using the same reader as `listAudit` (so with its permission and masking), and
  * whether more were left out.
  */
 export async function collectAudit(
@@ -875,22 +814,20 @@ export async function collectAudit(
 ): Promise<{ rows: AuditRow[]; truncated: boolean }> {
   const rows: AuditRow[] = [];
   let before: string | undefined;
+  // A raw match can disappear after masking. Only a further visible match proves truncation.
+  const limit = Math.min(AUDIT_EXPORT_MAX + 1, Math.max(AUDIT_PAGE_MAX, max + 1));
   do {
-    const page = await listAudit(
-      db,
-      actorId,
-      orgId,
-      { ...filter, before, limit: AUDIT_PAGE_MAX },
-      { recordRead: false },
-    );
+    const page = await readAuditPage(db, actorId, orgId, { ...filter, before }, limit, false);
     rows.push(...page.rows);
     before = page.next ?? undefined;
-  } while (before && rows.length < max);
-  return { rows: rows.slice(0, max), truncated: rows.length > max || before !== undefined };
+    if (rows.length > max || (before && rows.length === max && !searchOf(filter.q)))
+      return { rows: rows.slice(0, max), truncated: true };
+  } while (before);
+  return { rows, truncated: false };
 }
 
 /**
- * The audit log as a file, newest first, at most `AUDIT_EXPORT_MAX` rows. Read page by page through `listAudit`, so
+ * The audit log as a file, newest first, at most `AUDIT_EXPORT_MAX` rows. Read with the same filters as `listAudit`, so
  * the file holds exactly what its reader is shown there: the same permission, hidden titles, others' own connections
  * and masked secrets.
  */

@@ -1,6 +1,7 @@
-import { bigint, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -14,12 +15,8 @@ export const voiceClips = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    channelId: uuid()
-      .notNull()
-      .references(() => channels.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    channelId: cascadeUuid(() => channels.id),
     threadId: uuid(),
     /** Who spoke. */
     userId: text().references(() => users.id, { onDelete: "set null" }),
@@ -49,8 +46,8 @@ export const voiceClips = pgTable(
     engine: text(),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     /** When the recording left storage: past retention, or nothing to keep. The row and the message's words stay. */
-    audioDeletedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    audioDeletedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex().on(t.orgId, t.userId, t.clientId),

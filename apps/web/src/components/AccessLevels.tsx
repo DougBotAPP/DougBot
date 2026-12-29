@@ -1,7 +1,8 @@
 import type { AccessTool, Agent } from "@dougbot/client";
-import { keys, useAgents, useCatalog, useConnections, useCustomServers } from "@dougbot/client";
+import { useAgents } from "@dougbot/client";
 import {
   type AccessResource,
+  accessCell,
   asksAt,
   type Level,
   type LevelState,
@@ -9,11 +10,18 @@ import {
   levelOf,
   nextLevel,
   resourcesOf,
-  saveLevels,
   toolsAt,
 } from "@dougbot/client/lib/access-levels";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { type ConnectedItem, connectedItems, itemName } from "@dougbot/client/lib/connected";
+import type { ConnectedItem } from "@dougbot/client/lib/connected";
+import {
+  resourceName,
+  useConnectedById as useItems,
+  useSetLevels as useLevels,
+} from "@dougbot/client/lib/use-access-levels";
+
+export { resourceName };
+
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
 import { addsConnectors, can, makesAgents } from "@dougbot/client/lib/permissions";
 import { builtinToolText } from "@dougbot/client/lib/scopes";
@@ -21,6 +29,7 @@ import { labelIsName } from "@dougbot/client/lib/tool-labels";
 import { partsOf, toolName } from "@dougbot/client/lib/tool-review";
 import {
   type AgentAppearance,
+  Alert,
   Button,
   Card,
   CardHeader,
@@ -33,12 +42,10 @@ import {
   InfoHint,
   Segmented,
 } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { LoadingList } from "@/components/Loading";
@@ -64,32 +71,8 @@ const AREA_ICON: Record<string, IconName> = {
   desktop: "pointer",
 };
 
-/** The connected services by connection id (their names and brand icons). */
-export function useConnectedById() {
-  const { org } = useOrg();
-  const catalog = useCatalog();
-  const connections = useConnections(org.id);
-  const servers = useCustomServers(org.id);
-  return useMemo(
-    () =>
-      new Map(
-        connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []).map((i) => [
-          i.id,
-          i,
-        ]),
-      ),
-    [connections.data, servers.data, catalog.data],
-  );
-}
-
-/** A resource's name in the app's language: the service's name, or the built-in area's. */
-export function resourceName(t: TFunction, r: AccessResource, items: Map<string, ConnectedItem>) {
-  if (r.connectionId) {
-    const item = items.get(r.connectionId);
-    return item ? itemName(t, item) : r.label;
-  }
-  return (t as unknown as TT)(`access.area.${r.area}`, { defaultValue: r.label });
-}
+export const useConnectedById = () => useItems(useOrg().org.id);
+export const useSetLevels = () => useLevels(useOrg().org.id);
 
 export function ResourceIcon({
   resource,
@@ -146,21 +129,6 @@ export function levelText(t: TFunction, r: AccessResource, level: LevelState, g:
   return names.length > 6
     ? t("access.toolsMore", { tools: names.slice(0, 6).join(" · "), count: names.length - 6 })
     : names.join(" · ");
-}
-
-/** Saves levels for one agent (reads its grants fresh, one PUT) and refreshes the shared cache. */
-export function useSetLevels() {
-  const api = useApi();
-  const { org } = useOrg();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ agentId, changes }: { agentId: string; changes: Record<string, Level> }) =>
-      saveLevels(api, org.id, agentId, changes),
-    onSuccess: (saved, { agentId }) => {
-      qc.setQueryData(keys.agentAccess(org.id, agentId), saved);
-      void qc.invalidateQueries({ queryKey: keys.scopes(org.id, agentId) });
-    },
-  });
 }
 
 /**
@@ -282,28 +250,94 @@ export function LevelRow({
   );
 }
 
-/** "Regras" on a row's name line: opens the row's rules under it, with how many there are. */
-export function RulesToggle({
+/** Local edits belong to one saved version. An intervening server update retires them,
+ * even if the server later returns to its original value. Untouched rows need no serialization. */
+export function useRuleDraft<T extends object>(saved: T) {
+  const [edit, setEdit] = useState<{ from: string; draft: T } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const reset = () => {
+    setEdit(null);
+    setError(null);
+    setRound((n) => n + 1);
+  };
+  if (edit && edit.from !== JSON.stringify(saved)) reset();
+  const draft = edit?.draft ?? saved;
+  const change = (patch: Partial<T>) => {
+    setError(null);
+    setEdit({ from: edit?.from ?? JSON.stringify(saved), draft: { ...draft, ...patch } });
+  };
+  const dirty = edit !== null && JSON.stringify(draft) !== edit.from;
+  return { draft, change, setError, reset, dirty, error, round };
+}
+
+export function RuleLevelRow({
+  editor,
   label,
   count,
-  open,
-  controls,
-  onToggle,
-}: {
+  save,
+  pending,
+  children,
+  ...row
+}: ComponentProps<typeof LevelRow> & {
+  editor: Pick<ReturnType<typeof useRuleDraft>, "reset" | "error" | "dirty" | "round">;
   label: string;
   count: number;
-  open: boolean;
-  controls: string;
-  onToggle: () => void;
+  save?: () => void;
+  pending: boolean;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const controls = useId();
+  const [open, setOpen] = useState(false);
+  const { dirty, error, reset, round } = editor;
+  const on = row.value !== "none";
   return (
-    <>
-      <Button variant="link" aria-label={label} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-        {t("mail.agent.rules")}
-      </Button>
-      {count > 0 && <CountChip size="sm">{count}</CountChip>}
-    </>
+    <LevelRow
+      {...row}
+      changed={dirty}
+      side={
+        on && (
+          <>
+            <Button
+              variant="link"
+              aria-label={label}
+              aria-expanded={open}
+              aria-controls={controls}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {t("mail.agent.rules")}
+            </Button>
+            {count > 0 && <CountChip size="sm">{count}</CountChip>}
+          </>
+        )
+      }
+      belowHidden={!(open && on) && !dirty && !error}
+      below={
+        (on || dirty || error) && (
+          <div className="mail-agent">
+            {/* Keep typed fields mounted while folded. Cancel and save discard even an invalid local input. */}
+            {on && (
+              <div id={controls} key={round} className="level-row__rulespanel" hidden={!open}>
+                {children}
+              </div>
+            )}
+            {error && <Alert>{error}</Alert>}
+            {dirty && save && (
+              <div className="mail-agent__save">
+                <span className="small muted">{t("mail.agent.unsaved")}</span>
+                <Button size="sm" onClick={reset}>
+                  {t("common.cancel")}
+                </Button>
+                <Button size="sm" variant="primary" disabled={pending} loading={pending} onClick={() => save()}>
+                  {t("mail.agent.save")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -328,7 +362,7 @@ export function AccessMatrixSection() {
   const [kind, setKind] = useState<"connector" | "builtin">("connector");
   const [pending, setPending] = useState<Record<string, Level>>({});
   if (!admin) return null;
-  const first = list.map((a) => access.byAgent.get(a.id)).find((x) => x !== undefined);
+  const first = access.byAgent.values().next().value;
   const columns = first ? resourcesOf(first).filter((r) => r.kind === kind) : [];
   const table = first !== undefined && columns.length > 0 && !access.loading;
   const busyAgents = new Set(Object.keys(pending).map((k) => k.split("|")[0]));
@@ -436,7 +470,7 @@ export function AccessMatrixSection() {
                       </span>
                     </th>
                     {columns.map((col) => {
-                      const r = mine.find((x) => x.id === col.id);
+                      const r = accessCell(mine, col.id);
                       const name = resourceName(t, col, items);
                       if (!r) {
                         return (

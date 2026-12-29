@@ -1,6 +1,6 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
-import { type QueryClient, useMutation } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { QueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery, useApiWrite, useRefreshOnSettled } from "../api/api-hooks";
 import { useMe } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
@@ -76,16 +76,12 @@ export const useDougCentralAudioUrl = (orgId: string | null) => {
 };
 
 /** Automático's suggestion for a message: nothing is sent; the person confirms it (`routeSelection`). */
-export const useDougCentralRoute = () => {
-  const api = useApi();
-  return useMutation({ mutationFn: (text: string) => dougCentralOf(api).route(text) });
-};
+export const useDougCentralRoute = () => useApiWrite((api, text: string) => dougCentralOf(api).route(text));
 
 export const useDispatchDougCentral = () =>
-  useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { orgIds: string[]; body: string; clientId?: string }) => dougCentralOf(api).dispatch(input),
-    onSettled: () => qc.invalidateQueries({ queryKey: dougCentralKeys.overview }),
-  }));
+  useRefreshOnSettled(dougCentralKeys.overview, (api, input: { orgIds: string[]; body: string; clientId?: string }) =>
+    dougCentralOf(api).dispatch(input),
+  );
 
 /** Decides one decision in its own workspace; it leaves the triage at once and comes back if the server refuses. */
 export const useDecideDougCentral = () => {
@@ -110,10 +106,9 @@ export const useDecideDougCentral = () => {
 
 /** Hands decisions to their workspaces' Dougs: one message per workspace. */
 export const useDelegateDougCentral = () =>
-  useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: DougCentralDelegateInput) => dougCentralOf(api).delegate(input),
-    onSettled: () => qc.invalidateQueries({ queryKey: dougCentralKeys.overview }),
-  }));
+  useRefreshOnSettled(dougCentralKeys.overview, (api, input: DougCentralDelegateInput) =>
+    dougCentralOf(api).delegate(input),
+  );
 
 /** Turns Doug Central on or off, says no to its offer, or opens the apps in it; `GET /me` follows at once. */
 export const useUpdateDougCentralPrefs = () =>

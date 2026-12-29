@@ -1,4 +1,12 @@
-import type { MachineTool } from "../api/types";
+import type {
+  ComputerBrain,
+  MachineOutage,
+  MachineTool,
+  MoveAgentsInput,
+  MoveAgentsResult,
+  OutageAgent,
+  OutageTarget,
+} from "../api/types";
 import { brainTool } from "./machines";
 
 /**
@@ -12,49 +20,18 @@ import { brainTool } from "./machines";
  * `GET …/machines/outages` and `POST …/machines/{id}/move-agents` fit them as they are.
  */
 
-/** The brains a computer runs. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
-
-export interface OutageAgentLike {
-  agentId: string;
-  name: string;
-  brain: ComputerBrain;
-  waiting: { routines: number; conversations: number };
-}
-
-export interface OutageLike {
-  machineId: string;
-  name: string;
-  platform: string;
-  /** The workspace's own computer (ADR 0056 §10). */
-  managed?: boolean;
-  offlineSince: string;
-  agents: readonly OutageAgentLike[];
-  waitingRuns: number;
-}
-
-export type OutageTargetLike = {
-  kind: "machine";
-  machineId: string;
-  name: string;
-  platform: string;
-  /** The workspace's own computer (ADR 0056 §10). */
-  managed?: boolean;
-  online: boolean;
+export type { ComputerBrain };
+export type OutageAgentLike = OutageAgent;
+export type OutageLike = Omit<MachineOutage, "agents"> & { agents: readonly OutageAgent[] };
+export type OutageTargetLike = Omit<OutageTarget, "brains" | "reasonOff"> & {
   brains: readonly ComputerBrain[];
-  /** "offline" | "paused" | null. */
   reasonOff: string | null;
 };
-
-/** What `move-agents` takes as `target`. */
-export type MoveTarget = { kind: "machine"; machineId: string };
-
-export interface MoveResultLike {
+export type MoveTarget = MoveAgentsInput["target"];
+export type MoveResultLike = Omit<MoveAgentsResult, "moved" | "skipped"> & {
   moved: readonly string[];
-  skipped: readonly { agentId: string; reason: string }[];
-  resumed: number;
-  stillWaiting: number;
-}
+  skipped: Readonly<MoveAgentsResult["skipped"]>;
+};
 
 // ── Counts and wording inputs ───────────────────────────────────────────────
 
@@ -156,22 +133,17 @@ export function targetOptions(
   targets: readonly OutageTargetLike[] | null | undefined,
   agentIds: Iterable<string>,
 ): TargetOption[] {
-  const all = new Set(o.agents.map((a) => a.brain));
   const need = brainsNeeded(o, agentIds);
   // With nobody checked, a target is measured against everyone (the button is off anyway).
-  const wanted = need.length > 0 ? need : [...all];
-  const out: TargetOption[] = [];
+  const wanted = need.length > 0 ? need : [...new Set(o.agents.map((a) => a.brain))];
+  const ready: TargetOption[] = [],
+    disabled: TargetOption[] = [];
   for (const t of targets ?? []) {
     if (t.machineId === o.machineId) continue;
-    const missing = wanted.find((b) => !t.brains.includes(b)) ?? null;
-    const reason: TargetOffReason | null = !t.online
-      ? "offline"
-      : t.reasonOff
-        ? t.reasonOff
-        : missing
-          ? "missing_brain"
-          : null;
-    out.push({
+    const reasonOff = !t.online ? "offline" : t.reasonOff;
+    const missing = reasonOff ? null : (wanted.find((b) => !t.brains.includes(b)) ?? null);
+    const reason = reasonOff || (missing ? "missing_brain" : null);
+    (reason ? disabled : ready).push({
       key: `m:${t.machineId}`,
       target: { kind: "machine", machineId: t.machineId },
       name: t.name,
@@ -184,12 +156,7 @@ export function targetOptions(
       missing: reason === "missing_brain" ? missing : null,
     });
   }
-  // Usable first.
-  const rank = (x: TargetOption) => (x.enabled ? 0 : 1);
-  return out
-    .map((x, i) => ({ x, i }))
-    .sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i)
-    .map(({ x }) => x);
+  return ready.concat(disabled);
 }
 
 /** The option chosen at first: the first usable one, else none. */
@@ -340,29 +307,45 @@ export function supersededBrainNotices(
     createdAt: string;
   }[],
 ): Set<string> {
-  const newest = new Map<string, { id: string; at: number }>();
   const hide = new Set<string>();
-  const lastSaid = new Map<string, number>();
-  for (const m of messages) {
-    if (m.author.type !== "agent" || !m.author.id) continue;
-    const key = `${m.threadId ?? ""}|${m.author.id}`;
-    lastSaid.set(key, Math.max(lastSaid.get(key) ?? 0, Date.parse(m.createdAt)));
-  }
+  type Waiting = { last: number; notices: Map<string, { id: string; at: number }> };
+  const threads = new Map<string | null, Map<string, Waiting>>();
   for (const m of messages) {
     const info = brainUnavailableOf(m.meta);
     if (!info) continue;
     const agent = info.agentId ?? (m.author.type === "agent" ? m.author.id : null);
     if (!agent) continue;
-    const key = `${m.threadId ?? ""}|${agent}|${info.machineId ?? info.brain}`;
+    let agents = threads.get(m.threadId);
+    if (!agents) {
+      agents = new Map();
+      threads.set(m.threadId, agents);
+    }
+    let owner = agents.get(agent);
+    if (!owner) {
+      owner = { last: -Infinity, notices: new Map() };
+      agents.set(agent, owner);
+    }
+    const key = info.machineId ?? info.brain;
     const at = Date.parse(m.createdAt);
-    if ((lastSaid.get(`${m.threadId ?? ""}|${agent}`) ?? 0) > at) hide.add(m.id);
-    const prev = newest.get(key);
-    if (!prev) newest.set(key, { id: m.id, at });
-    else if (at >= prev.at) {
-      hide.add(prev.id);
-      newest.set(key, { id: m.id, at });
-    } else hide.add(m.id);
+    const prev = owner.notices.get(key);
+    if (prev && prev.at > at) hide.add(m.id);
+    else {
+      if (prev) hide.add(prev.id);
+      owner.notices.set(key, { id: m.id, at });
+    }
   }
+  // Most conversations have no waiting agent. Only parse dates that can retire a notice.
+  if (!threads.size) return hide;
+  for (const m of messages) {
+    if (m.author.type !== "agent" || !m.author.id) continue;
+    const owner = threads.get(m.threadId)?.get(m.author.id);
+    if (!owner) continue;
+    const at = Date.parse(m.createdAt);
+    if (at > owner.last) owner.last = at;
+  }
+  for (const agents of threads.values())
+    for (const { last, notices } of agents.values())
+      for (const notice of notices.values()) if (last > notice.at) hide.add(notice.id);
   return hide;
 }
 

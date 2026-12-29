@@ -1,31 +1,8 @@
-/**
- * Shared Composer slash-command catalog, search ranking, command parser, and inline skill trigger
- * (`/` commands + `$<skill>` / `/skill:<slug>`), shared across web, mobile, and `@dougbot/ui`.
- *
- * Parity with T3 Code's slash commands (`compact`, `autocompact`, `context`, `skill`, `reload-skills`,
- * `fast`, `mcp`, `watch`, `model`, `effort`, `clear`, `side`/`btw`, `usage`, `cost`, `goal`, `bug`).
- */
+import { skillQuery, stripSlash } from "@dougbot/tokens/composer";
+
+export { isCurrencyAmountQuery, rankSlashCommands, type SearchableCommand } from "@dougbot/tokens/composer";
 
 export type SlashCommandCategory = "context" | "ai" | "tools" | "session" | "work";
-
-export type SlashCommandId =
-  | "new"
-  | "compact"
-  | "autocompact"
-  | "context"
-  | "skill"
-  | "reload-skills"
-  | "fast"
-  | "mcp"
-  | "watch"
-  | "model"
-  | "effort"
-  | "clear"
-  | "side"
-  | "usage"
-  | "cost"
-  | "goal"
-  | "bug";
 
 export interface SlashCommandMeta {
   id: SlashCommandId;
@@ -36,7 +13,7 @@ export interface SlashCommandMeta {
   keywords?: readonly string[];
 }
 
-export const COMPOSER_SLASH_COMMANDS: readonly SlashCommandMeta[] = [
+const entries = [
   {
     id: "new",
     command: "/new",
@@ -155,70 +132,20 @@ export const COMPOSER_SLASH_COMMANDS: readonly SlashCommandMeta[] = [
     category: "session",
     keywords: ["problema", "erro", "feedback", "report"],
   },
-];
+] as const;
 
-const stripSlash = (s: string) => (s.startsWith("/") ? s.slice(1) : s).toLowerCase();
+type Entry = (typeof entries)[number];
+export type SlashCommandId = Entry["id"];
+type Alias = Extract<Entry, { aliases: unknown }>["aliases"][number];
+export type ChatCommandName = SlashCommandId | (Alias extends `/${infer Name}` ? Name : never);
+export const COMPOSER_SLASH_COMMANDS: readonly SlashCommandMeta[] = entries;
 
-export interface SearchableCommand {
-  key: string;
-  label: string;
-  aliases?: readonly string[];
-  keywords?: readonly string[];
-  description?: unknown;
+const commandIds = new Map<string, SlashCommandId>();
+for (const { id, command, aliases = [] } of COMPOSER_SLASH_COMMANDS) {
+  for (const name of [command, ...aliases]) commandIds.set(stripSlash(name), id);
 }
 
-/** Scores and filters slash commands (exact > exact alias > prefix > alias prefix > substring > keywords/description). */
-export function rankSlashCommands<T extends SearchableCommand>(commands: readonly T[], rawQuery: string): T[] {
-  const q = stripSlash(rawQuery.trim());
-  if (!q) return [...commands];
-  const scored: { item: T; score: number; index: number }[] = [];
-  for (let i = 0; i < commands.length; i++) {
-    const c = commands[i];
-    if (!c) continue;
-    const primary = stripSlash(c.label);
-    const aliases = (c.aliases ?? []).map(stripSlash);
-    const keywords = (c.keywords ?? []).map((k) => k.toLowerCase());
-    const desc = typeof c.description === "string" ? c.description.toLowerCase() : "";
-    let score = 0;
-    if (primary === q) score = 1000;
-    else if (aliases.includes(q)) score = 950;
-    else if (primary.startsWith(q)) score = 850;
-    else if (aliases.some((a) => a.startsWith(q))) score = 800;
-    else if (primary.includes(q)) score = 650;
-    else if (aliases.some((a) => a.includes(q))) score = 600;
-    else if (keywords.some((k) => k.startsWith(q))) score = 450;
-    else if (keywords.some((k) => k.includes(q))) score = 350;
-    else if (desc.includes(q)) score = 200;
-    if (score > 0) scored.push({ item: c, score, index: i });
-  }
-  scored.sort((a, b) => b.score - a.score || a.index - b.index);
-  return scored.map((s) => s.item);
-}
-
-const ALIAS_TO_ID: Record<string, SlashCommandId> = {
-  compact: "compact",
-  autocompact: "autocompact",
-  context: "context",
-  skill: "skill",
-  "reload-skills": "reload-skills",
-  "reload-plugins": "reload-skills",
-  fast: "fast",
-  mcp: "mcp",
-  watch: "watch",
-  model: "model",
-  effort: "effort",
-  clear: "clear",
-  new: "new",
-  nova: "new",
-  side: "side",
-  btw: "side",
-  usage: "usage",
-  "usage-limits": "usage",
-  cost: "cost",
-  goal: "goal",
-  bug: "bug",
-  feedback: "bug",
-};
+export const chatCommandNames = [...commandIds.keys()] as ChatCommandName[];
 
 export interface ParsedChatCommand {
   command: SlashCommandId;
@@ -245,23 +172,13 @@ export function parseChatCommand(text: string): ParsedChatCommand | null {
   const match = /^\/([a-z][a-z-]*)(?:\s+(.*))?$/is.exec(trimmed);
   if (!match) return null;
   const rawName = (match[1] ?? "").toLowerCase();
-  const id = ALIAS_TO_ID[rawName];
+  const id = commandIds.get(rawName);
   if (!id) return null;
   return {
     command: id,
     arg: (match[2] ?? "").trim(),
     raw: rawName,
   };
-}
-
-const CURRENCY_QUERY_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(?:[kmb])?)?(?:\/[a-zA-Z]{1,16})?$/i;
-
-/** Currency/quantity guard matching T3 Code: `$50`, `$10k`, `$9.99`, `$5-10`, `$20/month` never trigger `$` skill autocomplete. */
-export function isCurrencyAmountQuery(query: string): boolean {
-  const q = query.trim();
-  if (!q) return false;
-  if (/^\d/.test(q)) return true;
-  return CURRENCY_QUERY_RE.test(q);
 }
 
 export interface SkillTriggerMatch {
@@ -283,11 +200,6 @@ export function detectSkillTrigger(text: string, caret: number): SkillTriggerMat
   if (slashMatch) {
     return { mode: "slash", start: 0, end: safeCaret, query: slashMatch[1] ?? "" };
   }
-  const dollarMatch = /(?:^|[\s([{"'“‘])\$([^\s]*)$/.exec(before);
-  if (!dollarMatch) return null;
-  const query = dollarMatch[1] ?? "";
-  if (isCurrencyAmountQuery(query)) return null;
-  const dollarIndex = before.lastIndexOf("$");
-  if (dollarIndex < 0) return null;
-  return { mode: "dollar", start: dollarIndex, end: safeCaret, query };
+  const dollar = skillQuery(text, safeCaret);
+  return dollar ? { mode: "dollar", ...dollar, end: safeCaret } : null;
 }

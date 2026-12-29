@@ -24,6 +24,8 @@ const SEPARATORS = new Set([".", ":", "@", "\\"]);
  * `word-break`: a table cell grows to its longest word, past a phone's screen.
  */
 const RUN_MAX = 30;
+const LONG_RUN = new RegExp(`\\S{${RUN_MAX + 1}}`, "u");
+const graphemes = new Intl.Segmenter();
 
 /** Zero-width, bidi and the other format and default-ignorable characters, except those writing uses. */
 const INVISIBLE = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
@@ -107,10 +109,10 @@ function maskNumbers(text: string): string {
 
 /** A break after the RUN_MAX-th character of any run with none, cut between whole characters. */
 function breakLongRuns(text: string): string {
-  if (!new RegExp(`\\S{${RUN_MAX + 1}}`, "u").test(text)) return text;
+  if (!LONG_RUN.test(text)) return text;
   let run = 0;
   let out = "";
-  for (const { segment } of new Intl.Segmenter().segment(text)) {
+  for (const { segment } of graphemes.segment(text)) {
     if (/\s/u.test(segment)) run = 0;
     else if (++run > RUN_MAX) {
       out += BREAK;
@@ -119,6 +121,33 @@ function breakLongRuns(text: string): string {
     out += segment;
   }
   return out;
+}
+
+/** Stop as soon as the first omitted grapheme proves the text needs an ellipsis. */
+function clipGraphemes(text: string, max: number) {
+  if (text.length <= max) return text;
+  let kept = 0;
+  let end = 0;
+  for (const { index } of graphemes.segment(text)) {
+    if (kept++ >= max) return `${text.slice(0, end).trimEnd()}…`;
+    end = index;
+  }
+  return text;
+}
+
+function cappedText(text: string, max: number) {
+  if (max <= 0) return "";
+  const cut = clipGraphemes(text, max);
+  // A joined chain (emoji linked by zero-width joiners, Indic consonants by viramas) is one grapheme
+  // however long it runs, so the cut also stops at four code points a character.
+  if (cut.length <= max * 4) return cut;
+  const points = Array.from(cut);
+  return points.length > max * 4
+    ? `${points
+        .slice(0, max * 4 - 1)
+        .join("")
+        .replace(STRAY_JOINER, "")}…`
+    : cut;
 }
 
 /**
@@ -133,25 +162,7 @@ function breakLongRuns(text: string): string {
 export function inertText(value: string, max = 64, { numbers = true }: { numbers?: boolean } = {}): string {
   const mask = numbers ? maskNumbers : (s: string) => s;
   const text = mask(stripInvisible(value).replace(MARK_FLOOD, "$1"));
-  // Cut on grapheme boundaries, so an emoji or an accented letter stays whole.
-  const parts = text.length > max ? Array.from(new Intl.Segmenter().segment(text), (s) => s.segment) : [];
-  const cut =
-    parts.length > max
-      ? `${parts
-          .slice(0, max - 1)
-          .join("")
-          .trimEnd()}…`
-      : text;
-  // A joined chain (emoji linked by zero-width joiners, Indic consonants by viramas) is one grapheme
-  // however long it runs, so the cut also stops at four code points a character.
-  const points = Array.from(cut);
-  const capped =
-    points.length > max * 4
-      ? `${points
-          .slice(0, max * 4 - 1)
-          .join("")
-          .replace(STRAY_JOINER, "")}…`
-      : cut;
+  const capped = cappedText(text, max);
   // A cut through a date can leave seven of its digits, which are no date.
   return breakLongRuns(breakSeparators(mask(capped)));
 }
@@ -173,21 +184,14 @@ function breakSeparators(text: string): string {
  * mail client links nothing. Nothing is masked and nothing cut to one line: they asked for these words to travel.
  */
 export function inertLines(value: string, max = 64): string {
-  const lines = stripInvisibleInPlace(value.replace(/\r\n?/g, "\n").replace(MARK_FLOOD, "$1"))
-    .split("\n")
-    .map((line) => line.replace(/\t/g, " ").replace(/ {2,}/g, " ").trim())
-    // One blank line between paragraphs is enough; the ends carry none.
-    .filter((line, i, all) => line !== "" || (all[i - 1] !== "" && all.slice(i + 1).some((l) => l !== "")));
+  const lines: string[] = [];
+  for (const raw of stripInvisibleInPlace(value.replace(/\r\n?/g, "\n").replace(MARK_FLOOD, "$1")).split("\n")) {
+    const line = raw.replace(/ {2,}/g, " ").trim();
+    if (line || lines.at(-1)) lines.push(line);
+  }
+  if (lines.at(-1) === "") lines.pop();
   // The limit counts what the person wrote, not the breaks this file adds after "." ":" "@" (a log full of
   // them would lose its end, where the error is): cut first, then break.
   const raw = lines.join("\n");
-  if (Array.from(raw).length <= max) return breakSeparators(raw);
-  // Cut on grapheme boundaries and say that it was cut.
-  const parts = Array.from(new Intl.Segmenter().segment(raw), (s) => s.segment);
-  return breakSeparators(
-    `${parts
-      .slice(0, Math.max(0, max - 1))
-      .join("")
-      .trimEnd()}…`,
-  );
+  return breakSeparators(cappedText(raw, max));
 }

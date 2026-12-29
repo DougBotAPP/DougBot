@@ -1,6 +1,20 @@
 import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
 import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
-import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
   CREDIT_NANO_USD,
@@ -37,12 +51,12 @@ import { audienceSql, workingsOpenTo } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { browserOnDesktop } from "./browser/handoff";
-import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
+import { markOrgResource } from "./cache";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
-import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
+import { decryptCredential, voiceCredential } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
 import { type PointRecognizer, pointSpeech } from "./desktop/point-speech";
 import {
@@ -59,6 +73,7 @@ import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
+import { addToGroup } from "./groups";
 import { geminiSession } from "./live-voice-gemini";
 import {
   type HouseSessionSetup,
@@ -83,12 +98,14 @@ import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wa
 import { runOfMessage } from "./message-answer";
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
+import { mayHaveRows } from "./org-rows";
 import { can, getMembership, requirePermission } from "./organizations";
 import { pointerFeedback } from "./pointer-feedback";
 import { rightHandId } from "./right-hand";
 import { isTerminal } from "./runs";
 import { cleanScreenRef, type ScreenRef, type ScreenRefInput } from "./screen-ref";
 import { monthStartUtc } from "./usage";
+import { userNamesOf } from "./user-names";
 import type { WalletCharges } from "./wallet/charges";
 import type { DougWallet } from "./wallet/doug-wallet";
 import { withoutWorkings } from "./workings";
@@ -112,7 +129,6 @@ const {
   messages,
   channelMembers,
   messageReactions,
-  agentRuns,
 } = schema;
 
 /** A socket to OpenAI beside the browser's own connection, for the session's usage and its time limit. */
@@ -393,33 +409,42 @@ export async function liveVoiceView(deps: LiveVoiceDeps, userId: string, orgId: 
   const membership = await getMembership(deps.db, userId, orgId);
   if (!membership) throw new ForbiddenError();
   const editable = can(membership, "configure");
-  const [row] = await deps.db
-    .select({ hint: liveVoiceKeys.keyHint })
-    .from(liveVoiceKeys)
-    .where(eq(liveVoiceKeys.orgId, orgId));
-  const [settings] = await deps.db
-    .select({ notes: schema.organizationSettings.liveCallNotes })
-    .from(schema.organizationSettings)
-    .where(eq(schema.organizationSettings.orgId, orgId));
-  const engine = await liveVoiceEngineOf(deps, orgId);
+  const settings = schema.organizationSettings;
+  const [[row], [config], house] = await Promise.all([
+    deps.db.select({ hint: liveVoiceKeys.keyHint }).from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId)),
+    deps.db
+      .select({
+        notes: settings.liveCallNotes,
+        engine: settings.liveVoiceEngine,
+        monthly: settings.liveVoiceMonthlyCredits,
+      })
+      .from(settings)
+      .where(eq(settings.orgId, orgId)),
+    houseHere(deps),
+  ]);
   const shared = row ? null : await sharedKeyOf(deps);
-  const house = await houseHere(deps);
-  const gptLive = await gptLiveView(deps, orgId, Boolean(row || shared));
-  const gemini = deps.gemini ? { paidBy: await geminiKeySource(deps, orgId) } : null;
+  const own = Boolean(row || shared);
+  const chosenEngine = validEngine(config?.engine);
+  const engine = await chooseEngine(deps, orgId, chosenEngine, { house: !!house, own });
+  const [gptLive, gemini, usage] = await Promise.all([
+    gptLiveView(deps, orgId, own),
+    deps.gemini ? geminiKeySource(deps, orgId).then((paidBy) => ({ paidBy })) : null,
+    house ? houseView(deps, orgId, config?.monthly ?? null) : null,
+  ]);
   return {
     state: (engine === "house" ? true : engine === "gemini" ? gemini?.paidBy !== "none" : gptLive.paidBy !== "none")
       ? "ok"
       : "off",
     engine,
-    chosenEngine: (await chosenEngineOf(deps, orgId)) ?? null,
-    gptLiveKey: Boolean(row || shared),
+    chosenEngine,
+    gptLiveKey: own,
     sharedKey: Boolean(shared),
-    house: house ? await houseView(deps, orgId) : null,
+    house: usage,
     gptLive,
     gemini,
     hint: editable ? (row?.hint ?? shared?.hint ?? null) : null,
     editable,
-    callNotes: settings?.notes ?? "",
+    callNotes: config?.notes ?? "",
   };
 }
 
@@ -454,27 +479,10 @@ export interface GeminiView {
 
 // ─── Gemini Live: whose key (docs/adr/doug-0157-gemini-live-voice.md) ────────
 
-/** The workspace's Gemini key as its calls take it (its default for the provider, else its newest), still sealed. */
-async function geminiCredentialRow(deps: LiveVoiceDeps, orgId: string) {
-  const [rows, defaults] = await Promise.all([
-    deps.db
-      .select({
-        id: schema.providerCredentials.id,
-        provider: schema.providerCredentials.provider,
-        revokedAt: schema.providerCredentials.revokedAt,
-      })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, orgId), eq(schema.providerCredentials.provider, "gemini")))
-      .orderBy(asc(schema.providerCredentials.createdAt)),
-    defaultCredentials(deps.db, orgId),
-  ]);
-  return providerKeyOf(rows, defaults, "gemini");
-}
-
 /** Whose key Gemini Live calls on here, without opening it. */
 async function geminiKeySource(deps: LiveVoiceDeps, orgId: string): Promise<GeminiView["paidBy"]> {
   if (!deps.gemini) return "none";
-  if (await geminiCredentialRow(deps, orgId)) return "own";
+  if (await voiceCredential(deps.db, orgId, "gemini")) return "own";
   if (deps.gemini.apiKey) return "platform";
   const ready = deps.gemini.relay
     ? await deps.gemini.relay.ready(orgId).catch(() => "unavailable" as const)
@@ -494,7 +502,7 @@ export type GeminiPayer = { paidBy: "own" | "platform" | "wallet"; key: string; 
  * `live_voice.no_credits` with an empty wallet, `live_voice.unavailable` when the wallet didn't answer.
  */
 export async function geminiKey(deps: LiveVoiceDeps, orgId: string): Promise<GeminiPayer> {
-  const row = deps.gemini ? await geminiCredentialRow(deps, orgId) : null;
+  const row = deps.gemini ? await voiceCredential(deps.db, orgId, "gemini") : null;
   const own = row ? await decryptCredential(deps.db, deps.keyWrappers, orgId, row.id).catch(() => null) : null;
   if (own?.apiKey) return { paidBy: "own", key: own.apiKey };
   if (deps.gemini?.apiKey) return { paidBy: "platform", key: deps.gemini.apiKey };
@@ -560,12 +568,15 @@ async function housePerMinute(deps: LiveVoiceDeps): Promise<number> {
   return perMinute;
 }
 
+const validEngine = (value: unknown) =>
+  value === "house" || value === "gpt-live" || value === "gemini" ? value : null;
+
 async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine | null> {
   const [s] = await deps.db
     .select({ engine: schema.organizationSettings.liveVoiceEngine })
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
-  return s?.engine === "house" || s?.engine === "gpt-live" || s?.engine === "gemini" ? s.engine : null;
+  return validEngine(s?.engine);
 }
 
 /**
@@ -575,12 +586,18 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
  * that brought its own key onto credits.
  */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
-  const chosen = await chosenEngineOf(deps, orgId);
-  // Gemini Live is only ever picked, never the default; on a server that no longer offers it, the default applies.
+  return chooseEngine(deps, orgId, await chosenEngineOf(deps, orgId));
+}
+
+async function chooseEngine(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  chosen: LiveVoiceEngine | null,
+  known?: { house: boolean; own: boolean },
+): Promise<LiveVoiceEngine> {
   if (chosen === "gemini" && deps.gemini) return "gemini";
-  if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
-  if (chosen === "house") return "house";
-  return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
+  if (chosen === "gpt-live" || !(known?.house ?? (await houseHere(deps)))) return "gpt-live";
+  return chosen === "house" || !(known?.own ?? (await gptLiveOwnKey(deps, orgId))) ? "house" : "gpt-live";
 }
 
 /** Pointer requires the house relay. Leave explicit workspace choices and ordinary calls alone. */
@@ -605,22 +622,20 @@ async function houseSpentThisMonth(deps: LiveVoiceDeps, orgId: string) {
   return Number(row?.credits ?? 0);
 }
 
-async function houseView(deps: LiveVoiceDeps, orgId: string): Promise<HouseVoiceView> {
-  const [perMinute, wallet, spentThisMonth, settings] = await Promise.all([
+async function houseView(deps: LiveVoiceDeps, orgId: string, limit?: number | null): Promise<HouseVoiceView> {
+  const [perMinute, wallet, spentThisMonth, monthlyCredits] = await Promise.all([
     housePerMinute(deps),
     deps.house?.media.balance(orgId).catch(() => null),
     houseSpentThisMonth(deps, orgId),
-    deps.db
-      .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId)),
+    limit !== undefined
+      ? limit
+      : deps.db
+          .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
+          .from(schema.organizationSettings)
+          .where(eq(schema.organizationSettings.orgId, orgId))
+          .then(([row]) => row?.monthly ?? null),
   ]);
-  return {
-    perMinute,
-    balance: wallet?.balance ?? null,
-    monthlyCredits: settings[0]?.monthly ?? null,
-    spentThisMonth,
-  };
+  return { perMinute, balance: wallet?.balance ?? null, monthlyCredits, spentThisMonth };
 }
 
 /** Picks the voice of calls here (`configure`): the house voice, GPT-Live, Gemini Live, or null for the default. */
@@ -883,6 +898,41 @@ const unref = (t: ReturnType<typeof setTimeout>) => {
 const clockSeconds = (startedAt: Date, at: Date) =>
   Math.max(0, Math.round((at.getTime() - startedAt.getTime()) / 1000));
 
+type VoiceSession = typeof liveVoiceSessions.$inferSelect;
+
+// Only the winner of the conditional update may charge or record usage.
+async function markSessionEnded(
+  db: Database,
+  id: string,
+  endedAt: Date,
+  endReason: string,
+  seconds: number,
+  costNanoUsd?: number,
+) {
+  const [ended] = await db
+    .update(liveVoiceSessions)
+    .set({ endedAt, endReason, seconds, costNanoUsd })
+    .where(and(eq(liveVoiceSessions.id, id), isNull(liveVoiceSessions.endedAt)))
+    .returning({ id: liveVoiceSessions.id });
+  return ended;
+}
+
+function recordSessionUsage(
+  db: Database,
+  row: VoiceSession,
+  at: Date,
+  costNanoUsd: number,
+  model: string,
+  provider: string,
+) {
+  const billedTo = row.engine === "house" || row.paidBy === "wallet" ? "wallet" : "org";
+  return recordLiveVoiceUsage(
+    db,
+    { orgId: row.orgId, agentId: row.agentId, personId: row.userId, model, provider, costNanoUsd, billedTo },
+    at,
+  );
+}
+
 /** Ends a session once: its seconds, its cost, one usage row. Later calls do nothing. */
 async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?: number | null) {
   const watch = watching.get(id);
@@ -915,17 +965,9 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   if (row.paidBy === "wallet") return settleWalletGptLive(deps, row, seconds, reason, at);
   const billed = row.providerSessionId ? seconds : 0;
   const cost = row.providerSessionId ? liveVoiceCost(billed) : 0;
-  const [ended] = await deps.db
-    .update(liveVoiceSessions)
-    .set({ endedAt: at, endReason: reason, seconds: billed, costNanoUsd: cost })
-    .where(and(eq(liveVoiceSessions.id, id), isNull(liveVoiceSessions.endedAt)))
-    .returning({ id: liveVoiceSessions.id });
+  const ended = await markSessionEnded(deps.db, row.id, at, reason, billed, cost);
   if (!ended || cost === 0) return;
-  await recordLiveVoiceUsage(
-    deps.db,
-    { orgId: row.orgId, agentId: row.agentId, personId: row.userId, model: LIVE_VOICE_MODEL, costNanoUsd: cost },
-    at,
-  );
+  await recordSessionUsage(deps.db, row, at, cost, LIVE_VOICE_MODEL, "openai");
 }
 
 /**
@@ -935,7 +977,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
  */
 async function settleGemini(
   deps: LiveVoiceDeps,
-  row: typeof liveVoiceSessions.$inferSelect,
+  row: VoiceSession,
   seconds: number,
   reason: string,
   at: Date,
@@ -944,45 +986,18 @@ async function settleGemini(
   const started = reported ? reported.started : seconds > 0;
   const billed = started ? seconds : 0;
   const cost = !started ? 0 : reported?.reported ? reported.costNanoUsd : geminiVoiceCostForSeconds(billed);
-  const [ended] = await deps.db
-    .update(liveVoiceSessions)
-    .set({ endedAt: at, endReason: reason, seconds: billed, costNanoUsd: cost })
-    .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
-    .returning({ id: liveVoiceSessions.id });
+  const ended = await markSessionEnded(deps.db, row.id, at, reason, billed, cost);
   if (!ended || cost === 0) return;
-  await recordLiveVoiceUsage(
-    deps.db,
-    {
-      orgId: row.orgId,
-      agentId: row.agentId,
-      personId: row.userId,
-      model: geminiModel(deps),
-      costNanoUsd: cost,
-      provider: "gemini",
-      // Through DougBot's wallet relay the relay charged the wallet; the row says so (addendum 2026-12-11).
-      ...(row.paidBy === "wallet" ? { billedTo: "wallet" as const } : {}),
-    },
-    at,
-  );
+  await recordSessionUsage(deps.db, row, at, cost, geminiModel(deps), "gemini");
 }
 
 /**
  * A house voice session ended: its seconds (the relay's count: a muted voice on a room costs nothing) charged once to
  * the wallet, by the session's id, and what the wallet took kept on the row and in the usage file, at a credit's worth.
  */
-async function settleHouse(
-  deps: LiveVoiceDeps,
-  row: typeof liveVoiceSessions.$inferSelect,
-  seconds: number,
-  reason: string,
-  at: Date,
-) {
+async function settleHouse(deps: LiveVoiceDeps, row: VoiceSession, seconds: number, reason: string, at: Date) {
   const billed = row.providerSessionId ? seconds : 0;
-  const [ended] = await deps.db
-    .update(liveVoiceSessions)
-    .set({ endedAt: at, endReason: reason, seconds: billed })
-    .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
-    .returning({ id: liveVoiceSessions.id });
+  const ended = await markSessionEnded(deps.db, row.id, at, reason, billed);
   const house = deps.house;
   if (!ended) return;
   // Its hold (a server that reaches the wallet itself) goes once the wallet took its charge; a charge it never takes
@@ -1010,19 +1025,7 @@ async function settleHouse(
   if (!credits) return;
   const cost = credits * CREDIT_NANO_USD;
   await deps.db.update(liveVoiceSessions).set({ credits, costNanoUsd: cost }).where(eq(liveVoiceSessions.id, row.id));
-  await recordLiveVoiceUsage(
-    deps.db,
-    {
-      orgId: row.orgId,
-      agentId: row.agentId,
-      personId: row.userId,
-      model: HOUSE_VOICE_MODEL,
-      costNanoUsd: cost,
-      provider: "empirio",
-      billedTo: "wallet",
-    },
-    at,
-  );
+  await recordSessionUsage(deps.db, row, at, cost, HOUSE_VOICE_MODEL, "empirio");
 }
 
 /**
@@ -1031,19 +1034,9 @@ async function settleHouse(
  * read back (it metered the session itself). Either way the credits are kept on the row, for the month's limit, and the
  * usage row is the wallet's.
  */
-async function settleWalletGptLive(
-  deps: LiveVoiceDeps,
-  row: typeof liveVoiceSessions.$inferSelect,
-  seconds: number,
-  reason: string,
-  at: Date,
-) {
+async function settleWalletGptLive(deps: LiveVoiceDeps, row: VoiceSession, seconds: number, reason: string, at: Date) {
   let billed = row.providerSessionId ? seconds : 0;
-  const [ended] = await deps.db
-    .update(liveVoiceSessions)
-    .set({ endedAt: at, endReason: reason, seconds: billed })
-    .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
-    .returning({ id: liveVoiceSessions.id });
+  const ended = await markSessionEnded(deps.db, row.id, at, reason, billed);
   const w = deps.gptLiveWallet;
   if (!ended) return;
   // What it held is over once its charge is written (below), or now when nothing opened at OpenAI.
@@ -1081,18 +1074,7 @@ async function settleWalletGptLive(
     .update(liveVoiceSessions)
     .set({ credits, costNanoUsd: cost, seconds: billed })
     .where(eq(liveVoiceSessions.id, row.id));
-  await recordLiveVoiceUsage(
-    deps.db,
-    {
-      orgId: row.orgId,
-      agentId: row.agentId,
-      personId: row.userId,
-      model: LIVE_VOICE_MODEL,
-      costNanoUsd: cost,
-      billedTo: "wallet",
-    },
-    at,
-  );
+  await recordSessionUsage(deps.db, row, at, cost, LIVE_VOICE_MODEL, "openai");
 }
 
 /** Sessions this process lost track of (a restart): settled by the clock, up to their limit. */
@@ -1528,7 +1510,7 @@ async function openLiveSession(
     voice = liveVoiceFor(agent.id, agent.voice);
     brain = { orgId, userId, channelId: cid, agentId: agent.id, zone };
   } else if (input.kind === "call") {
-    const room = await liveRoom(deps, orgId, input.roomId ?? "");
+    const room = await liveRoom(deps, orgId, input.roomId ?? "", recentRoom(40));
     if (room.hostUserId !== userId)
       throw new ForbiddenError("Only the room's host runs its agents", "live_voice.not_host");
     if (!input.agentId || !room.agentIds.includes(input.agentId)) throw new NotFoundError("Agent not in this room");
@@ -1825,15 +1807,14 @@ async function reactionLines(deps: LiveVoiceDeps, orgId: string, messageId: stri
   const by = new Map<string, string[]>();
   for (const r of rows) {
     const label = r.reaction === "+1" ? "👍" : r.reaction === "-1" ? "👎" : r.reaction;
-    by.set(label, [...(by.get(label) ?? []), r.userName ?? r.agentName ?? "someone"]);
+    addToGroup(by, label, r.userName ?? r.agentName ?? "someone");
   }
   return [...by].map(([emoji, who]) => `${emoji} ${who.join(", ")}`);
 }
 
 async function namesOf(deps: LiveVoiceDeps, userIds: string[]) {
-  if (!userIds.length) return [];
-  const rows = await deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
-  return userIds.flatMap((id) => rows.filter((r) => r.id === id).map((r) => r.name || "someone"));
+  const names = await userNamesOf(deps.db, userIds);
+  return userIds.flatMap((id) => (names.has(id) ? [names.get(id) || "someone"] : []));
 }
 
 export async function linesAsChat(deps: LiveVoiceDeps, lines: LiveRoomLine[]): Promise<ChatLine[]> {
@@ -1906,7 +1887,7 @@ export interface LiveRoomView {
   reportMessageId: string | null;
 }
 
-export const presentPeople = (room: Room, at: Date) =>
+export const presentPeople = (room: Pick<Room, "people">, at: Date) =>
   room.people.filter((p) => !p.leftAt && at.getTime() - new Date(p.seenAt).getTime() < PERSON_GONE_MS);
 
 const screenAgentIdsOf = (room: Pick<Room, "status" | "agentIds" | "screenAgentIds">): string[] => {
@@ -1954,14 +1935,31 @@ const roomView = (room: Room, at: Date): LiveRoomView => ({
   reportMessageId: room.reportMessageId,
 });
 
-async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string, lock = false) {
-  const query = deps.db
-    .select()
-    .from(liveVoiceRooms)
-    .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")));
-  const [room] = await (lock ? query.for("update") : query);
-  if (!room) throw new NotFoundError("This call has ended", "live_room.ended");
+// Only notes and explicit full-room reads need the complete transcript. In particular,
+// WebRTC signaling and membership checks should never fetch the large JSONB value.
+const { lines: transcript, ...roomFields } = getTableColumns(liveVoiceRooms);
+const recentRoom = (limit: number) => ({
+  ...roomFields,
+  lines: sql`jsonb_path_query_array(${transcript}, ${`$[last - ${limit - 1} to last]`}::jsonpath)`.mapWith(transcript),
+});
+const captionRoom = recentRoom(30);
+const liveCondition = (orgId: string, roomId: string) =>
+  and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live"));
+
+function requireLive<T>(room: T | undefined): T {
+  if (room === undefined) throw new NotFoundError("This call has ended", "live_room.ended");
   return room;
+}
+
+async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string, fields = captionRoom) {
+  const [room] = await deps.db.select(fields).from(liveVoiceRooms).where(liveCondition(orgId, roomId));
+  return requireLive(room);
+}
+
+async function roomControl(db: Database, orgId: string, roomId: string, lock = false) {
+  const query = db.select(roomFields).from(liveVoiceRooms).where(liveCondition(orgId, roomId));
+  const [room] = await (lock ? query.for("no key update") : query);
+  return requireLive(room);
 }
 
 /** Tells everyone in the room, and who reads its conversation (its "Entrar" banner), how the room is now. */
@@ -1997,36 +1995,29 @@ export function pickLiveHost(present: Pick<LiveRoomPerson, "userId" | "phone">[]
   return (computer ?? present[0])?.userId ?? null;
 }
 
-/** Hands the room to the next person in when its host is gone; ends it when nobody is left. */
-async function tidyRoom(deps: LiveVoiceDeps, room: Room): Promise<{ room: Room; changed: boolean }> {
-  const at = now(deps);
-  const present = presentPeople(room, at);
-  if (!present.length) {
-    const ended = await endRoom(deps, null, room.orgId, room.id, "empty");
-    return { room: ended ?? room, changed: true };
-  }
-  const host = pickLiveHost(present, room.hostUserId);
-  if (host === room.hostUserId) return { room, changed: false };
-  const [next] = await deps.db
-    .update(liveVoiceRooms)
-    .set({ hostUserId: host })
-    .where(eq(liveVoiceRooms.id, room.id))
-    .returning();
-  return { room: next ?? room, changed: true };
+/** A banner can race with a join. Recheck under the same lock as membership changes. */
+async function tidyRoom(deps: LiveVoiceDeps, room: Room) {
+  const present = presentPeople(room, now(deps));
+  if (present.length && pickLiveHost(present, room.hostUserId) === room.hostUserId) return { room, changed: false };
+  return changePerson(deps, room.orgId, room.id);
 }
 
 /** The live room of a conversation, for its banner; null when none. */
 export async function channelLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, channelId: string) {
   await requireChannelAccess(deps.db, userId, orgId, channelId);
   const [room] = await deps.db
-    .select()
+    .select(captionRoom)
     .from(liveVoiceRooms)
     .where(
       and(eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.channelId, channelId), eq(liveVoiceRooms.status, "live")),
     );
   if (!room) return null;
-  const tidy = await tidyRoom(deps, room);
-  if (tidy.changed) await announce(deps, tidy.room, true);
+  const tidy = await tidyRoom(deps, room).catch((error) => {
+    if (error instanceof NotFoundError && error.code === "live_room.ended") return null;
+    throw error;
+  });
+  if (!tidy) return null;
+  if (tidy.changed && tidy.room.status === "live") await announce(deps, tidy.room, true);
   return tidy.room.status === "live" ? roomView(tidy.room, now(deps)) : null;
 }
 
@@ -2042,8 +2033,9 @@ export async function keepLiveVoices(deps: LiveVoiceDeps, orgId: string, agentId
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   const used = new Set<string>(rows.flatMap((r) => (isLiveVoice(r.voice) ? [r.voice] : [])));
-  for (const id of agentIds) {
-    const row = rows.find((r) => r.id === id);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const id of new Set(agentIds)) {
+    const row = byId.get(id);
     if (!row || isLiveVoice(row.voice)) continue;
     const voice = liveVoiceChoices(id).find((v) => !used.has(v)) ?? liveVoiceFor(id);
     used.add(voice);
@@ -2065,24 +2057,15 @@ async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
     return;
   }
   if (engine === "house") {
-    const house = await houseHere(deps);
-    if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
-    const [perMinute, wallet, spent, [settings]] = await Promise.all([
-      housePerMinute(deps),
-      house.media.balance(orgId).catch(() => null),
-      houseSpentThisMonth(deps, orgId),
-      deps.db
-        .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
-        .from(schema.organizationSettings)
-        .where(eq(schema.organizationSettings.orgId, orgId)),
-    ]);
-    if (!wallet) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
-    const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
+    const { perMinute, balance, monthlyCredits, spentThisMonth } = await houseView(deps, orgId);
+    if (balance == null)
+      throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+    const monthLeft = monthlyCredits == null ? Number.POSITIVE_INFINITY : monthlyCredits - spentThisMonth;
     if (monthLeft < perMinute)
       throw new ValidationError("The house voice reached this month's limit here", "live_voice.month_limit");
-    if (wallet.balance < perMinute)
+    if (balance < perMinute)
       throw new ValidationError(
-        `Not enough credits: a minute costs ${perMinute} and the workspace has ${wallet.balance}`,
+        `Not enough credits: a minute costs ${perMinute} and the workspace has ${balance}`,
         "live_voice.no_credits",
       );
     return;
@@ -2163,7 +2146,7 @@ export async function joinLiveRoom(
   if (!room) {
     const current = existing ?? (await channelLiveRoom(deps, userId, orgId, channelId));
     if (!current) throw new ConflictError("The call ended. Start it again.", "live_room.ended");
-    room = (await tidyRoom(deps, await touchPerson(deps, current.id, userId, iso, true, input.phone))).room;
+    room = (await changePerson(deps, orgId, current.id, { userId, action: "join", phone: input.phone })).room;
   }
   await announce(deps, room, true);
   // A call started in a DM between people rings the other person automatically (push + live.ring).
@@ -2190,15 +2173,20 @@ export async function joinLiveRoom(
 
 // Membership changes also affect screen and stage ownership. Re-read all three under the
 // same lock after the checks that can call other services, then publish only after commit.
-function changeRoomAgents(deps: LiveVoiceDeps, room: Room, userId: string, change: (current: Room) => Partial<Room>) {
+function changeRoomAgents(
+  deps: LiveVoiceDeps,
+  room: Room,
+  userId: string,
+  change: (current: Omit<Room, "lines">) => Partial<Room>,
+) {
   return deps.db.transaction(async (tx) => {
-    const current = await liveRoom({ ...deps, db: tx }, room.orgId, room.id, true);
+    const current = await roomControl(tx, room.orgId, room.id, true);
     requirePresent(current, userId, now(deps));
     const [updated] = await tx
       .update(liveVoiceRooms)
       .set(change(current))
       .where(eq(liveVoiceRooms.id, room.id))
-      .returning();
+      .returning(captionRoom);
     if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
     return { previous: current, updated };
   });
@@ -2216,7 +2204,7 @@ export async function addAgentsToLiveRoom(
   roomId: string,
   input: { agentIds: string[] },
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireCaptionRoom(deps, userId, orgId, roomId);
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   const requested = [...new Set(input.agentIds)];
@@ -2229,7 +2217,7 @@ export async function addAgentsToLiveRoom(
   );
   if (!talkable.length) throw new ForbiddenError("You can't talk to these agents here", "live_voice.agent_forbidden");
   const addedIds = talkable.map((a) => a.id);
-  const withAdded = (current: Room) => {
+  const withAdded = (current: Pick<Room, "agentIds">) => {
     const agentIds = [...new Set([...current.agentIds, ...addedIds])];
     if (agentIds.length > LIVE_ROOM_MAX_AGENTS)
       throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
@@ -2252,7 +2240,7 @@ export async function removeAgentFromLiveRoom(
   roomId: string,
   agentId: string,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireCaptionRoom(deps, userId, orgId, roomId);
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
@@ -2265,34 +2253,23 @@ export async function removeAgentFromLiveRoom(
   const hadStage = previous.stageAgentId === agentId;
   const tidy = await tidyRoom(deps, updated);
   screenAutoOptOut.delete(optOutKey(tidy.room.id, agentId));
-  const present = presentPeople(tidy.room, now(deps));
-  if (hadScreen) {
-    await Promise.all(
-      present.map((p) =>
-        publishUserEvent(deps.pubsub, orgId, p.userId, {
-          type: "live.screen",
-          roomId: tidy.room.id,
-          channelId: tidy.room.channelId,
-          agentId,
-          on: false,
-        }),
-      ),
-    );
-  }
-  if (hadStage) {
-    await Promise.all(
-      present.map((p) =>
-        publishUserEvent(deps.pubsub, orgId, p.userId, {
-          type: "live.stage",
-          roomId: tidy.room.id,
-          channelId: tidy.room.channelId,
-          work: null,
-        }),
-      ),
-    );
-  }
+  const at = now(deps);
+  if (hadScreen) await publishStageChange(deps, tidy.room, at, { type: "live.screen", agentId, on: false });
+  if (hadStage) await publishStageChange(deps, tidy.room, at, { type: "live.stage", work: null });
   await announce(deps, tidy.room, true);
   return roomView(tidy.room, now(deps));
+}
+
+function publishStageChange(
+  deps: LiveVoiceDeps,
+  room: Room,
+  at: Date,
+  event: { type: "live.screen"; agentId: string; on: boolean } | { type: "live.stage"; work: LiveCallStageWork | null },
+) {
+  const payload = { roomId: room.id, channelId: room.channelId, ...event };
+  return Promise.all(
+    presentPeople(room, at).map(({ userId }) => publishUserEvent(deps.pubsub, room.orgId, userId, payload)),
+  );
 }
 
 interface CallTarget {
@@ -2308,28 +2285,16 @@ async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) 
   const r = liveVoiceRooms,
     v = liveVoiceSessions;
   const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-  const [hasRooms, hasSessions] = cachesEnabled()
-    ? await Promise.all([
-        sessionId
-          ? false
-          : hasOrgResource(orgId, "liveVoiceRooms", async () => {
-              const [row] = await deps.db.select({ id: r.id }).from(r).where(eq(r.orgId, orgId)).limit(1);
-              return Boolean(row);
-            }),
-        roomId
-          ? false
-          : hasOrgResource(orgId, "liveVoiceSessions", async () => {
-              const [row] = await deps.db.select({ id: v.id }).from(v).where(eq(v.orgId, orgId)).limit(1);
-              return Boolean(row);
-            }),
-      ])
-    : [!sessionId, !roomId];
+  const [hasRooms, hasSessions] = await Promise.all([
+    sessionId ? false : mayHaveRows(deps.db, orgId, "liveVoiceRooms"),
+    roomId ? false : mayHaveRows(deps.db, orgId, "liveVoiceSessions"),
+  ]);
   if (!hasRooms && !hasSessions) return { rooms: [], sessions: [] };
   const [rooms, sessions] = await Promise.all([
     !hasRooms
       ? []
       : deps.db
-          .select()
+          .select(roomFields)
           .from(r)
           .where(
             and(
@@ -2343,7 +2308,15 @@ async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) 
     !hasSessions
       ? []
       : deps.db
-          .select()
+          .select({
+            id: v.id,
+            agentId: v.agentId,
+            userId: v.userId,
+            channelId: v.channelId,
+            screenOn: v.screenOn,
+            stageFileId: v.stageFileId,
+            stageKind: v.stageKind,
+          })
           .from(v)
           .where(
             and(
@@ -2441,20 +2414,10 @@ export async function setLiveCallScreen(
           sql`(${sharing} ? ${agentId}) = ${!on}`,
         ),
       )
-      .returning();
+      .returning(captionRoom);
     if (!saved) continue;
     updatedCount += 1;
-    await Promise.all(
-      presentPeople(saved, at).map((p) =>
-        publishUserEvent(deps.pubsub, orgId, p.userId, {
-          type: "live.screen",
-          roomId: saved.id,
-          channelId: saved.channelId,
-          agentId,
-          on,
-        }),
-      ),
-    );
+    await publishStageChange(deps, saved, at, { type: "live.screen", agentId, on });
     await announce(deps, saved, false);
     await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
@@ -2476,7 +2439,7 @@ export async function setLiveCallScreen(
           eq(liveVoiceSessions.screenOn, !on),
         ),
       )
-      .returning();
+      .returning({ id: liveVoiceSessions.id });
     if (!saved) continue;
     updatedCount += 1;
     await publishUserEvent(deps.pubsub, orgId, session.userId, {
@@ -2494,7 +2457,7 @@ export async function setLiveCallScreen(
 
 // A delayed clear must still match after the row lock is granted. Another call participant
 // can replace the file or take over the same file between the read and the write.
-function sameRoomStage(room: Room) {
+function sameRoomStage(room: Pick<Room, "stageAgentId" | "stageFileId">) {
   return and(
     sql`${liveVoiceRooms.stageAgentId} is not distinct from ${room.stageAgentId}`,
     sql`${liveVoiceRooms.stageFileId} is not distinct from ${room.stageFileId}`,
@@ -2562,19 +2525,10 @@ export async function setLiveCallStage(
           work ? sql`${liveVoiceRooms.agentIds} ? ${agentId}` : sameRoomStage(room),
         ),
       )
-      .returning();
+      .returning(captionRoom);
     if (!saved) continue;
     updatedCount += 1;
-    await Promise.all(
-      presentPeople(saved, at).map((p) =>
-        publishUserEvent(deps.pubsub, orgId, p.userId, {
-          type: "live.stage",
-          roomId: saved.id,
-          channelId: saved.channelId,
-          work: fullWork,
-        }),
-      ),
-    );
+    await publishStageChange(deps, saved, at, { type: "live.stage", work: fullWork });
     await announce(deps, saved, false);
     await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
@@ -2597,7 +2551,7 @@ export async function setLiveCallStage(
           work ? undefined : sql`${liveVoiceSessions.stageFileId} = ${session.stageFileId}`,
         ),
       )
-      .returning();
+      .returning({ id: liveVoiceSessions.id });
     if (!saved) continue;
     updatedCount += 1;
     await publishUserEvent(deps.pubsub, orgId, session.userId, {
@@ -2690,7 +2644,7 @@ export async function setRoomAgentScreen(
   agentId: string,
   on: boolean,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireParticipant(deps, userId, orgId, roomId);
   if (!room.agentIds.includes(agentId)) throw new NotFoundError("Agent not in this room", "live_voice.no_agent");
   await setLiveCallScreen(deps, { orgId, agentId, on, roomId: room.id, source: "person" });
   return roomView(await liveRoom(deps, orgId, room.id), now(deps));
@@ -2703,26 +2657,16 @@ export async function clearRoomStage(
   orgId: string,
   roomId: string,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireCaptionRoom(deps, userId, orgId, roomId);
   if (!room.stageAgentId && !room.stageFileId) return roomView(room, now(deps));
   const stageAgentId = room.stageAgentId;
   const [saved] = await deps.db
     .update(liveVoiceRooms)
     .set({ stageAgentId: null, stageFileId: null, stageKind: null })
     .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live"), sameRoomStage(room)))
-    .returning();
-  if (!saved) return roomView(await requireInRoom(deps, userId, orgId, room.id), now(deps));
-  const present = presentPeople(saved, now(deps));
-  await Promise.all(
-    present.map((p) =>
-      publishUserEvent(deps.pubsub, orgId, p.userId, {
-        type: "live.stage",
-        roomId: saved.id,
-        channelId: saved.channelId,
-        work: null,
-      }),
-    ),
-  );
+    .returning(captionRoom);
+  if (!saved) return roomView(await requireCaptionRoom(deps, userId, orgId, room.id), now(deps));
+  await publishStageChange(deps, saved, now(deps), { type: "live.stage", work: null });
   await announce(deps, saved, false);
   if (stageAgentId) {
     await tellActiveVoiceSessions(deps, {
@@ -2735,16 +2679,13 @@ export async function clearRoomStage(
   return roomView(saved, now(deps));
 }
 
-/** A participant toggles the agent's shared screen in their active 1:1 agent call (`kind: "agent"`). */
-export async function setAgentSessionScreen(
-  deps: LiveVoiceDeps,
-  userId: string,
-  orgId: string,
-  sessionId: string,
-  on: boolean,
-): Promise<{ screenOn: boolean }> {
+async function participantSession(deps: LiveVoiceDeps, userId: string, orgId: string, sessionId: string) {
   const [row] = await deps.db
-    .select()
+    .select({
+      id: liveVoiceSessions.id,
+      agentId: liveVoiceSessions.agentId,
+      stageFileId: liveVoiceSessions.stageFileId,
+    })
     .from(liveVoiceSessions)
     .where(
       and(
@@ -2756,6 +2697,18 @@ export async function setAgentSessionScreen(
       ),
     );
   if (!row?.agentId) throw new NotFoundError("Session not found");
+  return { ...row, agentId: row.agentId };
+}
+
+/** A participant toggles the agent's shared screen in their active 1:1 agent call (`kind: "agent"`). */
+export async function setAgentSessionScreen(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  sessionId: string,
+  on: boolean,
+): Promise<{ screenOn: boolean }> {
+  const row = await participantSession(deps, userId, orgId, sessionId);
   await setLiveCallScreen(deps, { orgId, agentId: row.agentId, on, sessionId: row.id, source: "person" });
   return { screenOn: on };
 }
@@ -2767,19 +2720,7 @@ export async function clearAgentSessionStage(
   orgId: string,
   sessionId: string,
 ): Promise<void> {
-  const [row] = await deps.db
-    .select()
-    .from(liveVoiceSessions)
-    .where(
-      and(
-        eq(liveVoiceSessions.id, sessionId),
-        eq(liveVoiceSessions.orgId, orgId),
-        eq(liveVoiceSessions.userId, userId),
-        eq(liveVoiceSessions.kind, "agent"),
-        isNull(liveVoiceSessions.endedAt),
-      ),
-    );
-  if (!row?.agentId) throw new NotFoundError("Session not found");
+  const row = await participantSession(deps, userId, orgId, sessionId);
   if (!row.stageFileId) return;
   await setLiveCallStage(deps, {
     orgId,
@@ -2790,46 +2731,82 @@ export async function clearAgentSessionStage(
   });
 }
 
-/** Marks a person in (`join`) or alive; returns the room as it is after. */
-async function touchPerson(
-  deps: LiveVoiceDeps,
+// A compare-and-set avoids BEGIN/COMMIT on every heartbeat or utterance. If another
+// writer changed membership, retry once under the row lock with the new permissions.
+async function withRoster<T>(
+  db: Database,
+  orgId: string,
   roomId: string,
-  userId: string,
-  iso: string,
-  join: boolean,
-  phone?: boolean,
-) {
-  const [room] = await deps.db.select().from(liveVoiceRooms).where(eq(liveVoiceRooms.id, roomId));
-  if (room?.status !== "live") throw new NotFoundError("This call has ended", "live_room.ended");
-  const mine = room.people.find((p) => p.userId === userId);
-  if (!join && (!mine || mine.leftAt)) throw new NotFoundError("You're not in this call", "live_room.not_in");
-  // Joining says where from again (the same person may come back on another device); a ping keeps it.
-  const device = join ? (phone ? { phone: true } : { phone: undefined }) : {};
-  const people: LiveRoomPerson[] = mine
-    ? room.people.map((p) =>
-        p.userId === userId ? { ...p, ...device, seenAt: iso, leftAt: null, joinedAt: p.leftAt ? iso : p.joinedAt } : p,
-      )
-    : [...room.people, { userId, joinedAt: iso, seenAt: iso, leftAt: null, ...(phone ? { phone: true } : {}) }];
-  const [next] = await deps.db.update(liveVoiceRooms).set({ people }).where(eq(liveVoiceRooms.id, roomId)).returning();
-  return next ?? room;
+  write: (db: Database, room: Omit<Room, "lines">, guard: ReturnType<typeof liveCondition>) => Promise<T | undefined>,
+): Promise<T> {
+  const room = await roomControl(db, orgId, roomId);
+  const guard = and(
+    liveCondition(orgId, roomId),
+    eq(liveVoiceRooms.people, room.people),
+    eq(liveVoiceRooms.agentIds, room.agentIds),
+    sql`${liveVoiceRooms.hostUserId} is not distinct from ${room.hostUserId}`,
+  );
+  const first = await write(db, room, guard);
+  if (first !== undefined) return first;
+  return db.transaction(async (tx) => {
+    const current = await roomControl(tx, orgId, roomId, true);
+    return requireLive(await write(tx, current, liveCondition(orgId, roomId)));
+  });
 }
 
-/** "I'm still here", every 20 seconds or so; it also hands the room over or ends it for who left without saying. */
+/** With no participant edit, just check the host and expiry of the current roster. */
+async function changePerson(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  roomId: string,
+  edit?: { userId: string; action: "join" | "ping" | "leave"; phone?: boolean },
+) {
+  const result = await withRoster(deps.db, orgId, roomId, async (tx, current, guard) => {
+    const { userId, action, phone } = edit ?? {};
+    const at = now(deps);
+    const iso = at.toISOString();
+    const people = current.people.map((p) => ({ ...p }));
+    const mine = people.find((p) => p.userId === userId);
+    const returning = action === "ping" && mine && !presentPeople({ people }, at).includes(mine);
+    if (action === "ping" && (!mine || mine.leftAt))
+      throw new NotFoundError("You're not in this call", "live_room.not_in");
+    if (action === "leave") {
+      if (mine) mine.leftAt = iso;
+    } else if (action && userId) {
+      if (!mine) people.push({ userId, joinedAt: iso, seenAt: iso, leftAt: null, ...(phone ? { phone: true } : {}) });
+      else {
+        if (mine.leftAt) mine.joinedAt = iso;
+        mine.leftAt = null;
+        mine.seenAt = iso;
+        if (action === "join") mine.phone = phone || undefined;
+      }
+    }
+    const host = pickLiveHost(presentPeople({ people }, at), current.hostUserId);
+    if (!host) {
+      const room = await closeRoom(tx, guard, at, people);
+      return room && { room, changed: true, ended: true };
+    }
+    const changed = host !== current.hostUserId;
+    if (!action && !changed) {
+      const [room] = await tx.select(captionRoom).from(liveVoiceRooms).where(eq(liveVoiceRooms.id, roomId));
+      return { room: requireLive(room), changed: false };
+    }
+    const [room] = await tx
+      .update(liveVoiceRooms)
+      .set({ people, hostUserId: host })
+      .where(guard)
+      .returning(captionRoom);
+    return room && { room, changed: changed || Boolean(returning) };
+  });
+  if (result.ended) result.room = await finishRoom(deps, result.room, null, "empty");
+  return result;
+}
+
+/** "I'm still here", every 20 seconds or so; it also hands the room over after an unannounced departure. */
 export async function pingLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const before = await liveRoom(deps, orgId, roomId);
-  const at = now(deps);
-  const beforeIds = presentPeople(before, at)
-    .map((p) => p.userId)
-    .sort()
-    .join(",");
-  const room = await touchPerson(deps, roomId, userId, at.toISOString(), false);
-  const tidy = await tidyRoom(deps, room);
-  const afterIds = presentPeople(tidy.room, at)
-    .map((p) => p.userId)
-    .sort()
-    .join(",");
-  if (tidy.changed || afterIds !== beforeIds) await announce(deps, tidy.room);
-  return roomView(tidy.room, at);
+  const { room, changed } = await changePerson(deps, orgId, roomId, { userId, action: "ping" });
+  if (changed) await announce(deps, room);
+  return roomView(room, now(deps));
 }
 
 /** People one call may ring at once. */
@@ -2847,8 +2824,7 @@ export async function inviteToLiveRoom(
   roomId: string,
   input: { userIds: string[]; language?: string | null },
 ) {
-  const room = await liveRoom(deps, orgId, roomId);
-  if (room.status !== "live") throw new NotFoundError("This call has ended", "live_room.ended");
+  const room = await roomControl(deps.db, orgId, roomId);
   await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   const wanted = [...new Set(input.userIds)].filter((id) => id !== userId).slice(0, LIVE_ROOM_MAX_INVITES);
   if (!wanted.length) return { invited: [] as string[], refused: [] as string[] };
@@ -2918,23 +2894,33 @@ export async function inviteToLiveRoom(
 }
 
 export async function leaveLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const room = await liveRoom(deps, orgId, roomId);
-  const iso = now(deps).toISOString();
-  const people = room.people.map((p) => (p.userId === userId ? { ...p, leftAt: iso } : p));
-  const [left] = await deps.db.update(liveVoiceRooms).set({ people }).where(eq(liveVoiceRooms.id, roomId)).returning();
-  if (!left) return;
-  const tidy = await tidyRoom(deps, left);
-  if (tidy.room.status === "live") await announce(deps, tidy.room, true);
+  const { room } = await changePerson(deps, orgId, roomId, { userId, action: "leave" });
+  if (room.status === "live") await announce(deps, room, true);
 }
 
-function requirePresent(room: Room, userId: string, at: Date) {
+function requirePresent<T extends Pick<Room, "people">>(room: T, userId: string, at: Date) {
   if (!presentPeople(room, at).some((p) => p.userId === userId))
     throw new ForbiddenError("You're not in this call", "live_room.not_in");
   return room;
 }
 
 export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  return requirePresent(await liveRoom(deps, orgId, roomId), userId, now(deps));
+  const [room] = await deps.db.select().from(liveVoiceRooms).where(liveCondition(orgId, roomId));
+  return requirePresent(requireLive(room), userId, now(deps));
+}
+
+async function requireCaptionRoom(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+  fields = captionRoom,
+) {
+  return requirePresent(await liveRoom(deps, orgId, roomId, fields), userId, now(deps));
+}
+
+async function requireParticipant(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
+  return requirePresent(await roomControl(deps.db, orgId, roomId), userId, now(deps));
 }
 
 /** WebRTC's offers, answers and candidates between two people in the room, passed on as they are. */
@@ -2946,8 +2932,13 @@ export async function relayLiveSignal(
   to: string,
   data: unknown,
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
-  if (!presentPeople(room, now(deps)).some((p) => p.userId === to)) throw new NotFoundError("Not in this call");
+  const [room] = await deps.db
+    .select({ people: liveVoiceRooms.people })
+    .from(liveVoiceRooms)
+    .where(liveCondition(orgId, roomId));
+  const at = now(deps);
+  const present = presentPeople(requirePresent(requireLive(room), userId, at), at);
+  if (!present.some((p) => p.userId === to)) throw new NotFoundError("Not in this call");
   await publishUserEvent(deps.pubsub, orgId, to, { type: "live.signal", roomId, from: userId, data });
 }
 
@@ -2965,7 +2956,7 @@ export async function askFromLiveRoom(
   roomId: string,
   input: { agentId: string; ask: string; delegationId: string },
 ): Promise<{ askId: string }> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireParticipant(deps, userId, orgId, roomId);
   if (room.hostUserId !== userId)
     throw new ForbiddenError("Only the room's host runs its agents", "live_voice.not_host");
   if (!room.agentIds.includes(input.agentId)) throw new NotFoundError("Agent not in this room");
@@ -3012,26 +3003,32 @@ export async function addLiveLines(
   roomId: string,
   input: { who: { type: "person" | "agent"; id: string }; text: string }[],
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
-  const at = now(deps).toISOString();
-  const lines: LiveRoomLine[] = input
-    .filter((l) =>
-      l.who.type === "person" ? l.who.id === userId : room.hostUserId === userId && room.agentIds.includes(l.who.id),
-    )
-    .flatMap((l) => splitSaid(l.text, LIVE_LINE_CHARS).map((text) => ({ at, who: l.who, text })));
-  if (!lines.length) return;
-  // Appended in the database, so two apps writing at once lose nothing. Past the cap, the oldest of the middle goes.
-  const all = sql`(${liveVoiceRooms.lines} || ${JSON.stringify(lines)}::jsonb)`;
-  const head = `$[0 to ${ROOM_HEAD_LINES - 1}]`;
-  const latest = `$[last - ${LIVE_ROOM_MAX_LINES - ROOM_HEAD_LINES - 1} to last]`;
-  await deps.db
-    .update(liveVoiceRooms)
-    .set({
-      lines: sql`case when jsonb_array_length(${all}) > ${LIVE_ROOM_MAX_LINES}
+  const appended = await withRoster(deps.db, orgId, roomId, async (tx, room, guard) => {
+    requirePresent(room, userId, now(deps));
+    const at = now(deps).toISOString();
+    const lines: LiveRoomLine[] = input
+      .filter((l) =>
+        l.who.type === "person" ? l.who.id === userId : room.hostUserId === userId && room.agentIds.includes(l.who.id),
+      )
+      .flatMap((l) => splitSaid(l.text, LIVE_LINE_CHARS).map((text) => ({ at, who: l.who, text })));
+    if (!lines.length) return null;
+    // Appended in the database, so two apps writing at once lose nothing. Past the cap, the oldest of the middle goes.
+    const all = sql`(${liveVoiceRooms.lines} || ${JSON.stringify(lines)}::jsonb)`;
+    const head = `$[0 to ${ROOM_HEAD_LINES - 1}]`;
+    const latest = `$[last - ${LIVE_ROOM_MAX_LINES - ROOM_HEAD_LINES - 1} to last]`;
+    const [saved] = await tx
+      .update(liveVoiceRooms)
+      .set({
+        lines: sql`case when jsonb_array_length(${all}) > ${LIVE_ROOM_MAX_LINES}
         then jsonb_path_query_array(${all}, ${head}::jsonpath) || jsonb_path_query_array(${all}, ${latest}::jsonpath)
         else ${all} end`,
-    })
-    .where(eq(liveVoiceRooms.id, roomId));
+      })
+      .where(guard)
+      .returning({ id: liveVoiceRooms.id });
+    return saved && { room, lines };
+  });
+  if (!appended) return;
+  const { room, lines } = appended;
   const others = presentPeople(room, now(deps)).filter((p) => p.userId !== userId);
   // Long speech goes in several events, one after the other, so they arrive in the order said.
   for (const group of eventGroups(lines, MAX_NOTIFY_BYTES - EVENT_AROUND_BYTES))
@@ -3049,7 +3046,11 @@ export async function setLiveFloor(
   holder: string | null,
   reason: string,
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const [row] = await deps.db
+    .select({ people: liveVoiceRooms.people, agentIds: liveVoiceRooms.agentIds })
+    .from(liveVoiceRooms)
+    .where(liveCondition(orgId, roomId));
+  const room = requirePresent(requireLive(row), userId, now(deps));
   if (holder && !room.agentIds.includes(holder)) throw new NotFoundError("Agent not in this call");
   await Promise.all(
     presentPeople(room, now(deps)).map((p) =>
@@ -3080,7 +3081,7 @@ export async function pickLiveSpeaker(
   ask: LiveSpeakerAsk = {},
 ): Promise<{ agentId: string | null; when: "now" | "after" | null }> {
   const none = { agentId: null, when: null } as const;
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireCaptionRoom(deps, userId, orgId, roomId, recentRoom(14));
   if (room.hostUserId !== userId || !deps.pickWithSmallModel || !room.agentIds.length) return none;
   const moment = ask.moment ?? "person";
   const speaker = ask.speaking?.agentId ?? null;
@@ -3159,9 +3160,25 @@ export async function endRoom(
   reason: "ended" | "empty",
 ): Promise<Room | null> {
   const at = now(deps);
-  const [room] = await deps.db
+  const room =
+    reason === "empty"
+      ? await deps.db.transaction(async (tx) => {
+          const [row] = await tx
+            .select({ people: liveVoiceRooms.people })
+            .from(liveVoiceRooms)
+            .where(liveCondition(orgId, roomId))
+            .for("no key update");
+          return row && !presentPeople(row, at).length ? closeRoom(tx, liveCondition(orgId, roomId), at) : null;
+        })
+      : await closeRoom(deps.db, liveCondition(orgId, roomId), at);
+  return room ? finishRoom(deps, room, userId, reason) : null;
+}
+
+async function closeRoom(db: Database, guard: ReturnType<typeof liveCondition>, at: Date, people?: LiveRoomPerson[]) {
+  const [room] = await db
     .update(liveVoiceRooms)
     .set({
+      people,
       status: "ended",
       endedAt: at,
       screenAgentIds: [],
@@ -3169,9 +3186,14 @@ export async function endRoom(
       stageFileId: null,
       stageKind: null,
     })
-    .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")))
+    .where(guard)
     .returning();
-  if (!room) return null;
+  return room;
+}
+
+async function finishRoom(deps: LiveVoiceDeps, room: Room, userId: string | null, reason: "ended" | "empty") {
+  const { orgId } = room;
+  const at = room.endedAt ?? now(deps);
   for (const agentId of room.agentIds) {
     screenAutoOptOut.delete(optOutKey(room.id, agentId));
   }
@@ -3192,8 +3214,8 @@ export async function endRoom(
       .update(liveVoiceRooms)
       .set({ reportMessageId: posted.id })
       .where(eq(liveVoiceRooms.id, room.id))
-      .returning();
-    return done ?? room;
+      .returning({ reportMessageId: liveVoiceRooms.reportMessageId });
+    return { ...room, ...done };
   } catch (error) {
     // The lines stay on the room's row.
     deps.log?.warn("live voice: a room's notes couldn't be posted", {
@@ -3205,9 +3227,12 @@ export async function endRoom(
 }
 
 export async function endLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  await requireInRoom(deps, userId, orgId, roomId);
-  const room = await endRoom(deps, userId, orgId, roomId, "ended");
-  return room ? roomView(room, now(deps)) : null;
+  const room = await withRoster(deps.db, orgId, roomId, (db, current, guard) => {
+    const at = now(deps);
+    requirePresent(current, userId, at);
+    return closeRoom(db, guard, at);
+  });
+  return roomView(await finishRoom(deps, room, userId, "ended"), now(deps));
 }
 
 /** A transcript file's moment, in its title (`2026-12-03 14:05 UTC`) and in its name. */
@@ -4228,6 +4253,60 @@ function watchPointCards(
   };
 }
 
+// House and Gemini use the same active clock. Only a muted room voice is free.
+function watchRelay(
+  deps: LiveVoiceDeps,
+  pending: PendingRelay,
+  watch: Watch,
+  session: Pick<ReturnType<typeof houseSession>, "started" | "muted" | "command">,
+  call: ReturnType<typeof agentCall> | null,
+  lastTick: number,
+  control?: { pointer?: PointerTimings; skipSummary: () => boolean },
+) {
+  const { brain, sessionId: id, engine, kind, maxSeconds } = pending;
+  let activeMs = 0;
+  const tick = () => {
+    const at = Date.now();
+    if (session.started() && !(kind === "call" && session.muted())) activeMs += at - lastTick;
+    lastTick = at;
+    watch.seconds = Math.round(activeMs / 1000);
+  };
+  const close = () => session.command({ type: "session.close" });
+  watch.timers.push(unref(setInterval(tick, 1000) as unknown as ReturnType<typeof setTimeout>));
+  watch.timers.push(unref(setTimeout(close, maxSeconds * 1000)));
+  if (call && brain) {
+    const startedAt = Date.now();
+    watch.onEnd = () => {
+      logTimings(deps, id, engine, call.timings(), control?.pointer);
+      // A pending native confirmation is not the outcome of the requested action.
+      if (control?.skipSummary()) return Promise.resolve();
+      return postCallSummary(deps, brain, id, call.lines(), startedAt);
+    };
+    const idle = setInterval(() => {
+      call.tellTime();
+      if (call.idleFor() > AGENT_CALL_IDLE_MS) close();
+    }, 30000);
+    watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
+  }
+  return tick;
+}
+
+function closeRelay(
+  deps: LiveVoiceDeps,
+  id: string,
+  upstream: SidebandSocket | null,
+  client: RelayClient,
+  reason: string,
+  seconds: number | null,
+) {
+  for (const socket of [upstream, client]) {
+    try {
+      socket?.close();
+    } catch {}
+  }
+  void settle(deps, id, reason, seconds).catch(() => {});
+}
+
 /**
  * The app opened its relay socket with a ticket: the model's socket opens with the server's key, and the session runs
  * here until either side closes. What the app sends: JSON commands (GPT-Live's dialect) and its microphone as binary
@@ -4254,9 +4333,7 @@ export function openHouseRelay(
 
   let upstream: SidebandSocket | null = null;
   let ended = false;
-  // What is billed: every second it runs, except, on a room, the seconds its voice is muted (the model hears nothing).
-  let activeMs = 0;
-  let lastTick = Date.now();
+  const openedAt = Date.now();
   const watch: Watch = { socket: null, seconds: 0, timers: [] };
   watching.set(id, watch);
 
@@ -4550,29 +4627,10 @@ export function openHouseRelay(
     close: () => upstream?.close(),
   };
 
-  const tick = () => {
-    const at = Date.now();
-    if (session.started() && !(kind === "call" && session.muted())) activeMs += at - lastTick;
-    lastTick = at;
-    watch.seconds = Math.round(activeMs / 1000);
-  };
-  const ticker = setInterval(tick, 1000);
-  watch.timers.push(unref(ticker as unknown as ReturnType<typeof setTimeout>));
-  watch.timers.push(unref(setTimeout(() => session.command({ type: "session.close" }), maxSeconds * 1000)));
-  if (call && brain) {
-    const startedAt = Date.now();
-    watch.onEnd = () => {
-      logTimings(deps, id, "house", call.timings(), pointer);
-      // A control transcript can describe a pending native confirmation, not the outcome.
-      if (requestedNativeReview) return Promise.resolve();
-      return postCallSummary(deps, brain, id, call.lines(), startedAt);
-    };
-    const idle = setInterval(() => {
-      call.tellTime();
-      if (call.idleFor() > AGENT_CALL_IDLE_MS) session.command({ type: "session.close" });
-    }, 30_000);
-    watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
-  }
+  const tick = watchRelay(deps, pending, watch, session, call, openedAt, {
+    pointer,
+    skipSummary: () => requestedNativeReview,
+  });
 
   function finish(reason: string) {
     if (ended) return;
@@ -4581,13 +4639,7 @@ export function openHouseRelay(
     flushAudio();
     points?.reset();
     const seconds = watch.seconds;
-    try {
-      upstream?.close();
-    } catch {}
-    try {
-      client.close();
-    } catch {}
-    void settle(deps, id, reason, seconds).catch(() => {});
+    closeRelay(deps, id, upstream, client, reason, seconds);
   }
 
   try {
@@ -4668,15 +4720,14 @@ const GEMINI_MAX_RESUMES = 20;
 function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: RelayClient) {
   if (!pending.gemini) return null;
   const gemini: NonNullable<PendingRelay["gemini"]> = pending.gemini;
-  const { sessionId: id, setup, brain, maxSeconds, kind, orgId } = pending;
+  const { sessionId: id, setup, brain, maxSeconds, orgId } = pending;
 
   let upstream: SidebandSocket | null = null;
   /** Which socket is the current one: an old one's late messages and close are ignored. */
   let generation = 0;
   let resumes = 0;
   let ended = false;
-  let activeMs = 0;
-  let lastTick = Date.now();
+  const openedAt = Date.now();
   const watch: Watch = { socket: null, seconds: 0, timers: [] };
   watching.set(id, watch);
 
@@ -4713,27 +4764,7 @@ function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: Rel
     close: () => upstream?.close(),
   };
 
-  const tick = () => {
-    const at = Date.now();
-    if (session.started() && !(kind === "call" && session.muted())) activeMs += at - lastTick;
-    lastTick = at;
-    watch.seconds = Math.round(activeMs / 1000);
-  };
-  const ticker = setInterval(tick, 1000);
-  watch.timers.push(unref(ticker as unknown as ReturnType<typeof setTimeout>));
-  watch.timers.push(unref(setTimeout(() => session.command({ type: "session.close" }), maxSeconds * 1000)));
-  if (call && brain) {
-    const startedAt = Date.now();
-    watch.onEnd = () => {
-      logTimings(deps, id, "gemini", call.timings());
-      return postCallSummary(deps, brain, id, call.lines(), startedAt);
-    };
-    const idle = setInterval(() => {
-      call.tellTime();
-      if (call.idleFor() > AGENT_CALL_IDLE_MS) session.command({ type: "session.close" });
-    }, 30_000);
-    watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
-  }
+  const tick = watchRelay(deps, pending, watch, session, call, openedAt);
 
   function finish(reason: string) {
     if (ended) return;
@@ -4743,13 +4774,7 @@ function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: Rel
     const seconds = watch.seconds;
     const cost = session.cost();
     watch.gemini = { costNanoUsd: cost.costNanoUsd, reported: cost.reported, started: session.started() };
-    try {
-      upstream?.close();
-    } catch {}
-    try {
-      client.close();
-    } catch {}
-    void settle(deps, id, reason, seconds).catch(() => {});
+    closeRelay(deps, id, upstream, client, reason, seconds);
   }
 
   /** Opens the model's socket: the session's first, or a new one resuming it. */

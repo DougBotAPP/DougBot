@@ -1,8 +1,9 @@
 import type { WikiPageSummary } from "@dougbot/client";
-import { prefixLines, wikiQuery, wrapSelection } from "@dougbot/client/lib/wiki";
+import { completeWikiLink, wikiQuery, wikiTools } from "@dougbot/client/lib/wiki";
 import { Button, Kbd, modKey, Segmented } from "@dougbot/ui";
 import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { wikiSuggestions } from "@/lib/composer-search";
 import { Markdown } from "@/lib/markdown";
 import { useWikiLinkRenderer } from "./WikiLinks";
 
@@ -52,13 +53,7 @@ export function WikiEditor({
     }
   });
 
-  const q = token?.query.trim().toLowerCase() ?? "";
-  const suggestions = token
-    ? pages
-        .filter((p) => !q || p.title.toLowerCase().includes(q))
-        .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)))
-        .slice(0, 8)
-    : [];
+  const suggestions = token ? wikiSuggestions(pages, token.query) : [];
   const open = suggestions.length > 0;
   const current = Math.min(active, Math.max(0, suggestions.length - 1));
 
@@ -71,45 +66,11 @@ export function WikiEditor({
     const el = ref.current;
     return { start: el?.selectionStart ?? value.length, end: el?.selectionEnd ?? value.length };
   };
-  const tools = {
-    bold: () => {
-      const s = sel();
-      apply(wrapSelection(value, s.start, s.end, "**", "**", t("wiki.editor.boldText")));
-    },
-    italic: () => {
-      const s = sel();
-      apply(wrapSelection(value, s.start, s.end, "_", "_", t("wiki.editor.italicText")));
-    },
-    heading: () => {
-      const s = sel();
-      apply(prefixLines(value, s.start, s.end, "## "));
-    },
-    list: () => {
-      const s = sel();
-      apply(prefixLines(value, s.start, s.end, "- "));
-    },
-    task: () => {
-      const s = sel();
-      apply(prefixLines(value, s.start, s.end, "- [ ] "));
-    },
-    link: () => {
-      const s = sel();
-      apply(wrapSelection(value, s.start, s.end, "[[", "]]", t("wiki.editor.linkText")));
-    },
-    code: () => {
-      const s = sel();
-      apply(wrapSelection(value, s.start, s.end, "`", "`", t("wiki.editor.codeSample")));
-    },
-  };
-
+  const tools = wikiTools(value, sel, apply, t, true);
   const pick = (page: WikiPageSummary) => {
     if (!token) return;
-    const caret = token.start + 2 + token.query.length;
-    const rest = value.slice(caret).replace(/^\]\]/, "");
-    const inserted = `[[${page.title}]]`;
-    const next = value.slice(0, token.start) + inserted + rest;
     setToken(null);
-    apply({ text: next, start: token.start + inserted.length, end: token.start + inserted.length });
+    apply(completeWikiLink(value, token, page.title));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

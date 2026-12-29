@@ -3,7 +3,7 @@ import type { Executor } from "@dougbot/db";
 import type { BrainTool } from "../brains/types";
 import { cutText } from "../format";
 import { addRunStep } from "../runs";
-import type { JsonSchema } from "../tools/json-schema";
+import { isSchemaData, isSchemaMap, isSchemaObject, type JsonSchema } from "../tools/json-schema";
 import { toBrainSchema } from "../tools/schema-compat";
 
 /**
@@ -27,18 +27,17 @@ export const LISTED_MAX_LENGTH_FROM = 4000;
 export function listedSchema(schema: JsonSchema): JsonSchema {
   const lean = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(lean);
-    if (!node || typeof node !== "object") return node;
-    const out: Record<string, unknown> = {};
+    if (!isSchemaObject(node)) return node;
+    const out = { ...node };
     for (const [key, value] of Object.entries(node)) {
-      if (key === "minLength" && typeof value === "number" && value <= 1) continue;
-      if (key === "maxLength" && typeof value === "number" && value >= LISTED_MAX_LENGTH_FROM) continue;
-      // `properties` maps names to schemas, never bounds: a property may be called `maxLength`.
-      out[key] =
-        key === "properties" && value && typeof value === "object"
-          ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, lean(s)]))
-          : key === "enum" || key === "required" || key === "const" || key === "default"
-            ? value
-            : lean(value);
+      if (
+        (key === "minLength" && typeof value === "number" && value <= 1) ||
+        (key === "maxLength" && typeof value === "number" && value >= LISTED_MAX_LENGTH_FROM)
+      ) {
+        delete out[key];
+      } else if (isSchemaMap(key) && isSchemaObject(value)) {
+        out[key] = Object.fromEntries(Object.entries(value).map(([name, s]) => [name, lean(s)]));
+      } else if (!isSchemaData(key) && typeof value === "object") out[key] = lean(value);
     }
     return out;
   };
@@ -60,19 +59,22 @@ export function mcpListing(tools: readonly BrainTool[]): McpToolInfo[] {
   }));
 }
 
-const sizeOf = (v: unknown) => JSON.stringify(v ?? null).length;
-
 /** How many of the heaviest tools a run's context step keeps, each as its name and size alone, never its description. */
 export const TOOLS_LIST_HEAVIEST = 20;
 
 /** How heavy a listing is: count, characters of the whole, of its descriptions, and its heaviest tools. */
 export function toolsListWeight(listed: readonly McpToolInfo[], top = TOOLS_LIST_HEAVIEST) {
-  const each = listed.map((t) => ({ name: t.name, chars: sizeOf(t), description: t.description.length }));
+  const each = listed.map((t) => ({
+    name: t.name,
+    chars: JSON.stringify(t).length,
+    description: t.description.length,
+  }));
   return {
     count: listed.length,
-    chars: sizeOf(listed),
+    // JSON arrays add two brackets and one comma between adjacent elements.
+    chars: each.reduce((n, t) => n + t.chars, 2 + Math.max(0, each.length - 1)),
     descriptionChars: each.reduce((n, t) => n + t.description, 0),
-    heaviest: [...each]
+    heaviest: each
       .sort((a, b) => b.chars - a.chars)
       .slice(0, top)
       .map((t) => [t.name, t.chars] as const),
@@ -80,7 +82,7 @@ export function toolsListWeight(listed: readonly McpToolInfo[], top = TOOLS_LIST
 }
 
 /** Runs whose listing was already recorded, with its size: a run's turns list again, and the same list once is enough. */
-const recorded = new Map<string, number>();
+const recorded = new Map<string, { orgId: string; chars: number; truncated: number }>();
 const RECORDED_MAX = 2000;
 
 /** Keeps the listing's weight on the run (once per run and size); never fails the listing. */
@@ -92,8 +94,13 @@ export function recordToolsList(
 ) {
   const truncated = total !== undefined && total > listed.length ? total - listed.length : 0;
   const weight = { ...toolsListWeight(listed), ...(truncated > 0 ? { truncated } : {}) };
-  if (recorded.get(id.runId) === weight.chars) return;
+  const last = recorded.get(id.runId);
+  if (last?.orgId === id.orgId && last.chars === weight.chars && last.truncated === truncated) return;
   if (recorded.size >= RECORDED_MAX) recorded.clear();
-  recorded.set(id.runId, weight.chars);
-  void addRunStep(db, { id: id.runId, orgId: id.orgId }, "context", { toolsList: weight }).catch(() => {});
+  const entry = { orgId: id.orgId, chars: weight.chars, truncated };
+  recorded.set(id.runId, entry);
+  void addRunStep(db, { id: id.runId, orgId: id.orgId }, "context", { toolsList: weight }).catch(() => {
+    // A delayed failure must not evict a newer measurement for the same run.
+    if (recorded.get(id.runId) === entry) recorded.delete(id.runId);
+  });
 }

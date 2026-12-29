@@ -12,7 +12,7 @@ import {
   type ToolContext,
   type ToolSideEffects,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -38,20 +38,7 @@ async function lodiRun(userId: string, body: string): Promise<ToolContext & { dm
     author: { type: "person", userId },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodi.id,
-      channelId: dm.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { agentId: lodi.id, channelId: dm.id, status: "running" });
   return {
     db: f.db,
     orgId: f.org.id,

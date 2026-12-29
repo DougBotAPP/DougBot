@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { orgTopic } from "@dougbot/adapters";
 import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   addChannelMember,
   CHANNEL_KEYS,
@@ -243,51 +244,48 @@ describe("channel exceptions", () => {
     expect(final.find((r) => r.agentId === f.agent.id)?.pendingMessageIds).toEqual([second.id, third.id]);
   });
 
-  test("a routine whose creator may no longer send there pauses; a new one is refused", async () => {
-    const { bia } = await world();
-    await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, f.agent.id));
-    const routineDeps = { db: f.db, pubsub: f.pubsub, context: f.context };
-    const input = {
-      agentId: f.agent.id,
-      prompt: "Resuma o dia.",
-      target: { type: "channel" as const, channelId: f.general.id },
-      trigger: { type: "schedule" as const, phrase: "todo dia às 9h" },
-    };
-    const routine = await createRoutine(routineDeps, bia.id, f.org.id, input);
-    await set({ type: "person", id: bia.id }, [], ["post"]);
-    await expect(createRoutine(routineDeps, bia.id, f.org.id, input)).rejects.toMatchObject({
-      code: "routine.creator_cannot_post",
+  for (const owner of [false, true])
+    test(`7bfaca1bbe: queued routines recheck channel overrides for an agent ${owner ? "owner" : "manager"}`, async () => {
+      const { bia } = await world();
+      const role = await createRole(f.db, f.owner.id, f.org.id, { name: "Rotinas", permissions: ["manage_routines"] });
+      await setMemberRoles(f.db, f.owner.id, f.org.id, bia.id, [role.id]);
+      if (owner) await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, f.agent.id));
+      const d = { ...deps(), context: f.context };
+      const input = {
+        agentId: f.agent.id,
+        prompt: "Resuma o dia.",
+        target: { type: "channel" as const, channelId: f.general.id },
+        trigger: { type: "schedule" as const, phrase: "todo dia às 9h" },
+      };
+      const checked = [];
+      for (const target of [
+        { type: "person", id: bia.id },
+        { type: "role", id: role.id },
+      ] as const) {
+        for (const denied of owner ? ["post"] : ["talk_to_agents", "post"]) {
+          const routine = await createRoutine(d, bia.id, f.org.id, input);
+          const [run] = await f.db
+            .insert(schema.routineRuns)
+            .values({ orgId: f.org.id, routineId: routine.id, at: new Date(), trigger: "schedule" })
+            .returning();
+          await set(target, [], [denied]);
+          if (denied === "post")
+            await expect(createRoutine(d, bia.id, f.org.id, input)).rejects.toMatchObject({
+              code: "routine.creator_cannot_post",
+            });
+          await executeRoutineRun(d, run?.id ?? "");
+          const [after] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, routine.id));
+          checked.push({ denied, after });
+          await set(target, [], []);
+        }
+      }
+      exhaust(checked, ({ denied, after }) =>
+        expect(after).toMatchObject({
+          active: false,
+          pausedReason: denied === "post" ? "creator_no_access" : "audience",
+        }),
+      );
     });
-    const [run] = await f.db
-      .insert(schema.routineRuns)
-      .values({ orgId: f.org.id, routineId: routine.id, at: new Date(), trigger: "schedule", status: "queued" })
-      .returning();
-    await executeRoutineRun(routineDeps, run?.id ?? "");
-    const [after] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, routine.id));
-    expect(after).toMatchObject({ active: false, pausedReason: "creator_no_access" });
-  });
-
-  test("a routine whose creator may no longer call agents there pauses, as their own message would wake nobody", async () => {
-    const { bia } = await world();
-    // Not the agent's owner (who always calls it): someone who runs routines for the workspace.
-    const ops = await createRole(f.db, f.owner.id, f.org.id, { name: "Rotinas", permissions: ["manage_routines"] });
-    await setMemberRoles(f.db, f.owner.id, f.org.id, bia.id, [ops.id]);
-    const routineDeps = { db: f.db, pubsub: f.pubsub, context: f.context };
-    const routine = await createRoutine(routineDeps, bia.id, f.org.id, {
-      agentId: f.agent.id,
-      prompt: "Resuma o dia.",
-      target: { type: "channel" as const, channelId: f.general.id },
-      trigger: { type: "schedule" as const, phrase: "todo dia às 9h" },
-    });
-    await set({ type: "person", id: bia.id }, [], ["talk_to_agents"]);
-    const [run] = await f.db
-      .insert(schema.routineRuns)
-      .values({ orgId: f.org.id, routineId: routine.id, at: new Date(), trigger: "schedule", status: "queued" })
-      .returning();
-    await executeRoutineRun(routineDeps, run?.id ?? "");
-    const [after] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, routine.id));
-    expect(after).toMatchObject({ active: false, pausedReason: "audience" });
-  });
 
   test("Gerenciar o canal: an allow lets a member manage it while in it; a deny never takes it from who holds it", async () => {
     const { bia, cara, everyone } = await world();

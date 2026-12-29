@@ -237,13 +237,20 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
       email: "ana@example.com",
       role: "member",
       status: "pending",
-      expiresAt: NOW.toISOString(),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       createdAt: NOW.toISOString(),
     });
     await open(sent);
     const done = cardRow("ana@example.com");
     expect(done.querySelector(".rq-open")).toBeNull();
     expect(done.textContent).toContain("Convite enviado: ana@example.com");
+    cleanup();
+
+    const stale = seedState();
+    stale.messages.push(offer("c-inv", "invite_people", { emails: ["ana@example.com"], why: "Design." }));
+    stale.invitations.push(...sent.invitations.map((i) => ({ ...i, expiresAt: new Date(0).toISOString() })));
+    await open(stale);
+    expect(cardRow("ana@example.com").querySelector(".rq-open")).not.toBeNull();
   });
 });
 

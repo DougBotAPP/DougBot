@@ -1,5 +1,6 @@
-import { boolean, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -15,9 +16,7 @@ export const importItems = pgTable(
   "import_items",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The app it came from (`openmausbot`, `openclaw`, `agenteschat`…). */
     sourceApp: text().notNull(),
     /** The package or workspace in that app. */
@@ -33,8 +32,8 @@ export const importItems = pgTable(
     /** A channel that already existed: the import only joined its agents to it (it must never delete it). */
     adopted: boolean().notNull().default(false),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [unique("import_items_source_item").on(t.orgId, t.createdByUserId, t.sourceApp, t.sourceRef, t.kind, t.key)],
 );

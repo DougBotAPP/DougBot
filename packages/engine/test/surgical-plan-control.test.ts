@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   agentAiState,
   batchSetAiCockpit,
@@ -813,4 +814,62 @@ test("right hand (Doug): workspace scope persists in getAiCockpit and respects b
   expect(resolvedPrimary.kind).toBe("codex");
   expect(resolvedPrimary.account?.id).toBe(ids.gpt);
   expect(resolvedPrimary.unavailable).toBeUndefined();
+});
+
+// 9f13c04112 — switching the primary must also switch the model checked by the card.
+test("AI inventory property: followPrimary checks the same model policy as the turn", async () => {
+  f = await setup();
+  const { db, owner, org, pubsub, gateway } = f;
+  const { ids, agent } = await seedAccounts(f, "system");
+  const run = await seedChatRun(f, agent.id);
+  const deps = { db, gateway, machines: { status: async (id: string) => statusOf(id, "system") } };
+  await setStandInOrder({ db, pubsub }, owner.id, org.id, [ids.gpt]);
+  const cases = [];
+  for (const [followPrimary, allowed, brainModel] of product([false, true], [true, false], ["sonnet", "opus"])) {
+    const current = {
+      ...agent,
+      brainModel,
+      brainChain: { mode: "queue" as const, followPrimary, end: "stop" as const },
+    };
+    const id = followPrimary ? ids.gpt : ids.c1;
+    const model = followPrimary ? "gpt-6.2-sol" : brainModel;
+    await db.update(schema.machineAccounts).set({ policy: { allowedModels: [allowed ? model : "unrelated"] } });
+    const plan = await resolveBrain(deps, current, run, run.threadRootId);
+    cases.push({
+      model,
+      id,
+      allowed,
+      planned: plan.model,
+      account: plan.account?.id,
+      code: plan.unavailable?.code,
+      card: await agentAiState(deps, current),
+    });
+  }
+  exhaust(cases, ({ model, id, allowed, planned, account, code, card }) => {
+    expect(planned).toBe(model);
+    expect(account).toBe(id);
+    expect(code).toBe(allowed ? undefined : "plan_limit");
+    expect(card).toEqual({ state: allowed ? "ready" : "waiting" });
+  });
+});
+
+test("AI inventory property: the computer's own sign-in waits at its stored limit and recovers after renewal", async () => {
+  f = await setup();
+  const { db, gateway } = f;
+  const { agent, machineId } = await seedAccounts(f, "system");
+  const current = { ...agent, brainAccountId: null };
+  const deps = { db, gateway, machines: { status: async (id: string) => statusOf(id, "system") } };
+  const run = await seedChatRun(f, agent.id);
+  const [machine] = await db.select().from(schema.machines).where(eq(schema.machines.id, machineId));
+  if (!machine) throw new Error("missing computer");
+  for (const usedPercent of [0, 99, 100, 30]) {
+    await db
+      .update(schema.machines)
+      .set({ executors: { ...machine.executors, ownUsage: { claude_code: reading(usedPercent) } } })
+      .where(eq(schema.machines.id, machineId));
+    const plan = await resolveBrain(deps, current, run, run.threadRootId);
+    expect(plan.account).toBeUndefined();
+    expect(plan.unavailable?.code).toBe(usedPercent === 100 ? "plan_limit" : undefined);
+    expect(await agentAiState(deps, current)).toEqual({ state: usedPercent === 100 ? "waiting" : "ready" });
+  }
 });

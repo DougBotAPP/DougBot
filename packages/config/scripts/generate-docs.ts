@@ -10,14 +10,13 @@ const root = resolve(import.meta.dir, "../../..");
 const envExamplePath = resolve(root, ".env.example");
 
 const entries = Object.entries(envVars) as [string, EnvVarDefinition][];
-const sections = [...new Set(entries.map(([, d]) => d.section))];
-
-function defaultOf(def: EnvVarDefinition): string | undefined {
-  const parsed = def.schema.safeParse(undefined);
-  return parsed.success && parsed.data !== undefined ? String(parsed.data) : undefined;
+const sections = new Map<string, typeof entries>();
+for (const entry of entries) {
+  const { section } = entry[1];
+  const bucket = sections.get(section);
+  if (bucket) bucket.push(entry);
+  else sections.set(section, [entry]);
 }
-
-const isRequired = (def: EnvVarDefinition) => !def.schema.safeParse(undefined).success;
 
 function renderEnvExample(): string {
   const lines = [
@@ -26,11 +25,12 @@ function renderEnvExample(): string {
     "# Copy to `.env` and fill in the required values. Tests never read this file.",
     "",
   ];
-  for (const section of sections) {
+  for (const [section, variables] of sections) {
     lines.push(`# ── ${section} ${"─".repeat(Math.max(0, 60 - section.length))}`, "");
-    for (const [name, def] of entries.filter(([, d]) => d.section === section)) {
-      const fallback = defaultOf(def);
-      const required = isRequired(def);
+    for (const [name, def] of variables) {
+      const parsed = def.schema.safeParse(undefined);
+      const required = !parsed.success;
+      const fallback = parsed.success && parsed.data !== undefined ? String(parsed.data) : undefined;
       lines.push(`# ${def.description.replaceAll("**", "").replaceAll("`", "")}`);
       if (def.example) lines.push(`# Example: ${def.example}`);
       lines.push(required ? "# Required." : fallback === undefined ? "# Optional." : `# Default: ${fallback}`);

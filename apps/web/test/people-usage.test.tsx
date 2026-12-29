@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 
 setupDom();
 
@@ -407,4 +408,54 @@ describe("a request for more, in the inbox of who decides", () => {
     await click(screen().getAllByRole("button", { name: "Recusar" })[0] as HTMLElement);
     expect(state.calls.some((c) => c.method === "orgs.refuseMoreUsage")).toBe(true);
   });
+});
+
+// d7d8d4ca3f b71c33eed9 fde2915cf8. Changing month or billing mix must not move export into the filters
+// or make every person's amount an estimate.
+test("people export property: month, filters, limits and estimates follow the displayed rows", async () => {
+  const base = people.people[0];
+  if (!base) throw new Error("Missing usage fixture");
+  for (const [month, label, mix] of [
+    ["01", "Janeiro", "none"],
+    ["03", "Março", "mixed"],
+    ["12", "Dezembro", "all"],
+  ] as const) {
+    const state = seedState();
+    const rows = [...product([null, 30, 1234.5], [false, true])].map(([limitUsd, plan], i) => ({
+      ...base,
+      userId: `sample-${i}`,
+      name: `Person ${i}`,
+      estimated: mix === "all" || (mix === "mixed" && plan),
+      limitUsd,
+      state: limitUsd === null ? ("none" as const) : limitUsd === 30 ? ("at" as const) : ("near" as const),
+    }));
+    state.peopleUsage = { ...people, people: rows, month: `2026-${month}`, plansOnly: mix === "all" };
+    await renderApp(`/org/${ORG_ID}/settings/usage`, { api: createFakeApi(state) });
+    await settle(5);
+    await tab("Pessoas");
+    const actions = screen().getByRole("button", { name: "Exportar CSV" }).closest(".pu-head__acts");
+    expect(text(actions)).toContain("Uso");
+    expect(text(actions)).toContain("Limites");
+    expect(text(actions?.closest(".pu-head"))).toContain(`${label} · 6 pessoas`);
+    const table = screen().getByRole("table");
+    const hint = within(table).queryByRole("button", { name: "Sobre o preço da API" });
+    expect(Boolean(hint)).toBe(rows.some((p) => p.estimated));
+    exhaust(rows, (p) => {
+      const row = within(table).getByText(p.name).closest("tr");
+      const line = row?.querySelector(".pu-meter__line");
+      expect(text(line?.querySelector("b"))).toBe(p.estimated ? "≈ US$ 30,00" : "US$ 30,00");
+      expect(text(line?.querySelector(".muted"))).toBe(
+        p.limitUsd === null ? "· sem limite" : p.limitUsd === 30 ? "de 30" : "de 1.234,5",
+      );
+    });
+    const toggles = Array.from(document.querySelectorAll(".ac-toolbar .ac-filtertoggle"));
+    expect(toggles).toHaveLength(3);
+    exhaust(toggles, (toggle) => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+    const at = toggles.find((t) => text(t).includes("No limite"));
+    if (!at) throw new Error("Missing usage filter");
+    await click(at);
+    expect(at.getAttribute("aria-pressed")).toBe("true");
+    exhaust(rows, (p) => expect(Boolean(within(table).queryByText(p.name))).toBe(p.state === "at"));
+    cleanup();
+  }
 });

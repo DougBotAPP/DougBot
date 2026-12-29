@@ -8,7 +8,20 @@ export const isIdHandle = (handle: string) => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 const AGNOMEN = /^(?:jr|sr|ii|iii|iv|j[uú]nior|filho|neto|sobrinho)\.?$/i;
 
 /** Han, kana or Hangul first: a name with no initials, whose first glyph alone fills a small tile, as on the phone. */
-const CJK_START = /^[\u1100-\u11ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
+const CJK_START = /^[\u1100-\u11ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\p{Script=Han}]/u;
+
+const first = (word: string, offset = 0) => {
+  const cp = word.codePointAt(offset);
+  return cp === undefined ? "" : String.fromCodePoint(cp);
+};
+
+/** The first word starting with a letter or digit, or the first symbol for an all-symbol name. */
+export function nameStart(name: string) {
+  const trimmed = name.trim();
+  const word = /^[\p{L}\p{N}]/u.test(trimmed) ? trimmed : (trimmed.match(/(?:^|\s)([\p{L}\p{N}]\S*)/u)?.[1] ?? trimmed);
+  const head = first(word);
+  return { initial: head.toUpperCase() || "?", second: first(word, head.length).trim() };
+}
 
 /**
  * 1–2 letters: "Ada" → "A"; "Marina Souza" → "MS"; "Christopher Alexander Montgomery III" → "CM"; "佐藤 花子" → "佐". A
@@ -16,14 +29,20 @@ const CJK_START = /^[\u1100-\u11ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-
  * emoji is two UTF-16 units, and half of one draws as "�".
  */
 export function initialsOf(name: string): string {
+  return nameInitials(name, false);
+}
+
+export function nameInitials(name: string, twoForSingle: boolean): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const lettered = words.filter((w) => /^[\p{L}\p{N}]/u.test(w));
   const named = lettered.length > 0 ? lettered : words;
   const parts = named.length > 2 && AGNOMEN.test(named[named.length - 1] ?? "") ? named.slice(0, -1) : named;
-  const first = (w: string | undefined) => Array.from(w ?? "")[0] ?? "";
-  if (parts.length === 0) return "?";
-  if (parts.length === 1 || CJK_START.test(parts[0] ?? "")) return first(parts[0]).toUpperCase() || "?";
-  return `${first(parts[0])}${first(parts[parts.length - 1])}`.toUpperCase();
+  const word = parts[0];
+  if (!word) return "?";
+  const head = first(word);
+  if (CJK_START.test(word)) return head.toUpperCase();
+  if (parts.length === 1) return (head + (twoForSingle ? first(word, head.length) : "")).toUpperCase();
+  return (head + first(parts[parts.length - 1] ?? "")).toUpperCase();
 }
 
 /**

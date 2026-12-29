@@ -14,18 +14,13 @@ import {
   waitingOnPerson,
   waitingOnPersonBlock,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 setDefaultTimeout(30_000);
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const deps = () => ({ db: f.db, pubsub: f.pubsub });
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
 
 /** Dev asks which environment for "deploy it"; anything else gets a plain answer. */
 const reply = (req: ModelRequest) => {
@@ -45,19 +40,20 @@ const reply = (req: ModelRequest) => {
   return { chunks: ["Feito."] };
 };
 
-const post = (body: string, userId = f.owner.id) => postPersonMessage(deps(), userId, f.org.id, f.general.id, { body });
+const post = (f: Fixture, body: string, userId = f.owner.id) =>
+  postPersonMessage(deps(f), userId, f.org.id, f.general.id, { body });
 
-const systemOf = (said: string) =>
+const systemOf = (f: Fixture, said: string) =>
   systemText(f.provider.calls.find((c) => JSON.stringify(c.request.messages).includes(said))?.request.system ?? "");
 
 test("an open question waits on the person it is for, and leaves the list once answered", async () => {
-  f = await setup({ askUser: true, reply });
-  expect(await listWaiting(deps(), f.owner.id, f.org.id)).toEqual({ items: [], count: 0 });
+  const f = await setup({ askUser: true, reply });
+  expect(await listWaiting(deps(f), f.owner.id, f.org.id)).toEqual({ items: [], count: 0 });
 
-  await post("@dev deploy it");
+  await post(f, "@dev deploy it");
   await drainOutbox(f.db, f.handlers);
   const [q] = await f.db.select().from(schema.agentQuestions);
-  const waiting = await listWaiting(deps(), f.owner.id, f.org.id);
+  const waiting = await listWaiting(deps(f), f.owner.id, f.org.id);
   expect(waiting.count).toBe(1);
   expect(waiting.items[0]).toMatchObject({
     kind: "agent_question",
@@ -69,19 +65,19 @@ test("an open question waits on the person it is for, and leaves the list once a
 
   // Nobody else's list holds it.
   const bia = await addMember(f.db, f.org.id, "member", "bia");
-  expect((await listWaiting(deps(), bia.id, f.org.id)).count).toBe(0);
+  expect((await listWaiting(deps(f), bia.id, f.org.id)).count).toBe(0);
 
-  await answerQuestion(deps(), f.owner.id, f.org.id, q?.id ?? "", { text: "staging" });
-  expect((await listWaiting(deps(), f.owner.id, f.org.id)).count).toBe(0);
+  await answerQuestion(deps(f), f.owner.id, f.org.id, q?.id ?? "", { text: "staging" });
+  expect((await listWaiting(deps(f), f.owner.id, f.org.id)).count).toBe(0);
 });
 
 test("oldest first, one conversation's on request, and nothing from a conversation the person can't read", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
   const closed = await createChannel(f.db, f.owner.id, f.org.id, { name: "cofre", visibility: "private" });
   const wait = (key: string, source: Record<string, unknown>, text: string) =>
-    notify(deps(), {
+    notify(deps(f), {
       orgId: f.org.id,
       userIds: [bia.id],
       kind: "agent_question",
@@ -95,7 +91,7 @@ test("oldest first, one conversation's on request, and nothing from a conversati
   await wait("w:2", { channelId: closed.id }, "Do cofre?");
   await wait("w:3", {}, "Sem conversa?");
   // Not waiting: in the inbox, never in this list.
-  await notify(deps(), {
+  await notify(deps(f), {
     orgId: f.org.id,
     userIds: [bia.id],
     kind: "mention",
@@ -105,15 +101,15 @@ test("oldest first, one conversation's on request, and nothing from a conversati
     latest: { text: "oi" },
   });
 
-  const all = await listWaiting(deps(), bia.id, f.org.id);
+  const all = await listWaiting(deps(f), bia.id, f.org.id);
   expect(all.items.map((i) => i.question)).toEqual(["Primeira?", "Sem conversa?"]);
   expect(all.count).toBe(2);
-  const here = await listWaiting(deps(), bia.id, f.org.id, { channelId: f.general.id });
+  const here = await listWaiting(deps(f), bia.id, f.org.id, { channelId: f.general.id });
   expect(here.items.map((i) => i.question)).toEqual(["Primeira?"]);
 
   // Let into the private channel, its question shows.
   await addChannelMember(f.db, f.owner.id, f.org.id, closed.id, { userId: bia.id });
-  expect((await listWaiting(deps(), bia.id, f.org.id)).items.map((i) => i.question)).toEqual([
+  expect((await listWaiting(deps(f), bia.id, f.org.id)).items.map((i) => i.question)).toEqual([
     "Primeira?",
     "Do cofre?",
     "Sem conversa?",
@@ -121,7 +117,7 @@ test("oldest first, one conversation's on request, and nothing from a conversati
 });
 
 test("another agent reads what already waits on the person, only while something does; the asker isn't told twice", async () => {
-  f = await setup({ askUser: true, reply });
+  const f = await setup({ askUser: true, reply });
   const ops = await createAgent(
     f.db,
     f.owner.id,
@@ -131,11 +127,11 @@ test("another agent reads what already waits on the person, only while something
   );
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: ops.id });
 
-  await post("@ops first hello");
+  await post(f, "@ops first hello");
   await drainOutbox(f.db, f.handlers);
-  expect(systemOf("@ops first hello")).not.toContain("# Already waiting on this person");
+  expect(systemOf(f, "@ops first hello")).not.toContain("# Already waiting on this person");
 
-  await post("@dev deploy it");
+  await post(f, "@dev deploy it");
   await drainOutbox(f.db, f.handlers);
   // Dev's own question is under its "Your open requests": never said to it again here.
   expect(await waitingOnPerson(f.db, f.org.id, f.owner.id, f.agent.id, f.general.id)).toEqual([]);
@@ -157,9 +153,9 @@ test("another agent reads what already waits on the person, only while something
       updatedAt: new Date(2020, 0, 1 + i),
     });
   expect((await waitingOnPerson(f.db, f.org.id, f.owner.id, ops.id, f.general.id))[0]?.question).toBe("Qual ambiente?");
-  await post("@ops second hello");
+  await post(f, "@ops second hello");
   await drainOutbox(f.db, f.handlers);
-  const system = systemOf("@ops second hello");
+  const system = systemOf(f, "@ops second hello");
   expect(system).toContain("# Already waiting on this person");
   expect(system).toContain('- Dev, here: "Qual ambiente?"');
 });

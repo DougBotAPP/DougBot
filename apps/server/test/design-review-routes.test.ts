@@ -1,21 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { createFileArtifact, inflateZipEntry, listZip, sendDesignForReview } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /** Design review over HTTP (docs/adr/doug-0010-design-review.md): slides, the page, notes on a slide, a saved edit. */
 
-let t: TestServer;
-afterEach(async () => {
-  await t?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
 const PAGE =
   '<!doctype html><html><body><section class="slide"><h1 data-layer="Título">Oi</h1></section></body></html>';
 
 test("a person reads the slides and the page, notes a slide's point and saves an edit as the next version", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -77,7 +74,7 @@ test("a person reads the slides and the page, notes a slide's point and saves an
 });
 
 test("a piece shows as its post: its slides counted, the Gestão client's name and Instagram handle as the profile", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -120,7 +117,7 @@ test("a piece shows as its post: its slides counted, the Gestão client's name a
 });
 
 test("a person sends their own piece from Revisão: uploaded to a group, opened there, theirs to send again", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId } = await seedOrg(b);
@@ -156,7 +153,7 @@ test("a person sends their own piece from Revisão: uploaded to a group, opened 
 });
 
 test("page preview route snaps sizes, sets cache headers, and returns 404 word when trashed", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -213,7 +210,7 @@ test("page preview route snaps sizes, sets cache headers, and returns 404 word w
 });
 
 test("pages.zip packs every slide of a version for download with a safe filename and requires a session", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -260,7 +257,7 @@ test("pages.zip packs every slide of a version for download with a safe filename
 });
 
 test("pages.zip sends the first slide while the next is still being read, and never ends short as if it were whole", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);

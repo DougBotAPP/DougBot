@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -13,12 +14,8 @@ import { organizations } from "./tenancy";
 export const teamActions = pgTable(
   "team_actions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     /** The run that did it; null for a mission task's executor without one. */
     runId: uuid(),
@@ -36,7 +33,7 @@ export const teamActions = pgTable(
     reason: text(),
     /** A command's pending prompt (its request id): the row goes away if a person says no. */
     ref: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     index().on(t.orgId, t.createdAt),
@@ -66,12 +63,8 @@ export interface TeamActionMatch {
 export const teamActionChecks = pgTable(
   "team_action_checks",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     runId: uuid().notNull(),
     agentId: uuid().notNull(),
     /** The reply it rides on; null until the run posts one. */
@@ -81,7 +74,7 @@ export const teamActionChecks = pgTable(
     matches: jsonb().$type<TeamActionMatch[]>().notNull().default([]),
     outcome: text().$type<"held" | "repeated">().notNull().default("held"),
     reason: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.runId), index().on(t.orgId, t.messageId)],
 );

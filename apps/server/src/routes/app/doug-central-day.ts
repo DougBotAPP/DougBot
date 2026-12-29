@@ -7,33 +7,33 @@ import {
   QUEUE_STATUSES,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, createAppRouter, requireSession, returns, scalar, sessionRoutes } from "./context";
 
 const tags = ["Doug Central"];
-const TaskRef = z.object({ orgId: z.uuid(), id: z.uuid() });
+const TaskRef = z.object({ orgId: scalar.uuid, id: scalar.uuid });
 const Day = z
   .object({
     tasks: z.array(
       TaskRef.extend({
-        number: z.number().int(),
-        title: z.string(),
+        number: scalar.integer,
+        title: scalar.text,
         status: z.enum(QUEUE_STATUSES),
         priority: z.enum(["low", "normal", "high"]),
         dueDate: z.iso.date().nullable(),
-        canComplete: z.boolean(),
+        canComplete: scalar.boolean,
       }),
     ),
     events: z.array(
       z.object({
-        orgId: z.uuid(),
-        id: z.uuid(),
-        title: z.string(),
+        orgId: scalar.uuid,
+        id: scalar.uuid,
+        title: scalar.text,
         start: z.iso.datetime(),
         end: z.iso.datetime(),
-        allDay: z.boolean(),
+        allDay: scalar.boolean,
       }),
     ),
-    unavailable: z.array(z.uuid()),
+    unavailable: z.array(scalar.uuid),
   })
   .openapi("DougCentralDay");
 
@@ -51,7 +51,7 @@ export function dougCentralDayRoutes(deps: AppDeps) {
     {
       summary: "All your open tasks and your events overlapping the local day [from, to)",
       request: { query: z.object({ from: z.iso.datetime(), to: z.iso.datetime() }) },
-      responses: { 200: json(Day), ...errors },
+      responses: returns.ok(Day),
     },
     async (c) => {
       const { from, to } = c.req.valid("query");
@@ -63,7 +63,7 @@ export function dougCentralDayRoutes(deps: AppDeps) {
     {
       summary: "Complete one open task still assigned to you in its workspace",
       request: { body: body(TaskRef) },
-      responses: { 200: json(TaskRef), ...errors },
+      responses: returns.ok(TaskRef),
     },
     async (c) => c.json(await completeDougCentralTask(day, c.get("user").id, c.req.valid("json")), 200),
   );

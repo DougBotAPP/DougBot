@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import type { ShareIntent } from "expo-share-intent";
 import { useSyncExternalStore } from "react";
 
@@ -51,10 +52,8 @@ export function shareMessage(line: string, shared: Shared): string {
 
 // One share at a time: a new one replaces what wasn't sent (the system's sheet opens the app again for it).
 let current: Shared | null = null;
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
+const listeners = createSignal();
+const changed = listeners.notify;
 
 export function receiveShare(shared: Shared): void {
   current = shared;
@@ -67,9 +66,4 @@ export function clearShare(): void {
   changed();
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-export const useShared = (): Shared | null => useSyncExternalStore(subscribe, () => current);
+export const useShared = (): Shared | null => useSyncExternalStore(listeners.subscribe, () => current);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { Agent, AgentBrain, AgentBrainInput, AiComputer, MachineAccount } from "@dougbot/client";
+import type { Agent, AgentBrain, AgentBrainInput, MachineAccount } from "@dougbot/client";
 import { CODING_PLANS, learnPlanModels } from "@dougbot/client/lib/plans";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
@@ -17,19 +17,19 @@ import {
   pickRow,
   toScreen,
 } from "./ai-picker";
+import { brainCalls, brainCell, openBrain as open, pairMac, reportOwn, sentence } from "./brain-fixture";
 import {
   ADA_ID,
   createFakeApi,
   type FakeState,
   fakeAgentBrain,
-  fakeMachinesOf,
   OPENROUTER_KEY,
   OPENROUTER_MODELS,
   ORG_ID,
   seedState,
 } from "./fake-api";
 import { shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { screen, settle } from "./render";
 
 /*
  * "Quem pensa" on its Modelo screen and the Esforço and Velocidade lines of "Mais opções" (ADR 0032 §5, addendum
@@ -46,53 +46,7 @@ const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
   await settle(4);
 };
-const brainCalls = (state: ReturnType<typeof seedState>) =>
-  state.calls.filter((c) => c.method === "agents.setBrain").map((c) => c.args[2]);
 
-async function open(state = seedState(), api = createFakeApi(state)) {
-  const { services } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
-  await settle(8);
-  return { state, api, services };
-}
-/** "Como trabalha" under the name: where, who thinks, the browser. */
-const sentence = () => screen().getByRole("region", { name: "Como trabalha" });
-/** The "Pensa com" cell: what thinks (and its effort), and what pays (on the value's line in the fact sheet). */
-const brainCell = () => {
-  const cell = within(sentence()).getByRole("button", { name: "Mudar quem pensa" });
-  const value = cell.querySelector(".agp-cell__value")?.cloneNode(true) as HTMLElement | undefined;
-  value?.querySelector(".agp-cell__sub")?.remove();
-  return {
-    label: cell.querySelector("small")?.textContent,
-    value: value?.textContent,
-    sub: cell.querySelector(".agp-cell__sub")?.textContent,
-  };
-};
-/** The MacBook's row in the AI accounts: the own sign-ins its runner reported there. */
-const reportOwn = (api: ReturnType<typeof createFakeApi>, own: AiComputer["own"]) =>
-  fakeMachinesOf.get(api)?.setAiAccounts({
-    accounts: [],
-    computers: [
-      {
-        machineId: "machine_1",
-        name: "MacBook",
-        online: true,
-        mine: true,
-        canAdd: true,
-        keys: true,
-        brains: { claude_code: true, codex: true },
-        own,
-      },
-    ],
-  });
-/** A connected MacBook with Claude Code and Codex; its browser as given. */
-const pairMac = (api: ReturnType<typeof createFakeApi>, browser: boolean) =>
-  fakeMachinesOf.get(api)?.pair({
-    id: "machine_1",
-    name: "MacBook",
-    os: "darwin",
-    access: { folders: [], tools: { claude: true, codex: true, commands: true, browser } },
-    browser: { available: browser, version: browser ? "1" : null, chrome: null, reason: null },
-  });
 /**
  * Ada's brain as the server gives it, following what each screen saves (a static view would show the old model after
  * a save): what thinks, the model, the account, the effort and the speed.

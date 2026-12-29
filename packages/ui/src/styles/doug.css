@@ -483,89 +483,6 @@ pre,
   background: var(--agent);
 }
 
-/* ── The pinned hero: big glass faces in a row under the search, the name under each ── */
-.sidebar__hero {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin: 0;
-  padding: 2px 0 0;
-  list-style: none;
-}
-.sidebar__hero-item {
-  flex: 0 1 25%;
-  min-width: 0;
-}
-.sidebar__hero-link {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 2px 4px;
-  border-radius: 16px;
-  color: var(--muted);
-  text-decoration: none;
-  transition:
-    background-color 0.18s var(--dg-ease, ease),
-    color 0.18s var(--dg-ease, ease);
-}
-.sidebar__hero-link:hover {
-  background: color-mix(in srgb, var(--dg-luz) 4%, transparent);
-  color: var(--ink);
-}
-html:not([data-pointer]) .sidebar__hero-link:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.sidebar__hero-face {
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  transition: box-shadow 0.22s var(--dg-ease, ease);
-}
-.sidebar__hero-face > .ac-avatar {
-  width: 48px;
-  height: 48px;
-}
-.sidebar__hero[data-count="4"] .sidebar__hero-face > .ac-avatar {
-  width: 44px;
-  height: 44px;
-}
-.sidebar__hero-link[data-status="active"] {
-  color: var(--db-texto);
-}
-.sidebar__hero-link[data-status="active"] .sidebar__hero-face {
-  box-shadow:
-    0 0 0 2px var(--bg, var(--db-palco)),
-    0 0 0 4px var(--agent),
-    0 0 22px -2px var(--dg-glow, color-mix(in srgb, var(--db-verde-acento) 35%, transparent));
-}
-.sidebar__hero-link[data-busy="true"] .sidebar__hero-face {
-  box-shadow:
-    0 0 0 2px var(--bg, var(--db-palco)),
-    0 0 0 3px color-mix(in srgb, var(--agent) 60%, transparent);
-}
-/* The count sits on the face's top left: the top right is the working bubble's (a bot at work), the lower right
-   the status dot's. */
-.sidebar__hero-face > :is(.ac-count, .sidebar__unread) {
-  position: absolute;
-  top: -3px;
-  left: -5px;
-}
-/* The whole name, on two lines when it needs them (no ellipsis). */
-.sidebar__hero-name {
-  max-width: 100%;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 15px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.sidebar__hero-link[data-unread="true"] .sidebar__hero-name {
-  color: var(--ink);
-}
-
 /* The person at the foot: a glass pill profile button, the bell a round glass button beside. */
 [data-theme] .sidebar__me {
   border-radius: 999px;
@@ -1126,64 +1043,6 @@ img.ac-logo__mark {
   padding: 0;
   gap: 0;
   border-radius: 999px;
-}
-/* The pinned hero: big faces, the open one ringed in light (a lime ring 3 off the face and its glow), no plate. */
-[data-theme] .sidebar__hero {
-  gap: 0;
-  justify-content: space-between;
-  padding: var(--dg-s1) 0 0;
-}
-[data-theme] .sidebar__hero-item {
-  flex: 0 0 25%;
-}
-[data-theme] .sidebar__hero-link,
-[data-theme] .sidebar__hero-link:hover,
-[data-theme] .sidebar__hero-link[data-status="active"] {
-  padding: var(--dg-s1) 2px var(--dg-s1);
-  gap: var(--dg-s2);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-[data-theme] .sidebar__hero-face > .ac-avatar,
-[data-theme] .sidebar__hero[data-count="4"] .sidebar__hero-face > .ac-avatar {
-  width: 44px;
-  height: 44px;
-}
-[data-theme] .sidebar__hero-face,
-[data-theme] .sidebar__hero-link:is(:hover, [data-status="active"], [data-busy="true"]) .sidebar__hero-face {
-  box-shadow: none;
-}
-/* The ring is its own circle 3 off the face (concentric: the face's radius plus 3), so the gap shows the glass
-   behind, not a dark band; the glow comes from the ring. Hover: a faint white ring; working: a faint lime one. */
-[data-theme] .sidebar__hero-face::after {
-  content: "";
-  position: absolute;
-  inset: -5px;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  pointer-events: none;
-  transition:
-    border-color 0.25s var(--dg-ease, ease),
-    box-shadow 0.25s var(--dg-ease, ease);
-}
-[data-theme] .sidebar__hero-link:hover .sidebar__hero-face::after {
-  border-color: color-mix(in srgb, var(--dg-luz) 16%, transparent);
-}
-[data-theme] .sidebar__hero-link[data-busy="true"]:not([data-status="active"]) .sidebar__hero-face::after {
-  border-color: color-mix(in srgb, var(--db-verde-acento) 40%, transparent);
-}
-[data-theme] .sidebar__hero-link[data-status="active"] .sidebar__hero-face::after {
-  border-color: color-mix(in srgb, var(--db-verde-acento) 90%, transparent);
-  box-shadow:
-    0 0 14px 1px color-mix(in srgb, var(--db-verde-acento) 38%, transparent),
-    inset 0 0 8px color-mix(in srgb, var(--db-verde-acento) 22%, transparent);
-}
-[data-theme] .sidebar__hero-face > :is(.ac-count, .sidebar__unread) {
-  z-index: 1;
-}
-[data-theme] .sidebar__hero-link[data-status="active"] .sidebar__hero-name {
-  color: var(--db-texto);
 }
 /* Rows: 48 pills, what leads them a 24 box 12 in (12 = 24 less 12): a group's photo a 24 circle; an agent's two lines
    with its 32 face make a 56 pill with the face 12 in (16 = 28 less 12). The words centre on the row. */
@@ -1833,10 +1692,6 @@ img.ac-logo__mark {
 [data-theme] .ac-palette__mark > .channel-photo {
   width: 22px;
   height: 22px;
-}
-/* The hero: an offline dot says nothing there and would sit on the open face's ring. */
-[data-theme] .sidebar__hero-face .ac-avatar__badge:has(> [data-presence="offline"]) {
-  display: none;
 }
 /* A dialog's close beside a title and its line: on the pair's optical middle (Manrope title over Inter line, measured
    by optic.py: the close sat 1.25 above its middle), so the close comes down 1. */
@@ -2540,35 +2395,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   flex: 0 1 32px;
   min-width: 0;
 }
-/* The pinned agents: their bots where the letters were; the open one keeps 3.1's ring of light, drawn around the bot's
-   glass (16, the bots' corner) instead of a circle. */
-[data-theme] .sidebar__hero-face::after {
-  inset: -14px;
-  border: 0;
-  border-radius: 50%;
-  z-index: -1;
-  box-shadow: none;
-  opacity: 0;
-  background: radial-gradient(closest-side, var(--hero-glow, transparent), transparent);
-  transition: opacity 0.25s var(--dg-ease, ease);
-}
-[data-theme] .sidebar__hero-link:is(:hover, [data-busy="true"], [data-status="active"]) .sidebar__hero-face::after {
-  border-color: transparent;
-  box-shadow: none;
-  opacity: 1;
-}
-[data-theme] .sidebar__hero-link:hover .sidebar__hero-face {
-  --hero-glow: color-mix(in srgb, var(--dg-luz) 12%, transparent);
-}
-[data-theme] .sidebar__hero-link[data-busy="true"] .sidebar__hero-face {
-  --hero-glow: color-mix(in srgb, var(--db-verde-acento) 22%, transparent);
-}
-[data-theme] .sidebar__hero-link[data-status="active"] .sidebar__hero-face {
-  --hero-glow: color-mix(in srgb, var(--db-verde-acento) 45%, transparent);
-}
-[data-theme] .sidebar__hero-face {
-  isolation: isolate;
-}
 /* The signature on top of the sidebar (IDENTIDADE.md §3): no box, its Doug on the workspace mark's left edge below
    it (12 in, the header's own), half the Doug's height free under it before the header. */
 [data-theme] .sidebar__assina {
@@ -2819,13 +2645,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
     grid-column: 2;
     grid-row: 2 / span 2;
   }
-}
-/* The pinned row's bot and its name as one block on the tile's middle (optic.py: the name's line leaves 3.5 under its
-   baseline, given back above). */
-[data-theme] .sidebar__hero-link,
-[data-theme] .sidebar__hero-link:hover,
-[data-theme] .sidebar__hero-link[data-status="active"] {
-  padding-top: 7.5px;
 }
 /* The list's end under the foot: a clean fade 48 long that is clear 16 before the foot ("3 trabalhando"), so a row
    cut by the scroller reads as gone, never half there against the foot. With the kit's scrollbar strip. */
@@ -3224,10 +3043,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   .ac-bot[data-estado="trabalhando"] .db-varre > rect {
     animation: none;
   }
-}
-/* Every bot shows its dot, the hero's offline ones too (the owner asked for the dots back). */
-[data-theme] .sidebar__hero-face .ac-avatar__badge:has(> [data-presence="offline"]) {
-  display: block;
 }
 /* Discreet (the owner's note): a bot's dot is small, 6 on the big faces and 5 on the list's, with a thin ring, in
    the status set's own colors (Online, Ausente, Ocupado, Fora do escritório, Oculto). */
@@ -3712,15 +3527,6 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
 .sidebar__launcher-name {
   overflow-wrap: break-word;
 }
-/* The pinned faces under the rows: 40, so the top stays lighter than the list. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero .ac-avatar {
-  width: 40px;
-  height: 40px;
-}
-
-/* ── A denser sidebar (the owner's note of 2026-11-17: the top took too much room): the top's parts 10 apart and the
-   person's block 44 high, so the list gets the height. The pinned row leads the list and scrolls away with it
-   (Sidebar.tsx), 8 under the list's top so the open face's glow (14 out) is never cut by the scroller's edge. ── */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__top {
   gap: 10px;
 }
@@ -3728,39 +3534,10 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
   min-height: 44px;
   padding-block: 6px;
 }
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero {
-  padding: var(--dg-s2) 0 0;
-}
 /* The denser rows only for a mouse on a wide screen: these rules are unlayered and loaded last, so they would beat
    the touch rules (layout.css, in the base layer) that keep a finger's rows 36 to 40 high on phones and tablets.
-   There the tools are 28 high and 0 apart, the pinned faces 28, Go to… and the grid's button 34. */
+   There the tools are 28 high and 0 apart, Go to… and the grid's button 34. */
 @media (min-width: 761px) and (pointer: fine) {
-  /* The 28 faces' glow reaches 8 out: 4 above the row and the link's 4 keep it whole. */
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero {
-    padding: var(--dg-s1) 0 0;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-link,
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-link:hover,
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-link[data-status="active"] {
-    gap: 3px;
-    padding: 4px 2px 0;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero .ac-avatar {
-    width: 28px;
-    height: 28px;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-face::after {
-    inset: -8px;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-face > :is(.ac-count, .sidebar__unread) {
-    top: -5px;
-    left: -8px;
-  }
-  /* Smaller type, still the whole name: on two lines when it needs them, never cut with an ellipsis. */
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero-name {
-    font-size: 10.5px;
-    line-height: 14px;
-  }
   [data-theme] .sidebar:not([data-rail="true"]) .sidebar__jump {
     height: 34px;
     min-height: 34px;

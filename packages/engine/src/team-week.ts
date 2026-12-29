@@ -31,6 +31,7 @@ import {
 import { personAgentDmKey } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { cutText, stringsOf } from "./format";
+import { groupBy } from "./groups";
 import { commentIssue } from "./issues";
 import { getMessage, postPersonMessage } from "./messages";
 import { maySql } from "./permissions";
@@ -669,8 +670,7 @@ const isoSql = (at: SQL) => sql`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"
 
 /** Approvals waiting for one person, a row per agent, the longest waiting first. */
 function approvalRows(waiting: { id: string; agentId: string; createdAt: string }[]): TeamWeekRow[] {
-  const byAgent = new Map<string, typeof waiting>();
-  for (const a of waiting) byAgent.set(a.agentId, [...(byAgent.get(a.agentId) ?? []), a]);
+  const byAgent = groupBy(waiting, (a) => a.agentId);
   return [...byAgent]
     .sort((a, b) => oldest(a[1]).localeCompare(oldest(b[1])))
     .slice(0, 2)

@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, pairComputer, seedOrg, serverEach, signUp } from "./harness";
 
 /** The lab path for cheap models (docs/adr/doug-0109-cheap-models-lab-path.md): off by default, set by who manages. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 const RUNNER = {
   hostname: "mac",
@@ -27,7 +26,7 @@ interface LabAgent {
 }
 
 test("the lab-path switches over the API: the agent's and the workspace's, who may set them, what they say, what they audit", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, reply: () => ({ chunks: ["ok"] }) });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

@@ -1,6 +1,6 @@
 import { getChannelLeadMode, ORG_CHANNEL_LEAD_MODES, setChannelLeadMode } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, objectBody, organizationRoutes, returns } from "./context";
 
 const tags = ["Channels"];
 
@@ -10,7 +10,7 @@ const View = z
       description:
         "Workspace channel lead rollout mode (docs/adr/doug-0097-channel-lead-and-context.md): off, explicit, or doug_default.",
     }),
-    canEdit: z.boolean().openapi({ description: "Whether you may change it." }),
+    canEdit: described.boolean("Whether you may change it."),
   })
   .openapi("ChannelLeadMode");
 
@@ -19,37 +19,29 @@ const View = z
  * Defaults to `off` everywhere so no workspace changes behavior until explicitly enabled.
  */
 export function channelLeadRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/channel-lead",
+  workspace.get(
+    "/channel-lead",
     {
       summary: "Workspace channel lead mode",
       description: "Needs `configure` or `manage_channels`.",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => c.json(await getChannelLeadMode(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getChannelLeadMode(deps.db, userId, orgId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/channel-lead",
+  workspace.put(
+    "/channel-lead",
     {
       summary: "Change workspace channel lead mode",
       description:
         "Requires `configure` or `manage_channels`. Takes effect on the next message. Recorded in the audit log.",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ mode: z.enum(ORG_CHANNEL_LEAD_MODES) })),
-      },
-      responses: { 200: json(View), ...errors },
+      body: objectBody({ mode: z.enum(ORG_CHANNEL_LEAD_MODES) }),
+      responses: returns.ok(View),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await setChannelLeadMode(deps.db, c.get("user").id, orgId, c.req.valid("json").mode), 200);
-    },
+    async (c, { orgId }, userId) =>
+      c.json(await setChannelLeadMode(deps.db, userId, orgId, c.req.valid("json").mode), 200),
   );
 
   return app;

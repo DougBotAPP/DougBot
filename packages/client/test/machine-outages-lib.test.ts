@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import {
   agentWaitingPhrase,
   brainsNeeded,
@@ -18,6 +19,7 @@ import {
   waitCardState,
   waitingComputerByAgent,
 } from "../src/lib/machine-outages";
+import { targetBlock, targetsFor } from "../src/lib/outages";
 
 const air: OutageLike = {
   machineId: "air",
@@ -223,4 +225,75 @@ describe("the switch an agent's message needs (its one-click card)", () => {
     expect(messageToolOff({})).toBeNull();
     expect(messageToolOff(null)).toBeNull();
   });
+});
+
+test("77cee1564d mobile and web keep every other computer and agree on every target's availability", () => {
+  const agent = { agentId: "lisa", name: "Lisa", brain: "codex" as const, waiting: { routines: 0, conversations: 1 } };
+  const outage = { ...air, agents: [...air.agents, agent] };
+  const target = record({
+    online: bool,
+    reasonOff: pick(["paused", "offline", null] as const),
+    brains: array(pick(["codex", "claude_code", "cursor"] as const)),
+  });
+  forAll(
+    record({ machines: array(target), agents: array(pick(["ada", "lisa", "unknown"])) }),
+    ({ machines, agents }) => {
+      const targets = machines.map((m, i) => ({ ...pro, ...m, machineId: i === 1 ? air.machineId : String(i) }));
+      const options = targetOptions(outage, targets, agents);
+      const chosen = outage.agents.filter((a) => agents.includes(a.agentId));
+      const needed = (chosen.length ? chosen : outage.agents).map((a) => a.brain);
+      const others = targetsFor({ targets, outages: [] }, outage.machineId);
+      const expected = others.map((t) => ({ id: t.machineId, enabled: !targetBlock(t, needed) }));
+      expect(options.map((o) => ({ id: o.target.machineId, enabled: o.enabled }))).toEqual([
+        ...expected.filter((o) => o.enabled),
+        ...expected.filter((o) => !o.enabled),
+      ]);
+    },
+  );
+});
+
+test("9aa60c354a one notice survives per agent, thread and machine until a later reply", () => {
+  const row = record({
+    author: pick(["ada", "theo", "b|ada"]),
+    thread: pick([null, "t", "t|b"]),
+    machine: pick(["one", "two"]),
+    notice: bool,
+    minute: int(-2, 3),
+  });
+  forAll(array(row, { max: 28 }), (rows) => {
+    const messages = rows.map((r, i) => ({
+      id: String(i),
+      threadId: r.thread,
+      createdAt: new Date(r.minute * 60000).toISOString(),
+      author: { type: "agent", id: r.author },
+      meta: r.notice ? { bodyCode: "brain_unavailable", brainUnavailable: { machineId: r.machine } } : {},
+    }));
+    const hidden = rows.flatMap((r, i) =>
+      r.notice &&
+      rows.some(
+        (q, j) =>
+          q.author === r.author &&
+          q.thread === r.thread &&
+          (q.minute > r.minute || (q.notice && q.machine === r.machine && q.minute === r.minute && j > i)),
+      )
+        ? [String(i)]
+        : [],
+    );
+    expect(supersededBrainNotices(messages)).toEqual(new Set(hidden));
+  });
+});
+
+test("a conversation without outages never reads timestamps to decide which notices to hide", () => {
+  let reads = 0;
+  const list = Array.from({ length: 500 }, (_, i) => ({
+    id: String(i),
+    threadId: null,
+    author: { type: "agent", id: "a" },
+    get createdAt() {
+      reads++;
+      return "2026-04-04T00:00:00Z";
+    },
+  }));
+  expect(supersededBrainNotices(list).size).toBe(0);
+  expect(reads).toBe(0);
 });

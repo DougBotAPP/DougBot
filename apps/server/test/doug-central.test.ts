@@ -1,16 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import type { DougCentralOverview } from "@dougbot/client/lib/doug-central";
 import { schema, sql } from "@dougbot/db";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
 /** Doug Central over HTTP (docs/adr/doug-0212-doug-central.md): the person's own, each workspace on its own. */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 async function workspace(b: ReturnType<typeof browser>, name: string) {
   const res = await b("/api/app/organizations", { json: { name, finished: true } });
@@ -21,7 +16,7 @@ async function workspace(b: ReturnType<typeof browser>, name: string) {
 const errorCode = async (res: Response) => ((await res.json()) as { error?: { code?: string } }).error?.code;
 
 test("signed in only, CSRF-checked, validated, and each workspace answers for itself", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const anonymous = browser(t);
   expect((await anonymous("/api/app/doug-central")).status).toBe(401);
   expect((await anonymous("/api/app/doug-central/dispatch", { json: { orgIds: [], body: "oi" } })).status).toBe(401);
@@ -165,7 +160,7 @@ test("signed in only, CSRF-checked, validated, and each workspace answers for it
 });
 
 test("the overview keeps personal follow-ups in their workspace and separate from decisions", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   const { user } = (await (await ana("/api/app/me")).json()) as { user: { id: string } };

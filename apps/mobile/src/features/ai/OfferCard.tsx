@@ -20,7 +20,7 @@ import {
   connectAppState,
   installSkillDone,
   inviteDone,
-  skillUpdateState,
+  skillUpdateRows,
 } from "@dougbot/client/lib/action-cards";
 import { APP_PAGES, appPagePath } from "@dougbot/client/lib/app-pages";
 import { slotText } from "@dougbot/client/lib/calendar";
@@ -274,10 +274,7 @@ function Invite({ card }: { card: Extract<Card, { kind: "invite_people" }> }) {
   const may = can(org, "invite_people");
   const invitations = useAllInvitations(orgId, may);
   const members = useMembers(orgId);
-  const known = [
-    ...(invitations.data ?? []).filter((i) => i.status === "pending").map((i) => i.email),
-    ...(members.data ?? []).map((p) => p.email),
-  ];
+  const done = inviteDone(card, members.data?.map((m) => m.email) ?? [], invitations.data);
   const emails = card.emails.join(", ");
   return (
     <OfferShell
@@ -285,7 +282,7 @@ function Invite({ card }: { card: Extract<Card, { kind: "invite_people" }> }) {
       title={t("actionCard.invite.title", { count: card.emails.length })}
       why={card.why}
       detail={emails}
-      done={inviteDone(card, known) ? `${t("actionCard.invite.done")}: ${emails}` : null}
+      done={done ? `${t("actionCard.invite.done")}: ${emails}` : null}
       action={may ? t("actionCard.invite.open") : null}
       onAction={() => router.push(`/invite-people?emails=${encodeURIComponent(card.emails.join(","))}` as never)}
       blocked={t("actionCard.invite.adminOnly")}
@@ -383,15 +380,7 @@ function UpdateSkills({ card, postedAt }: { card: Extract<Card, { kind: "update_
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const skills = useSkills(orgId, true);
-  const rows = card.skillIds.map((id) => {
-    const skill = skills.data?.find((s) => s.id === id);
-    return { id, name: skill?.name ?? "", state: skillUpdateState(skill, postedAt) };
-  });
-  const next = rows.find((r) => r.state === "waiting") ?? rows.find((r) => r.state === "open");
-  const names = rows
-    .map((r) => r.name)
-    .filter(Boolean)
-    .join(", ");
+  const { rows, names, next } = skillUpdateRows(card.skillIds, skills.data, postedAt);
   return (
     <OfferShell
       icon="brain"

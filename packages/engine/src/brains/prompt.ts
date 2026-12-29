@@ -1,5 +1,23 @@
+import type { ContentBlock } from "@dougbot/providers";
 import type { StandingText } from "../cli-session/said";
 import type { BrainTurn } from "./types";
+
+/** A message as plain text for brains that take text: tool calls and results inline, provider blocks dropped. */
+export const flattenContent = (content: string | ContentBlock[]): string =>
+  typeof content === "string"
+    ? content
+    : content
+        .map((b) =>
+          b.type === "text"
+            ? b.text
+            : b.type === "tool_use"
+              ? `[tool call ${b.name} ${JSON.stringify(b.input)}]`
+              : b.type === "tool_result"
+                ? `[tool result${b.isError ? " (error)" : ""}: ${b.content}]`
+                : "",
+        )
+        .filter(Boolean)
+        .join("\n");
 
 /** The conversation's session id as `run_code`'s description writes it for a CLI session: filled in as the code runs. */
 export const SESSION_PLACEHOLDER = "$DOUGBOT_SESSION";
@@ -42,20 +60,24 @@ export function computerPrompt(turn: ComputerTurn, start = ""): string {
 }
 
 function conversationPrompt(turn: BrainTurn): string {
-  const { before, trigger } = withoutTrigger(turn.messages, turn.trigger.trim());
-  const render = (m: { role: string; content: string }) => `${m.role === "user" ? "User" : "You"}: ${m.content}`;
-  if (turn.session?.resume) {
-    let i = before.length;
-    while (i > 0 && before[i - 1]?.role === "user") i--;
-    const fresh = before.slice(i);
-    if (!fresh.length) return trigger;
-    return `New messages since your last reply:\n\n${fresh.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
+  const messages = turn.messages;
+  const resume = turn.session?.resume;
+  const last = messages.at(-1);
+  const { trigger, rest } = splitTrigger(last, turn.trigger.trim());
+  if (!resume && turn.handoff) return `${turn.handoff}\n\nNow answer this:\n\n${trigger}`;
+  // A resumed session already has everything up to its reply.
+  const end = messages.length - 1;
+  let from = resume ? messages.length : 0;
+  while (from && messages[from - 1]?.role === "user") from--;
+  const history: string[] = [];
+  for (let i = from; i <= end; i++) {
+    const m = messages[i];
+    if (m && (i !== end || rest !== undefined))
+      history.push(`${m.role === "user" ? "User" : "You"}: ${i === end ? rest : m.content}`);
   }
-  if (turn.handoff) {
-    return `${turn.handoff}\n\nNow answer this:\n\n${trigger}`;
-  }
-  if (!before.length) return trigger;
-  return `The conversation so far:\n\n${before.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
+  if (!history.length) return trigger;
+  const title = resume ? "New messages since your last reply" : "The conversation so far";
+  return `${title}:\n\n${history.join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
 }
 
 /**
@@ -64,15 +86,11 @@ function conversationPrompt(turn: BrainTurn): string {
  * attached files, a "sent through" line or notes may surround the text). That part and what follows it in the
  * message is then what "Now answer this" shows, its author kept.
  */
-function withoutTrigger(
-  messages: BrainTurn["messages"],
-  trigger: string,
-): { before: BrainTurn["messages"]; trigger: string } {
-  const last = messages.at(-1);
-  const same = { before: messages, trigger };
+function splitTrigger(last: BrainTurn["messages"][number] | undefined, trigger: string) {
+  const same = { rest: last?.content, trigger };
   if (last?.role !== "user" || !trigger) return same;
   const content = last.content.trimEnd();
-  if (content.trim() === trigger) return { before: messages.slice(0, -1), trigger };
+  if (content.trim() === trigger) return { rest: undefined, trigger };
   const at = content.lastIndexOf(trigger);
   if (at === -1) return same;
   // The trigger's part starts at its author's label, after the parts before it (joined by a blank line).
@@ -84,7 +102,7 @@ function withoutTrigger(
   if (from === -1) return same;
   const rest = content.slice(0, from).trimEnd();
   return {
-    before: rest ? [...messages.slice(0, -1), { ...last, content: rest }] : messages.slice(0, -1),
+    rest: rest || undefined,
     trigger: content.slice(from).replace(/^\(current message\) /, ""),
   };
 }

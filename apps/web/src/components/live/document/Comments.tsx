@@ -138,10 +138,10 @@ export function CommentBox({
       />
       <div className="ac-acts lf-doc__commentbox-acts">
         <Button size="sm" variant="ghost" type="button" onClick={() => onClose(false)}>
-          {t("live.conversation.comment.cancel")}
+          {t("common.cancel")}
         </Button>
         <Button size="sm" variant="primary" type="submit" disabled={!text.trim() || sending}>
-          {t("live.conversation.comment.send")}
+          {t("common.send")}
         </Button>
       </div>
     </form>

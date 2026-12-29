@@ -1,5 +1,11 @@
+import { withoutRelayLine } from "@dougbot/ui/agent-talk";
+import { addToGroup, groupBy } from "@dougbot/ui/groups";
+import type { TFunction } from "i18next";
 import type { MessageConsultation, RunConsultation } from "../api/types";
+import type { agentGrammar } from "./grammar";
+import { chronological, microsAt } from "./message-order";
 import { noticeOf } from "./notices";
+import { reachHandoffs } from "./reach";
 
 /**
  * The questions an agent asked other agents in one turn, and the work it handed them, drawn as one slim row right
@@ -73,6 +79,13 @@ export function consultLineKey(state: ConsultLineState, c: Pick<RunConsultation,
   }
 }
 
+export const consultLineLabel = (
+  t: TFunction,
+  state: ConsultLineState,
+  c: Pick<RunConsultation, "waiting" | "kind">,
+  to: ReturnType<typeof agentGrammar>,
+) => t(consultLineKey(state, c), { name: to.name, context: to.context });
+
 /** Over the asking agent's words: what it asked, or what it handed off ("Theo escreveu"). */
 export const consultAskedKey = (c: Pick<RunConsultation, "kind">) =>
   isNote(c) ? ("chat.consultation.wrote" as const) : ("chat.consultation.asked" as const);
@@ -95,19 +108,19 @@ export const EXCHANGE_GAP_MS = 5 * 60_000;
 
 type Exchangeable = Pick<
   RunConsultation,
-  "id" | "runId" | "agentId" | "consultedAgentId" | "status" | "createdAt" | "answeredAt"
+  "id" | "runId" | "agentId" | "consultedAgentId" | "status" | "createdAt" | "answeredAt" | "parentConsultationId"
 >;
 
 /** Each question's exchange, by question id: the exchange's first question. */
 function exchangeRoots(list: readonly Exchangeable[]): Map<string, Exchangeable> {
   const out = new Map<string, Exchangeable>();
   const current = new Map<string, { root: Exchangeable; end: number }>();
-  for (const c of [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {
-    const pair = [c.agentId, c.consultedAgentId].sort().join(" ");
-    const at = Date.parse(c.createdAt);
-    const end = c.answeredAt ? Date.parse(c.answeredAt) : c.status === "open" ? Number.POSITIVE_INFINITY : at;
+  for (const c of [...list].sort(chronological)) {
+    const pair = JSON.stringify([c.agentId, c.consultedAgentId].sort());
+    const at = microsAt(c.createdAt);
+    const end = c.answeredAt ? microsAt(c.answeredAt) : c.status === "open" ? Number.POSITIVE_INFINITY : at;
     const open = current.get(pair);
-    if (open && at <= open.end + EXCHANGE_GAP_MS) {
+    if (open && at <= open.end + EXCHANGE_GAP_MS * 1000) {
       open.end = Math.max(open.end, end);
       out.set(c.id, open.root);
     } else {
@@ -124,9 +137,7 @@ function exchangeRoots(list: readonly Exchangeable[]): Map<string, Exchangeable>
  * other runs' replies show none. Nested sub-delegations (`parentConsultationId`) keep their parent link and are not
  * promoted to top-level exchange roots.
  */
-export function asExchanges<T extends Exchangeable & { parentConsultationId?: string | null }>(
-  list: readonly T[],
-): T[] {
+export function asExchanges<T extends Exchangeable>(list: readonly T[]): T[] {
   const top = list.filter((c) => !c.parentConsultationId);
   const roots = exchangeRoots(top);
   return top.map((c) => {
@@ -137,25 +148,51 @@ export function asExchanges<T extends Exchangeable & { parentConsultationId?: st
 
 /** The questions of `id`'s exchange, oldest first: the conversation its row opens. */
 export function exchangeIds(list: readonly Exchangeable[], id: string): string[] {
-  const roots = exchangeRoots(list);
+  const selected = list.find((c) => c.id === id);
+  if (!selected) return [id];
+  // A nested exchange belongs to its own branch, even for the same two agents.
+  const roots = exchangeRoots(
+    list.filter((c) => (c.parentConsultationId ?? null) === (selected.parentConsultationId ?? null)),
+  );
   const root = roots.get(id);
   if (!root) return [id];
   return list
     .filter((c) => roots.get(c.id) === root)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .sort(chronological)
     .map((c) => c.id);
 }
 
 /** The conversation's questions by the run that asked them, each run's oldest first. */
 export function groupsByRun(list: readonly RunConsultation[]): Map<string, RunConsultation[]> {
-  const out = new Map<string, RunConsultation[]>();
-  for (const c of list) {
-    const group = out.get(c.runId);
-    if (group) group.push(c);
-    else out.set(c.runId, [c]);
-  }
-  for (const group of out.values()) group.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const out = groupBy(list, (c) => c.runId);
+  for (const group of out.values()) group.sort(chronological);
   return out;
+}
+
+const emptyConsultations: readonly RunConsultation[] = [];
+
+function groupConsultations(list: readonly RunConsultation[]) {
+  const exchanges = asExchanges(list);
+  const byId = new Map<string, RunConsultation>();
+  const helping = new Map<string, RunConsultation>();
+  for (const c of list) {
+    byId.set(c.id, c);
+    // Latest first: a run answering two questions says the latest.
+    if (c.consultedRunId && !helping.has(c.consultedRunId)) helping.set(c.consultedRunId, c);
+  }
+  return { exchanges, byRun: groupsByRun(exchanges), byId, helping, topIds: new Set(exchanges.map((c) => c.id)) };
+}
+
+const grouped = new WeakMap<readonly RunConsultation[], ReturnType<typeof groupConsultations>>();
+
+/** One set of lookups per immutable channel query result, shared by every row. */
+export function consultationIndex(list: readonly RunConsultation[] = emptyConsultations) {
+  let index = grouped.get(list);
+  if (!index) {
+    index = groupConsultations(list);
+    grouped.set(list, index);
+  }
+  return index;
 }
 
 export interface ConsultGroupSummary {
@@ -169,20 +206,25 @@ export interface ConsultGroupSummary {
   waiting: boolean;
 }
 
+const closedState = (s: ConsultLineState) => s === "answered" || s === "failed" || s === "expired";
+
 export function consultGroupSummary(
   group: readonly Pick<RunConsultation, "status" | "answer" | "expiresAt" | "waiting">[],
   now: number,
 ): ConsultGroupSummary {
+  return summarize(group.map((c) => consultLineState(c, now)));
+}
+
+function summarize(states: readonly ConsultLineState[]): ConsultGroupSummary {
   let closed = 0;
   let answered = 0;
   let waiting = false;
-  for (const c of group) {
-    const s = consultLineState(c, now);
+  for (const s of states) {
     if (s === "answered") answered++;
-    if (s === "answered" || s === "failed" || s === "expired") closed++;
+    if (closedState(s)) closed++;
     if (s === "waiting") waiting = true;
   }
-  return { total: group.length, closed, answered, open: closed < group.length, waiting };
+  return { total: states.length, closed, answered, open: closed < states.length, waiting };
 }
 
 /**
@@ -212,6 +254,28 @@ export const pairItemOf = (c: MessageConsultation): ConsultPairItem => ({
   createdAt: null,
   answeredAt: null,
 });
+
+const NO_PAIRS: ConsultPairItem[] = [];
+
+/** A direct hand-off is owned by its reach line, even after it leaves the latest page. */
+export function replyConsultItems(
+  run: RunConsultation[] | undefined,
+  listed: { has(id: string): boolean },
+  consulted: readonly MessageConsultation[],
+  reached: ReadonlySet<string>,
+  visible: ReadonlySet<string> = NO_RUNS,
+) {
+  const group = run ?? NO_PAIRS;
+  const mine =
+    (reached.size || visible.size) && group.length
+      ? group.filter((c) => !reached.has(c.id) && !visible.has(c.id))
+      : group;
+  if (!consulted.length) return mine;
+  const extra = consulted.filter(
+    (c) => !listed.has(c.consultationId) && !reached.has(c.consultationId) && !visible.has(c.consultationId),
+  );
+  return extra.length ? [...mine, ...extra.map(pairItemOf)] : mine;
+}
 
 /** The short word after the names while one question is out ("perguntando 42 s"). */
 function pairOpenKey(state: ConsultLineState, c: ConsultPairItem) {
@@ -265,6 +329,9 @@ export interface ConsultPair {
   seconds: number | null;
 }
 
+const otherAgent = (c: ConsultPairItem, askerId?: string) =>
+  askerId && c.agentId && c.consultedAgentId === askerId ? c.agentId : c.consultedAgentId;
+
 /**
  * The pair row of a run's questions: "Theo ⇄ Atlas · 2 min", "Theo ⇄ Atlas e mais 2 · 1 de 3 42 s". `askerId`: the
  * row's asker; in an exchange the other agent may have asked it too, and its face is still the other agent's.
@@ -280,18 +347,15 @@ export function consultPair(
   const first = group[0];
   if (!first) return null;
   const states = group.map((c) => consultLineState(c, now));
-  const closed = (s: ConsultLineState) => s === "answered" || s === "failed" || s === "expired";
-  const other = (c: ConsultPairItem) =>
-    askerId && c.agentId && c.consultedAgentId === askerId ? c.agentId : c.consultedAgentId;
   const off = new Map<string, boolean>();
   group.forEach((c, i) => {
-    off.set(other(c), states[i] === "failed" || states[i] === "expired");
+    off.set(otherAgent(c, askerId), states[i] === "failed" || states[i] === "expired");
   });
   const faces = [...off].map(([agentId, o]) => ({ agentId, off: o }));
-  const summary = consultGroupSummary(group, now);
+  const summary = summarize(states);
   const starts = group.map((c) => (c.createdAt ? Date.parse(c.createdAt) : Number.NaN));
   const start = Math.min(...starts);
-  const out = group.findIndex((_, i) => !closed(states[i] ?? "answered"));
+  const out = group.findIndex((_, i) => !closedState(states[i] ?? "answered"));
   const opens = group[out]?.id ?? first.id;
   if (summary.open) {
     const state = states[0] ?? "working";
@@ -329,25 +393,6 @@ export function consultPair(
   };
 }
 
-/**
- * The questions a reply in view shows: those of runs with a message (or a live row) loaded here. A notice
- * whose asking reply isn't loaded (further up, not paged in yet) keeps its own row, so no answer goes unseen.
- */
-export function shownConsultations(
-  list: readonly RunConsultation[],
-  runsInView: ReadonlySet<string>,
-): ReadonlySet<string> {
-  return new Set(list.flatMap((c) => (runsInView.has(c.runId) ? [c.id] : [])));
-}
-
-/** A `consult_reply` notice whose question a reply here already shows with its answer: not drawn again. */
-export function foldsNotice(meta: Record<string, unknown> | undefined, shown: ReadonlySet<string>): boolean {
-  const notice = noticeOf(meta);
-  if (notice?.kind !== "consult_reply") return false;
-  const id = notice.refs.consultationId;
-  return Boolean(id && shown.has(id));
-}
-
 /** One agent a group's row stands for, as its dialog offers it: the question that opens its exchange, and its state. */
 export interface ConsultChoice {
   agentId: string;
@@ -364,12 +409,11 @@ export interface ConsultChoice {
  */
 export function consultChoices(group: readonly ConsultPairItem[], now: number, askerId?: string): ConsultChoice[] {
   const out = new Map<string, ConsultChoice>();
-  const closed = (s: ConsultLineState) => s === "answered" || s === "failed" || s === "expired";
   // The asker's own questions come first, so the exchange opens on one it asked and its dialog keeps naming it.
   const rank = (c: ConsultPairItem, s: ConsultLineState) =>
-    (askerId && c.agentId && c.agentId !== askerId ? 2 : 0) + (closed(s) ? 1 : 0);
+    (askerId && c.agentId && c.agentId !== askerId ? 2 : 0) + (closedState(s) ? 1 : 0);
   for (const c of group) {
-    const agentId = askerId && c.agentId && c.consultedAgentId === askerId ? c.agentId : c.consultedAgentId;
+    const agentId = otherAgent(c, askerId);
     const state = consultLineState(c, now);
     const had = out.get(agentId);
     if (!had || rank(c, state) < rank(had.item, had.state)) out.set(agentId, { agentId, opens: c.id, state, item: c });
@@ -428,15 +472,50 @@ export type ConsultNoticeFold =
 
 const NO_RUNS: ReadonlySet<string> = new Set();
 
-/**
- * Where each asking run sits among the rows people see. A notice whose answer a reply here shows takes no row
- * (hidden, or one line): answers to several questions in a row don't push their reply away.
- */
-/**
- * Which of a run's messages draws its row: the web draws it on the run's last message, the phone on its first
- * (its rows don't know their neighbours, `firstOfRun`). Distances and "Ver" go to that one message.
- */
+/** The run's first message anchors the phone row and its last message anchors the web row. */
 export type ConsultAnchor = "first" | "last";
+
+// The query and its rows are immutable. Index only potential anchors and notices,
+// retaining their original offsets. A live run can change which notices take a row.
+function consultationRows(rows: readonly ConsultRow[], list: readonly RunConsultation[]) {
+  const asked = new Set(list.map((c) => c.runId));
+  const present = new Set<string>();
+  let handoffs: Set<string> | undefined;
+  const entries: { at: number; id: string; run: string | null; question?: string }[] = [];
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at] as ConsultRow;
+    const id = row.agentRunId;
+    const run = id && asked.has(id) ? id : null;
+    if (run) present.add(run);
+    const meta = row.meta;
+    if (meta?.reach)
+      for (const id of reachHandoffs(meta)) {
+        handoffs ??= new Set();
+        handoffs.add(id);
+      }
+    const notice = noticeOf(meta);
+    if (notice?.kind === "consult_reply")
+      entries.push({ at, id: row.id, run, question: notice.refs.consultationId ?? "" });
+    else if (run) entries.push({ at, id: row.id, run });
+  }
+  return { list, asked, present, entries, handoffs: handoffs ?? NO_RUNS };
+}
+
+const positions = new WeakMap<readonly ConsultRow[], ReturnType<typeof consultationRows>>();
+
+function positionsOf(rows: readonly ConsultRow[], list: readonly RunConsultation[]) {
+  let index = positions.get(rows);
+  if (index?.list !== list) {
+    index = consultationRows(rows, list);
+    positions.set(rows, index);
+  }
+  return index;
+}
+
+/** An exchange can include a hand-off shown on a different reply in this view. */
+export function visibleHandoffs(rows: readonly ConsultRow[], list: readonly RunConsultation[]) {
+  return list.length ? positionsOf(rows, list).handoffs : NO_RUNS;
+}
 
 function consultLayout(
   rows: readonly ConsultRow[],
@@ -444,34 +523,26 @@ function consultLayout(
   live: ReadonlySet<string>,
   anchor: ConsultAnchor,
 ) {
-  const byId = new Map(list.map((c) => [c.id, c] as const));
-  const shown = shownConsultations(list, new Set([...live, ...rows.flatMap((r) => r.agentRunId ?? [])]));
-  /** Each run's rows: its place among the rows people see, and the message. */
-  const places = new Map<string, { at: number; id: string }[]>();
-  /** Answers' notices, each between the rows `at - 1` and `at`; `consultation` null: it draws its own row. */
+  const { asked, present, entries } = positionsOf(rows, list);
+  const shown = new Map<string, RunConsultation>();
+  for (const c of list) if (present.has(c.runId) || live.has(c.runId)) shown.set(c.id, c);
+  const places = new Map<string, { at: number; id: string }>();
   const notices: { id: string; at: number; consultation: RunConsultation | null }[] = [];
-  let count = 0;
-  for (const row of rows) {
-    const notice = noticeOf(row.meta);
-    if (notice?.kind === "consult_reply") {
-      const consultation = byId.get(notice.refs.consultationId ?? "") ?? null;
-      const folds = consultation !== null && foldsNotice(row.meta, shown);
-      notices.push({ id: row.id, at: count, consultation: folds ? consultation : null });
-      if (folds) continue;
+  let hidden = 0;
+  for (const entry of entries) {
+    const { id, run, question } = entry;
+    const at = entry.at - hidden;
+    if (question !== undefined) {
+      const consultation = (question && shown.get(question)) || null;
+      notices.push({ id, at, consultation });
+      if (consultation) {
+        hidden++;
+        continue;
+      }
     }
-    if (row.agentRunId) {
-      const own = places.get(row.agentRunId);
-      if (own) own.push({ at: count, id: row.id });
-      else places.set(row.agentRunId, [{ at: count, id: row.id }]);
-    }
-    count++;
+    if (run && (anchor === "last" || !places.has(run))) places.set(run, { id, at });
   }
-  // Only the message that draws the row counts: a run that posted several shows its questions on one of them.
-  for (const [runId, own] of places) {
-    const one = anchor === "first" ? own[0] : own.at(-1);
-    if (one) places.set(runId, [one]);
-  }
-  return { count, places, notices };
+  return { count: rows.length - hidden, places, notices, asked };
 }
 
 /**
@@ -498,14 +569,10 @@ export function consultNoticeFolds(
       out.set(n.id, { fold: "hide" });
       continue;
     }
-    let near: { distance: number; id: string } | null = null;
-    for (const p of places.get(c.runId) ?? []) {
-      const distance = p.at < n.at ? n.at - p.at : p.at - n.at + 1;
-      if (!near || distance < near.distance) near = { distance, id: p.id };
-    }
-    if (!near) out.set(n.id, { fold: "card" });
-    else if (near.distance <= CONSULT_NEAR_ROWS) out.set(n.id, { fold: "hide" });
-    else out.set(n.id, { fold: "line", consultation: c, messageId: near.id });
+    const p = places.get(c.runId);
+    if (!p) out.set(n.id, { fold: "card" });
+    else if ((p.at < n.at ? n.at - p.at : p.at - n.at + 1) <= CONSULT_NEAR_ROWS) out.set(n.id, { fold: "hide" });
+    else out.set(n.id, { fold: "line", consultation: c, messageId: p.id });
   }
   return out;
 }
@@ -520,13 +587,10 @@ export function consultBlocksNearEnd(
   live: ReadonlySet<string> = NO_RUNS,
   anchor: ConsultAnchor = "last",
 ): Set<string> {
-  const asked = new Set(list.map((c) => c.runId));
+  if (!list.length) return new Set<string>();
+  const { count, places, asked } = consultLayout(rows, list, live, anchor);
   const out = new Set([...live].filter((runId) => asked.has(runId)));
-  const { count, places } = consultLayout(rows, list, live, anchor);
-  for (const [runId, own] of places) {
-    const last = own.at(-1);
-    if (asked.has(runId) && last && count - last.at <= CONSULT_NEAR_ROWS) out.add(runId);
-  }
+  for (const [runId, place] of places) if (count - place.at <= CONSULT_NEAR_ROWS) out.add(runId);
   return out;
 }
 
@@ -542,36 +606,29 @@ export function consultsForLine<T extends { runId: string }>(live: T[], blocks: 
 /** A stored card's id that opens the two agents' conversation: not the stand-in `consultationsOf` makes for none. */
 export const openableConsultation = (id: string | null | undefined) => (id && !id.includes(":") ? id : null);
 
-/** Seconds since the question went out (while open) or until it closed. */
-export function consultSeconds(c: RunConsultation, now: number): number {
-  const end = c.answeredAt ? Date.parse(c.answeredAt) : now;
-  return Math.max(0, Math.round((end - Date.parse(c.createdAt)) / 1000));
+type RunMessage = { id: string; agentRunId?: string | null; createdAt: string };
+const firstMessages = new WeakMap<readonly RunMessage[], Map<string, RunMessage>>();
+
+function firstInList(messages: readonly RunMessage[] | undefined, runId: string) {
+  if (!messages) return;
+  let index = firstMessages.get(messages);
+  if (!index) {
+    index = new Map<string, RunMessage>();
+    for (const m of messages) {
+      if (!m.agentRunId) continue;
+      const prev = index.get(m.agentRunId);
+      if (!prev || chronological(m, prev) < 0) index.set(m.agentRunId, m);
+    }
+    firstMessages.set(messages, index);
+  }
+  return index.get(runId);
 }
 
-/**
- * The reply that shows its run's questions when a run posted several (the phone's rows don't know their
- * neighbours): the run's first message, which stays first as later ones arrive.
- */
-export function firstOfRun(
-  messages: readonly { id: string; agentRunId?: string | null; createdAt: string }[],
-  runId: string,
-): string | null {
-  let first: { id: string; createdAt: string } | null = null;
-  for (const m of messages)
-    if (m.agentRunId === runId && (!first || Date.parse(m.createdAt) < Date.parse(first.createdAt))) first = m;
-  return first?.id ?? null;
-}
-
-/**
- * Where "Ver" on an answer's line goes on the phone: the message that draws the asking run's row (its first,
- * `firstOfRun`), not the run's message nearest the notice when the run posted several; that one if none of the
- * run's messages is among `messages`.
- */
-export function consultLineTarget(
-  messages: readonly { id: string; agentRunId?: string | null; createdAt: string }[],
-  fold: Extract<ConsultNoticeFold, { fold: "line" }>,
-): string {
-  return firstOfRun(messages, fold.consultation.runId) ?? fold.messageId;
+/** First reply across immutable channel and thread queries. Channel wins ties, as in the concatenated list. */
+export function firstLoadedOfRun(runId: string, channel?: readonly RunMessage[], thread?: readonly RunMessage[]) {
+  const a = firstInList(channel, runId);
+  const b = firstInList(thread, runId);
+  return (!a || (b && chronological(b, a) < 0) ? b : a)?.id ?? null;
 }
 
 /** A message as `relayedAnswers` reads it: who wrote it, its words, its run. */
@@ -627,9 +684,8 @@ export function relayedAnswers<T extends RelayRow>(
   const relayed = new Set<string>();
   const standIns = new Map<string, RunConsultation>();
   if (list.length === 0) return { relays, relayed, standIns };
-  // Latest first, as the server lists them: a run answering two questions answers the latest.
-  const byRun = new Map<string, RunConsultation>();
-  for (const c of list) if (c.consultedRunId && !byRun.has(c.consultedRunId)) byRun.set(c.consultedRunId, c);
+  const { helping: byRun } = consultationIndex(list);
+  if (!byRun.size) return { relays, relayed, standIns };
   const stood = new Set<string>();
   for (const [at, row] of rows.entries()) {
     const c = row.agentRunId ? byRun.get(row.agentRunId) : undefined;
@@ -668,7 +724,7 @@ export interface ConsultationTreeNode {
  */
 export function buildConsultationTree(list: readonly RunConsultation[]): ConsultationTreeNode[] {
   if (list.length === 0) return [];
-  const sorted = [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const sorted = [...list].sort(chronological);
   const byId = new Map(sorted.map((c) => [c.id, c]));
   const byTargetRun = new Map<string, string>();
   for (const c of sorted) {
@@ -680,13 +736,8 @@ export function buildConsultationTree(list: readonly RunConsultation[]): Consult
     const parentId =
       (c.parentConsultationId && byId.has(c.parentConsultationId) ? c.parentConsultationId : null) ??
       (c.depth && c.depth > 0 ? (byTargetRun.get(c.runId) ?? null) : null);
-    if (parentId && parentId !== c.id) {
-      const arr = childrenByParent.get(parentId) ?? [];
-      arr.push(c);
-      childrenByParent.set(parentId, arr);
-    } else {
-      roots.push(c);
-    }
+    if (parentId && parentId !== c.id) addToGroup(childrenByParent, parentId, c);
+    else roots.push(c);
   }
   const visited = new Set<string>();
   const build = (item: RunConsultation): ConsultationTreeNode => {
@@ -698,27 +749,95 @@ export function buildConsultationTree(list: readonly RunConsultation[]): Consult
     const anyOpen = item.status === "open" || kids.some((k) => k.anyOpen);
     return { item, children: kids, totalCount, totalTokens, anyOpen };
   };
-  return roots.map(build);
+  const forest = roots.map(build);
+  // An inconsistent parent cycle has no root. Cut its back edge and still account for every listed node.
+  for (const item of sorted) if (!visited.has(item.id)) forest.push(build(item));
+  return forest;
 }
 
-/** Collects a flat list containing the given root items plus all of their descendants from `all`. */
-export function subtreeConsultations(
-  roots: readonly Pick<RunConsultation, "id">[],
-  all: readonly RunConsultation[],
-): RunConsultation[] {
-  const rootIds = new Set(roots.map((r) => r.id));
-  const included = new Set<string>(rootIds);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const c of all) {
-      if (!included.has(c.id) && c.parentConsultationId && included.has(c.parentConsultationId)) {
-        included.add(c.id);
-        grew = true;
-      }
+export function consultTreeSummary(items: readonly RunConsultation[]) {
+  const nodes = buildConsultationTree(items);
+  return {
+    nodes,
+    anyOpen: nodes.some((n) => n.anyOpen),
+    totalCount: nodes.reduce((sum, n) => sum + n.totalCount, 0),
+    totalTokens: nodes.reduce((sum, n) => sum + n.totalTokens, 0),
+  };
+}
+
+const waiting = ["chat.consultTree.statusWaiting", "wait"] as const;
+const treeStatus = {
+  answered: ["chat.consultTree.statusDone", "done"],
+  failed: ["chat.consultTree.statusFailed", "bad"],
+  expired: ["chat.consultTree.statusExpired", "bad"],
+  working: ["chat.consultTree.statusRunning", "live"],
+  waiting,
+  offline: waiting,
+  handedOn: waiting,
+  queued: waiting,
+} as const;
+
+export function consultTreeDetails(item: RunConsultation, now: number) {
+  const [label, tone] = treeStatus[consultLineState(item, now)];
+  const end = item.status === "open" ? now : item.answeredAt ? Date.parse(item.answeredAt) : null;
+  return {
+    label,
+    tone,
+    durationMs: item.durationMs ?? (end === null ? null : Math.max(0, end - Date.parse(item.createdAt))),
+    purpose: withoutRelayLine(item.question).trim(),
+    result: item.answer?.trim() || null,
+    progress: item.status === "open" ? item.progress : null,
+  };
+}
+
+// A conversation query supplies one immutable list to every pair row on web and mobile.
+// Keep positions, since a nested child can precede its parent in the server response.
+function indexConsultations(all: readonly RunConsultation[]) {
+  const positions = new Map<string, number>();
+  const children = new Map<string, string[]>();
+  all.forEach((c, i) => {
+    positions.set(c.id, i);
+    if (!c.parentConsultationId) return;
+    addToGroup(children, c.parentConsultationId, c.id);
+  });
+  return (roots: readonly Pick<RunConsultation, "id">[]) => {
+    const included = new Set(roots.map((r) => r.id));
+    const indices: number[] = [];
+    for (const id of included) {
+      const at = positions.get(id);
+      if (at !== undefined) indices.push(at);
+      for (const child of children.get(id) ?? []) included.add(child);
     }
+    return indices.sort((a, b) => a - b).map((i) => all[i] as RunConsultation);
+  };
+}
+
+const pairIndexes = new WeakMap<readonly RunConsultation[], ReturnType<typeof indexConsultations>>();
+
+/** Collects a flat list containing the given root items plus all descendants, in source order. */
+export function subtreeConsultations(roots: readonly Pick<RunConsultation, "id">[], all: readonly RunConsultation[]) {
+  let select = pairIndexes.get(all);
+  if (!select) {
+    select = indexConsultations(all);
+    pairIndexes.set(all, select);
   }
-  return all.filter((c) => included.has(c.id));
+  return select(roots);
+}
+
+/** Closed pair rows only need counts and activity. Build the actual tree when expanded. */
+export function consultPairSummary(items: readonly ConsultPairItem[], all: readonly RunConsultation[] = []) {
+  const roots = items.filter((c) => openableConsultation(c.id));
+  let subtree: RunConsultation[];
+  if (roots.length && all.length) {
+    subtree = subtreeConsultations(roots, all);
+  } else {
+    subtree = roots.filter((c): c is RunConsultation => "runId" in c && c.createdAt !== null);
+  }
+  const rootIds = new Set(roots.map((c) => c.id));
+  const nestedCount = subtree.reduce((n, c) => n + Number(!rootIds.has(c.id)), 0);
+  const totalTokens = subtree.reduce((sum, c) => sum + (c.usage?.tokens ?? 0), 0);
+  const live = items.some((c) => c.status === "open") || subtree.some((c) => c.status === "open");
+  return { subtree, nestedCount, totalTokens, live };
 }
 
 /** Compact token count formatter (`850`, `4.2k`, `1.1M`). */

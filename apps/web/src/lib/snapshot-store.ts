@@ -33,8 +33,11 @@ async function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => I
   if (!conn) return null;
   return new Promise((resolve) => {
     try {
-      const req = op(conn.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
+      const tx = conn.transaction(STORE, mode);
+      const req = op(tx.objectStore(STORE));
+      // A successful put can still be rolled back, for example when the device runs out of space.
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => resolve(null);
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
@@ -72,7 +75,7 @@ export const snapshotStore: SnapshotStorage = {
     return typeof value === "string" ? value : null;
   },
   write: async (value) => {
-    await run("readwrite", (s) => s.put(value, KEY));
+    if ((await run("readwrite", (s) => s.put(value, KEY))) === null) return false as const;
     markSnapshot(true);
   },
   remove: async () => {

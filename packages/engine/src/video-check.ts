@@ -6,6 +6,7 @@ import {
   type VideoShot,
   videoEvidenceMarks,
 } from "@dougbot/adapters";
+import { addToGroup } from "./groups";
 import { isClicheSystemFont } from "./sony-fonts";
 import { CAMERA_SCALE_CEILING, type CameraPolicy, VIDEO_TEMPLATES } from "./video-templates";
 import type { CameraPolicyMode, VideoTimelineClip, VideoTimelineEffect, VideoTimelineProject } from "./video-timeline";
@@ -1446,7 +1447,7 @@ function duplicates(measure: VideoMeasure, policy: VideoCheckPolicy, reader: Tim
     if (!insert || (kind !== "video" && kind !== "motion")) continue;
     const key = c.sourceAssetId?.trim().toLowerCase() || c.label.trim().toLowerCase();
     if (!key) continue;
-    bySource.set(key, [...(bySource.get(key) ?? []), c]);
+    addToGroup(bySource, key, c);
   }
   for (const clips of bySource.values()) {
     const sorted = [...clips].sort((a, b) => a.startMs - b.startMs);

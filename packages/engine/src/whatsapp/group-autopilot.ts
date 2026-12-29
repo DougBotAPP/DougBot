@@ -87,23 +87,17 @@ export type GroupAutopilotOutcome =
   | "no_relay"
   | "posted";
 
-async function countAgentSent(deps: Pick<WhatsAppAgentDeps, "db">, where: ReturnType<typeof eq>, since: Date) {
-  const messages = schema.whatsappMessages;
-  const [row] = await deps.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(messages)
-    .where(and(where, isNotNull(messages.sentByAgentId), gt(messages.at, since)));
-  return row?.n ?? 0;
-}
-
-/** The loop guard (the agent's messages in this group within the last hour) or the number's own day. */
+/** The group guard and the number-wide daily guard see the same snapshot. */
 async function atGroupCeiling(deps: Pick<WhatsAppAgentDeps, "db">, chatId: string, accountId: string, now: Date) {
-  const messages = schema.whatsappMessages;
-  const [inHour, onNumber] = await Promise.all([
-    countAgentSent(deps, eq(messages.chatId, chatId), new Date(now.getTime() - 3600_000)),
-    countAgentSent(deps, eq(messages.accountId, accountId), new Date(now.getTime() - 24 * 3600_000)),
-  ]);
-  return inHour >= WHATSAPP_GROUP_LOOP_PER_HOUR || onNumber >= WHATSAPP_AGENT_PER_NUMBER;
+  const m = schema.whatsappMessages;
+  const [row] = await deps.db
+    .select({
+      hourly: sql<number>`count(*) filter (where ${m.chatId}=${chatId} and ${m.at}>${new Date(now.getTime() - 3600000).toISOString()}::timestamptz)::int`,
+      daily: sql<number>`count(*)::int`,
+    })
+    .from(m)
+    .where(and(eq(m.accountId, accountId), isNotNull(m.sentByAgentId), gt(m.at, new Date(now.getTime() - 86400000))));
+  return (row?.hourly ?? 0) >= WHATSAPP_GROUP_LOOP_PER_HOUR || (row?.daily ?? 0) >= WHATSAPP_AGENT_PER_NUMBER;
 }
 
 async function loadGroup(deps: Pick<WhatsAppAgentDeps, "db">, chatId: string) {

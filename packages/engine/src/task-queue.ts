@@ -1,5 +1,17 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+  textArray,
+} from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -22,7 +34,7 @@ export const QUEUE_STATUSES = ["todo", "in_progress", "in_review"] as const;
 
 export type QueueAssignee = { type: "person" | "agent"; id: string };
 
-/** Two neighbours closer than this: the queue is renumbered 1, 2, 3… before the move. */
+/** Two neighbours closer than this: the queue is renumbered 1, 2, 3… in its final order. */
 const MIN_GAP = 1e-6;
 
 /** The tasks of `assignee`'s queue, over `issues` joined to `issue_assignees` (`queueJoin`). */
@@ -35,17 +47,35 @@ const inQueue = (orgId: string, assignee: QueueAssignee) =>
   );
 
 /** Joins a select from `issues` to the rows of who has each task: one row per task and assignee. */
-export const queueJoin = eq(issueAssignees.issueId, issues.id);
+export const queueJoin = and(eq(issueAssignees.issueId, issues.id), eq(issueAssignees.orgId, issues.orgId));
 
 /**
- * The position after the last task of `assignee`'s queue, as SQL for an insert or an update of `issue_assignees`:
- * read in the same statement, so a task never lands ahead of one that reached the queue before it.
+ * Append at max + 1 in the insert itself, or on reopening use the row's own assignee and exclude its old place.
+ * A null result asks finishQueueAppends to repair a legacy or exhausted queue in this transaction.
  */
-export function queueEndSql(orgId: string, assignee: QueueAssignee): SQL {
-  return sql`(select coalesce(max(qa.queue_position), 0) + 1 from ${issueAssignees} qa
-    join ${issues} q on q.id = qa.issue_id
-    where qa.org_id = ${orgId}::uuid and qa.assignee_type = ${assignee.type} and qa.assignee_id = ${assignee.id}
+export function queueEndSql(orgId: string, assignee?: QueueAssignee): SQL {
+  return sql`(select case when bool_or(qa.queue_position is null)
+      or max(qa.queue_position) + 1 = max(qa.queue_position) then null
+      else coalesce(max(qa.queue_position), 0) + 1 end
+    from ${issueAssignees} qa join ${issues} q on q.id = qa.issue_id and q.org_id = qa.org_id
+    where qa.org_id = ${orgId}::uuid and qa.assignee_type = ${assignee?.type ?? issueAssignees.assigneeType}
+      and qa.assignee_id = ${assignee?.id ?? issueAssignees.assigneeId}
+      ${assignee ? sql`` : sql`and qa.issue_id <> ${issueAssignees.issueId}`}
       and q.status in ('todo', 'in_progress', 'in_review'))`;
+}
+
+/** Preserve the prior order within each affected queue, with the arriving task last. */
+export async function finishQueueAppends(tx: Executor, rows: { id: string; position: number | null }[]) {
+  const ids = rows.filter((r) => r.position === null).map((r) => r.id);
+  if (!ids.length) return;
+  await tx.execute(sql`with places as (
+    select a.id, row_number() over (partition by arrival.id
+      order by a.id = arrival.id, a.queue_position nulls last, i.number) as place
+    from issue_assignees arrival join issue_assignees a
+      on a.org_id = arrival.org_id and a.assignee_type = arrival.assignee_type and a.assignee_id = arrival.assignee_id
+    join issues i on i.id = a.issue_id and i.org_id = a.org_id
+    where arrival.id = any(${textArray(ids)}::uuid[]) and i.status in ('todo', 'in_progress', 'in_review')
+  ) update issue_assignees a set queue_position = p.place from places p where a.id = p.id`);
 }
 
 /**
@@ -56,16 +86,12 @@ export const queueOrder = () => [sql`${issueAssignees.queuePosition} asc nulls l
 
 /** Every assignee of a task that opens again gets it at the end of their queue: it arrives again (ADR doug-0022). */
 export async function requeueTask(tx: Executor, issue: { id: string; orgId: string }) {
-  await tx
+  const rows = await tx
     .update(issueAssignees)
-    .set({
-      queuePosition: sql`(select coalesce(max(qa.queue_position), 0) + 1 from ${issueAssignees} qa
-        join ${issues} q on q.id = qa.issue_id
-        where qa.org_id = ${issue.orgId}::uuid and qa.assignee_type = ${issueAssignees.assigneeType}
-          and qa.assignee_id = ${issueAssignees.assigneeId} and qa.issue_id <> ${issue.id}::uuid
-          and q.status in ('todo', 'in_progress', 'in_review'))`,
-    })
-    .where(eq(issueAssignees.issueId, issue.id));
+    .set({ queuePosition: queueEndSql(issue.orgId) })
+    .where(and(eq(issueAssignees.issueId, issue.id), eq(issueAssignees.orgId, issue.orgId)))
+    .returning({ id: issueAssignees.id, position: issueAssignees.queuePosition });
+  await finishQueueAppends(tx, rows);
 }
 
 /** One assignee's row of a task. */
@@ -104,45 +130,38 @@ export async function moveInQueue(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`task-queue:${orgId}:${assignee.type}:${assignee.id}`}))`,
     );
-    const read = () =>
-      tx
-        .select({ id: issues.id, position: issueAssignees.queuePosition, number: issues.number })
-        .from(issues)
-        .innerJoin(issueAssignees, queueJoin)
-        .where(inQueue(orgId, assignee))
-        .orderBy(...queueOrder());
-    let rows = await read();
-    if (!rows.some((r) => r.id === move.taskId)) throw new NotFoundError("task not in this queue");
-    if (move.afterId && !rows.some((r) => r.id === move.afterId)) throw new NotFoundError("task not in this queue");
-    const rest = rows.filter((r) => r.id !== move.taskId);
-    const at = move.afterId ? rest.findIndex((r) => r.id === move.afterId) + 1 : 0;
-    const before = rest[at - 1];
-    const after = rest[at];
-    const tooClose = before?.position != null && after?.position != null && after.position - before.position < MIN_GAP;
-    if (rows.some((r) => r.position === null) || tooClose) {
-      // Renumber once: tasks with no place yet, or neighbours too close for another middle.
-      for (const [i, r] of rows.entries()) {
-        await tx
-          .update(issueAssignees)
-          .set({ queuePosition: i + 1 })
-          .where(atAssignee(r.id, assignee));
-      }
-      rows = await read();
-    }
-    const now = rows.filter((r) => r.id !== move.taskId);
-    const prev = now[at - 1]?.position ?? null;
-    const next = now[at]?.position ?? null;
-    const position =
-      prev === null && next === null
-        ? 1
-        : prev === null
-          ? (next as number) - 1
-          : next === null
-            ? prev + 1
-            : (prev + next) / 2;
-    await tx.update(issueAssignees).set({ queuePosition: position }).where(atAssignee(move.taskId, assignee));
+    const rows = await tx
+      .select({ id: issues.id, position: issueAssignees.queuePosition, number: issues.number })
+      .from(issues)
+      .innerJoin(issueAssignees, queueJoin)
+      .where(inQueue(orgId, assignee))
+      .orderBy(...queueOrder());
     const from = rows.findIndex((r) => r.id === move.taskId);
-    const moved = rows[from] as (typeof rows)[number];
+    const moved = rows[from];
+    if (!moved) throw new NotFoundError("task not in this queue");
+    rows.splice(from, 1);
+    const at = move.afterId === null ? 0 : rows.findIndex((r) => r.id === move.afterId) + 1;
+    if (move.afterId !== null && !at) throw new NotFoundError("task not in this queue");
+    const left = rows[at - 1]?.position ?? null;
+    const right = rows[at]?.position ?? null;
+    const position = left === null ? (right ?? 2) - 1 : right === null ? left + 1 : (left + right) / 2;
+    rows.splice(at, 0, moved);
+    const ids = rows.map((r) => r.id);
+    // A wide gap can still have no representable midpoint at large magnitudes.
+    if (
+      rows.some((r) => r.position === null || !Number.isFinite(r.position)) ||
+      !Number.isFinite(position) ||
+      (left !== null && position <= left) ||
+      (right !== null && position >= right) ||
+      (left !== null && right !== null && right - left < MIN_GAP)
+    ) {
+      await tx.execute(sql`update ${issueAssignees} a set queue_position = q.place
+        from unnest(${textArray(ids)}::uuid[]) with ordinality q(id, place)
+        where a.issue_id = q.id and a.org_id = ${orgId}::uuid
+          and a.assignee_type = ${assignee.type} and a.assignee_id = ${assignee.id}`);
+    } else {
+      await tx.update(issueAssignees).set({ queuePosition: position }).where(atAssignee(move.taskId, assignee));
+    }
     await recordAudit(tx, {
       orgId,
       ...actingFor(userId),
@@ -150,8 +169,6 @@ export async function moveInQueue(
       target: { type: "issue", id: move.taskId },
       details: { number: moved.number, assignee, from: from + 1, to: at + 1 },
     });
-    const ids = now.map((r) => r.id);
-    ids.splice(at, 0, move.taskId);
     return ids;
   });
   await announceQueue(deps, orgId, assignee);

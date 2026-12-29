@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, text } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 
 /**
  * Jev's courtesy week through DougBot (docs/adr/doug-0105-jev-courtesy-relay.md). On the server that runs the relay
@@ -11,9 +12,7 @@ import { users } from "./auth";
 
 /** A DougBot account's one courtesy week of Jev, kept after it ends so it never starts again. */
 export const jevRelayTrials = pgTable("jev_relay_trials", {
-  id: uuid()
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7()),
+  id: uuidV7PrimaryKey(),
   /** The account it belongs to. Set null when that account is deleted; the address still holds it. */
   userId: text()
     .unique()
@@ -24,15 +23,15 @@ export const jevRelayTrials = pgTable("jev_relay_trials", {
   secretHash: text().unique(),
   /** That installation's origin, as its owner saw it on the consent page. */
   origin: text(),
-  startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  endsAt: timestamp({ withTimezone: true }).notNull(),
+  startedAt: timestampNow(),
+  endsAt: timestamptz().notNull(),
   /** Jev calls relayed for it. */
   calls: integer().notNull().default(0),
   /** Last time its installation called (moved at most once a minute). */
-  lastSeenAt: timestamp({ withTimezone: true }),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamptz(),
+  createdAt: timestampNow(),
   /** Set by the relay's operator: its calls are refused (`blocked`) from then on. */
-  blockedAt: timestamp({ withTimezone: true }),
+  blockedAt: timestamptz(),
 });
 
 /** This installation's courtesy week at the Jev relay it uses (`JEV_RELAY_URL`): one row, made when the owner starts it. */
@@ -46,9 +45,9 @@ export const instanceJevTrial = pgTable(
     token: text().notNull(),
     /** The DougBot account it is tied to, shown to the owner. */
     email: text().notNull(),
-    endsAt: timestamp({ withTimezone: true }).notNull(),
+    endsAt: timestamptz().notNull(),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_jev_trial_one_row", sql`${t.id} = 1`)],
 );

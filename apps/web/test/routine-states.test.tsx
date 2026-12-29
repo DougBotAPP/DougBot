@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { ptBR } from "@dougbot/i18n";
 import { setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust } from "@dougbot/ui/testing/property";
 
 setupDom();
 
@@ -10,9 +12,9 @@ import { clockAt } from "@dougbot/client/lib/format";
 import { RUN_CODES, runOutcome } from "@dougbot/client/lib/routine-view";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
-import { createI18n } from "@/i18n";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { routineRun } from "./fakes/planning";
+import { createI18n } from "./i18n";
 import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -1088,5 +1090,29 @@ describe("Chat: what a routine found", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(router.state.location.search).toEqual({ m: "m-told" });
     expect(screen().queryByRole("dialog", { name: "Resumo da manhã" })).toBeNull();
+  });
+});
+
+test("a58998358f: adjacent repair buttons describe only their own reason, even when the action is the same", async () => {
+  const cases = [
+    ["creator_left", "take_over"],
+    ["agent_not_in_channel", "add_agent"],
+    ["creator_no_access", "take_over"],
+    ["audience", "take_over"],
+    ["failing", "resume"],
+  ] as const;
+  const list = cases.map(([pausedReason]) =>
+    routine({ id: pausedReason, name: pausedReason, active: false, state: "paused", pausedReason }),
+  );
+  await open(list);
+  exhaust(cases, ([reason, action]) => {
+    if (action === "resume") {
+      expect(within(card(reason)).queryByRole("button", { name: ptBR.routines.fix.resume })).toBeNull();
+      expect(within(card(reason)).getByRole("switch").getAttribute("aria-checked")).toBe("false");
+      expect(card(reason).textContent).toContain(ptBR.routines.pausedReason[reason]);
+      return;
+    }
+    const button = within(card(reason)).getByRole("button", { name: ptBR.routines.fix[action] });
+    expect(meaning(button)).toBe(ptBR.routines.pausedReason[reason]);
   });
 });

@@ -9,14 +9,9 @@ import {
   insertMessage,
   postPersonMessage,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /**
  * A long thread with no summary yet (docs/adr/0051-compaction-with-summaries.md): the person's answer never waits for
@@ -28,7 +23,7 @@ test("a thread's first summary is written beside the answer, not before it", asy
     release = resolve;
   });
   let summarizing = 0;
-  f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"] }) });
   const stream = f.provider.stream.bind(f.provider);
   f.provider.stream = (async (request, options) => {
     if (systemText(request.system).includes("short summaries")) {

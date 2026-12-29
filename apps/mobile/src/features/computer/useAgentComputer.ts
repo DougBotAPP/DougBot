@@ -11,8 +11,9 @@ import {
   useMachines,
   useWorkingRuns,
 } from "@dougbot/client";
-import type { AgentComputerFacts } from "@dougbot/client/lib/agent-computer";
+import { type AgentComputerFacts, entryState } from "@dougbot/client/lib/agent-computer";
 import { computerEdition, setupView } from "@dougbot/client/lib/computer";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import { useQuery } from "@tanstack/react-query";
 import { useOrg } from "@/providers/org";
 import { browserGranted } from "../browser/logic";
@@ -41,7 +42,7 @@ export function useAgentComputer(agentId: string, poll: number | false = false) 
   const forbidden = desktopQ.error instanceof ApiError && desktopQ.error.status === 403;
   const watches = desktopQ.isSuccess;
   const machines = useMachines(orgId);
-  const machine = machines.data?.find((m) => m.agents.some((a) => a.id === agentId)) ?? null;
+  const machine = machineForAgent(machines.data, agentId) ?? null;
   const browserQ = useAgentBrowserSettings(orgId, agentId, watches);
   const access = useAgentAccess(orgId, agentId, watches);
   const handoffQ = useQuery({
@@ -96,4 +97,15 @@ export function useAgentRun(agentId: string): LiveRun | null {
   const where = useActiveWork().find((w) => w.agentId === agentId);
   const live = useChatLive(orgId, where?.channelId ?? "", Boolean(where));
   return live.runs.filter((r) => r.agentId === agentId).at(-1) ?? null;
+}
+
+/**
+ * The agent's computer when this person may watch it and it has one, else null: a self-hosted agent with no computer
+ * yet has nothing to open from a conversation (its profile offers to pick one).
+ */
+export function useWatchableComputer(agentId: string) {
+  const view = useAgentComputer(agentId);
+  const f = view.facts;
+  if (!view.ready || view.forbidden || !f || entryState(f).kind === "noComputer") return null;
+  return view;
 }

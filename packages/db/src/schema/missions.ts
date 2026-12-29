@@ -8,7 +8,6 @@ import {
   pgEnum,
   pgTable,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
@@ -16,6 +15,7 @@ import {
 import { agents } from "./agents";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
@@ -112,12 +112,8 @@ export interface MissionAi {
 export const missions = pgTable(
   "missions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The home thread (root message id); one mission per thread. */
     threadRootId: uuid().notNull(),
     channelId: uuid().notNull(),
@@ -191,13 +187,13 @@ export const missions = pgTable(
     /** Messages for sessions that couldn't hear them yet (a task running, paused, offline). */
     inbox: jsonb().$type<MissionInboxEntry[]>().notNull().default([]),
     /** `.dougbot/` files need writing to the machine (set on every change; cleared once written). */
-    filesDirtyAt: timestamp({ withTimezone: true }),
+    filesDirtyAt: timestamptz(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    startedAt: timestamp({ withTimezone: true }),
-    pausedAt: timestamp({ withTimezone: true }),
-    closedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    startedAt: timestamptz(),
+    pausedAt: timestamptz(),
+    closedAt: timestamptz(),
     closedBy: text().references(() => users.id, { onDelete: "set null" }),
     /** `done` / `canceled` and an optional note. */
     closeReason: text(),
@@ -217,19 +213,13 @@ export const missions = pgTable(
 export const missionParticipants = pgTable(
   "mission_participants",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
+    userId: cascadeText(() => users.id),
     role: missionRoleEnum().notNull(),
     addedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.missionId, t.userId), index().on(t.orgId, t.userId)],
 );
@@ -238,19 +228,15 @@ export const missionParticipants = pgTable(
 export const missionPlanVersions = pgTable(
   "mission_plan_versions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     version: integer().notNull(),
     items: jsonb().$type<MissionPlanItem[]>().notNull(),
     /** `executor` or `person`. */
     source: text().notNull().default("executor"),
     taskId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.missionId, t.version)],
 );
@@ -259,13 +245,9 @@ export const missionPlanVersions = pgTable(
 export const missionDecisions = pgTable(
   "mission_decisions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     /** The task (and its session) that asked: resumed with the answer. */
     taskId: uuid(),
     sessionId: text(),
@@ -280,10 +262,10 @@ export const missionDecisions = pgTable(
     status: missionDecisionStatusEnum().notNull().default("pending"),
     chosen: text(),
     chosenBy: text().references(() => users.id, { onDelete: "set null" }),
-    chosenAt: timestamp({ withTimezone: true }),
+    chosenAt: timestamptz(),
     /** People who can comment say what they prefer; only the owner and deciders choose. */
     opinions: jsonb().$type<{ userId: string; option: string; at: string }[]>().notNull().default([]),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.missionId, t.status)],
 );
@@ -292,13 +274,9 @@ export const missionDecisions = pgTable(
 export const missionReviews = pgTable(
   "mission_reviews",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     taskId: uuid(),
     sessionId: text(),
     messageId: uuid(),
@@ -309,8 +287,8 @@ export const missionReviews = pgTable(
     status: missionReviewStatusEnum().notNull().default("pending"),
     note: text(),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.missionId, t.status)],
 );
@@ -319,13 +297,9 @@ export const missionReviews = pgTable(
 export const missionFiles = pgTable(
   "mission_files",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     /** `mission.md`, `decisions.md` or `notes.md`. */
     name: text().notNull(),
     content: text().notNull().default(""),
@@ -334,8 +308,8 @@ export const missionFiles = pgTable(
     source: text().notNull().default("server"),
     /** SHA-256 of what we last wrote to the machine: a different file there was edited by hand. */
     lastWrittenSha: text(),
-    writtenAt: timestamp({ withTimezone: true }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    writtenAt: timestamptz(),
+    updatedAt: timestampNow(),
   },
   (t) => [unique().on(t.missionId, t.name)],
 );
@@ -344,16 +318,12 @@ export const missionFiles = pgTable(
 export const missionEvents = pgTable(
   "mission_events",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     kind: text().notNull(),
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.missionId, t.createdAt)],
 );
@@ -365,22 +335,16 @@ export const missionEvents = pgTable(
 export const missionJoinRequests = pgTable(
   "mission_join_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
+    userId: cascadeText(() => users.id),
     status: missionJoinStatusEnum().notNull().default("pending"),
     /** The role given on accept. */
     role: missionRoleEnum(),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("mission_join_requests_one_pending").on(t.missionId, t.userId).where(sql`${t.status} = 'pending'`),
@@ -405,13 +369,9 @@ export interface MissionDeliveryItem {
 export const missionDeliveries = pgTable(
   "mission_deliveries",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    missionId: uuid()
-      .notNull()
-      .references(() => missions.id, { onDelete: "cascade" }),
+    missionId: cascadeUuid(() => missions.id),
     taskId: uuid(),
     /** The card in the thread. */
     messageId: uuid(),
@@ -427,8 +387,8 @@ export const missionDeliveries = pgTable(
     note: text(),
     saveToWiki: boolean().notNull().default(false),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.missionId, t.status)],
 );

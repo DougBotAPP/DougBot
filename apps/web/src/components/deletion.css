@@ -47,15 +47,6 @@
 .deletion-note {
   margin: 0;
 }
-.deletion-proof {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.deletion-proof > .ac-field {
-  align-self: stretch;
-}
 /* The account's blockers: one per workspace, its two ways out under its line. */
 .deletion-blockers {
   display: flex;

@@ -1,5 +1,6 @@
-import { useDecideDougCentral, useDougCentralActivity } from "@dougbot/client";
-import type { DougCentralDecision, DougCentralTask, DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
+import { useDecideDougCentral } from "@dougbot/client";
+import { useCentralActivity, useCentralTriage } from "@dougbot/client/lib/central-triage";
+import type { DougCentralDecision, DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
 import {
   approveNeedsConfirm,
   type CentralFollowUpGroup,
@@ -7,7 +8,7 @@ import {
   decisionPlace,
 } from "@dougbot/client/lib/doug-central-view";
 import type { Href } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -33,17 +34,7 @@ import { useErrorToast } from "../shared/hooks";
 import { DougFace, DougId } from "./DougMark";
 import { FollowUps } from "./FollowUps";
 import type { CentralLayout } from "./layout";
-import {
-  delegableKeys,
-  dougHex,
-  heroIndex as heroAt,
-  placeTarget,
-  stepDecision,
-  stillSelected,
-  swipeStep,
-  taskHref,
-  toggled,
-} from "./logic";
+import { dougHex, placeTarget, stepDecision, swipeStep, taskHref } from "./logic";
 import { type DecideKind, DecideSheet, DelegateSheet, Notice } from "./Sheets";
 import { dougName, dueText } from "./words";
 
@@ -88,28 +79,14 @@ export function Triage({
   layout: CentralLayout;
   onTalk: (orgId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const failed = useErrorToast();
   const decide = useDecideDougCentral();
-  const [heroKey, setHeroKey] = useState<string | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const triage = useCentralTriage(t, i18n.language, decisions, workspaces);
+  const { hero, index, setHeroKey, queue, byOrg, eligible, delegable, selecting, stopSelecting } = triage;
   const [decideSheet, setDecideSheet] = useState<{ kind: DecideKind; decision: DougCentralDecision } | null>(null);
   const [delegating, setDelegating] = useState<DougCentralDecision[] | null>(null);
-  const index = heroAt(decisions, heroKey);
-  const hero = decisions[index] ?? null;
-  const queue = decisions.filter((d) => d !== hero);
-  const byOrg = useMemo(() => new Map(workspaces.map((w) => [w.orgId, w])), [workspaces]);
-
-  // A decided or delegated decision leaves the list: the selection keeps only what is still there.
-  useEffect(() => {
-    setSelected((s) => {
-      const still = stillSelected(s, decisions);
-      return still.size === s.size ? s : still;
-    });
-  }, [decisions]);
-
   // The press on Aprovar is the yes for a plain decision; a sensitive one, or one with a draft, asks once more.
   const act = (kind: DecideKind | "delegate", d: DougCentralDecision) => {
     if (kind === "delegate") setDelegating([d]);
@@ -134,13 +111,6 @@ export function Triage({
       setHeroKey(next.key);
     }
   };
-  const chosen = decisions.filter((d) => selected.has(d.key));
-  const delegable = chosen.filter((d) => d.actions.includes("delegate"));
-  const stopSelecting = () => {
-    setSelecting(false);
-    setSelected(new Set());
-  };
-
   return (
     <View style={styles.triage} accessibilityLabel={t("dougCentral.triage.label")}>
       <View style={styles.tabsRow}>
@@ -158,8 +128,8 @@ export function Triage({
             }}
           />
         </View>
-        {tab === "decisions" && delegableKeys(decisions).length > 0 ? (
-          <SelectToggle on={selecting} onPress={() => (selecting ? stopSelecting() : setSelecting(true))} />
+        {tab === "decisions" && eligible.size > 0 ? (
+          <SelectToggle on={selecting} onPress={() => (selecting ? stopSelecting() : triage.startSelecting())} />
         ) : null}
       </View>
 
@@ -176,22 +146,12 @@ export function Triage({
       ) : selecting ? (
         <View style={styles.list}>
           {decisions.map((d) => (
-            <QueueRow
-              key={d.key}
-              d={d}
-              w={byOrg.get(d.orgId)}
-              checked={selected.has(d.key)}
-              disabled={!d.actions.includes("delegate")}
-              onPress={() => {
-                haptics.selection();
-                setSelected((s) => toggled(s, d.key));
-              }}
-            />
+            <QueueRow key={d.key} {...triage.row(d)} />
           ))}
           <BatchBar
-            count={chosen.length}
-            allChosen={delegable.length > 0 && delegable.length === delegableKeys(decisions).length}
-            onAll={() => setSelected(new Set(delegableKeys(decisions)))}
+            count={delegable.length}
+            allChosen={delegable.length > 0 && delegable.length === eligible.size}
+            onAll={triage.selectAll}
             onDelegate={() => delegable.length > 0 && setDelegating(delegable)}
             disabled={delegable.length === 0}
           />
@@ -214,15 +174,7 @@ export function Triage({
                 {t("dougCentral.triage.queue")}
               </Text>
               {queue.map((d) => (
-                <QueueRow
-                  key={d.key}
-                  d={d}
-                  w={byOrg.get(d.orgId)}
-                  onPress={() => {
-                    haptics.selection();
-                    setHeroKey(d.key);
-                  }}
-                />
+                <QueueRow key={d.key} {...triage.row(d)} />
               ))}
             </>
           ) : null}
@@ -234,6 +186,7 @@ export function Triage({
       ) : null}
       <DecideSheet sheet={decideSheet} workspaces={workspaces} onClose={() => setDecideSheet(null)} />
       <DelegateSheet
+        eligible={eligible}
         decisions={delegating}
         workspaces={workspaces}
         onClose={() => setDelegating(null)}
@@ -263,11 +216,10 @@ function SelectToggle({ on, onPress }: { on: boolean; onPress: () => void }) {
   );
 }
 
-function DueBadge({ dueAt }: { dueAt: string | null }) {
-  const { t, i18n } = useTranslation();
+type Due = Partial<NonNullable<ReturnType<typeof dueText>>>;
+function DueBadge(due: Due) {
   const { colors } = useTheme();
-  const due = dueText(t, i18n.language, dueAt);
-  if (!due) return null;
+  if (!due.urgency) return null;
   const color = due.urgency === "overdue" ? colors.danger : due.urgency === "soon" ? colors.amber : colors.muted;
   return (
     <View style={styles.due}>
@@ -303,7 +255,7 @@ function HeroDecision({
   onTalk: (orgId: string) => void;
   onStep: (step: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const card = glassLook(scheme, "card").solid;
   const can = (a: DougCentralDecision["actions"][number]) => d.actions.includes(a);
@@ -352,7 +304,7 @@ function HeroDecision({
           <DougId color={w?.color} name={name} workspace={w?.name ?? ""} size={22} />
           <Icon name="chev" size={14} color={colors.faint} />
         </PressScale>
-        <DueBadge dueAt={d.dueAt} />
+        <DueBadge {...dueText(t, i18n.language, d.dueAt)} />
       </View>
       <Text variant="caption" tone="muted" numberOfLines={1}>
         {t(`dougCentral.triage.kinds.${d.kind}`)}
@@ -453,25 +405,29 @@ function HeroDecision({
   );
 }
 
-function QueueRow({
+const QueueRow = memo(function QueueRow({
   d,
   w,
   checked,
   disabled = false,
   onPress,
-}: {
+  ...due
+}: Due & {
   d: DougCentralDecision;
   w: DougCentralWorkspace | undefined;
   checked?: boolean;
   disabled?: boolean;
-  onPress: () => void;
+  onPress: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const selecting = checked !== undefined;
   return (
     <PressScale
-      onPress={onPress}
+      onPress={() => {
+        haptics.selection();
+        onPress(d.key);
+      }}
       disabled={disabled}
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityState={selecting ? { checked, disabled } : undefined}
@@ -492,13 +448,13 @@ function QueueRow({
           </Text>
         </View>
         <View style={styles.rowEnd}>
-          <DueBadge dueAt={d.dueAt} />
+          <DueBadge {...due} />
           {!selecting ? <Icon name="chev" size={14} color={colors.faint} /> : null}
         </View>
       </GlassCard>
     </PressScale>
   );
-}
+});
 
 /** Selecting: how many, all at once, and Delegar aos Dougs. */
 function BatchBar({
@@ -568,61 +524,51 @@ function ActivityList({ tab, workspaces }: { tab: "inProgress" | "done"; workspa
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const card = glassLook(scheme, "card").solid;
-  const activity = useDougCentralActivity(true);
-  if (activity.isPending) return <SkeletonList rows={3} />;
-  const byOrg = new Map(workspaces.map((w) => [w.orgId, w]));
-  const all = activity.data?.workspaces ?? [];
-  const rows = all
-    .flatMap((a) => (tab === "inProgress" ? a.inProgress : a.done).map((task) => ({ task, w: byOrg.get(a.orgId) })))
-    .sort((a, b) => Date.parse(b.task.at) - Date.parse(a.task.at));
-  const hidden = tab === "inProgress" ? all.filter((a) => a.hidden > 0) : [];
-  if (rows.length === 0 && hidden.length === 0)
+  const { isPending, failed, byOrg, rows, hidden, words } = useCentralActivity(tab, workspaces, i18n.language, t);
+  if (isPending) return <SkeletonList rows={3} />;
+  if (failed || (rows.length === 0 && hidden.length === 0))
     return (
       <Text variant="footnote" tone="muted" style={styles.activityEmpty}>
-        {tab === "inProgress"
-          ? t("dougCentral.triage.activity.emptyInProgress")
-          : t("dougCentral.triage.activity.emptyDone")}
+        {failed
+          ? t("dougCentral.loadFailed")
+          : tab === "inProgress"
+            ? t("dougCentral.triage.activity.emptyInProgress")
+            : t("dougCentral.triage.activity.emptyDone")}
       </Text>
     );
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "2-digit" });
-  const label = (task: DougCentralTask) =>
-    task.label?.trim() || task.routine || t("dougCentral.triage.activity.unnamed");
   return (
     <View style={styles.list}>
-      {rows.map(({ task, w }) => (
-        <PressScale
-          key={`${task.orgId}:${task.runId}`}
-          onPress={() => router.push(taskHref(task) as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={`${label(task)}, ${w?.name ?? ""}`}
-        >
-          <GlassCard radius={16} style={styles.row}>
-            <DougFace color={w?.color} size={24} live={tab === "inProgress"} ring={card} />
-            <View style={styles.rowText}>
-              <Text variant="callout" numberOfLines={2} style={styles.strong}>
-                {label(task)}
-              </Text>
-              <Text variant="caption" tone="muted" numberOfLines={1}>
-                {[
-                  w?.name ?? "",
-                  task.agent?.name,
-                  task.routine ? t("dougCentral.triage.activity.routine") : null,
-                  task.background ? t("dougCentral.triage.activity.background") : null,
-                  task.betweenAgents ? t("dougCentral.triage.activity.betweenAgents") : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-            </View>
-            <View style={styles.rowEnd}>
-              <Text variant="caption" tone="muted">
-                {time.format(new Date(task.at))}
-              </Text>
-              <Icon name="chev" size={14} color={colors.faint} />
-            </View>
-          </GlassCard>
-        </PressScale>
-      ))}
+      {rows.map((row) => {
+        const { task, w } = row;
+        const { title, time, details } = words(row);
+        return (
+          <PressScale
+            key={`${task.orgId}:${task.runId}`}
+            disabled={task.betweenAgents}
+            onPress={() => router.push(taskHref(task) as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${title}, ${w?.name ?? ""}`}
+          >
+            <GlassCard radius={16} style={styles.row}>
+              <DougFace color={w?.color} size={24} live={tab === "inProgress"} ring={card} />
+              <View style={styles.rowText}>
+                <Text variant="callout" numberOfLines={2} style={styles.strong}>
+                  {title}
+                </Text>
+                <Text variant="caption" tone="muted" numberOfLines={1}>
+                  {[w?.name, details].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+              <View style={styles.rowEnd}>
+                <Text variant="caption" tone="muted">
+                  {time}
+                </Text>
+                <Icon name="chev" size={14} color={colors.faint} />
+              </View>
+            </GlassCard>
+          </PressScale>
+        );
+      })}
       {hidden.map((a) => (
         <Text key={a.orgId} variant="caption" tone="muted">
           {`${byOrg.get(a.orgId)?.name ?? ""} · ${t("dougCentral.triage.activity.hidden", { count: a.hidden })}`}

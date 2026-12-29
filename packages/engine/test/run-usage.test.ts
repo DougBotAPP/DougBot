@@ -21,7 +21,7 @@ import {
   TEAM_USAGE_TOOL,
   type ToolContext,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /**
@@ -455,20 +455,7 @@ describe("team_usage, the right hand's read of the team's usage", () => {
       author: { type: "person", userId },
       body: "quanto o time gastou hoje?",
     });
-    const [r] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: rh.id,
-        channelId: place,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!r) throw new Error("no run");
+    const r = await mentionRun(f, trigger.id, { agentId: rh.id, channelId: place, status: "running" });
     return {
       db: f.db,
       orgId: f.org.id,

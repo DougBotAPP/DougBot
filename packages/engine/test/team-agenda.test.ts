@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { agendaEnd, createIssue, ForbiddenError, teamAgenda, updateIssue, ValidationError } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 
@@ -16,7 +13,7 @@ describe("team agenda", () => {
   });
 
   test("owners and admins read each one's open, assigned tasks due through the last day, late and undated ones included, in queue order", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const diego = await addMember(f.db, f.org.id, "member", "Diego");

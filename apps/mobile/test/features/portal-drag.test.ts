@@ -6,12 +6,12 @@ import {
   boardEdgeVelocity,
   cardShift,
   cardSlotAt,
-  cardsWithout,
   columnAt,
   DRAG_GAP,
   type DragCardGeo,
   type DragListGeo,
   type DragSlot,
+  heldIndex,
   LIST_SCALE,
   LIST_ZOOM,
   listCenterX,
@@ -19,13 +19,12 @@ import {
   listEdgeSpeed,
   listGrowth,
   maxBoardScroll,
-  pagedTo,
   scrolledBy,
-  sideEdge,
   slotTop,
   targetBoardScroll,
 } from "@/features/portal/drag";
 import { BOARD, boardListWidth, boardStep, listSlotAt, orderAfterDrop } from "@/features/portal/model";
+import { forAll, int, tuple } from "../../../../packages/ui/testing/property";
 
 /** Five cards of different heights, 8 apart, as a list lays them out. */
 const heights = [60, 90, 40, 70, 50];
@@ -86,8 +85,8 @@ describe("a card dragged inside its list", () => {
 
   test("the slot moves once the held card is past a neighbour's middle as the screen shows it", () => {
     const s = H("c1");
-    const others = cardsWithout(cards, "c1", s);
-    expect(others.map((c) => c.id)).toEqual(["c0", "c2", "c3", "c4"]);
+    expect(heldIndex(cards, "c1", 0)).toBe(1);
+    expect(heldIndex(cards, "c1", 1)).toBe(1);
     // Shown with the placeholder at 1: c2 sits under it, its middle at 68 + 98 + 20 = 186.
     expect(cardSlotAt(cards, "c1", s, 185, 1)).toBe(1);
     expect(cardSlotAt(cards, "c1", s, 187, 1)).toBe(2);
@@ -150,18 +149,25 @@ describe("the list under the finger", () => {
 });
 
 describe("edges", () => {
-  test("the board pages near its sides only", () => {
-    expect(sideEdge(10, 390)).toBe(-1);
-    expect(sideEdge(195, 390)).toBe(0);
-    expect(sideEdge(380, 390)).toBe(1);
-    expect(sideEdge(10, 0)).toBe(0);
+  test("the board scrolls near its sides only", () => {
+    for (const [x, width, dir] of [
+      [10, 390, -1],
+      [195, 390, 0],
+      [380, 390, 1],
+      [10, 0, 0],
+    ] as const)
+      expect(Math.sign(boardEdgeVelocity(x, width))).toBe(dir);
   });
-  test("a page stops on the next list's snap, never past the board", () => {
-    expect(pagedTo(0, 1, 300, 4)).toBe(300);
-    expect(pagedTo(310, 1, 300, 4)).toBe(600);
-    expect(pagedTo(900, 1, 300, 4)).toBe(900);
-    expect(pagedTo(0, -1, 300, 4)).toBe(0);
-    expect(pagedTo(600, -1, 300, 4)).toBe(300);
+  test("a drop settles on the column's snap within board bounds", () => {
+    for (const [column, expected] of [
+      [1, 300],
+      [2, 600],
+      [4, 900],
+      [-1, 0],
+      [0, 0],
+      [3, 900],
+    ] as const)
+      expect(targetBoardScroll(column, 300, 900)).toBe(expected);
   });
   test("a list scrolls toward the edge the finger is near, faster deep in it, held to its content", () => {
     expect(listEdge(300, 100, 400)).toBe(0);
@@ -312,5 +318,22 @@ describe("board drag structural invariants", () => {
     expect(stageBoard).not.toContain("scrollEnabled={!held}");
     expect(stageBoard).not.toContain("GHOST_SHADOW");
     expect(stageBoard).toContain("<DragOverlay rim=");
+  });
+});
+
+test("d248c04da3: overview and normal scale pick the same slot at the center of every list", () => {
+  forAll(tuple(int(280, 1600), int(1, 40), int(0, 2000)), ([width, count, scroll]) => {
+    const step = boardStep(width);
+    const ids = Array.from({ length: count }, (_, i) => String(i));
+    for (let i = 0; i < count; i++) {
+      const x = BOARD.side + i * step + boardListWidth(width) / 2 - scroll;
+      const projected = width / 2 + (x - width / 2) * LIST_ZOOM;
+      const slot = listSlotAt(scroll, projected, step, count, LIST_ZOOM, width);
+      expect(slot).toBe(i);
+      expect(slot).toBe(listSlotAt(scroll, x, step, count));
+      const order = orderAfterDrop(ids, "0", slot);
+      expect(order[i]).toBe("0");
+      expect(order.filter((x) => x !== "0")).toEqual(ids.slice(1));
+    }
   });
 });

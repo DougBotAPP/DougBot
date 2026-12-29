@@ -21,7 +21,7 @@ export function consultationsOf(meta: Record<string, unknown> | undefined): Mess
   const list = meta?.consulted;
   if (!Array.isArray(list)) return [];
   return list.flatMap((v): MessageConsultation[] => {
-    if (!v || typeof v !== "object") return [];
+    if (!v || typeof v !== "object" || Array.isArray(v)) return [];
     const o = v as Record<string, unknown>;
     if (typeof o.agentId !== "string" || !o.agentId) return [];
     const status = typeof o.status === "string" && STATUSES.has(o.status) ? (o.status as ConsultationStatus) : "failed";
@@ -29,7 +29,9 @@ export function consultationsOf(meta: Record<string, unknown> | undefined): Mess
     return [
       {
         agentId: o.agentId,
-        consultationId: typeof o.consultationId === "string" ? o.consultationId : `${o.agentId}:${status}`,
+        ...(o.kind === "note" || o.kind === "question" ? { kind: o.kind } : {}),
+        consultationId:
+          typeof o.consultationId === "string" && o.consultationId ? o.consultationId : `${o.agentId}:${status}`,
         // Answered with nothing to show is told as "couldn't answer".
         status: status === "answered" && !answer ? "failed" : status,
         question: typeof o.question === "string" ? o.question : "",

@@ -1,3 +1,5 @@
+import { isoDay, utcMillis } from "@dougbot/ui/calendar-days";
+import { FREQS } from "@dougbot/ui/schedule";
 import { zonedParts } from "./cron";
 import type { ModelGateway } from "./gateway";
 import type { Freq, ScheduleRule, Weekday } from "./rrule";
@@ -36,7 +38,6 @@ export interface ScheduleReader {
 
 const WEEKDAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const FREQS: Freq[] = ["hourly", "daily", "weekly", "monthly", "yearly"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 export const isScheduleDate = (date: string) => splitLocalDateTime(`${date}T00:00`) !== null;
@@ -44,7 +45,7 @@ export const isScheduleDate = (date: string) => splitLocalDateTime(`${date}T00:0
 /** "YYYY-MM-DDTHH:mm" of an instant in a zone. */
 export function localDateTimeOf(instant: Date, timezone: string) {
   const p = zonedParts(instant, timezone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+  return `${isoDay(p.year, p.month, p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /** "YYYY-MM-DDTHH:mm" split into numbers, with ranges checked; null when it isn't one. */
@@ -52,7 +53,7 @@ export function splitLocalDateTime(value: string) {
   const m = LOCAL_DATE_TIME.exec(value.trim());
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1).map(Number) as [number, number, number, number, number];
-  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const days = new Date(utcMillis(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || day < 1 || day > days || hour > 23 || minute > 59) return null;
   return { year, month, day, hour, minute };
 }
@@ -61,8 +62,8 @@ export function splitLocalDateTime(value: string) {
 function nowIn(now: Date, timezone: string) {
   const p = zonedParts(now, timezone);
   return {
-    date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
-    weekday: DAY_NAMES[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()],
+    date: isoDay(p.year, p.month, p.day),
+    weekday: DAY_NAMES[new Date(utcMillis(p.year, p.month - 1, p.day)).getUTCDay()],
     time: `${pad(p.hour)}:${pad(p.minute)}`,
     timezone,
   };

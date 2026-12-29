@@ -1,16 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * "Nova sessão" as the apps call it (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21): who started a
  * session, the closed one's summary state, and the phone app's way back to an earlier one.
  */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("a new session names who started it, the closed one waits for its summary, and the phone reopens one", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@acme.test");
   const { orgId, agentId } = await seedOrg(b);

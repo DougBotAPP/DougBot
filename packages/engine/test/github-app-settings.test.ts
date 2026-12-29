@@ -16,15 +16,9 @@ import {
   readManifestState,
   startGitHubAppInstall,
 } from "../src";
-import { type Fixture, SECRET, setup } from "./fixtures";
+import { type Fixture, SECRET, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  // The manifest tests use no database: close each fixture once.
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
@@ -52,7 +46,7 @@ const settingsOf = (fx: Fixture, extra: { env?: GitHubAppConfig | null; now?: ()
 
 describe("the server's GitHub App (ADR 0156)", () => {
   test("env wins: it is the app, and nothing is saved over it", async () => {
-    f = await setup();
+    const f = await setup();
     const env = { ...MADE, appId: "1", slug: "env-app" };
     const settings = settingsOf(f, { env });
     await settings.ready();
@@ -64,7 +58,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
   });
 
   test("an app made from Settings is sealed, only its slug and page show, and every workspace's log has it", async () => {
-    f = await setup();
+    const f = await setup();
     const settings = settingsOf(f);
     await settings.ready();
     expect(settings.current()).toBeNull();
@@ -87,7 +81,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
   });
 
   test("another server sees a save within its next read, a minute later; one that can't open it says so", async () => {
-    f = await setup();
+    const f = await setup();
     let now = 1_000_000;
     const other = settingsOf(f, { now: () => now });
     await other.ready();
@@ -108,7 +102,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
   });
 
   test("renamed on GitHub, the saved app follows its name; one made anew meanwhile, or from env, stays", async () => {
-    f = await setup();
+    const f = await setup();
     const settings = settingsOf(f);
     await settings.save(MADE, f.owner.id);
     const stale = settingsOf(f);
@@ -130,7 +124,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
   });
 
   test("a changed app forgets the tokens the last one minted", async () => {
-    f = await setup();
+    const f = await setup();
     let minted = 0;
     const github = {
       apiUrl: API,

@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AgentStatus, AgentWork, AgentWorkState, PendingReturn, ThreadInfo, ThreadWait } from "../api/types";
+import { channelById } from "./channel-refs";
 import { daysBetween, formatLineTime, formatTime } from "./format";
 import { agentGrammar } from "./grammar";
 
@@ -80,6 +81,20 @@ export interface WorkPlaceNames {
   channelName?: (id: string) => string | undefined;
   /** The conversation the list is about (the members column): its own work there reads "aqui". */
   here?: string | null;
+}
+
+type NamedChannel = { id: string; name: string };
+
+export function workPlaceNames(
+  agents: ReadonlyMap<string, { name: string }>,
+  channels: readonly NamedChannel[] | undefined,
+  here: string | null = null,
+) {
+  return {
+    agentName: (id: string) => agents.get(id)?.name,
+    channelName: (id: string) => channelById(channels, id)?.name,
+    here,
+  };
 }
 
 /** A list's line: its words, a shorter form for when they don't fit, the time and the tone. */

@@ -2,14 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { drainOutbox, postPersonMessage } from "../src";
 import { defaultModelEffort } from "../src/brains/model";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("default effort for a fixed economic model (doug-0226)", () => {
   test("small/cheap models default to low; larger ones leave the provider default; an explicit effort wins", async () => {
@@ -18,7 +13,7 @@ describe("default effort for a fixed economic model (doug-0226)", () => {
     expect(defaultModelEffort("claude-sonnet-5-6")).toBeUndefined();
     expect(defaultModelEffort("claude-opus-5-6")).toBeUndefined();
     expect(defaultModelEffort("some-unknown-model")).toBeUndefined();
-    f = await setup();
+    const f = await setup();
     const { createCredential } = await import("../src");
     const credential = await createCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, {
       provider: "commandcode",

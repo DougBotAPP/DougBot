@@ -1,11 +1,14 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
 import { localeInfo } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { isTaskDay, utcMillis } from "@dougbot/ui/calendar-days";
 import { currentHandles, getAgent } from "./agents";
-import { zonedParts, zonedTime } from "./cron";
+import { zonedParts, zonedTimeForward } from "./cron";
 import { type EmailLocale, emailLocale, modeStamp, queueEmail } from "./email";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishListChanged, publishMessageCreated, publishUserEvent } from "./events";
+import { groupBy } from "./groups";
 import { assigneesOf } from "./issue-assignees";
 import { getOrgSettings } from "./management";
 import { insertMessage, messageView } from "./messages";
@@ -34,52 +37,14 @@ const {
 /** Legacy presets; `custom` = a rule they can't say (see `rule`). */
 export type Recurrence = "none" | "weekdays" | "weekly" | "monthly" | "custom";
 export const RECURRENCES: readonly Recurrence[] = ["none", "weekdays", "weekly", "monthly", "custom"];
-export interface CalendarActor {
-  type: "person" | "agent";
-  id: string;
-}
-
-export interface CalendarEventView {
-  id: string;
-  title: string;
-  description: string;
-  start: string;
-  end: string;
-  allDay: boolean;
-  location: string | null;
-  /** Days left out of the series (local "YYYY-MM-DD"). */
-  exdates: string[];
-  /** All-day events: the local days, inclusive ("YYYY-MM-DD"). */
-  startDate: string | null;
-  endDate: string | null;
-  timezone: string;
-  recurrence: Recurrence;
-  /** The series rule, complete (with the event's zone, first day and time); null = doesn't repeat. */
-  rule: ScheduleRule | null;
-  /** The series this occurrence belongs to (its own id, or the series of an edited occurrence). */
+export type CalendarActor = AppApi.CalendarActor;
+// Current responses always include the series metadata, even on a single event.
+export interface CalendarEventView extends Required<AppApi.CalendarEvent<ScheduleRule, Recurrence>> {
   seriesId: string;
-  /** For occurrences of a series: the occurrence's original start (use it for "only this one" / "this and following"). */
-  occurrenceStart: string | null;
-  participants: CalendarActor[];
-  /** RSVP of each person attending. */
-  rsvp: { type: "person" | "agent"; id: string; status: "needs_action" | "accepted" | "declined" }[];
-  channelId: string | null;
-  issueId: string | null;
-  createdBy: CalendarActor;
 }
 
-export interface CalendarProposalView {
-  id: string;
-  agentId: string;
-  /** Who asked: they confirm it, or who configures the workspace. */
+export interface CalendarProposalView extends AppApi.CalendarProposal {
   requesterUserId: string;
-  title: string;
-  start: string;
-  end: string;
-  participants: CalendarActor[];
-  note: string | null;
-  status: "pending" | "confirmed" | "dismissed";
-  /** A repeating proposal. */
   rule: EventRule | null;
 }
 
@@ -194,7 +159,11 @@ export function occurrences(e: SeriesFields, from: Date, to: Date) {
 }
 
 /** Expands rows (series, single events and edited occurrences) into what the calendar shows. */
-function expand(rows: EventRow[], from: Date, to: Date) {
+function expand<T extends SeriesFields & Pick<EventRow, "id" | "overrideOf" | "originalStart">>(
+  rows: T[],
+  from: Date,
+  to: Date,
+) {
   const edited = new Set(
     rows.filter((r) => r.overrideOf && r.originalStart).map((r) => `${r.overrideOf}|${r.originalStart?.toISOString()}`),
   );
@@ -217,10 +186,9 @@ async function attendeesOf(db: Database, eventIds: string[]) {
 
 function view(
   e: EventRow,
-  attendees: (typeof calendarAttendees.$inferSelect)[],
+  mine: (typeof calendarAttendees.$inferSelect)[],
   occurrence?: { start: Date; end: Date; occurrenceStart?: string | null },
 ): CalendarEventView {
-  const mine = attendees.filter((a) => a.eventId === e.id);
   const start = occurrence?.start ?? e.startAt;
   const end = occurrence?.end ?? e.endAt;
   const rule = e.overrideOf ? null : storedRule(e);
@@ -361,19 +329,15 @@ function checkZone(timezone: string) {
   return timezone;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const dayStart = (date: string, timezone: string) => {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  // Midnight, or the first valid minute when DST skips it (Brazil used to start DST at 00:00).
-  for (let minute = 0; minute <= 120; minute++) {
-    const at = zonedTime(y, m, d, Math.floor(minute / 60), minute % 60, timezone);
-    if (at) return at;
-  }
+  const at = zonedTimeForward(y, m, d, 0, 0, timezone);
+  if (at) return at;
   throw new ValidationError("Invalid date in this time zone", "calendar.invalid_date");
 };
 const nextDay = (date: string) => {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return new Date(utcMillis(y, m - 1, d + 1)).toISOString().slice(0, 10);
 };
 
 /**
@@ -388,7 +352,9 @@ export function eventTimes(
     const first = input.startDate ?? (input.start ? localDate(new Date(input.start), timezone) : "");
     const last =
       input.endDate ?? (input.end ? localDate(new Date(new Date(input.end).getTime() - 1), timezone) : first);
-    if (!DAY.test(first) || !DAY.test(last)) throw new ValidationError("All-day events need startDate (YYYY-MM-DD)");
+    if (!first || !last) throw new ValidationError("All-day events need startDate (YYYY-MM-DD)");
+    if (!isTaskDay(first) || !isTaskDay(last))
+      throw new ValidationError("Invalid date in this time zone", "calendar.invalid_date");
     if (last < first) throw new ValidationError("endDate must not be before startDate");
     return { start: dayStart(first, timezone), end: dayStart(nextDay(last), timezone), allDay: true };
   }
@@ -684,7 +650,8 @@ export async function updateCalendarEvent(
             : stored;
         if (nextRule?.count) {
           // The new series gets the occurrences the old one had left.
-          const before = occurrences({ ...row, exdates: [] }, row.startAt, at).length;
+          const rule = eventRule(row);
+          const before = rule ? ruleOccurrences(rule, row.startAt, at, nextRule.count).length : 0;
           nextRule = { ...nextRule, count: Math.max(1, nextRule.count - before) };
         }
         nextRule = checkEventRule(nextRule, fields.startAt, fields.timezone);
@@ -872,44 +839,75 @@ export async function respondToEvent(
   return view(event, await attendeesOf(db, [eventId]));
 }
 
-/** Events a person sees: theirs (invited or created) and those of channels they read. */
-async function visibleEvents(db: Database, userId: string, orgId: string, from: Date, to: Date) {
+// A moved occurrence may lie outside the window while its old slot is inside.
+// Keep earlier exceptions too: the original event may span several days.
+function eventWindow(from: Date, to: Date) {
+  const { originalStart, startAt, endAt, recurrence, rule } = calendarEvents;
+  return or(
+    lte(originalStart, to),
+    and(lte(startAt, to), or(sql`${recurrence} <> 'none'`, sql`${rule} is not null`, gte(endAt, from))),
+  );
+}
+
+/** A channel event without an invitation is not on the personal agenda. Still
+ * load visible overrides so their original occurrences stay suppressed. */
+async function calendarRows(
+  db: Database,
+  orgId: string,
+  actor: CalendarActor,
+  channels: string[],
+  from: Date,
+  to: Date,
+  agenda = false,
+) {
   const invited = db
     .select({ id: calendarAttendees.eventId })
     .from(calendarAttendees)
     .where(
       and(
         eq(calendarAttendees.orgId, orgId),
-        eq(calendarAttendees.attendeeType, "person"),
-        eq(calendarAttendees.attendeeId, userId),
+        eq(calendarAttendees.attendeeType, actor.type),
+        eq(calendarAttendees.attendeeId, actor.id),
       ),
     );
-  const myChannels = await userVisibleChannels(db, orgId, userId, { archived: true });
-  return db
+  const rows = await db
     .select()
     .from(calendarEvents)
     .where(
       and(
         eq(calendarEvents.orgId, orgId),
         isNull(calendarEvents.deletedAt),
-        lte(calendarEvents.startAt, to),
+        eventWindow(from, to),
         or(
-          sql`${calendarEvents.recurrence} <> 'none'`,
-          sql`${calendarEvents.rule} is not null`,
-          gte(calendarEvents.endAt, from),
+          inArray(calendarEvents.id, invited),
+          and(
+            inArray(calendarEvents.channelId, channels),
+            agenda ? sql`${calendarEvents.overrideOf} is not null` : undefined,
+          ),
         ),
-        or(inArray(calendarEvents.id, invited), inArray(calendarEvents.channelId, myChannels)),
       ),
     );
-}
-
-/** Same audience, series exceptions and edited occurrences as the person's calendar. */
-export async function visibleMeetings(db: Database, userId: string, orgId: string, from: Date, to: Date) {
-  const rows = await visibleEvents(db, userId, orgId, from, to);
   const attendees = await attendeesOf(
     db,
     rows.map((r) => r.id),
   );
+  return { rows, attendees };
+}
+
+async function visibleEvents(db: Database, userId: string, orgId: string, from: Date, to: Date, agenda = false) {
+  const myChannels = await userVisibleChannels(db, orgId, userId, { archived: true });
+  const result = await calendarRows(db, orgId, { type: "person", id: userId }, myChannels, from, to, agenda);
+  return { ...result, myChannels };
+}
+
+function eventViews(rows: EventRow[], attendees: Awaited<ReturnType<typeof attendeesOf>>, from: Date, to: Date) {
+  const groups = groupBy(attendees, (a) => a.eventId);
+  return expand(rows, from, to).map((o) => view(o.row, groups.get(o.row.id) ?? [], o));
+}
+
+/** Same audience, series exceptions and edited occurrences as the person's calendar. */
+export async function visibleMeetings(db: Database, userId: string, orgId: string, from: Date, to: Date) {
+  const { rows, attendees } = await visibleEvents(db, userId, orgId, from, to);
   const declined = new Set(
     attendees
       .filter((a) => a.attendeeType === "person" && a.attendeeId === userId && a.status === "declined")
@@ -918,24 +916,45 @@ export async function visibleMeetings(db: Database, userId: string, orgId: strin
   return expand(rows, from, to).filter((o) => !declined.has(o.row.id));
 }
 
-/** The calendar view: events (with recurrences expanded), routine runs, reminders, issue deadlines and my pending proposals. */
-export async function calendarRange(deps: CalendarDeps, userId: string, orgId: string, fromIso: string, toIso: string) {
-  const { db } = deps;
+export async function calendarEventRange(
+  db: Database,
+  userId: string,
+  orgId: string,
+  from: Date,
+  to: Date,
+  scope: "calendar" | "agenda" = "calendar",
+) {
   const membership = await requirePermission(db, userId, orgId, "read");
-  const from = new Date(fromIso);
-  const to = new Date(toIso);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) {
     throw new ValidationError("to must be after from");
   }
   if (to.getTime() - from.getTime() > 400 * 86_400_000) throw new ValidationError("The range is too long");
-  const rows = await visibleEvents(db, userId, orgId, from, to);
-  const attendees = await attendeesOf(
-    db,
-    rows.map((r) => r.id),
-  );
-  const events = expand(rows, from, to)
-    .map((o) => view(o.row, attendees, o))
-    .sort((a, b) => a.start.localeCompare(b.start));
+  const { rows, attendees, myChannels } = await visibleEvents(db, userId, orgId, from, to, scope === "agenda");
+  const events = eventViews(rows, attendees, from, to).sort((a, b) => a.start.localeCompare(b.start));
+  return { events, membership, myChannels };
+}
+
+export async function pendingProposals(db: Database, userId: string, orgId: string) {
+  return (
+    await db
+      .select()
+      .from(calendarProposals)
+      .where(
+        and(
+          eq(calendarProposals.orgId, orgId),
+          eq(calendarProposals.requesterUserId, userId),
+          eq(calendarProposals.status, "pending"),
+        ),
+      )
+  ).map(proposalView);
+}
+
+/** The calendar view: events (with recurrences expanded), routine runs, reminders, issue deadlines and my pending proposals. */
+export async function calendarRange(deps: CalendarDeps, userId: string, orgId: string, fromIso: string, toIso: string) {
+  const { db } = deps;
+  const from = new Date(fromIso);
+  const to = new Date(toIso);
+  const { events, membership, myChannels } = await calendarEventRange(db, userId, orgId, from, to);
 
   // Being deleted, its routines and reminders run at none of their times, so none shows (ADR 0088 §7).
   const closed = closedRefusal(membership.standing) !== null;
@@ -962,7 +981,7 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
     /** Who set it up: two people's routines of one agent (their rondas) read the same without it. */
     createdBy: string | null;
   }[] = [];
-  const sees = await routineSeer(db, orgId, userId);
+  const sees = await routineSeer(db, orgId, userId, routineRows, membership);
   for (const r of routineRows) {
     if (r.deletedAt || !sees(r)) continue;
     for (const at of routineSlots(r, from, to)) {
@@ -1010,47 +1029,51 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
     assignees: (assignees.get(d.id) ?? []) as CalendarActor[],
   }));
 
-  const proposals = (
-    await db
-      .select()
-      .from(calendarProposals)
-      .where(
-        and(
-          eq(calendarProposals.orgId, orgId),
-          eq(calendarProposals.requesterUserId, userId),
-          eq(calendarProposals.status, "pending"),
-        ),
-      )
-  ).map(proposalView);
-  const mine = new Set(await userVisibleChannels(db, orgId, userId, { archived: true }));
-  const reminders = closed ? [] : await calendarReminders(db, userId, orgId, from, to, mine, sees);
+  const proposals = await pendingProposals(db, userId, orgId);
+  const mine = new Set(myChannels);
+  const reminders = closed ? [] : await calendarReminders(db, userId, orgId, from, to, mine, membership);
   return { events, routines: routineRuns, reminders, deadlines, proposals };
 }
 
 /** Busy blocks (no details) of people and agents between two instants. */
 async function busy(db: Database, orgId: string, who: CalendarActor[], from: Date, to: Date) {
   if (who.length === 0) return [];
+  // Multiple invitees on a series occupy the same interval. Expand it once.
+  const { eventId, attendeeType, attendeeId, status } = calendarAttendees;
+  const only = who.length === 1 ? who[0] : undefined;
+  const matches = only
+    ? and(eq(attendeeType, only.type), eq(attendeeId, only.id))
+    : or(
+        ...Array.from(
+          groupBy(who, (w) => w.type),
+          ([type, people]) =>
+            and(
+              eq(attendeeType, type),
+              inArray(
+                attendeeId,
+                people.map((w) => w.id),
+              ),
+            ),
+        ),
+      );
+  const { id, startAt, endAt, recurrence, timezone, rule, exdates, overrideOf, originalStart } = calendarEvents;
   const rows = await db
-    .select({ event: calendarEvents, attendee: calendarAttendees })
+    .select({ id, startAt, endAt, recurrence, timezone, rule, exdates, overrideOf, originalStart, status })
     .from(calendarAttendees)
-    .innerJoin(calendarEvents, eq(calendarEvents.id, calendarAttendees.eventId))
+    .innerJoin(calendarEvents, eq(id, eventId))
     .where(
       and(
         eq(calendarAttendees.orgId, orgId),
-        inArray(
-          calendarAttendees.attendeeId,
-          who.map((w) => w.id),
-        ),
-        sql`${calendarAttendees.status} <> 'declined'`,
+        eq(calendarEvents.orgId, orgId),
         isNull(calendarEvents.deletedAt),
-        lte(calendarEvents.startAt, to),
+        matches,
+        eventWindow(from, to),
       ),
     );
-  return expand(
-    rows.map((r) => r.event),
-    from,
-    to,
-  );
+  // A declined edit suppresses the original even if no one is attending the edit.
+  const events = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (row.status !== "declined" || !events.has(row.id)) events.set(row.id, row);
+  return expand([...events.values()], from, to).filter((o) => o.row.status !== "declined");
 }
 
 /**
@@ -1065,22 +1088,36 @@ export async function findFreeTime(
   options: { durationMinutes: number; from: Date; days: number; timezone: string; limit?: number },
 ) {
   const to = new Date(options.from.getTime() + options.days * 86_400_000);
-  const blocks = await busy(db, orgId, who, options.from, to);
+  if (!Number.isSafeInteger(options.durationMinutes) || options.durationMinutes <= 0)
+    throw new ValidationError("durationMinutes must be a positive integer");
+  const blocks = (await busy(db, orgId, who, options.from, to)).sort((a, b) => +a.start - +b.start);
+  let cursor = 0;
   const duration = options.durationMinutes * 60_000;
   const slots: { start: string; end: string }[] = [];
   const step = 30 * 60_000;
   let t = Math.ceil(options.from.getTime() / step) * step;
   while (t + duration <= to.getTime() && slots.length < (options.limit ?? 3)) {
+    // Once a block ends it cannot affect another candidate. Preserve the step grid
+    // relative to the current start, even after a slot with an uneven duration.
+    let block = blocks[cursor];
+    while (block && +block.end <= t) block = blocks[++cursor];
+    if (block && +block.start < t + duration) {
+      t += Math.ceil((+block.end - t) / step) * step;
+      continue;
+    }
     const p = zonedParts(new Date(t), options.timezone);
-    const weekday = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
+    const weekday = new Date(utcMillis(p.year, p.month - 1, p.day)).getUTCDay();
     const endParts = zonedParts(new Date(t + duration), options.timezone);
     const inHours =
       weekday !== 0 &&
       weekday !== 6 &&
       p.hour >= 9 &&
+      p.hour < 18 &&
+      p.year === endParts.year &&
+      p.month === endParts.month &&
+      p.day === endParts.day &&
       (endParts.hour < 18 || (endParts.hour === 18 && endParts.minute === 0));
-    const clash = blocks.some((b) => b.start.getTime() < t + duration && b.end.getTime() > t);
-    if (inHours && !clash) {
+    if (inHours) {
       slots.push({ start: new Date(t).toISOString(), end: new Date(t + duration).toISOString() });
       t += duration;
     } else t += step;
@@ -1299,32 +1336,13 @@ export async function agentEvents(
   from: Date,
   to: Date,
 ) {
-  const attending = db
-    .select({ id: calendarAttendees.eventId })
-    .from(calendarAttendees)
-    .where(
-      and(
-        eq(calendarAttendees.orgId, orgId),
-        eq(calendarAttendees.attendeeType, "agent"),
-        eq(calendarAttendees.attendeeId, agentId),
-      ),
-    );
-  const rows = await db
-    .select()
-    .from(calendarEvents)
-    .where(
-      and(
-        eq(calendarEvents.orgId, orgId),
-        isNull(calendarEvents.deletedAt),
-        lte(calendarEvents.startAt, to),
-        visibleChannelIds.length > 0
-          ? or(inArray(calendarEvents.id, attending), inArray(calendarEvents.channelId, visibleChannelIds))
-          : inArray(calendarEvents.id, attending),
-      ),
-    );
-  const attendees = await attendeesOf(
+  const { rows, attendees } = await calendarRows(
     db,
-    rows.map((r) => r.id),
+    orgId,
+    { type: "agent", id: agentId },
+    visibleChannelIds,
+    from,
+    to,
   );
-  return expand(rows, from, to).map((o) => view(o.row, attendees, o));
+  return eventViews(rows, attendees, from, to);
 }

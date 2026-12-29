@@ -14,9 +14,18 @@ import {
   touchBugReporter,
   voiceOn,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
-import { type AppDeps, createAppRouter, errors, json, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  createAppRouter,
+  described,
+  errors,
+  json,
+  requireSession,
+  scalar,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Bug reports"];
 
@@ -25,64 +34,60 @@ const OPENS_PER_HOUR = { limit: 20, windowMs: 60 * 60_000 };
 
 const BugReportDesk = z
   .object({
-    agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }),
-    workspace: z.object({ id: z.uuid(), name: z.string() }),
-    member: z.boolean().openapi({ description: "Whether the person is already in the workspace." }),
-    channelId: z.uuid().nullable().openapi({
-      description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
-    }),
-    voice: z.boolean().openapi({
-      description:
-        "Whether a recording of the person's voice can go with the report: this server makes out speech and the workspace takes voice messages (ADR 0100).",
-    }),
+    agent: z.object({ id: scalar.uuid, name: scalar.text, handle: scalar.text }),
+    workspace: z.object({ id: scalar.uuid, name: scalar.text }),
+    member: described.boolean("Whether the person is already in the workspace."),
+    channelId: described.nullableUuid(
+      "My DM with the agent, where my reports went: the page shows it. Null before the first.",
+    ),
+    voice: described.boolean(
+      "Whether a recording of the person's voice can go with the report: this server makes out speech and the workspace takes voice messages (ADR 0100).",
+    ),
   })
   .openapi("BugReportDesk");
 
 const OpenedBugReport = z
   .object({
-    orgId: z.uuid(),
-    agentId: z.uuid(),
-    channelId: z.uuid().openapi({ description: "The person's DM with the agent: the files and the report go there." }),
+    orgId: scalar.uuid,
+    agentId: scalar.uuid,
+    channelId: described.uuid("The person's DM with the agent: the files and the report go there."),
   })
   .openapi("OpenedBugReport");
 
 const ReportPull = z
   .object({
-    number: z.number().int(),
-    url: z.string(),
-    title: z.string().nullable(),
+    number: scalar.integer,
+    url: scalar.text,
+    title: scalar.nullableText,
     state: z.enum(["open", "closed", "merged", "unknown"]).openapi({
       description: "From GitHub; `unknown` when GitHub didn't answer.",
     }),
-    mergedAt: z.string().nullable(),
-    deployed: z.boolean().nullable().openapi({
-      description:
-        "Whether the commit this server runs holds the pull request's merge. Null when it can't say: not merged, or the server doesn't know its commit.",
-    }),
-    linkedAt: z.string().openapi({ description: "When the agent first linked it in my conversation." }),
+    mergedAt: scalar.nullableText,
+    deployed: described.nullableBoolean(
+      "Whether the commit this server runs holds the pull request's merge. Null when it can't say: not merged, or the server doesn't know its commit.",
+    ),
+    linkedAt: described.text("When the agent first linked it in my conversation."),
   })
   .openapi("ReportPull");
 
 const BugDeskPeer = z
   .object({
-    id: z.string(),
-    name: z.string().openapi({ description: "Their first name." }),
-    title: z.string().nullable().openapi({
-      description: "What they work on: their current session's title. Null while they haven't written in it.",
-    }),
-    working: z.boolean().openapi({ description: "Whether the agent is at work on their report now." }),
-    seenAt: z.string(),
+    id: scalar.text,
+    name: described.text("Their first name."),
+    title: described.nullableText(
+      "What they work on: their current session's title. Null while they haven't written in it.",
+    ),
+    working: described.boolean("Whether the agent is at work on their report now."),
+    seenAt: scalar.text,
   })
   .openapi("BugDeskPeer");
 
 const ReportPulls = z
   .object({
     pulls: z.array(ReportPull),
-    commit: z.string().nullable().openapi({ description: "The commit this server runs (`DOUG_COMMIT`), if known." }),
-    version: z.string().nullable().openapi({ description: "This server's version (`APP_VERSION`)." }),
-    androidUpdatedAt: z.string().nullable().openapi({
-      description: "When the Android APK was last published; null when it can't be read.",
-    }),
+    commit: described.nullableText("The commit this server runs (`DOUG_COMMIT`), if known."),
+    version: described.nullableText("This server's version (`APP_VERSION`)."),
+    androidUpdatedAt: described.nullableText("When the Android APK was last published; null when it can't be read."),
   })
   .openapi("ReportPulls");
 
@@ -94,6 +99,7 @@ const ReportPulls = z
 export function bugReportRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/bug-reports", requireSession(deps.auth));
   app.use("/bug-reports/*", requireSession(deps.auth));
   const desk = () => {
@@ -102,17 +108,14 @@ export function bugReportRoutes(deps: AppDeps) {
     return found;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/bug-reports",
-      tags,
+  endpoints.get(
+    "/bug-reports",
+    {
       summary: "Who takes bug reports here",
       description:
         "The agent and the workspace behind `/reportabug`, whether I am already in it, and whether a voice recording can go with a report. 404 where the server takes none.",
-      security,
       responses: { 200: json(BugReportDesk), 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       const found = desk();
       const userId = c.get("user").id;
@@ -124,15 +127,12 @@ export function bugReportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/bug-reports",
-      tags,
+  endpoints.post(
+    "/bug-reports",
+    {
       summary: "Open a bug report",
       description:
         "Opens my DM with the bug reports' agent; whoever isn't a member yet comes in (`enterBugDesk`); 403 `bug_report.invite_only` once revoked. The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
-      security,
       responses: {
         200: json(OpenedBugReport),
         401: errors[401],
@@ -141,7 +141,7 @@ export function bugReportRoutes(deps: AppDeps) {
         409: errors[409],
         429: errorResponse("Too many reports for now (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const found = desk();
@@ -151,15 +151,12 @@ export function bugReportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/bug-reports/invites/claim",
-      tags,
+  endpoints.post(
+    "/bug-reports/invites/claim",
+    {
       summary: "Come in through an invitation",
       description:
         'Spends a `/reportabug` invitation (`?convite=`) on me: I join the bug reports\' workspace as a member, for good (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"). Already in: `member`, and the link stays unspent. 404 `bug_report.invite_invalid` (unknown or revoked), 409 `bug_report.invite_used`, 429 past twenty tries an hour.',
-      security,
       request: {
         body: { content: { "application/json": { schema: z.object({ token: z.string().min(8).max(200) }) } } },
       },
@@ -170,7 +167,7 @@ export function bugReportRoutes(deps: AppDeps) {
         409: errors[409],
         429: errorResponse("Too many tries for now (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const found = desk();
@@ -181,36 +178,30 @@ export function bugReportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/bug-reports/enter",
-      tags,
+  endpoints.post(
+    "/bug-reports/enter",
+    {
       summary: "Come in, no invitation needed",
       description:
         "Makes me a member of the bug reports' workspace (docs/adr/doug-0064-report-a-bug.md, addendum \"open to anyone\"), listed in the operator's panel as a partner. Already in: `member`. 403 `bug_report.invite_only` once the operator revoked me.",
-      security,
       responses: {
         200: json(z.object({ outcome: z.enum(["joined", "member"]) }).openapi("BugDeskEnter")),
         401: errors[401],
         403: errors[403],
         404: errors[404],
       },
-    }),
+    },
     async (c) => c.json({ outcome: await enterBugDesk(db, desk(), c.get("user").id) }, 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/bug-reports/pulls",
-      tags,
+  endpoints.get(
+    "/bug-reports/pulls",
+    {
       summary: "My bug reports' pull requests",
       description:
         'Every pull request the agent linked in my conversation, newest first, with its state on GitHub and whether it already runs on this server (docs/adr/doug-0064-report-a-bug.md, addendum "my pull requests").',
-      security,
       responses: { 200: json(ReportPulls), 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       const commit = config.DOUG_COMMIT || null;
       const [pulls, androidUpdatedAt] = await Promise.all([
@@ -221,22 +212,19 @@ export function bugReportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/bug-reports/now",
-      tags,
+  endpoints.get(
+    "/bug-reports/now",
+    {
       summary: "Who else is on the page now",
       description:
         'The other partner developers with the page open in the last minutes, each with their first name and their current session\'s title (docs/adr/doug-0064-report-a-bug.md, addendum "who else is on"). Asking keeps me on the list too. Members only.',
-      security,
       responses: {
         200: json(z.object({ peers: z.array(BugDeskPeer) })),
         401: errors[401],
         403: errors[403],
         404: errors[404],
       },
-    }),
+    },
     async (c) => {
       const found = desk();
       const userId = c.get("user").id;

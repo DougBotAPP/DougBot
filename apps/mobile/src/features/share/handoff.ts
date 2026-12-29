@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channelHandoff } from "../shared/handoff";
 import type { SharedFile } from "./inbox";
 
 /**
@@ -13,29 +13,7 @@ export interface ShareHandoff {
   at: number;
 }
 
-let pending: ShareHandoff | null = null;
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
-
-export function handShare(handoff: Omit<ShareHandoff, "at">): void {
-  pending = { ...handoff, at: Date.now() };
-  changed();
-}
-
-/** The conversation sent it: nobody sends it again. */
-export function takeShareHandoff(at: number): void {
-  if (pending?.at !== at) return;
-  pending = null;
-  changed();
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-/** The handoff waiting for this conversation, if any. */
-export const useShareHandoff = (channelId: string): ShareHandoff | null =>
-  useSyncExternalStore(subscribe, () => (pending?.channelId === channelId ? pending : null));
+const shared = channelHandoff<Omit<ShareHandoff, "at">>();
+export const handShare = shared.put;
+export const takeShareHandoff = shared.take;
+export const useShareHandoff = shared.usePending;

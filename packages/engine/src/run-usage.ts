@@ -1,11 +1,11 @@
 import { type Database, rowsOf, schema, sql } from "@dougbot/db";
-import { csvCell } from "./agent-audit";
 import { managesAgentSql } from "./audience";
 import { seesRunSql } from "./computer-queue";
+import { spreadsheetCsv } from "./csv";
 import { NotFoundError, ValidationError } from "./errors";
 import { can, getMembership } from "./organizations";
+import { readRefusal } from "./standing";
 import { channelReaderSql, taskSeenSql } from "./task-access";
-import { canViewCost } from "./usage";
 import { EMPTY_USAGE, type UsageSummary, usageForRuns } from "./usage-summary";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
@@ -107,7 +107,8 @@ const seesWholeSql = (userId: string, orgId: string) =>
 async function readerOf(db: Database, userId: string, orgId: string) {
   const membership = await getMembership(db, userId, orgId);
   if (!membership) throw new NotFoundError("Organization not found");
-  return { all: can(membership, "view_usage"), money: await canViewCost(db, userId, orgId) };
+  const all = can(membership, "view_usage");
+  return { all, money: all && !readRefusal(membership.standing) };
 }
 
 /** The runs of a period, newest first, each with its usage; only runs with at least one model call. */
@@ -146,12 +147,25 @@ export async function runsUsage(
     handoff_kind: "question" | "note" | null;
     tool_calls: number | string;
   };
-  const seen = seesWholeSql(userId, orgId);
+  // Scan in page order. A private run may be visible through a task inherited from outside the period,
+  // so resolve its ancestry before counting it toward the page. Stop after the first extra visible run.
   const rows = rowsOf<Row>(
-    await db.execute(sql`with recursive
-      direct_runs as (
-        select r.id, r.org_id, r.issue_id, r.channel_id, r.thread_root_id, r.trigger_message_id
+    await db.execute(sql`
+      select r.id, r.agent_id, r.agent_name, r.agent_handle, r.status, r.background, r.created_at, r.finished_at,
+        r.channel_id, r.channel_kind, r.channel_name, r.sees, t.id as task_id, t.number as task_number, t.title as task_title,
+        (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)}) as task_seen,
+        h.*, (select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call') as tool_calls
+      from (
+        select r.id, r.agent_id, a.name as agent_name, a.handle as agent_handle, r.status::text as status,
+          r.background, r.created_at, r.finished_at, c.id as channel_id, c.kind::text as channel_kind, c.name as channel_name,
+          r.issue_id, r.thread_root_id, r.trigger_message_id, ${seesWholeSql(userId, orgId)} as sees
         from ${agentRuns} r
+        join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
+        join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+        join lateral (
+          select 1 from ${usageRecords} u where u.run_id = r.id and u.org_id = r.org_id
+            and u.kind = 'agent' and u.provider <> ${WEB_USAGE_PROVIDER} limit 1
+        ) model_call on true
         where r.org_id = ${orgId}::uuid
           ${
             filter.runId
@@ -159,87 +173,47 @@ export async function runsUsage(
               : sql`and r.created_at >= ${filter.from.toISOString()}::timestamptz and r.created_at < ${filter.to.toISOString()}::timestamptz`
           }
           ${filter.agentId ? sql`and r.agent_id = ${filter.agentId}::uuid` : sql``}
-          and exists (select 1 from ${usageRecords} u where u.run_id = r.id and u.org_id = r.org_id and u.kind = 'agent'
-            and u.provider <> ${WEB_USAGE_PROVIDER})
-      ),
-      run_chain as (
-        select
-          d.id as leaf_run_id,
-          d.id as cur_run_id,
-          d.issue_id,
-          d.channel_id,
-          d.thread_root_id,
-          d.trigger_message_id,
-          0 as depth,
-          array[d.id] as visited
-        from direct_runs d
-        union all
-        select
-          rc.leaf_run_id,
-          parent.id as cur_run_id,
-          parent.issue_id,
-          parent.channel_id,
-          parent.thread_root_id,
-          parent.trigger_message_id,
-          rc.depth + 1 as depth,
-          rc.visited || parent.id
-        from run_chain rc
-        join ${agentConsultations} ac
-          on ac.org_id = ${orgId}::uuid
-          and (ac.target_run_id = rc.cur_run_id or (ac.target_run_id is null and ac.message_id = rc.trigger_message_id))
-        join ${agentRuns} parent
-          on parent.id = ac.asker_run_id
-          and parent.org_id = ${orgId}::uuid
-        where rc.depth < ${CONSULTATION_CHAIN_MAX}
-          and not (parent.id = any(rc.visited))
-      ),
-      run_task as (
-        select distinct on (rc.leaf_run_id)
-          rc.leaf_run_id as run_id,
-          ti.id as task_id
-        from run_chain rc
-        join ${issues} ti
-          on ti.org_id = ${orgId}::uuid
-          and (
-            ti.id = rc.issue_id
-            or (ti.conversation_channel_id = rc.channel_id and ti.conversation_root_id = rc.thread_root_id)
-            or (ti.thread_channel_id = rc.channel_id and ti.thread_root_id = rc.thread_root_id)
-          )
-        order by rc.leaf_run_id, rc.depth asc, (ti.id = rc.issue_id) desc nulls last
-      ),
-      run_handoff as (
-        select distinct on (d.id)
-          d.id as run_id,
-          ac.asker_run_id as from_run_id,
-          ac.asker_agent_id as from_agent_id,
-          asker.name as from_agent_name,
-          ac.kind::text as kind
-        from direct_runs d
-        join ${agentConsultations} ac
-          on ac.org_id = ${orgId}::uuid
-          and (ac.target_run_id = d.id or (ac.target_run_id is null and ac.message_id = d.trigger_message_id))
-        join ${agents} asker
-          on asker.id = ac.asker_agent_id and asker.org_id = ${orgId}::uuid
-        order by d.id, ac.created_at asc
-      )
-      select r.id, r.agent_id, a.name as agent_name, a.handle as agent_handle, r.status::text as status,
-        r.background, r.created_at, r.finished_at, c.id as channel_id, c.kind::text as channel_kind, c.name as channel_name,
-        ${seen} as sees, t.id as task_id, t.number as task_number, t.title as task_title,
-        (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)}) as task_seen,
-        rh.from_run_id as handoff_from_run_id,
-        rh.from_agent_id as handoff_from_agent_id,
-        rh.from_agent_name as handoff_from_agent_name,
-        rh.kind as handoff_kind,
-        (select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call') as tool_calls
-      from direct_runs d
-      join ${agentRuns} r on r.id = d.id
-      join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
-      join ${channels} c on c.id = r.channel_id
-      left join run_task rt on rt.run_id = r.id
-      left join ${issues} t on t.id = rt.task_id
-      left join run_handoff rh on rh.run_id = r.id
-      where true
-        ${reader.all ? sql`` : sql`and (${seen} or (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)}))`}
+        order by r.created_at desc, r.id desc
+        ${reader.all ? sql`limit ${limit + 1}` : sql``}
+      ) r
+      left join lateral (
+        with recursive chain(id, issue_id, channel_id, thread_root_id, trigger_message_id, depth, visited) as (
+          select r.id, r.issue_id, r.channel_id, r.thread_root_id, r.trigger_message_id, 0, array[r.id]
+          union all
+          select p.id, p.issue_id, p.channel_id, p.thread_root_id, p.trigger_message_id, rc.depth + 1, rc.visited || p.id
+          from chain rc
+          -- Disjoint lookups let each hop probe the run and message indexes independently.
+          join lateral (
+            select asker_run_id from ${agentConsultations}
+            where org_id = ${orgId}::uuid and target_run_id = rc.id
+            union all
+            select asker_run_id from ${agentConsultations}
+            where org_id = ${orgId}::uuid and target_run_id is null and message_id = rc.trigger_message_id
+          ) ac on true
+          join ${agentRuns} p on p.id = ac.asker_run_id and p.org_id = ${orgId}::uuid
+          where rc.depth < ${CONSULTATION_CHAIN_MAX} and not (p.id = any(rc.visited))
+        )
+        select ti.id, ti.org_id, ti.number, ti.title, ti.restricted, ti.audience_user_ids, ti.channel_id
+        from chain rc
+        join ${issues} ti on ti.org_id = ${orgId}::uuid and (
+          ti.id = rc.issue_id
+          or (ti.conversation_channel_id = rc.channel_id and ti.conversation_root_id = rc.thread_root_id)
+          or (ti.thread_channel_id = rc.channel_id and ti.thread_root_id = rc.thread_root_id)
+        )
+        order by rc.depth, (ti.id = rc.issue_id) desc nulls last, ti.id
+        limit 1
+      ) t on true
+      left join lateral (
+        select ac.asker_run_id as handoff_from_run_id, ac.asker_agent_id as handoff_from_agent_id,
+          asker.name as handoff_from_agent_name, ac.kind::text as handoff_kind
+        from ${agentConsultations} ac
+        join ${agents} asker on asker.id = ac.asker_agent_id and asker.org_id = ac.org_id
+        where ac.org_id = ${orgId}::uuid
+          and (ac.target_run_id = r.id or (ac.target_run_id is null and ac.message_id = r.trigger_message_id))
+        order by ac.created_at, ac.id
+        limit 1
+      ) h on true
+      ${reader.all ? sql`` : sql`where r.sees or (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)})`}
       order by r.created_at desc, r.id desc
       limit ${limit + 1}`),
   );
@@ -451,9 +425,7 @@ export function runsUsageCsv(list: RunUsageList): string {
       r.usage.cacheWriteTokens,
       r.usage.tokens,
       ...(list.money ? [r.usage.costUsd ?? "", r.usage.estimated ? "yes" : "no"] : []),
-    ]
-      .map(csvCell)
-      .join(",");
+    ];
   });
-  return `${[head.join(","), ...lines].join("\r\n")}\r\n`;
+  return spreadsheetCsv([head, ...lines], false);
 }

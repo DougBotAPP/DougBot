@@ -1,15 +1,10 @@
-import { clipWhole } from "@dougbot/ui/clip";
+import { plainExcerpt as quoteExcerpt } from "@dougbot/ui/markdown";
+import { noticeWords } from "@dougbot/ui/message-notices";
+import { voiceText } from "@dougbot/ui/message-voice";
 import type { ArtifactRef, Message, ReplyRef } from "../api/types";
-import { artifactRefs } from "./artifacts";
-import { plainLine } from "./markdown";
-import { mediaKindOf, messageMediaOf } from "./media";
-import { listedText, voiceOf } from "./voice";
+import { mediaKindOf, messageFileName, messageMediaOf } from "./media";
 
-/** Same rule as the server (`replyExcerpt`): one line of plain words, ~200 characters. */
-export function quoteExcerpt(body: string, max = 200): string {
-  // Doug: cut on a whole character, never half of an emoji.
-  return clipWhole(plainLine(body), max);
-}
+export { quoteExcerpt };
 
 /** `meta.replyTo` when it is well formed. */
 export function replyOf(meta: Record<string, unknown> | undefined): ReplyRef | null {
@@ -34,27 +29,27 @@ export function replyOf(meta: Record<string, unknown> | undefined): ReplyRef | n
   };
 }
 
+/** Both an explicit reply and a reply shown away from its root quote the same visible content.
+ * A voice note without typed text is named as audio, never by its transcript (ADR 0100). */
+export function messageQuote(m: Message, authorName: string): ReplyRef {
+  const typed = voiceText(m.meta);
+  const media = typed === undefined ? messageMediaOf(m.meta)?.kind : typed ? undefined : "voice";
+  const text =
+    typed ?? noticeWords(m.body, m.meta) ?? (m.body.trim() || media ? m.body : (messageFileName(m.meta) ?? ""));
+  return {
+    messageId: m.id,
+    threadId: m.threadId,
+    author: m.author,
+    authorName,
+    excerpt: quoteExcerpt(text),
+    ...(media ? { media } : {}),
+  };
+}
+
 /** The optimistic `meta` of a message being sent (the server writes the real one). */
 export function localMeta(quote: Message | null, authorName: string, files: ArtifactRef[]): Record<string, unknown> {
   const meta: Record<string, unknown> = {};
-  if (quote) {
-    // Quoting a GIF or a sticker: the quote names it until the server's copy comes (ADR 0091).
-    // A voice message with typed text is quoted by that text, as the server does.
-    const voice = voiceOf(quote.meta);
-    const bare = voice !== null && !voice.text;
-    const media = voice ? (bare ? ("voice" as const) : undefined) : messageMediaOf(quote.meta)?.kind;
-    meta.replyTo = {
-      messageId: quote.id,
-      threadId: quote.threadId,
-      author: quote.author,
-      authorName,
-      // A quote of a voice message names it: its words never travel.
-      excerpt: bare
-        ? ""
-        : quoteExcerpt(listedText(quote.body, quote.meta) || (artifactRefs(quote.meta)[0]?.title ?? "")),
-      ...(media ? { media } : {}),
-    } satisfies ReplyRef;
-  }
+  if (quote) meta.replyTo = messageQuote(quote, authorName);
   if (files.length > 0) meta.artifacts = files;
   return meta;
 }

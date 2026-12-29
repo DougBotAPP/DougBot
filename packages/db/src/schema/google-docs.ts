@@ -1,4 +1,5 @@
-import { index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -101,9 +102,7 @@ export const googleDocEdits = pgTable(
   "google_doc_edits",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     connectionId: uuid().notNull(),
     agentId: uuid(),
     runId: uuid(),
@@ -120,9 +119,9 @@ export const googleDocEdits = pgTable(
     /** The actions put back one by one; the others stand. */
     settled: jsonb().$type<GoogleDocSettled[]>().notNull().default([]),
     /** Undone (`docs_undo`, or its last action put back), and the revision that left. */
-    undoneAt: timestamp({ withTimezone: true }),
+    undoneAt: timestamptz(),
     undoRevision: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.documentId, t.createdAt)],
 );
@@ -177,9 +176,7 @@ export const googleSlideEdits = pgTable(
   "google_slide_edits",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     connectionId: uuid().notNull(),
     agentId: uuid(),
     runId: uuid(),
@@ -190,7 +187,7 @@ export const googleSlideEdits = pgTable(
     settled: jsonb().$type<GoogleDocSettled[]>().notNull().default([]),
     /** The action of an earlier edit it was asked to do again ("Refazer"). */
     redoOf: jsonb().$type<{ editId: string; actionIndex: number }>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.presentationId, t.createdAt)],
 );
@@ -200,13 +197,11 @@ export const googleFileEditRules = pgTable(
   "google_file_edit_rules",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     kind: text().$type<"document" | "presentation" | `spreadsheets:${string}`>().notNull(),
     fileId: text().notNull(),
     createdByUserId: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.orgId, t.kind, t.fileId)],
 );

@@ -1,3 +1,4 @@
+import { clipWords } from "@dougbot/ui/clip";
 import {
   EMAIL,
   emailTypoFix,
@@ -52,7 +53,7 @@ export function handleFrom(name: string) {
  * (`"Silva, Ana" <…>`) always is.
  */
 export function addressesIn(text: string): { email: string; valid: boolean }[] {
-  const named = /<[^<>]*@[^<>]*>/.test(text);
+  const named = /<[^<>@]*@[^<>]*>/.test(text);
   const seen = new Set<string>();
   const out: { email: string; valid: boolean }[] = [];
   for (const piece of text.match(/<[^<>]*>|"[^"]*"|[^\s,;<>"]+/g) ?? []) {
@@ -142,12 +143,16 @@ export function around(text: string, part: string): [before: string, after: stri
   return at < 0 ? null : [text.slice(0, at), text.slice(at + part.length)];
 }
 
-const WORD_CHAR = /[\p{L}\p{N}]/u;
+// Inspect up to two UTF-16 units on each side so a supplementary letter or digit stays whole.
+const BEFORE = /[\p{L}\p{N}]$/u;
+const AFTER = /^[\p{L}\p{N}]/u;
 /** Where `word` first stands as a whole word in `text` ("Max" in "Max está", not in "Maximizando"), or -1. */
 export function wordIndex(text: string, word: string): number {
   if (!word) return -1;
   for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
-    if (!WORD_CHAR.test(text[at - 1] ?? "") && !WORD_CHAR.test(text[at + word.length] ?? "")) return at;
+    const end = at + word.length;
+    if (at > 0 && BEFORE.test(text.slice(Math.max(0, at - 2), at))) continue;
+    if (end === text.length || !AFTER.test(text.slice(end, end + 2))) return at;
   }
   return -1;
 }
@@ -158,10 +163,15 @@ export function wordIndex(text: string, word: string): number {
  * inside an earlier one, is left as text.
  */
 export function splitAtNames(text: string, names: readonly string[]): (string | number)[] {
-  const found = names
-    .map((name, i) => ({ i, at: wordIndex(text, name), len: name.length }))
-    .filter((f) => f.at >= 0 && names.indexOf(names[f.i] ?? "") === f.i)
-    .sort((a, b) => a.at - b.at || b.len - a.len);
+  const seen = names.length > 1 ? new Set<string>() : undefined;
+  const found: { i: number; at: number; len: number }[] = [];
+  names.forEach((name, i) => {
+    if (seen?.has(name)) return;
+    seen?.add(name);
+    const at = wordIndex(text, name);
+    if (at >= 0) found.push({ i, at, len: name.length });
+  });
+  found.sort((a, b) => a.at - b.at || b.len - a.len);
   const out: (string | number)[] = [];
   let at = 0;
   for (const f of found) {
@@ -183,7 +193,8 @@ const STOPS = /[.!?…](?=\s)|\n/g;
  * longer than that is cut at a word, with "…".
  */
 export function excerpt(text: string, max: number, lines = 3) {
-  const whole = plainLines(text).slice(0, lines).join("\n");
+  if (max < 1) return "";
+  const whole = plainLines(text, lines).join("\n");
   if (whole.length <= max) return whole;
   let end = 0;
   for (const stop of whole.matchAll(STOPS)) {
@@ -192,9 +203,7 @@ export function excerpt(text: string, max: number, lines = 3) {
     end = at;
   }
   if (end > 0) return whole.slice(0, end).trimEnd();
-  const cut = whole.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
+  return clipWords(whole, max, 0, /[\s,;:]+$/);
 }
 
 /** A name as a person types it to confirm: NFKC, without Unicode format characters (Cf), spaces collapsed, lower case. */
@@ -217,27 +226,10 @@ export const matchesName = (typed: string, name: string) => typedForm(typed) ===
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Controls, zero-width, bidi and tag characters: they change how text looks without being seen. */
-const INVISIBLE: readonly [from: number, to: number][] = [
-  [0x0, 0x1f],
-  [0x7f, 0x9f],
-  [0xad, 0xad],
-  [0x61c, 0x61c],
-  [0x180e, 0x180e],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2060, 0x206f],
-  [0xfeff, 0xfeff],
-  [0xe0000, 0xe007f],
-];
+const INVISIBLE = /[\p{Cc}\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
 
 /** Text with every invisible character written out as `\u{…}`, so an address can't pass for another. */
-export const visibleText = (text: string) =>
-  [...text]
-    .map((c) => {
-      const code = c.codePointAt(0) ?? 0;
-      return INVISIBLE.some(([from, to]) => code >= from && code <= to) ? `\\u{${code.toString(16)}}` : c;
-    })
-    .join("");
+export const visibleText = (text: string) => text.replace(INVISIBLE, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
 
 const oneSpaced = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -249,11 +241,8 @@ const SURE_PIECE_CHARS = 40;
  * not in "Okay", "Vou ver." is not in "Vou verificar". A long piece counts even cut mid-word: a stream's cuts fall there.
  */
 export function holdsText(whole: string, part: string) {
-  const w = oneSpaced(whole);
   const p = oneSpaced(part);
-  if (p.length >= SURE_PIECE_CHARS && w.includes(p)) return true;
-  for (let at = w.indexOf(p); at >= 0; at = w.indexOf(p, at + 1)) {
-    if (!WORD_CHAR.test(w[at - 1] ?? "") && !WORD_CHAR.test(w[at + p.length] ?? "")) return true;
-  }
-  return false;
+  if (!p) return true; // A blank lead has nothing to repeat above the posted reply.
+  const w = oneSpaced(whole);
+  return p.length >= SURE_PIECE_CHARS ? w.includes(p) : wordIndex(w, p) >= 0;
 }

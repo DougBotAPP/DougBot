@@ -1,51 +1,21 @@
 import { resources as shared } from "@dougbot/i18n";
+import { type Resources, withPlatformKeys } from "@dougbot/i18n/catalog";
 import { isAppLocale } from "@dougbot/i18n/locale";
 import { fillPluralGaps } from "@dougbot/i18n/plurals";
 import i18next, { type i18n as I18n } from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { Platform } from "../control/platform";
-import { DESKTOP_STRINGS, desktopStrings, deviceName } from "./desktop-strings";
-import {
-  type AppLocale,
-  DEFAULT_LOCALE,
-  detectedLocale,
-  i18nOptions,
-  LOCALE_PREF,
-  loadDesktopI18n,
-  locales,
-  pickLocale,
-  switchDesktopLocale,
-  systemLocale,
-} from "./runtime";
+import { DESKTOP_STRINGS, deviceName } from "./desktop-strings";
+import { type AppLocale, i18nOptions, systemLocale } from "./runtime";
 
-export type { AppLocale };
-export {
-  DEFAULT_LOCALE,
-  DESKTOP_STRINGS,
-  desktopStrings,
-  detectedLocale,
-  deviceName,
-  LOCALE_PREF,
-  loadDesktopI18n,
-  locales,
-  pickLocale,
-  switchDesktopLocale,
-  systemLocale,
-};
+export { DESKTOP_STRINGS, desktopStrings, deviceName } from "./desktop-strings";
+export { type AppLocale, DEFAULT_LOCALE, detectedLocale, LOCALE_PREF, pickLocale, systemLocale } from "./locale";
+export { loadDesktopI18n, locales, switchDesktopLocale } from "./runtime";
 
-/**
- * The shared resources (locale → namespace → strings) with the app's own strings under `desktop`
- * in every namespace, so `t("desktop.tray.now")` works next to the shared keys.
- */
-export function withDesktopKeys(resources: Record<string, Record<string, object>>) {
-  const out: Record<string, Record<string, Record<string, unknown>>> = {};
-  for (const [locale, namespaces] of Object.entries(resources)) {
-    const desktop = isAppLocale(locale) ? fillPluralGaps(locale, DESKTOP_STRINGS[locale]) : {};
-    const merged: Record<string, Record<string, unknown>> = {};
-    for (const [ns, strings] of Object.entries(namespaces)) merged[ns] = { ...(strings as object), desktop };
-    out[locale] = merged;
-  }
-  return out;
+export function withDesktopKeys(resources: Resources) {
+  return withPlatformKeys(resources, "desktop", (locale) =>
+    isAppLocale(locale) ? fillPluralGaps(locale, DESKTOP_STRINGS[locale]) : {},
+  );
 }
 
 /** An instance with every language loaded at once (tests). */

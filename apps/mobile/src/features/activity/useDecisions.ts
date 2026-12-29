@@ -19,10 +19,7 @@ export function useDecisions() {
       void refetch();
     }, [refetch]),
   );
-  const decisions = useMemo(() => {
-    const pages = list.data?.pages;
-    return decisionsOf(pages?.flatMap((p) => p.items) ?? [], pages?.[0]?.counts);
-  }, [list.data]);
+  const decisions = decisionsOf(list.data);
   return { ...decisions, state: readState(list), retry: () => void refetch() };
 }
 

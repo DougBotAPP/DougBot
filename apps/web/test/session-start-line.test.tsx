@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ConversationSession } from "@dougbot/client";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { cleanup } from "@testing-library/react";
 import { createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
@@ -46,10 +47,12 @@ const line = () => document.querySelector(".vd-sessionline");
 // above it in the same view; as the first thing on the screen it separates nothing (earlier sessions are behind
 // "Sessões anteriores"), so it isn't drawn there.
 describe("the session's start line", () => {
-  test("not drawn as the first thing in the timeline", async () => {
-    await open(minutesAgo(120));
-    expect(document.body.textContent).toContain("o refresh compara");
-    expect(line()).toBeNull();
+  exhaust([62, 63, 120, 3600], (minutes) => {
+    test(`e68becda1c the session start ${minutes} minutes ago is never the first row`, async () => {
+      await open(minutesAgo(minutes));
+      expect(document.body.textContent).toContain("o refresh compara");
+      expect(line()).toBeNull();
+    });
   });
 
   test("drawn between the messages above it and the session's first one", async () => {

@@ -32,7 +32,7 @@ export interface PurposeLife {
 
 /** The wake's order: the pills' agents as they light up, then the drawing's other agents. */
 function wakeOrderOf(kind: PurposeKind): number[] {
-  const pills = SCENE_ACTIVITIES[kind].map((a) => a.agent);
+  const pills = SCENE_ACTIVITIES[kind];
   const rest = SCENE_FACES[kind].flatMap((f, i) => ("look" in f && !pills.includes(i) ? [i] : []));
   return [...pills, ...rest];
 }
@@ -85,7 +85,7 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
     const pills = SCENE_ACTIVITIES[kind];
     let n = 0;
     const loop = setInterval(() => {
-      if (hotNow.current === null) setWorking(pills[n++ % pills.length]?.agent ?? null);
+      if (hotNow.current === null) setWorking(pills[n++ % pills.length] ?? null);
     }, WORK_EVERY_MS);
     return () => {
       for (const t of timers) clearTimeout(t);
@@ -105,7 +105,7 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
       awake: (agent: number) => (chosen && woken.has(agent)) || hot === agent,
       hot,
       working: chosen ? working : null,
-      hasPill: (agent: number) => SCENE_ACTIVITIES[kind].some((a) => a.agent === agent),
+      hasPill: (agent: number) => SCENE_ACTIVITIES[kind].includes(agent),
       wakeOrder: (agent: number) => Math.max(0, order.indexOf(agent)),
       point,
     }),

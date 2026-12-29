@@ -21,7 +21,7 @@ import {
   type ToolDefinition,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -37,27 +37,7 @@ async function runIn(fx: Fixture): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body: "olha os chamados",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run?.id ?? "",
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id);
 }
 
 /** Each kind of tool as its source marks it (the sources' own tests check they do). */

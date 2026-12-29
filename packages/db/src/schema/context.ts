@@ -13,7 +13,6 @@ import {
   primaryKey,
   real,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
@@ -21,6 +20,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -37,9 +37,7 @@ export const searchDocuments = pgTable(
   "search_documents",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     kind: text().notNull(),
     sourceId: uuid().notNull(),
     channelIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
@@ -49,8 +47,8 @@ export const searchDocuments = pgTable(
     embedding: vector({ dimensions: 1024 }),
     embeddingModel: text(),
     /** When the source was created (recency ranking). */
-    sourceCreatedAt: timestamp({ withTimezone: true }).notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    sourceCreatedAt: timestamptz().notNull(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     unique().on(t.kind, t.sourceId),
@@ -127,12 +125,8 @@ export interface StrategyFacts {
 export const contextItems = pgTable(
   "context_items",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     kind: contextKindEnum().notNull(),
     /** `thread`, `channel`, `org`, `agent` or `entity`. */
     scopeType: text().notNull(),
@@ -155,7 +149,7 @@ export const contextItems = pgTable(
     useCount: integer().notNull().default(0),
     /** Times the same lesson/fact was seen again. */
     recurrence: integer().notNull().default(1),
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamptz(),
     pinned: boolean().notNull().default(false),
     /** Items the judge found on the same topic but kept apart (related, or in conflict) (ADR 0028). */
     relatedIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
@@ -165,12 +159,12 @@ export const contextItems = pgTable(
     supersededBy: uuid(),
     version: integer().notNull().default(1),
     /** Summaries: the newest source they cover. */
-    coversUntil: timestamp({ withTimezone: true }),
+    coversUntil: timestamptz(),
     /** `job`, `agent` or `person`. */
     createdByKind: text().notNull().default("job"),
     createdById: text(),
     /** A proposal was already made from this item. */
-    proposedAt: timestamp({ withTimezone: true }),
+    proposedAt: timestamptz(),
     /**
      * The same memory in the copies of one agent across workspaces (ADR doug-0013): every copy of an item shares it.
      * Null: never copied. Created by `EXTRA_COLUMNS`.
@@ -196,8 +190,8 @@ export const contextItems = pgTable(
      * whole and never merged with another memory. Null: any other memory. Created by `EXTRA_COLUMNS`.
      */
     strategy: jsonb().$type<StrategyFacts>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -215,7 +209,7 @@ export const contextUsage = pgTable(
     orgId: uuid().notNull(),
     runId: uuid().notNull(),
     itemId: uuid().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.runId, t.itemId] }), index().on(t.itemId)],
 );
@@ -288,12 +282,8 @@ export interface ProposedRoutine {
 export const contextProposals = pgTable(
   "context_proposals",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     target: proposalTargetEnum().notNull(),
     agentId: uuid(),
     /** The agent that proposed it; null for memory promotions with no agent and older rows (their target agent). */
@@ -309,7 +299,7 @@ export const contextProposals = pgTable(
     /** The person who asked for it in conversation; null for memory promotions and older rows. */
     requestedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** When the person who asked sent it to whoever may decide it ("Pedir a um admin"). */
-    askedAt: timestamp({ withTimezone: true }),
+    askedAt: timestamptz(),
     rationale: text().notNull(),
     /** `skill` only: the skill's file it changes (its whole text in `proposed_text`); null: its body. */
     skillPath: text(),
@@ -322,8 +312,8 @@ export const contextProposals = pgTable(
     itemIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     status: proposalStatusEnum().notNull().default("pending"),
     decidedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -340,12 +330,8 @@ export const contextProposals = pgTable(
 export const outcomes = pgTable(
   "outcomes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid(),
     runId: uuid(),
     stepSeq: integer(),
@@ -360,7 +346,7 @@ export const outcomes = pgTable(
     source: text().notNull(),
     channelId: uuid(),
     threadRootId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.agentId, t.createdAt), index().on(t.orgId, t.subject)],
 );
@@ -376,7 +362,7 @@ export const messageReactions = pgTable(
     agentId: uuid().references(() => agents.id, { onDelete: "cascade" }),
     /** `+1`, `-1` or an emoji. */
     reaction: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("message_reactions_user").on(t.messageId, t.userId, t.reaction).where(sql`${t.userId} is not null`),
@@ -390,9 +376,7 @@ export const messageReactions = pgTable(
 export const agentLearningDays = pgTable(
   "agent_learning_days",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     day: date().notNull(),
     jobs: integer().notNull().default(0),
@@ -409,8 +393,8 @@ export const threadReflections = pgTable(
     channelId: uuid().notNull(),
     runs: integer().notNull().default(0),
     /** Newest message covered by the last reflection. */
-    coveredUntil: timestamp({ withTimezone: true }),
-    lastAt: timestamp({ withTimezone: true }),
+    coveredUntil: timestamptz(),
+    lastAt: timestamptz(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -430,22 +414,18 @@ export const memoryReviewState = pgTable(
   "memory_review_state",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     channelId: uuid().notNull(),
     threadId: uuid(),
     turnsSinceReview: integer().notNull().default(0),
     lastReviewedMessageId: uuid(),
-    lastTurnAt: timestamp({ withTimezone: true }),
-    runningSince: timestamp({ withTimezone: true }),
+    lastTurnAt: timestamptz(),
+    runningSince: timestamptz(),
     pending: boolean().notNull().default(false),
     pendingReason: text(),
     heldNotices: jsonb().$type<MemoryReviewHeldNotice[]>().notNull().default([]),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("memory_review_state_idle_idx").on(t.orgId, t.turnsSinceReview, t.lastTurnAt),
@@ -462,19 +442,15 @@ export const memoryCleanupProposals = pgTable(
   "memory_cleanup_proposals",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     status: text().$type<"proposed" | "applied" | "reverted" | "dismissed">().notNull(),
     plan: jsonb().$type<Record<string, unknown>>().notNull(),
     snapshot: jsonb().$type<Record<string, unknown>>(),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    appliedAt: timestamp({ withTimezone: true }),
-    revertedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    appliedAt: timestamptz(),
+    revertedAt: timestamptz(),
   },
   (t) => [index("memory_cleanup_proposals_org_agent_idx").on(t.orgId, t.agentId, t.createdAt)],
 );

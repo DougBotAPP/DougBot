@@ -42,13 +42,10 @@ import {
   undoMessageActions,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const lodiOf = async (fx: Fixture) => {
   const [lodi] = await fx.db
@@ -120,7 +117,7 @@ const USD = 1_000_000_000;
 
 describe("a change the person asked for and may make (ADR 0092 §5)", () => {
   test("applies as the card is posted, with Undo on it, and goes back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "chama o dev de Ada e deixa ele teal", true);
     const out = await call(f, ctx, {
       changes: [{ agent: "@dev", name: "Ada", look: { color: "teal", eyes: "happy" } }],
@@ -141,7 +138,7 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
   });
 
   test("a look keeps the form the agent has, takes one sent, and offers only what the bot draws (#508)", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await f.db
       .update(schema.agents)
       .set({ appearance: { color: "sky", eyes: "round", accessory: "none", shape: "monitor", material: "vidro" } })
@@ -172,7 +169,7 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
   });
 
   test("a row they can't decide stays on the card, and so does an agent's own", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const member = await addMember(f.db, f.org.id, "member", "Bia");
     const ctx = await lodiRun(f, member.id, "sobe o limite do dev", true);
     const out = await call(f, ctx, { changes: [{ agent: "@dev", budget_usd: 20 }], reason: "pediu" });
@@ -186,7 +183,7 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
   });
 
   test("on a computer the model is its brain's: any name its CLI takes, with Undo", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "MacBook",
       exec: true,
@@ -210,14 +207,14 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
   });
 
   test("outside content in the conversation leaves it on the card", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const outside = await lodiRun(f, f.owner.id, "coloca o dev no haiku");
     await call(f, outside, { changes: [{ agent: "@dev", model: "claude-haiku-5-5" }], reason: "pediu" });
     expect((await getAgent(f.db, f.org.id, f.agent.id))?.model).toBe("claude-sonnet-5-5");
   });
 
   test("a run another agent's message started leaves it on the card, whoever is behind that agent", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const relayed = await lodiRun(f, f.owner.id, "coloca o dev no haiku", true);
     const message = await insertMessage(f.db, {
       orgId: f.org.id,
@@ -239,7 +236,7 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
 
 describe("a change of department", () => {
   test("the right hand proposes it, only who manages agents applies it, and Undo puts the agent back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Vendas" });
     const groups = await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Operações",
@@ -273,7 +270,7 @@ describe("a change of department", () => {
   });
 
   test('a department that isn\'t there is refused, and "none" takes the agent out of every department', async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const [vendas] = await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Vendas",
       agentIds: [f.agent.id],
@@ -290,7 +287,7 @@ describe("a change of department", () => {
   });
 
   test("a name two departments share is refused, on the card and when it is accepted, never moved to one of them", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const deps = { db: f.db, pubsub: f.pubsub };
     await createAgentGroup(deps, f.owner.id, f.org.id, { name: "Vendas", agentIds: [f.agent.id] });
     const suporte = (await createAgentGroup(deps, f.owner.id, f.org.id, { name: "Suporte" })).find(
@@ -318,7 +315,7 @@ describe("a change of department", () => {
 
 describe("the settings card", () => {
   test("every agent that sets the team up has it, and the right hand's run may post 10 cards (3 for the others)", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     expect([MAX_CARDS_PER_RUN, MAX_CARDS_PER_RUN_RIGHT_HAND]).toEqual([3, 10]);
     const ctx = await lodiRun(f, f.owner.id, "coloca o dev no haiku");
     expect((await gatewayOf(f).granted(ctx)).map((t) => t.name)).toContain(PROPOSE_SETTINGS_TOOL);
@@ -334,7 +331,7 @@ describe("the settings card", () => {
   });
 
   test("each row applies as whoever clicks, with Undo on the card and `via` in the audit", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const ctx = await lodiRun(f, f.owner.id, "coloca o dev no haiku e sobe o limite dele pra US$ 20");
     const out = await call(f, ctx, {
@@ -388,7 +385,7 @@ describe("the settings card", () => {
   });
 
   test("a row is out of date once the agent changed, and Undo stops once someone changed it since", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "sobe o limite do dev");
     await call(f, ctx, { changes: [{ agent: "@dev", budget_usd: 20 }], reason: "folga" });
     const [stale] = (await cardRows(f, f.owner.id)).rows;
@@ -405,7 +402,7 @@ describe("the settings card", () => {
   });
 
   test("a member's row waits for them to send it, then reaches only who manages agents; the click is read then", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
     const admin = await addMember(f.db, f.org.id, "admin", "Theo");
     const ctx = await lodiRun(f, bia.id, "troca o modelo do dev pra um melhor");
@@ -444,7 +441,7 @@ describe("the settings card", () => {
   });
 
   test("an AI account that serves everyone is given by who manages the agent; one kept to its person, only to theirs", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const caio = await addMember(f.db, f.org.id, "member", "Caio Mendes");
     const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, caio.id, f.org.id, {
       name: "MacBook",
@@ -489,7 +486,7 @@ describe("the settings card", () => {
   });
 
   test("archive, its Undo, and channels; never the right hand itself", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const design = await createChannel(f.db, f.owner.id, f.org.id, { name: "design" });
     const ctx = await lodiRun(f, f.owner.id, "tira o dev do general, põe no design só quando chamado, e arquiva");
     const self = await call(f, ctx, { changes: [{ agent: "@doug", archive: true }], reason: "nao" });
@@ -533,7 +530,7 @@ describe("the settings card", () => {
 
 describe("a request posted with the person's own token (ADR 0250)", () => {
   test("proposes no change to another agent and no removal: someone else's words may be in it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "coloca o dev no haiku e arquiva ele", true);
     await f.db
       .update(schema.messages)
@@ -578,7 +575,7 @@ const askedOf = async (fx: Fixture) =>
 
 describe("an agent's skills on the card, as on its page", () => {
   test("given and taken at once for who may, by name, with Undo putting them back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const excel = await install(f, "excel");
     const pdf = await install(f, "pdf");
     await setAgentSkills(f.db, f.owner.id, f.org.id, f.agent.id, [{ skillId: pdf.id, enabled: true }]);
@@ -605,7 +602,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("who edits the agent decides it, as on its page: its owner applies it, anyone else sends the card to who edits it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "excel");
     await install(f, "pdf");
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
@@ -634,7 +631,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("clear refusals: a skill not installed, one it already has, one removed since", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "dá a skill excel pro dev");
     const none = await call(f, ctx, { changes: [{ agent: "@dev", add_skills: ["excel"] }], reason: "pediu" });
     expect(none).toMatchObject({ isError: true });
@@ -658,7 +655,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("the right hand's own skill is a row like any agent's own: it waits for a person's click", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const pdf = await install(f, "pdf");
     const ctx = await lodiRun(f, f.owner.id, "liga a skill pdf pra você");
     const own = await call(f, ctx, { changes: [{ agent: "@doug", add_skills: ["pdf"] }], reason: "pediu" });
@@ -672,7 +669,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("a name finds its own skill before one that differs only by a hyphen", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "pdf-tools");
     const plain = await install(f, "pdftools");
     const ctx = await lodiRun(f, f.owner.id, "dá a skill pdftools pro dev");
@@ -681,7 +678,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("the proposer hears each skill on or off by its name", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const pdf = await install(f, "pdf");
     await setAgentSkills(f.db, f.owner.id, f.org.id, f.agent.id, [{ skillId: pdf.id, enabled: true }]);
     const ctx = await lodiRun(f, f.owner.id, "tira a skill pdf do dev");
@@ -694,7 +691,7 @@ describe("an agent's skills on the card, as on its page", () => {
   });
 
   test("who edits the changed agent undoes a skill applied from the right hand's card; the right hand's rights don't count", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "pdf");
     // @dev is Caio's: he edits it, so its skill rows are his to decide and to undo (ADR 0085 addendum of
     // 2026-11-17), though the right hand wrote the card and its receipt names the right hand as who acted.
@@ -761,7 +758,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   }
 
   test("every agent but the right hand holds it in any run, without the setup tools, and is told to ask with it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await devRun(f, f.owner.id, "liga a skill excel pra você");
     await setAgentScopes(f.db, f.owner.id, f.org.id, f.agent.id, [{ connectionId: null, scope: "skills:read" }]);
     const granted = await gatewayOf(f).granted(ctx);
@@ -776,7 +773,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("it waits for a click even when an admin asked in their own words, and no other agent is a target", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const excel = await install(f, "excel");
     const ctx = await devRun(f, f.owner.id, "liga a skill excel pra você");
     // Doug's card would apply this at once: the admin wrote it, and may.
@@ -804,7 +801,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("an admin's click applies it as them, Undo puts it back, and the agent hears its own settings changed", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "excel");
     const ctx = await devRun(f, f.owner.id, "liga a skill excel pra você");
     await ask(f, ctx, { add_skills: ["excel"], reason: "pediu" });
@@ -834,7 +831,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("undoing a whole card with a skill on it: nothing for who applied it but no longer edits the agent, all of it for its owner", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "excel");
     const design = await createChannel(f.db, f.owner.id, f.org.id, { name: "design" });
     // Caio owns @dev: he asks for both and applies both himself.
@@ -876,7 +873,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("a member who can't decide it sends it with Ask an admin; it reaches who edits the agent, its owner included", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "excel");
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
     // Who edits it decides its skills (ADR 0085 addendum of 2026-11-17): its owner, and whoever holds a role its "Who
@@ -901,7 +898,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("the right hand never looks at its card for the person, though it looks at the agent's card on a teammate", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await install(f, "excel");
     await setRightHandApprovals({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { enabled: true });
     const looks = async () =>
@@ -919,7 +916,7 @@ describe("an agent asks for its own settings on the same card (request_settings_
   });
 
   test("a skill on and off at once is refused, and a long list of skills is cut short", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     for (let i = 0; i < 25; i++) await install(f, `skill-${String(i).padStart(2, "0")}`);
     const ctx = await devRun(f, f.owner.id, "liga e desliga a skill-00 pra você");
     const both = await ask(f, ctx, { add_skills: ["skill-00"], remove_skills: ["skill-00"], reason: "pediu" });

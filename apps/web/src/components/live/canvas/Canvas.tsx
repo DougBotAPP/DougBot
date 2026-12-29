@@ -2075,7 +2075,7 @@ function CanvasEditor({
       const shape = byId.get(id);
       if (!readOnly)
         item("cut", t("live.canvas.actions.cut"), () => copySelection() && removeShapes(ids), { icon: "copy" });
-      item("copy", t("live.canvas.actions.copy"), () => copySelection(), { icon: "copy" });
+      item("copy", t("common.copy"), () => copySelection(), { icon: "copy" });
       if (!readOnly) {
         item("paste", t("live.canvas.actions.paste"), () => void pasteFromMenu());
         item("duplicate", t("live.canvas.actions.duplicate"), () => duplicate(ids));
@@ -2087,9 +2087,9 @@ function CanvasEditor({
       }
       if (shape?.type === "image" && ids.length === 1) {
         entries.push({ kind: "separator" });
-        item("download", t("live.canvas.inspector.download"), () => downloadImage(shape), { icon: "download" });
+        item("download", t("common.download"), () => downloadImage(shape), { icon: "download" });
         item("copyImage", t("live.canvas.inspector.copy"), () => copyImage(shape), { icon: "image" });
-        item("open", t("live.canvas.inspector.open"), () => setZoomed(shape), { icon: "expand" });
+        item("open", t("common.open"), () => setZoomed(shape), { icon: "expand" });
         if (onAsk) {
           item("variations", t("live.canvas.inspector.variations"), () => askVariations(shape), { icon: "sparkle" });
           if (fileAgent) {
@@ -2132,7 +2132,7 @@ function CanvasEditor({
         item("text", t("live.canvas.actions.addText"), () => createAt("text", world), { icon: "textTool" });
         entries.push({ kind: "separator" });
       }
-      item("all", t("live.canvas.actions.selectAll"), () =>
+      item("all", t("common.selectAll"), () =>
         setSelected(
           topLevelOf(
             visibleNow().map((s) => s.id),
@@ -2448,7 +2448,7 @@ function CanvasEditor({
                 t("live.canvas.kinds.image")
               )
             }
-            closeLabel={t("live.canvas.inspector.close")}
+            closeLabel={t("common.close")}
             onOpenChange={(open) => !open && setZoomed(null)}
           >
             <div className="file-view file-view--image">

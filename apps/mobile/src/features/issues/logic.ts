@@ -1,7 +1,7 @@
 import type { Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@dougbot/client";
 import { toYmd } from "@dougbot/client/lib/format";
-import { BOARD, isAssignee, isOpen, isStalled, STATUSES } from "@dougbot/client/lib/issues";
-import { foldSteps, stepPhrase } from "@dougbot/client/lib/work";
+import { BOARD, byBoard, columnsOf, groupByColumn, isAssignee, isOpen, isStalled } from "@dougbot/client/lib/issues";
+import { foldSteps, shownSteps, stepPhrase } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
 
@@ -82,53 +82,40 @@ export interface IssueSection<T> {
   groups: IssueColumnGroup<T>[];
 }
 
-/** The stage's columns, in board order. */
-export const stageColumns = (columns: IssueColumn[], stage: IssueStatus) => columns.filter((c) => c.stage === stage);
+export { columnChoices, columnOfIssue } from "@dougbot/client/lib/issues";
 
-/** The board is customized in this stage: more than one column, or a column with its own name. */
-export const stageCustomized = (columns: IssueColumn[]) => columns.length > 1 || columns.some((c) => c.name !== null);
-
-/** The column an issue sits in: its own when it belongs to its stage, else the stage's first. */
-export function columnOfIssue(i: Pick<Issue, "columnId" | "status">, columns: IssueColumn[]): IssueColumn | null {
-  const own = i.columnId ? columns.find((c) => c.id === i.columnId && c.stage === i.status) : undefined;
-  return own ?? columns.find((c) => c.stage === i.status) ?? null;
+/** Group and sort each task once. Only a customized todo keeps empty columns for their add buttons. */
+function sectionsFor(list: Issue[], columns: IssueColumn[], board: boolean) {
+  const loose = new Map<IssueStatus, Issue[]>();
+  const byColumn = groupByColumn(list, columns, board ? rank : byBoard, loose);
+  return (key: IssueStatus): IssueSection<Issue> => {
+    const cols = columnsOf(columns, key);
+    const custom = cols.length > 1 || cols.some((c) => c.name?.trim());
+    const keepEmpty = board && key === "todo" && custom;
+    const groups: IssueColumnGroup<Issue>[] = [];
+    const items = loose.get(key);
+    if (items) groups.push({ key: `${key}:none`, column: null, items });
+    for (const column of cols) {
+      const tasks = byColumn.get(column.id) ?? [];
+      if (tasks.length || keepEmpty) groups.push({ key: column.id, column, items: tasks });
+    }
+    const count = groups.reduce((n, g) => n + g.items.length, 0);
+    return { key, count, showColumns: custom && groups.length > 0, groups };
+  };
 }
 
-/** Inside a column: the board's order (lowest rank first), then the newest number. */
-const byBoard = (a: Issue, b: Issue) => a.boardRank - b.boardRank || b.number - a.number;
-
-/**
- * The list's sections, one per stage (Em andamento, Em revisão, A fazer; Feitas and Canceladas under the
- * "Concluídas" filter), and inside each stage its columns in board order, each in the board's order.
- * Column names show only where the board is customized. Empty stages and columns are left out.
- */
 export function issueSections(
   list: Issue[],
   filter: IssueFilter,
   meId: string | null,
   columns: IssueColumn[] = [],
 ): IssueSection<Issue>[] {
-  const shown = list.filter((i) => passesFilter(i, filter, meId));
-  const out: IssueSection<Issue>[] = [];
-  for (const stage of filter === "done" ? CLOSED_STAGES : OPEN_STAGES) {
-    const items = shown.filter((i) => i.status === stage);
-    if (items.length === 0) continue;
-    const cols = stageColumns(columns, stage);
-    const byColumn = new Map<string | null, Issue[]>();
-    for (const i of items) {
-      const id = columnOfIssue(i, cols)?.id ?? null;
-      byColumn.set(id, [...(byColumn.get(id) ?? []), i]);
-    }
-    const groups: IssueColumnGroup<Issue>[] = [];
-    const loose = byColumn.get(null);
-    if (loose) groups.push({ key: `${stage}:none`, column: null, items: loose.sort(byBoard) });
-    for (const c of cols) {
-      const inColumn = byColumn.get(c.id);
-      if (inColumn) groups.push({ key: c.id, column: c, items: inColumn.sort(byBoard) });
-    }
-    out.push({ key: stage, count: items.length, showColumns: stageCustomized(cols), groups });
-  }
-  return out;
+  const section = sectionsFor(
+    list.filter((i) => passesFilter(i, filter, meId)),
+    columns,
+    false,
+  );
+  return (filter === "done" ? CLOSED_STAGES : OPEN_STAGES).map(section).filter((s) => s.count);
 }
 
 /** The list's sections on the phone, in order: what waits on you, what moves, what waits to start, done today. */
@@ -146,7 +133,6 @@ export function taskListSections(
 ): { key: TaskListKey; items: Issue[] }[] {
   const mine = list.filter((i) => passesFilter(i, "mine", meId));
   const taken = new Set(mine.map((i) => i.id));
-  const rank = (a: Issue, b: Issue) => urgency(a) - urgency(b) || byBoard(a, b);
   const stage = (status: IssueStatus) => list.filter((i) => i.status === status && !taken.has(i.id)).sort(rank);
   const today = toYmd(now);
   const doneToday = list.filter((i) => i.status === "done" && toYmd(new Date(i.updatedAt)) === today);
@@ -160,14 +146,13 @@ export function taskListSections(
   return out.filter((s) => s.items.length > 0);
 }
 
-/** The board's columns on the phone, always these four in the web's order (`BOARD`), so a swipe lands in the same place. */
-export const BOARD_STAGES: readonly IssueStatus[] = BOARD;
-
 /** What needs someone comes first in a column, then what is moving. */
 const urgency = (i: Issue) => {
   const state = issueState(i);
   return state === "waiting" ? 0 : state === "running" ? 1 : state === "stalled" ? 2 : 3;
 };
+
+const rank = (a: Issue, b: Issue) => urgency(a) - urgency(b) || byBoard(a, b);
 
 export interface BoardColumn {
   stage: IssueStatus;
@@ -181,35 +166,18 @@ export interface BoardColumn {
  * customized A fazer shows each of its columns, empty ones too, since each takes a new task from its "+".
  */
 export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardColumn[] {
-  const sections = [...issueSections(list, "open", null, columns), ...issueSections(list, "done", null, columns)];
-  const todo = stageColumns(columns, "todo");
-  return BOARD_STAGES.map((stage) => {
-    const here = sections.filter((s) => s.key === stage || (stage === "done" && s.key === "canceled"));
-    const count = here.reduce((n, s) => n + s.count, 0);
-    const groups = here.flatMap((s) =>
-      s.groups.map((g) => ({
-        ...g,
-        items: [...g.items].sort((x, y) => urgency(x) - urgency(y)),
-      })),
-    );
-    if (stage !== "todo" || !stageCustomized(todo))
-      return { stage, count, showColumns: here.some((s) => s.showColumns), groups };
-    const byColumn = new Map(groups.map((g) => [g.column?.id ?? null, g]));
+  const section = sectionsFor(list, columns, true);
+  return BOARD.map((stage) => {
+    const { count, showColumns, groups } = section(stage);
+    if (stage !== "done") return { stage, count, showColumns, groups };
+    const canceled = section("canceled");
     return {
       stage,
-      count,
-      showColumns: true,
-      groups: [
-        ...groups.filter((g) => g.column === null),
-        ...todo.map((c) => byColumn.get(c.id) ?? { key: c.id, column: c, items: [] }),
-      ],
+      count: count + canceled.count,
+      showColumns: showColumns || canceled.showColumns,
+      groups: groups.concat(canceled.groups),
     };
   });
-}
-
-/** The column picker: the stages in board order, each with its columns (stages without columns left out). */
-export function columnChoices(columns: IssueColumn[]): { stage: IssueStatus; columns: IssueColumn[] }[] {
-  return STATUSES.map((stage) => ({ stage, columns: stageColumns(columns, stage) })).filter((s) => s.columns.length);
 }
 
 /** Criteria checked and in all ("2/4"); null without criteria. */
@@ -223,7 +191,7 @@ export const latestPr = (i: Pick<Issue, "pullRequests">) => i.pullRequests.at(-1
 
 /** The step the agent is on now (its last tool call), only while it works. */
 export const currentStep = (w: Pick<IssueWork, "steps" | "state"> | null | undefined) =>
-  w && w.state !== "stalled" ? (w.steps.at(-1) ?? null) : null;
+  w && w.state !== "stalled" ? (shownSteps(w.steps).at(-1) ?? null) : null;
 
 /**
  * The work card's steps as its lines: the same words in a row once, with how many ("Rodou: npm test ×3") and the
@@ -231,7 +199,7 @@ export const currentStep = (w: Pick<IssueWork, "steps" | "state"> | null | undef
  * ("…") unless its command was refused or waits on a person.
  */
 export function workLines(t: TFunction, steps: IssueWork["steps"], running: boolean, locale?: string) {
-  const lines = foldSteps(steps, (s) => stepPhrase(t, s, locale));
+  const lines = foldSteps(shownSteps(steps), (s) => stepPhrase(t, s, locale));
   return lines.map(({ step, text, count }, k) => {
     const last = k === lines.length - 1;
     const going = last && running;

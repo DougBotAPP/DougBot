@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Message } from "@dougbot/client";
+import { savedToolBlock } from "@dougbot/client/lib/reply-details";
 import { hidesBody } from "../../src/features/chat/logic";
 
 /** A file of the app, as text: where a reply's parts go lives in components the tests can't render. */
@@ -88,7 +89,8 @@ describe("a reply's tools sit last", () => {
     expect(sheet).toContain("<Sheet open={open && Boolean(run)}");
     // Simple screens get the steps in words on a timeline (doug-0046); technical ones keep the block, already open.
     expect(sheet).toContain("<Timeline steps={steps} />");
-    expect(sheet).toContain("<TurnTools\n            open\n");
+    expect(sheet).toMatch(/<TurnTools\s+open\s/);
+    expect(sheet.slice(0, sheet.indexOf("function CurrentSteps"))).not.toContain("turnItems(");
   });
 });
 
@@ -163,9 +165,7 @@ describe("agents it talked to: one pill under the reply it belongs to", () => {
     expect(reach).toContain('<ConsultPairRow askerId={authorId} channelId={channelId} items={[talk]} place="list" />');
     expect(reach).not.toContain("reach.see");
     // One older than the conversation's list goes back is loaded on its own, never the "Entregue ao" text.
-    expect(source("ConsultGroup.tsx")).toContain(
-      "useConsultationConversation(orgId, channelId, id && list.isSuccess && !listed ? id : null)",
-    );
+    expect(reach).toContain("useReachConsultation(orgId, message, reachOpens(e) ? e.consultationId : undefined)");
     const row = source("MessageRow.tsx");
     expect(row).toContain("const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);");
     expect(row).toContain("    consulted,\n    reached,\n  );");
@@ -174,9 +174,9 @@ describe("agents it talked to: one pill under the reply it belongs to", () => {
 
 describe("an exchange between the same two agents", () => {
   test("is one row on its first asking run's reply, and one conversation when opened", () => {
-    expect(source("ConsultGroup.tsx")).toContain("groupsByRun(asExchanges(list.data ?? []))");
+    expect(source("ConsultGroup.tsx")).toContain("consultationIndex(list.data)");
     expect(source("ConsultGroup.tsx")).toContain("consultPair(items, now, askerId,");
-    expect(source("ChatScreen.tsx")).toContain("asExchanges(consultData)");
+    expect(source("ChatScreen.tsx")).toContain("consultationIndex(consultData).exchanges");
     expect(source("ConsultationScreen.tsx")).toContain("useExchangeConversation(");
   });
 });
@@ -184,9 +184,11 @@ describe("an exchange between the same two agents", () => {
 describe("one call is its own line", () => {
   test("live, kept and saved replies and a single question to a teammate draw the line, not the block", () => {
     const tools = source("ToolCalls.tsx");
-    expect(tools).toContain("const one = oneCall(items);");
+    expect(tools).toContain("const one = calls === 1;");
     expect(tools).toContain("one={one}");
-    expect(tools).toContain("const lone = savedOneLine(meta, onCard);");
+    expect(tools).toContain("if (lone) {");
+    const work = { steps: 1, calls: [{ name: "create_issue" }] };
+    expect(savedToolBlock({ work }, undefined, [], "mobile")?.lone?.tool).toBe("create_issue");
     expect(tools).toContain("<Line line={{ ...only.line, detail }} color={color} onToggle={onToggle} keep={keep} />");
   });
 });
@@ -197,8 +199,8 @@ describe("nothing more than the message shows", () => {
     expect(tools).toContain(
       "const now = quietWork(items) || (done && !inDetails && !showsActivity(org)) ? null : toolNow(items);",
     );
-    expect(tools).toContain("if (lone && lone.ms !== null && quietLine(lone)) return null;");
-    expect(tools).toContain("const shown = compact ? workSteps(compact, onCard) : 0;");
+    for (const work of [undefined, { steps: 0 }, { steps: 1, ms: 1, calls: [{ name: "list_issues" }] }])
+      expect(savedToolBlock({ work }, undefined, [], "mobile")).toBeNull();
     expect(tools).not.toContain("chat.work.none");
     expect(tools).not.toContain("chat.work.see");
   });
@@ -212,7 +214,10 @@ describe("what agents did under each reply: the person's own setting, off by def
     expect(tools).toContain("(done && !inDetails && !showsActivity(org)) ? null : toolNow(items);");
     expect(tools).toContain("if (inDetails || done) return null;");
     // Off, a saved reply's block shows only inside its "Ver detalhes" (ADR doug-0046).
-    expect(tools).toContain("if (!compact || shown === 0 || !(inDetails || showsActivity(org))) return null;");
+    expect(tools).toContain(
+      'useSavedToolBlock(meta, run.data, skipScreens, "mobile", inDetails || showsActivity(org))',
+    );
+    expect(tools).toContain("if (!block) return null;");
     // The cards that carry content or wait for a person aren't the tools' and stay in the row.
     const row = source("MessageRow.tsx");
     expect(row).toContain("<SecretCard");
@@ -519,15 +524,15 @@ describe("an agent's offer card is done for everyone once it's done", () => {
     // The route hands the screen only what `routeAgent` keeps.
     const route = readFileSync(join(import.meta.dir, "../../app/(app)/settings/skills/new.tsx"), "utf8");
     expect(route).toContain("forAgentId={routeAgent(url, agent)}");
-    // The screen sends it only on an install from the card's link with its row checked, never on a read.
+    // The shared installer handles previews, link changes and the checkbox (skill-install-properties).
     const screen = readFileSync(join(import.meta.dir, "../../src/features/settings/SkillsScreen.tsx"), "utf8");
-    expect(screen).toContain("? { url: link, list, ...mine }");
-    expect(screen).toContain(": { url: link, ...(forAgent ? { forAgentId: forAgent } : {}), ...mine }");
-    expect(screen).toContain("forAgentId: sendFor(url)");
+    expect(screen).toContain("useSkillInstall(action,");
+    expect(screen).toContain("agentId: forName ? forAgentId : undefined");
+    expect(screen).toContain("read(initialUrl, true)");
     // Its row only for a live agent the server would turn it on for: not archived or gone.
     expect(screen).toContain("const forName = forAgentId ? dir.agentById.get(forAgentId)?.name : undefined;");
     // What a pick replaces, as the server marks it: an installed skill, or a removed one.
     expect(screen).toContain('c.replaces === "removed" ? "skills.pickReplacesRemoved" : "skills.pickReplaces"');
-    expect(screen).toContain("turnOn && cardLink !== undefined && link.trim() === cardLink ? forAgentId : undefined");
+    expect(screen).toContain('if (tab === "github") return install.github()');
   });
 });

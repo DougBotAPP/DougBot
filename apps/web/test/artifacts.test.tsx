@@ -178,7 +178,7 @@ describe("artifact cards in the chat", () => {
     expect(first.textContent).toContain("−1");
 
     const diagram = card("Organograma do time");
-    const img = within(diagram).getByRole("img", { name: "Diagrama: Organograma do time" });
+    const img = await within(diagram).findByRole("img", { name: "Diagrama: Organograma do time" });
     expect(img.getAttribute("src")?.startsWith("data:image/svg+xml")).toBe(true);
 
     expect(meta(diagram)).toBe("Diagrama · v1");
@@ -351,11 +351,10 @@ describe("artifact viewer", () => {
   test("diagram: drawn as an image, in the same card as a Markdown fence", async () => {
     await openChannel();
     const dialog = await openCard("Organograma do time");
-    await settle(3);
-    // The viewer now uses the ```mermaid fence card, so the drawing sits in its preview (and waits for a press where the
-    // frame shares the page's thread). The fake renderer here runs apart, so it's drawn.
-    const img = dialog.querySelector(".code-card__preview img") as HTMLImageElement | null;
-    expect(img?.getAttribute("src")?.startsWith("data:image/svg+xml")).toBe(true);
+    await waitFor(() => {
+      const img = dialog.querySelector(".code-card__preview img");
+      expect(img?.getAttribute("src")?.startsWith("data:image/svg+xml")).toBe(true);
+    });
   });
 
   test("html: only in a sandboxed iframe, with scripts and forms and never allow-same-origin", async () => {

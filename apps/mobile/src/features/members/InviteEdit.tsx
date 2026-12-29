@@ -26,6 +26,7 @@ import { copyText, errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { EMPTY_INVITE, useDraftStart, useInviteDraft } from "./draft";
 import { openPick, useStartFields } from "./InviteFields";
 import { draftFrom, invitationExpired, linkChanges, maxWord, ttlWord } from "./logic";
+import { useInviteGuard } from "./useInviteGuard";
 
 /** How long "Copiado" stays on the copy row. */
 const COPIED_MS = 1800;
@@ -74,6 +75,7 @@ export function EditLinkScreen() {
   const { orgId, org } = useOrg();
   const { id = "" } = useLocalSearchParams<{ id?: string }>();
   const toast = useToast();
+  const usable = useInviteGuard();
   const links = useInviteLinks(orgId, can(org, "invite_people"));
   const roles = useRoles(orgId).data?.roles;
   const link = links.data?.find((l) => l.id === id);
@@ -172,6 +174,7 @@ export function EditLinkScreen() {
               icon={copied ? "check" : "copy"}
               label={copied ? t("common.copied") : t("members.copyLink")}
               onPress={() =>
+                usable(link) &&
                 void copyText(url).then((ok) => {
                   if (!ok) return;
                   successHaptic();

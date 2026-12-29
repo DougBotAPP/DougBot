@@ -13,7 +13,7 @@ import {
   saveCustomTools,
 } from "../src";
 import { connectorEmail, uploadedFile } from "../src/connector-email";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
 /**
@@ -21,11 +21,7 @@ import { runContext } from "./mail-fixtures";
  * addendum 2026-12-20).
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 const acme = { connector: "custom:1", label: "Acme Mail", toolPrefix: "acme", account: null };
 const read = (tool: string, params: Record<string, unknown>) => connectorEmail({ tool, params }, acme);
@@ -96,8 +92,7 @@ test("an upload's answer names its file, and only the one asked for", () => {
 });
 
 test("a request from a server by address carries the email, its file named by the run's own upload there", async () => {
-  f = await setup();
-  const fx = f;
+  const fx = await setup();
   const custom: CustomDeps = {
     db: fx.db,
     keyWrappers: [fx.keyWrapper],

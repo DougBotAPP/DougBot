@@ -1,5 +1,5 @@
-import { agentStateOfRun, useApi, useChannels } from "@dougbot/client";
-import { workLine } from "@dougbot/client/lib/agent-work";
+import { firstWorkingRun, useApi, useChannels } from "@dougbot/client";
+import { workLine, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { lowerFirst } from "@dougbot/client/lib/format";
 import { layWords } from "@dougbot/client/lib/lay-words";
 import { agentStatusText } from "@dougbot/client/lib/presence";
@@ -37,9 +37,7 @@ export function AgentDoingLine({
   const presence = useAgentPresence(agentId);
   const work = presence?.work ?? null;
   // Its run at work here, for its step in lay words when it set no line of its own.
-  const run = useStreams((s) =>
-    Object.values(s.runs).find((r) => r.agentId === agentId && agentStateOfRun(r) !== "idle"),
-  );
+  const run = useStreams((s) => firstWorkingRun(s, agentId));
   const asked = useAskedStep(
     org.id,
     askStep && work?.state === "working" && !run && !presence?.line ? work : null,
@@ -59,10 +57,7 @@ export function AgentDoingLine({
       </span>
     );
   }
-  const line = workLine(t, i18n.language, work, {
-    agentName: (id) => dir.agentById.get(id)?.name,
-    channelName: (id) => channels?.find((c) => c.id === id)?.name,
-  });
+  const line = workLine(t, i18n.language, work, workPlaceNames(dir.agentById, channels));
   // Waiting on someone, in line or coming back later: the words alone, never for how long.
   return line ? (
     <AgentWorkLine line={{ ...line, time: null }} className={className ?? "channel__topic channel__topic--work"} />

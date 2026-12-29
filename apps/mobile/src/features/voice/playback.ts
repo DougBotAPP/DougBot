@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { type AudioPlayer, type AudioSource, createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { claimSound, releaseSound } from "./one-sound";
 import { isOver, loadOutcome } from "./playback-rules";
@@ -35,17 +36,10 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let turn = 0;
 /** The turn whose source the player said it couldn't load. */
 let failedTurn = -1;
-const listeners = new Set<() => void>();
-const say = () => {
-  for (const listener of listeners) listener();
-};
+const listeners = createSignal();
+const say = listeners.notify;
 
-export const subscribePlayback = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+export const subscribePlayback = listeners.subscribe;
 export const playingId = () => now?.id ?? null;
 
 const totalOf = (p: AudioPlayer, durationMs: number) => (p.duration > 0 ? p.duration : durationMs / 1000);

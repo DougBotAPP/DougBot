@@ -17,8 +17,9 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { NotFoundError, ValidationError } from "./errors";
 import { recordPostEvent } from "./portal-client-page";
+import { userNamesOf } from "./user-names";
 
-const { portalCardEvents, portalCardWorkflow, portalClientSettings, portalPosts, users } = schema;
+const { portalCardEvents, portalCardWorkflow, portalClientSettings, portalPosts } = schema;
 
 export type { PortalApprovalChannel, PortalCardEventKind, PortalPolicy };
 
@@ -128,16 +129,6 @@ export async function setPortalClientPolicy(
     });
   }
   return policy;
-}
-
-async function userNamesOf(
-  db: Database,
-  userIds: readonly (string | null | undefined)[],
-): Promise<Map<string, string>> {
-  const unique = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
-  if (unique.length === 0) return new Map();
-  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, unique));
-  return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 function hydrateWorkflow(row: typeof portalCardWorkflow.$inferSelect, names: Map<string, string>): CardWorkflow | null {

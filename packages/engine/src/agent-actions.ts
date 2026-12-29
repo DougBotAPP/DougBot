@@ -1,7 +1,14 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import type {
+  ActionReceipt,
+  AgentActionKind,
+  AgentActionTarget,
+  AgentActionTargetType,
+} from "@dougbot/tokens/agent-actions";
 import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
+import { addToGroup } from "./groups";
 import { personBehindCall } from "./requester";
 import type { ToolContext } from "./tools/types";
 
@@ -15,42 +22,12 @@ const { agentActions, messages } = schema;
  */
 export const UNDO_WINDOW_MS = 5 * 60_000;
 
-/**
- * What an agent did. Covered: issues (created, fields changed, assigned),
- * memory (saved, changed, forgotten), routines (created, changed, deleted), an agent
- * added to a channel, a channel created, wiki pages (created, edited), threads
- * (renamed, closed). Merge, deploy, rollback, anything that leaves the organization
- * and deletes that can't be restored keep asking (approvals). A merge in a repository the agent merges in without
- * asking only has its receipt (`final`: nothing undoes it). The API's enum is this list. The apps keep their own
- * copy (`@dougbot/client`'s `AGENT_ACTION_KINDS`), and a test keeps the two the same.
- */
-export const AGENT_ACTION_KINDS = [
-  "issue.created",
-  "issue.updated",
-  "issue.assigned",
-  "memory.saved",
-  "memory.updated",
-  "memory.forgotten",
-  /** A strategy put in force (docs/adr/doug-0173-strategy-in-force.md): `params.change` is the swap its card draws. */
-  "strategy.changed",
-  "routine.created",
-  "routine.updated",
-  "routine.deleted",
-  "channel.agent_added",
-  "channel.created",
-  "wiki.page_created",
-  "wiki.page_edited",
-  "thread.renamed",
-  "thread.closed",
-  "skill.created",
-  "skill.updated",
-  /** A teammate's settings changed from the right hand's card (ADR 0137): by the person who clicked, not by an agent. */
-  "agent.settings_changed",
-  "pr.merged",
-  /** A change from the right hand's catalog (`workspace-actions.ts`, `params.action` says which), at once or from its card. */
-  "workspace.changed",
-] as const;
-export type AgentActionKind = (typeof AGENT_ACTION_KINDS)[number];
+export {
+  AGENT_ACTION_KINDS,
+  type AgentActionKind,
+  type AgentActionTarget,
+  type AgentActionTargetType,
+} from "@dougbot/tokens/agent-actions";
 
 /** Built-in tools whose changes are receipts with Undo (no approval; "What you can do" lists them). */
 export const UNDOABLE_TOOLS = new Set([
@@ -74,57 +51,13 @@ export const UNDOABLE_TOOLS = new Set([
   "create_skill",
 ]);
 
-export type AgentActionTargetType =
-  | "issue"
-  | "memory"
-  | "routine"
-  | "channel"
-  | "wiki_page"
-  | "thread"
-  | "skill"
-  | "agent"
-  | "repository"
-  | "role"
-  | "person"
-  | "workspace";
-
-/** What the change was made to, with enough to label it ("#23 · Prompt…"). */
-export interface AgentActionTarget {
-  type: AgentActionTargetType;
-  id: string;
-  /** Issues. */
-  number?: number;
-  /** Issue, routine, wiki page or thread title; channel name (without `#`); skill name. */
-  title?: string;
-  /** Wiki pages. */
-  slug?: string;
-}
-
 /** A value of a receipt's sentence: plain values, or a small object the app renders (a schedule's rule). */
 export type AgentActionParam = string | number | boolean | null | string[] | { [key: string]: unknown };
 
 /** Values for the receipt's sentence (`agentActions.{kind}` in the app's i18n). */
 export type AgentActionParams = Record<string, AgentActionParam>;
 
-/** One receipt, as the app shows it under the agent's message. */
-export interface AgentActionView {
-  id: string;
-  kind: AgentActionKind;
-  agentId: string;
-  /** The message that carries it (null until the reply is posted). */
-  messageId: string | null;
-  /** The person the agent worked for: they, admins and the agent's owner may undo. */
-  requestedByUserId: string | null;
-  target: AgentActionTarget;
-  params: AgentActionParams;
-  createdAt: string;
-  /** Desfazer (or Refazer, once undone) works until then. */
-  undoableUntil: string;
-  /** Set while undone (Refazer clears it). */
-  undoneAt: string | null;
-  undoneByUserId: string | null;
-  redoneAt: string | null;
-}
+export type AgentActionView = ActionReceipt<AgentActionParams>;
 
 /** What a tool records: the kind, its target, the receipt's params and what inverting needs. */
 export interface ActionRecord {
@@ -249,7 +182,7 @@ export async function actionsFor(
     .orderBy(asc(agentActions.createdAt), asc(agentActions.id));
   for (const r of rows) {
     if (!r.messageId) continue;
-    out.set(r.messageId, [...(out.get(r.messageId) ?? []), actionView(r)]);
+    addToGroup(out, r.messageId, actionView(r));
   }
   return out;
 }

@@ -5,7 +5,7 @@ import {
   type ConversationKey,
   deleteFolder,
   FOLDER_NAME_MAX,
-  folderOf,
+  folderMembership,
   renameFolder,
   setFolderItems,
 } from "@dougbot/client/lib/lab-list";
@@ -17,10 +17,10 @@ import { GroupedField, GroupedHeader, GroupedList, GroupedRow, SearchField, Text
 import { router } from "@/ui/navigation";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { useColors, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { ChannelFace } from "./ConversationRowView";
-import { type LabRow, labKeyOf } from "./lab-list";
+import { labRows } from "./lab-list";
 import type { ConversationRow } from "./logic";
 import { useLabSource } from "./useLabSource";
 
@@ -53,19 +53,9 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
   const folders = useSidebarView(orgId).folders ?? [];
   const setView = useSetSidebarView(orgId);
   const folder = folderId ? folders.find((f) => f.id === folderId) : undefined;
-  const dir = useDirectory();
-  const source = useLabSource();
-  const rows = useMemo(() => {
-    const seen = new Set<string>();
-    const out: LabRow[] = [];
-    for (const row of source) {
-      const key = labKeyOf(row);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      out.push({ key, name: rowName(row, dir.nameOf), at: row.at, row });
-    }
-    return byLatest(out);
-  }, [source, dir.nameOf]);
+  const { dir, source } = useLabSource();
+  const rows = useMemo(() => byLatest(labRows(source, (row) => rowName(row, dir.nameOf))), [source, dir.nameOf]);
+  const membership = useMemo(() => folderMembership(folders), [folders]);
   const [name, setName] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [q, setQ] = useState("");
@@ -86,13 +76,15 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
   // a group left): they stay where they were.
   const keysOf = () => {
     const listed = rows.filter((r) => chosen.has(r.key)).map((r) => r.key);
-    const rest = [...chosen].filter((k) => !rows.some((r) => r.key === k)) as ConversationKey[];
+    const visible = new Set<string>(listed);
+    const rest = [...chosen].filter((k) => !visible.has(k)) as ConversationKey[];
     return [...listed, ...rest];
   };
   const save = () => {
     const clean = shownName.trim();
     if (!clean) return toast({ title: t("channelCategories.nameEmpty"), icon: "x" });
     const keys = keysOf();
+    if (folderId && !folder) return;
     if (folder) {
       setView((now) => ({
         ...now,
@@ -128,7 +120,7 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
       action={{
         label: folder ? t("common.save") : t("mobile.categories.create"),
         onPress: save,
-        disabled: !shownName.trim(),
+        disabled: !shownName.trim() || Boolean(folderId && !folder),
       }}
     >
       <Gap />
@@ -167,7 +159,7 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
             <GroupedHeader>{t(`mobile.chats.section.${g.kind}`)}</GroupedHeader>
             <GroupedList>
               {g.rows.map((r) => {
-                const other = folderOf(folders, r.key);
+                const other = membership.get(r.key);
                 const elsewhere = other && other.id !== folder?.id && !chosen.has(r.key) ? other : null;
                 return (
                   <GroupedRow

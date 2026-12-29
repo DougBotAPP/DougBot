@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { array, exhaust, forAll, int, pick, product, tuple } from "@dougbot/ui/testing/property";
+import { QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
+import type { ApiClient } from "../src/api/client";
+import { keys as cacheKeys } from "../src/api/keys";
 import type { AgentBrain, BrainOption, MachineAccount, Model, PlanUsage } from "../src/api/types";
 import {
   accountBars,
@@ -10,6 +14,7 @@ import {
   autoOption,
   hourWords,
   intentChoices,
+  intentMenu,
   intentOptions,
   intentPlaces,
   limitedHere,
@@ -17,10 +22,12 @@ import {
   placesFor,
   pricesInReais,
   renewsWhen,
+  selectedIntent,
   standInFor,
   standInOrderWith,
   standingOf,
 } from "../src/lib/ai-panel";
+import { changeAi } from "../src/lib/change-ai";
 import { AUTO, modelChoices } from "../src/lib/providers";
 
 const t = ((key: string, o?: Record<string, unknown>) => (o ? `${key}${JSON.stringify(o)}` : key)) as TFunction;
@@ -502,5 +509,187 @@ describe("who uses what, the reserve and the prices", () => {
   test("a key's prices in reais", () => {
     expect(pricesInReais({ input: 2, output: 10 })).toEqual({ input: "R$ 11", output: "R$ 54" });
     expect(pricesInReais({ input: 0.1, output: 0.5 })).toEqual({ input: "R$ 0,54", output: "R$ 2,70" });
+  });
+});
+
+test("neither automatic nor sized choices can switch onto a known signed-out login", () => {
+  for (const account of ["claude-max", null]) {
+    const v = view({
+      account,
+      ownSignIn: account === null,
+      ownSignedOut: ["claude_code"],
+      accounts: account ? [{ ...MAX, status: "signed_out" }] : [],
+    });
+    expect(autoOption(t, "pt-BR", v, "u1", [], null, MODELS)).toBeNull();
+    expect(choose(v).options.filter((o) => o.tile.kind === "claude_code")).toEqual([]);
+  }
+});
+
+test("an own sign-in is prioritized only for its actual brain", () => {
+  const v = view({
+    brain: "codex",
+    account: null,
+    ownSignIn: true,
+    ownUsage: { claude_code: usage(0) },
+    accounts: [MAX],
+  });
+  const places = intentPlaces(t, v, "u1", [], null, MODELS);
+  expect(places.filter((p) => p.tile.key === "claude").map((p) => p.account?.id)).toEqual([MAX.id, null]);
+});
+
+test("39dade9f93 231b3d9fcd an OpenCode refusal affects just that key and model, while inactive expires", () => {
+  exhaust(
+    product(["off", "region", "inactive"] as const, [0, 1799999, 1800000, 3600000], ["opencode", "opencode-go"]),
+    ([reason, age, prefix]) => {
+      const value = `${prefix}/foo`;
+      const models = [model(value, "opencode", 1, "medium"), model("opencode/bar", "opencode", 1, "medium")];
+      const v = view({
+        brain: "model",
+        account: null,
+        options: [
+          {
+            kind: "opencode",
+            available: true,
+            models: models.map(({ id, label }) => ({ value: id, label })),
+            defaultModel: null,
+          },
+        ],
+        accounts: ["a", "b"].map((id) =>
+          account(id, "opencode", {
+            provider: "zen",
+            usage: { ...usage(10), models: id === "a" ? { [value]: { at, [reason]: true } } : {} },
+          }),
+        ),
+      });
+      const menu = intentMenu(t, "en", v, "u1", [], null, models, NOW + age);
+      const visible = (id: string, name: string) =>
+        menu.options.some((o) => o.account?.id === id && o.model.value === name);
+      expect(visible("b", value)).toBe(true);
+      expect(visible("a", "opencode/bar")).toBe(true);
+      expect(visible("a", value)).toBe(reason === "inactive" && age >= 1800000);
+    },
+  );
+});
+
+test("suggestions honor usage and ties, and refresh a manual choice only while available", () => {
+  forAll(
+    tuple(array(int(0, 4), { min: 2, max: 12 }), pick(["removed", "limited", "renamed", "signed_out"])),
+    ([levels, change]) => {
+      const accounts = levels.map((level, i) => account(String(i), "claude_code", { usage: usage(level * 20) }));
+      const build = (rows: MachineAccount[]) =>
+        intentMenu(t, "en", view({ brain: "model", account: null, accounts: rows }), "u1", [], null, MODELS, NOW);
+      const menu = build(accounts);
+      const first = String(levels.indexOf(Math.min(...levels)));
+      expect(menu.picks.map((p) => p.option.account?.id)).toEqual([first, first, first]);
+      const moved = menu.options.find((o) => o.tier === "large" && o.account?.id !== first);
+      if (!moved) throw Error("missing alternative");
+      const ordered = placesFor(menu.options, moved, "smart", NOW);
+      expect(ordered[0]).toBe(moved);
+      expect(ordered.map((o) => o.account?.id)).toEqual([
+        moved.account?.id,
+        ...accounts
+          .map((a) => a.id)
+          .filter((id) => id !== moved.account?.id)
+          .sort((a, b) => Number(levels[Number(a)]) - Number(levels[Number(b)])),
+      ]);
+      const next = build(
+        accounts.flatMap((a): MachineAccount[] =>
+          a.id !== moved.account?.id
+            ? [a]
+            : change === "removed"
+              ? []
+              : [
+                  {
+                    ...a,
+                    label: "Other",
+                    usage: usage(change === "limited" ? 100 : 10),
+                    status: change === "signed_out" ? "signed_out" : "active",
+                  },
+                ],
+        ),
+      );
+      const pick = selectedIntent(next, "smart", moved, NOW);
+      expect(pick).not.toBe(moved);
+      if (change === "renamed") expect(pick?.account?.label).toBe("Other");
+      else expect(pick).toBe(next.picks[0]?.option);
+    },
+  );
+});
+
+test("83f5df2492 changing AI and undo keep scope and refresh even on partial failures", async () => {
+  const v = { ...view(), effort: "high" as const };
+  const chosen = intentMenu(t, "en", v, "u1", keys(["openai"]), null, MODELS, NOW).options.find(
+    (o) => o.tile.kind === "model",
+  );
+  if (!chosen) throw Error("missing API model");
+  for (const builtin of [null, "right_hand"] as const) {
+    for (const fail of [0, 1, 2, 3, 4]) {
+      const qc = new QueryClient();
+      const queries = [
+        cacheKeys.agentBrain("org", "id"),
+        cacheKeys.agents("org"),
+        cacheKeys.aiStatus("org"),
+        cacheKeys.aiAccounts("org"),
+      ];
+      const fresh = () => {
+        for (const q of queries) qc.setQueryData(q, "fresh");
+      };
+      const refreshed = () => {
+        for (const q of queries) expect(qc.getQueryState(q)?.isInvalidated).toBe(true);
+      };
+      const calls: unknown[] = [];
+      const write = async (...args: unknown[]) => {
+        calls.push(args);
+        if (calls.length === fail) throw Error("write failed");
+      };
+      const api = { agents: { setBrain: write, update: write } } as unknown as ApiClient;
+      const scope = builtin ? { scope: "workspace" } : {};
+      fresh();
+      const save = changeAi(api, qc, "org", { id: "id", model: "old", builtin }, v, chosen);
+      if (fail === 1 || fail === 2) await expect(save).rejects.toThrow("write failed");
+      else {
+        const undo = await save;
+        refreshed();
+        fresh();
+        if (fail) await expect(undo()).rejects.toThrow("write failed");
+        else await undo();
+      }
+      refreshed();
+      expect(calls).toEqual(
+        [
+          ["org", "id", { brain: "model", ...scope }],
+          ["org", "id", { model: chosen.model.value }],
+          ["org", "id", { brain: v.brain, account: v.account, model: v.model, effort: v.effort, ...scope }],
+          ["org", "id", { model: "old" }],
+        ].slice(0, fail || 4),
+      );
+      qc.clear();
+    }
+  }
+});
+
+test("a4e1529d6b 01fdab6083 a checked or rejected model never leaks to another sign-in", () => {
+  forAll(tuple(int(3, 10), int(0, 9), pick(["opus", "haiku", "sonnet"])), ([count, index, value]) => {
+    const accounts = Array.from({ length: count }, (_, i) => account(String(i), "claude_code"));
+    const current = String(index % count);
+    const v = view({
+      account: current,
+      accounts,
+      model: value,
+      effectiveModel: value,
+      ownSignIn: true,
+      ownUsage: { claude_code: usage(1) },
+      ownSignedOut: ["claude_code"],
+      lackedModels: ["claude-opus-5-5"],
+    });
+    const menu = intentMenu(t, "en", v, "u1", keys(["anthropic"]), "auto", MODELS, NOW);
+    const direct = menu.options.filter((o) => o.tile.kind === "claude_code");
+    expect(direct).toHaveLength(3 * count);
+    expect(direct.every((o) => o.account?.id)).toBe(true);
+    expect(direct.filter((o) => o.model.checked).map((o) => [o.account?.id, o.model.value])).toEqual([
+      [current, value],
+    ]);
+    expect(menu.options.some((o) => o.model.value === "claude-opus-5-5")).toBe(false);
+    expect(menu.picks.every((p) => p.option.account?.id === current)).toBe(true);
   });
 });

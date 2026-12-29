@@ -1,3 +1,5 @@
+import { dateFormat, formatDate, perLocale } from "@dougbot/i18n/format";
+import { ymd } from "@dougbot/ui/calendar-days";
 import type { HistoryKind, NoticeKind, PostStatus, PostType } from "./types";
 
 /**
@@ -450,17 +452,18 @@ export const TYPE_ICON = { carousel: "layers", reel: "video", story: "clock", im
 export const ago = (w: Words, at: string, now: number) =>
   w.ago(Math.max(0, Math.round((now - Date.parse(at)) / 60_000)));
 
-export const hourOf = (locale: Locale, at: string) =>
-  new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+const clockFormat = perLocale((locale) => dateFormat(locale, { hour: "2-digit", minute: "2-digit" }));
+export const hourOf = (locale: Locale, at: string | Date) =>
+  clockFormat(locale).format(at instanceof Date ? at : new Date(at));
 
 export const shortWhen = (locale: Locale, at: string) =>
-  `${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(at)).replace(".", "")} · ${hourOf(locale, at)}`;
+  `${formatDate(locale, at, { day: "numeric", month: "short" }).replace(".", "")} · ${hourOf(locale, at)}`;
 
 export const longDay = (locale: Locale, at: string) =>
-  new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));
+  formatDate(locale, at, { weekday: "long", day: "numeric", month: "long" });
 
 /** `YYYY-MM-DD` of a moment, in the client's own time zone (the browser's, as every date on the page). */
-export const dayKey = (at: string | number) => new Intl.DateTimeFormat("en-CA").format(new Date(at));
+export const dayKey = (at: string | number) => ymd(new Date(at));
 
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.floor(seconds));

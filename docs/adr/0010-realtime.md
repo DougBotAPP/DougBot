@@ -43,3 +43,13 @@ A reply still shows whole, once, at the end, and nothing an agent writes streams
 ## Addendum 2026-11-21: the reply written live (docs/adr/doug-0054-rich-answers.md)
 
 Once a stretch of an agent's text reads as the answer (280 characters, or a card line), its words go out as they come as `agent.draft` (`key`, `at`, `text`, `cards`), and the apps draw them in the place its message will take; the message replaces them when posted. Short text before a call still never shows as words, and a call made mid-way clears what showed. An app from before ignores the event.
+
+## Addendum 2026-12-27 · Inbox removals
+
+A client that requests `batchRemovals=1` on the upgrade can receive `{"type":"notifications.removed","ids":[…]}` for consecutive removals on its own user topic. A socket sends pending IDs in order before the next different event, at 512 IDs or on the next timer turn. A single removal keeps its original frame. This lets the apps update loaded pages and dismiss delivered pushes together. The client expands the frame for listeners that expect individual events. Older clients and servers continue to use individual events.
+
+## Addendum 2026-12-27 · Repeated events and live cards
+
+PostgreSQL coalesces identical notifications in a transaction. The publisher distinguishes repeated envelopes with their position in the batch. An individual draft card over 7,900 bytes and up to 128 KiB including its envelope travels in ordered parts in the same statement. Each part occupies a queue slot. A listener assembles one card at a time and discards incomplete sequences on interruption or reconnect. Older replicas ignore these parts and still get the posted message. The WebSocket event stays the same.
+
+Pending channel checks reserve a subscription slot. An unsubscribe during a check releases the slot immediately and answers `unsubscribed`. The canceled check can no longer confirm or reject a later subscription.

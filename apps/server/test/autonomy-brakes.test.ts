@@ -1,17 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { costlyGate } from "@dougbot/engine";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** Autonomy brakes over the API (ADR 0131): an agent's `brakes`, and a proposal card decided by its person. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 type Brakes = { costly: string; maxUnrequested: number; callAgents: string; callAgentIds: string[]; never: string[] };
 
 test("an agent's brakes: defaults on the agent, given on create, merged on PATCH, and a proposal decided only by who may", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

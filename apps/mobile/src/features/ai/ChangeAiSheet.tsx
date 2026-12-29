@@ -14,21 +14,19 @@ import {
   accountCardTitle,
   agentModelChip,
   agentNow,
-  autoOption,
   type Intent,
   type IntentOption,
-  intentChoices,
-  intentOptions,
-  intentPlaces,
-  limitedHere,
+  intentMenu,
   placesFor,
   pricesInReais,
   samePick,
+  selectedIntent,
   standInFor,
   standInOrderWith,
   standingOf,
 } from "@dougbot/client/lib/ai-panel";
-import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
+import { mayPickModel, ownSignedOut } from "@dougbot/client/lib/brain-picker";
+import { changeAi } from "@dougbot/client/lib/change-ai";
 import { contextSize } from "@dougbot/client/lib/context-limits";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { mayConnectAi } from "@dougbot/client/lib/no-ai";
@@ -163,16 +161,23 @@ function Choices({
   const refreshModels = useRefreshModels(orgId);
   const credentials = useCredentials(orgId, can(org, "manage_credentials"));
   const platform = usePlatformKey(orgId);
-  const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? [];
+  const accounts = useAiAccounts(orgId, view.canUsePlans).data;
+  const mine = accounts?.accounts ?? [];
+  const row = accounts?.computers.find((c) => c.machineId === view.computer?.machineId);
   const api_ = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
-  const options = intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
-  const places = intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models);
-  const stuck = limitedHere(view, places);
-  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
-  const picks = intentChoices(view, options, Date.now(), stuck !== null);
+  const time = Date.now();
+  const menu = intentMenu(
+    t,
+    i18n.language,
+    { ...view, ownSignedOut: ownSignedOut(view, row) },
+    agent.ownerUserId,
+    api_,
+    agent.model,
+    models,
+    time,
+  );
+  const { stuck, stuckPlace, picks, auto, options } = menu;
   const mayConnect = mayConnectAi(agent, useMeId(), org);
-  // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
-  const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
   // Where the agent comes from, as on the web: the account at its limit, its meter and when it is back.
   const limitNote = stuck ? (
     <View style={[styles.card, styles.from, { backgroundColor: colors.raised, borderColor: colors.line }]}>
@@ -195,11 +200,11 @@ function Choices({
   const currentChoice: Choice | undefined = auto?.current ? "auto" : picks.find((p) => p.option.current)?.intent;
   // The current choice comes marked; on a model none of them is, the balanced one, ready to switch to. Derived on
   // every render until the person picks, so models and keys that load after the sheet opens still preselect one.
-  const defaultChoice =
-    initialIntent ?? currentChoice ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent;
+  const defaultChoice = currentChoice ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent;
   const [picked, setChoice] = useState<Choice | undefined>(undefined);
   const offered = (c: Choice | undefined) => (c === "auto" ? auto !== null : picks.some((p) => p.intent === c));
-  const choice = picked && offered(picked) ? picked : defaultChoice;
+  const requested = picked ?? initialIntent;
+  const choice = requested && offered(requested) ? requested : defaultChoice;
   // A place chosen by hand for an intent ("Roda na conta"); else the rule's.
   const [moved, setMoved] = useState<Partial<Record<Intent, IntentOption>>>({});
   const [busy, setBusy] = useState(false);
@@ -228,14 +233,16 @@ function Choices({
     );
 
   const autoShown: Shown | undefined = auto ? { ...auto, label: t("brain.auto.label"), prices: null } : undefined;
-  const intentOf = (c: Choice | undefined): Intent | undefined => (c && c !== "auto" ? c : undefined);
-  const shownOf = (c: Choice): Shown | undefined =>
-    c === "auto" ? autoShown : (moved[c] ?? picks.find((p) => p.intent === c)?.option);
-  const chosen = choice ? shownOf(choice) : undefined;
-  const chosenIntent = intentOf(choice);
-  const chosenOption = chosenIntent
-    ? (moved[chosenIntent] ?? picks.find((p) => p.intent === chosenIntent)?.option)
-    : undefined;
+  const shown = picks.map(({ intent }) => ({ intent, option: selectedIntent(menu, intent, moved[intent], time) }));
+  const optionOf = (intent: Intent) => shown.find((p) => p.intent === intent)?.option;
+  const shownOf = (c: Choice): Shown | undefined => (c === "auto" ? autoShown : optionOf(c));
+  const chosenIntent = choice === "auto" ? undefined : choice;
+  const chosenOption = chosenIntent ? optionOf(chosenIntent) : undefined;
+  const chosen = choice === "auto" ? autoShown : chosenOption;
+  const others =
+    chosenIntent && chosenOption
+      ? placesFor(options, chosenOption, chosenIntent, time, stuck !== null).filter((o) => !samePick(o, chosenOption))
+      : [];
   const changes = chosen !== undefined && !chosen.current;
   const accountOf = (o: Shown) => view.accounts.find((a) => a.id === o.account?.id);
   const choices: Choice[] = [...(auto ? (["auto"] as const) : []), ...picks.map((p) => p.intent)];
@@ -261,11 +268,7 @@ function Choices({
   // The exact place a switch goes to, as the web says it ("GPT-6.1 Sol · ChatGPT Plus"): the account when it moves.
   const target = chosen ? (samePlace(chosen) ? chosen.label : `${chosen.label} · ${placeName(chosen)}`) : "";
   const pickPlace = () => {
-    if (!chosenIntent || !chosenOption) return;
-    const others = placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).filter(
-      (o) => !samePick(o, chosenOption),
-    );
-    if (others.length === 0) return;
+    if (!chosenIntent || !others.length) return;
     chooseAction(
       t("mobile.aiPanel.sheet.runsOn"),
       others.map((o) => {
@@ -309,32 +312,11 @@ function Choices({
     );
   };
 
-  const refresh = () => {
-    for (const key of [
-      keys.agentBrain(orgId, agent.id),
-      keys.agents(orgId),
-      keys.aiStatus(orgId),
-      keys.aiAccounts(orgId),
-    ])
-      void qc.invalidateQueries({ queryKey: key });
-  };
-  const apply = async (input: ReturnType<typeof modelPickerSave>) => {
-    if (input.brain) await api.agents.setBrain(orgId, agent.id, input.brain);
-    if (input.model !== undefined) await api.agents.update(orgId, agent.id, { model: input.model });
-  };
   const save = async () => {
     if (!chosen || !changes || busy) return;
-    const before: PickerBefore = {
-      brain: view.brain,
-      account: view.account,
-      model: view.model,
-      effort: view.effort,
-      apiModel: agent.model,
-    };
-    const saving = modelPickerSave(view, chosen.tile, chosen.account, chosen.model.value);
     setBusy(true);
     try {
-      await apply(saving);
+      const undo = await changeAi(api, qc, orgId, agent, view, chosen);
       successHaptic();
       onClose();
       toast({
@@ -344,7 +326,7 @@ function Choices({
         icon: "check",
         action: {
           label: t("brain.picker.undo"),
-          onPress: () => void apply(modelPickerUndo(before, saving)).finally(refresh),
+          onPress: () => void undo().catch(() => toast({ title: t("agentPage.work.failed"), icon: "x" })),
         },
       });
     } catch {
@@ -352,7 +334,6 @@ function Choices({
       toast({ title: t("agentPage.work.failed"), icon: "x" });
     } finally {
       setBusy(false);
-      refresh();
     }
   };
 
@@ -506,13 +487,7 @@ function Choices({
             value={placeName(chosen)}
             sub={loginOf(chosen)}
             mark={placeMark(chosen)}
-            onPress={
-              chosenIntent &&
-              chosenOption &&
-              placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).length > 1
-                ? pickPlace
-                : undefined
-            }
+            onPress={others.length ? pickPlace : undefined}
           />
           {onPlan ? (
             <Line

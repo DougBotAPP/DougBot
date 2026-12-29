@@ -1,9 +1,9 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { upsertMessage } from "../lib/message-order";
+import { withLocalCopies } from "../lib/message-order";
 import type { ConnectionStatus } from "../realtime/connection";
 import { keys, ME_HASH } from "./keys";
-import type { Message } from "./types";
+import type { Me, Message } from "./types";
 
 interface Waiting {
   orgId: string;
@@ -16,13 +16,12 @@ export interface OutboxStorage {
   write(value: string): void;
 }
 
-let waiting: readonly Waiting[] = [];
-let storage: OutboxStorage | null = null;
+const waiting = new Map<string, Waiting>();
+let active: { client: QueryClient; store: OutboxStorage } | undefined;
 const listeners = new Set<() => void>();
 
-function set(next: readonly Waiting[]) {
-  waiting = next;
-  storage?.write(JSON.stringify(next));
+function publish() {
+  active?.store.write(JSON.stringify([...waiting.values()]));
   for (const l of listeners) l();
 }
 
@@ -35,17 +34,19 @@ export const outbox = {
   /** My message (its local copy) waits, in `orgId`. */
   add(orgId: string, message: Message) {
     if (!message.clientId || outbox.has(message.clientId)) return;
-    set([...waiting, { orgId, message: { ...message, local: "failed" } }]);
+    waiting.set(message.clientId, { orgId, message: { ...message, local: "failed" } });
+    publish();
   },
   remove(clientId: string) {
-    if (outbox.has(clientId)) set(waiting.filter((w) => w.message.clientId !== clientId));
+    if (waiting.delete(clientId)) publish();
   },
-  has: (clientId: string | null | undefined) =>
-    Boolean(clientId) && waiting.some((w) => w.message.clientId === clientId),
-  /** What waits in an organization, in the order it was sent. */
-  of: (orgId: string) => waiting.flatMap((w) => (w.orgId === orgId ? [w.message] : [])),
+  has: (clientId: string | null | undefined) => !!clientId && waiting.has(clientId),
+  belongsTo: (client: QueryClient) => !active || active.client === client,
+  /** A send in flight may have outlived its account or been replaced by a retry. */
+  includes: (message: Message) => waiting.get(message.clientId ?? "")?.message === message,
+  of: (orgId: string) => [...waiting.values()].filter((w) => w.orgId === orgId).map((w) => w.message),
   get size() {
-    return waiting.length;
+    return waiting.size;
   },
   subscribe(listener: () => void) {
     listeners.add(listener);
@@ -58,6 +59,10 @@ export const outbox = {
    * alone: it empties when the signed-in person leaves `qc` (sign-out, another sign-in, a 401). Returns the stop.
    */
   keep(qc: QueryClient, store: OutboxStorage) {
+    // A server switch detaches the old queue without erasing its file.
+    if (active) waiting.clear();
+    const session = { client: qc, store };
+    active = session;
     let saved: unknown;
     try {
       saved = JSON.parse(store.read() ?? "[]");
@@ -66,32 +71,63 @@ export const outbox = {
     }
     // Only what `flushOutbox` can send: one it can't read would stop every message behind it, and a file saved by
     // another version of the app may hold anything.
-    const kept = (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).filter(
-      (w): w is Waiting =>
-        typeof w?.orgId === "string" &&
-        typeof w.message?.clientId === "string" &&
-        typeof w.message.channelId === "string" &&
-        typeof w.message.body === "string" &&
-        typeof w.message.author?.id === "string" &&
-        !outbox.has(w.message.clientId),
-    );
-    storage = store;
-    set([...waiting, ...kept]);
+    for (const entry of Array.isArray(saved) ? saved : []) {
+      const { orgId, message: m } = (entry ?? {}) as Partial<Waiting>;
+      if (
+        typeof orgId !== "string" ||
+        !orgId ||
+        typeof m?.clientId !== "string" ||
+        !m.clientId ||
+        typeof m.channelId !== "string" ||
+        !m.channelId ||
+        typeof m.body !== "string" ||
+        typeof m.author?.id !== "string" ||
+        !m.author.id ||
+        waiting.has(m.clientId)
+      )
+        continue;
+      // A sendable entry from an older app may be missing its local row fields.
+      const id = typeof m.id === "string" && m.id ? m.id : `local-${m.clientId}`;
+      const createdAt =
+        typeof m.createdAt === "string" && Number.isFinite(Date.parse(m.createdAt))
+          ? m.createdAt
+          : new Date().toISOString();
+      waiting.set(m.clientId, { orgId, message: { ...m, id, createdAt, local: "failed" } });
+    }
+    publish();
     const off = qc.getQueryCache().subscribe((event) => {
-      if (event.type === "removed" && event.query.queryHash === ME_HASH) set([]);
+      if (active === session && event.type === "removed" && event.query.queryHash === ME_HASH) {
+        waiting.clear();
+        publish();
+      }
     });
     return () => {
       off();
-      if (storage === store) storage = null;
+      if (active !== session) return;
+      active = undefined;
+      waiting.clear();
+      publish();
     };
   },
   /** Puts what waits back in its conversation's list when that list is there (restored from the device's snapshot). */
   show(qc: QueryClient) {
-    for (const { orgId, message } of waiting) {
-      qc.setQueryData<Message[]>(
-        keys.messages(orgId, message.channelId),
-        (list) => list && upsertMessage(list, message),
-      );
+    if (!waiting.size || !outbox.belongsTo(qc)) return;
+    const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
+    const groups = new Map<string, { key: ReturnType<typeof keys.messages>; locals: Message[] }>();
+    for (const { orgId, message } of waiting.values()) {
+      if (me && message.author.id !== me) continue;
+      const key = keys.messages(orgId, message.channelId);
+      const hash = hashKey(key);
+      const group = groups.get(hash);
+      if (group) group.locals.push(message);
+      else groups.set(hash, { key, locals: [message] });
+    }
+    for (const { key, locals } of groups.values()) {
+      qc.setQueryData<Message[]>(key, (list) => {
+        if (!list) return;
+        const next = withLocalCopies(list, locals, () => true, locals);
+        if (next !== list) return next;
+      });
     }
   },
 };

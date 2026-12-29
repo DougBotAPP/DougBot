@@ -1,56 +1,67 @@
-import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
-import { feedingBrief, messageRoot, type RunAuthority, runAuthorityById } from "./authority";
+import { and, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { feedingBrief, knownMessageRoot, knownRunAuthority, loadRunHeader, type RunAuthority, UUID } from "./authority";
 import { batchById } from "./batch-by-id";
 import { getChannelCached } from "./channel-cache";
+import { SUMMARY_SOURCES_KEPT } from "./context/summaries";
 import { isAgentOnlyDm } from "./dms";
 import { routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 
 const { messages } = schema;
 
-/**
- * Whom a run in the agents' DM works for, as its reads there are keyed: the person behind it, else the creator of
- * the routine it runs for (`routine:<id>`: never their own person, so a routine's work and its creator's
- * consultations stay apart), else null (nobody).
- */
-export const readerOf = (authority: RunAuthority): string | null => {
-  if (authority.personId) return authority.personId;
-  const creator = routineCreatorOf(authority);
-  return creator ? `routine:${creator}` : null;
-};
+// A person may have any text ID. Keep routine creators in a distinct type.
+// null means genuinely unattended, undefined means the reader could not be established.
+type Reader = string | { creator: string } | null | undefined;
+const routineReader = (id: string | null | undefined) => (id ? { creator: id } : undefined);
 
-/** `readerOf` for the run that made a message (`messageRoot`). */
-export async function readerOfMessage(db: Executor, orgId: string, messageId: string): Promise<string | null> {
-  const root = await messageRoot(db, orgId, messageId);
-  if (root.kind === "person") return root.personId;
-  if (root.kind === "agent" || root.kind === "app" || root.kind === "meeting") return null;
-  const creator = (await feedingBrief(db, orgId, root))?.creatorUserId;
-  return creator ? `routine:${creator}` : null;
+export function sameReader(a: Reader, b: Reader) {
+  return (
+    a !== undefined &&
+    (a === b || (typeof a === "object" && a !== null && typeof b === "object" && a.creator === b?.creator))
+  );
 }
 
-/** `readerOf` by run id; null without a run. */
-export const readerOfRun = async (db: Executor, orgId: string, runId: string | null | undefined) =>
-  runId ? readerOf(await runAuthorityById(db, orgId, runId)) : null;
+export function readerOf(authority: RunAuthority): Reader {
+  if (authority.kind === "person") return authority.personId;
+  return authority.kind === "routine" || authority.reason === "routine" || authority.reason === "routine_report"
+    ? routineReader(routineCreatorOf(authority))
+    : null;
+}
 
-/** Summaries keep only their last 200 source ids (`summaries.ts`), so one this long may cover more than it names. */
-const SUMMARY_SOURCES_KEPT = 200;
+export async function readerOfMessage(db: Executor, orgId: string, messageId: string): Promise<Reader> {
+  const root = await knownMessageRoot(db, orgId, messageId);
+  if (!root) return undefined;
+  if (root.kind === "person") return root.personId;
+  if (root.kind === "routine" || root.kind === "routine_report")
+    return routineReader((await feedingBrief(db, orgId, root))?.creatorUserId);
+  return null;
+}
 
-// Even a cached message root needs a fresh existence check. Share only the SQL for
-// simultaneous checks, never the caller's reader or a verdict about a set of sources.
-const existingMessages = batchById(async (db, orgId, _key, ids: string[]) => {
+export async function readerOfRun(db: Executor, orgId: string, runId: string | null | undefined): Promise<Reader> {
+  if (!runId) return null;
+  const authority = await knownRunAuthority(db, await loadRunHeader(db, orgId, runId));
+  return authority ? readerOf(authority) : undefined;
+}
+
+// Recheck existence and deletion on each page. Only simultaneous requests share this snapshot.
+const sources = batchById(async (db, orgId, _key, ids: string[]) => {
   const rows = await db
-    .select({ id: messages.id })
+    .select({ id: messages.id, channel: messages.channelId })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
-  const found = new Set<string>();
-  const ambiguous = new Set<string>();
-  for (const { id } of rows) {
-    if (found.has(id)) ambiguous.add(id);
-    found.add(id);
-  }
-  for (const id of ambiguous) found.delete(id);
-  return found;
+    .where(and(eq(messages.orgId, orgId), isNull(messages.deletedAt), inArray(messages.id, [...new Set(ids)])));
+  return new Map(
+    await Promise.all(
+      rows.map(
+        async (row) => [row.id, { channel: row.channel, reader: await readerOfMessage(db, orgId, row.id) }] as const,
+      ),
+    ),
+  );
 });
+
+export async function agentRoom(db: Executor, orgId: string, channelId: string) {
+  const channel = await getChannelCached(db, orgId, channelId);
+  return channel && isAgentOnlyDm(channel) ? channel : null;
+}
 
 /**
  * What a run in the agents' DM may read of that DM (ADR 0053 §9). Every person's consultations between two agents
@@ -63,40 +74,27 @@ export async function agentsDmReads(
   db: Executor,
   orgId: string,
   channelId: string,
-  readerOfCaller: () => Promise<string | null>,
+  readerOfCaller: () => Promise<Reader>,
+  room?: { dmKey: string | null } | null,
 ) {
-  const channel = await getChannelCached(db, orgId, channelId);
-  if (!channel || !isAgentOnlyDm(channel) || isRoutineRoomKey(channel.dmKey)) return null;
-  const reader = await readerOfCaller().catch(() => null);
-  const people = new Map<string, Promise<string | null>>();
-  const personOf = (messageId: string) => {
-    let found = people.get(messageId);
-    if (!found) {
-      found = readerOfMessage(db, orgId, messageId);
-      people.set(messageId, found);
-    }
-    return found;
-  };
-  const runs = new Map<string, Promise<string | null>>();
-  const ofRun = async (runId: string) => {
-    let found = runs.get(runId);
-    if (!found) {
-      found = readerOfRun(db, orgId, runId);
-      runs.set(runId, found);
-    }
-    return (await found) === reader;
-  };
-  /** Every message exists and was made for the same person; none at all proves nothing. */
-  const ofMessages = async (ids: string[]) => {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return false;
-    const found = await existingMessages(db, orgId, "sources", ...unique);
-    if (!unique.every((id) => found.has(id.toLowerCase()))) return false;
-    return (await Promise.all(unique.map(personOf))).every((p) => p === reader);
+  const channel = room === undefined ? await agentRoom(db, orgId, channelId) : room;
+  if (!channel || isRoutineRoomKey(channel.dmKey)) return null;
+  const reader = await readerOfCaller().catch(() => undefined);
+  const ofMessages = async (ids: string[], places: string[] = [channelId]) => {
+    if (reader === undefined || !ids.length || !ids.every((id) => typeof id === "string" && UUID.test(id)))
+      return false;
+    const unique = [...new Set(ids.map((id) => id.toLowerCase()))];
+    const current = await sources(db, orgId, "", ...unique);
+    return unique.every((id) => {
+      const row = current.get(id);
+      return !!row && places.includes(row.channel) && sameReader(row.reader, reader);
+    });
   };
   return {
+    orgId,
     channelId,
-    ofMessages,
+    ofMessages: (ids: string[]) => ofMessages(ids),
+    ofRun: async (id: string) => !!id && reader !== undefined && sameReader(await readerOfRun(db, orgId, id), reader),
     /**
      * A memory or summary from this DM only when every message it came from was; one from elsewhere passes. A
      * summary that may cover more messages than it names (a period's, a capped thread's) never does.
@@ -108,9 +106,8 @@ export async function agentsDmReads(
         (item.kind === "thread_summary" && item.sourceIds.length >= SUMMARY_SOURCES_KEPT)
       )
         return Promise.resolve(false);
-      return ofMessages(item.sourceIds);
+      return ofMessages(item.sourceIds, item.channelIds);
     },
-    ofRun,
   };
 }
 

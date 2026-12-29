@@ -16,7 +16,7 @@ import {
 import { canTalkTo, listsAgentTo, speakerOf, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { cancelRun } from "../cancel";
-import { listChannels, requireChannelAccess } from "../channels";
+import { listChannelSummaries, requireChannelAccess } from "../channels";
 import { consultationWait } from "../consultations";
 import { sha256 } from "../crypto";
 import { openDm } from "../dms";
@@ -27,11 +27,12 @@ import { type getMessage, postPersonMessage } from "../messages";
 import { getMembership } from "../organizations";
 import { ACTIVE_RUN_STATUSES } from "../run-inbox";
 import { outageParkedOf, replyThreadOf } from "../runs";
+import { userNamesOf } from "../user-names";
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, cleanUntrusted, type RegisterTool, UNTRUSTED_NOTICE } from "./tools";
 import { appsUrls } from "./urls";
 
-const { agentRuns, agentRunSteps, approvals, agentQuestions, appSends, auditLog, channels, users } = schema;
+const { agentRuns, agentRunSteps, approvals, agentQuestions, appSends, auditLog, channels } = schema;
 
 /**
  * The daily-work tools, resources and prompts an AI app gets on `/mcp` beside ADR 0119's six
@@ -290,12 +291,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
       .where(and(eq(schema.agents.orgId, p.orgId), inArray(schema.agents.id, unique)));
     return new Map(rows.map((r) => [r.id, r]));
   };
-  const personNames = async (ids: string[]) => {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map<string, string>();
-    const rows = await deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, unique));
-    return new Map(rows.map((r) => [r.id, r.name]));
-  };
+  const personNames = (ids: string[]) => userNamesOf(deps.db, ids);
 
   tool(
     "list_tasks",
@@ -752,7 +748,7 @@ export function registerAppResources(server: McpServer, deps: AppsToolDeps, p: A
     },
     async (uri) => {
       if (p.refusal) throw new Error(p.refusal);
-      const all = (await listChannels(deps.db, p.userId, p.orgId)).slice(0, RESOURCE_ROWS);
+      const all = await listChannelSummaries(deps.db, p.userId, p.orgId, { limit: RESOURCE_ROWS });
       return json(uri, {
         notice: UNTRUSTED_NOTICE,
         workspace: p.orgName,

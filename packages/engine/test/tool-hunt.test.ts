@@ -11,7 +11,7 @@ import {
   type ToolHuntState,
   type ToolSource,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * An agent hunting for a tool it doesn't have (ADR 0015 addendum 2026-11-17): searches that lead to no tool used are
@@ -88,12 +88,7 @@ describe("what counts as a search in vain", () => {
   });
 });
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A directory that never has the tool, and a computer to dig around on. */
 function huntTools(): ToolSource {
@@ -123,7 +118,7 @@ function huntTools(): ToolSource {
 
 describe("a run hunting for a tool it doesn't have", () => {
   test("told at its 3rd search in vain, then it ends at the 6th, saying where it stands, long before the cap", async () => {
-    f = await setup({
+    const f = await setup({
       toolSources: [huntTools()],
       // Never stuck by repetition: every call is new.
       judge: () => undefined,

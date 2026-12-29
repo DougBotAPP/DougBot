@@ -1,16 +1,12 @@
+import { useVoiceReview, type VoiceReviewOutcome } from "@dougbot/client/lib/use-voice-review";
 import {
   resetVoiceReview,
   setVoiceReviewValue,
   type VoiceReviewDraft,
-  type VoiceReviewResult,
-  type VoiceReviewSend,
   voiceFactKey,
-  voiceReviewDraft,
   voiceReviewFieldState,
   voiceReviewParts,
-  voiceReviewResult,
 } from "@dougbot/client/lib/voice-review";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text } from "@/ui";
@@ -18,10 +14,7 @@ import { useColors } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { ActionList, tapHaptic } from "../shared/parts";
 
-export type VoiceReviewOutcome =
-  | { send: "audio"; result: VoiceReviewResult }
-  | { send: "text"; result: VoiceReviewResult }
-  | { send: "asRecorded" };
+export type { VoiceReviewOutcome };
 
 /**
  * The voice eraser on the phone (ADR 0100, addendum 2026-12-15), the web's `VoiceReview` in a sheet: the take's words
@@ -50,35 +43,12 @@ export function VoiceReviewSheet({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const [state, setState] = useState<"reading" | "failed" | "ready">("reading");
-  const [draft, setDraft] = useState<VoiceReviewDraft | null>(null);
-  const [send, setSend] = useState<VoiceReviewSend>("audio");
-  const [attempt, setAttempt] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening and per "Tentar de novo"
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    setState("reading");
-    setSend("audio");
-    read()
-      .then((text) => {
-        if (!live) return;
-        setDraft(voiceReviewDraft(text));
-        setState("ready");
-      })
-      .catch(() => {
-        if (live) setState("failed");
-      });
-    return () => {
-      live = false;
-    };
-  }, [open, attempt]);
-
-  const outcome = draft ? voiceReviewResult(draft) : null;
-  const ok = outcome?.ok ? outcome.result : null;
-  const nothing = state === "ready" && draft !== null && !draft.said;
-  const changes = ok?.changes ?? [];
+  const { state, draft, setDraft, send, setSend, retry, ok, nothing, changes } = useVoiceReview(
+    open,
+    read,
+    undefined,
+    allowText,
+  );
 
   return (
     <Sheet open={open} onClose={onClose} solid>
@@ -96,12 +66,7 @@ export function VoiceReviewSheet({
           <Text variant="subhead" tone="ink2" style={styles.grow}>
             {t("voiceReview.failed")}
           </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            label={t("voiceReview.retry")}
-            onPress={() => setAttempt((n) => n + 1)}
-          />
+          <Button variant="secondary" size="sm" label={t("voiceReview.retry")} onPress={retry} />
         </View>
       ) : null}
       {nothing ? (

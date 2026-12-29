@@ -11,18 +11,13 @@ import {
   ValidationError,
 } from "../src";
 import { mcpPreset } from "../src/connectors/presets";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setupEach } from "./fixtures";
 
 /** Operations in the Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-07). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const deps = () => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub });
+const deps = (f: Fixture) => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub });
 const PILOT = "builtin-operation-piloto-automatico";
 
 describe("marketplace operations", () => {
@@ -51,7 +46,7 @@ describe("marketplace operations", () => {
   });
 
   test("the catalog lists operations and keeps their bots out of the Bots tab", async () => {
-    f = await setup();
+    const f = await setup();
     const view = await listMarketplaceCatalog(f.db, f.owner.id, f.org.id, { locale: "pt-BR" });
     const pilot = view.operations.find((o) => o.id === PILOT);
     expect(pilot?.name).toBe("Piloto Automático");
@@ -60,8 +55,8 @@ describe("marketplace operations", () => {
   });
 
   test("installs the whole team for a project: names, handles, lead, playbook, routines and a sidebar category", async () => {
-    f = await setup();
-    const res = await installMarketplaceOperation(deps(), f.owner.id, f.org.id, PILOT, {
+    const f = await setup();
+    const res = await installMarketplaceOperation(deps(f), f.owner.id, f.org.id, PILOT, {
       project: "Pokémon Survivors",
       locale: "pt-BR",
     });
@@ -106,7 +101,7 @@ describe("marketplace operations", () => {
     expect(folder?.items).toEqual(res.agents.map((a) => `a:${a.id}`));
 
     // A second project of the same name gets free handles, never someone else's.
-    const again = await installMarketplaceOperation(deps(), f.owner.id, f.org.id, PILOT, {
+    const again = await installMarketplaceOperation(deps(f), f.owner.id, f.org.id, PILOT, {
       project: "Pokémon Survivors",
       startNow: true,
     });
@@ -116,12 +111,12 @@ describe("marketplace operations", () => {
   });
 
   test("refuses a nameless project and an unknown operation", async () => {
-    f = await setup();
+    const f = await setup();
     await expect(
-      installMarketplaceOperation(deps(), f.owner.id, f.org.id, PILOT, { project: "   " }),
+      installMarketplaceOperation(deps(f), f.owner.id, f.org.id, PILOT, { project: "   " }),
     ).rejects.toBeInstanceOf(ValidationError);
     await expect(
-      installMarketplaceOperation(deps(), f.owner.id, f.org.id, "builtin-operation-nope", { project: "X" }),
+      installMarketplaceOperation(deps(f), f.owner.id, f.org.id, "builtin-operation-nope", { project: "X" }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -142,7 +137,7 @@ describe("sector teams", () => {
     infoprodutor: ["lancamentos", "conteudo", "vendas", "suporte"],
   };
   test("the five sectors use actual presets and carry the measures, examples and checklist into every team", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.insert(schema.connectorConnections).values({
       orgId: f.org.id,
       connector: "drive",
@@ -164,7 +159,7 @@ describe("sector teams", () => {
       expect(guide.indicators).toHaveLength(op.members.length);
       expect(guide.examples.length).toBeGreaterThanOrEqual(2);
       expect(guide.checklist.length).toBeGreaterThanOrEqual(op.connectors.length);
-      const result = await installMarketplaceOperation(deps(), f.owner.id, f.org.id, op.id, {
+      const result = await installMarketplaceOperation(deps(f), f.owner.id, f.org.id, op.id, {
         project: op.name,
         startNow: true,
         locale: "pt-BR",
@@ -197,10 +192,10 @@ describe("sector teams", () => {
   });
 
   test("retries reuse the receipt, check permission again and leave other projects independent", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const install = (project: string) =>
-      installMarketplaceOperation(deps(), member.id, f.org.id, "builtin-operation-clinica", {
+      installMarketplaceOperation(deps(f), member.id, f.org.id, "builtin-operation-clinica", {
         project,
         locale: "pt-BR",
       });
@@ -222,12 +217,12 @@ describe("sector teams", () => {
   });
 
   test("a failure after importing agents rolls back the team, skills, routines and install records", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.execute(
       sql`alter table routines add constraint fail_confirmation check (name <> 'Confirmações de amanhã')`,
     );
     const install = () =>
-      installMarketplaceOperation(deps(), f.owner.id, f.org.id, "builtin-operation-clinica", {
+      installMarketplaceOperation(deps(f), f.owner.id, f.org.id, "builtin-operation-clinica", {
         project: "Sul",
         locale: "pt-BR",
       });
@@ -243,4 +238,14 @@ describe("sector teams", () => {
     await f.db.execute(sql`alter table routines drop constraint fail_confirmation`);
     expect((await install()).agents[0]?.handle).toBe("sul-agenda");
   });
+});
+
+test("operation project names never cut an emoji in the stored roster or receipt", async () => {
+  const f = await setup();
+  const project = "a".repeat(39);
+  const result = await installMarketplaceOperation(deps(f), f.owner.id, f.org.id, PILOT, {
+    project: `  ${project}🚀 end`,
+  });
+  expect(result.project).toBe(project);
+  for (const agent of result.agents) expect(agent.name.startsWith(`${project} `)).toBe(true);
 });

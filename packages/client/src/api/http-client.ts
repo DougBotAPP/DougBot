@@ -4,6 +4,7 @@ import type { CentralCouncil, CouncilBoard } from "../lib/doug-council";
 import { humanCheckHeaders } from "../lib/human-check";
 import { withoutTrailingSlashes } from "../lib/server";
 import { getRealtimeSeedHooks } from "../realtime/seed-hooks";
+import { auditFilters } from "./audit-query";
 import type { HttpApi } from "./client";
 import {
   ApiError,
@@ -14,65 +15,19 @@ import {
   type Requester,
   type TransportOptions,
 } from "./http";
-import type { createFeatureApis } from "./http-client-features";
-import type {
-  ActiveRun,
-  Agent,
-  AgentBrain,
-  AgentChannel,
-  AgentDetail,
-  AgentStatus,
-  AgentStyle,
-  AgentUsage,
-  AiStatus,
-  AndroidLatest,
-  AppNotification,
-  AuthConfig,
-  Channel,
-  ChannelCategory,
-  ChannelMember,
-  Credential,
-  DeviceAccount,
-  DirectMessage,
-  DmRead,
-  DmTab,
-  FormerAgent,
-  Health,
-  Instance,
-  InvitationPreview,
-  InvitationState,
-  LegalFacts,
-  Me,
-  Member,
-  Message,
-  MessageCards,
-  Model,
-  NotificationCount,
-  NotificationPage,
-  OpenConsult,
-  Organization,
-  Person,
-  RosterMember,
-  RoutineAlertReplyResult,
-  ServerTelemetry,
-  ServerUpdate,
-  SidebarView,
-  SignInOptions,
-  StartChoice,
-  ThreadFilters,
-  ThreadInfo,
-  ThreadPage,
-  WaitingList,
-  WorkspaceBoot,
-  WorkspaceLimits,
-  YouTubeVideo,
-} from "./types";
+import type { featureFactories } from "./http-client-features";
+import type * as Api from "./types";
 
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 
 export const HEALTH_PATH = "/api/health";
 
-const threadQuery = (f: ThreadFilters & { unreadOnly?: boolean }) => ({
+const downloadQuery = (values: object) => {
+  const params = new URLSearchParams(Object.entries(values).filter((e): e is [string, string] => !!e[1]));
+  return params.size ? `?${params}` : "";
+};
+
+const threadQuery = (f: Api.ThreadFilters & { unreadOnly?: boolean }) => ({
   tab: f.tab,
   unreadOnly: f.unreadOnly ? "true" : undefined,
   channelId: f.channelId,
@@ -92,35 +47,37 @@ export interface FeatureApiDeps {
   fetch?: TransportOptions["fetch"];
 }
 
-type FeatureApis = ReturnType<typeof createFeatureApis>;
+type Factories = ReturnType<typeof featureFactories>;
 type MethodMap = Record<string, (...args: unknown[]) => unknown>;
-type Namespace = keyof FeatureApis & keyof HttpApi;
+type Namespace = keyof Factories & keyof HttpApi;
 // Loading a feature always returns a promise. All other methods (notably attachment URLs),
 // and anything missing from the deferred implementation, must be present at startup.
-type Eager<K extends Namespace, Api = NonNullable<HttpApi[K]>> = {
-  [P in keyof Api as P extends keyof FeatureApis[K]
-    ? NonNullable<Api[P]> extends (...args: never[]) => Promise<unknown>
+type Eager<K extends Namespace, Methods = NonNullable<HttpApi[K]>> = {
+  [P in keyof Methods as P extends keyof ReturnType<Factories[K]>
+    ? NonNullable<Methods[P]> extends (...args: never[]) => Promise<unknown>
       ? never
       : P
-    : P]-?: NonNullable<Api[P]>;
+    : P]-?: NonNullable<Methods[P]>;
 };
 
 function lazyNamespace<K extends Namespace>(
-  load: () => Promise<FeatureApis>,
+  load: () => Promise<Factories>,
   name: K,
   ...[sync]: keyof Eager<K> extends never ? [] : [Eager<K>]
 ): HttpApi[K] {
-  const cache = new Map<string | symbol, unknown>();
+  let cache: Map<string, unknown> | undefined;
+  let methods: MethodMap | undefined;
   return new Proxy((sync ?? {}) as object, {
     get(target, prop, receiver) {
       if (Reflect.has(target, prop)) return Reflect.get(target, prop, receiver);
       if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return undefined;
+      cache ??= new Map();
       let fn = cache.get(prop);
       if (!fn) {
         fn = (...args: unknown[]) =>
           load().then((all) => {
-            const ns = all[name] as MethodMap;
-            const impl = ns?.[prop];
+            methods ??= all[name]() as MethodMap;
+            const impl = methods[prop];
             if (typeof impl !== "function") throw new TypeError(`Unknown API method ${String(name)}.${prop}`);
             return impl(...args);
           });
@@ -152,11 +109,53 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       throw error;
     }
   };
-  let featuresPromise: Promise<FeatureApis> | null = null;
+  // Share transport for simultaneous picker reads only. A refetch after dispatch always starts a fresh read.
+  type Lists = Map<string, Api.ChannelMember[]>;
+  type Batch = { ids: string[]; done: Promise<Lists | null> };
+  const pending = new Map<string, { reads: Map<string, Promise<Api.ChannelMember[]>>; batch?: Batch }>();
+  const members: HttpApi["chat"]["members"] = async (orgId, channelId, together) => {
+    const single = async () =>
+      (await request<{ members: Api.ChannelMember[] }>(`${org(orgId)}/channels/${enc(channelId)}/members`)).members;
+    if (!together || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(channelId))
+      return single();
+    const id = channelId.toLowerCase();
+    let turn = pending.get(orgId);
+    if (!turn) {
+      turn = { reads: new Map() };
+      pending.set(orgId, turn);
+      queueMicrotask(() => pending.delete(orgId));
+    }
+    const existing = turn.reads.get(id);
+    if (existing) return existing;
+    if (!turn.batch || turn.batch.ids.length === 100) {
+      const ids: string[] = [];
+      const done = Promise.resolve().then(async () => {
+        if (ids.length === 1) return null;
+        // A server from before the multi-channel read still serves individual lists.
+        const data = await nullOn(404, () =>
+          request<{ lists: { channelId: string; members: Api.ChannelMember[] }[] }>(`${org(orgId)}/channel-members`, {
+            query: { ids: ids.join(",") },
+          }),
+        );
+        return data && new Map(data.lists.map((l) => [l.channelId, l.members]));
+      });
+      turn.batch = { ids, done };
+    }
+    turn.batch.ids.push(id);
+    // Keep each unavailable channel's own error and never cache it as an empty list.
+    const read = turn.batch.done.then((lists) => lists?.get(id) ?? single());
+    turn.reads.set(id, read);
+    return read;
+  };
+  let featuresPromise: Promise<Factories> | null = null;
   const loadFeatures = () => {
-    featuresPromise ??= import("./http-client-features").then((m) =>
-      m.createFeatureApis({ request, files, base, nullOn, fetch: options.fetch }),
-    );
+    featuresPromise ??= import("./http-client-features")
+      .then((m) => m.featureFactories({ request, files, base, nullOn, fetch: options.fetch }))
+      .catch((error) => {
+        // Only a failed load can be tried again. Never repeat an API request here.
+        featuresPromise = null;
+        throw error;
+      });
     return featuresPromise;
   };
 
@@ -164,31 +163,32 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     system: lazyNamespace(loadFeatures, "system", {
       health: async () => {
         try {
-          return await request<Health>(HEALTH_PATH);
+          return await request<Api.Health>(HEALTH_PATH);
         } catch (error) {
           // 503 still carries the edition; anything else: assume Cloud.
           if (error instanceof ApiError) return { status: "degraded", version: "", edition: "cloud" };
           throw error;
         }
       },
-      instance: () => request<Instance>("/api/instance"),
-      androidLatest: () => nullOn(404, () => request<AndroidLatest>("/api/android/latest")),
-      legal: () => request<LegalFacts>("/api/app/legal"),
-      telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
+      instance: () => request<Api.Instance>("/api/instance"),
+      androidLatest: () => nullOn(404, () => request<Api.AndroidLatest>("/api/android/latest")),
+      legal: () => request<Api.LegalFacts>("/api/app/legal"),
+      telemetry: () => nullOn(404, () => request<Api.ServerTelemetry>("/api/app/telemetry")),
       reportVitals: (report) => request<void>("/api/app/client-vitals", { method: "POST", json: report }),
-      serverUpdate: () => nullOn(404, () => request<ServerUpdate>("/api/app/server-update")),
+      serverUpdate: () => nullOn(404, () => request<Api.ServerUpdate>("/api/app/server-update")),
     }),
     account: lazyNamespace(loadFeatures, "account", {
-      authConfig: () => request<AuthConfig>("/api/app/auth-config"),
+      authConfig: () => request<Api.AuthConfig>("/api/app/auth-config"),
       signInOptions: (input, humanCheck) =>
-        request<SignInOptions>("/api/app/sign-in-options", { json: input, headers: humanCheckHeaders(humanCheck) }),
-      me: () => nullOn(401, () => request<Me>("/api/app/me", { askAgainAfterMs: ASK_AGAIN_MS })),
+        request<Api.SignInOptions>("/api/app/sign-in-options", { json: input, headers: humanCheckHeaders(humanCheck) }),
+      me: () => nullOn(401, () => request<Api.Me>("/api/app/me", { askAgainAfterMs: ASK_AGAIN_MS })),
       unread: () =>
         nullOn(401, () =>
           request<{ organizations: { orgId: string; unread: number; waiting: number }[] }>("/api/app/me/unread"),
         ),
       deviceAccounts: async () =>
-        (await nullOn(404, () => request<{ accounts: DeviceAccount[] }>("/api/app/device-accounts")))?.accounts ?? [],
+        (await nullOn(404, () => request<{ accounts: Api.DeviceAccount[] }>("/api/app/device-accounts")))?.accounts ??
+        [],
       switchDeviceAccount: (userId) =>
         request<void>("/api/app/device-accounts/switch", { method: "POST", json: { userId } }),
       signOutDeviceAccount: (userId) =>
@@ -207,32 +207,35 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       stale: async (ids) => (await request<{ stale: string[] }>("/api/app/push/stale", { json: { ids } })).stale,
     }),
     orgs: lazyNamespace(loadFeatures, "orgs", {
-      get: (orgId) => request<Organization>(org(orgId)),
+      get: (orgId) => request<Api.Organization>(org(orgId)),
       boot: (orgId, parts) =>
-        request<WorkspaceBoot>(`${org(orgId)}/boot`, {
+        request<Api.WorkspaceBoot>(`${org(orgId)}/boot`, {
           query: { parts: parts?.length ? parts.join(",") : undefined, surface: dmSurface },
           askAgainAfterMs: ASK_AGAIN_MS,
         }),
-      members: async (orgId) => (await request<{ members: Member[] }>(`${org(orgId)}/members`)).members,
-      people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
-      limits: (orgId) => request<WorkspaceLimits>(`${org(orgId)}/limits`),
-      sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
+      members: async (orgId) => (await request<{ members: Api.Member[] }>(`${org(orgId)}/members`)).members,
+      people: async (orgId) => (await request<{ people: Api.Person[] }>(`${org(orgId)}/people`)).people,
+      limits: (orgId) => request<Api.WorkspaceLimits>(`${org(orgId)}/limits`),
+      sidebarView: async (orgId) => (await request<{ view: Api.SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       patchSidebarLayout: async (orgId, layout) =>
-        (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PATCH", json: layout })).view,
+        (await request<{ view: Api.SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PATCH", json: layout }))
+          .view,
       setSidebarView: async (orgId, view) =>
-        (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PUT", json: { view } })).view,
-      updateMe: (orgId, input) => request<Person>(`${org(orgId)}/me`, { method: "PATCH", json: input }),
-      setStatus: (orgId, input) => request<Person>(`${org(orgId)}/me/status`, { method: "PUT", json: input }),
-      setStart: (orgId, input) => request<StartChoice>(`${org(orgId)}/me/start`, { method: "PUT", json: input }),
+        (await request<{ view: Api.SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PUT", json: { view } }))
+          .view,
+      updateMe: (orgId, input) => request<Api.Person>(`${org(orgId)}/me`, { method: "PATCH", json: input }),
+      setStatus: (orgId, input) => request<Api.Person>(`${org(orgId)}/me/status`, { method: "PUT", json: input }),
+      setStart: (orgId, input) => request<Api.StartChoice>(`${org(orgId)}/me/start`, { method: "PUT", json: input }),
       setShowActivity: async (orgId, show) =>
         (await request<{ show: boolean }>(`${org(orgId)}/me/activity`, { method: "PUT", json: { show } })).show,
       setAgentStyle: async (orgId, style) =>
-        (await request<{ style: AgentStyle }>(`${org(orgId)}/me/agent-style`, { method: "PUT", json: { style } }))
+        (await request<{ style: Api.AgentStyle }>(`${org(orgId)}/me/agent-style`, { method: "PUT", json: { style } }))
           .style,
       setChatPrefs: (orgId, patch) => request<ChatPrefs>(`${org(orgId)}/me/chat`, { method: "PUT", json: patch }),
-      previewInvitation: (token) => nullOn(404, () => request<InvitationPreview>(`/api/app/invitations/${enc(token)}`)),
+      previewInvitation: (token) =>
+        nullOn(404, () => request<Api.InvitationPreview>(`/api/app/invitations/${enc(token)}`)),
       invitationState: (token) =>
-        nullOn(404, () => request<InvitationState>(`/api/app/invitations/${enc(token)}/state`)),
+        nullOn(404, () => request<Api.InvitationState>(`/api/app/invitations/${enc(token)}/state`)),
       acceptInvitation: (token, mail) =>
         request<{ orgId: string }>(
           `/api/app/invitations/${enc(token)}/accept${mail ? `?${new URLSearchParams({ mail })}` : ""}`,
@@ -242,53 +245,31 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
         request<{ url: string; expiresAt: string }>(`${org(orgId)}/billing-link`, {
           json: { from, returnTo, ...(plan ? { plan } : {}) },
         }),
-      peopleUsageCsvUrl: (orgId, period = {}) => {
-        const qs = new URLSearchParams(Object.entries(period).filter((e): e is [string, string] => !!e[1]));
-        return `${base}${org(orgId)}/usage/people.csv${qs.size ? `?${qs}` : ""}`;
-      },
-      usageRunsCsvUrl: (orgId, query) => {
-        const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1]));
-        return `${base}${org(orgId)}/usage/runs/export?${qs}`;
-      },
-      auditExportUrl: (orgId, query = {}) => {
-        const qs = new URLSearchParams();
-        const put = (k: string, v: string | undefined) => {
-          if (v) qs.set(k, v);
-        };
-        put("format", query.format);
-        put("actorType", query.actorType);
-        put("actorId", query.actorId);
-        put("via", query.via);
-        put("outcome", query.outcome?.length ? query.outcome.join(",") : undefined);
-        put("waiting", query.waiting ? "true" : undefined);
-        put("kind", query.kind);
-        put("q", query.q?.trim() || undefined);
-        put("from", query.from);
-        put("to", query.to);
-        put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
-        put("configOnly", query.configOnly ? "true" : undefined);
-        return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
-      },
+      peopleUsageCsvUrl: (orgId, period = {}) => `${base}${org(orgId)}/usage/people.csv${downloadQuery(period)}`,
+      usageRunsCsvUrl: (orgId, query) => `${base}${org(orgId)}/usage/runs/export${downloadQuery(query) || "?"}`,
+      auditExportUrl: (orgId, query = {}) =>
+        `${base}${org(orgId)}/audit/export${downloadQuery({ format: query.format, ...auditFilters(query) })}`,
       auditEvidencePackUrl: (orgId, { from, to, locale }) => {
         const qs = new URLSearchParams({ from, to, ...(locale ? { locale } : {}) });
         return `${base}${org(orgId)}/audit/evidence-pack?${qs}`;
       },
     }),
     agents: lazyNamespace(loadFeatures, "agents", {
-      list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
-      former: async (orgId) => (await request<{ agents: FormerAgent[] }>(`${org(orgId)}/former-agents`)).agents,
-      statuses: async (orgId) => (await request<{ agents: AgentStatus[] }>(`${org(orgId)}/agent-status`)).agents,
-      models: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models"),
-      refreshModels: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models/refresh", { json: {} }),
-      aiStatus: (orgId) => request<AiStatus>(`${org(orgId)}/ai-status`),
+      list: async (orgId) => (await request<{ agents: Api.Agent[] }>(`${org(orgId)}/agents`)).agents,
+      former: async (orgId) => (await request<{ agents: Api.FormerAgent[] }>(`${org(orgId)}/former-agents`)).agents,
+      statuses: async (orgId) => (await request<{ agents: Api.AgentStatus[] }>(`${org(orgId)}/agent-status`)).agents,
+      models: () => request<{ models: Api.Model[]; defaultModel: string }>("/api/app/models"),
+      refreshModels: () =>
+        request<{ models: Api.Model[]; defaultModel: string }>("/api/app/models/refresh", { json: {} }),
+      aiStatus: (orgId) => request<Api.AiStatus>(`${org(orgId)}/ai-status`),
       usage: async (orgId) => {
-        const res = await nullOn(403, () => request<{ usage: AgentUsage[] }>(`${org(orgId)}/usage`));
+        const res = await nullOn(403, () => request<{ usage: Api.AgentUsage[] }>(`${org(orgId)}/usage`));
         return res ? res.usage : null;
       },
       activeRuns: async (orgId, channelId) => {
         const askedAt = Date.now();
         const res = await nullOn(404, () =>
-          request<{ runs: ActiveRun[]; consults?: OpenConsult[] }>(
+          request<{ runs: Api.ActiveRun[]; consults?: Api.OpenConsult[] }>(
             `${org(orgId)}/channels/${enc(channelId)}/active-runs`,
           ),
         );
@@ -298,22 +279,21 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
         if (res?.consults) getRealtimeSeedHooks().publishConsults?.(channelId, res.consults, askedAt);
         return res ? res.runs : null;
       },
-      detail: (orgId, agentId) => request<AgentDetail>(`${org(orgId)}/agents/${enc(agentId)}`),
+      detail: (orgId, agentId) => request<Api.AgentDetail>(`${org(orgId)}/agents/${enc(agentId)}`),
       credentials: async (orgId) =>
-        (await request<{ credentials: Credential[] }>(`${org(orgId)}/credentials`)).credentials,
+        (await request<{ credentials: Api.Credential[] }>(`${org(orgId)}/credentials`)).credentials,
       brain: (orgId, agentId, scope) =>
-        request<AgentBrain>(`${org(orgId)}/agents/${enc(agentId)}/brain${scope ? `?scope=${scope}` : ""}`),
+        request<Api.AgentBrain>(`${org(orgId)}/agents/${enc(agentId)}/brain${scope ? `?scope=${scope}` : ""}`),
       channels: async (orgId, agentId) =>
-        (await request<{ channels: AgentChannel[] }>(`${org(orgId)}/agents/${enc(agentId)}/channels`)).channels,
+        (await request<{ channels: Api.AgentChannel[] }>(`${org(orgId)}/agents/${enc(agentId)}/channels`)).channels,
     }),
     chat: lazyNamespace(loadFeatures, "chat", {
-      channels: async (orgId) => (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`)).channels,
+      channels: async (orgId) => (await request<{ channels: Api.Channel[] }>(`${org(orgId)}/channels`)).channels,
       categories: async (orgId) =>
-        (await request<{ categories: ChannelCategory[] }>(`${org(orgId)}/channel-categories`)).categories,
+        (await request<{ categories: Api.ChannelCategory[] }>(`${org(orgId)}/channel-categories`)).categories,
       roster: async (orgId, channelId) =>
-        (await request<{ members: RosterMember[] }>(`${org(orgId)}/channels/${enc(channelId)}/roster`)).members,
-      members: async (orgId, channelId) =>
-        (await request<{ members: ChannelMember[] }>(`${org(orgId)}/channels/${enc(channelId)}/members`)).members,
+        (await request<{ members: Api.RosterMember[] }>(`${org(orgId)}/channels/${enc(channelId)}/roster`)).members,
+      members,
       messages: async (orgId, channelId, options = {}) => {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
         const include = options.onCards ? "cards" : undefined;
@@ -324,7 +304,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
           limit: options.limit,
           include,
         };
-        const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, {
+        const { messages, cards } = await request<{ messages: Api.Message[]; cards?: Api.MessageCards }>(path, {
           query,
           askAgainAfterMs: ASK_AGAIN_MS,
         });
@@ -333,46 +313,48 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
         return messages;
       },
       post: async (orgId, channelId, input) => {
-        const message = await request<Message>(`${org(orgId)}/channels/${enc(channelId)}/messages`, { json: input });
+        const message = await request<Api.Message>(`${org(orgId)}/channels/${enc(channelId)}/messages`, {
+          json: input,
+        });
         getRealtimeSeedHooks().seedMessages?.(channelId, [message]);
         return message;
       },
     }),
     dms: {
       list: async (orgId) =>
-        (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`, { query: { surface: dmSurface } })).dms,
+        (await request<{ dms: Api.DirectMessage[] }>(`${org(orgId)}/dms`, { query: { surface: dmSurface } })).dms,
       mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
       tabs: (orgId, agentId) =>
-        request<{ tabs: DmTab[] }>(`${org(orgId)}/dms/${enc(agentId)}/tabs`, { query: { surface: dmSurface } }),
+        request<{ tabs: Api.DmTab[] }>(`${org(orgId)}/dms/${enc(agentId)}/tabs`, { query: { surface: dmSurface } }),
       open: (orgId, target, tabId) =>
-        request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, {
+        request<{ channelId: string; dm?: Api.DirectMessage }>(`${org(orgId)}/dms`, {
           json: "agentId" in target ? { ...target, surface: dmSurface, tabId } : target,
         }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),
       reads: async (orgId, channelId) =>
-        (await request<{ reads: DmRead[] }>(`${org(orgId)}/channels/${enc(channelId)}/reads`)).reads,
+        (await request<{ reads: Api.DmRead[] }>(`${org(orgId)}/channels/${enc(channelId)}/reads`)).reads,
     },
     threads: lazyNamespace(loadFeatures, "threads", {
-      list: (orgId, filters = {}) => request<ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),
+      list: (orgId, filters = {}) => request<Api.ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),
       inChannel: (orgId, channelId, filters = {}) =>
-        request<ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, { query: threadQuery(filters) }),
-      get: (orgId, threadId) => request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}`),
+        request<Api.ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, { query: threadQuery(filters) }),
+      get: (orgId, threadId) => request<Api.ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}`),
     }),
     notifications: lazyNamespace(loadFeatures, "notifications", {
       list: (orgId, query = {}) =>
-        request<NotificationPage>(`${org(orgId)}/notifications`, {
+        request<Api.NotificationPage>(`${org(orgId)}/notifications`, {
           query: { filter: query.filter, cursor: query.cursor, limit: query.limit },
         }),
-      count: (orgId) => request<NotificationCount>(`${org(orgId)}/notifications/count`),
-      waiting: (orgId, channelId) => request<WaitingList>(`${org(orgId)}/waiting`, { query: { channelId } }),
+      count: (orgId) => request<Api.NotificationCount>(`${org(orgId)}/notifications/count`),
+      waiting: (orgId, channelId) => request<Api.WaitingList>(`${org(orgId)}/waiting`, { query: { channelId } }),
       read: (orgId, id, read) =>
-        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/read`, { json: { read } }),
+        request<Api.AppNotification>(`${org(orgId)}/notifications/${enc(id)}/read`, { json: { read } }),
       done: (orgId, id, done) =>
-        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done } }),
+        request<Api.AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done } }),
       snooze: (orgId, id, until) =>
-        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/snooze`, { json: { until } }),
+        request<Api.AppNotification>(`${org(orgId)}/notifications/${enc(id)}/snooze`, { json: { until } }),
       reply: (orgId, id, text) =>
-        request<RoutineAlertReplyResult>(`${org(orgId)}/notifications/${enc(id)}/reply`, { json: { text } }),
+        request<Api.RoutineAlertReplyResult>(`${org(orgId)}/notifications/${enc(id)}/reply`, { json: { text } }),
     }),
     actions: lazyNamespace(loadFeatures, "actions"),
     actionCards: lazyNamespace(loadFeatures, "actionCards"),
@@ -412,7 +394,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     whatsapp: lazyNamespace(loadFeatures, "whatsapp"),
     gifs: lazyNamespace(loadFeatures, "gifs"),
     youtube: {
-      video: (orgId, videoId) => request<YouTubeVideo>(`${org(orgId)}/youtube/${enc(videoId)}`),
+      video: (orgId, videoId) => request<Api.YouTubeVideo>(`${org(orgId)}/youtube/${enc(videoId)}`),
     },
     reminders: lazyNamespace(loadFeatures, "reminders"),
     roles: lazyNamespace(loadFeatures, "roles"),

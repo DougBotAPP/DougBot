@@ -1,19 +1,14 @@
 import { useDecideDougCentral, useDelegateDougCentral } from "@dougbot/client";
+import { confirmationView, MAX_DISPATCH, type SendConfirmation } from "@dougbot/client/lib/central-command";
+import { useDelegation } from "@dougbot/client/lib/central-triage";
 import {
   type DougCentralDecision,
-  type DougCentralRoute,
   type DougCentralWorkspace,
-  delegateItems,
   sendOutcome,
   talkableWorkspaces,
 } from "@dougbot/client/lib/doug-central";
-import {
-  type DougCentralTarget,
-  delegateGroups,
-  dougCentralClientId,
-  dougPulse,
-} from "@dougbot/client/lib/doug-central-view";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type DougCentralTarget, dougPulse } from "@dougbot/client/lib/doug-central-view";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, type IconName, PressScale, Sheet, Text, useTheme, useToast } from "@/ui";
@@ -21,10 +16,6 @@ import { useErrorToast } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
 import { DougFace, DougId } from "./DougMark";
 import { codeText, dougName, pulseText } from "./words";
-
-/** The most Dougs one send reaches (the server's own cap). */
-export const MAX_DISPATCH = 20;
-
 /**
  * What a sheet shows while it slides out: the last thing it was opened with. Unmounted on close, a sheet lost its
  * slide; kept, it shows what it showed until it is gone.
@@ -225,11 +216,13 @@ export function DecideSheet({
  * where it must. The same `clientId` for every try of one sheet, so a retry never sends twice.
  */
 export function DelegateSheet({
+  eligible,
   decisions,
   workspaces,
   onClose,
   onDone,
 }: {
+  eligible: ReadonlySet<string>;
   decisions: DougCentralDecision[] | null;
   workspaces: DougCentralWorkspace[];
   onClose: () => void;
@@ -241,17 +234,15 @@ export function DelegateSheet({
   const failed = useErrorToast();
   const [words, setWords] = useState("");
   const shown = useKept(decisions);
-  // One id per opening of the sheet: a second press of Delegar (a slow answer) is the same send.
-  const clientId = useMemo(() => (decisions ? dougCentralClientId() : ""), [decisions]);
   const list = shown ?? [];
-  const groups = delegateGroups(list, workspaces);
-  const items = delegateItems(list);
+  const { clientId, groups, items, error } = useDelegation(t, shown, eligible, workspaces, words);
   const close = () => {
     onClose();
     setWords("");
   };
+
   const submit = () => {
-    if (items.length === 0 || delegate.isPending) return;
+    if (!decisions || error || items.length === 0 || delegate.isPending) return;
     haptics.light();
     delegate.mutate(
       { items, clientId, ...(words.trim() ? { instruction: words.trim() } : {}) },
@@ -306,6 +297,7 @@ export function DelegateSheet({
             accessibilityLabel={t("dougCentral.confirm.delegateLabel")}
           />
         </View>
+        {error && <Notice icon="info" tone="amber" text={error} />}
         <Notice icon="lock" text={t("dougCentral.confirm.delegateNote")} />
         <Foot>
           <View style={styles.half}>
@@ -315,7 +307,7 @@ export function DelegateSheet({
             <Button
               variant="primary"
               wide
-              disabled={items.length === 0}
+              disabled={!!error || items.length === 0}
               loading={delegate.isPending}
               label={t("dougCentral.confirm.delegateSend")}
               onPress={submit}
@@ -327,45 +319,16 @@ export function DelegateSheet({
   );
 }
 
-/** A send waiting for the person's yes: Automático's suggestion, or several Dougs, or all. */
-export interface PendingSend {
-  body: string;
-  clientId: string;
-  route: DougCentralRoute | null;
-  picked: string[];
-}
-
 /**
  * Before a message goes to more than one Doug, or where Automático suggested: who gets it and why, each one's own
  * isolated copy (no Doug reads another workspace), and the person confirms. Nothing is sent before.
  */
-export function ConfirmSendSheet({
-  pending,
-  workspaces,
-  sending,
-  onChange,
-  onCancel,
-  onConfirm,
-}: {
-  pending: PendingSend | null;
-  workspaces: DougCentralWorkspace[];
-  sending: boolean;
-  onChange: (picked: string[]) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
+export function ConfirmSendSheet({ pending, workspaces, sending, onChange, onCancel, onConfirm }: SendConfirmation) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const shown = useKept(pending);
   if (!shown) return null;
-  const picked = new Set(shown.picked);
-  const reasons = new Map(shown.route?.candidates.map((c) => [c.orgId, c.reasons]) ?? []);
-  const tooMany = picked.size > MAX_DISPATCH;
-  const suggested = shown.route && shown.route.mode !== "none";
-  const toggle = (orgId: string) => {
-    haptics.selection();
-    onChange(picked.has(orgId) ? shown.picked.filter((id) => id !== orgId) : [...shown.picked, orgId]);
-  };
+  const { picked, reasons, tooMany, suggested, toggle } = confirmationView(shown, onChange);
   return (
     <CentralSheet open={pending !== null} onClose={onCancel} solid>
       <View style={styles.body}>
@@ -391,7 +354,10 @@ export function ConfirmSendSheet({
             return (
               <PressScale
                 key={w.orgId}
-                onPress={() => toggle(w.orgId)}
+                onPress={() => {
+                  haptics.selection();
+                  toggle(w.orgId);
+                }}
                 disabled={!can}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on, disabled: !can }}

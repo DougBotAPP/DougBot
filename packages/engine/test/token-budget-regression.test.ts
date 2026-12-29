@@ -22,7 +22,7 @@ import {
   presentTools,
 } from "../src/tools/directory";
 import type { ToolDefinition } from "../src/tools/types";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 const makeTool = (
   name: string,
@@ -45,12 +45,7 @@ const makeTool = (
   execute: async () => ({ content: "ok" }),
 });
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("structural token & intelligence architecture (no character heuristics)", () => {
   test("core work & autonomy tools are direct; heavy specialty groups stay on demand", () => {
@@ -168,7 +163,7 @@ describe("structural token & intelligence architecture (no character heuristics)
     const tool = makeTool("reconcile_invoices", "", "Reconcile invoice totals.");
     let turn = 0;
     const results: string[] = [];
-    f = await setup({
+    const f = await setup({
       toolSources: [{ name: "finance", tools: async () => [tool] }],
       reply: (req) => {
         if (!req.tools?.some((t) => t.name === "reconcile_invoices")) return { chunks: ["ok"] };
@@ -262,7 +257,7 @@ describe("structural token & intelligence architecture (no character heuristics)
   });
 
   test("VPS without judge keeps toolsOnDemand active, static context blocks cached, and anti-echo injection rule present", async () => {
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       toolsOnDemand: true,
       reply: () => ({ chunks: ["Tudo certo."] }),

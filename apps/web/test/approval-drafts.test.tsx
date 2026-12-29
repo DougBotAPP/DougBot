@@ -379,3 +379,27 @@ describe("an outbound message, edited before approving", () => {
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });
 });
+
+test("Approve all keeps the words present at submission even when later drafts change between replies", async () => {
+  const state = seeded("First", "Second", "Third");
+  const api = createFakeApi(state);
+  for (const a of state.approvals) {
+    if (!a.id.startsWith("ap-x") || !a.editableDraft) continue;
+    approvalDrafts.open(a.id, a.editableDraft);
+    approvalDrafts.set(a.id, { body: `Approved ${a.id}` });
+    approvalDrafts.save(a.id);
+  }
+  const approve = api.approvals.approve;
+  api.approvals.approve = async (...args) => {
+    if (args[1] === "ap-x1") {
+      approvalDrafts.discard("ap-x2");
+      approvalDrafts.set("ap-x3", { body: "Later text" });
+    }
+    return approve(...args);
+  };
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  await settle(6);
+  const foot = document.querySelector(".rq__steps")?.closest(".rq")?.querySelector(".rq__foot") as HTMLElement;
+  await click(within(foot).getAllByRole("button")[0] as HTMLElement);
+  expect(edits(state)).toEqual(["ap-x1", "ap-x2", "ap-x3"].map((id) => [id, { body: `Approved ${id}` }]));
+});

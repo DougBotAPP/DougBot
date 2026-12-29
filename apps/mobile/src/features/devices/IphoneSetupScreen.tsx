@@ -1,13 +1,9 @@
 import { type ComputerDevice, type PhoneDevice, useIphoneDevMode, useWifiIphones } from "@dougbot/client";
-import { computerName } from "@dougbot/client/lib/computer";
 import { iosMajor, iphoneOverWifi, tooOldVersion, useIphoneRestart, useStalled } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import * as Device from "expo-device";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
   Button,
@@ -23,20 +19,12 @@ import {
 import { router } from "@/ui/navigation";
 import { Note, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, SettingsPage } from "../settings/parts";
-import { useMeId, useOrgId } from "../shared/hooks";
+import { useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
-import {
-  IPHONE_STEP_REASONS,
-  IPHONE_STEPS,
-  iphoneStep,
-  phoneFacts,
-  phoneHosts,
-  reasonText,
-  thisPhoneOn,
-} from "./logic";
+import { IPHONE_STEP_REASONS, IPHONE_STEPS, iphoneStep, phoneFacts, reasonText } from "./logic";
 import { ConnectedHero, DevicePortrait, useAudienceText } from "./parts";
-import { useDevices } from "./queries";
+import { usePhoneSetup } from "./usePhoneSetup";
 
 /**
  * "Conectar este iPhone", on the iPhone itself, mirrored live from what its Mac sees: plugged in, trusted, Developer
@@ -45,18 +33,7 @@ import { useDevices } from "./queries";
  */
 export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const meId = useMeId();
-  const list = useDevices(4000);
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const devices = list.data?.devices ?? [];
-  const macs = phoneHosts(devices, meId, "ios");
-  const seeing = devices.find((d) => thisPhoneOn(d.phones, "ios", Device.modelName));
-  const host = devices.find((d) => d.id === picked) ?? seeing ?? (macs.length === 1 ? macs[0] : undefined);
-  const hostName = host
-    ? computerName(t, org?.name ?? "", { kind: host.machineKind, name: host.name }, isPersonal(org))
-    : "";
-  const phone = host ? thisPhoneOn(host.phones, "ios", Device.modelName) : null;
+  const { list, hosts: macs, host, hostName, phone, setPicked } = usePhoneSetup(machineId, "ios");
   const reason = phone && phone.status.kind !== "offline" && "reason" in phone.status ? phone.status.reason : null;
   const restart = useIphoneRestart(phone && phone.status.kind !== "offline" ? { key: phone.id, reason } : null);
   const step = restart === "restarting" ? IPHONE_STEPS.indexOf("devmode") : iphoneStep(phone);

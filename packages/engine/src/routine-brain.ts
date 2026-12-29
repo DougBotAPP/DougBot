@@ -24,13 +24,13 @@ import {
   normalizeBrainModel,
 } from "./brain-settings";
 import { BRAIN_KINDS, BRAIN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
 import type { ModelGateway } from "./gateway";
 import { listMachineAccounts } from "./machine-accounts";
 import { getMachine, type MachineRow, machineOnline } from "./machines";
+import { mayHaveRows } from "./org-rows";
 import { type Membership, requirePermission } from "./organizations";
 import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand } from "./right-hand";
@@ -136,21 +136,11 @@ export async function routineThinkerResolved<T extends RoutineThinkerFields>(
  * Classifies where a run started (`chat`, `routine`, or `handoff`) so per-account `allowedOrigins` guardrails can
  * filter mechanically without touching LLMs (docs/adr/doug-0171-surgical-plan-control.md).
  */
-const orgHasConsultations = (db: Executor, orgId: string) =>
-  hasOrgResource(orgId, "consultations", async () => {
-    const [row] = await db
-      .select({ id: schema.agentConsultations.id })
-      .from(schema.agentConsultations)
-      .where(eq(schema.agentConsultations.orgId, orgId))
-      .limit(1);
-    return Boolean(row);
-  });
-
 export async function runOriginOf(
   db: Executor,
   run: { orgId: string; id: string; background?: boolean },
 ): Promise<AccountRunOrigin> {
-  const checkConsult = !cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId));
+  const checkConsult = await mayHaveRows(db, run.orgId, "consultations");
   if (checkConsult) {
     const [consult] = await db
       .select({ id: schema.agentConsultations.id })
@@ -214,7 +204,7 @@ export async function withRoutineBrain<
   const programs = await missionThinker(db, agent, run);
   if (programs) return programs;
   const handoff = routineBrainOf(agent.handoffBrain);
-  if (handoff && (!cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId)))) {
+  if (handoff && (await mayHaveRows(db, run.orgId, "consultations"))) {
     const [consult] = await db
       .select({ id: schema.agentConsultations.id })
       .from(schema.agentConsultations)

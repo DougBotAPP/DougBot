@@ -1,6 +1,7 @@
 import { Dialog as RDialog } from "radix-ui";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { DougSeek } from "./DougScenes";
 import { Kbd } from "./Kbd";
 
@@ -27,12 +28,24 @@ const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
  * With no query, everything but the `searchOnly` ones.
  */
 export function filterPalette(items: PaletteItem[], query: string): PaletteItem[] {
+  return matchPalette(items, query);
+}
+
+const searchable = (i: PaletteItem) => fold(`${i.label} ${i.sub ?? ""} ${i.keywords ?? ""}`);
+
+function matchPalette(items: PaletteItem[], query: string, labels?: string[]) {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return items.filter((i) => !i.searchOnly);
-  return items.filter((i) => {
-    const hay = fold(`${i.label} ${i.sub ?? ""} ${i.keywords ?? ""}`);
+  if (!words.length) return items.filter((i) => !i.searchOnly);
+  return items.filter((item, i) => {
+    const hay = labels?.[i] ?? searchable(item);
     return words.every((w) => hay.includes(w));
   });
+}
+
+/** Prepare labels on open. Changing the items drops the index. */
+export function paletteSearch(items: PaletteItem[]) {
+  const labels = items.map(searchable);
+  return (query: string) => matchPalette(items, query, labels);
 }
 
 /**
@@ -69,14 +82,15 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null);
   const viaKey = useRef(false);
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setQ("");
       setActive(0);
       setArrows(false);
       viaKey.current = false;
     }
   }, [open]);
-  const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
+  const search = useMemo(() => (open ? paletteSearch(items) : undefined), [open, items]);
+  const shown = useMemo(() => (search ? search(q).concat(extra?.(q) ?? []) : []), [search, extra, q]);
   const current = Math.min(active, Math.max(0, shown.length - 1));
   const choose = (item: PaletteItem | undefined) => {
     if (!item) return;
@@ -123,6 +137,7 @@ export function CommandPalette({
                 setArrows(false);
               }}
               onKeyDown={(e) => {
+                if (composes(e.nativeEvent)) return;
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   if (shown.length === 0) return;

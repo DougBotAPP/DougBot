@@ -19,9 +19,9 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ToolReview, type ToolReviewState } from "@/components/ToolReview";
-import { createI18n } from "@/i18n";
 import { AgentAsksLine, agentConnectorTools } from "@/pages/agent/AgentTools";
 import { createFakeApi, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderPage, screen } from "./render";
 
 afterEach(() => cleanup());

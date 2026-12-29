@@ -8,7 +8,6 @@ import {
   ANTIGRAVITY_PROTOCOL,
   type AuthMethod,
   accountCodeAad,
-  type BrainEffort,
   CLAUDE_AUTH_PROTOCOL,
   type ClaudeLoginMethod,
   CURSOR_KEY_PROVIDER,
@@ -54,10 +53,9 @@ import {
   inArray,
   isNotNull,
   isNull,
-  type MachineAccountPolicy,
-  type MachineAccountRole,
   ne,
   or,
+  type SQL,
   schema,
   sql,
 } from "@dougbot/db";
@@ -71,6 +69,7 @@ import {
   SHARED_SIGN_INS,
   sharedSignIn,
 } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { PLAN_PAUSE, planCheckedAt, planFull, planOwn, planState, resetSinceRead } from "@dougbot/ui/plan-state";
 import { accountRoleOf, readAccountPolicy } from "./account-policy";
 import { clearAiLimit, reviewAiLimitReadings } from "./ai-limits";
@@ -88,6 +87,7 @@ import { caches, markOrgResource } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { forgetFreeLimits } from "./free-model-rotation";
+import { addToGroup, groupBy } from "./groups";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
   assertNotPaused,
@@ -99,6 +99,7 @@ import {
 } from "./machines";
 import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
+import { ownSignInAccount, signInColumns } from "./own-sign-in";
 import { leaveMachineAccount, ownSignInServesSql } from "./plan-access";
 import { runnerUpdateWay } from "./runner-update";
 import { scrubSignIns } from "./tool-detail";
@@ -146,56 +147,10 @@ export type MachineAccountStatus = "active" | "signed_out";
 /** Rows that are accounts: not a sign-in still in progress, not a tombstone. */
 export const LISTED_ACCOUNT_STATUSES = ["active", "signed_out"];
 
-export interface MachineAccountView {
-  id: string;
-  kind: AccountKind;
-  label: string;
-  /** Its owner's eyes only. */
-  email: string | null;
-  plan: string | null;
-  status: MachineAccountStatus;
-  /** False: the computer's last look at its status said nothing for sure (protocol 50); `status` is the last known. */
-  statusKnown: boolean;
-  /** Whose it is; null: nobody's (its person was deleted, or the desktop app signed it in where nobody paired). */
-  ownerId: string | null;
-  ownerName: string | null;
-  /** The viewer owns it. */
-  mine: boolean;
-  /** Names of the agents that think with it. */
-  usedBy: string[];
-  /** Their ids, in the same order. */
-  usedByIds: string[];
-  /** The plan's usage limits as last reported (protocol 19); null: not known yet. */
-  usage: PlanUsage | null;
-  /** A key account's coding plan (`zai`, `kimi`…); null: the CLI's own sign-in. */
-  provider: string | null;
-  /** The last 4 of a key account's key, for its owner's eyes only. */
-  keyHint: string | null;
-  /** It thinks for every agent its owner gives it on that computer (protocol 29); else for one. */
-  shared: boolean;
-  /** Claude's organization it is signed in to (opaque, protocol 50), for its owner's eyes only; null: not known. */
-  providerOrgId: string | null;
-  /** Who it thinks for (ADR 0059 §3): everyone in the workspace, or only its owner. */
-  serves: PlanServes;
-  /** Its place in the order of use of its computer's accounts of its kind (ADR 0041 §6); null: after the placed ones, oldest first. */
-  useOrder: number | null;
-  /** How hard it thinks while it stands in, for its owner's eyes only; null: automatic (ADR doug-0003, addendum 2026-12-03). */
-  standInEffort: BrainEffort | null;
-  /** Explicit model used when standing in as a reserve, for its owner's eyes only; null: automatic (docs/adr/doug-0171-surgical-plan-control.md). */
-  standInModel: string | null;
-  /** Pool role: `queue` (primary/reserves), `isolated` (manual/dedicated only), or `paused` (skipped without revoking OAuth). */
-  accountRole: MachineAccountRole;
-  /** Per-account guardrails (usage ceiling, allowed origins/models/agents), for its owner's eyes only. */
-  policy: MachineAccountPolicy | null;
-  /**
-   * A run at another account's limit may go on with it (`nextAccountPlan`): Claude Code's or Codex's own sign-in (never
-   * a key), shared between agents and signed in. Only these have a place in the order of use.
-   */
-  movable: boolean;
-}
+export type MachineAccountView = Required<Omit<AppApi.MachineAccount, "usage">> & { usage: PlanUsage | null };
 
 /** Who a plan thinks for (`machine_accounts.serves`, ADR 0059 §3). */
-export type PlanServes = "everyone" | "owner";
+export type PlanServes = AppApi.PlanServes;
 export const isPlanServes = (v: unknown): v is PlanServes => v === "everyone" || v === "owner";
 export const servesOf = (v: string | null | undefined): PlanServes => (v === "owner" ? "owner" : "everyone");
 
@@ -330,41 +285,57 @@ export async function listMachineAccounts(
   machineId: string,
   viewerId: string | null,
 ): Promise<MachineAccountView[]> {
-  const rows = await deps.db
-    .select({ account: machineAccounts, ownerName: users.name })
+  const rows = await listedAccounts(deps.db, orgId, viewerId, eq(machineAccounts.machineId, machineId));
+  return rows.map((r) => r.view);
+}
+
+/** Load only the caller's listed accounts. Preserve the computers' order, then creation order within each one. */
+export async function viewerAccounts(db: Database, orgId: string, viewerId: string, computers: MachineRow[]) {
+  const rows = await listedAccounts(db, orgId, viewerId, eq(machineAccounts.createdBy, viewerId));
+  const groups = groupBy(rows, (r) => r.account.machineId);
+  const own = new Map<string, string>();
+  const accounts = computers.flatMap((m) => {
+    const here = groups.get(m.id) ?? [];
+    const alias = ownSignInAccount(
+      { id: m.id, pairer: m.pairedByUserId, executors: m.executors },
+      here.map((r) => r.account),
+    );
+    if (alias) own.set(m.id, alias.id);
+    return here.map(({ view }) => ({ ...view, machineId: m.id, computer: m.name }));
+  });
+  return { accounts, own };
+}
+
+async function listedAccounts(db: Database, orgId: string, viewerId: string | null, scope: SQL) {
+  const rows = await db
+    .select({ account: signInColumns(), ownerName: users.name })
     .from(machineAccounts)
     .leftJoin(users, eq(users.id, machineAccounts.createdBy))
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.machineId, machineId),
-        inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES),
-      ),
-    )
+    .where(and(eq(machineAccounts.orgId, orgId), scope, inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES)))
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  if (rows.length === 0) return [];
-  const ids = rows.map((r) => r.account.id);
+  if (!rows.length) return [];
+  const ids = `{${rows.map((r) => r.account.id).join(",")}}`;
   const [using, people] = await Promise.all([
-    deps.db
+    db
       .select({ id: agents.id, name: agents.name, accountId: agents.brainAccountId })
       .from(agents)
-      .where(and(eq(agents.orgId, orgId), inArray(agents.brainAccountId, ids), isNull(agents.archivedAt)))
+      .where(
+        and(eq(agents.orgId, orgId), sql`${agents.brainAccountId} = any(${ids}::uuid[])`, isNull(agents.archivedAt)),
+      )
       .orderBy(agents.name),
     // People's own AI for the team's right hand (ADR 0137 §11): their plan is its too, shown like any agent's.
-    deps.db
+    db
       .select({ id: agents.id, name: agents.name, accountId: rightHandBrains.brainAccountId })
       .from(rightHandBrains)
       .innerJoin(agents, and(eq(agents.orgId, rightHandBrains.orgId), isNotNull(agents.builtin)))
-      .where(and(eq(rightHandBrains.orgId, orgId), inArray(rightHandBrains.brainAccountId, ids))),
+      .where(and(eq(rightHandBrains.orgId, orgId), sql`${rightHandBrains.brainAccountId} = any(${ids}::uuid[])`)),
   ]);
+  const byAccount = groupBy([...using, ...people], (a) => a.accountId);
   return rows.map(({ account, ownerName }) => {
-    const on = [...using, ...people].filter((a) => a.accountId === account.id);
-    return accountView(
-      account,
-      on.filter((a, i) => on.findIndex((b) => b.id === a.id) === i),
-      viewerId,
-      ownerName,
-    );
+    const on = byAccount.get(account.id) ?? [];
+    const seen = new Set<string>();
+    const unique = on.filter((a) => !seen.has(a.id) && seen.add(a.id));
+    return { account, view: accountView(account, unique, viewerId, ownerName) };
   });
 }
 
@@ -1222,7 +1193,7 @@ export async function refreshAiAccounts(deps: MachineAccountHubDeps, userId: str
     .from(machines)
     .where(and(eq(machines.orgId, orgId), eq(machines.pairedByUserId, userId), isNull(machines.deletedAt)));
   const fresh = new Map<string, string[]>();
-  for (const a of mine) fresh.set(a.machineId, [...(fresh.get(a.machineId) ?? []), a.id]);
+  for (const a of mine) addToGroup(fresh, a.machineId, a.id);
   // The CLIs that can read their plan's usage: Claude's, Codex's and Gemini's (`agy usage`). Cursor's, OpenCode's,
   // Grok Build's and Devin's report none: only their turns say what they used.
   const own = OWN_USAGE_KINDS.map((k) => OWN_USAGE_ID[k]);

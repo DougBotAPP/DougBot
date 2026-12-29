@@ -240,10 +240,16 @@ export function conversationWaits(
   const waits = new Map<string, ConversationWait>();
   for (const m of messages) {
     const receipt = receipts[m.id];
-    const queued = receipt?.agents.filter(([, phase]) => phase === "queued") ?? [];
-    if (queued.length === 0 || fanShows(m, fanOutOf(receipt), receipt)) continue;
-    for (const [agentId] of queued) {
-      const runId = receipt?.runOf?.[agentId] ?? null;
+    if (!receipt) continue;
+    if (
+      m.author.type === "agent" &&
+      receipt.agents.some(([, p]) => p === "queued") &&
+      fanShows(m, fanOutOf(receipt), receipt)
+    )
+      continue;
+    for (const [agentId, phase] of receipt.agents) {
+      if (phase !== "queued") continue;
+      const runId = receipt.runOf?.[agentId] ?? null;
       if (!runId || !hasRow(runId)) waits.set(runId ?? agentId, { agentId, runId });
     }
   }
@@ -301,34 +307,29 @@ export function fanOutOf(receipt: MessageReceipt | undefined, queue?: ComputerQu
   const phases = new Map(receipt.agents);
   const ids = [...new Set([...(receipt.mentioned ?? []), ...phases.keys()])].filter((id) => !skip.has(id));
   if (ids.length < 2) return null;
+  // The same agent can have work in other conversations. Match only the first row for this run.
+  const positions = new Map<string, number>();
+  for (const row of queue?.waiting ?? []) if (!positions.has(row.runId)) positions.set(row.runId, row.position);
+  const working = new Set(queue?.working.map((row) => row.runId));
+  const counts = { answered: 0, working: 0, inLine: 0, failed: 0 };
   const agents = ids.map((agentId): FanAgent => {
     const runId = receipt.runOf?.[agentId];
-    // By run only: the same agent may also wait in another conversation.
-    const mine = <T extends { runId: string }>(rows: T[] | undefined) =>
-      runId ? rows?.find((r) => r.runId === runId) : undefined;
     const phase = phases.get(agentId);
     let state = (phase && FAN_STATE[phase]) ?? "inLine";
-    const waiting = mine(queue?.waiting);
+    const position = runId ? positions.get(runId) : undefined;
     if (state !== "answered" && state !== "failed") {
-      if (mine(queue?.working)) state = "working";
-      else if (waiting) state = "inLine";
+      if (runId && working.has(runId)) state = "working";
+      else if (position !== undefined) state = "inLine";
     }
-    return { agentId, state, position: state === "inLine" ? (waiting?.position ?? null) : null };
+    counts[state]++;
+    return { agentId, state, position: state === "inLine" ? (position ?? null) : null };
   });
   agents.sort(
     (a, b) =>
       FAN_ORDER.indexOf(a.state) - FAN_ORDER.indexOf(b.state) ||
       (a.position ?? Number.POSITIVE_INFINITY) - (b.position ?? Number.POSITIVE_INFINITY),
   );
-  const count = (s: FanState) => agents.filter((a) => a.state === s).length;
-  return {
-    called: agents.length,
-    answered: count("answered"),
-    working: count("working"),
-    inLine: count("inLine"),
-    failed: count("failed"),
-    agents,
-  };
+  return { called: agents.length, ...counts, agents };
 }
 
 /**

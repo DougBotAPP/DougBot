@@ -1,9 +1,10 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import { cutText } from "@dougbot/tokens/text";
 import { editsAgent } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
-import { insertContextItem, looksLikeSecret } from "../context/items";
+import { looksLikeSecret } from "../context/items";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { can, getMembership, type Membership, requirePermission } from "../organizations";
@@ -12,7 +13,8 @@ import { isRightHand } from "../right-hand";
 import { enqueueIndex } from "../search";
 import { SKILL_LIMITS, SKILL_NAME, type SkillDeps, saveSkill, skillsOf, writeSkillVersion } from "../skills";
 import { openOrg } from "../standing";
-import { feedItemKey } from "./feed-keys";
+import { importableKnowledge, insertKnowledge } from "./knowledge";
+import { normalizeCategory, normalizeTags } from "./labels";
 import {
   evaluateBotOrigin,
   evaluateSkillOrigin,
@@ -24,6 +26,7 @@ import {
   latestSkillFromListing,
   resolveLatestBotForStamp,
   resolveLatestSkillForStamp,
+  resolveMarketplaceReleases,
 } from "./origin";
 import {
   botReleaseHash,
@@ -39,15 +42,10 @@ import {
   skillReleaseValues,
 } from "./parts";
 import {
-  ALLOWED_KNOWLEDGE_KINDS,
   collectPublishableBotSnapshot,
   defaultAuthorName,
-  isBotPayload,
-  isSkillPayload,
   listingSummary,
   type MarketplaceDeps,
-  normalizeCategory,
-  normalizeTags,
   UUID_RE,
   validatePublishAuthor,
 } from "./service";
@@ -276,15 +274,11 @@ interface SyncSkillParams {
   actorId: string | null;
 }
 
-async function applySkillThreeWaySync({
-  deps,
-  orgId,
-  skillRow,
-  latest,
-  actorId,
-}: SyncSkillParams): Promise<
-  MarketplaceSkillSyncResult & { nextStamp: schema.SkillMarketplaceStamp; skill: SkillRow }
-> {
+async function applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId }: SyncSkillParams): Promise<{
+  result: MarketplaceSkillSyncResult;
+  nextStamp: schema.SkillMarketplaceStamp;
+  skill: SkillRow;
+}> {
   const { db } = deps;
   const stamp = skillRow.marketplaceSource;
   if (!stamp || skillRow.houseSkill !== null) {
@@ -295,13 +289,15 @@ async function applySkillThreeWaySync({
   const needsCheck = latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash;
   if (!needsCheck) {
     return {
-      skillId: skillRow.id,
-      updated: false,
-      fromVersion: stamp.version,
-      toVersion: latest.version,
-      updatedParts: [],
-      keptCustomParts: [],
-      origin: evaluateSkillOrigin(skillRow, stamp, latest),
+      result: {
+        skillId: skillRow.id,
+        updated: false,
+        fromVersion: stamp.version,
+        toVersion: latest.version,
+        updatedParts: [],
+        keptCustomParts: [],
+        origin: evaluateSkillOrigin(skillRow, stamp, latest),
+      },
       nextStamp: stamp,
       skill: skillRow,
     };
@@ -403,13 +399,15 @@ async function applySkillThreeWaySync({
   await publishAgentsChanged(deps.pubsub, orgId);
 
   return {
-    skillId: finalRow.id,
-    updated: updatedParts.length > 0 || stamp.version !== latest.version,
-    fromVersion: stamp.version,
-    toVersion: latest.version,
-    updatedParts,
-    keptCustomParts,
-    origin: evaluateSkillOrigin(finalRow, nextStamp, latest),
+    result: {
+      skillId: finalRow.id,
+      updated: updatedParts.length > 0 || stamp.version !== latest.version,
+      fromVersion: stamp.version,
+      toVersion: latest.version,
+      updatedParts,
+      keptCustomParts,
+      origin: evaluateSkillOrigin(finalRow, nextStamp, latest),
+    },
     nextStamp,
     skill: finalRow,
   };
@@ -422,6 +420,49 @@ interface SyncBotParams {
   latest: LatestBotRelease;
   actorId: string | null;
   membership: Membership | null;
+}
+
+function attachedSkills(db: Database, orgId: string, agentId: string) {
+  return db
+    .select({ enabled: agentSkills.enabled, skill: skills })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, agentId)));
+}
+
+async function loadBotParts(
+  db: Database,
+  agent: AgentRow,
+  stamp: schema.AgentMarketplaceStamp,
+  latest: LatestBotRelease | null,
+) {
+  // Neither the merge nor the origin view consults unrelated attachments.
+  const usesSkills = latest?.skills.length || Object.keys(stamp.bundledSkills).length;
+  const [knowledge, attached] = await Promise.all([
+    stamp.knowledgeItemIds.length
+      ? db
+          .select()
+          .from(contextItems)
+          .where(and(eq(contextItems.orgId, agent.orgId), inArray(contextItems.id, stamp.knowledgeItemIds)))
+      : [],
+    usesSkills ? attachedSkills(db, agent.orgId, agent.id) : [],
+  ]);
+  return { knowledge, attached };
+}
+
+function botOrigin(
+  agent: AgentRow,
+  stamp: schema.AgentMarketplaceStamp,
+  latest: LatestBotRelease | null,
+  { knowledge, attached }: Awaited<ReturnType<typeof loadBotParts>>,
+) {
+  return evaluateBotOrigin(
+    agent,
+    stamp,
+    latest,
+    new Map(knowledge.map((r) => [r.id, r])),
+    attached.map(({ skill, enabled }) => ({ ...skill, enabled, skillId: skill.id })),
+  );
 }
 
 async function applyBotThreeWaySync({
@@ -441,38 +482,8 @@ async function applyBotThreeWaySync({
   const released = botReleaseValues(latest);
   const needsCheck = latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash;
 
-  const loadKnowledgeAndSkills = async () => {
-    const [kRows, sRows] = await Promise.all([
-      stamp.knowledgeItemIds.length > 0
-        ? db
-            .select()
-            .from(contextItems)
-            .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, stamp.knowledgeItemIds)))
-        : Promise.resolve([] as (typeof contextItems.$inferSelect)[]),
-      db
-        .select({
-          enabled: agentSkills.enabled,
-          skill: skills,
-        })
-        .from(agentSkills)
-        .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-        .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, agent.id))),
-    ]);
-    return { kRows, sRows };
-  };
-
+  const parts = await loadBotParts(db, agent, stamp, latest);
   if (!needsCheck) {
-    const { kRows, sRows } = await loadKnowledgeAndSkills();
-    const kById = new Map(kRows.map((r) => [r.id, r]));
-    const attachedSnap = sRows.map((r) => ({
-      skillId: r.skill.id,
-      slug: r.skill.slug,
-      description: r.skill.description,
-      body: r.skill.body,
-      enabled: r.enabled,
-      deletedAt: r.skill.deletedAt,
-      marketplaceSource: r.skill.marketplaceSource,
-    }));
     return {
       agentId: agent.id,
       updated: false,
@@ -482,7 +493,7 @@ async function applyBotThreeWaySync({
       keptCustomParts: [],
       addedSkills: [],
       preservedDisabledSkills: [],
-      origin: evaluateBotOrigin(agent, stamp, latest, kById, attachedSnap),
+      origin: botOrigin(agent, stamp, latest, parts),
     };
   }
 
@@ -498,43 +509,25 @@ async function applyBotThreeWaySync({
 
   const agentSet: Partial<Pick<AgentRow, "name" | "role" | "instructions">> = {};
 
-  // 1. Name
-  if (publisherChanged(nextParts.name, released.name)) {
-    const candidate = latest.name.trim().slice(0, 80);
-    if (!locallyEdited(nextParts.name, agent.name) && candidate.length > 0 && !looksLikeSecret(candidate)) {
-      agentSet.name = candidate;
-      nextParts.name = pair(released.name, candidate);
-      updatedParts.push("name");
-    } else if (partHash(agent.name) !== partHash(released.name)) {
-      keptCustomParts.push("name");
-    }
+  for (const [part, field, limit] of [
+    ["name", "name", 80],
+    ["description", "role", 200],
+    ["instructions", "instructions", 50_000],
+  ] as const) {
+    if (!publisherChanged(nextParts[part], released[part])) continue;
+    const candidate = cutText(field === "name" ? latest.name.trim() : latest[field], limit);
+    if (
+      !locallyEdited(nextParts[part], agent[field]) &&
+      (field !== "name" || candidate.length > 0) &&
+      !looksLikeSecret(candidate)
+    ) {
+      agentSet[field] = candidate;
+      nextParts[part] = pair(released[part], candidate);
+      updatedParts.push(part);
+    } else if (partHash(agent[field]) !== partHash(released[part])) keptCustomParts.push(part);
   }
 
-  // 2. Description (agent.role)
-  if (publisherChanged(nextParts.description, released.description)) {
-    const candidate = latest.role.slice(0, 200);
-    if (!locallyEdited(nextParts.description, agent.role) && !looksLikeSecret(candidate)) {
-      agentSet.role = candidate;
-      nextParts.description = pair(released.description, candidate);
-      updatedParts.push("description");
-    } else if (partHash(agent.role) !== partHash(released.description)) {
-      keptCustomParts.push("description");
-    }
-  }
-
-  // 3. Instructions
-  if (publisherChanged(nextParts.instructions, released.instructions)) {
-    const candidate = latest.instructions.slice(0, 50_000);
-    if (!locallyEdited(nextParts.instructions, agent.instructions) && !looksLikeSecret(candidate)) {
-      agentSet.instructions = candidate;
-      nextParts.instructions = pair(released.instructions, candidate);
-      updatedParts.push("instructions");
-    } else if (partHash(agent.instructions) !== partHash(released.instructions)) {
-      keptCustomParts.push("instructions");
-    }
-  }
-
-  const { kRows: initialKnowledgeRows, sRows: initialSkillRows } = await loadKnowledgeAndSkills();
+  const { knowledge: initialKnowledgeRows, attached: initialSkillRows } = parts;
 
   // 4. Knowledge
   let finalKnowledgeRows = initialKnowledgeRows;
@@ -544,14 +537,8 @@ async function applyBotThreeWaySync({
     if (stamp.includeKnowledge === false) {
       keptCustomParts.push("knowledge");
     } else if (!locallyEdited(nextParts.knowledge, currentKnowledge)) {
-      const safeItems = latest.knowledge.filter(
-        (item) =>
-          ALLOWED_KNOWLEDGE_KINDS.has(item.kind) &&
-          item.content.trim().length > 0 &&
-          !looksLikeSecret(`${item.title}\n${item.content}`),
-      );
-      const insertedRows: (typeof contextItems.$inferSelect)[] = [];
-      await db.transaction(async (tx) => {
+      const safeItems = importableKnowledge(latest.knowledge);
+      const insertedRows = await db.transaction(async (tx) => {
         if (stamp.knowledgeItemIds.length > 0) {
           await tx
             .delete(contextItems)
@@ -560,26 +547,12 @@ async function applyBotThreeWaySync({
             await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: oldId });
           }
         }
-        for (const item of safeItems) {
-          const kind = item.kind === "rule" ? "lesson" : item.kind;
-          const inserted = await insertContextItem(tx, {
-            orgId,
-            kind,
-            scopeType: "agent",
-            scopeId: agent.id,
-            agentId: agent.id,
-            subject: item.title.trim() || item.content.slice(0, 120),
-            title: item.title,
-            content: item.content,
-            pinned: item.pinned ?? false,
-            trust: "high",
-            evidence: [{ type: "app", ref: stamp.itemKey, at: nowIso }],
-            confidence: stamp.source === "builtin" ? 0.95 : 0.85,
-            createdByKind: "job",
-            createdById: actorId ?? stamp.installedByUserId ?? agent.ownerUserId,
-          });
-          insertedRows.push(inserted);
-        }
+        return insertKnowledge(tx, safeItems, stamp, {
+          orgId,
+          agentId: agent.id,
+          actorId: actorId ?? stamp.installedByUserId ?? agent.ownerUserId,
+          nowIso,
+        });
       });
       nextKnowledgeIds = insertedRows.map((r) => r.id);
       nextParts.knowledge = pair(released.knowledge, normalizeWrittenKnowledge(insertedRows));
@@ -599,7 +572,8 @@ async function applyBotThreeWaySync({
   }
 
   const effectiveActor = actorId ?? stamp.installedByUserId ?? agent.ownerUserId;
-  const effectiveMembership = membership ?? (effectiveActor ? await getMembership(db, effectiveActor, orgId) : null);
+  const effectiveMembership =
+    membership ?? (latest.skills.length && effectiveActor ? await getMembership(db, effectiveActor, orgId) : null);
   const canManage = effectiveMembership ? can(effectiveMembership, "manage_agents") : false;
   const skillDeps: SkillDeps = { db, blobs: deps.blobs, pubsub: deps.pubsub };
 
@@ -655,9 +629,9 @@ async function applyBotThreeWaySync({
               !locallyEdited(sRes.nextStamp.parts.description, finalDesc) &&
               !locallyEdited(sRes.nextStamp.parts.instructions, finalBody),
           );
-          if (sRes.updatedParts.length > 0 || updatedBySibling) skillsUpdated = true;
+          if (sRes.result.updatedParts.length > 0 || updatedBySibling) skillsUpdated = true;
           if (
-            sRes.keptCustomParts.length > 0 ||
+            sRes.result.keptCustomParts.length > 0 ||
             locallyEdited(sRes.nextStamp.parts.description, finalDesc) ||
             locallyEdited(sRes.nextStamp.parts.instructions, finalBody)
           ) {
@@ -884,25 +858,7 @@ async function applyBotThreeWaySync({
   await publishAgentsChanged(deps.pubsub, orgId);
 
   const finalAgent = updatedAgent ?? { ...agent, ...agentSet, marketplaceSource: nextStamp };
-  const [, refreshedSkills] = await Promise.all([
-    Promise.resolve(finalKnowledgeRows),
-    db
-      .select({ enabled: agentSkills.enabled, skill: skills })
-      .from(agentSkills)
-      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, agent.id))),
-  ]);
-  const finalKnowledgeMap = new Map(finalKnowledgeRows.map((r) => [r.id, r]));
-  const finalSkillsSnap = refreshedSkills.map((r) => ({
-    skillId: r.skill.id,
-    slug: r.skill.slug,
-    description: r.skill.description,
-    body: r.skill.body,
-    enabled: r.enabled,
-    deletedAt: r.skill.deletedAt,
-    marketplaceSource: r.skill.marketplaceSource,
-  }));
-
+  const attached = latest.skills.length ? await attachedSkills(db, orgId, agent.id) : initialSkillRows;
   return {
     agentId: agent.id,
     updated: updatedParts.length > 0 || addedSkills.length > 0 || stamp.version !== latest.version,
@@ -912,18 +868,11 @@ async function applyBotThreeWaySync({
     keptCustomParts,
     addedSkills,
     preservedDisabledSkills,
-    origin: evaluateBotOrigin(finalAgent, nextStamp, latest, finalKnowledgeMap, finalSkillsSnap),
+    origin: botOrigin(finalAgent, nextStamp, latest, { knowledge: finalKnowledgeRows, attached }),
   };
 }
 
-/** Explicitly synchronizes a Marketplace-installed agent with the latest release using 3-way hash merging. */
-export async function syncMarketplaceAgent(
-  deps: MarketplaceDeps,
-  actorId: string,
-  orgId: string,
-  agentId: string,
-): Promise<MarketplaceAgentSyncResult> {
-  const { db } = deps;
+async function editableAgent(db: Database, actorId: string, orgId: string, agentId: string, action: "sync" | "toggle") {
   const membership = await requirePermission(db, actorId, orgId, "read");
   if (!UUID_RE.test(agentId)) throw new NotFoundError("Agent not found");
 
@@ -934,13 +883,29 @@ export async function syncMarketplaceAgent(
   if (!agent) throw new NotFoundError("Agent not found");
 
   if (!editsAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only who can edit the agent can sync its Marketplace updates");
+    throw new ForbiddenError(
+      action === "sync"
+        ? "Only who can edit the agent can sync its Marketplace updates"
+        : "Only who can edit the agent changes its auto-update setting",
+    );
   }
   const stamp = agent.marketplaceSource;
   if (!stamp) {
     throw new ValidationError("This agent was not installed from the Marketplace", "marketplace.not_installed");
   }
 
+  return { agent, stamp, membership };
+}
+
+/** Explicitly synchronizes a Marketplace-installed agent with the latest release using 3-way hash merging. */
+export async function syncMarketplaceAgent(
+  deps: MarketplaceDeps,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+): Promise<MarketplaceAgentSyncResult> {
+  const { db } = deps;
+  const { agent, stamp, membership } = await editableAgent(db, actorId, orgId, agentId, "sync");
   const latest = await resolveLatestBotForStamp(db, orgId, stamp);
   if (!latest) {
     throw new NotFoundError("The original Marketplace listing is no longer available");
@@ -949,14 +914,7 @@ export async function syncMarketplaceAgent(
   return applyBotThreeWaySync({ deps, orgId, agent, latest, actorId, membership });
 }
 
-/** Explicitly synchronizes a Marketplace-installed skill with the latest release using 3-way hash merging. */
-export async function syncMarketplaceSkill(
-  deps: MarketplaceDeps,
-  actorId: string,
-  orgId: string,
-  skillId: string,
-): Promise<MarketplaceSkillSyncResult> {
-  const { db } = deps;
+async function editableSkill(db: Database, actorId: string, orgId: string, skillId: string, action: "sync" | "toggle") {
   const membership = await requirePermission(db, actorId, orgId, "read");
   if (!UUID_RE.test(skillId)) throw new NotFoundError("Skill not found");
 
@@ -969,7 +927,11 @@ export async function syncMarketplaceSkill(
   if (skillRow.ownerUserId) {
     if (skillRow.ownerUserId !== actorId) throw new NotFoundError("Skill not found");
   } else if (!can(membership, "manage_agents")) {
-    throw new ForbiddenError("Only people who manage agents can sync team skills");
+    throw new ForbiddenError(
+      action === "sync"
+        ? "Only people who manage agents can sync team skills"
+        : "Only people who manage agents can change skill auto-update",
+    );
   }
 
   const stamp = skillRow.marketplaceSource;
@@ -977,22 +939,27 @@ export async function syncMarketplaceSkill(
     throw new ValidationError("This skill was not installed from the Marketplace", "marketplace.not_installed");
   }
 
+  return { skillRow, stamp };
+}
+
+/** Explicitly synchronizes a Marketplace-installed skill with the latest release using 3-way hash merging. */
+export async function syncMarketplaceSkill(
+  deps: MarketplaceDeps,
+  actorId: string,
+  orgId: string,
+  skillId: string,
+): Promise<MarketplaceSkillSyncResult> {
+  const { db } = deps;
+  const { skillRow, stamp } = await editableSkill(db, actorId, orgId, skillId, "sync");
   const latest = await resolveLatestSkillForStamp(db, orgId, stamp, skillRow.slug);
   if (!latest) {
     throw new NotFoundError("The original Marketplace listing is no longer available");
   }
 
-  const res = await applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId });
-  return {
-    skillId: res.skillId,
-    updated: res.updated,
-    fromVersion: res.fromVersion,
-    toVersion: res.toVersion,
-    updatedParts: res.updatedParts,
-    keptCustomParts: res.keptCustomParts,
-    origin: res.origin,
-  };
+  return (await applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId })).result;
 }
+
+const standaloneSkill = sql`${skills.marketplaceSource}->>'sourceKind' = 'skill'`;
 
 /** Safely syncs all editable Marketplace agents and skills in `orgId` that have an available update. */
 export async function syncOrgMarketplaceInstalls(
@@ -1008,41 +975,42 @@ export async function syncOrgMarketplaceInstalls(
     db
       .select()
       .from(agents)
-      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt))),
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.deletedAt),
+          isNull(agents.archivedAt),
+          isNotNull(agents.marketplaceSource),
+        ),
+      ),
     db
       .select()
       .from(skills)
-      .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt))),
+      .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt), standaloneSkill)),
   ]);
-
+  const bots = agentRows.filter((agent) => editsAgent(agent, actorId, membership));
+  const standalone = skillRows.filter((skill) => (skill.ownerUserId ? skill.ownerUserId === actorId : canManage));
+  const releases = await resolveMarketplaceReleases(
+    db,
+    orgId,
+    [...bots, ...standalone].flatMap((row) => row.marketplaceSource ?? []),
+  );
   const syncedAgents: MarketplaceAgentSyncResult[] = [];
-  for (const agent of agentRows) {
+  for (const agent of bots) {
     const stamp = agent.marketplaceSource;
-    if (!stamp || !editsAgent(agent, actorId, membership)) continue;
-    const latest = await resolveLatestBotForStamp(db, orgId, stamp);
+    if (!stamp) continue;
+    const latest = releases.bot(stamp);
     if (!latest || (latest.version === stamp.version && latest.releaseHash === stamp.releaseHash)) continue;
     syncedAgents.push(await applyBotThreeWaySync({ deps, orgId, agent, latest, actorId, membership }));
   }
-
   const syncedSkills: MarketplaceSkillSyncResult[] = [];
-  for (const skillRow of skillRows) {
+  for (const skillRow of standalone) {
     const stamp = skillRow.marketplaceSource;
-    if (stamp?.sourceKind !== "skill") continue;
-    if (skillRow.ownerUserId ? skillRow.ownerUserId !== actorId : !canManage) continue;
-    const latest = await resolveLatestSkillForStamp(db, orgId, stamp, skillRow.slug);
+    if (!stamp) continue;
+    const latest = releases.skill(stamp, skillRow.slug);
     if (!latest || (latest.version === stamp.version && latest.releaseHash === stamp.releaseHash)) continue;
-    const res = await applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId });
-    syncedSkills.push({
-      skillId: res.skillId,
-      updated: res.updated,
-      fromVersion: res.fromVersion,
-      toVersion: res.toVersion,
-      updatedParts: res.updatedParts,
-      keptCustomParts: res.keptCustomParts,
-      origin: res.origin,
-    });
+    syncedSkills.push((await applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId })).result);
   }
-
   return { agents: syncedAgents, skills: syncedSkills };
 }
 
@@ -1054,20 +1022,7 @@ export async function setMarketplaceAgentAutoUpdate(
   agentId: string,
   enabled: boolean,
 ): Promise<MarketplaceOriginView | null> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  if (!UUID_RE.test(agentId)) throw new NotFoundError("Agent not found");
-  const [agent] = await db
-    .select()
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt)));
-  if (!agent) throw new NotFoundError("Agent not found");
-  if (!editsAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only who can edit the agent changes its auto-update setting");
-  }
-  const stamp = agent.marketplaceSource;
-  if (!stamp)
-    throw new ValidationError("This agent was not installed from the Marketplace", "marketplace.not_installed");
-
+  const { agent, stamp } = await editableAgent(db, actorId, orgId, agentId, "toggle");
   const nextStamp: schema.AgentMarketplaceStamp = { ...stamp, autoUpdate: enabled };
   const [updated] = await db
     .update(agents)
@@ -1079,34 +1034,7 @@ export async function setMarketplaceAgentAutoUpdate(
 
   const target = updated ?? { ...agent, marketplaceSource: nextStamp };
   const latest = await resolveLatestBotForStamp(db, orgId, nextStamp);
-  const [kRows, sRows] = await Promise.all([
-    nextStamp.knowledgeItemIds.length > 0
-      ? db
-          .select()
-          .from(contextItems)
-          .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, nextStamp.knowledgeItemIds)))
-      : Promise.resolve([]),
-    db
-      .select({ enabled: agentSkills.enabled, skill: skills })
-      .from(agentSkills)
-      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, target.id))),
-  ]);
-  return evaluateBotOrigin(
-    target,
-    nextStamp,
-    latest,
-    new Map(kRows.map((r) => [r.id, r])),
-    sRows.map((r) => ({
-      skillId: r.skill.id,
-      slug: r.skill.slug,
-      description: r.skill.description,
-      body: r.skill.body,
-      enabled: r.enabled,
-      deletedAt: r.skill.deletedAt,
-      marketplaceSource: r.skill.marketplaceSource,
-    })),
-  );
+  return botOrigin(target, nextStamp, latest, await loadBotParts(db, target, nextStamp, latest));
 }
 
 /** Toggles automatic Marketplace 3-way updates on an installed skill. */
@@ -1117,24 +1045,7 @@ export async function setMarketplaceSkillAutoUpdate(
   skillId: string,
   enabled: boolean,
 ): Promise<MarketplaceOriginView | null> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  if (!UUID_RE.test(skillId)) throw new NotFoundError("Skill not found");
-  const [skillRow] = await db
-    .select()
-    .from(skills)
-    .where(and(eq(skills.id, skillId), eq(skills.orgId, orgId), isNull(skills.deletedAt)));
-  if (!skillRow) throw new NotFoundError("Skill not found");
-
-  if (skillRow.ownerUserId) {
-    if (skillRow.ownerUserId !== actorId) throw new NotFoundError("Skill not found");
-  } else if (!can(membership, "manage_agents")) {
-    throw new ForbiddenError("Only people who manage agents can change skill auto-update");
-  }
-
-  const stamp = skillRow.marketplaceSource;
-  if (!stamp)
-    throw new ValidationError("This skill was not installed from the Marketplace", "marketplace.not_installed");
-
+  const { skillRow, stamp } = await editableSkill(db, actorId, orgId, skillId, "toggle");
   const nextStamp: schema.SkillMarketplaceStamp = { ...stamp, autoUpdate: enabled };
   const [updated] = await db
     .update(skills)
@@ -1146,47 +1057,38 @@ export async function setMarketplaceSkillAutoUpdate(
   return evaluateSkillOrigin(target, nextStamp, latest);
 }
 
-/**
- * Outbox worker job `marketplace.sync_listing`: automatically propagates a newly published listing version
- * via 3-way hash merge to all active installs across open workspaces with `autoUpdate` enabled.
- */
-export async function runMarketplaceListingSync(
+// Preserve missing autoUpdate as enabled. Missing version or hash means a refresh is due.
+async function propagate(
   deps: MarketplaceDeps,
-  listingId: string,
-): Promise<{ syncedAgents: number; syncedSkills: number }> {
+  latest: LatestBotRelease | LatestSkillRelease | null,
+  onlyOrg?: string,
+) {
+  const counts = { syncedAgents: 0, syncedSkills: 0 };
+  if (!latest) return counts;
   const { db } = deps;
-  if (!UUID_RE.test(listingId)) return { syncedAgents: 0, syncedSkills: 0 };
-
-  const [listing] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId));
-  if (!listing) return { syncedAgents: 0, syncedSkills: 0 };
-
-  let syncedAgents = 0;
-  let syncedSkills = 0;
-
-  if (listing.kind === "bot" && isBotPayload(listing.payload)) {
-    const latest = latestBotFromListing(listing);
-    if (!latest) return { syncedAgents: 0, syncedSkills: 0 };
-
-    const candidates = await db
+  const candidates = (table: typeof agents | typeof skills) => {
+    const stamp = table.marketplaceSource;
+    return and(
+      openOrg,
+      isNull(table.deletedAt),
+      onlyOrg ? eq(table.orgId, onlyOrg) : undefined,
+      latest.listingId
+        ? sql`${stamp}->>'listingId' = ${latest.listingId}`
+        : sql`${stamp}->>'itemKey' = ${latest.itemKey}`,
+      sql`${stamp}->'autoUpdate' is distinct from 'false'::jsonb`,
+      sql`(${stamp}->'version' is distinct from to_jsonb(${latest.version}::integer)
+        or ${stamp}->'releaseHash' is distinct from to_jsonb(${latest.releaseHash}::text))`,
+    );
+  };
+  if ("instructions" in latest) {
+    const rows = await db
       .select({ agent: agents })
       .from(agents)
       .innerJoin(organizations, eq(organizations.id, agents.orgId))
-      .where(
-        and(
-          openOrg,
-          isNull(agents.deletedAt),
-          isNull(agents.archivedAt),
-          sql`${agents.marketplaceSource}->>'listingId' = ${listingId}`,
-          listing.visibility === "public" || listing.shareId ? undefined : eq(agents.orgId, listing.orgId),
-        ),
-      );
-
-    for (const { agent } of candidates) {
-      const stamp = agent.marketplaceSource;
-      if (!stamp || stamp.autoUpdate === false) continue;
-      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
+      .where(and(candidates(agents), isNull(agents.archivedAt)));
+    for (const { agent } of rows) {
       try {
-        const res = await applyBotThreeWaySync({
+        const result = await applyBotThreeWaySync({
           deps,
           orgId: agent.orgId,
           agent,
@@ -1194,118 +1096,48 @@ export async function runMarketplaceListingSync(
           actorId: null,
           membership: null,
         });
-        if (res.updated) syncedAgents += 1;
+        if (result.updated) counts.syncedAgents++;
       } catch (error) {
-        console.warn("[marketplace] background bot sync failed", { agentId: agent.id, error });
+        console.warn("[marketplace] background bot sync failed", { agentId: agent.id, source: latest.source, error });
       }
     }
-  } else if (listing.kind === "skill" && isSkillPayload(listing.payload)) {
-    const latest = latestSkillFromListing(listing);
-    if (!latest) return { syncedAgents: 0, syncedSkills: 0 };
-
-    const candidates = await db
+  } else {
+    const rows = await db
       .select({ skill: skills })
       .from(skills)
       .innerJoin(organizations, eq(organizations.id, skills.orgId))
-      .where(
-        and(
-          openOrg,
-          isNull(skills.deletedAt),
-          sql`${skills.marketplaceSource}->>'listingId' = ${listingId}`,
-          listing.visibility === "public" || listing.shareId ? undefined : eq(skills.orgId, listing.orgId),
-        ),
-      );
-
-    for (const { skill } of candidates) {
-      const stamp = skill.marketplaceSource;
-      if (stamp?.sourceKind !== "skill" || stamp.autoUpdate === false) continue;
-      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
+      .where(and(candidates(skills), standaloneSkill));
+    for (const { skill } of rows) {
       try {
-        const res = await applySkillThreeWaySync({
+        const { result } = await applySkillThreeWaySync({
           deps,
           orgId: skill.orgId,
           skillRow: skill,
           latest,
           actorId: null,
         });
-        if (res.updated) syncedSkills += 1;
+        if (result.updated) counts.syncedSkills++;
       } catch (error) {
-        console.warn("[marketplace] background skill sync failed", { skillId: skill.id, error });
+        console.warn("[marketplace] background skill sync failed", { skillId: skill.id, source: latest.source, error });
       }
     }
   }
-
-  return { syncedAgents, syncedSkills };
+  return counts;
 }
 
-/**
- * A feed item's new version reaching what was installed from it (docs/adr/doug-0151-marketplace-feed.md): the same
- * 3-way merge as a listing's, in every open workspace, for installs with `autoUpdate`. Run after the feed was read.
- */
-export async function runMarketplaceFeedItemSync(
-  deps: MarketplaceDeps,
-  feedId: string,
-): Promise<{ syncedAgents: number; syncedSkills: number }> {
-  const { db } = deps;
-  if (!UUID_RE.test(feedId)) return { syncedAgents: 0, syncedSkills: 0 };
-  const [item] = await db.select().from(marketplaceFeedRemote).where(eq(marketplaceFeedRemote.id, feedId));
-  if (!item) return { syncedAgents: 0, syncedSkills: 0 };
-  const itemKey = feedItemKey(item.id);
-  let syncedAgents = 0;
-  let syncedSkills = 0;
+export async function runMarketplaceListingSync(deps: MarketplaceDeps, listingId: string) {
+  const [listing] = UUID_RE.test(listingId)
+    ? await deps.db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId))
+    : [];
+  if (!listing) return { syncedAgents: 0, syncedSkills: 0 };
+  const latest = listing.kind === "bot" ? latestBotFromListing(listing) : latestSkillFromListing(listing);
+  return propagate(deps, latest, listing.visibility === "public" || listing.shareId ? undefined : listing.orgId);
+}
 
-  if (item.kind === "bot") {
-    const latest = latestBotFromFeed(item);
-    if (!latest) return { syncedAgents, syncedSkills };
-    const candidates = await db
-      .select({ agent: agents })
-      .from(agents)
-      .innerJoin(organizations, eq(organizations.id, agents.orgId))
-      .where(
-        and(
-          openOrg,
-          isNull(agents.deletedAt),
-          isNull(agents.archivedAt),
-          sql`${agents.marketplaceSource}->>'itemKey' = ${itemKey}`,
-        ),
-      );
-    for (const { agent } of candidates) {
-      const stamp = agent.marketplaceSource;
-      if (!stamp || stamp.autoUpdate === false) continue;
-      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
-      try {
-        const res = await applyBotThreeWaySync({
-          deps,
-          orgId: agent.orgId,
-          agent,
-          latest,
-          actorId: null,
-          membership: null,
-        });
-        if (res.updated) syncedAgents += 1;
-      } catch (error) {
-        console.warn("[marketplace] background feed bot sync failed", { agentId: agent.id, error });
-      }
-    }
-  } else {
-    const latest = latestSkillFromFeed(item);
-    if (!latest) return { syncedAgents, syncedSkills };
-    const candidates = await db
-      .select({ skill: skills })
-      .from(skills)
-      .innerJoin(organizations, eq(organizations.id, skills.orgId))
-      .where(and(openOrg, isNull(skills.deletedAt), sql`${skills.marketplaceSource}->>'itemKey' = ${itemKey}`));
-    for (const { skill } of candidates) {
-      const stamp = skill.marketplaceSource;
-      if (stamp?.sourceKind !== "skill" || stamp.autoUpdate === false) continue;
-      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
-      try {
-        const res = await applySkillThreeWaySync({ deps, orgId: skill.orgId, skillRow: skill, latest, actorId: null });
-        if (res.updated) syncedSkills += 1;
-      } catch (error) {
-        console.warn("[marketplace] background feed skill sync failed", { skillId: skill.id, error });
-      }
-    }
-  }
-  return { syncedAgents, syncedSkills };
+export async function runMarketplaceFeedItemSync(deps: MarketplaceDeps, feedId: string) {
+  const [item] = UUID_RE.test(feedId)
+    ? await deps.db.select().from(marketplaceFeedRemote).where(eq(marketplaceFeedRemote.id, feedId))
+    : [];
+  if (!item) return { syncedAgents: 0, syncedSkills: 0 };
+  return propagate(deps, item.kind === "bot" ? latestBotFromFeed(item) : latestSkillFromFeed(item));
 }

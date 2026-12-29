@@ -1,7 +1,7 @@
 import { and, eq, isNull, schema, sql } from "@dougbot/db";
 import { grantBrowserProfile, onSingleModeMachine } from "../browser/profiles";
-import { cachesEnabled, hasOrgResource } from "../cache";
 import { activeConnections } from "../connectors/connections";
+import { mayHaveRows } from "../org-rows";
 import {
   ALL_TOOLS,
   BUILTIN_SCOPES,
@@ -57,16 +57,7 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
   }
   const { browserProfiles: p, browserProfileGrants: g } = schema;
-  const hasProfiles = cachesEnabled()
-    ? await hasOrgResource(ctx.orgId, "browserProfiles", async () => {
-        const [row] = await ctx.db
-          .select({ id: p.id })
-          .from(p)
-          .where(and(eq(p.orgId, ctx.orgId), isNull(p.deletedAt)))
-          .limit(1);
-        return Boolean(row);
-      })
-    : true;
+  const hasProfiles = await mayHaveRows(ctx.db, ctx.orgId, "browserProfiles");
   const profiles = hasProfiles
     ? await ctx.db
         .select({ id: p.id, name: p.name })

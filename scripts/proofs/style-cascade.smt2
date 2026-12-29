@@ -1,0 +1,41 @@
+; Alpha of the content fade and scrollbar strip under mask-composite: add
+; (source-over). The CSS tests check the layers, strip direction and width.
+(set-logic QF_NRA)
+(declare-const fade Real)
+(declare-const strip Real)
+(assert (and (<= 0 fade) (<= fade 1) (<= 0 strip) (<= strip 1)))
+(define-fun over ((x Real) (y Real)) Real (+ x (* (- 1 x) y)))
+(define-fun alpha () Real (over fade strip))
+
+(echo "an opaque strip preserves every scrollbar pixel")
+(push)
+(assert (= strip 1))
+(assert (not (= alpha 1)))
+(check-sat)
+(pop)
+
+(echo "transparent strip leaves the content fade unchanged")
+(push)
+(assert (= strip 0))
+(assert (not (= alpha fade)))
+(check-sat)
+(pop)
+
+(echo "partial coverage never attenuates either layer or exceeds full opacity")
+(push)
+(assert (not (and (>= alpha fade) (>= alpha strip) (<= alpha 1))))
+(check-sat)
+(pop)
+
+(echo "order of the two alpha layers is immaterial")
+(push)
+(assert (distinct alpha (over strip fade)))
+(check-sat)
+(pop)
+
+(echo "a nonopaque strip cannot protect a pixel in a partial fade")
+(push)
+(assert (and (< strip 1) (< fade 1)))
+(assert (not (< alpha 1)))
+(check-sat)
+(pop)

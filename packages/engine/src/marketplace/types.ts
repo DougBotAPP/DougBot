@@ -1,13 +1,12 @@
 import type { schema } from "@dougbot/db";
 import type {
-  MarketplaceAppearance,
   MarketplaceBotView,
   MarketplaceCategory,
   MarketplaceEditableAgent,
-  MarketplaceOperationGuide,
   MarketplacePermissions,
   MarketplaceSkillView,
-  MarketplaceSyncStatus,
+  MarketplaceOperationView as OperationView,
+  MarketplaceOriginView as OriginView,
 } from "@dougbot/tokens/marketplace";
 import type { Agent } from "../agents";
 import type { ScheduleRule } from "../rrule";
@@ -33,59 +32,8 @@ export type MarketplaceBundledSkill = schema.MarketplaceBundledSkill;
 export type MarketplaceBotPayload = schema.MarketplaceBotPayload;
 export type MarketplaceSkillPayload = schema.MarketplaceSkillPayload;
 
-export interface MarketplaceOriginView {
-  itemKey: string;
-  listingId: string | null;
-  source: "builtin" | "listing" | "feed";
-  sourceName: string;
-  authorName: string;
-  visibility: "curated" | "org" | "public";
-  installedVersion: number;
-  latestVersion: number | null;
-  status: MarketplaceSyncStatus;
-  customizedParts: string[];
-  pendingUpdateParts: string[];
-  conflictingParts: string[];
-  autoUpdate: boolean;
-  installedAt: string;
-  syncedAt: string;
-  lastSync: {
-    at: string;
-    fromVersion: number;
-    toVersion: number;
-    updatedParts: string[];
-    keptCustomParts: string[];
-    addedSkills?: string[];
-    preservedDisabledSkills?: string[];
-  } | null;
-}
-
-/** A whole team for one project (doug-0114, addendum 2026-12-07), installed with `installMarketplaceOperation`. */
-export interface MarketplaceOperationView {
-  guide?: MarketplaceOperationGuide;
-  installedLeadId?: string;
-  id: string;
-  slug: string;
-  name: string;
-  summary: string;
-  description: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  /** Connector presets the team works best with. */
-  connectors: string[];
-  members: {
-    key: string;
-    title: string;
-    lead: boolean;
-    role: string;
-    summary: string;
-    appearance: MarketplaceAppearance | null;
-    skills: { slug: string; name: string }[];
-    /** `rule`: the cron as a schedule rule, for the apps' sentence; null where no rule says it. */
-    routines: { name: string; cron: string; rule: ScheduleRule | null }[];
-  }[];
-}
+export type MarketplaceOriginView = OriginView<string>;
+export type MarketplaceOperationView = OperationView<ScheduleRule>;
 
 export interface MarketplaceCatalogView {
   categories: MarketplaceCategory[];
@@ -134,26 +82,12 @@ export interface ImportMarketplaceSkillResult {
   installId: string;
 }
 
-export interface PublishMarketplaceBotInput {
+export interface PublishMarketplaceBotInput extends Omit<PublishListingVersionInput, "agentId" | "skillId"> {
   agentId: string;
-  name?: string;
-  summary?: string;
-  description?: string;
-  category?: string;
-  tags?: string[];
-  visibility?: "org" | "public";
-  authorName?: string;
 }
 
-export interface PublishMarketplaceSkillInput {
+export interface PublishMarketplaceSkillInput extends Omit<PublishListingVersionInput, "agentId" | "skillId"> {
   skillId: string;
-  name?: string;
-  summary?: string;
-  description?: string;
-  category?: string;
-  tags?: string[];
-  visibility?: "org" | "public";
-  authorName?: string;
 }
 
 export interface PublishListingVersionInput {

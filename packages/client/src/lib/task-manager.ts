@@ -1,3 +1,4 @@
+import { groupBy } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
 import type {
   CanceledReturn,
@@ -180,40 +181,38 @@ export interface TaskWaitGroup {
 const USAGE_LIMITS = new Set(["plan_limit", "budget"]);
 
 /**
- * What makes two waits the same limit; null for a wait whose rows say it all (a computer, a person, a region, a budget
+ * What makes two waits the same limit; undefined for a wait whose rows say it all (a computer, a person, a region, a budget
  * only reservations fill for a moment).
  */
-function limitKey({ held, wait: w }: ManagedTask) {
+function limitKey({ held, wait: w, status }: ManagedTask) {
   if (
+    taskState({ status }) !== "waiting" ||
     !w?.key ||
     w.scope === "region" ||
     w.scope === "off" ||
     w.scope === "inactive" ||
     (held === "budget" && !w.resetsAt)
   )
-    return null;
+    return undefined;
   const near = w.code === "usage_pause" && w.percent !== null;
-  return near || USAGE_LIMITS.has(w.code) ? `${w.code}:${w.key}:${w.model ?? ""}:${w.window ?? ""}` : null;
+  return near || USAGE_LIMITS.has(w.code)
+    ? JSON.stringify([w.code, w.key, w.model, w.window, w.scope, !!w.auto, held === "budget"])
+    : undefined;
 }
 
 /** The groups among `tasks`: two or more waiting on the same limit, in order of first appearance. */
 export function taskWaitGroups(tasks: ManagedTask[]): TaskWaitGroup[] {
-  const byLimit = new Map<string, ManagedTask[]>();
-  for (const task of tasks) {
-    const key = taskState(task) === "waiting" ? limitKey(task) : null;
-    if (key) byLimit.set(key, [...(byLimit.get(key) ?? []), task]);
-  }
-  return [...byLimit]
+  return [...groupBy(tasks, limitKey)]
     .filter(([, list]) => list.length > 1)
     .map(([key, list]) => {
-      const waits = list.map((task) => task.wait as TaskWait);
-      const percents = waits.flatMap((w) => (w.percent === null ? [] : [w.percent]));
-      return {
-        key,
-        tasks: list,
-        wait: { ...(waits[0] as TaskWait), percent: percents.length ? Math.max(...percents) : null },
-        continuable: list.filter((task) => task.wait?.canContinue).map((task) => task.runId),
-      };
+      const wait = { ...(list[0]?.wait as TaskWait) };
+      const continuable: string[] = [];
+      for (const task of list) {
+        const w = task.wait as TaskWait;
+        if (w.canContinue) continuable.push(task.runId);
+        if (w.percent !== null && (wait.percent === null || w.percent > wait.percent)) wait.percent = w.percent;
+      }
+      return { key, tasks: list, wait, continuable };
     });
 }
 
@@ -564,10 +563,8 @@ export const helpersOf = (tasks: readonly Pick<ManagedTask, "helpers">[]) =>
 
 /** Tasks in groups by `keyOf`, oldest group first, each group oldest first. */
 function tasksBy(tasks: ManagedTask[], keyOf: (task: ManagedTask) => string, stopping: ReadonlySet<string>) {
-  const byAgent = new Map<string, ManagedTask[]>();
-  for (const task of tasks) byAgent.set(keyOf(task), [...(byAgent.get(keyOf(task)) ?? []), task]);
-  const groups: AgentTasks[] = [...byAgent].map(([agentId, list]) => {
-    const sorted = [...list].sort((a, b) => taskSince(a) - taskSince(b));
+  const groups: AgentTasks[] = [...groupBy(tasks, keyOf)].map(([agentId, sorted]) => {
+    sorted.sort((a, b) => taskSince(a) - taskSince(b));
     const stoppable = sorted.filter((t) => t.canStop && !stopping.has(t.runId));
     return {
       agentId,

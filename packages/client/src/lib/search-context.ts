@@ -5,16 +5,16 @@ import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { SearchHit } from "../api/types";
 import { searchHitText } from "./message-body";
+import { replyThread } from "./search-filters";
 import { shownName } from "./shown-name";
 
 /** Keep the original result, with its marks, between the two plain previews. */
 export function searchNeighbours(hit: SearchHit, rows: SearchHit[]) {
-  const threadOf = (row: SearchHit) => (row.threadId === row.messageId ? null : (row.threadId ?? null));
-  const thread = threadOf(hit);
+  const thread = replyThread(hit);
   const here = (row: SearchHit) =>
     row.kind === "message" &&
     row.channelIds[0] === hit.channelIds[0] &&
-    (threadOf(row) === thread || (thread && row.messageId === thread));
+    (replyThread(row) === thread || (thread && row.messageId === thread));
   const index = rows.findIndex((r) => r.messageId === hit.messageId);
   // An older server may ignore `around` and return a regular page of results.
   if (index < 0 || index > 1 || rows.length - index > 2 || !rows.every(here)) return null;

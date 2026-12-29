@@ -11,7 +11,7 @@ import {
   useMuteChannel,
   useRoster,
 } from "@dougbot/client";
-import { WORK_TICK_MS, workLine, workLineText } from "@dougbot/client/lib/agent-work";
+import { WORK_TICK_MS, workLine, workLineText, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { listsAgent, opensDetails } from "@dougbot/client/lib/audience";
 import { agentComputer } from "@dougbot/client/lib/channel-machines";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -98,18 +98,9 @@ export function ChannelMembersSheet({ channelId, channelName }: { channelId: str
   // An agent's work first, as the web's members column says it ("aqui" for this channel), then how it replies.
   const presence = usePresenceOf();
   const now = useNow(WORK_TICK_MS);
+  const names = workPlaceNames(dir.agentById, channels, channelId);
   const workText = (id: string) => {
-    const line = workLine(
-      t,
-      i18n.language,
-      presence.agent(id)?.work,
-      {
-        agentName: (x) => dir.agentById.get(x)?.name,
-        channelName: (x) => channels?.find((ch) => ch.id === x)?.name,
-        here: channelId,
-      },
-      now,
-    );
+    const line = workLine(t, i18n.language, presence.agent(id)?.work, names, now);
     return line ? workLineText(line) : null;
   };
   const editable = managesChannel(channel, meId, org);
@@ -125,7 +116,7 @@ export function ChannelMembersSheet({ channelId, channelName }: { channelId: str
   }));
   // The right hand (ADR 0137) is in no channel and isn't listed as a member: an @mention reaches it anywhere.
   const needle = q.trim().toLowerCase();
-  const shown = all.filter((w) => !needle || `${w.name} ${w.handle} ${w.email}`.toLowerCase().includes(needle));
+  const shown = needle ? all.filter((w) => `${w.name} ${w.handle} ${w.email}`.toLowerCase().includes(needle)) : all;
   // Off for now, as on the web: an agent out of office, held or with no AI, a person not here.
   const off = (w: Who) => {
     if (w.kind === "person") {

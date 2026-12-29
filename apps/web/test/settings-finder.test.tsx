@@ -8,10 +8,10 @@ import { can } from "@dougbot/client/lib/permissions";
 import { DEFAULT_PROACTIVITY, type ProactivityView } from "@dougbot/ui/proactivity";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { settingPlace } from "../src/components/settings/setting-landing";
-import { createI18n } from "../src/i18n";
 import { SETTINGS, type SettingId, type SettingsFacts, settingsIndex } from "../src/pages/settings-index";
 import { SETTINGS_SECTIONS } from "../src/pages/settings-sections";
 import { createFakeApi, meAsAdmin, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 /* "Buscar configuração" (issue #921): the search over the settings' list, what it finds, for whom, and where each
@@ -134,8 +134,16 @@ async function indexFor(c: Case) {
   if (!me || !org) throw new Error("no workspace");
   const server = await api.account.authConfig();
   const others = state.members.length - 1;
-  const t = createI18n("pt-BR").t;
-  const index = settingsIndex({ t, org, server, others, hasPassword: me.user.hasPassword, facts: c.facts });
+  const i18n = createI18n("pt-BR");
+  const index = settingsIndex({
+    t: i18n.t,
+    i18n,
+    org,
+    server,
+    others,
+    hasPassword: me.user.hasPassword,
+    facts: c.facts,
+  });
   return { api, state, org, server, index };
 }
 

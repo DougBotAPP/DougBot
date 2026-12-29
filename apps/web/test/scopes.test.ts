@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { scopeGroups, scopeSummary } from "@dougbot/client/lib/scopes";
 import type { TFunction } from "i18next";
 import { approvalAction } from "@/components/ApprovalItem";
-import { createI18n } from "@/i18n";
 import { budgetAlert } from "@/realtime/context";
 import { CATALOG, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 
 const i18n = createI18n("pt-BR");
 const t = i18n.t.bind(i18n) as TFunction;

@@ -1,4 +1,5 @@
-import { and, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, isNull, or, type SQL, schema, sql, textArray } from "@dougbot/db";
+import { wikiSlug } from "@dougbot/ui/markdown";
 import { maySql } from "./permissions";
 
 const { wikiPages, wikiLinks, channels, channelMembers, organizationMembers } = schema;
@@ -95,18 +96,7 @@ export async function visibleWikiPageIds(db: Executor, userId: string, ids: stri
   return new Set(rows.map((r) => r.id));
 }
 
-/** "Processos/Guia de Deploy" → "guia-de-deploy" (the folder is not part of it; unique per org). */
-export function wikiSlug(title: string) {
-  const leaf = title.split("/").pop()?.trim() || title;
-  return leaf
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 80)
-    .replace(/-$/, "");
-}
+export { wikiSlug };
 
 /** `[[…]]`, but not an Obsidian embed `![[file.png]]` (an attachment, not a link). */
 const LINK = /(?<!!)\[\[([^[\]\n]+)\]\]/g;
@@ -136,10 +126,10 @@ export function parseWikiLinks(text: string): WikiLinkRef[] {
 
 /** Live pages for these slugs (current slug or an earlier one), by requested slug. */
 export async function pagesBySlug(db: Executor, orgId: string, slugs: string[]) {
-  const wanted = [...new Set(slugs)].filter(Boolean);
+  const wanted = new Set(slugs.filter(Boolean));
   const out = new Map<string, { id: string; slug: string; title: string; restricted: boolean }>();
-  if (wanted.length === 0) return out;
-  const literal = `{${wanted.map((s) => `"${s}"`).join(",")}}`; // slugs are [a-z0-9-]
+  if (!wanted.size) return out;
+  const keys = textArray([...wanted]);
   const rows = await db
     .select({
       id: wikiPages.id,
@@ -153,12 +143,12 @@ export async function pagesBySlug(db: Executor, orgId: string, slugs: string[]) 
       and(
         eq(wikiPages.orgId, orgId),
         isNull(wikiPages.deletedAt),
-        or(inArray(wikiPages.slug, wanted), sql`${wikiPages.aliases} && ${literal}::text[]`),
+        or(sql`${wikiPages.slug} = any(${keys})`, sql`${wikiPages.aliases} && ${keys}`),
       ),
     );
   // A current slug wins over another page's old one.
-  for (const r of rows) for (const a of r.aliases) if (wanted.includes(a) && !out.has(a)) out.set(a, r);
-  for (const r of rows) if (wanted.includes(r.slug)) out.set(r.slug, r);
+  for (const r of rows) for (const a of r.aliases) if (wanted.has(a) && !out.has(a)) out.set(a, r);
+  for (const r of rows) if (wanted.has(r.slug)) out.set(r.slug, r);
   return out;
 }
 
@@ -177,24 +167,46 @@ function resolved(
   pages: Map<string, { slug: string; title: string; restricted: boolean }>,
 ): ResolvedWikiLink {
   const page = pages.get(r.slug);
-  if (page?.restricted)
-    return {
-      target: r.target,
-      label: r.label,
-      section: r.section,
-      slug: r.slug,
-      title: null,
-      exists: true,
-      restricted: true,
-    };
+  const visible = page?.restricted ? undefined : page;
   return {
     target: r.target,
     label: r.label,
     section: r.section,
-    slug: page?.slug ?? r.slug,
-    title: page?.title ?? null,
+    slug: visible?.slug ?? r.slug,
+    title: visible?.title ?? null,
     exists: Boolean(page),
+    ...(page?.restricted ? { restricted: true as const } : {}),
   };
+}
+
+export const linkSlugs = (text: string) => [...new Set(parseWikiLinks(text).map((r) => r.slug))];
+
+type WikiLinkSource = { type: "page" | "message" | "issue"; id: string; channelId?: string | null };
+
+export function wikiLinkRows(
+  orgId: string,
+  from: WikiLinkSource,
+  slugs: string[],
+  pages: ReadonlyMap<string, { id: string }>,
+) {
+  return slugs.map((toSlug) => ({
+    orgId,
+    fromType: from.type,
+    fromId: from.id,
+    fromPageId: from.type === "page" ? from.id : null,
+    channelId: from.channelId ?? null,
+    toSlug,
+    toPageId: pages.get(toSlug)?.id ?? null,
+  }));
+}
+
+export async function insertWikiLinks(db: Executor, links: (typeof wikiLinks.$inferInsert)[]) {
+  // At most 100 distinct targets per note, up to 500 notes in a vault batch.
+  for (let i = 0; i < links.length; i += 2000)
+    await db
+      .insert(wikiLinks)
+      .values(links.slice(i, i + 2000))
+      .onConflictDoNothing();
 }
 
 /**
@@ -202,31 +214,12 @@ function resolved(
  * with the ones in `text`. Targets that don't exist yet are kept with no
  * page, and resolve when the page is created.
  */
-export async function syncWikiLinks(
-  db: Executor,
-  orgId: string,
-  from: { type: "page" | "message" | "issue"; id: string; channelId?: string | null },
-  text: string,
-) {
-  const refs = parseWikiLinks(text);
-  const slugs = [...new Set(refs.map((r) => r.slug))];
+export async function syncWikiLinks(db: Executor, orgId: string, from: WikiLinkSource, text: string) {
+  const slugs = linkSlugs(text);
   await db.delete(wikiLinks).where(and(eq(wikiLinks.fromType, from.type), eq(wikiLinks.fromId, from.id)));
   if (slugs.length === 0) return;
   const pages = await pagesBySlug(db, orgId, slugs);
-  await db
-    .insert(wikiLinks)
-    .values(
-      slugs.map((slug) => ({
-        orgId,
-        fromType: from.type,
-        fromId: from.id,
-        fromPageId: from.type === "page" ? from.id : null,
-        channelId: from.channelId ?? null,
-        toSlug: slug,
-        toPageId: pages.get(slug)?.id ?? null,
-      })),
-    )
-    .onConflictDoNothing();
+  await insertWikiLinks(db, wikiLinkRows(orgId, from, slugs, pages));
 }
 
 /**

@@ -17,7 +17,7 @@ import { leanSystem } from "../src/cli-session/lean";
 import { STRATEGIES_HEADING, strategiesForPrompt } from "../src/context/strategy";
 import { STRATEGY_UNDO_MS } from "../src/context/strategy-tools";
 import { aboutStrategy } from "../src/tool-loading";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -40,29 +40,7 @@ async function runOn(
         : { type: "agent", agentId: author.agentId, runId: null, hop: 1, stretchId: null },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { channelId, status: "running" });
 }
 
 async function call(ctx: ToolContext, name: string, input: Record<string, unknown>) {

@@ -19,16 +19,11 @@ import {
   requesterSharedChannels,
   retrieveForRun,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const toolResults = async () =>
+const toolResults = async (f: Fixture) =>
   (await f.db.select().from(schema.agentRunSteps))
     .filter((s) => s.kind === "tool_result")
     .map((s) => s.data as { name: string; content: string; isError: boolean });
@@ -37,7 +32,7 @@ describe("work done in other conversations", () => {
   test("a report made in the DM shows up in #general for the same person, and share_artifact brings it", async () => {
     let originalId = "";
     const prompts: Record<string, string> = {};
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req: ModelRequest) => {
         const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -82,7 +77,7 @@ describe("work done in other conversations", () => {
     expect(prompts.ana).toContain('- DM with ana, 0 min ago: create_artifact → Saved "Relatório semanal de visitas"');
     expect(prompts.ana).toContain(originalId);
     expect(prompts.ana).toContain('"no privado"');
-    const shared = (await toolResults()).find((r) => r.name === "share_artifact");
+    const shared = (await toolResults(f)).find((r) => r.name === "share_artifact");
     expect(shared).toMatchObject({ isError: false });
     expect(shared?.content).toContain("bringing it over from our DM");
     const copies = (await f.db.select().from(schema.artifacts)).filter((a) => a.channelId === f.general.id);
@@ -103,7 +98,7 @@ describe("work done in other conversations", () => {
     await drainOutbox(f.db, f.handlers);
     expect(prompts.bob).not.toContain("DM with");
     expect(prompts.bob).not.toContain(originalId);
-    const refused = (await toolResults()).filter((r) => r.name === "share_artifact").at(-1);
+    const refused = (await toolResults(f)).filter((r) => r.name === "share_artifact").at(-1);
     expect(refused).toMatchObject({ isError: true });
     expect(refused?.content).toContain("not found");
     expect((await f.db.select().from(schema.artifacts)).length).toBe(2);
@@ -113,7 +108,7 @@ describe("work done in other conversations", () => {
 describe("what stays in a DM", () => {
   test("the DM's work shows in a channel only while everyone there is in that DM; files still come when asked", async () => {
     const prompts: string[] = [];
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req: ModelRequest) => {
         const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -159,7 +154,7 @@ describe("what stays in a DM", () => {
 
   test("an administrator outside a private channel reads it too: a DM between others stays out of it", async () => {
     const prompts: string[] = [];
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req: ModelRequest) => {
         const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -207,7 +202,7 @@ describe("what stays in a DM", () => {
 });
 
 test("said in a DM, kept 'everywhere': it reaches that person's runs, never someone else's", async () => {
-  f = await setup({
+  const f = await setup({
     contextTools: true,
     reply: (req: ModelRequest) => {
       const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -258,7 +253,7 @@ describe("memories from a DM", () => {
   };
 
   test("a strong one is never proposed: a proposal would show it to who decides, then to every run", async () => {
-    f = await setup({});
+    const f = await setup({});
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const inDm = { ...memory, orgId: f.org.id, agentId: f.agent.id, createdById: f.owner.id };
     await consolidateItem(f.db, { ...inDm, scopeType: "agent", scopeId: f.agent.id, channelIds: [dm.id] });
@@ -278,7 +273,7 @@ describe("memories from a DM", () => {
   });
 
   test("two people's preferences on the same subject stay two", async () => {
-    f = await setup({});
+    const f = await setup({});
     const bob = await addMember(f.db, f.org.id, "member", "bob");
     const of = (userId: string) => ({
       ...memory,
@@ -295,7 +290,7 @@ describe("memories from a DM", () => {
   });
 
   test("the migration gives old 'everywhere' ones from a DM back to who said them, and nothing else", async () => {
-    f = await setup({});
+    const f = await setup({});
     const deps = { db: f.db, pubsub: f.pubsub };
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const inDm = await postPersonMessage(deps, f.owner.id, f.org.id, dm.id, { body: "entre a gente" });
@@ -334,7 +329,7 @@ describe("memories from a DM", () => {
 
 describe("list_artifacts for agents", () => {
   test("filters: mine, requester's conversations, query, kind, since; with origin and creator", async () => {
-    f = await setup({ artifactTools: true });
+    const f = await setup({ artifactTools: true });
     const bob = await addMember(f.db, f.org.id, "member", "bob");
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     // bob's private channel (ana is not in it), with the agent.
@@ -415,7 +410,7 @@ describe("list_artifacts for agents", () => {
 });
 
 test("a run's recent actions ask who reads a channel or a DM by its own rule: no task's or file's rule in the statement", async () => {
-  f = await setup();
+  const f = await setup();
   const deps = { db: f.db, pubsub: f.pubsub };
   // Observe the actual statements sent via Drizzle. Prepared statement catalogs are connection-local
   // and a PostgreSQL pool may run the channel, the DM and the inspection on three different connections.

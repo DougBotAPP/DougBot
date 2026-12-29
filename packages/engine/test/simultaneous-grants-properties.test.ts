@@ -43,6 +43,36 @@ test("aba0091e63: simultaneous calls share the current settings only until their
   }
 });
 
+test("40c5616251: every CLI access and session transition applies to the next mixed batch", async () => {
+  f = await setup();
+  const { db, org, agent, general } = f;
+  enableCaches(true);
+  for (const approvalsLevel of ["never", "risky", "always"] as const) {
+    for (const cliAccess of ["ask", "workspace", "full"] as const) {
+      for (const cliSession of [false, true, false]) {
+        await db
+          .update(schema.agents)
+          .set({ approvalsLevel, cliSession, cliAccess })
+          .where(eq(schema.agents.id, agent.id));
+        const { result, queries } = await countQueries(() =>
+          Promise.all([
+            approvalsLevelOf(db, org.id, agent.id),
+            effectiveApprovalsLevel(db, { orgId: org.id, agentId: agent.id, channelId: general.id }, null),
+          ]),
+        );
+        const levels = {
+          ask: "always",
+          workspace: approvalsLevel === "always" ? "always" : "risky",
+          full: approvalsLevel,
+        } as const;
+        const expected = cliSession ? levels[cliAccess] : approvalsLevel;
+        expect(result).toEqual([expected, expected]);
+        expect(queries).toBe(1);
+      }
+    }
+  }
+});
+
 test("e2197b2f49: sibling calls keep independent scope sets and see denials on the very next group", async () => {
   f = await setup();
   const { db, agent, org } = f;

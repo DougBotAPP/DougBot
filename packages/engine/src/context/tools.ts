@@ -9,7 +9,6 @@ import {
   gt,
   inArray,
   isNull,
-  lt,
   lte,
   or,
   rowsOf,
@@ -26,17 +25,18 @@ import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-rea
 import { runAuthorityById, UUID } from "../authority";
 import { caches, cachesEnabled, teamMemoryPresenceKey } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
-import { isChannelMember, peopleAllIn, personReach } from "../channels";
+import { peopleAllIn, personReach } from "../channels";
 import { consultationOrigin, expandHandOff } from "../consultations";
 import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
 import { assertNoHouseMaterialLeak } from "../doug-team/protected";
 import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
+import { beforeMessage, storedTime, visibleMessagePage } from "../history/queries";
 import { safeSlice } from "../history/tools";
-import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
+import { type DescribedMessage, describeMessages, messageIdOf, quotableChannels } from "../message-links";
 import { announceMessageMemories } from "../message-memories";
-import { ownTyped } from "../message-origin";
+import { markedOutside, ownTyped } from "../message-origin";
 import { messagePosition, messagePositionOf } from "../message-place";
 import type { ReplyRef } from "../messages";
 import { isQuietNotice, quietNoticeSql } from "../notices";
@@ -445,7 +445,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const text = `${label} id=${h.sourceId} (${h.createdAt.toISOString().slice(0, 10)})${by} ${h.snippet.replace(/\s+/g, " ")}`;
           // Only what came from outside stays in the envelope (ADR 0167): the team's trusted memory, its messages
           // that relay nothing from outside and the wiki read as the team's.
-          const inside = item ? item.trust === "low" : m ? m.meta?.readOutside === true : h.kind !== "wiki";
+          const inside = item ? item.trust === "low" : m ? markedOutside(m.meta) : h.kind !== "wiki";
           return { text, inside };
         });
         const own = shown.filter((l) => !l.inside).map((l) => neutralizeUntrusted(l.text));
@@ -631,7 +631,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             return { content: "Not found.", isError: true };
           }
           return {
-            content: `${from([message.channelId])}${message.meta?.readOutside === true ? neutralizeUntrusted(message.body) : message.body}`,
+            content: `${from([message.channelId])}${markedOutside(message.meta) ? neutralizeUntrusted(message.body) : message.body}`,
           };
         }
         const person = await personRequester(ctx);
@@ -759,7 +759,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             place = { channelId: m.channelId, threadId: m.threadId ?? m.id };
           } else {
             // The message this conversation's agent message was sent because of, read by the person it answers.
-            if (!open) return (await originReadable(ctx, m)) ? conversationText([m], m.id, offset) : notFound;
+            if (!open) return (await originReadable(ctx, m)) ? conversationPage([m], m.id, false, offset) : notFound;
             place = { channelId: m.channelId, threadId: isPanelSession(m.meta) ? m.id : m.threadId };
             pivot = m.createdAt;
             focus = m.id;
@@ -790,169 +790,54 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         // In the agents' DM: only what was said for the same person. Filtered before any page/older-exists decision,
         // so a notice never reveals that hidden messages exist.
         const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx));
-        const byTime = (a: DescribedMessage, b: DescribedMessage) =>
-          a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-        const privateMark = (list: DescribedMessage[]) =>
-          asker && place.channelId === asker.channelId
-            ? list.map((m) => ({ ...m, where: privateFrom(asker.name) }))
-            : list;
-        const key = focus ? messagePositionOf(ctx.orgId, place.channelId, focus) : null;
-        const window = (where: SQL | undefined, order: typeof asc, n: number) =>
-          n === 0
-            ? []
-            : ctx.db
-                .select({ id: messages.id })
-                .from(messages)
-                .where(and(scope, where))
-                .orderBy(order(messages.createdAt), order(messages.id))
-                .limit(n);
-        const olderThan = (at: Date, id: string) =>
-          sql`(${messages.createdAt} < ${at.toISOString()}::timestamptz or (${messages.createdAt} = ${at.toISOString()}::timestamptz and ${messages.id} < ${id}::uuid))`;
-        const newerThan = (at: Date, id: string) =>
-          sql`(${messages.createdAt} > ${at.toISOString()}::timestamptz or (${messages.createdAt} = ${at.toISOString()}::timestamptz and ${messages.id} > ${id}::uuid))`;
-        const fetchVisible = async (
-          where: SQL | undefined,
-          order: "asc" | "desc",
-          max: number,
-        ): Promise<{ id: string; createdAt: Date }[]> => {
-          if (max <= 0) return [];
-          const batch = dm ? Math.max(max * 3, 20) : max;
-          const out: { id: string; createdAt: Date }[] = [];
-          let cursor: { id: string; createdAt: Date } | null = null;
-          while (out.length < max) {
-            const keyset: SQL | undefined = cursor
-              ? order === "desc"
-                ? olderThan(cursor.createdAt, cursor.id)
-                : newerThan(cursor.createdAt, cursor.id)
-              : undefined;
-            const rows: { id: string; createdAt: Date }[] = await ctx.db
-              .select({ id: messages.id, createdAt: messages.createdAt })
+        const page = (where: SQL | undefined, order: typeof asc, count: number) =>
+          visibleMessagePage(dm, count, order === asc, (cursor, size) =>
+            ctx.db
+              .select({ row: { id: messages.id }, at: storedTime })
               .from(messages)
-              .where(and(scope, where, keyset))
-              .orderBy(
-                order === "desc" ? desc(messages.createdAt) : asc(messages.createdAt),
-                order === "desc" ? desc(messages.id) : asc(messages.id),
-              )
-              .limit(batch);
-            if (rows.length === 0) break;
-            if (dm) {
-              const ok = await Promise.all(rows.map((r) => dm.ofMessages([r.id])));
-              for (let i = 0; i < rows.length && out.length < max; i++) if (ok[i] === true) out.push(rows[i]!);
-            } else {
-              for (const r of rows) {
-                if (out.length >= max) break;
-                out.push(r);
-              }
-            }
-            if (rows.length < batch) break;
-            const last = rows[rows.length - 1]!;
-            cursor = { id: last.id, createdAt: last.createdAt };
-          }
-          return out;
-        };
-        if (offset !== null) {
-          // Read on in one message: only the asked message, anchored to the exact key when it is a link.
-          const earlier = pivot
-            ? key
-              ? sql`${messagePosition} <= ${key}`
-              : lte(messages.createdAt, pivot)
-            : undefined;
-          const ids = await window(earlier, desc, 1);
-          const described = await describeMessages(
-            ctx.db,
-            ctx.orgId,
-            ids.map((r) => r.id),
+              .where(and(scope, where, cursor))
+              .orderBy(order(messages.createdAt), order(messages.id))
+              .limit(size),
           );
-          const byId = new Map(described.map((m) => [m.id, m]));
-          let rows = ids.flatMap(({ id }) => byId.get(id) ?? []);
-          if (dm) {
-            const ok = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
-            rows = rows.filter((_, i) => ok[i]);
-          }
-          rows = privateMark(rows);
-          if (focus && !rows.some((r) => r.id === focus)) return notFound;
-          if (rows.length === 0) return { content: `${note}No messages there.` };
-          const read = conversationText(rows, focus, offset);
-          return { ...read, content: note + read.content };
+        let ordered: { id: string }[];
+        let older = false;
+        if (offset !== null) {
+          if (!focus) return notFound;
+          ordered = await page(eq(messages.id, focus), desc, 1);
+        } else if (pivot) {
+          const key = focus ? messagePositionOf(ctx.orgId, place.channelId, focus) : null;
+          const left = Math.ceil(limit / 2);
+          const [before, after] = await Promise.all([
+            page(
+              key ? sql`${messagePosition} <= ${key}` : lte(messages.createdAt, pivot),
+              desc,
+              left + (focus ? 0 : 1),
+            ),
+            page(key ? sql`${messagePosition} > ${key}` : gt(messages.createdAt, pivot), asc, Math.floor(limit / 2)),
+          ]);
+          older = before.length > left;
+          ordered = before.slice(0, left).reverse().concat(after);
+        } else {
+          const where = beforeId ? await beforeMessage(ctx.db, scope, dm, beforeId) : undefined;
+          if (where === null) return notFound;
+          const newest = await page(where, desc, limit + 1);
+          older = newest.length > limit;
+          ordered = newest.slice(0, limit).reverse();
         }
-        const olderVisibleThan = async (row: { id: string; createdAt: Date }) =>
-          (await fetchVisible(olderThan(row.createdAt, row.id), "desc", 1)).length > 0;
-        const buildPage = async (ordered: DescribedMessage[], focusId: string | null) => {
-          if (ordered.length === 0) return { content: "No messages there." };
-          let page = conversationPage(ordered, focusId, false);
-          let hasOlder = page.shown.length < ordered.length;
-          if (!hasOlder && focusId === null && page.shown.length > 0) {
-            const oldest = ordered.find((r) => r.id === page.shown[0]);
-            if (oldest) hasOlder = await olderVisibleThan(oldest);
-          }
-          if (hasOlder) page = conversationPage(ordered, focusId, true);
-          return { content: page.content };
-        };
-        if (focus || pivot) {
-          const found = new Map<string, { id: string; createdAt: Date }>();
-          if (pivot) {
-            const beforeWhere = key ? sql`${messagePosition} <= ${key}` : lte(messages.createdAt, pivot);
-            const afterWhere = key ? sql`${messagePosition} > ${key}` : gt(messages.createdAt, pivot);
-            const before = await fetchVisible(beforeWhere, "desc", Math.ceil(limit / 2));
-            const after = await fetchVisible(afterWhere, "asc", Math.floor(limit / 2));
-            for (const r of [...before, ...after]) found.set(r.id, r);
-          }
-          if (focus) {
-            const [inScope] = await ctx.db
-              .select({ id: messages.id, createdAt: messages.createdAt })
-              .from(messages)
-              .where(and(scope, eq(messages.id, focus)))
-              .limit(1);
-            if (!inScope) return notFound;
-            if (dm && !(await dm.ofMessages([focus]))) return notFound;
-            if (!found.has(focus)) found.set(focus, { id: focus, createdAt: inScope.createdAt });
-          }
-          let rows = (await describeMessages(ctx.db, ctx.orgId, [...found.keys()])).sort(byTime);
-          if (dm) {
-            const ok = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
-            rows = rows.filter((_, i) => ok[i]);
-          }
-          if (focus && !rows.some((r) => r.id === focus)) return notFound;
-          const page = await buildPage(privateMark(rows), focus);
-          return { content: note + page.content };
-        }
-        let anchor: { id: string; createdAt: Date } | null = null;
-        if (beforeId) {
-          const [found] = await ctx.db
-            .select({ id: messages.id, createdAt: messages.createdAt })
-            .from(messages)
-            .where(and(scope, eq(messages.id, beforeId)))
-            .limit(1);
-          if (!found) return notFound;
-          if (dm && !(await dm.ofMessages([found.id]))) return notFound;
-          anchor = found;
-        }
-        const newest = await fetchVisible(
-          anchor ? olderThan(anchor.createdAt, anchor.id) : undefined,
-          "desc",
-          limit + 1,
+        // Descriptions have no guaranteed order. Keep the database order, including sub-millisecond ties.
+        const described = await describeMessages(
+          ctx.db,
+          ctx.orgId,
+          ordered.map((r) => r.id),
         );
-        if (newest.length === 0) return { content: `${note}No messages there.` };
-        const beyond = newest.length > limit ? newest[limit] : undefined;
-        const pool = newest.slice(0, limit);
-        let rows = (
-          await describeMessages(
-            ctx.db,
-            ctx.orgId,
-            pool.map((r) => r.id),
-          )
-        ).sort(byTime);
-        if (dm) {
-          const ok = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
-          rows = rows.filter((_, i) => ok[i]);
-        }
-        rows = privateMark(rows);
-        const page = await buildPage(rows, null);
-        if (page.content !== "No messages there." && beyond && !page.content.includes("Older messages exist:")) {
-          const withOlder = conversationPage(rows, null, true);
-          return { content: note + withOlder.content };
-        }
-        return { content: note + page.content };
+        const visible = dm ? await filterAsync(described, (m) => dm.ofMessages([m.id])) : described;
+        const byId = new Map(visible.map((m) => [m.id, m]));
+        if (focus && !byId.has(focus)) return notFound;
+        const rows = ordered.flatMap(({ id }) => byId.get(id) ?? []);
+        if (!rows.length) return { content: `${note}No messages there.` };
+        if (asker && place.channelId === asker.channelId) for (const m of rows) m.where = privateFrom(asker.name);
+        const result = conversationPage(rows, focus, older, offset, note.length);
+        return { ...result, content: note + result.content };
       },
     },
     {
@@ -1537,135 +1422,69 @@ function cutConversationBody(body: string, messageId: string, limit: number): st
 }
 
 /** One message's text from `offset`, as much as one answer holds. */
-function conversationPart(body: string, messageId: string, offset: number): string {
-  const { offset: from, slice } = safeSlice(body, offset, offset + CONVERSATION_PART_CHARS);
+function conversationPart(body: string, messageId: string, offset: number, limit: number): string {
+  const { offset: from, slice } = safeSlice(body, offset, offset + limit);
   const next = from + slice.length;
   const left = body.length - next;
   return left > 0 ? `${slice}\n[${left} more characters: ${readOn(messageId, next)}]` : slice;
 }
 
 /** One message line: who, where, time to the second, its id and link; `focus` marked, body bounded. */
-function conversationEntry(m: DescribedMessage, focus: string | null) {
+function conversationEntry(m: DescribedMessage, focus: string | null, offset: number | null, limit: number) {
   const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
   const at = `${m.createdAt.toISOString().slice(0, 19).replace("T", " ")} UTC`;
-  const limit = m.id === focus ? CONVERSATION_FOCUS_CHARS : CONVERSATION_MESSAGE_CHARS;
-  return {
-    id: m.id,
-    text: `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} id=${m.id} ${m.link}\n${cutConversationBody(m.body, m.id, limit)}`,
-  };
+  const body =
+    offset === null ? cutConversationBody(m.body, m.id, limit) : conversationPart(m.body, m.id, offset, limit);
+  return `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} id=${m.id} ${m.link}\n${body}`;
 }
 
-const olderMessagesNotice = (id: string) =>
-  `\nOlder messages exist: call ${READ_CONVERSATION_TOOL} with before="${id}" (same channel or thread).`;
-
-/**
- * The messages fit into the space left after `first` (a focus ordered first), centred on it when there is one: the
- * nearest on each side while they fit. Returns the rendered order and the kept rows.
- */
-function fitConversation(rows: DescribedMessage[], focus: string | null, older: boolean) {
-  const rendered = rows.map((m) => conversationEntry(m, focus));
-  let kept: DescribedMessage[] = [];
-  let keptText: string[] = [];
-  const focusAt = focus ? rows.findIndex((m) => m.id === focus) : -1;
-  if (focusAt >= 0) {
-    let from = focusAt;
-    let to = focusAt + 1;
-    let room = CONVERSATION_PAGE_CHARS - ((rendered[focusAt]?.text.length ?? 0) + 2);
-    for (let grew = true; grew; ) {
-      grew = false;
-      const left = rendered[from - 1];
-      if (left && left.text.length + 2 <= room) {
-        from -= 1;
-        room -= left.text.length + 2;
-        grew = true;
-      }
-      const right = rendered[to];
-      if (right && right.text.length + 2 <= room) {
-        room -= right.text.length + 2;
-        to += 1;
-        grew = true;
-      }
-    }
-    kept = rows.slice(from, to);
-    keptText = rendered.slice(from, to).map((e) => e.text);
-  } else {
-    let used = 0;
-    for (let i = rendered.length - 1; i >= 0; i--) {
-      const entry = rendered[i];
-      const row = rows[i];
-      if (!entry || !row) continue;
-      const cost = entry.text.length + (keptText.length > 0 ? 2 : 0);
-      if (keptText.length > 0 && used + cost > CONVERSATION_PAGE_CHARS) break;
-      kept.unshift(row);
-      keptText.unshift(entry.text);
-      used += cost;
-    }
-  }
-  let hasOlder = older;
-  let block = untrustedBlock("workspace messages", keptText.join("\n\n"), 16_000);
-  let notice = hasOlder && kept[0] ? olderMessagesNotice(kept[0].id) : "";
-  // Neutralisation of hostile-looking text can add a few bytes: drop the farthest shown message until the whole result fits.
-  while (kept.length > 1 && block.length + notice.length > CONVERSATION_PAGE_LIMIT) {
-    if (focusAt >= 0 && kept[0]?.id !== focus) {
-      kept.shift();
-      keptText.shift();
-    } else {
-      kept.pop();
-      keptText.pop();
-    }
-    hasOlder = true;
-    block = untrustedBlock("workspace messages", keptText.join("\n\n"), 16_000);
-    notice = hasOlder && kept[0] ? olderMessagesNotice(kept[0].id) : "";
-  }
-  return { content: block + notice, shown: kept.map((m) => m.id) };
-}
-
-/**
- * A `read_conversation` page that fits whole within `CONVERSATION_PAGE_LIMIT`, keeping the newest messages (or the
- * focus and the nearest around it) without dropping a message in the middle. `shown` is the oldest-to-newest order
- * rendered; `shown[0]` is the cursor for `before`.
- */
-function conversationPage(rows: DescribedMessage[], focus: string | null, older = false) {
-  return fitConversation(rows, focus, older);
-}
-
-/**
- * `read_conversation`'s lines: who, where, when and the link above each text. The message asked for (`focus`) is
- * marked and comes first in what a page holds, then the nearest ones on each side; with `offset`, its text from there.
- */
-function conversationText(rows: DescribedMessage[], focus: string | null, offset: number | null): ToolOutput {
-  const asked = rows.find((m) => m.id === focus);
-  if (offset !== null && asked && offset > 0 && offset >= asked.body.length) {
+/** Keep a contiguous window around the focus, or a suffix ending at the newest message for paging. */
+function conversationPage(
+  rows: DescribedMessage[],
+  focus: string | null,
+  older: boolean,
+  offset: number | null,
+  prefix = 0,
+): ToolOutput {
+  const center = focus ? rows.findIndex((m) => m.id === focus) : rows.length - 1;
+  const asked = rows[center];
+  if (!asked) return { content: "No messages there." };
+  if (offset !== null && offset > 0 && offset >= asked.body.length)
     return {
       content: `That message ends at ${asked.body.length} characters: nothing at offset ${offset}.`,
       isError: true,
     };
+  let focusLimit = offset === null ? CONVERSATION_FOCUS_CHARS : CONVERSATION_PART_CHARS;
+  const text = rows.map((m) =>
+    conversationEntry(m, focus, offset, m.id === focus ? focusLimit : CONVERSATION_MESSAGE_CHARS),
+  );
+  const size = (i: number) => (text[i]?.length ?? Infinity) + 2;
+  let from = center;
+  let to = center + 1;
+  let room = CONVERSATION_PAGE_CHARS - prefix - size(center);
+  while (size(from - 1) <= room || size(to) <= room) {
+    if (size(from - 1) <= room) room -= size(--from);
+    if (size(to) <= room) room -= size(to++);
   }
-  const texts = rows.map((m) => {
-    const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
-    const at = `${m.createdAt.toISOString().slice(0, 19).replace("T", " ")} UTC`;
-    const body =
-      m === asked && offset !== null
-        ? conversationPart(m.body, m.id, offset)
-        : cutConversationBody(m.body, m.id, m === asked ? CONVERSATION_FOCUS_CHARS : CONVERSATION_MESSAGE_CHARS);
-    return `${m === asked ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} id=${m.id} ${m.link}\n${body}`;
-  });
-  const size = (i: number) => (texts[i]?.length ?? Number.POSITIVE_INFINITY) + 2;
-  let from = asked ? rows.indexOf(asked) : rows.length - 1;
-  let to = from + 1;
-  let room = CONVERSATION_PAGE_CHARS - size(from);
-  for (let grew = true; grew; ) {
-    grew = false;
-    if (size(from - 1) <= room) {
-      room -= size(--from);
-      grew = true;
-    }
-    if (size(to) <= room) {
-      room -= size(to++);
-      grew = true;
-    }
+  // Neutralising embedded markers can expand text. Never trim the newest entry on a cursor page.
+  for (;;) {
+    const first = rows[from];
+    const notice =
+      (older || from > 0) && first
+        ? `\nOlder messages exist: call ${READ_CONVERSATION_TOOL} with before="${first.id}" (same channel or thread).`
+        : "";
+    const budget = CONVERSATION_PAGE_LIMIT - prefix - notice.length;
+    const block = untrustedBlock("workspace messages", text.slice(from, to).join("\n\n"), budget);
+    if (block.length <= budget) return { content: block + notice };
+    if (to - from === 1) {
+      // Shrink the source slice so the continuation still points into the original message.
+      if (focusLimit <= CONVERSATION_MESSAGE_CHARS)
+        return { content: untrustedBlock("workspace messages", text[center] ?? "", budget - 128) + notice };
+      focusLimit = Math.floor(focusLimit / 2);
+      text[center] = conversationEntry(asked, focus, offset, focusLimit);
+    } else if (from < center) from++;
+    else to--;
   }
-  return { content: untrustedBlock("workspace messages", texts.slice(from, to).join("\n\n"), 16_000) };
 }
 
 /**
@@ -1676,26 +1495,14 @@ function conversationText(rows: DescribedMessage[], focus: string | null, offset
  */
 async function originReadable(ctx: ToolContext, origin: DescribedMessage) {
   const person = await personBehindCall(ctx);
-  if (!person || !(await isChannelMember(ctx.db, ctx.orgId, origin.channelId, person))) return false;
-  const isPublic = origin.channelKind === "channel" && origin.visibility === "public";
-  if (!isPublic && !(await peopleAllIn(ctx.db, ctx.orgId, ctx.channelId, origin.channelId))) return false;
-  const [cited] = await ctx.db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, ctx.orgId),
-        eq(messages.channelId, ctx.channelId),
-        eq(messages.authorAgentId, ctx.agentId),
-        isNull(messages.deletedAt),
-        or(
-          sql`${messages.meta}->'agentDm'->>'fromMessageId' = ${origin.id}`,
-          sql`${messages.meta}->'postedFrom'->>'fromMessageId' = ${origin.id}`,
-        ),
-      ),
-    )
-    .limit(1);
-  return cited !== undefined;
+  const allowed = await quotableChannels(ctx.db, ctx.orgId, ctx.channelId, person, [origin]);
+  if (!allowed.has(origin.channelId)) return false;
+  const rows = await ctx.db.execute(sql`
+    select 1 from ${messages} where org_id = ${ctx.orgId} and channel_id = ${ctx.channelId}
+      and author_agent_id = ${ctx.agentId} and deleted_at is null
+      and (lower(meta->'agentDm'->>'fromMessageId') = ${origin.id}
+        or lower(meta->'postedFrom'->>'fromMessageId') = ${origin.id}) limit 1`);
+  return rowsOf(rows).length > 0;
 }
 /**
  * The DM between this agent and the person its run acts for (`runAuthority`, never message text): what that person
@@ -1749,7 +1556,7 @@ const privateFrom = (name: string) =>
   `your DM with ${name} (private: you may say you know it from there, and give its details here only if ${name} asks)`;
 
 /** Whom the call's run works for in the agents' DM (`readerOf`); the trigger's person without a run. */
-const readerOfCall = (ctx: ToolContext): Promise<string | null> =>
+const readerOfCall = (ctx: ToolContext) =>
   ctx.runId ? readerOfRun(ctx.db, ctx.orgId, ctx.runId) : personBehindCall(ctx);
 
 const NOT_THEIR_RULE =
@@ -1829,50 +1636,22 @@ async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quote
  * or in this run's message right above it ("save the text above as a rule?"). An answer typed instead of a choice, or
  * another choice, agrees to nothing.
  */
-async function agreedOnCard(ctx: ToolContext, person: string, text: string) {
+export async function agreedOnCard(ctx: ToolContext, person: string, text: string) {
   if (!ctx.runId) return false;
-  const cards = await ctx.db
-    .select({
-      question: agentQuestions.text,
-      choices: agentQuestions.choices,
-      answer: agentQuestions.answer,
-      messageId: agentQuestions.messageId,
-      channelId: agentQuestions.channelId,
-      threadId: agentQuestions.threadId,
-    })
-    .from(agentQuestions)
-    .where(
-      and(
-        eq(agentQuestions.orgId, ctx.orgId),
-        eq(agentQuestions.runId, ctx.runId),
-        eq(agentQuestions.status, "answered"),
-        eq(agentQuestions.answeredByUserId, person),
-      ),
-    );
-  for (const card of cards) {
-    if (!card.choices?.length || card.answer !== card.choices[0]) continue;
-    if (saysWords(card.question, text)) return true;
-    if (!card.messageId) continue;
-    // Message ids are UUIDv7: the run's lead text and its card share one transaction, so ids order them, not times.
-    // Only where the card is: text this run posted elsewhere is not what the person saw above it.
-    const [above] = await ctx.db
-      .select({ body: messages.body })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, ctx.orgId),
-          eq(messages.agentRunId, ctx.runId),
-          eq(messages.channelId, card.channelId),
-          card.threadId ? eq(messages.threadId, card.threadId) : isNull(messages.threadId),
-          isNull(messages.deletedAt),
-          lt(messages.id, card.messageId),
-        ),
-      )
-      .orderBy(desc(messages.id))
-      .limit(1);
-    if (above && saysWords(above.body, text)) return true;
-  }
-  return false;
+  // UUIDv7 orders the lead and its card even when their timestamps are identical.
+  const cards = rowsOf<{ question: string; above: string | null }>(
+    await ctx.db.execute(sql`
+      select q.text as question, (
+        select m.body from ${messages} m
+        where m.org_id = q.org_id and m.agent_run_id = q.run_id and m.channel_id = q.channel_id
+          and m.thread_id is not distinct from q.thread_id and m.deleted_at is null and m.id < q.message_id
+        order by m.id desc limit 1
+      ) as above
+      from ${agentQuestions} q
+      where q.org_id = ${ctx.orgId} and q.run_id = ${ctx.runId} and q.status = 'answered'
+        and q.answered_by_user_id = ${person} and q.answer = q.choices[array_lower(q.choices, 1)]`),
+  );
+  return cards.some(({ question, above }) => saysWords(question, text) || (above !== null && saysWords(above, text)));
 }
 
 /** A person's message as a memory's text (ADR 0167): their words as written, within an item's length. */
@@ -2133,7 +1912,7 @@ export function memoryResult(ctx: ToolContext, content: string, update: MemoryUp
  * then each new role and each app turned on (+) or off (−) by handle. No "@": with no reply from the model this is
  * the message's body, where a mention would call those agents in.
  */
-function proposalSummary(
+export function proposalSummary(
   change: string,
   roles: { agent: string; role: string }[],
   apps: { agent: string; line: { label: string; on: boolean } }[],
@@ -2714,6 +2493,7 @@ const newer = (a: ContextItem, b: ContextItem) => a.updatedAt.getTime() > b.upda
  * promoted to the instructions). Pinned items are never dropped.
  */
 export function pickDistinct(candidates: ContextItem[], known: string, referencePattern?: RegExp): ContextItem[] {
+  if (candidates.length < 2 && !known) return candidates.slice();
   const knownText = flat(known);
   const claim = claimIndex(SAME_ITEM);
   const out: ContextItem[] = [];

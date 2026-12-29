@@ -30,6 +30,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 export const ROOT = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -766,9 +767,16 @@ export function runStatusWrites(): {
 }
 
 async function checkRuns(): Promise<Result[]> {
-  const { RUN_TRANSITIONS, isTerminal, canTransition, INTERRUPTED_BY_RESTART, STUCK_ERROR, stopError } = await import(
-    "../packages/engine/src/runs"
-  );
+  const {
+    RUN_TRANSITIONS,
+    isTerminal,
+    canTransition,
+    INTERRUPTED_BY_RESTART,
+    STUCK_ERROR,
+    stopError,
+    continuableEnd,
+    SYSTEM_STOP_REASONS,
+  } = await import("../packages/engine/src/runs");
   const { schema } = await import("../packages/db/src");
   const { isRecoverableDropFailure } = await import("../packages/engine/src/work-recovery");
   const { ACTIVE_RUN_STATUSES } = await import("../packages/engine/src/run-inbox");
@@ -793,6 +801,54 @@ async function checkRuns(): Promise<Result[]> {
     );
   else
     results.push(proved("a.runs.enum", g, "RUN_TRANSITIONS cobre exatamente o enum agent_run_status", statuses.length));
+
+  // d7206067bc, 7172339b58, 9281b13303. A mission used to be stored in the person's slot.
+  const checkContinue = (): Result => {
+    const id = "a.runs.continue";
+    const title =
+      "Continuar exige histórico e uma parada pessoal, limite de passos ou trabalho interrompido pelo provedor";
+    const reasons = [
+      ...SYSTEM_STOP_REASONS,
+      null,
+      "",
+      "canceled_by:",
+      "canceled_by:mission",
+      "canceled-by:ana",
+      "canceled_by:ana",
+      "canceled_by:ana|agent:lodi",
+      "provider_error: timeout",
+      "gave_up: down@Claude: busy",
+      "provider_error: ours@Claude: unavailable",
+      "runner_failed",
+    ];
+    let explored = 0;
+    for (const status of statuses)
+      for (const error of reasons)
+        for (const transcript of [null, {}])
+          for (const workId of [null, "work"])
+            for (const stepLimit of [null, false, true]) {
+              const run = { status, error, transcript, workId };
+              const reply = stepLimit === null ? null : { meta: { stepLimit } };
+              const expected =
+                !!transcript &&
+                ((status === "done" && stepLimit === true) ||
+                  (status === "failed" && !!workId && /^(provider_error:|gave_up:)/.test(error ?? "")) ||
+                  (status === "canceled" && (error === "canceled_by:ana" || error === "canceled_by:ana|agent:lodi")));
+              const actual = continuableEnd(run, reply);
+              explored++;
+              if (actual !== expected)
+                return refuted(
+                  id,
+                  g,
+                  title,
+                  explored,
+                  JSON.stringify({ run, reply, expected, actual }),
+                  "packages/engine/src/runs.ts",
+                );
+            }
+    return proved(id, g, title, explored);
+  };
+  results.push(checkContinue());
 
   // Terminal states: exactly done, failed, canceled, and nothing leaves them.
   const terminal = statuses.filter((s) => isTerminal(s)).sort();
@@ -2308,32 +2364,23 @@ const FIXED_TOP_BAND_SAFE = new Set([
   ".portal-list-moving__veil",
 ]);
 
+const DESKTOP_HEIGHT = 800;
+
+// Within a rule, top and the inset shorthand compete by importance, then declaration order.
+function winningValue(decls: Decl[], prop: string, shorthand?: string) {
+  let winner: Decl | undefined;
+  for (const d of decls)
+    if ((d.prop === prop || d.prop === shorthand) && (d.important || !winner?.important)) winner = d;
+  return winner?.value.trim().toLowerCase();
+}
+
 function fixedInvadesTopBand(decls: Decl[]): boolean {
-  const pos = decls
-    .find((d) => d.prop === "position")
-    ?.value.trim()
-    .toLowerCase();
-  if (pos !== "fixed") return false;
-  const pe = decls
-    .find((d) => d.prop === "pointer-events")
-    ?.value.trim()
-    .toLowerCase();
-  if (pe === "none") return false;
-  const topDecl = decls
-    .find((d) => d.prop === "top")
-    ?.value.trim()
-    .toLowerCase();
-  const insetDecl = decls
-    .find((d) => d.prop === "inset")
-    ?.value.trim()
-    .toLowerCase();
-  const rawTop = topDecl ?? (insetDecl ? (insetDecl.split(/\s+/)[0] ?? "") : "");
+  if (winningValue(decls, "position") !== "fixed" || winningValue(decls, "pointer-events") === "none") return false;
+  const rawTop = splitTop(winningValue(decls, "top", "inset") ?? "", " ")[0];
   if (!rawTop || rawTop === "auto" || rawTop.includes("var(--titlebar-h)")) return false;
   if (rawTop === "0") return true;
-  const pxMatch = /^(-?[\d.]+)px$/.exec(rawTop);
-  if (pxMatch) return Number.parseFloat(pxMatch[1] ?? "999") < 48;
-  if (rawTop.includes("%")) return /^0+%$/.test(rawTop);
-  if (rawTop.includes("vh")) return Number.parseFloat(rawTop) < 5;
+  const length = /^([+-]?(?:\d*\.)?\d+)(px|%|vh)$/.exec(rawTop);
+  if (length) return Number(length[1]) * (length[2] === "px" ? 1 : DESKTOP_HEIGHT / 100) < 48;
   if (rawTop.startsWith("calc(")) {
     const plusPx = /([+-]?\s*[\d.]+)px/.exec(rawTop);
     return !plusPx || Number.parseFloat(plusPx[1]?.replace(/\s+/g, "") ?? "999") < 48;
@@ -2341,21 +2388,20 @@ function fixedInvadesTopBand(decls: Decl[]): boolean {
   return false;
 }
 
-const DESKTOP_ZOOM_WIDTHS = [549, 640, 768, 873, 1280] as const;
+const DESKTOP_ZOOM_ENVS = Array.from({ length: 1280 - 549 + 1 }, (_, i) => ({
+  width: i + 549,
+  height: DESKTOP_HEIGHT,
+  coarse: false,
+}));
 
 export function fixedTopBandFindings(sheet: Sheet): { explored: number; findings: string[] } {
-  const envs: MediaEnv[] = DESKTOP_ZOOM_WIDTHS.map((width) => ({ width, height: 800, coarse: false }));
   const findings: string[] = [];
   let explored = 0;
   for (const rule of sheet.rules) {
     if (!fixedInvadesTopBand(rule.decls)) continue;
-    const activeInZoomedDesktop = envs.some((env) => rule.media.every((q) => mediaTri(q, env) !== F));
+    const activeInZoomedDesktop = DESKTOP_ZOOM_ENVS.some((env) => rule.media.every((q) => mediaTri(q, env) !== F));
     if (!activeInZoomedDesktop) continue;
-    const hiddenByDefault =
-      rule.decls
-        .find((d) => d.prop === "visibility")
-        ?.value.trim()
-        .toLowerCase() === "hidden";
+    const hiddenByDefault = winningValue(rule.decls, "visibility") === "hidden";
     for (const sel of rule.selectors) {
       explored++;
       const cx = parseComplex(sel);
@@ -3173,13 +3219,958 @@ export async function checkChannelRights(): Promise<Result[]> {
   return [proved(id, "c", title, explored)];
 }
 
+// e032f9a290, 629fd02acc, bfc22fe4f3. A thread can refine a destination only if its conversation opens.
+async function checkDriveLinks(): Promise<Result[]> {
+  const { artifactPlace } = await import("../packages/client/src/lib/drive");
+  type Audience = Parameters<typeof artifactPlace>[0]["audience"];
+  const id = "c.drive-links";
+  const title = "Drive: uma thread nunca reabre uma conversa inacessível e cada link leva ao destino certo";
+  const cases: [Audience, ReturnType<typeof artifactPlace>][] = [[{ kind: "workspace" }, null]];
+  for (const flag of [false, true]) {
+    const channel = { kind: "channel", name: "Team", private: flag } as const;
+    cases.push(
+      [channel, { to: "/org/$orgId/c/$channelId", params: { channelId: "c" } }],
+      [{ ...channel, outside: true }, null],
+    );
+  }
+  const peers = [null, { type: "agent", id: "a" }, { type: "person", id: "p" }] as const;
+  for (const peer of peers) {
+    const dm = { kind: "dm", with: peer } as const;
+    cases.push(
+      [
+        dm,
+        peer === null
+          ? null
+          : peer.type === "person"
+            ? { to: "/org/$orgId/dm/person/$userId", params: { userId: peer.id } }
+            : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: peer.id } },
+      ],
+      [{ ...dm, gone: true }, null],
+      [{ ...dm, between: [peers[1], peers[2]] }, null],
+      [{ ...dm, between: [peers[1], peers[2]], gone: true }, null],
+    );
+  }
+  let explored = 0;
+  for (const [audience, target] of cases) {
+    for (const channelId of [null, "c"]) {
+      for (const threadId of [null, "t"]) {
+        explored++;
+        const file = { audience, channelId, threadId };
+        const want =
+          channelId && target
+            ? threadId
+              ? { to: "/org/$orgId/threads/$threadId", params: { threadId } }
+              : target
+            : null;
+        const got = artifactPlace(file);
+        if (!isDeepStrictEqual(got, want))
+          return [
+            refuted(id, "c", title, explored, JSON.stringify({ file, want, got }), "packages/client/src/lib/drive.ts"),
+          ];
+      }
+    }
+  }
+  return [proved(id, "c", title, explored)];
+}
+
+// The four low bits are two users and two roles. Both namespaces deliberately reuse the same ids.
+async function checkDriveSharing(): Promise<Result[]> {
+  const { toggledSharing } = await import("../packages/client/src/lib/drive");
+  const id = "c.drive-sharing";
+  const title = "Drive: cada alternância muda apenas a pessoa ou função escolhida e a última remoção fecha a lista";
+  const actors = (["user", "role"] as const).flatMap((kind) => ["a", "b"].map((id) => ({ kind, id })));
+  const sharing = (mask: number): ReturnType<typeof toggledSharing> => ({
+    mode: mask ? "people" : "conversation",
+    userIds: ["a", "b"].filter((_, i) => mask & (1 << i)),
+    roleIds: ["a", "b"].filter((_, i) => mask & (4 << i)),
+  });
+  let explored = 0;
+  for (let mask = -2; mask < 16; mask++) {
+    const initial =
+      mask === -2 ? undefined : mask === -1 ? { ...sharing(0), mode: "everyone" as const } : sharing(mask);
+    for (const [bit, who] of actors.entries()) {
+      explored++;
+      const want = sharing(Math.max(0, mask) ^ (1 << bit));
+      const next = toggledSharing(initial, who);
+      const got = { ...next, userIds: [...next.userIds].sort(), roleIds: [...next.roleIds].sort() };
+      if (!isDeepStrictEqual(got, want))
+        return [
+          refuted(
+            id,
+            "c",
+            title,
+            explored,
+            JSON.stringify({ initial, who, want, got }),
+            "packages/client/src/lib/drive.ts",
+          ),
+        ];
+    }
+  }
+  return [proved(id, "c", title, explored)];
+}
+
+// Each link has one answer, awaits an automatic check, or needs an explicit request. Only the latter can be retried.
+async function checkLinkReceipts(): Promise<Result[]> {
+  const { LINKS_CHECKED, linkNotice } = await import("../packages/client/src/lib/link-check");
+  const t = ((key: string) => key) as Parameters<typeof linkNotice>[0];
+  const id = "c.link-receipts";
+  const title = "Rascunho: o aviso só confirma acesso quando todos os links verificados abrem";
+  const outcomes = ["automatic", "pending", "unchecked", "open", "broken", "asks_access"] as const;
+  let explored = 0;
+  for (let n = 0; n <= LINKS_CHECKED; n++) {
+    const links = Array.from({ length: n }, (_, i) => `https://${i}.test`);
+    for (let mask = 0; mask < outcomes.length ** n; mask++) {
+      const states = links.map((_, i) => outcomes[Math.floor(mask / outcomes.length ** i) % outcomes.length]);
+      const pending = links.filter((_, i) => states[i] === "pending");
+      const results = links.flatMap((url, i) => {
+        const verdict = states[i];
+        return verdict && verdict !== "pending" && verdict !== "automatic" ? [{ url, verdict }] : [];
+      });
+      const open = n > 0 && states.every((s) => s === "open");
+      const issue = (["asks_access", "broken", "unchecked"] as const).find((v) => states.includes(v));
+      for (const phase of pending.length ? ["idle", "checking", "failed"] : ["idle"]) {
+        explored++;
+        const got = linkNotice(t, {
+          links,
+          results,
+          pending,
+          checking: phase === "checking",
+          failed: phase === "failed",
+        });
+        const action = pending.length > 0 && phase !== "checking";
+        if (
+          Boolean(got?.open) !== open ||
+          (got?.words === "promiseCheck.links.allOpen") !== open ||
+          got?.issue?.verdict !== issue ||
+          Boolean(got?.action) !== action
+        ) {
+          return [
+            refuted(
+              id,
+              "c",
+              title,
+              explored,
+              JSON.stringify({ states, phase, open, issue, action, got }),
+              "packages/client/src/lib/link-check.ts",
+            ),
+          ];
+        }
+      }
+    }
+  }
+  return [proved(id, "c", title, explored)];
+}
+
+// 5345483845, 918ae3fbde. Both contexts can carry an arbitrary subset of the six plural forms.
+async function checkPluralFallbacks(): Promise<Result[]> {
+  const { fillPluralGaps } = await import("../packages/i18n/src/plurals");
+  const { LOCALE_CODES } = await import("../packages/i18n/src/locale");
+  const id = "a.plural-fallbacks";
+  const title = "Cada forma explícita prevalece e só lacunas permitidas recebem o plural do mesmo contexto";
+  const groups = ["files", "files_female"];
+  const keys = groups.flatMap((base) => ["zero", "one", "two", "few", "many", "other"].map((f) => `${base}_${f}`));
+  let explored = 0;
+  for (const code of LOCALE_CODES) {
+    for (let mask = 0; mask < 2 ** keys.length; mask++) {
+      const explicit: Record<string, string> = {};
+      for (const [i, key] of keys.entries()) if (mask & (1 << i)) explicit[key] = key;
+      const expected = { ...explicit };
+      for (const base of groups) {
+        const other = explicit[`${base}_other`];
+        if (!other) continue;
+        if (["pt-BR", "es", "fr", "it"].includes(code)) expected[`${base}_many`] ??= other;
+        if (code === "pt-BR") expected[`${base}_zero`] ??= other;
+      }
+      const input = { group: { ...explicit } };
+      const actual = fillPluralGaps(code, input);
+      explored++;
+      if (
+        !isDeepStrictEqual(input.group, explicit) ||
+        !isDeepStrictEqual(actual, { group: expected }) ||
+        fillPluralGaps(code, actual) !== actual
+      )
+        return [
+          refuted(
+            id,
+            "a",
+            title,
+            explored,
+            JSON.stringify({ code, explicit, input, expected, actual }),
+            "packages/i18n/src/plurals.ts",
+          ),
+        ];
+    }
+  }
+  return [proved(id, "a", title, explored)];
+}
+
+async function checkRootHistory(): Promise<Result[]> {
+  const { prioritizeRootHistory } = await import("../packages/engine/src/message-place");
+  const id = "a.root-history";
+  const title = "Limitar os dois fluxos preserva as respostas prioritárias e o corte do histórico";
+  let explored = 0;
+  // Each bit classifies a row at its exact rank in (created_at, id) order, newest first.
+  for (let length = 0; length <= 10; length++) {
+    for (let mask = 0; mask < 2 ** length; mask++) {
+      const rows = Array.from({ length }, (_, rank) => ({ rank, threadId: mask & (1 << rank) ? "root" : null }));
+      const byPriority = [...rows].sort((a, b) => Number(!!b.threadId) - Number(!!a.threadId));
+      for (let limit = 0; limit <= length + 1; limit++) {
+        const cap = Math.max(1, limit - 1);
+        // Original full sort, global LIMIT and then the before cap.
+        const selected = byPriority.slice(0, limit);
+        const expected = [selected.filter((r) => r.threadId), selected.filter((r) => !r.threadId).slice(0, cap)];
+        const merged = [
+          ...rows.filter((r) => r.threadId).slice(0, limit),
+          ...rows.filter((r) => !r.threadId).slice(0, cap),
+        ].sort((a, b) => a.rank - b.rank);
+        const actual = prioritizeRootHistory(merged, "root", limit);
+        explored++;
+        if (!isDeepStrictEqual(actual, expected))
+          return [
+            refuted(
+              id,
+              "a",
+              title,
+              explored,
+              JSON.stringify({ rows, limit, expected, actual }),
+              "packages/engine/src/message-place.ts",
+            ),
+          ];
+      }
+    }
+  }
+  return [proved(id, "a", title, explored)];
+}
+
+async function checkReactionGroups(): Promise<Result[]> {
+  const { groupReactions } = await import("../packages/engine/src/messages");
+  const id = "a.reaction-groups";
+  const title = "Reações mantêm a ordem de chegada, a contagem e as listas de pessoas e agentes";
+  const reactions = ["👍", "👍🏽", "❤️"];
+  let explored = 0;
+  for (let length = 0; length <= 5; length++) {
+    for (let code = 0; code < 9 ** length; code++) {
+      const rows = Array.from({ length }, (_, i) => {
+        const digit = Math.floor(code / 9 ** i) % 9;
+        return {
+          reaction: reactions[digit % 3] ?? "",
+          userId: digit < 3 ? String(i) : null,
+          agentId: digit >= 6 ? String(i) : null,
+        };
+      });
+      const expected = [...new Set(rows.map((r) => r.reaction))].map((reaction) => {
+        const same = rows.filter((r) => r.reaction === reaction);
+        return {
+          reaction,
+          count: same.length,
+          userIds: same.flatMap((r) => r.userId ?? []),
+          agentIds: same.flatMap((r) => r.agentId ?? []),
+        };
+      });
+      const actual = groupReactions(rows);
+      explored++;
+      if (!isDeepStrictEqual(actual, expected))
+        return [
+          refuted(
+            id,
+            "a",
+            title,
+            explored,
+            JSON.stringify({ rows, expected, actual }),
+            "packages/engine/src/messages.ts",
+          ),
+        ];
+    }
+  }
+  return [proved(id, "a", title, explored)];
+}
+
+// d0e53a444e, f9b3b3fa76. Each old event is a self-loop on the complete receipt state,
+// so an arbitrary sequence from this alphabet preserves each of the starting states.
+async function checkReceiptRetries(): Promise<Result[]> {
+  const { applyReceiptEvent: step } = await import("../packages/client/src/realtime/receipts");
+  const id = "a.receipt-retry";
+  const title = "Depois de uma nova tentativa, os eventos da execução anterior preservam o recibo";
+  const old = { channelId: "c", threadId: "m", messageId: "m", agentId: "a", runId: "old" };
+  const current = { ...old, runId: "new" };
+  const claim = { ...old, type: "message.claimed" } as const;
+  const steer = { ...old, type: "agent.run.steered" } as const;
+  const handoff = { ...old, type: "agent.run.redispatched" as const, newRunId: "new", messageIds: ["m"] };
+  const endings = [
+    { status: "done" },
+    { status: "done", passed: true },
+    { status: "canceled" },
+    { status: "failed", errorCode: "old.error" },
+  ] as const;
+  const late: Parameters<typeof step>[1][] = [
+    claim,
+    steer,
+    handoff,
+    { ...old, type: "agent.run.released" },
+    { ...old, type: "agent.thinking" },
+    { ...old, type: "agent.typing" },
+    { ...old, type: "agent.run", status: "running" },
+    { ...old, type: "message.handled", status: "waiting_input", outage: true, quota: {} },
+    ...endings.flatMap(
+      (e) =>
+        [
+          { ...old, type: "run.finished", ...e },
+          { ...old, type: "message.handled", ...e },
+        ] as const,
+    ),
+  ];
+  let explored = 0;
+  for (const ending of endings) {
+    const initial = step(step({}, claim), { ...old, type: "run.finished", ...ending });
+    for (const start of [{ ...claim, ...current }, { ...steer, ...current }, handoff]) {
+      const retried = step(initial, start);
+      for (const update of [
+        null,
+        { status: "waiting_approval" },
+        { status: "waiting_input", outage: true, quota: {} },
+        ...endings,
+      ] as const) {
+        const state = update ? step(retried, { ...current, type: "run.finished", ...update }) : retried;
+        const expected = structuredClone(state);
+        for (const event of late) {
+          const actual = step(state, event);
+          explored++;
+          if (actual.m?.runOf?.a !== "new" || !isDeepStrictEqual(actual, expected))
+            return [
+              refuted(
+                id,
+                "a",
+                title,
+                explored,
+                JSON.stringify({ ending, start, update, event, expected, actual }),
+                "packages/client/src/realtime/receipts.ts",
+              ),
+            ];
+        }
+      }
+    }
+  }
+  return [proved(id, "a", title, explored)];
+}
+
+async function checkReplyDeadlines(): Promise<Result[]> {
+  const { expectReplies, expireReplies, applyReceiptEvent } = await import("../packages/client/src/realtime/receipts");
+  const { emptyStreams } = await import("../packages/client/src/realtime/streams");
+  const id = "a.reply-deadlines";
+  const title = "A expiração respeita o prazo de cada agente e preserva recibos confirmados";
+  let explored = 0;
+  // Three agents per thread. Each is absent, live for another tick, due now, or overdue.
+  for (let code = 0; code < 4 ** 3; code++)
+    for (let confirmed = 0; confirmed < 2 ** 3; confirmed++) {
+      let state: Parameters<typeof expireReplies>[0] = { streams: emptyStreams, receipts: {} };
+      const live: string[] = [],
+        remaining: string[] = [];
+      let expired = false;
+      for (let i = 0; i < 3; i++) {
+        const slot = Math.floor(code / 4 ** i) % 4;
+        if (!slot) continue;
+        const agentId = String(i);
+        const input = { agentId, messageId: agentId, channelId: "c", threadId: "t" };
+        state = expectReplies(state, { ...input, agentIds: [agentId] }, 3 - slot);
+        if (confirmed & (1 << i))
+          state.receipts = applyReceiptEvent(state.receipts, { ...input, type: "message.claimed", runId: `r${i}` });
+        if (slot === 1) live.push(agentId);
+        else expired = true;
+        if (slot === 1 || confirmed & (1 << i)) remaining.push(agentId);
+      }
+      const before = structuredClone(state);
+      const swept = expireReplies(state, 11, 10);
+      const next = swept ?? state;
+      const actual = Object.values(next.streams.runs)
+        .map((r) => r.agentId)
+        .sort();
+      const receipts = Object.keys(next.receipts).sort();
+      explored++;
+      if (
+        !!swept !== expired ||
+        (swept && !isDeepStrictEqual(swept.channels, ["c"])) ||
+        !isDeepStrictEqual(before, state) ||
+        !isDeepStrictEqual(actual, live) ||
+        !isDeepStrictEqual(receipts, remaining) ||
+        remaining.some((key) => !isDeepStrictEqual(next.receipts[key], before.receipts[key])) ||
+        expireReplies(next, 11, 10)
+      )
+        return [
+          refuted(
+            id,
+            "a",
+            title,
+            explored,
+            JSON.stringify({ before, swept, live, remaining }),
+            "packages/client/src/realtime/receipts.ts",
+          ),
+        ];
+    }
+  return [proved(id, "a", title, explored)];
+}
+
+// 4483beeb60. All lists up to five rows. Each row is another message or a prior copy
+// of the edited id, early or late, pending or written. Other ids are unique.
+async function checkMessageEdits(): Promise<Result[]> {
+  const { upsertMessage } = await import("../packages/client/src/lib/message-order");
+  type Message = Parameters<typeof upsertMessage>[1];
+  const id = "a.message-edits";
+  const title = "Cada edição substitui todas as cópias do mesmo id e preserva a ordem da conversa";
+  let explored = 0;
+  const row = (i: number, digit: number): Message => ({
+    channelId: "c",
+    threadId: null,
+    author: { type: "person", id: "u" },
+    agentRunId: null,
+    mentionedAgentIds: [],
+    id: digit & 4 ? "m" : String(i),
+    body: String(i),
+    createdAt: digit & 1 ? "2026-01-02" : "2026-01-01",
+    ...(digit & 2 ? { local: "pending" as const } : {}),
+  });
+  const edits = Array.from({ length: 4 }, (_, i) => row(6, 4 + i));
+  for (let n = 0; n <= 5; n++)
+    for (let code = 0; code < 8 ** n; code++) {
+      const list = Array.from({ length: n }, (_, i) => row(i, (code >> (3 * i)) & 7));
+      const before = list.slice();
+      for (const edit of edits) {
+        const expected = before.filter((m) => m.id !== "m").concat(edit);
+        const key = (m: Message) => [m.local === "pending" ? 1 : 0, m.createdAt, m.id].join("/");
+        expected.sort((a, b) => (key(a) < key(b) ? -1 : 1));
+        const actual = upsertMessage(list, edit);
+        explored++;
+        if (
+          actual.length !== expected.length ||
+          expected.some((m, i) => actual[i] !== m) ||
+          list.length !== n ||
+          before.some((m, i) => list[i] !== m)
+        )
+          return [
+            refuted(
+              id,
+              "a",
+              title,
+              explored,
+              JSON.stringify({ before, edit, expected, actual }),
+              "packages/client/src/lib/message-order.ts",
+            ),
+          ];
+      }
+    }
+  return [proved(id, "a", title, explored)];
+}
+
+// 24b2c81a59, 1b9c14eec3. Two people, two send ids, local and written copies.
+// Enumerate every subset and every channel/thread partition independently of arrival order.
+async function checkSendIdentity(): Promise<Result[]> {
+  const { buildTimeline, mergeTimeline, withLocalCopies } = await import("../packages/client/src/lib/timeline");
+  type Message = Parameters<typeof buildTimeline>[0][number];
+  const id = "a.send-identity";
+  const title = "A confirmação substitui apenas a cópia da mesma pessoa e cada envio tem sua própria linha";
+  const variants = Array.from(
+    { length: 8 },
+    (_, i): Message => ({
+      channelId: "c",
+      threadId: null,
+      author: { type: "person", id: i & 4 ? "u" : "v" },
+      agentRunId: null,
+      mentionedAgentIds: [],
+      clientId: i & 2 ? "a" : "b",
+      id: String(i),
+      body: String(i),
+      createdAt: "2026-01-01T00:00:00Z",
+      ...(i & 1 ? { local: "pending" as const } : {}),
+    }),
+  );
+  for (let code = 0; code < 3 ** variants.length; code++) {
+    const where = (i: number) => Math.floor(code / 3 ** i) % 3;
+    const channel = variants.filter((_, i) => where(i) === 1);
+    const thread = variants.filter((_, i) => where(i) === 2);
+    const all = [...channel, ...thread];
+    const local = all.filter((m) => m.local);
+    const written = all.filter((m) => !m.local);
+    const expected = all.filter(
+      (m) => !m.local || !written.some((w) => w.author.id === m.author.id && w.clientId === m.clientId),
+    );
+    const page = withLocalCopies(written, local, () => false, local);
+    const rows = buildTimeline(mergeTimeline(channel, [thread]), [], []).filter((r) => r.kind === "message");
+    if (
+      new Set(rows.map((r) => r.key)).size !== rows.length ||
+      rows.length !== expected.length ||
+      page.length !== expected.length ||
+      expected.some((m) => !page.includes(m) || !rows.some((r) => r.message === m))
+    )
+      return [
+        refuted(
+          id,
+          "a",
+          title,
+          code + 1,
+          JSON.stringify({ channel, thread, expected, page, rows }),
+          "packages/client/src/lib/timeline.ts",
+        ),
+      ];
+  }
+  return [proved(id, "a", title, 3 ** variants.length)];
+}
+
+// 036efaf816, 6b59e5611a, bd533ee4c7. Every pair of saved rows, two owners,
+// a current or old version, an empty or occupied mutation queue and the seven-day boundary.
+async function checkSavedAccount(): Promise<Result[]> {
+  const { readSnapshot, SNAPSHOT_VERSION, SNAPSHOT_MAX_AGE_MS } = await import("../packages/client/src/api/snapshot");
+  const id = "a.snapshot-owner";
+  const title = "Só uma conta válida do próprio titular pode abrir a cópia local sem envios pendentes";
+  const now = Date.UTC(2026, 11, 7);
+  const entry = (key: string[], data: unknown) => ({
+    queryKey: key,
+    queryHash: JSON.stringify(key),
+    state: { data, status: "success" },
+  });
+  const me = (id: string) => entry(["me"], { user: { id } });
+  const other = entry(["org", "o", "channels"], []);
+  const rows = [me("u"), me("v"), entry(["me"], { user: { id: "u", deletion: {} } }), entry(["me"], null), other];
+  let explored = 0;
+  for (const owner of ["u", "v"])
+    for (const v of [SNAPSHOT_VERSION, SNAPSHOT_VERSION + 1])
+      for (const age of [0, SNAPSHOT_MAX_AGE_MS, SNAPSHOT_MAX_AGE_MS + 1])
+        for (const mutations of [[], [{}]])
+          for (const first of rows)
+            for (const second of rows) {
+              const queries = [first, second];
+              const raw = JSON.stringify({ owner, v, savedAt: now - age, state: { queries, mutations } });
+              const expected =
+                v === SNAPSHOT_VERSION &&
+                age <= SNAPSHOT_MAX_AGE_MS &&
+                !mutations.length &&
+                queries.includes(other) &&
+                queries.some((q) => q === rows[owner === "u" ? 0 : 1]);
+              explored++;
+              if ((readSnapshot(raw, now) !== null) !== expected)
+                return [refuted(id, "a", title, explored, raw, "packages/client/src/api/snapshot.ts")];
+            }
+  return [proved(id, "a", title, explored)];
+}
+
+// SQL-visible fields of a delivered row. Access control and the retention window are decided on the server.
+async function checkNotifications(): Promise<Result[]> {
+  const { allItems, matchesFilter, upsertInPages, removeFromPages } = await import(
+    "../packages/client/src/lib/notifications"
+  );
+  type Row = Parameters<typeof matchesFilter>[0];
+  const where = "packages/client/src/lib/notifications.ts";
+  const now = Date.UTC(2026, 0, 1);
+  const iso = (offset: number) => new Date(now + offset).toISOString();
+  const stamp = iso(0);
+  const filters = ["all", "mentions", "reactions", "waiting", "unread", "done"] as const;
+  const row: Row = {
+    id: "b",
+    kind: "mention",
+    waiting: false,
+    actors: [],
+    count: 1,
+    source: {},
+    latest: {},
+    readAt: null,
+    doneAt: null,
+    snoozedUntil: null,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  const membership = (n: Row) => {
+    const listed = !["connector_tool_changed", "whatsapp_message"].includes(n.kind);
+    const all = listed && !n.doneAt && (!n.snoozedUntil || n.snoozedUntil <= stamp);
+    return {
+      all,
+      mentions: all && ["dm", "mention", "agent_question", "agent_reply"].includes(n.kind),
+      waiting: all && n.waiting,
+      unread: all && !n.readAt,
+      reactions: all && n.kind === "reaction",
+      done: listed && !!n.doneAt,
+    };
+  };
+  function predicates() {
+    const id = "a.notification-filters";
+    const title = "Os seis filtros seguem as regras da caixa de entrada até no instante em que acaba o adiamento";
+    let cases = 0;
+    for (const kind of [
+      "mention",
+      "dm",
+      "agent_question",
+      "agent_reply",
+      "reaction",
+      "approval",
+      "whatsapp_message",
+      "connector_tool_changed",
+    ])
+      for (const waiting of [false, true])
+        for (const readAt of [null, stamp])
+          for (const doneAt of [null, stamp])
+            for (const snoozedUntil of [null, iso(-1), stamp, iso(1)]) {
+              const item = { ...row, kind: kind as Row["kind"], waiting, readAt, doneAt, snoozedUntil };
+              const expected = membership(item);
+              for (const filter of filters) {
+                cases++;
+                if (matchesFilter(item, filter, now) !== expected[filter])
+                  return refuted(
+                    id,
+                    "a",
+                    title,
+                    cases,
+                    JSON.stringify({ filter, item, expected: expected[filter] }),
+                    where,
+                  );
+              }
+            }
+    return proved(id, "a", title, cases);
+  }
+  function transitions() {
+    const id = "a.notification-order";
+    const title = "Alterar, repetir e remover uma linha entre duas páginas preserva a ordem, os cursores e os totais";
+    const variants: Row[] = [];
+    for (const kind of ["mention", "reaction"] as const)
+      for (const waiting of [true, false])
+        for (const readAt of [null, stamp])
+          for (const doneAt of [null, stamp])
+            for (const updatedAt of [iso(-1), stamp, iso(1)])
+              variants.push({ ...row, kind, waiting, readAt, doneAt, updatedAt });
+    let cases = 0;
+    for (const filter of filters) {
+      // The two fixed rows straddle b in UUID order and tie at the same time.
+      const fixed = ["c", "a"].map((id) => ({
+        ...row,
+        id,
+        kind: filter === "reactions" ? ("reaction" as const) : row.kind,
+        waiting: filter === "waiting",
+        doneAt: filter === "done" ? stamp : null,
+      }));
+      function model(item?: Row) {
+        const rows = item ? [...fixed, item] : fixed;
+        const count = (f: (typeof filters)[number]) => rows.filter((n) => membership(n)[f]).length;
+        const counts = {
+          all: count("all"),
+          unread: count("unread"),
+          mentions: count("mentions"),
+          waiting: count("waiting"),
+          reactions: count("reactions"),
+        };
+        const items = rows
+          .filter((n) => membership(n)[filter])
+          .sort((a, b) => {
+            if (filter !== "done") {
+              if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
+              if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? -1 : 1;
+            }
+            return a.id > b.id ? -1 : 1;
+          });
+        return { items, counts };
+      }
+      const removed = model();
+      for (const before of variants) {
+        const { items, counts } = model(before);
+        const data = {
+          pages: [
+            { items: items.slice(0, 1), counts, nextCursor: "p" },
+            { items: items.slice(1), counts, nextCursor: null },
+          ],
+          pageParams: [null, "p"],
+        };
+        for (const after of variants) {
+          const expected = model(after);
+          const once = upsertInPages(data, filter, after, before, now);
+          const twice = upsertInPages(once, filter, after, after, now);
+          const gone = removeFromPages(twice, after.id, after, now);
+          for (const [result, want] of [
+            [once, expected],
+            [twice, expected],
+            [gone, removed],
+          ] as const) {
+            cases++;
+            const got = { items: allItems(result), counts: result.pages[0]?.counts };
+            if (
+              !isDeepStrictEqual(got, want) ||
+              result.pageParams !== data.pageParams ||
+              !isDeepStrictEqual(
+                result.pages.map((p) => p.nextCursor),
+                ["p", null],
+              )
+            )
+              return refuted(id, "a", title, cases, JSON.stringify({ filter, before, after, want, got }), where);
+          }
+        }
+      }
+    }
+    return proved(id, "a", title, cases);
+  }
+  return [predicates(), transitions()];
+}
+
+// The CLI sees one object. Three field names (ordinary, inherited method, special setter),
+// each absent, optional or required on each side, with a choice specific to that side.
+async function checkToolFields(): Promise<Result[]> {
+  const { toBrainSchema } = await import("../packages/engine/src/tools/schema-compat");
+  const { validateJson } = await import("../packages/engine/src/tools/json-schema");
+  const { repairInput } = await import("../packages/engine/src/tools/repair-input");
+  const names = ["field", "constructor", "__proto__"];
+  const objects = Array.from({ length: 3 ** names.length }, (_, code) => {
+    const state = (i: number) => Math.floor(code / 3 ** i) % 3;
+    const fields = names.filter((_, i) => state(i) > 0);
+    const required = names.filter((_, i) => state(i) === 2);
+    return { fields, required };
+  });
+  const merge = () => {
+    const id = "a.tool-schema";
+    const title =
+      "A conversão para a CLI mantém cada campo e exige as chaves comuns nas alternativas ou todas na conjunção";
+    let cases = 0;
+    for (const mode of ["allOf", "anyOf", "oneOf"])
+      for (const left of objects)
+        for (const right of objects) {
+          const parts = [left, right].map(({ fields, required }, i) => ({
+            properties: Object.fromEntries(fields.map((key) => [key, { enum: [i] }])),
+            required,
+          }));
+          const schema = { [mode]: parts };
+          const out = toBrainSchema(schema);
+          const properties = Object.fromEntries(
+            names.flatMap((name) => {
+              const values = [left, right].flatMap((side, i) => (side.fields.includes(name) ? [i] : []));
+              return values.length ? [[name, { enum: mode === "allOf" ? values.slice(-1) : values }]] : [];
+            }),
+          );
+          const required = names.filter((name) =>
+            mode === "allOf"
+              ? left.required.includes(name) || right.required.includes(name)
+              : left.required.includes(name) && right.required.includes(name),
+          );
+          const given = Array.isArray(out.required) ? out.required : [];
+          cases++;
+          if (!isDeepStrictEqual(out.properties, properties) || !isDeepStrictEqual([...given].sort(), required.sort()))
+            return refuted(
+              id,
+              "a",
+              title,
+              cases,
+              JSON.stringify({ schema, out, properties, required }),
+              "packages/engine/src/tools/schema-compat.ts",
+            );
+        }
+    return proved(id, "a", title, cases);
+  };
+  const membership = () => {
+    const id = "a.tool-arguments";
+    const title = "Apenas as chaves enviadas satisfazem os campos obrigatórios e o reparo conserva todos os valores";
+    let cases = 0;
+    for (const { fields, required } of objects) {
+      const schema = {
+        type: "object",
+        properties: Object.fromEntries(fields.map((k) => [k, { type: "string" }])),
+        required,
+        additionalProperties: false,
+      };
+      for (let bits = 0; bits < 2 ** names.length; bits++) {
+        const keys = names.filter((_, i) => bits & (1 << i));
+        const permitted = required.every((k) => keys.includes(k)) && keys.every((k) => fields.includes(k));
+        const input = Object.fromEntries(keys.map((k) => [k, k]));
+        const valid = !validateJson(schema, input).length;
+        const result = repairInput(schema, input);
+        cases++;
+        if (valid !== permitted || !isDeepStrictEqual(result, permitted ? input : null))
+          return refuted(
+            id,
+            "a",
+            title,
+            cases,
+            JSON.stringify({ schema, input, permitted, valid, result }),
+            "packages/engine/src/tools/repair-input.ts",
+          );
+      }
+    }
+    return proved(id, "a", title, cases);
+  };
+  return [merge(), membership()];
+}
+
+// cb969b4491, 83f16039b8. Start with any choice on an unrestricted tool, then refresh it.
+// Each current default is one the new control actually offers. A second pending tool stays independent.
+async function checkToolReview(): Promise<Result[]> {
+  const { chosenLevel, reviewDecisions, reviewGroups, reviewAgain, acceptAll, confirm } = await import(
+    "../packages/client/src/lib/tool-review"
+  );
+  type Row = import("../packages/client/src/lib/tool-review").ReviewTool;
+  const id = "a.review-refresh";
+  const title = "A revisão mostra e salva a mesma escolha permitida, mesmo após uma atualização ou uma busca";
+  const levels: Row["level"][] = ["read", "write", "approval", "off"];
+  const domains: Row["level"][][] = [levels, ["approval", "off"], ["read", "off"], ["write", "approval", "off"]];
+  const other: Row = {
+    name: "sibling",
+    label: "Sibling",
+    savedLabel: "Other",
+    pending: true,
+    level: "off",
+    sensitive: false,
+    suggested: "read",
+    reason: null,
+    description: "",
+    subject: "other",
+  };
+  let cases = 0;
+  for (const name of ["task", "constructor", "__proto__", "toString"])
+    for (const allowed of domains)
+      for (const level of allowed)
+        for (const pending of [true, false])
+          for (const choice of [undefined, ...levels])
+            for (const decided of [true, false])
+              for (const reverse of [true, false]) {
+                const row: Row = {
+                  ...other,
+                  name,
+                  label: "Chosen",
+                  savedLabel: "Saved",
+                  level,
+                  pending,
+                  sensitive: allowed === domains[1],
+                  levels: allowed === levels || allowed === domains[1] ? undefined : allowed,
+                };
+                const tools = reverse ? [other, row] : [row, other];
+                const state = { levels: choice ? { [name]: choice } : {}, decided: new Set(decided ? [name] : []) };
+                const access = choice && allowed.includes(choice) ? choice : level;
+                for (const action of ["show", "again", "confirm", "all"]) {
+                  const next =
+                    action === "all"
+                      ? acceptAll(state, tools)
+                      : action === "again"
+                        ? reviewAgain(state)
+                        : action === "confirm"
+                          ? confirm(state, row)
+                          : state;
+                  const saved = reviewDecisions(tools, next.levels, next.decided);
+                  const confirmed = !pending || (action === "show" ? decided : action !== "again");
+                  const expected = tools.map((x) =>
+                    x === row
+                      ? { name, access, label: "Saved", confirmed }
+                      : { name: "sibling", access: "off", label: "Other", confirmed: action === "all" },
+                  );
+                  const waiting = tools.filter((_, i) => !expected[i]?.confirmed);
+                  const groups = reviewGroups(next, tools, "chosen");
+                  cases++;
+                  if (
+                    chosenLevel(next, row) !== access ||
+                    !isDeepStrictEqual(saved, expected) ||
+                    !isDeepStrictEqual(groups.pending, waiting) ||
+                    !isDeepStrictEqual(
+                      groups.settled,
+                      tools.filter((x) => !waiting.includes(x)),
+                    ) ||
+                    !isDeepStrictEqual(
+                      groups.hits.map((h) => h.tool),
+                      confirmed ? [] : [row],
+                    ) ||
+                    groups.reviewable !== 1 + Number(pending)
+                  )
+                    return [
+                      refuted(
+                        id,
+                        "a",
+                        title,
+                        cases,
+                        JSON.stringify({
+                          name,
+                          allowed,
+                          level,
+                          pending,
+                          choice,
+                          decided,
+                          reverse,
+                          action,
+                          saved,
+                          expected,
+                          groups,
+                        }),
+                        "packages/client/src/lib/tool-review.ts",
+                      ),
+                    ];
+                }
+              }
+  return [proved(id, "a", title, cases)];
+}
+
+// d0c078caed. The engine is authoritative. Both apps must expose only actions it permits.
+async function checkConnectionRights(): Promise<Result[]> {
+  const { connectionActs } = await import("../packages/client/src/lib/connected");
+  const { mayConnection } = await import("../packages/engine/src/connectors/personal");
+  const id = "c.connection-rights";
+  const title = "As ações de uma conexão respeitam o titular e a permissão de gestão, inclusive para contas pessoais";
+  let cases = 0;
+  for (const ownerUserId of [null, "mine", "other"])
+    for (const manages of [false, true])
+      for (const viaComposio of [false, true]) {
+        const membership: Parameters<typeof mayConnection>[2] = {
+          orgId: "org",
+          orgName: "Org",
+          role: "member",
+          rank: null,
+          roleIds: [],
+          permissions: new Set(manages ? ["read", "manage_connectors"] : ["read"]),
+        };
+        const rights = connectionActs({ ownerUserId, viaComposio }, "mine", manages);
+        const actions = {
+          open: "read",
+          change: "change",
+          rename: "change",
+          giveToAgents: "change",
+          remove: "remove",
+          takeOffAgent: "remove",
+          moveToTeam: "move",
+        } as const;
+        const expected =
+          ownerUserId === "mine"
+            ? [true, true, true, manages]
+            : ownerUserId === "other"
+              ? [false, false, manages, false]
+              : [true, manages, manages, false];
+        for (const key of Object.keys(actions) as (keyof typeof actions)[]) {
+          const act = actions[key];
+          const server = mayConnection({ ownerUserId }, "mine", membership, act);
+          const want = expected[["read", "change", "remove", "move"].indexOf(act)];
+          cases++;
+          if (server !== want || rights[key] !== (server && !(viaComposio && act === "move")))
+            return [
+              refuted(
+                id,
+                "c",
+                title,
+                cases,
+                JSON.stringify({ ownerUserId, manages, viaComposio, key, want, server, rights }),
+                "packages/client/src/lib/connected.ts",
+              ),
+            ];
+        }
+      }
+  return [proved(id, "c", title, cases)];
+}
+
 export async function verifyAll(only?: readonly string[]): Promise<Result[]> {
   const checks: [string, () => Promise<Result[]>][] = [
     ["sight", checkSight],
     ["timeline", checkTimelineWindow],
+    ["history", checkRootHistory],
+    ["reactions", checkReactionGroups],
+    ["message-edits", checkMessageEdits],
+    ["send-identity", checkSendIdentity],
+    ["snapshot", checkSavedAccount],
+    ["notifications", checkNotifications],
+    ["tool-fields", checkToolFields],
+    ["review", checkToolReview],
+    ["connections", checkConnectionRights],
+    ["receipts", checkReceiptRetries],
+    ["receipts", checkReplyDeadlines],
     ["runs", checkRuns],
     ["xml", checkXmlCharacters],
+    ["i18n", checkPluralFallbacks],
     ["agents", checkAgentRights],
+    ["drive", checkDriveLinks],
+    ["drive", checkDriveSharing],
+    ["drive", checkLinkReceipts],
     ["channels", checkChannelRights],
     ["cover", checkCover],
     ["css", checkCss],

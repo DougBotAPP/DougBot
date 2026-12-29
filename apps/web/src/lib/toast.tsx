@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import type { IconName } from "@dougbot/ui";
 import type { AgentAppearance } from "@dougbot/ui/boot";
 import {
@@ -84,10 +85,8 @@ interface ToastTimer {
 export function createToastStore() {
   let toasts: Toast[] = [];
   const timers = new Map<number, ToastTimer>();
-  const listeners = new Set<() => void>();
-  const emit = () => {
-    for (const l of listeners) l();
-  };
+  const listeners = createSignal();
+  const emit = listeners.notify;
   const clearTimers = (id: number) => {
     const entry = timers.get(id);
     if (!entry) return;
@@ -156,12 +155,7 @@ export function createToastStore() {
       emit();
     },
     get: () => toasts,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: listeners.subscribe,
   };
 }
 export type ToastStore = ReturnType<typeof createToastStore>;

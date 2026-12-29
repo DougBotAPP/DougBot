@@ -117,6 +117,4 @@ export function useOpenPlace() {
   };
 }
 
-/** The Doug's own name (what the workspace calls it), else "Doug". */
-export const dougName = (w: Pick<DougCentralWorkspace, "doug"> | undefined, fallback: string) =>
-  w?.doug?.name?.trim() || fallback;
+export { dougName } from "@dougbot/client/lib/doug-central-view";

@@ -1,6 +1,6 @@
 import { ApiError, sessionEnded } from "@dougbot/client/boot";
-import { LiveQueryClient } from "@dougbot/client/lib/live-query-client";
-import { MutationCache, QueryCache } from "@tanstack/react-query";
+import { LiveQueryClient, WorkspaceQueryCache } from "@dougbot/client/lib/live-query-client";
+import { MutationCache } from "@tanstack/react-query";
 
 /**
  * Queries show their errors inline; a
@@ -20,7 +20,7 @@ export function createQueryClient(handlers: {
         refetchOnWindowFocus: false,
       },
     },
-    queryCache: new QueryCache({
+    queryCache: new WorkspaceQueryCache({
       onError: (error) => {
         if (sessionEnded(error)) handlers.onUnauthorized();
       },

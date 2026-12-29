@@ -15,19 +15,14 @@ import {
   pasteReturnPath,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * ADR 0130, addendum 2026-11-15: Frame.io's registration takes no web address of ours, only `localhost`. Its sign-in
  * ends on the person's computer and they paste that address; the code is exchanged with the same redirect.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const SERVER = "https://mcp.frame.io/v1/mcp";
 
@@ -105,7 +100,7 @@ const frameioMcp: McpConnect = async () => {
 
 const publicDns = async () => ["93.184.216.34"];
 
-const depsOf = (http: typeof fetch): CustomDeps => ({
+const depsOf = (f: Fixture, http: typeof fetch): CustomDeps => ({
   db: f.db,
   keyWrappers: [f.keyWrapper],
   publicUrl: "https://chat.example.com",
@@ -115,9 +110,9 @@ const depsOf = (http: typeof fetch): CustomDeps => ({
 });
 
 test("Frame.io signs in through the person's computer: a loopback redirect, a pasted return, the same redirect for the code", async () => {
-  f = await setup();
+  const f = await setup();
   const auth = frameioAuth();
-  const deps = depsOf(auth.http);
+  const deps = depsOf(f, auth.http);
   const started = await connectCustomServer(deps, f.owner.id, f.org.id, {
     serverUrl: SERVER,
     returnTo: "/org/x/settings/connectors",
@@ -144,11 +139,11 @@ test("Frame.io signs in through the person's computer: a loopback redirect, a pa
 });
 
 test("Frame.io takes no key: the catalog offers the sign-in only, and a key sent anyway is refused", async () => {
-  f = await setup();
+  const f = await setup();
   const entry = connectorListing({ oauthApps: {} }).find((e) => e.id === "frameio");
   expect(entry?.auth).toEqual(["oauth"]);
   await expect(
-    connectCustomServer(depsOf(frameioAuth().http), f.owner.id, f.org.id, {
+    connectCustomServer(depsOf(f, frameioAuth().http), f.owner.id, f.org.id, {
       serverUrl: SERVER,
       apiKey: "some-frameio-token",
     }),

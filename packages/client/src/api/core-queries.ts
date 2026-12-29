@@ -1,11 +1,12 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { withLocalCopies } from "../lib/message-order";
+import { type QueryFunctionContext, queryOptions, useQuery } from "@tanstack/react-query";
+import { shareMessagePage, withLiveWork, withLocalCopies } from "../lib/message-order";
 import { SIDEBAR_VIEW_DEFAULT } from "../lib/sidebar-view";
+import { usePreference } from "./api-hooks";
 import { BACK_TO_TAB, channelsQuery, unlessBooting } from "./boot-queries";
 import { cardsInto } from "./cards-seed";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
-import { keys } from "./keys";
+import { keepWithin, keys } from "./keys";
 import { outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
 import type { Agent, Message, SearchFilterInput, SearchKind, SidebarLayout, SidebarView } from "./types";
@@ -69,18 +70,8 @@ export const useChannels = (orgId: string) => useQuery(channelsQuery(useApi(), o
 const listedAgents = (list: Agent[]) => list.filter((a) => a.listed !== false);
 
 /** The team's agents my lists name (`listed`); the directories resolve every agent's name and face (`useAllAgents`). */
-export const useAgents = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agents(orgId),
-    queryFn: () => api.agents.list(orgId),
-    staleTime: 30_000,
-    enabled,
-    select: listedAgents,
-    refetchOnMount: unlessBooting,
-    ...BACK_TO_TAB,
-  });
-};
+export const useAgents = (orgId: string, enabled = true) =>
+  useQuery({ ...allAgentsQuery(useApi(), orgId), enabled, select: listedAgents });
 
 /** A search; with `filters` (ADR 0123) it runs with no words too, as long as one filter is set. */
 export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters?: SearchFilterInput) => {
@@ -93,7 +84,7 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
     enabled: text.length > 0 || filtered,
     // Recheck access and the count after changing or restoring a filter, even on a phone with a warm cache.
     ...(filters ? { staleTime: 0 } : {}),
-    placeholderData: (previous) => previous,
+    placeholderData: keepWithin(keys.org(orgId)),
   });
 };
 
@@ -124,6 +115,28 @@ export const useSidebarView = (orgId: string): SidebarView => {
   );
 };
 
+/** Messages per page: the latest page, then older pages on scroll-up. */
+export const MESSAGES_PAGE = 100;
+/** A thread's root and replies, in one read. */
+export const THREAD_PAGE = 200;
+
+/** Preserve queued sends and any live work that advanced while a complete page was in flight. */
+async function readMessagePage(
+  { client, queryKey }: QueryFunctionContext,
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  threadId?: string,
+) {
+  const start = client.getQueryData<Message[]>(queryKey);
+  const read = await api.chat.messages(orgId, channelId, {
+    ...(threadId === undefined ? { limit: MESSAGES_PAGE } : { threadId, limit: THREAD_PAGE }),
+    onCards: cardsInto(client, orgId, queryKey),
+  });
+  const now = client.getQueryData<Message[]>(queryKey);
+  return withLocalCopies(withLiveWork(read, start, now), now, outbox.has, start);
+}
+
 /**
  * Initial fast channel message query sharing `keys.messages(orgId, channelId)` and `index.html`'s
  * `?limit=100&include=cards` early fetch URL without importing the full `queries.ts` module graph.
@@ -131,35 +144,31 @@ export const useSidebarView = (orgId: string): SidebarView => {
 export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
-    queryFn: async ({ client, queryKey }) => {
-      const start = client.getQueryData<Message[]>(queryKey);
-      const read = await api.chat.messages(orgId, channelId, { limit: 100, onCards: cardsInto(client, orgId) });
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
-    },
+    structuralSharing: shareMessagePage,
+    queryFn: (ctx) => readMessagePage(ctx, api, orgId, channelId),
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
   });
 
+/**
+ * A thread's root and replies (the same cache the channel uses for agent replies). Until they are read, the root
+ * the channel already holds stands in (`isPlaceholderData`): only the replies are still unknown.
+ */
+export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: string, rootId: string) =>
+  queryOptions({
+    queryKey: keys.thread(orgId, channelId, rootId),
+    structuralSharing: shareMessagePage,
+    queryFn: (ctx) => readMessagePage(ctx, api, orgId, channelId, rootId),
+    staleTime: 30_000,
+    refetchOnMount: "always",
+  });
+
 /** Resizing and explicit saves share the sidebar's write queue. Only a resize previews in the shared cache. */
 export function usePatchSidebarLayout(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const key = keys.sidebarView(orgId);
-  const mutationKey = ["sidebar-view", orgId];
-  return useMutation({
-    mutationKey,
-    scope: { id: `sidebar-view:${orgId}` },
-    mutationFn: ({ layout }: { layout: SidebarLayout; resize?: boolean }) => api.orgs.patchSidebarLayout(orgId, layout),
-    onMutate: ({ layout, resize }) => {
-      void qc.cancelQueries({ queryKey: key });
-      if (resize) qc.setQueryData<SidebarView>(key, (view) => view && { ...view, ...layout });
-    },
-    onError: () => {
-      if (qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key });
-    },
-    onSuccess: (view) => {
-      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
-    },
-  });
+  return usePreference(
+    keys.sidebarView(orgId),
+    (api, { layout }: { layout: SidebarLayout; resize?: boolean }) => api.orgs.patchSidebarLayout(orgId, layout),
+    (view, { resize, layout }) => (resize && view ? { ...view, ...layout } : view),
+  );
 }

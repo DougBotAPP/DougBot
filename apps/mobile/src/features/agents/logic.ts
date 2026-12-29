@@ -17,6 +17,7 @@ import { brainPlan } from "@dougbot/client/lib/plans";
 import { mineStatus } from "@dougbot/client/lib/right-hand";
 import type { ExactAi } from "@dougbot/client/lib/simple-mode";
 import type { WorkItem } from "@dougbot/client/lib/working";
+import { cutWhole } from "@dougbot/ui/clip";
 import type { TFunction } from "i18next";
 import { daysAgo, previewOf } from "../shared/logic";
 
@@ -133,12 +134,10 @@ export function rightHandAiLabel(
  * markdown, starting in upper case. Null when nothing plain is left (the profile then shows only the role).
  */
 export function plainRole(instructions: string | null | undefined): string | null {
-  const sentences = (instructions ?? "")
-    .split(/\n+/)
-    .flatMap((l) => l.split(/[.!?;]\s+/))
-    .map((l) => previewOf(l).replace(/[.!?;:]+$/, ""));
-  for (const sentence of sentences) {
-    let line = sentence;
+  // Stop before rendering the remaining instructions. Keep a newline separate from
+  // punctuation followed by spaces, as in the original line-by-line reader.
+  for (const [, part] of (instructions ?? "").matchAll(/([^\n]*?)(?:\n+|[.!?;][^\S\n]+|$)/g)) {
+    let line = previewOf(part ?? "").replace(/[.!?;:]+$/, "");
     // "Você é o Theo, desenvolvedor do Time" → "desenvolvedor do Time"; "Você é o Theo" alone → the next one.
     if (SELF_INTRO.test(line)) {
       const comma = line.indexOf(",");
@@ -146,8 +145,8 @@ export function plainRole(instructions: string | null | undefined): string | nul
     }
     if (line.length < 3) continue;
     if (line.length > PLAIN_MAX) {
-      const cut = line.slice(0, PLAIN_MAX);
-      line = `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).replace(/[,;:]$/, "")}…`;
+      const end = Math.max(line.lastIndexOf(" ", PLAIN_MAX - 1), 40);
+      line = `${cutWhole(line, end).replace(/[,;:]$/, "")}…`;
     }
     return line.charAt(0).toUpperCase() + line.slice(1);
   }

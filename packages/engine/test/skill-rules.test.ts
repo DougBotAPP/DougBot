@@ -42,7 +42,7 @@ import {
   updateSkill,
   withReviewNote,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 const openFixtures: Fixture[] = [];
 async function trackSetup(options?: Parameters<typeof setup>[0]) {
@@ -78,21 +78,11 @@ async function personRun(
         : { type: "person", userId: opts.userId ?? f.owner.id },
     body: opts.body ?? "@dev regra da tarefa",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background: opts.background ?? false,
-      status: opts.status ?? "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, msg.id, {
+    channelId,
+    status: opts.status ?? "running",
+    background: opts.background ?? false,
+  });
   return { msg, run };
 }
 

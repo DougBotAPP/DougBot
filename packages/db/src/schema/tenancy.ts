@@ -11,12 +11,12 @@ import {
   primaryKey,
   smallint,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 
 /**
  * The onboarding's steps, in order (the apps' `ONBOARDING_STEPS`, `packages/client/src/lib/onboarding.ts`): the furthest
@@ -42,7 +42,9 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 /** A stored or sent step as the current list names it: an old name moves to its new step, anything unknown is "done". */
 export function onboardingStepOf(raw: string | null | undefined): OnboardingStep {
   if ((ONBOARDING_STEPS as readonly string[]).includes(raw ?? "")) return raw as OnboardingStep;
-  return LEGACY_ONBOARDING_STEPS[raw as keyof typeof LEGACY_ONBOARDING_STEPS] ?? "done";
+  return Object.hasOwn(LEGACY_ONBOARDING_STEPS, raw ?? "")
+    ? LEGACY_ONBOARDING_STEPS[raw as keyof typeof LEGACY_ONBOARDING_STEPS]
+    : "done";
 }
 
 /** What opens when the app starts (ADR 0108; the apps' `StartPage`, `packages/client/src/api/types.ts`). */
@@ -74,7 +76,7 @@ export const organizations = pgTable("organizations", {
   standingNote: text(),
   standingNotice: text().$type<"shown" | "silent">().notNull().default("shown"),
   /** When `standing` last changed; null: never. */
-  standingChangedAt: timestamp({ withTimezone: true }),
+  standingChangedAt: timestamptz(),
   /** The furthest step its owner's onboarding reached (`done` for one set up any other way). */
   onboardingStep: text().$type<OnboardingStep>().notNull().default("done"),
   /**
@@ -82,7 +84,7 @@ export const organizations = pgTable("organizations", {
    * the workspace. Only a workspace made through the app starts null (`createOrganization` with `onboarding`): the
    * default counts every other one, and every one made before the onboarding was kept, as set up.
    */
-  onboardedAt: timestamp({ withTimezone: true }).defaultNow(),
+  onboardedAt: timestamptz().defaultNow(),
   /**
    * Limits a billing service sets through the operator API (ADR 0079, `limits.ts`); null: no limit, all a
    * self-hosted server ever has. The platform's AI per UTC month is kept in nano-US$, the unit of
@@ -102,7 +104,7 @@ export const organizations = pgTable("organizations", {
   /** What vendors that bill this server per call (X) may charge for the workspace in a UTC month (ADR 0079). */
   limitConnectorNanoUsd: bigint({ mode: "number" }),
   /** When a limit last changed; null: never set. */
-  limitsUpdatedAt: timestamp({ withTimezone: true }),
+  limitsUpdatedAt: timestamptz(),
   /** The month (`YYYY-MM`) and highest share (50, 100) of the platform's AI already told (`platform_ai.threshold`). */
   platformAlertMonth: text(),
   platformAlertPercent: smallint(),
@@ -110,19 +112,19 @@ export const organizations = pgTable("organizations", {
    * Set while an owner's deletion is pending: when the workspace goes for good. It is read-only meanwhile, its work
    * stopped (`closedRefusal`, `openOrg` in `standing.ts`), and restoring it clears the three.
    */
-  deletionDueAt: timestamp({ withTimezone: true }),
-  deletionRequestedAt: timestamp({ withTimezone: true }),
+  deletionDueAt: timestamptz(),
+  deletionRequestedAt: timestamptz(),
   deletionRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
   /** The operator's deletion hold (a legal hold): the deletion waits while it is set. Never shown to the workspace. */
-  deletionHoldAt: timestamp({ withTimezone: true }),
+  deletionHoldAt: timestamptz(),
   deletionHoldReason: text(),
   /**
    * Set while an owner's reset is under way (`org.reset` job): its content goes and it starts over as a new one. The
    * job clears both in the transaction that erases it, so a retry after that erases nothing new.
    */
-  resetRequestedAt: timestamp({ withTimezone: true }),
+  resetRequestedAt: timestamptz(),
   resetRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
 });
 
 export const memberRoleEnum = pgEnum("member_role", ["owner", "member"]);
@@ -135,15 +137,11 @@ export const memberRoleEnum = pgEnum("member_role", ["owner", "member"]);
 export const organizationMembers = pgTable(
   "organization_members",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     role: memberRoleEnum().notNull(),
     /** Last time a WebSocket connection of this person to this organization closed (or opened). */
-    lastSeenAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamptz(),
     /** `@ana` in this organization: unique per org, from the name without accents, editable. */
     handle: text(),
     /** The person's IANA time zone ("hora local"); null = the organization's. */
@@ -158,7 +156,7 @@ export const organizationMembers = pgTable(
     statusText: text(),
     statusEmoji: text(),
     /** When the written status clears itself; null = it stays until changed. */
-    statusUntil: timestamp({ withTimezone: true }),
+    statusUntil: timestamptz(),
     /**
      * What reaches this person's devices as a notification, by category (ADR 0071 §8): `{ "threads": true }`;
      * a category not here keeps its default (`NOTICE_DEFAULTS` in packages/engine/src/notice-prefs.ts).
@@ -210,7 +208,7 @@ export const organizationMembers = pgTable(
      * default. Read through `lodiPrefsOf` and saved by merging (packages/engine/src/right-hand-prefs.ts).
      */
     teamWeek: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.userId] }),
@@ -230,9 +228,7 @@ export const orgRoles = pgTable(
   "org_roles",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     kind: text().$type<"custom" | "everyone">().notNull().default("custom"),
     /** As typed; the `everyone` role's own name is the apps' ("Todos"). */
     name: text().notNull(),
@@ -246,7 +242,7 @@ export const orgRoles = pgTable(
     mentionable: boolean().notNull().default(true),
     /** Its people are listed apart in the people list. */
     hoist: boolean().notNull().default(false),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique().on(t.orgId, t.id),
@@ -262,7 +258,7 @@ export const organizationMemberRoles = pgTable(
     orgId: uuid().notNull(),
     userId: text().notNull(),
     roleId: uuid().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.userId, t.roleId] }),
@@ -285,9 +281,7 @@ export const organizationInvitations = pgTable(
   "organization_invitations",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** Lower-cased. */
     email: text().notNull(),
     role: memberRoleEnum().notNull(),
@@ -304,9 +298,9 @@ export const organizationInvitations = pgTable(
      * whoever sent it may still open it. Ids no longer there are skipped.
      */
     agentIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    acceptedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    acceptedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId), index().on(t.email)],
 );
@@ -323,14 +317,12 @@ export const organizationInviteLinks = pgTable(
   "organization_invite_links",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     role: memberRoleEnum().notNull().default("member"),
     tokenHash: text().notNull().unique(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    revokedAt: timestamp({ withTimezone: true }),
+    expiresAt: timestamptz().notNull(),
+    revokedAt: timestamptz(),
     uses: integer().notNull().default(0),
     /** Cargos an approval starts on (ADR 0184); ids no longer there are skipped. */
     roleIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
@@ -348,7 +340,7 @@ export const organizationInviteLinks = pgTable(
      * or edited with any is a link of its own, which the dialog's defaults never pick up nor renew.
      */
     plain: boolean().notNull().default(true),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -364,16 +356,14 @@ export const organizationJoinRequests = pgTable(
   "organization_join_requests",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     linkId: uuid().references(() => organizationInviteLinks.id, { onDelete: "set null" }),
     /** The account that asked, when signed in. */
     userId: text().references(() => users.id, { onDelete: "cascade" }),
     /** Lower-cased. */
     email: text().notNull(),
     /** When the person proved the address: a code from its mailbox, or a confirmed account asking. */
-    verifiedAt: timestamp({ withTimezone: true }),
+    verifiedAt: timestamptz(),
     name: text().notNull(),
     /** Shown in the app only, never in an email or a push: it is an outsider's text. */
     note: text(),
@@ -386,7 +376,7 @@ export const organizationJoinRequests = pgTable(
     /** Why it was denied, told to the person. */
     reason: text(),
     decidedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
+    decidedAt: timestamptz(),
     /** The invitation an approval sent, when the address wasn't proven. */
     invitationId: uuid().references(() => organizationInvitations.id, { onDelete: "set null" }),
     /** A member who suggested this person (ADR 0090): no link, no proof, so an approval sends an invitation. */
@@ -398,8 +388,8 @@ export const organizationJoinRequests = pgTable(
     passwordHash: text(),
     /** sha256 of the key the asking page keeps, traded once for a sign-in after an approval (ADR 0090). */
     claimHash: text(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("organization_join_requests_pending").on(t.orgId, t.email).where(sql`${t.status} = 'pending'`),
@@ -417,17 +407,15 @@ export const organizationJoinRequests = pgTable(
 export const organizationJoinCodes = pgTable(
   "organization_join_codes",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** Lower-cased. */
     email: text().notNull(),
     codeHash: text(),
     tries: integer().notNull().default(0),
-    sentAt: timestamp({ withTimezone: true }).notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    sentAt: timestamptz().notNull(),
+    expiresAt: timestamptz().notNull(),
     verifiedHash: text(),
-    verifiedUntil: timestamp({ withTimezone: true }),
+    verifiedUntil: timestamptz(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.email] })],
 );
@@ -444,7 +432,7 @@ export const organizationJoinCodeEvents = pgTable(
     orgId: uuid().notNull(),
     mailbox: text().notNull(),
     kind: text().$type<"sent" | "wrong">().notNull(),
-    at: timestamp({ withTimezone: true }).notNull(),
+    at: timestamptz().notNull(),
   },
   (t) => [index().on(t.mailbox, t.at), index().on(t.at)],
 );
@@ -453,16 +441,10 @@ export const organizationJoinCodeEvents = pgTable(
 export const dougCouncils = pgTable(
   "doug_councils",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
+    createdAt: timestamptz().defaultNow().notNull(),
     status: text().$type<"queued" | "running" | "done" | "partial" | "failed" | "cancelled">().notNull(),
     question: text().notNull(),
     shareOpinions: boolean().notNull(),

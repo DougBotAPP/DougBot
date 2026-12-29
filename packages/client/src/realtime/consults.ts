@@ -22,7 +22,7 @@ export interface LiveConsult {
   /** The agent it asked. */
   consultedAgentId: string;
   channelId: string;
-  threadId: string;
+  threadId: string | null;
   /** A question, or work handed off (none: a question). */
   kind?: "question" | "note";
   status: LiveConsultStatus;
@@ -40,20 +40,27 @@ export interface LiveConsult {
 /** Keyed per active handoff (supports parallel delegations from the same `runId`). */
 export type ConsultsState = Record<string, LiveConsult>;
 
-const findKey = (state: ConsultsState, runId: string, consultedAgentId: string, consultationId?: string) => {
-  if (consultationId && state[consultationId]) return consultationId;
-  const matched = Object.entries(state).find(
-    ([, c]) =>
-      c.runId === runId &&
-      ((consultationId && c.consultationId === consultationId) ||
-        (!consultationId && c.consultedAgentId === consultedAgentId) ||
-        (!c.consultationId && c.consultedAgentId === consultedAgentId)),
-  );
-  if (matched) return matched[0];
-  // First consultation for a run uses `runId` directly; parallel siblings get their own distinct key.
-  if (!state[runId]) return runId;
-  return consultationId ? consultationId : `${runId}:${consultedAgentId}`;
-};
+type Identity = Pick<LiveConsult, "runId" | "channelId" | "consultedAgentId" | "consultationId">;
+const sameQuestion = (a: Identity, b: Identity) =>
+  a.runId === b.runId &&
+  a.channelId === b.channelId &&
+  a.consultedAgentId === b.consultedAgentId &&
+  (!a.consultationId || !b.consultationId || a.consultationId === b.consultationId);
+
+function findKey(state: ConsultsState, q: Identity) {
+  const { runId, consultationId, consultedAgentId } = q;
+  // The first question still uses the run key. An older client or server can have a row without an id.
+  const sibling = consultationId ? `id:${consultationId}` : `${runId}:${consultedAgentId}`;
+  if (Object.hasOwn(state, sibling) && state[sibling] && sameQuestion(state[sibling], q)) return sibling;
+  if (Object.hasOwn(state, runId) && state[runId] && sameQuestion(state[runId], q)) return runId;
+  if (!consultationId) {
+    for (const key of Object.keys(state)) if (state[key] && sameQuestion(state[key], q)) return key;
+  } else {
+    const legacy = `${runId}:${consultedAgentId}`;
+    if (state[legacy] && sameQuestion(state[legacy], q)) return legacy;
+  }
+  return !Object.hasOwn(state, runId) ? runId : sibling;
+}
 
 /**
  * A question still "out" this long since the last word of it missed its event: the server gives a question more
@@ -63,33 +70,19 @@ export const CONSULT_ASKING_MAX_MS = 20 * 60_000;
 /** "Infra respondeu. Dev está escrevendo…" until the first words; gone if nothing came for this long. */
 export const CONSULT_BACK_MAX_MS = 3 * 60_000;
 
-const drop = (state: ConsultsState, key: string) => {
-  if (!state[key]) return state;
-  const { [key]: _gone, ...rest } = state;
-  return rest;
-};
-
-/** Drops entries for `runId` once their question is back (the run moved on: it writes, calls another tool, waits). */
-const dropIfBack = (state: ConsultsState, runId: string) => {
+// A returned consultation goes when its run moves on or another turn of the same agent writes the reply.
+// Streaming deltas usually change nothing. Clone the snapshot at most once, even when many siblings finish.
+function dropBack(state: ConsultsState, runId: string, agentId?: unknown, channelId?: unknown) {
   let next = state;
-  for (const [key, c] of Object.entries(state)) {
-    if (c.runId === runId && c.status !== "asking") next = drop(next, key);
+  for (const key in state) {
+    const c = state[key];
+    if (!c || c.status === "asking" || (c.runId !== runId && !(c.agentId === agentId && c.channelId === channelId)))
+      continue;
+    if (next === state) next = { ...state };
+    delete next[key];
   }
   return next;
-};
-
-/**
- * The answer came back as a notice that woke another run of the asker (the asking run had ended):
- * that run writing (or posting) is the asker writing, so the "respondeu" line of the agent there goes.
- */
-const dropBackOf = (state: ConsultsState, agentId: unknown, channelId: unknown) => {
-  if (typeof agentId !== "string" || typeof channelId !== "string") return state;
-  let next = state;
-  for (const [key, c] of Object.entries(state)) {
-    if (c.status !== "asking" && c.agentId === agentId && c.channelId === channelId) next = drop(next, key);
-  }
-  return next;
-};
+}
 
 export function applyConsultEvent(
   state: ConsultsState,
@@ -107,104 +100,76 @@ export function applyConsultEvent(
     channelId?: unknown;
   };
   switch (e.type) {
-    case "agent.consulting": {
-      const ev = event as Extract<ChannelEvent, { type: "agent.consulting" }>;
-      const key = findKey(state, ev.runId, ev.consultedAgentId, ev.consultationId);
-      return {
-        ...state,
-        [key]: {
-          runId: ev.runId,
-          ...(ev.consultationId ? { consultationId: ev.consultationId } : {}),
-          agentId: ev.agentId,
-          consultedAgentId: ev.consultedAgentId,
-          channelId: ev.channelId,
-          threadId: ev.threadId,
-          kind: ev.kind === "note" ? "note" : "question",
-          status: "asking",
-          since: now,
-          at: now,
-        },
-      };
-    }
+    case "agent.consulting":
     case "agent.consulted": {
-      const ev = event as Extract<ChannelEvent, { type: "agent.consulted" }>;
-      const key = findKey(state, ev.runId, ev.consultedAgentId, ev.consultationId);
-      const before = state[key];
+      const ev = event as Extract<ChannelEvent, { type: "agent.consulting" | "agent.consulted" }>;
+      const key = findKey(state, ev);
+      const before = Object.hasOwn(state, key) ? state[key] : undefined;
+      const asking = ev.type === "agent.consulting";
+      // Retransmission of an identified question can't rewind an answer or start its clock again.
+      const replay = asking && ev.consultationId && before?.consultationId === ev.consultationId;
+      if (replay && before.status !== "asking") return state;
+      const consultationId = ev.consultationId ?? (!asking ? before?.consultationId : undefined);
       return {
         ...state,
         [key]: {
           runId: ev.runId,
-          ...(ev.consultationId ? { consultationId: ev.consultationId } : {}),
+          ...(consultationId ? { consultationId } : {}),
           agentId: ev.agentId,
           consultedAgentId: ev.consultedAgentId,
           channelId: ev.channelId,
           threadId: ev.threadId,
-          kind: ev.kind === "note" ? "note" : (before?.kind ?? "question"),
-          status: ev.status,
-          since: before?.since ?? now,
+          kind: ev.kind ?? (asking && !replay ? "question" : (before?.kind ?? "question")),
+          status: asking ? "asking" : ev.status,
+          since: asking && !replay ? now : (before?.since ?? now),
           at: now,
+          ...(replay && before.woke ? { woke: true } : {}),
         },
       };
     }
     // Still out, and its colleague still at it: the line stays.
-    case "agent.consultation": {
-      if (typeof e.runId !== "string") return state;
-      let changed = false;
-      const next: ConsultsState = { ...state };
-      for (const [key, before] of Object.entries(state)) {
-        const match =
-          typeof e.consultationId === "string" && before.consultationId
-            ? before.consultationId === e.consultationId
-            : before.runId === e.runId;
-        if (match && before.status === "asking") {
-          next[key] = { ...before, at: now };
-          changed = true;
-        }
-      }
-      return changed ? next : state;
-    }
-    // A person wrote and the asking run reads it now: the question is still out, but its agent is at work.
+    case "agent.consultation":
     case "agent.run.wait_message": {
       if (typeof e.runId !== "string") return state;
-      const woke = (event as { outcome?: unknown }).outcome === "woke";
-      if (!woke) return state;
-      let changed = false;
-      const next: ConsultsState = { ...state };
-      for (const [key, before] of Object.entries(state)) {
-        if (before.runId === e.runId && before.status === "asking" && !before.woke) {
-          next[key] = { ...before, woke: true };
-          changed = true;
-        }
+      const wake = e.type === "agent.run.wait_message";
+      if (wake && (event as { outcome?: unknown }).outcome !== "woke") return state;
+      let next = state;
+      for (const key in state) {
+        const c = state[key];
+        if (!c || c.runId !== e.runId || c.status !== "asking") continue;
+        if (wake ? c.woke : c.consultationId && e.consultationId && c.consultationId !== e.consultationId) continue;
+        if (next === state) next = { ...state };
+        next[key] = wake ? { ...c, woke: true } : { ...c, at: now };
       }
-      return changed ? next : state;
+      return next;
     }
     case "message.created": {
-      const message = (event as Extract<ChannelEvent, { type: "message.created" }>).message;
-      const runId = message?.agentRunId;
+      const ev = event as Extract<ChannelEvent, { type: "message.created" }>;
+      const { message } = ev;
+      const runId = message?.agentRunId ?? ev.agentRunId;
       // An agent's sticker after its reply (ADR 0091) is no answer: what its run still asks stays out.
       if (!runId || isMediaAfterReply(message?.meta)) return state;
       // "I asked; I'll tell you when the answer comes": the question is still out.
-      const next = dropIfBack(state, runId);
-      return message.author.type === "agent" ? dropBackOf(next, message.author.id, message.channelId) : next;
+      return dropBack(state, runId, message?.author.type === "agent" ? message.author.id : undefined, ev.channelId);
     }
     // It writes its reply now: the line says that instead.
     case "agent.delta":
     case "agent.typing":
-      return typeof e.runId === "string" ? dropBackOf(dropIfBack(state, e.runId), e.agentId, e.channelId) : state;
+      return typeof e.runId === "string" ? dropBack(state, e.runId, e.agentId, e.channelId) : state;
     case "agent.tool":
       // Another tool after the answer: the line says that tool now.
       return typeof e.runId === "string" && e.tool && e.tool !== "ask_agent"
-        ? dropBackOf(dropIfBack(state, e.runId), e.agentId, e.channelId)
+        ? dropBack(state, e.runId, e.agentId, e.channelId)
         : state;
     // The asking turn ended (or paused): a question still out stays on the line until its answer
     // (`agent.consulted`), which wakes the agent even after its turn ended.
     case "run.canceled":
-      return typeof e.runId === "string" ? dropIfBack(state, e.runId) : state;
+      return typeof e.runId === "string" ? dropBack(state, e.runId) : state;
     case "agent.run":
     case "run.finished": {
       if (typeof e.runId !== "string") return state;
       if (["failed", "done", "canceled", "waiting_input", "waiting_approval"].includes(String(e.status)))
-        return dropIfBack(state, e.runId);
+        return dropBack(state, e.runId);
       return state;
     }
     default:
@@ -225,19 +190,19 @@ export function reconcileConsults(
   askedAt: number,
   now = Date.now(),
 ): ConsultsState {
-  const out: ConsultsState = {};
-  for (const [key, c] of Object.entries(state)) {
-    const gone = c.channelId === channelId && c.status === "asking" && c.at < askedAt;
-    if (!gone || open.some((o) => o.runId === c.runId && o.consultedAgentId === c.consultedAgentId)) out[key] = c;
-  }
+  const out: ConsultsState = Object.assign(Object.create(null), state);
+  const keep = new Set<string>();
   for (const o of open) {
-    const key = findKey(out, o.runId, o.consultedAgentId);
-    const known = out[key];
+    if (o.channelId !== channelId) continue;
+    const key = findKey(out, o);
+    keep.add(key);
+    const known = Object.hasOwn(out, key) ? out[key] : undefined;
     if (known && known.status !== "asking") continue;
+    const consultationId = o.consultationId ?? known?.consultationId;
     const since = Date.parse(o.since);
     out[key] = {
       runId: o.runId,
-      ...(known?.consultationId ? { consultationId: known.consultationId } : {}),
+      ...(consultationId ? { consultationId } : {}),
       agentId: o.agentId,
       consultedAgentId: o.consultedAgentId,
       channelId: o.channelId,
@@ -248,6 +213,10 @@ export function reconcileConsults(
       at: now,
       ...(known?.woke ? { woke: true } : {}),
     };
+  }
+  for (const key in state) {
+    const c = state[key];
+    if (c && c.channelId === channelId && c.status === "asking" && c.at < askedAt && !keep.has(key)) delete out[key];
   }
   return out;
 }

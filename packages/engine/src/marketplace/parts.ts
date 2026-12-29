@@ -50,25 +50,17 @@ export function takesRelease(
   return publisherChanged(stamp, released) && !locallyEdited(stamp, current);
 }
 
-export function normalizeKnowledge(items: readonly schema.MarketplaceKnowledgeItem[]) {
-  return items.map((item) => ({
-    kind: item.kind,
-    title: item.title ?? "",
-    content: item.content ?? "",
-    pinned: Boolean(item.pinned),
-  }));
+type KnowledgeRow<K extends string> = { kind: K; title: string; content: string; pinned?: boolean };
+
+function knowledgeValue<K extends string>({ kind, title, content, pinned }: KnowledgeRow<K>) {
+  return { kind, title: title ?? "", content: content ?? "", pinned: Boolean(pinned) };
 }
 
-export function normalizeWrittenKnowledge(
-  rows: ReadonlyArray<{ kind: string; title: string; content: string; pinned: boolean }>,
-) {
-  return rows.map((row) => ({
-    kind: row.kind,
-    title: row.title ?? "",
-    content: row.content ?? "",
-    pinned: Boolean(row.pinned),
-  }));
+export function normalizeKnowledge<K extends string>(items: readonly KnowledgeRow<K>[]) {
+  return items.map((item) => knowledgeValue(item));
 }
+
+export const normalizeWrittenKnowledge = normalizeKnowledge;
 
 export function normalizeBundledSkills(items: readonly schema.MarketplaceBundledSkill[]) {
   return [...items]
@@ -138,18 +130,13 @@ export function currentTrackedKnowledgeValue(
     }
   >,
 ): unknown {
-  const ordered: { kind: string; title: string; content: string; pinned: boolean }[] = [];
+  const ordered: KnowledgeRow<string>[] = [];
   for (const id of knowledgeItemIds) {
     const row = rowsById.get(id);
     if (row?.status !== "active" || row.supersededBy !== null || row.userControlled) {
       return KNOWLEDGE_MODIFIED_SENTINEL;
     }
-    ordered.push({
-      kind: row.kind,
-      title: row.title,
-      content: row.content,
-      pinned: row.pinned,
-    });
+    ordered.push(knowledgeValue(row));
   }
-  return normalizeWrittenKnowledge(ordered);
+  return ordered;
 }

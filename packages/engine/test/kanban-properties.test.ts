@@ -1,10 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { countQueries, eq, schema } from "@dougbot/db";
+import { orgTopic } from "@dougbot/adapters";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
+import { product } from "@dougbot/ui/testing/property";
 import {
   addCardComment,
   createBoard,
   createCard,
+  createKanbanToolSource,
   createList,
+  createOrganization,
   deleteCard,
   deleteCardComment,
   deleteList,
@@ -17,12 +21,16 @@ import {
   listCardActivity,
   NotFoundError,
   searchBoardCards,
+  sweepKanbanRoutineEvents,
+  type ToolContext,
   updateBoard,
   updateCard,
   updateList,
   ValidationError,
+  validateCardValues,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addUser, type Fixture, setup } from "./fixtures";
+import { channelRoutine } from "./routine-fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -47,7 +55,7 @@ async function workspace() {
       .filter((a) => a.kind === "commented")
       .map((a) => a.diff.commentId)
       .sort();
-  return { db, person, bot, orgId: org.id, board, card, read, history };
+  return { fixture: f, db, person, bot, orgId: org.id, board, card, read, history };
 }
 
 test("6d66e6ce9c ce3fd49c06: every accepted concurrent comment has one live id and one event", async () => {
@@ -408,4 +416,580 @@ test("6d66e6ce9c: a deleted item cannot be moved or removed a second time after 
     for (const result of results) if (result.status === "rejected") expect(result.reason).toBeInstanceOf(NotFoundError);
   }
   expect((await getBoard(db, person, orgId, board.id)).lists.map((l) => l.id)).toEqual([card.listId]);
+});
+
+test("96bcf9474d b34af7050e: CSV appends in input order behind archived cards, one history per accepted row, bounded SQL", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const b = await createList({ db }, person, orgId, board.id, { name: "B", stageKind: "won" });
+  await updateBoard({ db }, person, orgId, board.id, { fields });
+  await updateCard({ db }, person, orgId, card.id, { archived: true });
+  const costs: number[] = [];
+  for (const size of [1, 5, 37]) {
+    const rows = Array.from({ length: size }, (_, i) =>
+      [`Deal ${size}.${i}`, i % 2 ? "B" : "Hoje", i, i % 4 === 3 ? "bad" : ""].join(","),
+    );
+    const csv = ["Nome,Lista,__proto__,Prazo", ...rows].join("\n");
+    const { result, queries } = await countQueries(() => importBoardCsv({ db }, person, orgId, board.id, { csv }));
+    costs.push(queries);
+    expect(result.errors.map((e) => e.row)).toEqual(rows.flatMap((_, i) => (i % 4 === 3 ? [i + 1] : [])));
+    expect(result.created).toBe(size - Math.floor(size / 4));
+    const view = await getBoard(db, person, orgId, board.id, { includeArchived: true });
+    const history = await db
+      .select()
+      .from(schema.kanbanCardActivity)
+      .where(eq(schema.kanbanCardActivity.boardId, board.id));
+    expect(view.lists[0]?.cards[0]?.id).toBe(card.id);
+    for (const list of view.lists) {
+      expect(list.cards.map((c) => c.position)).toEqual(list.cards.map((_, i) => i));
+      const added = list.cards.filter((c) => c.title.startsWith(`Deal ${size}.`));
+      const indices = rows.flatMap((_, i) => (i % 4 !== 3 && i % 2 === Number(list.id === b.id) ? [i] : []));
+      expect(added.map((c) => [c.title, c.values[ids[0] ?? ""]])).toEqual(indices.map((i) => [`Deal ${size}.${i}`, i]));
+      for (const c of added)
+        expect(history.filter((h) => h.cardId === c.id)).toMatchObject([
+          {
+            kind: "created",
+            actorId: person.userId,
+            actorType: "person",
+            diff: { listId: list.id, listName: list.name, stageKind: list.stageKind ?? null },
+          },
+        ]);
+    }
+  }
+  expect(Math.max(...costs)).toBeLessThanOrEqual(14);
+});
+
+test("438db165c4: imported cards trigger routines in CSV order with their own ids, excluding rejected rows", async () => {
+  const { fixture, db, person, orgId, board } = await workspace();
+  const routine = await channelRoutine(fixture, { trigger: { type: "event", event: "kanban.card_created" } });
+  for (const name of ["A", "B"]) {
+    const csv = `Title,Due\n${name},\nBad,not-a-day\n${name} next,2028-02-29`;
+    const result = await importBoardCsv({ db }, person, orgId, board.id, { csv });
+    expect(result.created).toBe(2);
+    const cards = (await getBoard(db, person, orgId, board.id)).lists[0]?.cards.slice(1) ?? [];
+    expect(cards).toHaveLength(name === "A" ? 2 : 4);
+    const runs = await db.select().from(schema.routineRuns).where(eq(schema.routineRuns.routineId, routine.id));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.event).toMatchObject({
+      type: "kanban.card_created",
+      dedupeKeys: cards.map((c) => `kanban.card_created:${c.id}`),
+      events: cards.map(({ title, id, listId, due }) => ({ title, cardId: id, listId, boardId: board.id, due })),
+    });
+  }
+});
+test("96bcf9474d: deleting any sibling closes the gap before the next drag", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  for (const name of ["B", "C", "D"]) {
+    await createList({ db }, person, orgId, board.id, { name });
+    await createCard({ db }, person, orgId, board.id, { title: name, listId: card.listId });
+  }
+  for (const index of [2, 1, 1]) {
+    const before = await getBoard(db, person, orgId, board.id);
+    await deleteList({ db }, person, orgId, before.lists[index]?.id ?? "");
+    await deleteCard({ db }, person, orgId, before.lists[0]?.cards[index - 1]?.id ?? "");
+    const after = await getBoard(db, person, orgId, board.id);
+    for (const table of [schema.kanbanCards, schema.kanbanLists]) {
+      const stored = await db
+        .select({ p: table.position })
+        .from(table)
+        .where(eq(table.boardId, board.id))
+        .orderBy(table.position);
+      expect(stored.map((r) => r.p)).toEqual(stored.map((_, i) => i));
+    }
+    for (const siblings of [after.lists, after.lists[0]?.cards ?? []])
+      expect(siblings.map((c) => c.position)).toEqual(siblings.map((_, i) => i));
+  }
+});
+
+test("438db165c4 ce3fd49c06: only open, unfinished, unarchived cards notify once per due or stale window", async () => {
+  const { fixture, db, person, orgId, board, card } = await workspace();
+  for (const event of ["kanban.card_due_soon", "kanban.card_stale"] as const)
+    await channelRoutine(fixture, { trigger: { type: "event", event } });
+  for (const stageKind of ["won", "lost", "open", null] as const) {
+    const { id: listId } = await createList({ db }, person, orgId, board.id, { name: stageKind ?? "Plain", stageKind });
+    for (const done of [false, true])
+      for (const archived of [false, true])
+        await createCard({ db }, person, orgId, board.id, { listId, title: "Lead", done, archived, due: "2029-01-02" });
+  }
+  await deleteCard({ db }, person, orgId, card.id);
+  await db
+    .update(schema.kanbanCards)
+    .set({ stageEnteredAt: new Date("2028-12-01") })
+    .where(eq(schema.kanbanCards.boardId, board.id));
+  const sweep = () => sweepKanbanRoutineEvents({ db }, { now: new Date("2029-01-01T23:59:59Z") });
+  expect(await sweep()).toEqual({ dueSoon: 2, stale: 2 });
+  expect(await sweep()).toEqual({ dueSoon: 0, stale: 0 });
+});
+
+test("96bcf9474d: concurrent CSV batches share remaining capacity and count archived cards", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const remaining = 5;
+  await db.execute(sql`insert into kanban_cards (id,org_id,board_id,list_id,position,title,created_by_type,created_by_id,archived_at)
+    select gen_random_uuid(),${orgId},${board.id},${card.listId},n+3,'History','person',${person.userId},now()
+    from generate_series(1,${KANBAN_LIMITS.cards - remaining - 1}::int) as n`);
+  const batches = await Promise.all(
+    ["A", "B"].map((name) =>
+      importBoardCsv({ db }, person, orgId, board.id, { csv: `Title\n${name}1\n${name}2\n${name}3` }),
+    ),
+  );
+  expect(batches.map((b) => b.created).sort()).toEqual([2, 3]);
+  expect(batches.flatMap((b) => b.errors).map((e) => e.row)).toEqual([3]);
+  const positions = await db
+    .select({ p: schema.kanbanCards.position })
+    .from(schema.kanbanCards)
+    .where(eq(schema.kanbanCards.boardId, board.id))
+    .orderBy(schema.kanbanCards.position);
+  expect(positions.map((c) => c.p)).toEqual(Array.from({ length: KANBAN_LIMITS.cards }, (_, i) => i));
+}, 30000);
+
+test("ce3fd49c06: bad CRM references are local to the row and an empty import leaves the board untouched", async () => {
+  const { db, person, orgId, board } = await workspace();
+  const before = await updateBoard({ db }, person, orgId, board.id, {
+    fields: [
+      { type: "person", id: "u", name: "Person" },
+      { type: "contact", id: "c", name: "Contact" },
+    ],
+  });
+  const bad = ["Invalid,missing,", "Unknown,,bad", `Missing,,${Bun.randomUUIDv7()}`];
+  const run = (rows: string[]) =>
+    importBoardCsv({ db }, person, orgId, board.id, { csv: ["Title,Person,Contact", ...rows].join("\n") });
+  expect((await run(bad)).errors.map((e) => e.row)).toEqual([1, 2, 3]);
+  expect(await getBoard(db, person, orgId, board.id)).toEqual(before);
+  for (const i of [0, 1, 2, 3]) {
+    const rows = [...bad];
+    rows.splice(i, 0, `Valid,${person.userId},`);
+    const result = await run(rows);
+    expect(result.created).toBe(1);
+    expect(result.errors.map((e) => e.row)).toEqual([1, 2, 3, 4].filter((r) => r !== i + 1));
+  }
+});
+
+test("96bcf9474d ce3fd49c06: a combined move records every transition in one insert regardless of the changed fields", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const other = await createList({ db }, person, orgId, board.id, { name: "Other" });
+  await updateBoard({ db }, person, orgId, board.id, { fields });
+  for (const archived of [true, false]) {
+    const plain = await countQueries(() => updateCard({ db }, person, orgId, card.id, { listId: other.id }));
+    const combined = await countQueries(() =>
+      updateCard({ db }, person, orgId, card.id, {
+        listId: card.listId,
+        archived,
+        done: archived,
+        title: String(archived),
+        values: record(Number(archived)),
+        links: archived ? [{ kind: "mail", id: "m1" }] : [],
+      }),
+    );
+    const { items } = await listCardActivity(db, person, orgId, card.id);
+    const kinds = items.map((a) => a.kind);
+    const count = archived ? 1 : 2;
+    expect(kinds.filter((k) => k === "moved")).toHaveLength(2 * count);
+    expect(kinds.filter((k) => k === "updated")).toHaveLength(count);
+    expect(kinds.filter((k) => k === "values_changed")).toHaveLength(count);
+    expect(kinds).toContain(archived ? "archived" : "restored");
+    expect(kinds).toContain(archived ? "linked" : "unlinked");
+    // Changing the title also checks subscribers to card_updated.
+    expect(combined.queries).toBe(plain.queries + 1);
+  }
+});
+
+test("ce3fd49c06: a private board broadcasts one refresh per nonempty import, none for denied or invalid rows", async () => {
+  const { fixture, db, person, bot, orgId, board } = await workspace();
+  await updateBoard({ db }, person, orgId, board.id, { audience: { mode: "owner" } });
+  const events: unknown[] = [];
+  fixture.pubsub.subscribe(orgTopic(orgId), (e) => events.push(e));
+  for (const n of [1, 3, 12]) {
+    const csv = ["Nome,Due", ...Array.from({ length: n }, (_, i) => `T${i},`)].join("\n");
+    const run = (actor: typeof person | typeof bot, csv: string) =>
+      importBoardCsv(fixture, actor, orgId, board.id, { csv });
+    await expect(run(bot, csv)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await run(person, csv.replace(/,$/gm, ",invalid"))).created).toBe(0);
+    expect(events).toHaveLength(0);
+    expect((await run(person, csv)).created).toBe(n);
+    expect(events.splice(0)).toEqual([{ type: "org.broadcast", orgId, event: { type: "kanban.changed" } }]);
+  }
+});
+
+test("ce3fd49c06: every page is a slice of the same stable order, including ties, missing values and past the end", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const second = await createList({ db }, person, orgId, board.id, { name: "B", stageKind: "won" });
+  await deleteCard({ db }, person, orgId, card.id);
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    id: Bun.randomUUIDv7(),
+    orgId,
+    boardId: board.id,
+    listId: i % 2 ? second.id : card.listId,
+    position: Math.floor(i / 2),
+    title: ["C", "Á", "D"][i % 3] ?? "",
+    createdById: person.userId,
+    createdByType: person.type,
+    due: i % 4 === 0 ? null : `2029-01-0${(i % 3) + 1}`,
+    values: Object.fromEntries<number>(i % 3 === 0 ? [] : [["__proto__", i % 4 === 1 ? 10 : 2]]),
+    labels: i % 2 ? ["ok"] : [],
+    members: i % 3 ? [{ type: person.type, id: person.userId }] : [],
+    createdAt: new Date(1000 * i),
+    updatedAt: new Date((12 - i) * 1000),
+    stageEnteredAt: new Date((i % 5) * 1000),
+  }));
+  await db.insert(schema.kanbanCards).values([...items].reverse());
+  for (const sortBy of [
+    "position",
+    "title",
+    "due",
+    "field:__proto__",
+    "field:constructor",
+    "updatedAt",
+    "stageEnteredAt",
+    "createdAt",
+    "other",
+  ]) {
+    for (const sortDir of ["asc", "desc"] as const) {
+      const dir = sortDir === "asc" ? 1 : -1;
+      const key = (c: (typeof items)[number]) => {
+        switch (sortBy) {
+          case "title":
+            return c.title;
+          case "due":
+            return c.due;
+          case "field:__proto__":
+            return Object.entries(c.values)[0]?.[1];
+          case "field:constructor":
+            return null;
+          case "createdAt":
+          case "updatedAt":
+          case "stageEnteredAt":
+            return c[sortBy].getTime();
+          default:
+            return (c.listId === second.id ? 6 : 0) + c.position;
+        }
+      };
+      const expected = [...items]
+        .sort((a, b) => {
+          const x = key(a),
+            y = key(b);
+          if (x == null || y == null) return Number(x == null) - Number(y == null);
+          return dir * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)));
+        })
+        .map((c) => c.id);
+      for (const offset of [0, 5, 10, 12, 100]) {
+        const got = await searchBoardCards(db, person, orgId, board.id, { sortBy, sortDir, limit: 5, offset });
+        expect([got.cards.map((c) => c.id), got.total, got.hasMore]).toEqual([
+          expected.slice(offset, offset + 5),
+          12,
+          offset + 5 < 12,
+        ]);
+      }
+    }
+  }
+  for (const member of [true, false])
+    for (const label of [true, false]) {
+      const found = await searchBoardCards(db, person, orgId, board.id, {
+        memberId: member ? person.userId : undefined,
+        label: label ? "ok" : undefined,
+        sortBy: "createdAt",
+      });
+      const wanted = items.filter((_, i) => (!member || i % 3 !== 0) && (!label || i % 2 === 1));
+      expect(found.cards.map((c) => c.id)).toEqual(wanted.map((c) => c.id));
+    }
+  await updateList({ db }, person, orgId, card.listId, { staleAfterHours: 1 });
+  await updateList({ db }, person, orgId, second.id, { staleAfterHours: 1 });
+  for (const [i, row] of items.entries()) {
+    await db
+      .update(schema.kanbanCards)
+      .set({
+        archivedAt: i % 5 === 0 ? new Date() : null,
+        done: i % 4 === 0,
+        values: { ...row.values, note: "MiXeD", tags: i % 3 ? ["Blue", "Red"] : ["blue"] },
+      })
+      .where(eq(schema.kanbanCards.id, row.id));
+  }
+  for (const archived of [false, true])
+    for (const staleOnly of [false, true]) {
+      const available = items.filter(
+        (_, i) => archived === (i % 5 === 0) && (!staleOnly || (!archived && i % 4 !== 0 && i % 2 === 0)),
+      );
+      const filters: (Record<string, string> | undefined)[] = [
+        undefined,
+        { note: "mixed", tags: "Blue" },
+        { ["__proto__"]: "10" },
+      ];
+      for (const fieldFilters of filters) {
+        const expected = available.filter(
+          (c) =>
+            !fieldFilters ||
+            (Object.hasOwn(fieldFilters, "tags") ? c.members.length > 0 : Object.values(c.values).includes(10)),
+        );
+        const got = await searchBoardCards(db, person, orgId, board.id, {
+          archived,
+          staleOnly,
+          fieldFilters,
+          sortBy: "createdAt",
+        });
+        expect(got.cards.map((c) => c.id)).toEqual(expected.map((c) => c.id));
+        expect(got.total).toBe(expected.length);
+      }
+    }
+}, 30000);
+
+test("ce3fd49c06: literal punctuation only matches cards containing it", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  for (const q of ["%", "_", "\\", "a_b", "c%d", "\\%"]) {
+    const special = await createCard({ db }, person, orgId, board.id, {
+      title: "Match",
+      description: `Before ${q} after`,
+      listId: card.listId,
+    });
+    const result = await searchBoardCards(db, person, orgId, board.id, { q });
+    expect(result.cards.map((c) => c.id)).toEqual([special.id]);
+    await deleteCard({ db }, person, orgId, special.id);
+  }
+});
+
+test("ce3fd49c06: agent search and details read just the page, retain labels and deny private boards", async () => {
+  const { fixture, db, person, orgId, board, card } = await workspace();
+  const ctx = { db, orgId, agentId: fixture.agent.id, channelId: fixture.general.id, runId: "" } as ToolContext;
+  const tools = await createKanbanToolSource({}).tools(ctx);
+  await updateBoard({ db }, person, orgId, board.id, {
+    labels: [{ id: "l", name: "Team", color: "red" }],
+    fields: [{ id: "v", name: "Revenue", type: "number" }],
+  });
+  await updateCard({ db }, person, orgId, card.id, { labels: ["l"], values: { v: 42 } });
+  await addCardComment({ db }, person, orgId, card.id, "A comment");
+  await createCard({ db }, person, orgId, board.id, { listId: card.listId, title: "Other" });
+  for (const mode of ["everyone", "owner"] as const) {
+    await updateBoard({ db }, person, orgId, board.id, { audience: { mode } });
+    for (const name of ["get_board_card", "search_board_cards"]) {
+      const tool = tools.find((t) => t.name === name);
+      if (!tool) throw Error(name);
+      const detail = name === "get_board_card";
+      const { result, queries } = await countQueries(() =>
+        tool.execute(detail ? { card_id: card.id } : { board_id: board.id, limit: 1 }, ctx),
+      );
+      if (mode === "owner") {
+        expect(result.isError).toBe(true);
+        for (const word of ["Team", "Revenue", card.title, "A comment"]) expect(result.content).not.toContain(word);
+      } else {
+        for (const word of ["Team", "Revenue", card.title]) expect(result.content).toContain(word);
+        expect(result.content).not.toContain("Other");
+        if (detail) expect(result.content).toContain("A comment");
+        else expect(result.data).toMatchObject({ total: 2, hasMore: true });
+        expect(queries).toBeLessThanOrEqual(3);
+      }
+    }
+  }
+});
+
+// ce3fd49c06 b34af7050e. Resolve custom fields inside this workspace, without sharing verdicts across imports.
+test("board CSV references: unknown, malformed and foreign values fail only their own rows", async () => {
+  const { db, person, orgId, board, card, read } = await workspace();
+  const stranger = await addUser(db, "stranger");
+  const { organization: other } = await createOrganization(db, stranger.id, { name: "Other" });
+  const local = "abbacafe-1234-4321-9234-000000000001";
+  const foreign = "abbacafe-1234-4321-9234-000000000002";
+  await db.insert(schema.crmContacts).values([
+    { orgId, id: local, name: "Local" },
+    { orgId: other.id, id: foreign, name: "Foreign" },
+  ]);
+  await updateBoard({ db }, person, orgId, board.id, {
+    fields: [
+      { type: "contact", id: "__proto__", name: "Client" },
+      { type: "person", id: "constructor", name: "Person" },
+      { type: "date", id: "date", name: "Day" },
+    ],
+  });
+  const mapping = { Buyer: "__proto__", Owner: "constructor" };
+  const run = (rows: string[]) =>
+    importBoardCsv({ db }, person, orgId, board.id, { csv: ["Title,Buyer,Owner,Day", ...rows].join("\n"), mapping });
+  const cases = [
+    ...product(
+      [local, local.toUpperCase(), foreign, "broken", ""],
+      [person.userId, person.userId.toUpperCase(), stranger.id, ""],
+      ["", "bad"],
+    ),
+  ];
+  const lines = cases.map(([contact, user, date], i) => [String(i), contact, user, date].join(","));
+  const valid = cases.map(
+    ([contact, user, date]) =>
+      (!contact || contact.toLowerCase() === local) && (!user || user === person.userId) && !date,
+  );
+  for (const order of [lines.map((_, i) => i), lines.map((_, i) => i).reverse()]) {
+    const result = await run(order.map((i) => lines[i] ?? ""));
+    expect(result.errors.map((e) => e.row)).toEqual(order.flatMap((i, k) => (valid[i] ? [] : [k + 1])));
+    expect(result.created).toBe(valid.filter(Boolean).length);
+  }
+  const saved = (await getBoard(db, person, orgId, board.id)).lists[0]?.cards.slice(1) ?? [];
+  for (const row of saved) {
+    const [contact, user] = cases[Number(row.title)] ?? [];
+    expect(row.values).toEqual({ ...(contact && { ["__proto__"]: local }), ...(user && { constructor: user }) });
+  }
+  await updateCard({ db }, person, orgId, card.id, { values: { ["__proto__"]: local.toUpperCase() } });
+  expect((await read()).values).toEqual({ ["__proto__"]: local });
+  await db.delete(schema.crmContacts).where(eq(schema.crmContacts.id, local));
+  expect((await run([lines[0] ?? ""])).created).toBe(0);
+  await updateCard({ db }, person, orgId, card.id, { values: { constructor: person.userId } });
+  expect((await read()).values).toEqual({ ["__proto__"]: local, constructor: person.userId });
+});
+
+test("board CSV references: SQL cost depends on reference kinds, not row or distinct id counts", async () => {
+  const { db, person, orgId, board } = await workspace();
+  const local = "abbacafe-1234-4321-9234-000000000003";
+  await db.insert(schema.crmContacts).values({ orgId, id: local, name: "Customer" });
+  await updateBoard({ db }, person, orgId, board.id, {
+    fields: [
+      { type: "person", id: "u", name: "User" },
+      { type: "contact", id: "c", name: "Client" },
+    ],
+  });
+  for (const n of [2, 33, KANBAN_LIMITS.csvRows]) {
+    const rows = Array.from({ length: n }, (_, i) =>
+      [`row ${i}`, person.userId, i % 2 ? Bun.randomUUIDv7() : local].join(","),
+    );
+    const csv = ["Title,User,Client", ...rows].join("\n");
+    const { queries, result } = await countQueries(() => importBoardCsv({ db }, person, orgId, board.id, { csv }));
+    expect(result.errors.map((e) => e.row)).toEqual(rows.flatMap((_, i) => (i % 2 ? [i + 1] : [])));
+    expect(result.created).toBe(Math.ceil(n / 2));
+    expect(queries).toBeGreaterThan(0);
+    expect(queries).toBeLessThanOrEqual(16);
+  }
+});
+
+test("board CSV references: field errors take precedence over directory checks, and people over contacts", async () => {
+  const { db, person, orgId, board } = await workspace();
+  await updateBoard({ db }, person, orgId, board.id, {
+    fields: [
+      { type: "contact", id: "c", name: "Client" },
+      { type: "person", id: "u", name: "User" },
+      { type: "date", id: "d", name: "Day" },
+    ],
+  });
+  const unknown = Bun.randomUUIDv7();
+  const rows = [
+    "Title,Client,User,Day,Due",
+    `ok,${unknown},missing,,bad`,
+    `ok,${unknown},missing,bad,`,
+    `ok,broken,missing,bad,`,
+    `ok,,nul\0id,,`,
+    ",broken,missing,bad,",
+  ];
+  const result = await importBoardCsv({ db }, person, orgId, board.id, { csv: rows.join("\n") });
+  expect(result.errors.map((e) => e.message)).toEqual([
+    "Person field references non-member user",
+    "A due date is a day, YYYY-MM-DD",
+    "Contact field references unknown CRM contact",
+    'Field "User" requires a user id',
+    "Missing card title",
+  ]);
+  expect(result.created).toBe(0);
+});
+
+test("board CSV references: protected text survives export and reimport in all board text columns", async () => {
+  const { db, person, orgId } = await workspace();
+  const signs = ["=", "+", "-", "@"];
+  const lists = ["Inbox", ...signs.map((s) => `${s}List`)];
+  const defs = signs.map((s, i) => ({ name: `${s}Field`, id: `f${i}`, type: "text" as const }));
+  const board = await createBoard({ db }, person, orgId, { name: "Round trip", lists, fields: defs });
+  for (const [i, s] of signs.entries()) {
+    await createCard({ db }, person, orgId, board.id, {
+      listId: board.lists[i + 1]?.id ?? "",
+      title: `${s}Title`,
+      description: `${s}Line, 1\nLine 2`,
+      values: Object.fromEntries(defs.map((f) => [f.id, `${s}Text`])),
+    });
+  }
+  const { csv } = await exportBoardCsv(db, person, orgId, board.id);
+  for (const s of signs)
+    for (const suffix of ["Title", "Line", "List", "Field", "Text"]) expect(csv).toContain(`'${s}${suffix}`);
+  expect(await importBoardCsv({ db }, person, orgId, board.id, { csv })).toEqual({ created: 4, errors: [] });
+  const copy = await getBoard(db, person, orgId, board.id);
+  expect(copy.lists.map((l) => l.cards.length)).toEqual([0, 2, 2, 2, 2]);
+  for (const list of copy.lists.slice(1)) {
+    const [first, second] = list.cards.map(({ title, description, values }) => ({ title, description, values }));
+    expect(first).toEqual(second);
+  }
+});
+
+test("board CSV references: card links and members preserve first occurrences within their distinct limits", async () => {
+  const { db, person, orgId, board, card, bot, read } = await workspace();
+  const issues = await db
+    .insert(schema.issues)
+    .values(
+      Array.from({ length: KANBAN_LIMITS.links }, (_, i) => ({
+        orgId,
+        title: String(i),
+        number: 1000 + i,
+        createdByType: "person",
+        createdById: person.userId,
+      })),
+    )
+    .returning({ id: schema.issues.id });
+  const links = issues.map(({ id }, i) => ({
+    kind: "issue" as const,
+    id: i % 2 ? id : id.toUpperCase(),
+    label: String(i),
+  }));
+  const self = { type: "person" as const, id: person.userId },
+    agent = { type: "agent" as const, id: bot.agentId };
+  const missing = Array.from({ length: KANBAN_LIMITS.members - 1 }, (_, i) => ({
+    type: "person" as const,
+    id: String(i),
+  }));
+  for (const prefix of [[], missing]) {
+    const members = [self, self, ...prefix, agent, self, agent];
+    const updated = await updateCard({ db }, person, orgId, card.id, { members });
+    expect(updated.members).toEqual(prefix.length ? [self] : [self, agent]);
+  }
+  const costs = [];
+  for (const n of [1, 8, 20]) {
+    const requested = links.slice(0, n);
+    const { result, queries } = await countQueries(() =>
+      updateCard({ db }, person, orgId, card.id, { links: requested }),
+    );
+    expect(result.links).toEqual(requested);
+    costs.push(queries);
+  }
+  const first = links[0];
+  if (!first) throw new Error("Missing issue fixture");
+  const compact = { ...first, id: first.id.replaceAll("-", "") };
+  expect((await updateCard({ db }, person, orgId, card.id, { links: [compact] })).links).toEqual([compact]);
+  const dupes = Array.from({ length: KANBAN_LIMITS.links }, (_, i) => ({ ...first, label: String(i) }));
+  const bad = { kind: "issue" as const, id: Bun.randomUUIDv7() };
+  await updateCard({ db }, person, orgId, card.id, { links: [...dupes, bad] });
+  expect((await read()).links).toEqual([first]);
+  await expect(updateCard({ db }, person, orgId, card.id, { links: [first, bad] })).rejects.toBeInstanceOf(
+    ValidationError,
+  );
+  await expect(
+    updateCard({ db }, person, orgId, card.id, { links: [{ ...first, kind: "whatsapp" }] }),
+  ).rejects.toBeInstanceOf(ValidationError);
+  expect((await read()).boardId).toBe(board.id);
+  expect(Math.max(...costs) - Math.min(...costs)).toBeLessThanOrEqual(1);
+});
+
+test("board CSV references: option ids precede folded labels and multiple choices keep first occurrence order", async () => {
+  const { db, orgId } = await workspace();
+  const options = [
+    { id: "a", label: "blue" },
+    { id: "blue", label: "green" },
+    { id: "c", label: "GREEN" },
+  ];
+  const defs: schema.KanbanFieldDef[] = [
+    { type: "select", name: "One", id: "one", options },
+    { type: "multi_select", name: "Many", id: "many", options },
+  ];
+  const names = new Map([
+    ["blue", "blue"],
+    [" BLUE ", "a"],
+    ["a", "a"],
+    ["green", "blue"],
+    ["c", "c"],
+  ]);
+  const entries = [...names.entries()];
+  for (const [[a, x], [b, y]] of product(entries, entries)) {
+    const patch = { one: a, many: [b, a, b, a] };
+    const { queries, result } = await countQueries(() => validateCardValues(db, orgId, defs, patch));
+    expect(result).toEqual({ one: x, many: x === y ? [x] : [y, x] });
+    expect(queries).toBe(0);
+  }
+  for (const many of [[null], [1], ["a", "missing"], "a"]) {
+    await expect(validateCardValues(db, orgId, defs, { many })).rejects.toBeInstanceOf(ValidationError);
+  }
 });

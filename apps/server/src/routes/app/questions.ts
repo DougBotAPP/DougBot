@@ -1,31 +1,28 @@
 import { answerQuestion, dismissQuestion, getQuestion, MAX_MESSAGE_LENGTH } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Chat"];
 
 const AgentQuestion = z
   .object({
-    id: z.uuid(),
-    agentId: z.uuid(),
-    channelId: z.uuid(),
-    threadId: z.uuid().nullable(),
-    messageId: z.uuid().nullable(),
-    text: z.string(),
-    choices: z.array(z.string()).nullable(),
-    requestedForUserId: z
-      .string()
-      .nullable()
-      .openapi({ description: "The one person who may answer it; null: anyone in the conversation." }),
+    id: scalar.uuid,
+    agentId: scalar.uuid,
+    channelId: scalar.uuid,
+    threadId: scalar.nullableUuid,
+    messageId: scalar.nullableUuid,
+    text: scalar.text,
+    choices: z.array(scalar.text).nullable(),
+    requestedForUserId: described.nullableText("The one person who may answer it; null: anyone in the conversation."),
     status: z.enum(["open", "answered"]),
-    answer: z.string().nullable(),
-    answeredByUserId: z.string().nullable(),
-    answeredAt: z.string().nullable().openapi({ description: "When a person answered or skipped it." }),
+    answer: scalar.nullableText,
+    answeredByUserId: scalar.nullableText,
+    answeredAt: described.nullableText("When a person answered or skipped it."),
     dismissed: z.literal(true).optional(),
   })
   .openapi("AgentQuestion");
 
-const QuestionParams = OrgParams.extend({ questionId: z.uuid() });
+const QuestionParams = OrgParams.extend({ questionId: scalar.uuid });
 
 /**
  * Questions agents ask people (`ask_user`). The run waits until someone
@@ -34,40 +31,33 @@ const QuestionParams = OrgParams.extend({ questionId: z.uuid() });
  */
 export function questionRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/questions/{questionId}",
+  workspace.get(
+    "/questions/{questionId}",
     {
       summary: "A question an agent asked",
-      request: { params: QuestionParams },
-      responses: { 200: json(AgentQuestion), ...errors },
+      params: QuestionParams,
+      responses: returns.ok(AgentQuestion),
     },
-    async (c) => {
-      const { orgId, questionId } = c.req.valid("param");
-      return c.json(await getQuestion(db, c.get("user").id, orgId, questionId), 200);
-    },
+    async (c, { orgId, questionId }, userId) => c.json(await getQuestion(db, userId, orgId, questionId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/questions/{questionId}/answer",
+  workspace.post(
+    "/questions/{questionId}/answer",
     {
       summary: "Answer an agent's question (a choice, text, or both); the agent continues",
-      request: {
-        params: QuestionParams,
-        body: body(
-          z.object({ choice: z.string().max(200).optional(), text: z.string().max(MAX_MESSAGE_LENGTH).optional() }),
-        ),
-      },
-      responses: { 200: json(AgentQuestion), ...errors },
+      params: QuestionParams,
+      body: objectBody({
+        choice: z.string().max(200).optional(),
+        text: z.string().max(MAX_MESSAGE_LENGTH).optional(),
+      }),
+      responses: returns.ok(AgentQuestion),
     },
-    async (c) => {
-      const { orgId, questionId } = c.req.valid("param");
+    async (c, { orgId, questionId }, userId) => {
       const answered = await answerQuestion(
         { db, pubsub: adapters.pubsub },
-        c.get("user").id,
+        userId,
         orgId,
         questionId,
         c.req.valid("json"),
@@ -76,17 +66,15 @@ export function questionRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/questions/{questionId}/dismiss",
+  workspace.post(
+    "/questions/{questionId}/dismiss",
     {
       summary: "Skip an agent's question; the agent continues without an answer",
-      request: { params: QuestionParams },
-      responses: { 200: json(AgentQuestion), ...errors },
+      params: QuestionParams,
+      responses: returns.ok(AgentQuestion),
     },
-    async (c) => {
-      const { orgId, questionId } = c.req.valid("param");
-      return c.json(await dismissQuestion({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, questionId), 200);
-    },
+    async (c, { orgId, questionId }, userId) =>
+      c.json(await dismissQuestion({ db, pubsub: adapters.pubsub }, userId, orgId, questionId), 200),
   );
 
   return app;

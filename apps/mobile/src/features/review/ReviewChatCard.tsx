@@ -1,4 +1,4 @@
-import { reviewLinksIn, useApi, useVideoReviews } from "@dougbot/client";
+import { reviewLinksIn, useApi, useLinkedReviews, type VideoReviewSummary } from "@dougbot/client";
 import { showsAsPost } from "@dougbot/client/lib/instagram-post";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
@@ -21,26 +21,29 @@ import { openReview } from "./open";
 export function ReviewChatCards({ body, meta }: { body: string; meta: unknown }) {
   const orgId = useOrgId();
   const ids = reviewIdsOf(reviewLinksIn(body), orgId, meta);
-  if (ids.length === 0) return null;
+  return ids.length ? <LinkedCards ids={ids} orgId={orgId} /> : null;
+}
+
+// Subscribe once per message with links, even when it names many videos.
+function LinkedCards({ ids, orgId }: { ids: string[]; orgId: string }) {
+  const found = useLinkedReviews(orgId, ids);
   return (
     <>
-      {ids.map((id) => (
-        <ReviewChatCard key={id} id={id} />
+      {found.map((review) => (
+        <ReviewChatCard key={review.id} review={review} />
       ))}
     </>
   );
 }
 
-function ReviewChatCard({ id }: { id: string }) {
+function ReviewChatCard({ review: r }: { review: VideoReviewSummary }) {
   const w = useReviewWords();
   const c = useColors();
   const surface = useSurface();
   const top = useCardTop(8);
   const orgId = useOrgId();
   const api = useApi();
-  // From the list every card shares (read every 30 s), not a poll per card.
-  const r = useVideoReviews(orgId).data?.find((x) => x.id === id);
-  const coverUri = r ? designCoverUrl(api.videoReviews?.pageUrl, orgId, r, DESIGN_THUMB_WIDTH) : "";
+  const coverUri = designCoverUrl(api.videoReviews?.pageUrl, orgId, r, DESIGN_THUMB_WIDTH);
   const [coverFailed, setCoverFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset error state when another cover arrives
   useEffect(() => {
@@ -48,8 +51,6 @@ function ReviewChatCard({ id }: { id: string }) {
   }, [coverUri]);
   // One source per cover: a new object each render starts the picture's fade over again.
   const coverSource = useMemo(() => (coverUri ? ownSource(coverUri, coverUri) : null), [coverUri]);
-  // A review this person may not see (another conversation's), or one gone: no card, the link stays as it is.
-  if (!r) return null;
   // A design piece with its slides shows as the Instagram post it becomes (docs/adr/doug-0010-design-review.md).
   if (showsAsPost(r)) return <DesignPostCard review={r} />;
   // The redesign's compact card (a decision's row, `.row2`): the piece small, its title on two lines at most, where it

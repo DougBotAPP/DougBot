@@ -138,7 +138,7 @@ import { freeHandle, takenHandles } from "@dougbot/client/lib/new-agent";
 import { stepIndex } from "@dougbot/client/lib/onboarding";
 import type { PlanModel } from "@dougbot/client/lib/plans";
 import { type LodiPrefs, lodiPrefsOf } from "@dougbot/client/lib/right-hand-prefs";
-import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@dougbot/client/lib/roles";
+import { grants, permissionAreas, rowMax, SUMMARY_ORDER, withRowHolders } from "@dougbot/client/lib/roles";
 import { sidebarItemOrder, sidebarSections } from "@dougbot/client/lib/sidebar-items";
 import { type UnreadThreads, unreadThreadsOf } from "@dougbot/client/lib/unread";
 import { driveFolder, isSecretFile } from "@dougbot/ui/names";
@@ -696,59 +696,6 @@ export function meWithRole(state: FakeState, permissions: string[]) {
   const me = state.members.find((m) => m.userId === state.me?.user.id);
   if (me) Object.assign(me, { role: "member", roleIds: [makers.id] });
 }
-
-/** The permission areas `roles.list` sends (the server's `PERMISSION_AREAS`). */
-const PERMISSION_AREAS = [
-  {
-    id: "chat",
-    use: ["post", "create_channels"],
-    keys: ["post", "create_channels", "mention_everyone", "manage_channels"],
-  },
-  {
-    id: "agents",
-    use: ["talk_to_agents", "view_all_agents", "assign_work", "manage_routines"],
-    keys: [
-      "talk_to_agents",
-      "view_all_agents",
-      "assign_work",
-      "manage_routines",
-      "approve_actions",
-      "create_agents",
-      "manage_agents",
-    ],
-  },
-  {
-    id: "tools",
-    use: ["pair_computers"],
-    keys: [
-      "pair_computers",
-      "own_browsers",
-      "own_computers",
-      "control_browsers",
-      "control_computers",
-      "manage_connectors",
-      "manage_credentials",
-    ],
-  },
-  {
-    id: "knowledge",
-    use: ["edit_wiki", "upload_files"],
-    keys: ["edit_wiki", "upload_files", "review_memory"],
-  },
-  {
-    id: "org",
-    use: ["invite_people"],
-    keys: [
-      "invite_people",
-      "view_usage",
-      "view_audit",
-      "configure",
-      "manage_members",
-      "manage_roles",
-      "manage_billing",
-    ],
-  },
-];
 
 /** Some of OpenRouter's models as `GET /models` sends them (a workspace has its key): the good picks, then the rest. */
 export const OPENROUTER_MODELS: Model[] = [
@@ -1575,7 +1522,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           ? state.agents.filter((a) => a.builtin !== "right_hand" && !a.former).map((a) => a.id)
           : [],
     })),
-    areas: structuredClone(PERMISSION_AREAS),
+    areas: permissionAreas(),
     colors: ["indigo", "violet", "rose", "amber", "green", "teal", "graphite"],
     icons: ["shield", "code", "wallet", "mail", "bolt", "flag", "book", "chart", "bulb", "globe", "person"],
   });
@@ -2479,6 +2426,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const org = state.me?.organizations.find((o) => o.id === orgId);
         if (!org) throw new ApiError(404, "not_found", "Organization not found");
         org.chatPrefs = { ...org.chatPrefs, ...patch };
+        if (patch.groupsName?.trim() === "") delete org.chatPrefs.groupsName;
         return org.chatPrefs;
       },
       sidebarItems: async () => structuredClone(state.sidebarItems ?? {}),

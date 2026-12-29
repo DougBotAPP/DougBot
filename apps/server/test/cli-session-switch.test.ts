@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §1): off by default, set by who manages it. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("the CLI session switch: off by default, turned on and off by who manages the agent, audited", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -39,7 +38,7 @@ test("the CLI session switch: off by default, turned on and off by who manages t
 });
 
 test("cleanup over the API: dry runs by default, only for who manages agents; the workspace's default for new agents", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

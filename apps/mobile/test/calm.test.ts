@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CALM } from "../src/ui/calm";
+import { exhaust, product } from "@dougbot/ui/testing/property";
+import { botClockRuns, CALM } from "../src/ui/calm";
 
 /** The phone app keeps still and solid (docs/adr/doug-0147-mobile-stability-first.md); each switch stays wired. */
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
@@ -16,13 +17,24 @@ test("every moving or translucent part reads the switch", () => {
     "src/ui/transparency.ts": /useState\(CALM\)/,
     "src/features/island/IslandGlass.tsx": /useState\(CALM\)/,
     "src/ui/Glass.tsx": /solid \|\| CALM/,
-    "src/agent/live.tsx": /!CALM/,
-    "src/agent/bot-clock.tsx": /!CALM/,
+    "src/agent/bot-clock.tsx": /running = botClockRuns\(hasActive, appActive\)[\s\S]*frame\.setActive\(running\)/,
     "src/ui/motion/send-pop.tsx": /if \(CALM\) return;/,
     "src/providers/AppProviders.tsx": /ReducedMotionConfig mode=\{ReduceMotion\.Always\}/,
   };
   for (const [path, rule] of Object.entries(wired))
     expect({ path, wired: rule.test(read(path)) }).toEqual({ path, wired: true });
+});
+
+test("db736cb6d8 only the foreground clock can advance and calm mode always stops it", () => {
+  const pause = read("src/agent/live.tsx");
+  expect(pause).not.toMatch(/frameClock|useFrameTime|requestAnimationFrame|useFrameCallback|setInterval/);
+  expect(pause).toContain("value={parent || paused}");
+  const flags = [false, true];
+  exhaust(product(flags, flags, flags), ([visible, active, calm]) => {
+    const allowed = Number(visible) + Number(active) + Number(!calm) === 3;
+    expect(botClockRuns(visible, active, calm)).toBe(allowed);
+    expect(botClockRuns(visible, active)).toBe(false);
+  });
 });
 
 /**

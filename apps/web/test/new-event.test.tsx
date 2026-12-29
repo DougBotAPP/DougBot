@@ -298,7 +298,7 @@ describe("RecurrencePicker (interaction)", () => {
     "tabs, weekday chips and the end: the rule and the sentence follow",
     async () => {
       const { RecurrencePicker } = await import("@dougbot/ui");
-      const { createI18n } = await import("@/i18n");
+      const { createI18n } = await import("./i18n");
       const { recurrenceLabels, ruleSentence } = await import("@/lib/recurrence");
       const i18n = createI18n("pt-BR");
       const t = i18n.t.bind(i18n) as unknown as Parameters<typeof ruleSentence>[0];

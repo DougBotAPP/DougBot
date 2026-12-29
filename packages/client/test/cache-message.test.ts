@@ -16,6 +16,7 @@ import {
   repliedThread,
   startThreadCache,
 } from "../src/index";
+import { threadReplyFilter } from "../src/lib/threads";
 import { withLocalCopies } from "../src/lib/timeline";
 
 const msg = (over: Partial<Message>): Message => ({
@@ -159,6 +160,38 @@ test("a moved range reads what came before its root: its replies since can't pus
   } as unknown as ThreadInfo;
   expect((await loadThreadRange(api, "o1", thread)).map((m) => m.id)).toEqual(["moved"]);
   expect(seen).toEqual([{ threadId: "root", before: thread.createdAt, limit: 200 }]);
+});
+
+test("the context and the conversation partition moved messages and replies independently of their times", async () => {
+  const root = msg({ id: "root", createdAt: "2026-10-16T05:00:00.000Z" });
+  const pending = msg({ id: "pending", local: "pending", threadId: root.id });
+  for (const moved of [false, true]) {
+    const thread = { ...root, context: { moved, direct: true } } as unknown as ThreadInfo;
+    const calls: string[] = [];
+    const api = {
+      threads: {
+        context: async () => {
+          calls.push("context");
+          throw new Error("forbidden");
+        },
+      },
+      chat: {
+        messages: async () => {
+          calls.push("chat");
+          return [];
+        },
+      },
+    } as unknown as ApiClient;
+    await expect(loadThreadRange(api, "org", thread)).rejects.toThrow("forbidden");
+    expect(calls).toEqual(["context"]);
+    for (const delta of [-1, 0, 1]) {
+      const createdAt = new Date(Date.parse(root.createdAt) + delta).toISOString();
+      const reply = msg({ id: "reply", threadId: root.id, createdAt });
+      const line = msg({ id: "line", threadId: root.id, createdAt });
+      const list = [root, reply, pending, ...(moved ? [line] : [])];
+      expect(list.filter(threadReplyFilter(thread, [line]))).toEqual([reply, pending]);
+    }
+  }
 });
 
 test("a reply refreshes the thread lists and its own thread's header, no other; a task's also its count", () => {

@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { proposeChange } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("an idea that is a routine: the list says so, and accepting it makes the routine in the conversation it names", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId, agentId } = await seedOrg(owner);

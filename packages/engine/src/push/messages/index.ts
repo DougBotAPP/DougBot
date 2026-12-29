@@ -1,4 +1,5 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { translatedWords } from "../../format";
 import { strings as de } from "./de";
 import { en, type PushStrings } from "./en";
 import { strings as es } from "./es";
@@ -35,4 +36,5 @@ export const PUSH: Record<AppLocale, Partial<PushStrings>> = {
 };
 
 /** A language's push words, English where it has none. */
-export const pushStrings = (locale: AppLocale): PushStrings => ({ ...en, ...PUSH[locale] });
+export const wordsForPush = translatedWords(PUSH, (source): PushStrings => (source === en ? en : { ...en, ...source }));
+export const pushStrings = (locale: AppLocale): PushStrings => ({ ...wordsForPush(locale) });

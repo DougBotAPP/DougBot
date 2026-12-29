@@ -30,6 +30,7 @@ import {
   type IssuesViewChange,
   issueAssigneeKeys,
   issueInView,
+  issuesByAssignee,
   PRIORITY_ORDER,
   sortIssues,
   withColumnWidth,
@@ -96,11 +97,9 @@ import {
   cardStateText,
   cardWaits,
   groupByColumn,
-  isAssignee,
   isCustomBoard,
   isOpen,
   isStalled,
-  rankAt,
   STATUS_ICON,
   type CardState as TaskState,
   taskAgentId,
@@ -525,12 +524,13 @@ function IssuesBody({
   const move = useMoveIssue(columns);
   const patch = usePatchIssue();
   const helpId = useId();
-  const stages = boardStages(columns, view.showCanceled);
+  const stages = boardStages(columns, view.showCanceled || view.group !== "stage");
   const byColumn = groupByColumn(issues, columns);
   // The board's own order, column by column: the order inside an assignee's or a priority's group.
   const reading = new Map<string, number>();
-  for (const { columns: cols } of boardStages(columns, true))
-    for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
+  if (view.group !== "stage")
+    for (const { columns: cols } of stages)
+      for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
   const byReading = (a: Issue, b: Issue) => (reading.get(a.id) ?? 0) - (reading.get(b.id) ?? 0);
   const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort);
 
@@ -559,11 +559,12 @@ function IssuesBody({
       .filter((a): a is Actor => a !== null)
       .map((a) => ({ actor: a, name: actors.name(a) }))
       .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+    const lanes = issuesByAssignee(issues);
     for (const { actor, name } of people) {
       groups.push({
         id: actorKey(actor),
         name,
-        items: inOrder(issues.filter((i) => isAssignee(i, actor.type, actor.id))),
+        items: inOrder(lanes.get(actorKey(actor)) ?? []),
         lead: <ActorAvatar actor={actor} name={name} size="xs" />,
         dropText: t("issues.drop.assignee", { name }),
       });
@@ -571,7 +572,7 @@ function IssuesBody({
     groups.push({
       id: NO_ACTOR,
       name: t("issues.noAssignee"),
-      items: inOrder(issues.filter((i) => i.assignees.length === 0)),
+      items: inOrder(lanes.get(NO_ACTOR) ?? []),
       lead: <Icon name="person" size={16} />,
       dropText: t("issues.drop.unassign"),
     });
@@ -587,7 +588,7 @@ function IssuesBody({
     }
   }
 
-  const undo = (run: () => void) => ({ label: t("issues.undo"), run });
+  const undo = (run: () => void) => ({ label: t("common.undo"), run });
   // An agent named in the toast shows its face before its name.
   const assignedText = (issue: Issue, from: Actor | null, to: Actor | null, left: number): ToastText => {
     if (!to) {
@@ -623,9 +624,7 @@ function IssuesBody({
     });
     patch(issue, { priority }, { priority }, () => toast.show(text, "info", undo(back)));
   };
-  const onDrop = ({ id, from, to, index }: CardMove): DropResult => {
-    const issue = issues.find((i) => i.id === id);
-    if (!issue) return { changed: false };
+  const onDrop = ({ id, from, to, index }: CardMove, issue: Issue): DropResult => {
     // Into the trash: it asks first (the menu's same confirmation), the card back in its place until then.
     if (awayOf(to) === "trash") {
       if (mayDelete(issue)) ask(issue);
@@ -636,7 +635,7 @@ function IssuesBody({
       // Sorted by priority or due date, a column's order isn't the person's to change.
       if (!column || (view.sort !== "manual" && from === to)) return { changed: false };
       const others = (byColumn.get(to) ?? []).filter((i) => i.id !== id);
-      move(issue, column, view.sort === "manual" ? rankAt(others, index) : rankAt(others, 0));
+      move(issue, column, others, view.sort === "manual" ? index : 0);
       const done = column.stage === "done" && issue.status !== "done";
       return done ? { changed: true, burst: color(issue) } : { changed: true };
     }
@@ -824,7 +823,7 @@ function useClearing() {
     if (ids.length === 0) return;
     const undo = () => void clear.mutateAsync({ ids, cleared: false }).catch(() => {});
     clear.mutateAsync({ ids, cleared: true }).then(
-      () => toast.show(t("issues.now.cleared", { count: ids.length }), "info", { label: t("issues.undo"), run: undo }),
+      () => toast.show(t("issues.now.cleared", { count: ids.length }), "info", { label: t("common.undo"), run: undo }),
       // A refusal reaches the shared error toast.
       () => {},
     );
@@ -1404,7 +1403,7 @@ function useIssueMenu() {
   return (i: Issue, onOpen: () => void) =>
     entityMenu(() => [
       { kind: "header", label: `#${i.number} ${i.title}` },
-      { kind: "item", id: "open", label: t("contextMenu.open"), icon: "arrowRight", run: onOpen },
+      { kind: "item", id: "open", label: t("common.open"), icon: "arrowRight", run: onOpen },
       {
         kind: "item",
         id: "open-page",
@@ -1417,7 +1416,7 @@ function useIssueMenu() {
       {
         kind: "item",
         id: "copy-link",
-        label: t("contextMenu.copyLink"),
+        label: t("common.copyLink"),
         icon: "link",
         run: () =>
           void copyText(`${window.location.origin}/org/${org.id}/issues/${i.number}`, () =>

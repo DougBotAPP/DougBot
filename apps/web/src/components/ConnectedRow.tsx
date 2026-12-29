@@ -1,5 +1,7 @@
-import type { Agent } from "@dougbot/client";
-import { AvatarStack, FoldRow } from "@dougbot/ui";
+import type { Agent, MailAccount } from "@dougbot/client";
+import { agentsUsing } from "@dougbot/client/lib/connected";
+import { relativeTime } from "@dougbot/client/lib/format";
+import { AvatarStack, Button, Chip, FoldRow } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -74,4 +76,80 @@ export function ConnectedRow({
 
 function MetaLine({ children }: { children: ReactNode }) {
   return <span className="ac-mediarow__meta connected-row__meta ac-iconline">{children}</span>;
+}
+
+export interface AccountControls {
+  agents: Agent[];
+  admin: boolean;
+  onTools: () => void;
+  onWho: () => void;
+  onReconnect: () => void;
+  onDisconnect: () => void;
+}
+
+/** Mail and database accounts use the same status, details and order of actions. */
+export function AccountRow({
+  agents,
+  admin,
+  onTools,
+  onWho,
+  onReconnect,
+  onDisconnect,
+  icon,
+  title,
+  name,
+  account,
+  details,
+  chip,
+  children,
+}: AccountControls & {
+  icon: ReactNode;
+  title: string;
+  name: string;
+  account: Pick<MailAccount, "status" | "createdAt"> & { agents: { agentId: string }[] };
+  details: string[];
+  chip?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  const reconnect = account.status === "needs_reconnect";
+  const active = account.status === "active";
+  return (
+    <ConnectedRow
+      icon={icon}
+      name={title}
+      chips={
+        <>
+          <Chip icon={active ? "check" : reconnect ? "alert" : "waiting"} tone={active ? "done" : "waiting"}>
+            {t(`mail.status.${account.status}`)}
+          </Chip>
+          {chip}
+        </>
+      }
+      using={agentsUsing(agents, account.agents)}
+      total={agents.length}
+      details={[[...details, relativeTime(t, i18n.language, account.createdAt)].join(" · ")]}
+      actions={
+        admin && (
+          <>
+            {reconnect && (
+              <Button size="sm" variant="primary" aria-label={t("mail.reconnectName", { name })} onClick={onReconnect}>
+                {t("mail.reconnect")}
+              </Button>
+            )}
+            <Button variant="link" aria-label={t("connectors.whoName", { name })} onClick={onWho}>
+              {t("connectors.who")}
+            </Button>
+            <Button variant="link" aria-label={t("connectors.toolsName", { name })} onClick={onTools}>
+              {t("connectors.tools")}
+            </Button>
+            {children}
+            <Button variant="link" aria-label={t("connectors.disconnectName", { name })} onClick={onDisconnect}>
+              {t("connectors.disconnect")}
+            </Button>
+          </>
+        )
+      }
+    />
+  );
 }

@@ -27,7 +27,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
-import { showPhone, type WhatsAppWords } from "@/components/whatsapp/words";
+import { chatTitle, showPhone, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
@@ -173,7 +173,7 @@ export function ContactDossierPanel({
     if (!notesNow.current.dirty) setNotesDraft(serverNotes);
   }, [serverNotes]);
 
-  const title = mergedChat.name || showPhone(mergedChat.phone) || (mergedChat.group ? w.group : w.unknown);
+  const title = chatTitle(mergedChat, w);
   const phoneLabel = showPhone(mergedChat.phone);
   const photo = whatsappPhotoUrl(org.id, account.id, mergedChat);
   const connected = account.status === "connected";

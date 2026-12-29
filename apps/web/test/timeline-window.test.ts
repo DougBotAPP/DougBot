@@ -51,6 +51,8 @@ describe("a long conversation's mounted rows", () => {
 describe("the conversation's timeline goes through the rule", () => {
   test("ChannelPage picks its window start with `windowStart` and trims only at rest", async () => {
     const src = await Bun.file(new URL("../src/pages/ChannelPage.tsx", import.meta.url)).text();
+    // The live store and mutable refs rely on manual memoization. An import above this directive disables it.
+    expect(src).toMatch(/^(?:\s|\/\/[^\n]*\n)*"use no memo";/);
     expect(src).toContain("windowStart({");
     expect(src).not.toMatch(/items\.length - limit/);
     // The trim is a debounce: every scroll clears the pending one, so it lands only after the list stopped.

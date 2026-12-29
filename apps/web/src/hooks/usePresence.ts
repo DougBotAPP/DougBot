@@ -8,19 +8,19 @@ import type {
   MemberStatus,
   Person,
 } from "@dougbot/client";
-import { keys, useApi } from "@dougbot/client/boot";
 import { agentWork } from "@dougbot/client/lib/agent-work";
 import { type AgentFace, agentFaceOf, agentStatusText, isAgentOff, liveLine } from "@dougbot/client/lib/presence";
-import { agentStateIn, agentWorkingIn } from "@dougbot/client/realtime/streams";
+import { agentWorkingIn } from "@dougbot/client/realtime/streams";
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useOrg } from "@/components/org-context";
 import { useStreamsStructural } from "@/realtime/live-context";
+import { usePresenceRow } from "./presence-rows";
 
 /*
  * Presence and written status (ADR 0084) for one person or one agent, read from the lists every screen shares
- * (`…/people`, `…/agent-status`, `…/ai-status`). Each face picks its own row (`select`), so a change elsewhere
+ * (`…/people`, `…/agent-status`, `…/ai-status`). Each face subscribes to its own row, so a change elsewhere
  * redraws only the faces it touches. Only the sidebar polls the agents' list (`useAgentStatuses`): every face doing it
  * would fetch it once per face.
  */
@@ -41,71 +41,29 @@ export interface PersonPresence {
   person: Person;
 }
 
-const peopleIndexCache = new WeakMap<Person[], Map<string, Person>>();
-function personByIdOf(list: Person[]): Map<string, Person> {
-  let map = peopleIndexCache.get(list);
-  if (!map) {
-    map = new Map();
-    for (const p of list) map.set(p.userId, p);
-    peopleIndexCache.set(list, map);
-  }
-  return map;
-}
-
-const agentStatusIndexCache = new WeakMap<AgentStatus[], Map<string, AgentStatus>>();
-function agentStatusByIdOf(list: AgentStatus[]): Map<string, AgentStatus> {
-  let map = agentStatusIndexCache.get(list);
-  if (!map) {
-    map = new Map();
-    for (const s of list) map.set(s.agentId, s);
-    agentStatusIndexCache.set(list, map);
-  }
-  return map;
-}
-
-const aiStatusIndexCache = new WeakMap<AiStatus, Map<string, AiStatus["agents"][number]["state"]>>();
-function aiStateByIdOf(status: AiStatus): Map<string, AiStatus["agents"][number]["state"]> {
-  let map = aiStatusIndexCache.get(status);
-  if (!map) {
-    map = new Map();
-    for (const a of status.agents) map.set(a.agentId, a.state);
-    aiStatusIndexCache.set(status, map);
-  }
-  return map;
+function useList<T, R>(
+  options: { queryKey: readonly unknown[]; queryFn: () => Promise<T>; staleTime: number },
+  select: (data: T) => R,
+  enabled = true,
+) {
+  return useQuery({ ...options, enabled, select }).data;
 }
 
 /** A person's presence and line; null while the people load or for someone not in the workspace. */
 export function usePersonPresence(userId: string | null | undefined): PersonPresence | null {
-  const { org } = useOrg();
-  const api = useApi();
-  const pick = useCallback((list: Person[]) => (userId ? (personByIdOf(list).get(userId) ?? null) : null), [userId]);
-  const person = useQuery({
-    queryKey: keys.people(org.id),
-    queryFn: () => api.orgs.people(org.id),
-    staleTime: 30_000,
-    enabled: Boolean(userId),
-    select: pick,
-  }).data;
+  const person = usePresenceRow(useOrg().presence.people, userId);
   if (!userId || !person) return null;
   return { presence: person.presence, status: liveLine(person.status), person };
 }
 
-const presenceMap = (list: Person[]) => new Map(list.map((p) => [p.userId, p.presence]));
+// Select arrays so structural sharing keeps the same pairs across unrelated updates.
+const presencesOf = (list: Person[]) => list.map((p) => [p.userId, p.presence] as const);
 
 /** Everyone's presence in the workspace by user id (empty while the people load). */
 export function usePresences(): Map<string, MemberPresence> {
-  const { org } = useOrg();
-  const api = useApi();
-  return (
-    useQuery({
-      queryKey: keys.people(org.id),
-      queryFn: () => api.orgs.people(org.id),
-      staleTime: 30_000,
-      select: presenceMap,
-    }).data ?? EMPTY_PRESENCES
-  );
+  const pairs = useList(useOrg().presence.people.options, presencesOf);
+  return useMemo(() => new Map(pairs), [pairs]);
 }
-const EMPTY_PRESENCES = new Map<string, MemberPresence>();
 
 export interface AgentShown {
   /** Its face (ADR 0084 addendum): free, at work, waiting on you, out of office or offline. */
@@ -123,36 +81,17 @@ export interface AgentShown {
 
 /** An agent's presence as the apps draw it and its line; null while the list loads. */
 export function useAgentPresence(agentId: string | null | undefined): AgentShown | null {
-  const { org } = useOrg();
-  const api = useApi();
-  const on = Boolean(agentId) && org.id.length > 0;
-  const pickStatus = useCallback(
-    (list: AgentStatus[]) => (agentId ? (agentStatusByIdOf(list).get(agentId) ?? null) : null),
-    [agentId],
-  );
-  const pickAi = useCallback(
-    (status: AiStatus) => (agentId ? (aiStateByIdOf(status).get(agentId) ?? null) : null),
-    [agentId],
-  );
-  const status = useQuery({
-    queryKey: keys.agentStatus(org.id),
-    queryFn: () => api.agents.statuses(org.id),
-    staleTime: 15_000,
-    enabled: on,
-    select: pickStatus,
-  }).data;
-  const ai = useQuery({
-    queryKey: keys.aiStatus(org.id),
-    queryFn: () => api.agents.aiStatus(org.id),
-    staleTime: 30_000,
-    enabled: on,
-    select: pickAi,
-  }).data;
-  // A run of its this tab hears: at work before the list's next read says so.
-  const workingIn = useStreamsStructural((s) =>
-    agentId && agentStateIn(s, agentId) !== "idle" ? agentWorkingIn(s, agentId) : null,
-  );
-  if (!on || status === undefined) return null;
+  const workingIn = useStreamsStructural((s) => (agentId ? agentWorkingIn(s, agentId) : null));
+  return useAgentPresenceIn(agentId, workingIn);
+}
+
+/** For readers already following live work. Presence always considers the whole workspace. */
+export function useAgentPresenceIn(agentId: string | null | undefined, workingIn: string | null): AgentShown | null {
+  const { org, presence: lists } = useOrg();
+  const id = org.id ? agentId : null;
+  const status = usePresenceRow(lists.statuses, id);
+  const ai = usePresenceRow(lists.ai, id);
+  if (!id || status === undefined) return null;
   const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null);
   return {
     presence,
@@ -172,22 +111,13 @@ const workingIdsOf = (list: AgentStatus[]) =>
   list
     .filter((s) => s.work?.state === "working")
     .map((s) => s.agentId)
-    .sort()
-    .join(",");
+    .sort();
 
 /** The agents at work, workspace-wide (their work for this person, ADR 0084 addendum), from the list every face reads. */
 export function useAgentsWorking(): ReadonlySet<string> {
-  const { org } = useOrg();
-  const api = useApi();
-  const key =
-    useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
-      select: workingIdsOf,
-    }).data ?? "";
-  return useMemo(() => new Set(key ? key.split(",") : []), [key]);
+  const { org, presence } = useOrg();
+  const ids = useList(presence.statuses.options, workingIdsOf, !!org.id);
+  return useMemo(() => new Set(ids), [ids]);
 }
 
 // Plain objects of only what the face reads: the query keeps the same one while those don't change (structural
@@ -202,43 +132,20 @@ const aisById = (status: AiStatus) => Object.fromEntries(status.agents.map((a) =
  * Nobody is off while the list loads.
  */
 export function useAgentOff(): (agentId: string, working: boolean) => boolean {
-  const { org } = useOrg();
-  const api = useApi();
-  const on = org.id.length > 0;
-  const statuses = useQuery({
-    queryKey: keys.agentStatus(org.id),
-    queryFn: () => api.agents.statuses(org.id),
-    staleTime: 15_000,
-    enabled: on,
-    select: facesById,
-  }).data;
-  const ais = useQuery({
-    queryKey: keys.aiStatus(org.id),
-    queryFn: () => api.agents.aiStatus(org.id),
-    staleTime: 30_000,
-    enabled: on,
-    select: aisById,
-  }).data;
+  const { org, presence } = useOrg();
+  const statuses = useList(presence.statuses.options, facesById, !!org.id);
+  const ais = useList(presence.ai.options, aisById, !!org.id);
   return (agentId, working) =>
     statuses !== undefined && isAgentOff(agentFaceOf(statuses[agentId], ais?.[agentId], working).presence);
 }
 
-const linesOf = (list: AgentStatus[]) => new Map(list.map((s) => [s.agentId, liveLine(s.status)]));
-const NO_LINES: ReadonlyMap<string, AgentStatusLine | null> = new Map();
+const linesOf = (list: AgentStatus[]) => list.map((s) => [s.agentId, liveLine(s.status)] as const);
 
 /** Every agent's line by id (ADR 0084), from the list every face reads, with no poll of its own. */
 export function useAgentLines(): ReadonlyMap<string, AgentStatusLine | null> {
-  const { org } = useOrg();
-  const api = useApi();
-  return (
-    useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
-      select: linesOf,
-    }).data ?? NO_LINES
-  );
+  const { org, presence } = useOrg();
+  const pairs = useList(presence.statuses.options, linesOf, !!org.id);
+  return useMemo(() => new Map(pairs), [pairs]);
 }
 
 /** An agent's line in words with its emoji, or null; `locale` words when an agent out of office is back. */

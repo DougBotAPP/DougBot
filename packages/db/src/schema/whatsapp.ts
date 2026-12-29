@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { crmContacts } from "./crm";
 import { organizations } from "./tenancy";
 
@@ -99,12 +100,8 @@ export interface WhatsAppFunnelConfig {
 export const whatsappAccounts = pgTable(
   "whatsapp_accounts",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** Shown to people ("Comercial", "Suporte"). */
     label: text().notNull(),
     /**
@@ -132,7 +129,7 @@ export const whatsappAccounts = pgTable(
     hookHash: text().notNull(),
     /** The QR code to read now, a `data:image/png` address, and when it came. Gone once connected. */
     qrImage: text(),
-    qrAt: timestamp({ withTimezone: true }),
+    qrAt: timestamptz(),
     /** The people who may read and answer this number's conversations (user ids). */
     people: text().array().notNull().default(sql`'{}'::text[]`),
     /** The agent that answers this number; null: only people do. */
@@ -188,7 +185,7 @@ export const whatsappAccounts = pgTable(
     funnel: jsonb().$type<WhatsAppFunnelConfig | null>(),
     lastError: text(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("whatsapp_accounts_hook").on(t.hookHash), index("whatsapp_accounts_org").on(t.orgId)],
 );
@@ -209,15 +206,9 @@ export interface WhatsAppDeal {
 export const whatsappChats = pgTable(
   "whatsapp_chats",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
     /** The chat's address on WhatsApp. */
     jid: text().notNull(),
     /** The person's or the group's name as WhatsApp tells it (outside text); empty until one arrives. */
@@ -226,7 +217,7 @@ export const whatsappChats = pgTable(
     lid: text(),
     group: boolean().notNull().default(false),
     /** The latest message, for the list: when, its words and whether this number sent it. */
-    lastAt: timestamp({ withTimezone: true }),
+    lastAt: timestamptz(),
     lastText: text().notNull().default(""),
     lastKind: text().notNull().default("text"),
     lastFromMe: boolean().notNull().default(false),
@@ -235,11 +226,11 @@ export const whatsappChats = pgTable(
     /** Kept in the ignored list, without unread counts or automation for this number. */
     ignored: boolean().notNull().default(false),
     /** Earlier messages stay in history, outside the next automatic reply or relay. */
-    restoredAt: timestamp({ withTimezone: true }),
+    restoredAt: timestamptz(),
     /** Someone turned the number's agent off in this conversation: it stays quiet here until they turn it back on. */
     agentOff: boolean().notNull().default(false),
     /** When a person last wrote here (in the app or on the phone): the agent stays quiet for a while after it. */
-    personAt: timestamp({ withTimezone: true }),
+    personAt: timestamptz(),
     /** The agent left this conversation to a person, and why in its own words (written by a model: shown as text). */
     needsPerson: boolean().notNull().default(false),
     agentNote: text().notNull().default(""),
@@ -255,13 +246,13 @@ export const whatsappChats = pgTable(
      * every message in the group moves it to that message plus `WHATSAPP_GROUP_SESSION_MINUTES`; past it the agent
      * waits to be called again (docs/adr/doug-0007-whatsapp-groups.md).
      */
-    agentSessionUntil: timestamp({ withTimezone: true }),
+    agentSessionUntil: timestamptz(),
     /**
      * Where its profile photo is on WhatsApp's servers, as the gateway last told (null: none, or hidden from this
      * number), and when it was asked: asked again a day later, or when the address stops answering.
      */
     photoUrl: text(),
-    photoAt: timestamp({ withTimezone: true }),
+    photoAt: timestamptz(),
     /** Linked CRM contact (docs/adr/doug-0088-flexible-crm-boards.md). */
     crmContactId: uuid().references(() => crmContacts.id, { onDelete: "set null" }),
     /** What the people of the number keep about the conversation; the contact never sees it. */
@@ -271,14 +262,14 @@ export const whatsappChats = pgTable(
     dossier: jsonb().$type<WhatsAppChatDossier | null>(),
     deal: jsonb().$type<WhatsAppDeal>(),
     /** Due until the inbox reminder is delivered. The deal keeps its date until a person clears it. */
-    dealDueAt: timestamp({ withTimezone: true }),
+    dealDueAt: timestamptz(),
     /** Its card on the number's board (`kanban_cards`); no foreign key, so a card may go before it. */
     kanbanCardId: uuid(),
     /** Nothing answers on its own here until then. Null: not paused. */
-    pausedUntil: timestamp({ withTimezone: true }),
+    pausedUntil: timestamptz(),
     /** Reply suggested by an agent for a person to review and click to send (docs/adr/doug-0141-whatsapp-suggest-mode.md). */
     suggestion: jsonb().$type<WhatsAppChatSuggestion | null>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_chats_jid").on(t.accountId, t.jid),
@@ -293,18 +284,10 @@ export const whatsappChats = pgTable(
 export const whatsappMessages = pgTable(
   "whatsapp_messages",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
-    chatId: uuid()
-      .notNull()
-      .references(() => whatsappChats.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
+    chatId: cascadeUuid(() => whatsappChats.id),
     /** WhatsApp's own id: an event told twice is one message. */
     waId: text().notNull(),
     fromMe: boolean().notNull(),
@@ -346,8 +329,8 @@ export const whatsappMessages = pgTable(
      * the words: deleting the message for everyone leaves it. Null: none told.
      */
     adOrigin: jsonb().$type<WhatsAppMessageAdOrigin>(),
-    at: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    at: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_messages_wa").on(t.accountId, t.waId),
@@ -363,12 +346,8 @@ export const whatsappMessages = pgTable(
 export const whatsappQuickReplies = pgTable(
   "whatsapp_quick_replies",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The number it is for; null: every number of the workspace. */
     accountId: uuid().references(() => whatsappAccounts.id, { onDelete: "cascade" }),
     shortcut: text().notNull(),
@@ -376,7 +355,7 @@ export const whatsappQuickReplies = pgTable(
     /** The text, with `{nome}` and `{cliente}` filled in as it is sent. */
     body: text().notNull(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("whatsapp_quick_replies_org_account").on(t.orgId, t.accountId)],
 );
@@ -398,18 +377,10 @@ export type WhatsAppGroupSenderPolicy = (typeof WHATSAPP_GROUP_SENDER_POLICIES)[
 export const whatsappGroupConfigs = pgTable(
   "whatsapp_group_configs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
-    chatId: uuid()
-      .notNull()
-      .references(() => whatsappChats.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
+    chatId: cascadeUuid(() => whatsappChats.id),
     autopilotMode: text().$type<WhatsAppGroupAutopilotMode>().notNull().default("off"),
     triggerMode: text().$type<WhatsAppGroupTriggerMode>().notNull().default("mention"),
     senderPolicy: text().$type<WhatsAppGroupSenderPolicy>().notNull().default("team_only"),
@@ -427,10 +398,10 @@ export const whatsappGroupConfigs = pgTable(
     /** How long the agent stays quiet after a person writes from the number here; null: the number's own. */
     quietMinutes: integer(),
     /** The last group message an autopilot run already took (claimed by a compare-and-set, so two jobs never take one twice). */
-    relayedUntil: timestamp({ withTimezone: true }),
+    relayedUntil: timestamptz(),
     updatedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_group_configs_chat").on(t.chatId),
@@ -446,17 +417,11 @@ export const whatsappGroupConfigs = pgTable(
 export const whatsappAccountShares = pgTable(
   "whatsapp_account_shares",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
+    orgId: cascadeUuid(() => organizations.id),
     sharedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_account_shares_account_org").on(t.accountId, t.orgId),
@@ -471,19 +436,11 @@ export const whatsappAccountShares = pgTable(
 export const whatsappSharedMemberRoutes = pgTable(
   "whatsapp_shared_member_routes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    id: uuidV7PrimaryKey(),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
+    userId: cascadeText(() => users.id),
+    orgId: cascadeUuid(() => organizations.id),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_shared_member_routes_account_user").on(t.accountId, t.userId),
@@ -498,20 +455,12 @@ export const whatsappSharedMemberRoutes = pgTable(
 export const whatsappSharedGroupRoutes = pgTable(
   "whatsapp_shared_group_routes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    accountId: uuid()
-      .notNull()
-      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
-    chatId: uuid()
-      .notNull()
-      .references(() => whatsappChats.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    accountId: cascadeUuid(() => whatsappAccounts.id),
+    chatId: cascadeUuid(() => whatsappChats.id),
+    orgId: cascadeUuid(() => organizations.id),
     linkedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_shared_group_routes_chat").on(t.chatId),

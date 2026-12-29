@@ -21,6 +21,7 @@ import { smallModelFor } from "./router";
 import { mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { neutralizeUntrusted } from "./untrusted";
+import { messageAuthors } from "./user-names";
 import { thinkOnce } from "./whatsapp/agent";
 import { isPersonalWorkspace } from "./workspace-mode";
 
@@ -42,7 +43,7 @@ import { isPersonalWorkspace } from "./workspace-mode";
  * session closed, whose reports belong to it.
  */
 
-const { sessionSummaries, conversationSessions, messages, agentRuns, users, agents } = schema;
+const { sessionSummaries, conversationSessions, messages, agentRuns, agents } = schema;
 
 /**
  * Runs still working, whose report the summary waits for. A run waiting on a person (an answer, an approval, a
@@ -212,28 +213,6 @@ async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inf
   return { list: (rows as Message[]).filter(readable), heldHere };
 }
 
-async function namesOf(db: Database, list: Message[]) {
-  const userIds = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const agentIds = [...new Set(list.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const names = new Map<string, string>();
-  const [people, bots] = await Promise.all([
-    userIds.length > 0
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
-      : Promise.resolve([]),
-    agentIds.length > 0
-      ? db.select({ id: agents.id, name: agents.name }).from(agents).where(inArray(agents.id, agentIds))
-      : Promise.resolve([]),
-  ]);
-  for (const p of people) names.set(p.id, p.name);
-  for (const a of bots) names.set(a.id, a.name);
-  return (m: Message) =>
-    m.authorUserId
-      ? (names.get(m.authorUserId) ?? "someone")
-      : m.authorAgentId
-        ? (names.get(m.authorAgentId) ?? "an agent")
-        : "system";
-}
-
 /** The files the session's messages carried (Drive files attached or produced), by title. */
 function filesOf(list: Message[]): string[] {
   const titles = new Set<string>();
@@ -397,7 +376,7 @@ async function compact(
   // The model reads the session once: a retry after the summary was written reads it from the row.
   let current = row;
   if (!current.itemId) {
-    const who = await namesOf(db, list);
+    const { author: who } = await messageAuthors(db, row.orgId, list, "name");
     const lines = list.map(
       (m, i) =>
         `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${who(m)}]: ${neutralizeUntrusted(

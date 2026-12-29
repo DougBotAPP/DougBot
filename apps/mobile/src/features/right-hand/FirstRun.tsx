@@ -22,7 +22,7 @@ import { aiStateOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { apiProviderOf, isAuto } from "@dougbot/client/lib/providers";
 import type { FirstRunState } from "@dougbot/client/lib/right-hand";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { teamWithoutRightHand } from "@dougbot/client/lib/right-hand";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import {
   beatRow,
@@ -114,7 +114,7 @@ export function useFirstRun(agent: Agent | undefined, channelId: string | null =
   const messages = useMessages(orgId, channelId ?? "", channelId !== null && steps.includes("about")).data;
   const invitations = useInvitations(orgId, steps.includes("people"));
   const connections = useConnections(orgId, steps.includes("apps"));
-  const team = dir.agents.filter((a) => !isRightHand(a));
+  const team = teamWithoutRightHand(dir.agents);
   const aiState = agent ? aiStateOf(status.data, agent.id) : undefined;
   const live = (connections.data ?? []).filter((c) => !c.revokedAt);
   const waiting = invitations.data ?? [];

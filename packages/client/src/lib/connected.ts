@@ -1,10 +1,13 @@
+import { serverKey } from "@dougbot/tokens/server-url";
 import type { TFunction } from "i18next";
 import type { Connection, ConnectOutcome, ConnectorDef, CustomServer } from "../api/types";
 import { exposedTools, sameServer, toolsToReview } from "./custom-tools";
 import { isolate } from "./format";
-import { type Owned, ownerScopeOf, ownerSplit, ownerTabOf } from "./owner-split";
+import { type Owned, ownerScopeOf, ownerSplit, ownerTabOf, ownerTabsShown } from "./owner-split";
+import { rowLookup } from "./row-lookup";
 import { connectorName } from "./scopes";
-import { reviewToolsOf } from "./tool-review";
+import { serverHost } from "./server";
+import { reviewLevel } from "./tool-review";
 
 /** A one-color mark the web app serves, drawn in its brand color. Only a file of ours by name, never any URL. */
 export const CONNECTOR_MARK = /^\/connectors\/[a-z0-9-]+\.svg$/;
@@ -60,20 +63,15 @@ export interface ConnectedItem {
   agentIds: string[];
 }
 
-const host = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
-
 /** The account as the provider names it, unless the connection's name already says it ("Stripe (Acme)"). */
 const accountNote = (label: string, account: string | null | undefined) =>
   account && !label.includes(account) ? account : null;
 
 export function fromConnection(c: Connection, catalog: ConnectorDef[]): ConnectedItem {
-  const def = catalog.find((d) => d.id === c.connector) ?? null;
+  return connectionItem(c, catalog.find((d) => d.id === c.connector) ?? null);
+}
+
+function connectionItem(c: Connection, def: ConnectorDef | null): ConnectedItem {
   return {
     id: c.id,
     custom: false,
@@ -98,15 +96,23 @@ export function fromConnection(c: Connection, catalog: ConnectorDef[]): Connecte
 }
 
 export function fromServer(s: CustomServer, catalog: ConnectorDef[]): ConnectedItem {
+  return serverItem(s, catalog.find((d) => d.kind === "remote_mcp" && sameServer(d.serverUrl, s.serverUrl)) ?? null);
+}
+
+function serverItem(s: CustomServer, def: ConnectorDef | null): ConnectedItem {
   const pending = toolsToReview(s);
   return {
     id: s.id,
     custom: true,
     label: s.label,
-    def: catalog.find((d) => d.kind === "remote_mcp" && sameServer(d.serverUrl, s.serverUrl)) ?? null,
+    def,
     image: s.iconUrl ?? null,
     // Composio's address means nothing to people: only the account, when it is known.
-    account: s.accountLabel ? accountNote(s.label, s.accountLabel) : s.via === "composio" ? null : host(s.serverUrl),
+    account: s.accountLabel
+      ? accountNote(s.label, s.accountLabel)
+      : s.via === "composio"
+        ? null
+        : serverHost(s.serverUrl),
     viaComposio: s.via === "composio",
     needsReconnect: s.status === "needs_reconnect",
     reconnectAdds: [],
@@ -136,28 +142,131 @@ export function reconnectAddsText(t: TFunction, item: Pick<ConnectedItem, "recon
   return t("connectors.reconnectAdds", { name: item.label, what });
 }
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const slug = (s: string) =>
+  s
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+
+// Query results are immutable. Index only the prefix visited, once per catalog snapshot.
+// The first matching row wins, even when a label collides with a later id.
+type CatalogName = Pick<ConnectorDef, "id" | "label">;
+const catalogNames = new WeakMap<readonly CatalogName[], { byName: Map<string, number>; next: number }>();
 
 /**
  * The catalog entry a work log's app is ("GitHub", "himetrica"): by id or name, else by a connection's name without
  * its number and its account ("Stripe (Acme) 2" is Stripe).
  */
-export function appConnector<T extends Pick<ConnectorDef, "id" | "label">>(catalog: T[], app: string): T | null {
+export function appConnector<T extends CatalogName>(catalog: readonly T[], app: string): T | null {
+  if (!catalog.length) return null;
+  let index = catalogNames.get(catalog);
   const unnumbered = app.replace(/\s+\d+$/, "");
   for (const name of [app, unnumbered, unnumbered.replace(/\s*\([^)]*\)$/, "")]) {
     const key = slug(name);
-    const def = catalog.find((d) => slug(d.id) === key || slug(d.label) === key);
-    if (def) return def;
+    if (!key) continue;
+    if (!index) {
+      const first = catalog[0];
+      if (first && (slug(first.id) === key || slug(first.label) === key)) return first;
+      index = { byName: new Map(), next: 0 };
+      catalogNames.set(catalog, index);
+    }
+    const found = index.byName.get(key);
+    if (found !== undefined) return catalog[found] ?? null;
+    while (index.next < catalog.length) {
+      const i = index.next++;
+      const def = catalog[i];
+      if (!def) continue;
+      const id = slug(def.id);
+      const label = slug(def.label);
+      if (!index.byName.has(id)) index.byName.set(id, i);
+      if (!index.byName.has(label)) index.byName.set(label, i);
+      if (key === id || key === label) return def;
+    }
   }
   return null;
 }
 
+// A single account costs one scan. Further sparse accounts share the positions in the
+// immutable directory snapshot. A repeated directory id falls back to the full filter.
+const directoryPositions = new WeakMap<readonly { id: string }[], Map<string, number> | null>();
+type Grant = string | { agentId: string };
+const grantedId = (g: Grant) => (typeof g === "string" ? g : g.agentId);
+
+/** Keep directory order and skip archived agents, even with repeated grants. */
+export function agentsUsing<T extends { id: string }>(agents: readonly T[], grants: readonly Grant[]): T[] {
+  if (!agents.length || !grants.length) return [];
+  if (agents.length >= 128 && grants.length * 16 <= agents.length) {
+    let positions = directoryPositions.get(agents);
+    if (positions === undefined) directoryPositions.set(agents, null);
+    else {
+      if (!positions) {
+        positions = new Map();
+        for (let i = 0; i < agents.length; i++) positions.set((agents[i] as T).id, i);
+        directoryPositions.set(agents, positions);
+      }
+      if (positions.size === agents.length) {
+        if (grants.length === 1) {
+          const i = positions.get(grantedId(grants[0] as Grant));
+          return i === undefined ? [] : [agents[i] as T];
+        }
+        const matches = new Set<number>();
+        for (const grant of grants) {
+          const i = positions.get(grantedId(grant));
+          if (i !== undefined) matches.add(i);
+        }
+        return [...matches].sort((a, b) => a - b).map((i) => agents[i] as T);
+      }
+    }
+  }
+  return filterGranted(agents, grants);
+}
+
+function filterGranted<T extends { id: string }>(agents: readonly T[], grants: readonly Grant[]) {
+  if (grants.length === 1) {
+    const id = grantedId(grants[0] as Grant);
+    return agents.filter((a) => a.id === id);
+  }
+  const ids = new Set(grants.map(grantedId));
+  return agents.filter((a) => ids.has(a.id));
+}
+
+const presetKey = (def: ConnectorDef) =>
+  def.kind === "remote_mcp" && def.serverUrl ? serverKey(def.serverUrl) : undefined;
+
+/** A single request scans once. Only repeated lookups of the same kind build an index. */
+export const catalogConnector = rowLookup<ConnectorDef>((def) => def.id, "first", { onReuse: true });
+const preset = rowLookup(presetKey, "first", { onReuse: true });
+const addressesByServer = new WeakMap<CustomServer, string>();
+export function catalogPreset(catalog: readonly ConnectorDef[] | undefined, server: CustomServer) {
+  if (!server.serverUrl) return;
+  let key = addressesByServer.get(server);
+  if (key === undefined) {
+    key = serverKey(server.serverUrl);
+    addressesByServer.set(server, key);
+  }
+  return preset(catalog, key);
+}
+
 /** Every active connection, oldest first. */
 export function connectedItems(connections: Connection[], servers: CustomServer[], catalog: ConnectorDef[]) {
-  return [
-    ...connections.filter((c) => !c.revokedAt).map((c) => fromConnection(c, catalog)),
-    ...servers.map((s) => fromServer(s, catalog)),
-  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items: ConnectedItem[] = [];
+  if (connections.length + servers.length <= 1) {
+    for (const c of connections) if (!c.revokedAt) items.push(fromConnection(c, catalog));
+    for (const s of servers) items.push(fromServer(s, catalog));
+    return items;
+  }
+  // Match Array.find's first hit even when presets share an address.
+  const ids = new Map<string, ConnectorDef>();
+  const addresses = new Map<string, ConnectorDef>();
+  for (const def of catalog) {
+    if (connections.length && !ids.has(def.id)) ids.set(def.id, def);
+    const key = servers.length ? presetKey(def) : undefined;
+    if (key !== undefined && !addresses.has(key)) addresses.set(key, def);
+  }
+  for (const c of connections) if (!c.revokedAt) items.push(connectionItem(c, ids.get(c.connector) ?? null));
+  for (const s of servers)
+    items.push(serverItem(s, s.serverUrl ? (addresses.get(serverKey(s.serverUrl)) ?? null) : null));
+  return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /**
@@ -169,7 +278,9 @@ export const isMcpItem = (item: Pick<ConnectedItem, "custom" | "def" | "viaCompo
 
 /** Catalog ids that are connected (a preset counts when a server has its address). */
 export function connectedIds(items: ConnectedItem[]) {
-  return new Set(items.flatMap((i) => (i.def ? [i.def.id] : [])));
+  const ids = new Set<string>();
+  for (const { def } of items) if (def) ids.add(def.id);
+  return ids;
 }
 
 /**
@@ -203,9 +314,9 @@ export function outcomeText(t: TFunction, outcome: ConnectOutcome, item: Connect
  * How many of a connection's actions ask in the chat at the levels it has: a server's tools at "pede aprovação" (the
  * decision, else our suggestion, which is what applying them saves), a catalog connector's sensitive ones.
  */
-export function asksCount(t: TFunction, item: Pick<ConnectedItem, "server" | "def">) {
+export function asksCount(_t: TFunction, item: Pick<ConnectedItem, "server" | "def">) {
   return item.server
-    ? reviewToolsOf(t, item.server).filter((x) => x.level === "approval").length
+    ? item.server.tools.reduce((n, tool) => n + Number(reviewLevel(tool) === "approval"), 0)
     : (item.def?.tools ?? []).filter((x) => x.sensitive).length;
 }
 
@@ -223,8 +334,10 @@ export function connectedSummary(t: TFunction, item: Pick<ConnectedItem, "server
 
 /** What changed in the GitHub organizations we reach since `before`, in a sentence; it says so when nothing did. */
 export function orgAccessChange(t: TFunction, before: readonly string[], now: readonly string[]) {
-  const added = now.filter((o) => !before.includes(o));
-  const removed = before.filter((o) => !now.includes(o));
+  const previous = new Set(before);
+  const current = new Set(now);
+  const added = now.filter((o) => !previous.has(o));
+  const removed = before.filter((o) => !current.has(o));
   if (added.length === 0 && removed.length === 0) return t("connectFlow.githubOrgs.same");
   return [
     added.length > 0 ? t("connectFlow.githubOrgs.added", { names: added.join(", ") }) : "",
@@ -299,7 +412,7 @@ export function connectionTabs<I extends Owned, M extends Owned>(input: {
 }) {
   const byOwner = ownerSplit(input.items, input.me);
   const mail = ownerSplit(input.mailboxes, input.me);
-  const shown = input.members > 1 || input.items.some((i) => i.ownerUserId);
+  const shown = ownerTabsShown(input.members, input.items);
   const team = byOwner.team.length + mail.team.length + (input.databases ?? 0);
   const mine = byOwner.mine.length + mail.mine.length;
   const tab: ConnectionTab = ownerTabOf(shown, input.picked, input.manages, { team, mine });

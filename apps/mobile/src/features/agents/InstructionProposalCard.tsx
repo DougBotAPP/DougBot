@@ -1,20 +1,19 @@
 import { type Message, type Proposal, useCardProposals, useDecideProposals } from "@dougbot/client";
+import { knownErrorText } from "@dougbot/client/lib/errors";
 import {
   appLabel,
   type ChangedLine,
-  cardDecidedBy,
   cardHead,
-  cardOutcome,
-  chosenRows,
-  firstChange,
   isOpen,
   messageProposalCards,
-  proposalSections,
+  type ProposalFailure,
+  proposalFailures,
+  proposalReceipt,
   proposalTarget,
   proposalTitle,
   proposerOf,
   rowStatus,
-  staleCount,
+  useProposalGroup,
 } from "@dougbot/client/lib/proposals";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +25,6 @@ import { type AskStore, proposalPages } from "../chat/ask-store";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useWaitingAsks } from "../chat/asks";
 import { MessageText } from "../chat/MessageText";
 import { IconTile } from "../connectors/ConnectorIcon";
-import { useFailed } from "../routines/hooks";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
@@ -93,44 +91,19 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
   const when = useWhen();
   const { colors } = useTheme();
   const meId = useMeId();
-  const toast = useToast();
-  const failed = useFailed();
   const rows = useCardProposals(orgId, ids);
   const decide = useDecideProposals(orgId);
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  const decides = rows.some((p) => isOpen(p) && p.canDecide);
+  const { off, toggle, chosen, all, decides, waiting, ordered, texts, firstLine } = useProposalGroup(rows);
+  const onSuccess = useProposalFeedback(rows);
   const [first] = rows;
   if (!first) return null;
   const agentName = (id: string) => dir.anyAgent(id)?.name || t("channel.unknownAgent");
   const orgName = org?.name ?? "";
   const head = cardHead(t, rows, agentName(proposerOf(first)), agentName, org ?? orgName);
   const runs = boldRuns(t(head.key, head.values) as string);
-  const { chosen, all } = chosenRows(rows, off);
   const many = rows.length > 1;
-  const toggle = (id: string) =>
-    setOff((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const run = (decision: "accept" | "refuse") =>
-    decide.mutate(
-      { ids: chosen.map((p) => p.id), decision },
-      {
-        onSuccess: ({ failed: lost }) => {
-          const stale = staleCount(lost);
-          const ofAgent = lost.some((f) => rows.some((p) => p.id === f.id && !isTextRow(p)));
-          if (stale > 0)
-            toast({
-              title: t(ofAgent ? "proposals.staleSomeAgent" : "proposals.staleSome", { count: stale }),
-              icon: "x",
-            });
-          const other = lost.find((f) => staleCount([f]) === 0);
-          if (other) failed(other.error);
-        },
-      },
-    );
+    decide.mutate({ ids: chosen.map((p) => p.id), decision }, { onSuccess });
   const rowList = (list: Proposal[]) => (
     <>
       {list.map((p) => {
@@ -181,34 +154,30 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
       })}
     </>
   );
-  const groups = proposalSections(rows);
-  const texts = groups.flatMap((g) => (g.kind === "text" && g.lines.length > 0 ? [g] : []));
-  const firstLine = firstChange(texts[0]?.lines);
   const change =
-    texts.length > 0 ? { label: t("ask.seeChange"), content: <Diffs lines={texts.map((g) => g.lines)} /> } : null;
+    texts.length > 0
+      ? {
+          label: t("ask.seeChange"),
+          content: (
+            <>
+              {texts.map((g) => (
+                <ProseDiff key={g.rows[0]?.id} lines={g.lines} />
+              ))}
+            </>
+          ),
+        }
+      : null;
   const only = many ? undefined : first;
   // A request card like every other, the rows and their switches above the decision. Waiting on someone else it
   // says whom; decided, the same card says who decided and when where its buttons were.
-  const waiting = rows.some(isOpen);
-  const decidedAt = rows.reduce<string | null>(
-    (at, r) => (r.decidedAt && (!at || r.decidedAt > at) ? r.decidedAt : at),
-    null,
-  );
-  const answer: AskAnswer | null = waiting
-    ? null
-    : {
-        done: cardOutcome(t, rows).accepted,
-        words: cardDecidedBy(t, rows, meId ?? ""),
-        time: decidedAt ? when.short(decidedAt) : undefined,
-      };
+  const receipt = waiting ? null : proposalReceipt(t, rows, meId ?? "");
+  const answer: AskAnswer | null = receipt && {
+    done: receipt.done,
+    words: receipt.text,
+    time: receipt.at ? when.short(receipt.at) : undefined,
+  };
   const lead = only ? proposalTitle(t, only, org ?? orgName, agentName) : runs.map((r) => r.text).join("");
-  const body = only ? (
-    only.target.type === "agent_access" ? (
-      <SettingChange p={only} />
-    ) : null
-  ) : (
-    rowList(groups.flatMap((g) => g.rows))
-  );
+  const body = only ? only.target.type === "agent_access" ? <SettingChange p={only} /> : null : rowList(ordered);
   const buttons = decides && (
     <AskButtons
       primary={
@@ -297,15 +266,18 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
   );
 }
 
-/** What "Ver a mudança" opens: each change once. */
-function Diffs({ lines }: { lines: ChangedLine[][] }) {
-  return (
-    <>
-      {lines.map((l) => (
-        <ProseDiff key={l.map((x) => x.text).join("\n")} lines={l} />
-      ))}
-    </>
-  );
+/** The phone has a single toast slot. Keep both parts of a mixed failure visible. */
+export function useProposalFeedback(rows: Proposal[]) {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  return ({ failed }: { failed: ProposalFailure[] }) => {
+    if (!failed.length) return;
+    const { message, other } = proposalFailures(t, rows, failed, true);
+    if (other) haptics.error();
+    const known = other && knownErrorText(t, other.error, i18n.language);
+    const subtitle = known || (message && other ? t("mobile.app.failed") : undefined);
+    toast({ title: message ?? t("mobile.app.failed"), subtitle, icon: "x" });
+  };
 }
 
 /** A change to instructions or the context as the web draws it: Markdown blocks, added on green, removed on red. */
@@ -320,9 +292,6 @@ function ProseDiff({ lines }: { lines: ChangedLine[] }) {
     />
   );
 }
-
-const isTextRow = (p: Proposal) =>
-  p.target.type === "memory" || p.target.type === "agent_instructions" || p.target.type === "org_context";
 
 /** What a role or access row changes: "Função: Dev → Revisora", or a chip per app turned on or off. */
 function SettingChange({ p }: { p: Proposal }) {

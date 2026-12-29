@@ -112,7 +112,7 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
               {t("channel.page.finishAnnotate")}
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={stopBesideAnnotate}>
-              {t("channel.page.cancelAnnotate")}
+              {t("common.cancel")}
             </Button>
           </div>
         </div>

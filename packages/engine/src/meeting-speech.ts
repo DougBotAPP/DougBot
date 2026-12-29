@@ -19,11 +19,11 @@ import {
   type WalletRelayClient,
   WalletRelayError,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { clipWhole } from "@dougbot/ui/clip";
 import { recordAudit } from "./audit";
-import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
+import { decryptCredential, voiceCredential } from "./credentials";
 import { openSecret } from "./crypto";
 import { checkGuardrailDlp, checkGuardrailPause } from "./guardrails";
 import {
@@ -44,7 +44,7 @@ import {
 import { pcmChunks, toMeetingPcm } from "./meeting-media";
 import type { MeetingDeps } from "./meetings";
 
-const { liveVoiceKeys, meetingTurns, meetingUtterances, meetingUsage, providerCredentials } = schema;
+const { liveVoiceKeys, meetingTurns, meetingUtterances, meetingUsage } = schema;
 
 /** Resolved GPT-Live 1.2 access for one workspace: BYOK (free of wallet credits) or Cloud house key (metered). */
 export interface MeetingGptLiveAccess {
@@ -269,25 +269,7 @@ export function createMeetingGptLiveResolver(deps: MeetingGptLiveResolverDeps): 
     }
     const shared = await deps.sharedOpenAiKey?.().catch(() => null);
     if (shared?.key) return { status: "ready", key: shared.key };
-    const [rows, defaults] = await Promise.all([
-      deps.db
-        .select({
-          id: providerCredentials.id,
-          provider: providerCredentials.provider,
-          revokedAt: providerCredentials.revokedAt,
-        })
-        .from(providerCredentials)
-        .where(
-          and(
-            eq(providerCredentials.orgId, orgId),
-            eq(providerCredentials.provider, "openai"),
-            isNull(providerCredentials.revokedAt),
-          ),
-        )
-        .orderBy(asc(providerCredentials.createdAt)),
-      defaultCredentials(deps.db, orgId),
-    ]);
-    const picked = providerKeyOf(rows, defaults, "openai");
+    const picked = await voiceCredential(deps.db, orgId, "openai");
     if (!picked) return { status: "absent" };
     const cred = await decryptCredential(deps.db, deps.keyWrappers, orgId, picked.id).catch(() => null);
     if (cred?.apiKey) return { status: "ready", key: cred.apiKey };

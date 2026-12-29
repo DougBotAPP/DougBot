@@ -1,4 +1,4 @@
-import { brandTree } from "@dougbot/i18n/brand";
+import { catalog, jsonCatalog } from "@dougbot/i18n/catalog";
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
 import type { Platform } from "../control/platform";
 import type { DesktopTranslations } from "./keys.en";
@@ -6,20 +6,20 @@ import type { AppLocale } from "./locale";
 
 /** Per-locale loaders so helper windows (especially Notch) parse and brand only the active language. */
 const LOADERS: Record<AppLocale, () => Promise<LocaleStrings>> = {
-  en: () => import("./keys.en").then((m) => brandTree(m.desktopEn)),
-  "pt-BR": () => import("./keys.pt-BR").then((m) => brandTree(m.desktopPtBR)),
-  de: () => import("./locales/de.json").then((m) => brandTree(m.default as LocaleStrings)),
-  es: () => import("./locales/es.json").then((m) => brandTree(m.default as LocaleStrings)),
-  fr: () => import("./locales/fr.json").then((m) => brandTree(m.default as LocaleStrings)),
-  id: () => import("./locales/id.json").then((m) => brandTree(m.default as LocaleStrings)),
-  it: () => import("./locales/it.json").then((m) => brandTree(m.default as LocaleStrings)),
-  ja: () => import("./locales/ja.json").then((m) => brandTree(m.default as LocaleStrings)),
-  ko: () => import("./locales/ko.json").then((m) => brandTree(m.default as LocaleStrings)),
-  nl: () => import("./locales/nl.json").then((m) => brandTree(m.default as LocaleStrings)),
-  pl: () => import("./locales/pl.json").then((m) => brandTree(m.default as LocaleStrings)),
-  ru: () => import("./locales/ru.json").then((m) => brandTree(m.default as LocaleStrings)),
-  tr: () => import("./locales/tr.json").then((m) => brandTree(m.default as LocaleStrings)),
-  "zh-Hans": () => import("./locales/zh-Hans.json").then((m) => brandTree(m.default as LocaleStrings)),
+  en: catalog("en", async () => (await import("./keys.en")).desktopEn),
+  "pt-BR": catalog("pt-BR", async () => (await import("./keys.pt-BR")).desktopPtBR),
+  de: jsonCatalog("de", () => import("./locales/de.json")),
+  es: jsonCatalog("es", () => import("./locales/es.json")),
+  fr: jsonCatalog("fr", () => import("./locales/fr.json")),
+  id: jsonCatalog("id", () => import("./locales/id.json")),
+  it: jsonCatalog("it", () => import("./locales/it.json")),
+  ja: jsonCatalog("ja", () => import("./locales/ja.json")),
+  ko: jsonCatalog("ko", () => import("./locales/ko.json")),
+  nl: jsonCatalog("nl", () => import("./locales/nl.json")),
+  pl: jsonCatalog("pl", () => import("./locales/pl.json")),
+  ru: jsonCatalog("ru", () => import("./locales/ru.json")),
+  tr: jsonCatalog("tr", () => import("./locales/tr.json")),
+  "zh-Hans": jsonCatalog("zh-Hans", () => import("./locales/zh-Hans.json")),
 };
 
 export const FALLBACK_DEVICE: Record<Platform, string> = {
@@ -28,17 +28,7 @@ export const FALLBACK_DEVICE: Record<Platform, string> = {
   linux: "computer",
 };
 
-const cache = new Map<AppLocale, Promise<LocaleStrings>>();
-
-/** Loads and brands only the requested desktop locale, caching its settled promise. */
-export function loadDesktopStrings(lng: AppLocale): Promise<LocaleStrings> {
-  let pending = cache.get(lng);
-  if (!pending) {
-    pending = LOADERS[lng]();
-    cache.set(lng, pending);
-  }
-  return pending;
-}
+export const loadDesktopStrings = (lng: AppLocale) => LOADERS[lng]();
 
 /** Typed desktop translation loader used outside React (`cover/main.ts`). */
 export async function loadDesktopTranslations(lng: AppLocale): Promise<DesktopTranslations> {

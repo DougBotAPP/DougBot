@@ -3,6 +3,8 @@ import {
   frozenBoard,
   useDashboard,
   useHomeDashboard,
+  useRefreshWidget,
+  useRemoveWidget,
   useRoles,
   type Widget,
   widgetFailureText,
@@ -15,12 +17,16 @@ import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "react-native";
 import { useOrg } from "@/providers/org";
+import { useToast } from "@/ui";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
+import { useFailed } from "../routines/hooks";
 import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { HOME } from "./logic";
+import { successHaptic } from "../shared/parts";
+import { HOME, shownWidgetTitle } from "./logic";
 
 /** An agent's name and color by id (one that left the team keeps its look on what it made). */
 export function useAgentLook(agentId: string | null | undefined): { name: string; color: AgentColorName } {
@@ -107,4 +113,49 @@ export function useWidgetAiWay(
     return { connect: () => openConnectAi({ agentId: agent.id, ...planKeyIntent(agent, reason) }) };
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name : null;
   return { locked: noAiLockedLine(t, agent.name, owner) };
+}
+
+/** The full screen and the iOS preview share the refresh and confirmed removal. */
+export function useWidgetActions(
+  w: Pick<Widget, "id" | "agentId" | "title" | "kind" | "schedule">,
+  onRemoved?: () => void,
+) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const failed = useFailed();
+  const look = useAgentLook(w.agentId);
+  const refresh = useRefreshWidget(orgId);
+  const remove = useRemoveWidget(orgId);
+  const shown = shownWidgetTitle(w.title, w.kind, (k) => t(k));
+  const updateNow = () =>
+    refresh.mutate(w.id, {
+      onSuccess: () => toast({ title: t("mobile.dashboards.widget.refreshing", { name: look.name }) }),
+      onError: failed,
+    });
+  // The same words as the widget's own screen (ADR 0135): its routine stops and its history goes.
+  const confirmRemove = () =>
+    Alert.alert(
+      t("widgets.removeConfirm.title", { title: shown }),
+      w.schedule === "manual"
+        ? t("widgets.removeConfirm.textManual")
+        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
+      [
+        { text: t("mobile.common.cancel"), style: "cancel" },
+        {
+          text: t("widgets.removeConfirm.confirm"),
+          style: "destructive",
+          onPress: () =>
+            remove.mutate(w.id, {
+              onSuccess: () => {
+                successHaptic();
+                toast({ title: t("mobile.dashboards.widget.removed") });
+                onRemoved?.();
+              },
+              onError: failed,
+            }),
+        },
+      ],
+    );
+  return { look, shown, updateNow, confirmRemove, refresh, remove };
 }

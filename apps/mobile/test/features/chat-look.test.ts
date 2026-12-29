@@ -142,8 +142,8 @@ describe("the rows follow the same choice as the web", () => {
 
   test("opening at the last read message goes to the line, once, with no glide", async () => {
     const chat = await read("chat/ChatScreen.tsx");
-    expect(chat).toContain("firstUnreadId(list, from.at, meId)");
-    expect(chat).toContain("holdAt(id ?? undefined, 0, false);");
+    expect(chat).toContain("firstUnreadRow(rows, from.at, meId)");
+    expect(chat).toContain("holdAt(line.id, 0, false);");
   });
 
   test("a DM whose sides say who spoke has no face: its bodies and quiet rows start at the rows' own padding", () => {

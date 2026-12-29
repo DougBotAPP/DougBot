@@ -2,7 +2,7 @@ import type { PhoneReason, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthorityById } from "./authority";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { cached, caches, cachesEnabled } from "./cache";
 import {
   type ComputerDevice,
   type DeviceRule,
@@ -19,6 +19,7 @@ import { disksLine } from "./machine-disks";
 import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { notify, resolveNotifications } from "./notifications";
+import { mayHaveRows } from "./org-rows";
 import { tabLinkOf } from "./person-browser/link";
 import { personAtComputerWay } from "./runner-update";
 import { onceInListing } from "./tools/listing-memo";
@@ -71,27 +72,10 @@ export function workspaceDevices(db: Executor, orgId: string): Promise<Workspace
 }
 
 async function readWorkspaceDevices(db: Executor, orgId: string): Promise<WorkspaceDevices> {
-  const skip = cachesEnabled() && !("rollback" in db);
-  const [hasComputers, hasPhones] = skip
-    ? await Promise.all([
-        hasOrgResource(orgId, "machines", async () => {
-          const [row] = await db
-            .select({ id: machines.id })
-            .from(machines)
-            .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
-            .limit(1);
-          return Boolean(row);
-        }),
-        hasOrgResource(orgId, "machinePhones", async () => {
-          const [row] = await db
-            .select({ id: machinePhones.id })
-            .from(machinePhones)
-            .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
-            .limit(1);
-          return Boolean(row);
-        }),
-      ])
-    : [true, true];
+  const [hasComputers, hasPhones] = await Promise.all([
+    mayHaveRows(db, orgId, "machines"),
+    mayHaveRows(db, orgId, "machinePhones"),
+  ]);
   if (!hasComputers && !hasPhones) return { computers: [], phones: [] };
   const [computers, phones] = await Promise.all([
     hasComputers
@@ -527,7 +511,7 @@ export interface DeviceRoster {
 }
 
 async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
-  const canCache = cachesEnabled() && !("rollback" in db);
+  const canCache = cachesEnabled(db);
   if (
     canCache &&
     caches.orgResources.get(`${orgId}:machines`) === false &&
@@ -544,10 +528,6 @@ async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
   );
   const computers = rows.filter((r) => r.kind === "computer").map(({ id, name, os }) => ({ id, name, os }));
   const phones = rows.filter((r) => r.kind === "phone").map(({ id, name, os }) => ({ id, name, platform: os }));
-  if (canCache) {
-    caches.orgResources.set(`${orgId}:machines`, computers.length > 0);
-    caches.orgResources.set(`${orgId}:machinePhones`, phones.length > 0);
-  }
   return { computers, phones };
 }
 
@@ -556,9 +536,7 @@ async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
  * (`caches.deviceRoster`, a few seconds). Picking a device for an op reads `workspaceDevices` fresh instead.
  */
 export function deviceRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
-  const load = () => loadRoster(db, orgId);
-  if ("rollback" in db) return load();
-  return caches.deviceRoster.getOrLoad(`${orgId}:roster`, load) as Promise<DeviceRoster>;
+  return cached(db, caches.deviceRoster, `${orgId}:roster`, () => loadRoster(db, orgId));
 }
 
 /** Whether the roster has a phone, and a device besides `machineId` (the agent's own computer). */

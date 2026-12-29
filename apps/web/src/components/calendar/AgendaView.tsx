@@ -1,10 +1,11 @@
-import { type CalItem, dayEntries, sameDay } from "@dougbot/client/lib/calendar";
+import { type CalItem, calendarEntries, sameDay, shortDay } from "@dougbot/client/lib/calendar";
 import { toYmd } from "@dougbot/client/lib/format";
+import type { CalendarClock } from "@dougbot/client/lib/zone-clock";
 import { Button, EmptyState } from "@dougbot/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
-import { dayLabel, EventChip } from "./EventChip";
+import { EventChip } from "./EventChip";
 
 /**
  * Agenda: the next 30 days as a list, only the days with something. Each day's
@@ -21,7 +22,9 @@ export function AgendaView({
   details,
   onNew,
   onClearFilters,
+  clock,
 }: {
+  clock: CalendarClock;
   days: Date[];
   items: CalItem[];
   today: Date;
@@ -36,7 +39,10 @@ export function AgendaView({
 }) {
   const { t, i18n } = useTranslation();
   const look = useRightHandLook();
-  const groups = days.map((d) => ({ d, list: dayEntries(items, d) })).filter((g) => g.list.length > 0);
+  const groups = useMemo(
+    () => calendarEntries(items, days, clock).filter((g) => g.list.length > 0),
+    [items, days, clock],
+  );
   if (groups.length === 0 && onClearFilters)
     return (
       <EmptyState size="panel" actions={<Button onClick={onClearFilters}>{t("filters.clearAll")}</Button>}>
@@ -63,14 +69,15 @@ export function AgendaView({
   return (
     <div className="cal-agenda">
       {groups.map((g) => (
-        <section key={toYmd(g.d)} className="cal-agenda__day" aria-label={dayLabel(i18n.language, g.d)}>
-          <h2 className="cal-agenda__date" data-today={sameDay(g.d, today) || undefined}>
-            <span className="cal-agenda__num tabular">{g.d.getDate()}</span>
-            <span className="small muted">{dayLabel(i18n.language, g.d)}</span>
+        <section key={toYmd(g.day)} className="cal-agenda__day" aria-label={shortDay(i18n.language, g.day)}>
+          <h2 className="cal-agenda__date" data-today={sameDay(g.day, today) || undefined}>
+            <span className="cal-agenda__num tabular">{g.day.getDate()}</span>
+            <span className="small muted">{shortDay(i18n.language, g.day)}</span>
           </h2>
           <div className="cal-agenda__list">
             {g.list.map((e) => (
               <EventChip
+                clock={clock}
                 key={e.key}
                 item={e.item}
                 variant="line"

@@ -14,6 +14,7 @@ import {
   getAgent,
   linkAccountMachine,
   listAccountPersonalMachines,
+  listChannelMemberLists,
   listChannelMembers,
   listMachineLinks,
   MULTI_MACHINE_LEAD_LINE,
@@ -155,6 +156,25 @@ for (const workspaceComputers of [false, true]) {
     expect(byAgent.get(builder.id)).toMatchObject({ id: pc, name: "PC", os: "windows", online: true, linked: false });
     expect(byAgent.get(tester.id)).toMatchObject({ id: notebook, name: "Notebook", os: "darwin", online: true });
     expect(byAgent.has(f.agent.id)).toBe(false);
+    const { db, org, owner, general } = f;
+    const copies = await db
+      .insert(schema.channels)
+      .values(Array.from({ length: 8 }, (_, i) => ({ orgId: org.id, name: `team-${i}` })))
+      .returning();
+    await db
+      .insert(schema.channelMembers)
+      .values(
+        copies.flatMap(({ id }, i) =>
+          [builder, tester].slice(i % 2).map((agent) => ({ orgId: org.id, channelId: id, agentId: agent.id })),
+        ),
+      );
+    const ids = [general.id, ...copies.map((r) => r.id)];
+    const { result, queries } = await countQueries(() => listChannelMemberLists(db, owner.id, org.id, ids));
+    expect(result).toHaveLength(ids.length);
+    for (const { channelId, members } of result)
+      expect(members).toEqual(await listChannelMembers(db, owner.id, org.id, channelId));
+    const single = await countQueries(() => listChannelMemberLists(db, owner.id, org.id, [general.id]));
+    expect(queries).toBeLessThanOrEqual(single.queries + 1);
     // A member who didn't pair them can't make them their agent's home where workspaces have their own computer.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const own = await createAgent(

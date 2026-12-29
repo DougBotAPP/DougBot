@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, inArray, ne, schema } from "@dougbot/db";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   askWidgetChange,
   createDashboard,
@@ -168,22 +169,19 @@ test("with no key in the workspace, a person with no AI of their own thinks with
     source: "probe" as const,
     at: new Date().toISOString(),
   });
-  await fx.db
-    .update(schema.machineAccounts)
-    .set({ usage: window(90) })
-    .where(eq(schema.machineAccounts.id, ANAS));
-  await fx.db
-    .update(schema.machineAccounts)
-    .set({ usage: window(10) })
-    .where(eq(schema.machineAccounts.id, CAIOS));
-  await fx.db
-    .update(schema.machineAccounts)
-    .set({ usage: window(50) })
-    .where(eq(schema.machineAccounts.id, BIAS));
+  // 3dc16381d1 — no personal preference or workspace key. Rotate which shared plan has most room.
   const dani = await addMember(fx.db, fx.org.id, "member", "dani");
-  const plan = await runIn(dani.id);
-  expect(plan).toMatchObject({ kind: "claude_code", account: { id: CAIOS } });
-  expect(plan.unavailable).toBeUndefined();
+  const order = [ANAS, BIAS, CAIOS];
+  for (const best of order) {
+    for (const id of order)
+      await fx.db
+        .update(schema.machineAccounts)
+        .set({ usage: window(id === best ? 10 : id === ANAS ? 90 : 50) })
+        .where(eq(schema.machineAccounts.id, id));
+    const plan = await runIn(dani.id);
+    expect(plan).toMatchObject({ kind: "claude_code", account: { id: best } });
+    expect(plan.unavailable).toBeUndefined();
+  }
   // Someone with a plan of their own thinks with it first.
   expect(await runIn(bia.id)).toMatchObject({ account: { id: BIAS } });
   // A login made for one agent that an agent thinks with stays that agent's: the next roomiest answers.
@@ -278,12 +276,16 @@ test("the workspace's plan kept to its owner serves only them; the AI status say
   });
   expect(await backgroundAiState(away(), agent)).toEqual({ state: "no_ai", reason: "computer_away" });
   expect(await backgroundAiState(away({ standby: true }), agent)).toEqual({ state: "waiting" });
-  const seen = (ago: number) => away({ lastSeenAt: new Date(Date.now() - ago).toISOString() });
-  expect(await backgroundAiState(seen(5_000), agent)).toEqual({ state: "waiting" });
-  expect(await backgroundAiState(seen(TASK_OFFLINE_GRACE_MS + 5_000), agent)).toEqual({
-    state: "no_ai",
-    reason: "computer_away",
-  });
+  // 077abf6936 — a sleeping computer wakes even after the reconnect grace expires.
+  for (const [standby, ago] of product([true, false], [0, TASK_OFFLINE_GRACE_MS / 2, TASK_OFFLINE_GRACE_MS + 5_000])) {
+    const deps = away({ standby, lastSeenAt: new Date(Date.now() - ago).toISOString() });
+    const waiting = standby || ago < TASK_OFFLINE_GRACE_MS;
+    expect(await backgroundAiState(deps, agent)).toEqual(
+      waiting ? { state: "waiting" } : { state: "no_ai", reason: "computer_away" },
+    );
+    const shown = (await orgAiStatus(deps, fx.org.id, fx.owner.id)).agents.find((a) => a.agentId === agent.id);
+    expect(shown?.background ?? shown?.state).toBe(waiting ? "waiting" : "no_ai");
+  }
 });
 
 test("a decision on its card wakes it for the person behind the card's run, on that person's own plan", async () => {
@@ -474,21 +476,18 @@ test("a widget's build thinks with its creator's AI, else its routine's creator'
   expect(await build()).toMatchObject({ kind: "claude_code", account: { id: BIAS } });
   expect((await build()).unavailable).toBeUndefined();
   expect(await pick(await widget())).toBe(bia.id);
-  // The widget's creator comes before its routine's. A run keeps who its firing picked.
-  expect(await pick(await widget({ createdByUserId: caio.id }))).toBe(caio.id);
-  expect(await build()).toMatchObject({ account: { id: BIAS } });
-  // A brief that picked nobody (one written before firings did) reads the rows: the widget's creator, then the routine's.
+  // c064936858 — a saved firing keeps its pick across edits. Older briefs follow the current creator.
   const [brief] = await fx.db.select().from(schema.messages).where(eq(schema.messages.id, run.triggerMessageId));
   if (!brief) throw new Error("no brief");
   const { aiUserId: _picked, ...unpicked } = brief.meta.routineBrief as Record<string, unknown>;
-  await fx.db
-    .update(schema.messages)
-    .set({ meta: { ...brief.meta, routineBrief: unpicked } })
-    .where(eq(schema.messages.id, run.triggerMessageId));
-  expect(await build()).toMatchObject({ account: { id: CAIOS } });
-  // A widget that names nobody: its routine's creator (Bia).
-  expect(await pick(await widget({ createdByUserId: null }))).toBe(bia.id);
-  expect(await build()).toMatchObject({ account: { id: BIAS } });
+  for (const [saved, creator] of product([true, false], [caio.id, bia.id, null])) {
+    await fx.db
+      .update(schema.messages)
+      .set({ meta: saved ? brief.meta : { ...brief.meta, routineBrief: unpicked } })
+      .where(eq(schema.messages.id, run.triggerMessageId));
+    expect(await pick(await widget({ createdByUserId: creator }))).toBe(creator ?? bia.id);
+    expect(await build()).toMatchObject({ account: { id: saved || creator !== caio.id ? BIAS : CAIOS } });
+  }
 
   // Neither has an AI of their own (none chosen, their plans signed out): the workspace's, kept to its plan's owner,
   // which answers nobody else.
@@ -744,21 +743,25 @@ test("the model saved on the right hand reaches the turn when the person's own A
     brainAccountId: BIAS,
   });
   await fx.db.update(schema.machineAccounts).set({ provider: "opencode" }).where(eq(schema.machineAccounts.id, BIAS));
-  await fx.db
-    .update(schema.agents)
-    .set({ brain: "claude_code", brainModel: "deepseek-v4.1-flash", brainAccountId: BIAS })
-    .where(eq(schema.agents.id, lodi.id));
-  expect(await runIn(bia.id)).toMatchObject({
-    kind: "claude_code",
-    model: "deepseek-v4.1-flash",
-    account: { id: BIAS },
-  });
-  // Her own settings show the model her DM runs.
-  expect(await getAgentBrain(deps, bia.id, fx.org.id, lodi.id, "mine")).toMatchObject({
-    scope: "mine",
-    model: "deepseek-v4.1-flash",
-    effectiveModel: "deepseek-v4.1-flash",
-  });
+  // 253af03cb6 — a personal override takes precedence only when set.
+  const models = ["deepseek-v4.1-flash", "glm-5.3"];
+  for (const [saved, mine] of product(models, [null, ...models])) {
+    await fx.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainModel: saved, brainAccountId: BIAS })
+      .where(eq(schema.agents.id, lodi.id));
+    await fx.db
+      .update(schema.rightHandBrains)
+      .set({ brainModel: mine })
+      .where(eq(schema.rightHandBrains.userId, bia.id));
+    const model = mine ?? saved;
+    expect(await runIn(bia.id)).toMatchObject({ kind: "claude_code", model, account: { id: BIAS } });
+    expect(await getAgentBrain(deps, bia.id, fx.org.id, lodi.id, "mine")).toMatchObject({
+      scope: "mine",
+      model,
+      effectiveModel: model,
+    });
+  }
 });
 
 test("the right hand's API model doesn't follow the person to their own plan", async () => {
@@ -800,24 +803,7 @@ test("a model saved for one computer brain doesn't follow the person to another"
   expect(agent.brainModel).toBeNull();
 });
 
-test("a model the person chose for their own DM wins over the right hand's", async () => {
-  const { fx, bia, lodi, runIn } = await world();
-  await fx.db.insert(schema.rightHandBrains).values({
-    orgId: fx.org.id,
-    userId: bia.id,
-    brain: "claude_code",
-    brainModel: "glm-5.3",
-    brainAccountId: BIAS,
-  });
-  await fx.db.update(schema.machineAccounts).set({ provider: "opencode" }).where(eq(schema.machineAccounts.id, BIAS));
-  await fx.db
-    .update(schema.agents)
-    .set({ brain: "claude_code", brainModel: "deepseek-v4.1-flash", brainAccountId: BIAS })
-    .where(eq(schema.agents.id, lodi.id));
-  expect((await runIn(bia.id)).model).toBe("glm-5.3");
-});
-
-test("the agent list's AI line for Doug is the viewer's own AI, so the pill says what their pick saved", async () => {
+test("758644030c: Doug’s AI line follows each viewer independently of directory order", async () => {
   const { fx, deps, bia, lodi } = await world();
   await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, {
     scope: "mine",
@@ -827,10 +813,23 @@ test("the agent list's AI line for Doug is the viewer's own AI, so the pill says
   });
   const [agent] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, lodi.id));
   if (!agent) throw new Error("no right hand");
-  const hers = (await agentBrainLines(fx.db, bia.id, fx.org.id, [agent])).get(lodi.id);
-  expect(hers).toMatchObject({ kind: "claude_code", account: BIAS });
-  // Whoever chose nothing still reads the workspace's AI.
-  expect((await agentBrainLines(fx.db, fx.owner.id, fx.org.id, [agent])).get(lodi.id)?.kind).toBe("model");
+  const others = await fx.db.select().from(schema.agents).where(ne(schema.agents.id, lodi.id));
+  expect(others.length).toBeGreaterThan(0);
+  for (const viewer of [bia.id, fx.owner.id, bia.id]) {
+    const results = [];
+    for (const batch of [[agent], [...others, agent], [agent, ...others]]) {
+      const lines = await agentBrainLines(fx.db, viewer, fx.org.id, batch);
+      results.push(lines.get(lodi.id));
+    }
+    const [first] = results;
+    exhaust(results, (line) => {
+      expect(line).toEqual(first);
+      if (viewer === bia.id) {
+        expect(line).toMatchObject({ kind: "claude_code", account: BIAS });
+        expect(line?.maker).toBeUndefined();
+      } else expect(line?.kind).toBe("model");
+    });
+  }
 });
 
 // A self-hosted Doug moved from Gemini to a Claude plan stopped answering on WhatsApp: the number read its stored row,

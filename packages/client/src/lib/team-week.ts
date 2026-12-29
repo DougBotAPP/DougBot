@@ -1,7 +1,9 @@
+import { perLocale } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type { Approval, Proposal } from "../api/types";
-import { keepWhole } from "./format";
+import { dateFormat, keepWhole } from "./format";
 import { agentGrammar } from "./grammar";
+import { rowIndex } from "./row-lookup";
 
 /**
  * Lodi's weekly card (ADR 0137 §9, `meta.actionCard` of kind `team_week`): the week's numbers, what worked and a row
@@ -108,9 +110,16 @@ const LEADS: readonly TeamWeekRow["kind"][] = ["approvals", "waiting", "stuck"];
 const rank = (r: TeamWeekRow) => (LEADS.includes(r.kind) ? LEADS.indexOf(r.kind) : LEADS.length);
 
 const knownRows = (rows: unknown): TeamWeekRow[] =>
-  (Array.isArray(rows) ? rows : []).filter((r: { kind?: unknown } | null) =>
-    (ROW_KINDS as readonly unknown[]).includes(r?.kind),
-  );
+  (Array.isArray(rows) ? rows : []).filter((r: TeamWeekRow | null) => {
+    if (!r || typeof r.id !== "string" || !ROW_KINDS.includes(r.kind)) return false;
+    // A partial collection must not break all the other rows in the conversation.
+    if (r.kind === "approvals") return Array.isArray(r.approvalIds) && r.approvalIds.length > 0;
+    if (r.kind === "waiting") return Array.isArray(r.ids);
+    if (r.kind === "stalled") return Array.isArray(r.steps);
+    if (r.kind === "model") return typeof r.from === "string" && typeof r.to === "string";
+    if (r.kind === "routine") return Number.isInteger(r.hour) && r.hour >= 0 && r.hour < 24;
+    return true;
+  });
 
 /**
  * The card as this build draws it. Its rows are `rows` then `moreRows`: kinds added after the first builds travel in
@@ -136,28 +145,50 @@ export function teamWeekCardOf(meta: Record<string, unknown> | null | undefined)
  */
 export type TeamWeekRowState = "open" | "done" | "skipped" | "gone";
 
-export function teamWeekRowState(
-  card: TeamWeekCard,
-  row: TeamWeekRow,
-  live: {
-    proposals: Proposal[];
-    approvals: Approval[] | undefined;
-    /** The inbox rows that wait on the reader now (absent: not read yet). */
-    waiting?: string[];
-  },
-): TeamWeekRowState {
-  if (card.skipped?.[row.id]) return "skipped";
-  if (card.done[row.id]) return "done";
-  if (row.kind === "waiting")
-    return !live.waiting || row.ids.some((id) => live.waiting?.includes(id)) ? "open" : "done";
-  if (row.kind === "approvals") {
-    if (!live.approvals) return "open";
-    return row.approvalIds.some((id) => live.approvals?.find((a) => a.id === id)?.status === "pending")
-      ? "open"
-      : "done";
-  }
+type InboxRow = string | { id: string };
+type Live = {
+  proposals: readonly Proposal[];
+  approvals: readonly Approval[] | undefined;
+  /** Absent while loading. An empty inbox resolves all waits. */
+  waiting?: readonly InboxRow[];
+};
+const inboxId = (item: InboxRow) => (typeof item === "string" ? item : item.id);
+const inboxIndex = rowIndex(inboxId, "first");
+const approvalIndex = rowIndex<Approval>((a) => a.id, "first");
+
+// Both lists are oldest first. A still-open first item needs no index.
+function stillWaiting(ids: string[], waiting: readonly InboxRow[]) {
+  if (!ids.length || !waiting.length) return false;
+  const first = waiting[0];
+  if (first !== undefined && inboxId(first) === ids[0]) return true;
+  const index = inboxIndex(waiting);
+  return index ? ids.some((id) => index.has(id)) : waiting.some((item) => ids.includes(inboxId(item)));
+}
+
+export function pendingApproval(ids: string[], approvals: Live["approvals"]) {
+  if (!approvals?.length) return;
+  const first = approvals[0];
+  if (first?.id === ids[0] && first?.status === "pending") return first.id;
+  const index = approvalIndex(approvals);
+  return ids.find((id) => (index ? index.get(id) : approvals.find((a) => a.id === id))?.status === "pending");
+}
+
+export function teamWeekRowState(card: TeamWeekCard, row: TeamWeekRow, live: Live) {
+  return teamWeekRowData(card, row, live).state;
+}
+
+export function teamWeekRowData(card: TeamWeekCard, row: TeamWeekRow, live: Live) {
+  const proposal = "proposalId" in row ? live.proposals.find((x) => x.id === row.proposalId) : undefined;
+  return { proposal, state: rowState(card, row, live, proposal) };
+}
+
+function rowState(card: TeamWeekCard, row: TeamWeekRow, live: Live, p?: Proposal): TeamWeekRowState {
+  if (card.skipped && Object.hasOwn(card.skipped, row.id) && card.skipped[row.id]) return "skipped";
+  if (Object.hasOwn(card.done, row.id) && card.done[row.id]) return "done";
+  if (row.kind === "waiting") return !live.waiting || stillWaiting(row.ids, live.waiting) ? "open" : "done";
+  if (row.kind === "approvals")
+    return !live.approvals || pendingApproval(row.approvalIds, live.approvals) !== undefined ? "open" : "done";
   if ("proposalId" in row) {
-    const p = live.proposals.find((x) => x.id === row.proposalId);
     if (!p || p.status === "pending") return p?.stale ? "gone" : "open";
     return p.status === "accepted" ? "done" : "gone";
   }
@@ -196,21 +227,36 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 export function weekDay(locale: string, ymd: string) {
   const m = DATE.exec(ymd);
   if (!m) return ymd;
-  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(at);
+  const at = new Date(0);
+  at.setUTCFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  at.setUTCHours(12);
+  return dateFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(at);
+}
+
+// The schedule always offers the same seven weekdays and 24 hours in UTC.
+// Cache only those labels, leaving out-of-range values to Date's usual rollover.
+function scheduleLabels(size: number, options: Intl.DateTimeFormatOptions, at: (index: number) => Date) {
+  const labels = perLocale((locale: string) => {
+    const fmt = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+    const values: string[] = [];
+    return (i: number) => {
+      if (!Number.isInteger(i) || i < 0 || i >= size) return fmt.format(at(i));
+      values[i] ??= fmt.format(at(i));
+      return values[i];
+    };
+  });
+  return (locale: string, index: number) => labels(locale)(index);
 }
 
 /** "17:00" / "5:00 PM": an hour of the day in the reader's language. */
-export const hourText = (locale: string, hour: number) =>
-  new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2026, 10, 1, hour)),
-  );
+export const hourText = scheduleLabels(
+  24,
+  { hour: "numeric", minute: "2-digit" },
+  (h) => new Date(Date.UTC(2026, 10, 1, h)),
+);
 
 /** "Monday": a day of the week (0 = Sunday) in the reader's language. */
-export const dayText = (locale: string, day: number) =>
-  new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2026, 10, 1 + day, 12)),
-  );
+export const dayText = scheduleLabels(7, { weekday: "long" }, (d) => new Date(Date.UTC(2026, 10, 1 + d, 12)));
 
 type Say = (key: string, options?: Record<string, unknown>) => string;
 

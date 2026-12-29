@@ -14,22 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
-import {
-  Button,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  type HeaderAction,
-  type HeaderMenuItem,
-  Icon,
-  Segmented,
-  Sheet,
-  Text,
-  useTheme,
-  useToast,
-} from "@/ui";
+import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, Segmented, Sheet, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { chooseAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, successHaptic, useSurface } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
@@ -40,6 +26,7 @@ import { useReviewDownload } from "./download";
 import { notesOf, reviewOpen, versionFile } from "./logic";
 import { useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
+import { reviewDownloads } from "./ReviewDownloads";
 import { ReviewNotes } from "./ReviewNotes";
 import { ReviewPages } from "./ReviewPages";
 import { ReviewStage, type StageControls } from "./ReviewStage";
@@ -177,72 +164,7 @@ function Detail({ review, studio }: { review: VideoReview; studio: boolean }) {
     mime: "video/mp4",
     mediaKind: "video" as const,
   };
-  const menuChoices: HeaderMenuItem[] = originalVideoUrl
-    ? [
-        {
-          icon: "download",
-          sf: "square.and.arrow.down",
-          label: w.download,
-          onPress: () => void dl.download(videoTarget, "download"),
-        },
-        {
-          icon: "photos",
-          sf: "photo.on.rectangle",
-          label: t("mobile.files.savePhotos"),
-          onPress: () => void dl.saveToPhotos(videoTarget),
-        },
-        {
-          icon: "share",
-          sf: "square.and.arrow.up",
-          label: t("mobile.files.send"),
-          onPress: () => void dl.share(videoTarget),
-        },
-      ]
-    : [];
-  const headerActions: HeaderAction[] = originalVideoUrl
-    ? [
-        {
-          icon: "download",
-          sf: "square.and.arrow.down",
-          label: w.download,
-          disabled: dl.busy !== null,
-          onPress: () => void dl.download(videoTarget, "download"),
-        },
-        {
-          icon: "more",
-          sf: "ellipsis",
-          label: t("mobile.files.more"),
-          disabled: dl.busy !== null,
-          menu: menuChoices,
-          onPress: () => chooseAction(review.title, menuChoices, t("mobile.common.cancel")),
-        },
-      ]
-    : [];
-  const approvedDock = !open && version === review.version && review.status === "approved" && Boolean(originalVideoUrl);
-  const dockActions = approvedDock ? (
-    <View style={styles.row}>
-      <View style={styles.grow}>
-        <Button
-          variant="secondary"
-          wide
-          label={t("mobile.files.savePhotos")}
-          loading={dl.busy === "photos"}
-          disabled={dl.busy !== null}
-          onPress={() => void dl.saveToPhotos(videoTarget)}
-        />
-      </View>
-      <View style={styles.grow}>
-        <Button
-          variant="primary"
-          wide
-          label={w.download}
-          loading={dl.busy === "download"}
-          disabled={dl.busy !== null}
-          onPress={() => void dl.download(videoTarget, "download")}
-        />
-      </View>
-    </View>
-  ) : undefined;
+  const { headerActions, approvedDock, dockActions } = reviewDownloads(review, version, dl, w, t, videoTarget);
   const classicParts =
     !studio && review.taskId
       ? (reviews.data ?? [])
@@ -722,17 +644,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   logToggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 4 },
-  dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  dockIn: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
-  decided: { paddingHorizontal: 16, paddingTop: 12, alignItems: "center" },
-  message: { minHeight: 64, maxHeight: 140, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  say: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    minHeight: 52,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-  },
 });

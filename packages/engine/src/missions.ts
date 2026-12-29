@@ -1,4 +1,5 @@
 import {
+  firstDistinctStrings,
   LOCAL_PROJECT_PROTOCOL,
   MISSION_PROTOCOL,
   MISSION_WORKTREE_PROTOCOL,
@@ -20,11 +21,13 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent, getAgentCached } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, managesAgent, managesAgentSql } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import type { BrainKind } from "./brains/types";
 import { caches, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { devTeamOf } from "./dev/team";
@@ -33,6 +36,7 @@ import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, Valida
 import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
+import { groupBy } from "./groups";
 import type { Judge } from "./judge";
 import { agentFolders, insideFolders, isAbsoluteMachinePath, pathInOwnFolder } from "./machine-access";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
@@ -54,14 +58,13 @@ import { attachmentRefsFor, insertMessage, type Message, messageView } from "./m
 import {
   defaultProgrammer,
   executorAlone,
-  type MissionAiSummary,
   type MissionProgrammer,
   missionAiSummaries,
   PROGRAMS_ALONE,
   programsAlone,
   resolveMissionAi,
 } from "./mission-ai";
-import { missionAllowRules, pendingCommandCounts, pendingCommandsSql } from "./mission-command-rules";
+import { missionAllowRules, pendingCommandsSql } from "./mission-command-rules";
 import { MISSION_LIMITS } from "./mission-limits";
 import { MISSION_RULES } from "./mission-rules";
 import {
@@ -73,8 +76,6 @@ import {
   resumeFailedWorktree,
   startMissionItem,
   startQueuedMissionTasks,
-  type WorktreeFailReason,
-  type WorktreeState,
   worktreeFailReasonOf,
   worktreeStateOf,
 } from "./mission-worktree";
@@ -94,6 +95,8 @@ import type { RoutineBrainInput } from "./routine-brain";
 import { runnerUpdateWay } from "./runner-update";
 import type { SearchDeps } from "./search";
 import { autoThreadTitle, createThreadFromRange } from "./threads";
+import { userNamesOf as namesOf } from "./user-names";
+import { UUID } from "./uuid";
 import { createWikiPage } from "./wiki";
 
 export { MISSION_LIMITS };
@@ -139,7 +142,7 @@ const {
  */
 export type MissionRow = typeof missions.$inferSelect;
 export type MissionStatus = MissionRow["status"];
-export type MissionRole = "owner" | "decide" | "comment" | "none";
+export type MissionRole = AppApi.MissionRole;
 export type PlanItem = schema.MissionPlanItem;
 /** What the agent found before proposing (ADR 0037 round 2). */
 export type MissionFinding = schema.MissionFinding;
@@ -154,7 +157,7 @@ export const PLAN_STATUSES: PlanStatus[] = ["todo", "doing", "waiting_you", "don
  * (`start_task`, `run_code`, files) on the connected computer, keeping the
  * plan with its mission tools. Stored as text; validated here.
  */
-export type MissionExecutor = "claude" | "codex" | "agent";
+export type MissionExecutor = AppApi.MissionExecutor;
 export const MISSION_EXECUTORS: readonly MissionExecutor[] = ["claude", "codex", "agent"];
 export const isMissionExecutor = (v: unknown): v is MissionExecutor =>
   typeof v === "string" && (MISSION_EXECUTORS as readonly string[]).includes(v);
@@ -165,7 +168,7 @@ export const isMissionExecutor = (v: unknown): v is MissionExecutor =>
  * ones within what code allows; the default for new missions) or `never`
  * (everything but the deny list). Stored as text; validated here.
  */
-export type CommandApproval = "always" | "low_risk_auto" | "never";
+export type CommandApproval = AppApi.CommandApproval;
 export const COMMAND_APPROVALS: readonly CommandApproval[] = ["always", "low_risk_auto", "never"];
 export const isCommandApproval = (v: unknown): v is CommandApproval =>
   typeof v === "string" && (COMMAND_APPROVALS as readonly string[]).includes(v);
@@ -371,19 +374,11 @@ const clean = (text: unknown, max: number) =>
   cutText(visible(typeof text === "string" ? cutText(text, max * 2) : "").trim(), max);
 const oneLine = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
 
-async function namesOf(db: Executor, ids: (string | null | undefined)[]) {
-  const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
-  const out = new Map<string, string>();
-  if (wanted.length === 0) return out;
-  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, wanted));
-  for (const r of rows) out.set(r.id, r.name);
-  return out;
-}
 const nameOf = async (db: Executor, id: string | null | undefined) =>
   (id ? (await namesOf(db, [id])).get(id) : undefined) ?? "someone";
 
 export async function getMissionRow(db: Executor, missionId: string): Promise<MissionRow | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(missionId)) return null;
+  if (!UUID.test(missionId)) return null;
   const [row] = await db.select().from(missions).where(eq(missions.id, missionId));
   return row ?? null;
 }
@@ -651,100 +646,30 @@ export async function requestFilesSync(db: Executor, mission: Pick<MissionRow, "
 
 // ── Views ────────────────────────────────────────────────────────────────────
 
-export interface MissionView {
-  id: string;
-  /** The home thread (root message id). */
-  threadId: string;
-  channelId: string;
-  agentId: string;
-  ownerId: string | null;
-  executor: string;
-  /** The AI picked to program (null: the executor alone says it): its kind, model and maker, never whose account. */
-  ai: MissionAiSummary | null;
-  title: string;
-  goal: string;
-  /** What the agent found before proposing it (read only): files and lines, numbers, the open decision. */
-  findings: MissionFinding[];
-  /** The `decision` finding's text: the one question left for the person (null: none). */
-  openQuestion: string | null;
-  status: MissionStatus;
-  repoDir: string;
-  /**
-   * The mission's own copy of the project (ADR 0044): its branch and where it
-   * started from (`baseBranch` at `baseSha`); null before Start and for a
-   * folder without git.
-   */
-  branch: string | null;
-  baseBranch: string | null;
-  baseSha: string | null;
-  /** `none` (not made yet), `preparing` (made, setup running), `ready`, `failed` (paused; "Tentar de novo"), `removed`. */
-  worktreeState: WorktreeState;
-  /** The last lines of a failed setup, or why the copy couldn't be made. */
-  worktreeError: string | null;
-  /** Why it is `failed`: the setup, making the copy (`ensure`), or the branch gone (`branch_missing`); null otherwise. */
-  worktreeFailReason: WorktreeFailReason | null;
-  /** The GitHub repository of its folder (`owner/name`), once read (docs/adr/doug-0217-dev-area.md). */
-  repo: string | null;
-  /** Its branch's pull request, as last read from GitHub. */
-  pull: schema.MissionPull | null;
-  /** The agents who help the lead, what each does and hands back. */
-  team: schema.MissionTeammate[];
-  resumeTasks: boolean;
-  /** "Pedir aprovação de comandos". */
-  commandApproval: CommandApproval;
-  plan: {
-    version: number;
-    done: number;
-    total: number;
-    waiting: number;
-    /** Items in progress now. */
-    doing: number;
-    /** The latest plan in order, for the strip (at most `MISSION_LIMITS.viewItems`; dropped ones included). */
-    items: { id: string; title: string; status: PlanStatus }[];
-  };
-  pending: {
-    decisions: number;
-    provisional: number;
-    reviews: number;
-    suggestions: number;
-    /** Requests to join waiting for an answer (0 for whoever can't answer them). */
-    joinRequests: number;
-    /** Command cards waiting for an answer (0 for whoever can't answer them). */
-    commands: number;
-    /** Delivery cards waiting to be concluded (0 for whoever can't answer them). */
-    deliveries: number;
-  };
-  /** The caller asked to join and nobody answered yet. */
-  joinRequested: boolean;
-  runningTasks: number;
-  machine: {
-    id: string;
-    name: string;
-    online: boolean;
-    lentBy: string | null;
-    /** Who can do the work there (the plan card lets the owner switch before Start). */
-    executors: MissionExecutor[];
-  } | null;
-  /** The owner has no computer for it (handed over without one): work can't start until they set one. */
-  needsComputer: boolean;
-  /** The caller's role, and what it allows. */
-  role: MissionRole;
-  canAct: boolean;
-  canManage: boolean;
-  createdAt: string;
-  startedAt: string | null;
-  pausedAt: string | null;
-  closedAt: string | null;
-  closeReason: string | null;
-  wikiPageId: string | null;
+export interface MissionView extends Required<AppApi.Mission<BrainKind>> {
+  pending: Required<AppApi.Mission<BrainKind>["pending"]>;
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/**
- * Views of several missions for one person (six queries for the whole list). `isAdmin`: whether they override these
- * missions as an admin, or the ids of the agents whose missions they override (`managedAgentIds`).
- */
+// Shared by the list, the sidebar and the conditional update that answers the suggestion.
+const pendingSuggestion = sql`${messages.deletedAt} is null and ${messages.meta}->'missionSuggestion'->>'status' = 'pending'`;
+const suggestionsForMission = sql`${messages.orgId} = m.org_id and ${messages.channelId} = m.channel_id
+  and ${messages.threadId} = m.thread_root_id and ${pendingSuggestion}`;
+
+// A workspace computer (managed or host) is nobody's to lend.
+function needsComputer(r: MissionRow, m?: { kind: string; pairedBy: string | null; deletedAt: Date | null }) {
+  return !m || Boolean(m.deletedAt) || (m.kind === "connected" && m.pairedBy !== r.ownerId && !r.machineLentBy);
+}
+
+type MissionCountsRow = { [K in keyof MissionView["pending"]]: number | null } & {
+  id: string;
+  role: MissionRole | null;
+  mine: boolean | null;
+  running: number | null;
+};
+
+/** The viewer can manage all missions as admin, or just those of the given agents. */
 export async function missionViews(
   db: Database,
   rows: MissionRow[],
@@ -754,22 +679,28 @@ export async function missionViews(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const machineIds = [...new Set(rows.flatMap((r) => (r.machineId ? [r.machineId] : [])))];
-  const [roles, counts, machineRows, running, plans, joins, commands, deliveries, aiOf] = await Promise.all([
-    db
-      .select({ missionId: missionParticipants.missionId, role: missionParticipants.role })
-      .from(missionParticipants)
-      .where(and(inArray(missionParticipants.missionId, ids), eq(missionParticipants.userId, userId))),
-    db.execute(sql`select mission_id, 'decision:' || status as k, count(*)::int as n from ${missionDecisions}
-        where mission_id in (${sql.join(
-          ids.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}) and status in ('pending', 'provisional') group by mission_id, status
-      union all
-      select mission_id, 'review' as k, count(*)::int as n from ${missionReviews}
-        where mission_id in (${sql.join(
-          ids.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}) and status = 'pending' group by mission_id`),
+  const [counts, machineRows, plans, aiOf] = await Promise.all([
+    db.execute(sql`with selected as (
+      select m.id, m.org_id, m.channel_id, m.thread_root_id from ${missions} m where ${inArray(sql`m.id`, ids)}
+    )
+    select m.id, mp.role, d.decisions, d.provisional, r.reviews, l.deliveries, j.n as "joinRequests", j.mine,
+      t.running, (select count(*)::int from ${messages} where ${suggestionsForMission}) as suggestions,
+      ${pendingCommandsSql(sql`m.id`)} as commands
+    from selected m
+    left join ${missionParticipants} mp on mp.mission_id = m.id and mp.user_id = ${userId}
+    left join (select mission_id, count(*) filter (where status = 'pending')::int as decisions,
+        count(*) filter (where status = 'provisional')::int as provisional
+      from ${missionDecisions} where mission_id in (select id from selected) and status in ('pending','provisional')
+      group by mission_id) d on d.mission_id = m.id
+    left join (select mission_id, count(*)::int as reviews from ${missionReviews}
+      where mission_id in (select id from selected) and status = 'pending' group by mission_id) r on r.mission_id = m.id
+    left join (select mission_id, count(*)::int as deliveries from ${missionDeliveries}
+      where mission_id in (select id from selected) and status = 'pending' group by mission_id) l on l.mission_id = m.id
+    left join (select mission_id, count(*)::int as n, bool_or(user_id = ${userId}) as mine from ${missionJoinRequests}
+      where mission_id in (select id from selected) and status = 'pending' group by mission_id) j on j.mission_id = m.id
+    left join (select mission_id, count(*)::int as running from ${machineTasks}
+      where mission_id in (select id from selected) and status in ('queued','running') and ended_at is null
+      group by mission_id) t on t.mission_id = m.id`),
     machineIds.length
       ? db
           .select({
@@ -789,17 +720,6 @@ export async function missionViews(
           .where(inArray(machines.id, machineIds))
       : Promise.resolve([]),
     db
-      .select({ missionId: machineTasks.missionId, n: sql<number>`count(*)::int` })
-      .from(machineTasks)
-      .where(
-        and(
-          inArray(machineTasks.missionId, ids),
-          inArray(machineTasks.status, ["queued", "running"]),
-          isNull(machineTasks.endedAt),
-        ),
-      )
-      .groupBy(machineTasks.missionId),
-    db
       .selectDistinctOn([missionPlanVersions.missionId], {
         missionId: missionPlanVersions.missionId,
         items: missionPlanVersions.items,
@@ -807,39 +727,17 @@ export async function missionViews(
       .from(missionPlanVersions)
       .where(inArray(missionPlanVersions.missionId, ids))
       .orderBy(missionPlanVersions.missionId, desc(missionPlanVersions.version)),
-    db
-      .select({
-        missionId: missionJoinRequests.missionId,
-        n: sql<number>`count(*)::int`,
-        mine: sql<boolean>`bool_or(${missionJoinRequests.userId} = ${userId})`,
-      })
-      .from(missionJoinRequests)
-      .where(and(inArray(missionJoinRequests.missionId, ids), eq(missionJoinRequests.status, "pending")))
-      .groupBy(missionJoinRequests.missionId),
-    pendingCommandCounts(db, ids),
-    db
-      .select({ missionId: missionDeliveries.missionId, n: sql<number>`count(*)::int` })
-      .from(missionDeliveries)
-      .where(and(inArray(missionDeliveries.missionId, ids), eq(missionDeliveries.status, "pending")))
-      .groupBy(missionDeliveries.missionId),
     missionAiSummaries(db, rows),
   ]);
-  const deliveriesOf = new Map(deliveries.map((d) => [d.missionId, Number(d.n)]));
+  const byId = new Map(rowsOf<MissionCountsRow>(counts).map((c) => [c.id, c]));
   const planOf = new Map(plans.map((p) => [p.missionId, Array.isArray(p.items) ? p.items : []]));
-  const joinOf = new Map(joins.map((j) => [j.missionId, j]));
-  const roleOf = new Map(roles.map((r) => [r.missionId, r.role]));
-  const countRows = rowsOf<{ mission_id: string; k: string; n: number | string }>(counts);
-  const count = (id: string, k: string) => Number(countRows.find((c) => c.mission_id === id && c.k === k)?.n ?? 0);
   const machineOf = new Map(machineRows.map((m) => [m.id, m]));
-  const runningOf = new Map(running.map((r) => [r.missionId, Number(r.n)]));
   return rows.map((r) => {
-    const role: MissionRole = r.ownerId === userId ? "owner" : ((roleOf.get(r.id) as MissionRole) ?? "none");
+    const count = byId.get(r.id);
+    const role: MissionRole = r.ownerId === userId ? "owner" : (count?.role ?? "none");
+    const act = mayAct(role);
     const m = r.machineId ? machineOf.get(r.machineId) : undefined;
-    // The workspace's own computer (`managed` on the Cloud, `host` on a self-hosted server) is nobody's to lend.
-    const needsComputer =
-      !m || Boolean(m.deletedAt) || (m.kind === "connected" && m.pairedBy !== r.ownerId && !r.machineLentBy);
     const items = planOf.get(r.id) ?? [];
-    const join = joinOf.get(r.id);
     return {
       id: r.id,
       threadId: r.threadRootId,
@@ -874,16 +772,16 @@ export async function missionViews(
         items: items.slice(0, MISSION_LIMITS.viewItems).map((i) => ({ id: i.id, title: i.title, status: i.status })),
       },
       pending: {
-        decisions: count(r.id, "decision:pending"),
-        provisional: count(r.id, "decision:provisional"),
-        reviews: count(r.id, "review"),
-        suggestions: 0,
-        joinRequests: mayAct(role) ? Number(join?.n ?? 0) : 0,
-        commands: mayAct(role) ? (commands.get(r.id) ?? 0) : 0,
-        deliveries: mayAct(role) ? (deliveriesOf.get(r.id) ?? 0) : 0,
+        decisions: count?.decisions ?? 0,
+        provisional: count?.provisional ?? 0,
+        reviews: count?.reviews ?? 0,
+        suggestions: count?.suggestions ?? 0,
+        joinRequests: act ? (count?.joinRequests ?? 0) : 0,
+        commands: act ? (count?.commands ?? 0) : 0,
+        deliveries: act ? (count?.deliveries ?? 0) : 0,
       },
-      joinRequested: role === "none" && join?.mine === true,
-      runningTasks: runningOf.get(r.id) ?? 0,
+      joinRequested: role === "none" && count?.mine === true,
+      runningTasks: count?.running ?? 0,
       machine: m
         ? {
             id: m.id,
@@ -893,9 +791,9 @@ export async function missionViews(
             executors: missionExecutors(m).available,
           }
         : null,
-      needsComputer,
+      needsComputer: needsComputer(r, m),
       role,
-      canAct: mayAct(role) && OPEN.includes(r.status),
+      canAct: act && OPEN.includes(r.status),
       canManage: role === "owner" || (typeof isAdmin === "boolean" ? isAdmin : isAdmin.has(r.agentId)),
       createdAt: r.createdAt.toISOString(),
       startedAt: iso(r.startedAt),
@@ -909,20 +807,7 @@ export async function missionViews(
 
 async function viewFor(deps: MissionDeps, mission: MissionRow, userId: string, isAdmin: boolean) {
   const [view] = await missionViews(deps.db, [mission], userId, isAdmin);
-  const [suggestions] = await deps.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, mission.orgId),
-        eq(messages.threadId, mission.threadRootId),
-        sql`${messages.meta}->'missionSuggestion'->>'status' = 'pending'`,
-      ),
-    );
-  return {
-    ...(view as MissionView),
-    pending: { ...(view as MissionView).pending, suggestions: Number(suggestions?.n ?? 0) },
-  };
+  return view as MissionView;
 }
 
 export async function getMission(deps: MissionDeps, userId: string, orgId: string, missionId: string) {
@@ -931,21 +816,13 @@ export async function getMission(deps: MissionDeps, userId: string, orgId: strin
 }
 
 export async function getMissionByThread(deps: MissionDeps, userId: string, orgId: string, threadId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(threadId)) throw new NotFoundError("Mission not found", "mission.not_found");
+  if (!UUID.test(threadId)) throw new NotFoundError("Mission not found", "mission.not_found");
   const row = await missionOfThread(deps.db, orgId, threadId);
   if (!row) throw new NotFoundError("This thread has no mission", "mission.not_found");
   return getMission(deps, userId, orgId, row.id);
 }
 
-export interface ListMissionsInput {
-  status?: MissionStatus | "open" | "closed" | "waiting_you";
-  /** Its home conversation. */
-  channelId?: string;
-  agentId?: string;
-  /** Words of the title or the goal. */
-  q?: string;
-  limit?: number;
-}
+export type ListMissionsInput = AppApi.MissionListQuery;
 
 /**
  * Something waits for this person in the mission (`m`): they can act and a
@@ -960,8 +837,7 @@ const waitingYouSql = (userId: string) => sql`(m.owner_id = ${userId} or exists 
     or exists (select 1 from ${missionDecisions} md where md.mission_id = m.id and md.status in ('pending', 'provisional'))
     or exists (select 1 from ${missionReviews} mr where mr.mission_id = m.id and mr.status = 'pending')
     or exists (select 1 from ${missionJoinRequests} mj where mj.mission_id = m.id and mj.status = 'pending')
-    or exists (select 1 from ${messages} sm where sm.org_id = m.org_id and sm.thread_id = m.thread_root_id
-      and sm.meta->'missionSuggestion'->>'status' = 'pending')
+    or exists (select 1 from ${messages} where ${suggestionsForMission})
     or ${pendingCommandsSql(sql`m.id`)} > 0)`;
 
 const OPEN_SQL = sql`m.status in ('proposed', 'active', 'paused', 'awaiting_close')`;
@@ -970,7 +846,7 @@ const OPEN_SQL = sql`m.status in ('proposed', 'active', 'paused', 'awaiting_clos
 function missionScope(userId: string, orgId: string, input: ListMissionsInput) {
   const q = input.q?.trim().slice(0, 200);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-  const uuid = (v: string | undefined) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+  const uuid = (v: string | undefined) => (v && UUID.test(v) ? v : null);
   const channelId = uuid(input.channelId);
   const agentId = uuid(input.agentId);
   if ((input.channelId && !channelId) || (input.agentId && !agentId)) return sql`false`;
@@ -1694,11 +1570,7 @@ export async function deliverInbox(deps: MissionDeps, missionId: string) {
  */
 export async function deliverSessionsInbox(deps: MissionDeps, mission: MissionRow, except?: string) {
   if (!deps.hub) return 0;
-  const bySession = new Map<string, schema.MissionInboxEntry[]>();
-  for (const e of mission.inbox) {
-    if (e.sessionId === except) continue;
-    bySession.set(e.sessionId, [...(bySession.get(e.sessionId) ?? []), e]);
-  }
+  const bySession = groupBy(mission.inbox, (e) => (e.sessionId === except ? undefined : e.sessionId));
   let sent = 0;
   for (const [sessionId, entries] of bySession) {
     if (mission.status !== "active" && mission.status !== "awaiting_close") continue;
@@ -1880,8 +1752,13 @@ export async function pauseMission(deps: MissionDeps, userId: string, orgId: str
 export async function resumeMission(deps: MissionDeps, userId: string, orgId: string, missionId: string) {
   const { mission, role, isAdmin } = await requireMission(deps, userId, orgId, missionId);
   requireAct(role, "resume it");
-  const [view] = await missionViews(deps.db, [mission], userId, isAdmin);
-  if (view?.needsComputer) {
+  const [machine] = mission.machineId
+    ? await deps.db
+        .select({ kind: machines.kind, pairedBy: machines.pairedByUserId, deletedAt: machines.deletedAt })
+        .from(machines)
+        .where(eq(machines.id, mission.machineId))
+    : [];
+  if (needsComputer(mission, machine)) {
     throw new ConflictError("The mission needs a computer: its owner sets one first", "mission.needs_computer");
   }
   const row = await setStatus(
@@ -2240,17 +2117,7 @@ export async function removeParticipant(
 
 // ── Requests to join ─────────────────────────────────────────────────────────
 
-export interface JoinRequestView {
-  id: string;
-  missionId: string;
-  userId: string;
-  name: string;
-  status: "pending" | "accepted" | "declined";
-  role: "decide" | "comment" | null;
-  decidedBy: string | null;
-  decidedAt: string | null;
-  createdAt: string;
-}
+export type JoinRequestView = AppApi.MissionJoinRequest;
 
 /** Who answers requests to join: the owner and the deciders. */
 async function answerers(db: Executor, mission: MissionRow) {
@@ -2888,24 +2755,7 @@ export async function getMissionPlan(deps: MissionDeps, userId: string, orgId: s
 
 type DecisionRow = typeof missionDecisions.$inferSelect;
 
-export interface DecisionView {
-  id: string;
-  missionId: string;
-  taskId: string | null;
-  messageId: string | null;
-  question: string;
-  options: string[];
-  recommendation: string | null;
-  why: string | null;
-  impact: string | null;
-  blocking: boolean;
-  status: DecisionRow["status"];
-  chosen: string | null;
-  chosenBy: string | null;
-  chosenAt: string | null;
-  opinions: { userId: string; option: string; at: string }[];
-  createdAt: string;
-}
+export type DecisionView = AppApi.MissionDecision;
 
 export const decisionView = (d: DecisionRow): DecisionView => ({
   id: d.id,
@@ -2941,15 +2791,12 @@ export async function askDecision(
   },
 ) {
   const question = noMentions(clean(input.question, 500));
-  const options = (Array.isArray(input.options) ? input.options : [])
-    .map((o) => noMentions(oneLine(clean(o, 200), 200)))
-    .filter(Boolean)
-    .filter((o, i, all) => all.indexOf(o) === i)
-    .slice(0, 4);
+  const option = (value: unknown) => noMentions(oneLine(clean(value, 200), 200));
+  const options = firstDistinctStrings(input.options, 4, option);
   if (!question || options.length < 2) {
     throw new ValidationError("A decision needs a question and 2 to 4 different options", "mission.invalid_decision");
   }
-  const rec = noMentions(oneLine(clean(input.recommendation, 200), 200));
+  const rec = option(input.recommendation);
   const recommendation = options.includes(rec)
     ? rec
     : rec
@@ -3019,7 +2866,7 @@ export async function listDecisions(deps: MissionDeps, userId: string, orgId: st
 }
 
 async function requireDecision(deps: MissionDeps, mission: MissionRow, decisionId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(decisionId)) throw new NotFoundError("Decision not found", "mission.decision_not_found");
+  if (!UUID.test(decisionId)) throw new NotFoundError("Decision not found", "mission.decision_not_found");
   const [d] = await deps.db
     .select()
     .from(missionDecisions)
@@ -3140,7 +2987,7 @@ export async function approveProvisionalDecisions(deps: MissionDeps, userId: str
 
 type ReviewRow = typeof missionReviews.$inferSelect;
 
-export const reviewView = (r: ReviewRow) => ({
+export const reviewView = (r: ReviewRow): AppApi.MissionReview => ({
   id: r.id,
   missionId: r.missionId,
   taskId: r.taskId,
@@ -3237,7 +3084,7 @@ export async function decideReview(
   const { mission, role } = await requireMission(deps, userId, orgId, missionId);
   requireAct(role, "review");
   requireOpen(mission);
-  if (!/^[0-9a-f-]{36}$/i.test(reviewId)) throw new NotFoundError("Review not found", "mission.review_not_found");
+  if (!UUID.test(reviewId)) throw new NotFoundError("Review not found", "mission.review_not_found");
   const note = clean(input.note, 4000);
   if (input.outcome === "changes_requested" && !note) {
     throw new ValidationError("Say what should change", "mission.review_note_required");
@@ -3302,8 +3149,7 @@ export async function decideSuggestion(
   const { mission, role } = await requireMission(deps, userId, orgId, missionId);
   requireAct(role, "answer suggestions");
   requireOpen(mission);
-  if (!/^[0-9a-f-]{36}$/i.test(messageId))
-    throw new NotFoundError("Suggestion not found", "mission.suggestion_not_found");
+  if (!UUID.test(messageId)) throw new NotFoundError("Suggestion not found", "mission.suggestion_not_found");
   const [row] = await deps.db
     .update(messages)
     .set({
@@ -3320,7 +3166,8 @@ export async function decideSuggestion(
         eq(messages.id, messageId),
         eq(messages.orgId, orgId),
         eq(messages.threadId, mission.threadRootId),
-        sql`${messages.meta}->'missionSuggestion'->>'status' = 'pending'`,
+        eq(messages.channelId, mission.channelId),
+        pendingSuggestion,
       ),
     )
     .returning();
@@ -3444,7 +3291,7 @@ export async function getMissionFiles(deps: MissionDeps, userId: string, orgId: 
 
 /** The machine tasks of a thread (the web's live cards), for whoever reads the thread's conversation. */
 export async function listThreadMachineTasks(deps: MissionDeps, userId: string, orgId: string, threadId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(threadId)) throw new NotFoundError("Thread not found");
+  if (!UUID.test(threadId)) throw new NotFoundError("Thread not found");
   const [root] = await deps.db
     .select({ channelId: messages.channelId, threadId: messages.threadId })
     .from(messages)
@@ -3481,28 +3328,9 @@ export async function missionsOnMachine(db: Executor, machineId: string) {
 // ── Who can run a mission for the caller ─────────────────────────────────────
 
 /** Why an agent can't run a mission for the caller ("Nova missão" shows it, translated). */
-export type MissionIneligibleReason = "no_computer" | "exec_off" | "runner_outdated" | "not_in_audience";
+export type MissionIneligibleReason = AppApi.MissionIneligibleReason;
 
-export interface EligibleAgent {
-  agentId: string;
-  handle: string;
-  name: string;
-  /** It can run a mission for the caller now (or when its computer comes back online). */
-  eligible: boolean;
-  /** Set when not eligible. */
-  reason: MissionIneligibleReason | null;
-  /** The caller can choose its computer (an admin or the agent's owner): the web links to its settings. */
-  canManage: boolean;
-  /** Its connected computer; null with none. */
-  machine: { id: string; name: string; online: boolean } | null;
-  /** Eligible and online: a mission can start now. Offline agents are listed (their computer comes back). */
-  ready: boolean;
-  /** Who can do the work on that computer ("Quem programa"), and the default (null when not eligible). */
-  executors: MissionExecutor[];
-  defaultExecutor: MissionExecutor | null;
-  /** The autonomy its new missions start with ("Usar como padrão"). */
-  commandApproval: CommandApproval;
-}
+export type EligibleAgent = Required<AppApi.MissionEligibleAgent>;
 
 /**
  * "Nova missão": every agent of the organization, each saying whether it can
@@ -3611,7 +3439,7 @@ export async function getTaskOutput(
   taskId: string,
   input: { tail?: number } = {},
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(taskId)) throw new NotFoundError("Task not found", "task.not_found");
+  if (!UUID.test(taskId)) throw new NotFoundError("Task not found", "task.not_found");
   const [row] = await deps.db
     .select()
     .from(machineTasks)

@@ -134,12 +134,7 @@ function SettingsBody({
   const fail = (error: unknown) => toast.show(errorText(t, error), "error");
   const saved = (detail: string, undo?: () => void) => {
     onSaved();
-    toast.show(
-      t("missions.settings.saved"),
-      "info",
-      undo ? { label: t("missions.settings.undo"), run: undo } : undefined,
-      detail,
-    );
+    toast.show(t("missions.settings.saved"), "info", undo ? { label: t("common.undo"), run: undo } : undefined, detail);
   };
 
   const chooseMode = (next: CommandApproval, prev: CommandApproval | null) =>
@@ -163,7 +158,7 @@ function SettingsBody({
         toast.show(
           t("missions.settings.defaults.updated", g),
           "info",
-          prev ? { label: t("missions.settings.undo"), run: () => makeDefault(prev, null) } : undefined,
+          prev ? { label: t("common.undo"), run: () => makeDefault(prev, null) } : undefined,
           t("missions.settings.defaults.updatedDetail", { value: name(next) }),
         );
       },

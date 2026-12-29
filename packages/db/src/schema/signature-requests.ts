@@ -1,6 +1,7 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /** Where a signature goes on a PDF's page: fractions of the page as seen, from its top-left corner. */
@@ -23,12 +24,8 @@ export const signatureRequests = pgTable(
   "signature_requests",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     runId: uuid().notNull(),
     channelId: uuid().notNull(),
     threadId: uuid(),
@@ -48,9 +45,9 @@ export const signatureRequests = pgTable(
     nextStep: text().notNull(),
     state: text().notNull().default("waiting"),
     signedFileId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    endedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    expiresAt: timestamptz().notNull(),
+    endedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.state), index().on(t.runId)],
 );

@@ -1,17 +1,12 @@
 import { useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { type DetailsItem, OpenDetailsContext } from "@/components/details-link";
+import { lazyNamed } from "@/lib/ready-lazy";
 
-const RoutineDetailsDialog = lazy(() =>
-  import("@/pages/RoutinesPage").then((m) => ({ default: m.RoutineDetailsDialog })),
-);
-const ApprovalDetailsDialog = lazy(() =>
-  import("@/pages/ApprovalsPage").then((m) => ({ default: m.ApprovalDetailsDialog })),
-);
-const RoutineAlertDialog = lazy(() =>
-  import("@/components/RoutineAlertDialog").then((m) => ({ default: m.RoutineAlertDialog })),
-);
-const UsageQueueDialog = lazy(() => import("@/components/UsageQueue").then((m) => ({ default: m.UsageQueueDialog })));
+const RoutineDetailsDialog = lazyNamed(() => import("@/pages/RoutinesPage"), "RoutineDetailsDialog");
+const ApprovalDetailsDialog = lazyNamed(() => import("@/pages/ApprovalsPage"), "ApprovalDetailsDialog");
+const RoutineAlertDialog = lazyNamed(() => import("@/components/RoutineAlertDialog"), "RoutineAlertDialog");
+const UsageQueueDialog = lazyNamed(() => import("@/components/UsageQueue"), "UsageQueueDialog");
 
 /**
  * One details dialog for the workspace, over the page the person is on: a `DetailsLink` opens it in place and

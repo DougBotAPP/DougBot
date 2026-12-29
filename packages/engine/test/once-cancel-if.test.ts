@@ -6,30 +6,21 @@ import {
   createToolGateway,
   drainOutbox,
   fireDueRoutines,
-  type InvokeResult,
   insertMessage,
   onceConditionMet,
   type ToolContext,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
+import { answered, invoke, requestedRun } from "./schedule-fixtures";
 
 /**
  * A message that cancels itself ("se a Bia não mandar o cartaz até 17h, cobra ela"): the person confirms its words and
  * time first, and right before it goes the conversation is read again; already answered, nothing is sent.
  */
 
+const setup = setupEach(afterEach);
 let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
 
-let seq = 0;
-function answered(result: InvokeResult) {
-  if (result.type !== "result") throw new Error(`expected a result, got ${JSON.stringify(result)}`);
-  return result.output;
-}
 const gatewayOf = (fx: Fixture) =>
   createToolGateway({
     sources: [
@@ -38,45 +29,8 @@ const gatewayOf = (fx: Fixture) =>
     ],
   });
 const call = async (fx: Fixture, ctx: ToolContext, input: object) =>
-  answered(
-    await gatewayOf(fx).invoke(ctx, {
-      toolUseId: `call-${++seq}`,
-      name: "schedule_once",
-      input: input as Record<string, unknown>,
-    }),
-  );
-
-async function personRun(fx: Fixture): Promise<ToolContext> {
-  const msg = await insertMessage(fx.db, {
-    orgId: fx.org.id,
-    channelId: fx.general.id,
-    author: { type: "person", userId: fx.owner.id },
-    body: "@dev se a Bia não mandar o cartaz até 17h, cobra ela",
-  });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
-}
+  answered(await invoke(gatewayOf(fx), ctx, "schedule_once", input));
+const personRun = (fx: Fixture) => requestedRun(fx, "@dev se a Bia não mandar o cartaz até 17h, cobra ela");
 
 const routineRow = async (id: string) =>
   (await f.db.select().from(schema.routines).where(eq(schema.routines.id, id)))[0];

@@ -13,14 +13,11 @@ import {
   saveStorage,
   testStorage,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 // The storage server this server hands out (docs/adr/doug-0010-storage-server.md): a bucket and key per workspace.
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const KEY = { accessKeyId: "GKSTORAGE01", secretAccessKey: "storage-server-secret-123456" };
 const person = (userId: string) => ({ type: "person" as const, userId });
@@ -59,7 +56,7 @@ function storageServer(fx: Fixture, overrides: Partial<StorageHost> = {}) {
 
 describe("the storage server", () => {
   test("each workspace that switches it on gets a bucket of its own, and its files go there", async () => {
-    f = await setup();
+    const f = await setup();
     const server = storageServer(f);
     const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Outra" });
 
@@ -98,7 +95,7 @@ describe("the storage server", () => {
   });
 
   test("switched off and on again, the same bucket and key come back", async () => {
-    f = await setup();
+    const f = await setup();
     const server = storageServer(f);
     await provideStorage(server.deps, f.owner.id, f.org.id);
     await provideStorage(server.deps, f.owner.id, f.org.id);
@@ -111,7 +108,7 @@ describe("the storage server", () => {
   });
 
   test("two clicks at once make one key", async () => {
-    f = await setup();
+    const f = await setup();
     const server = storageServer(f);
     await Promise.all([
       provideStorage(server.deps, f.owner.id, f.org.id),
@@ -121,7 +118,7 @@ describe("the storage server", () => {
   });
 
   test("its rows follow the address the server gives now", async () => {
-    f = await setup();
+    const f = await setup();
     const server = storageServer(f);
     await provideStorage(server.deps, f.owner.id, f.org.id);
     const moved = createFakeS3({ host: "files.example.com", region: "garage", ...KEY, buckets: [] });
@@ -146,7 +143,7 @@ describe("the storage server", () => {
   });
 
   test("refused when the server offers none, or when it doesn't answer; nothing switches", async () => {
-    f = await setup();
+    const f = await setup();
     await expect(provideStorage(f.storage, f.owner.id, f.org.id)).rejects.toMatchObject({
       code: "storage.provided_off",
     });
@@ -162,7 +159,7 @@ describe("the storage server", () => {
   });
 
   test("only admins switch it on, and its key is never lent to a bucket someone types", async () => {
-    f = await setup();
+    const f = await setup();
     const server = storageServer(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await expect(provideStorage(server.deps, bia.id, f.org.id)).rejects.toThrow();

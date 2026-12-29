@@ -8,7 +8,7 @@ import { listedText } from "@dougbot/client/lib/voice";
 import { Button, Menu } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationOf, selectedPassages } from "@/chat/passages";
 import { useChannelActions } from "@/components/channel-actions";
@@ -22,19 +22,16 @@ import {
   selectedTextAt,
   tidy,
 } from "@/lib/context-menu";
+import { lazyNamed } from "@/lib/ready-lazy";
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
 
-const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
-const LazyPinToDashboard = lazy(() =>
-  import("@/components/widgets/PinToDashboard").then((m) => ({ default: m.PinToDashboard })),
-);
-const LazyCorrectionDialog = lazy(() => import("./MessageFeedback").then((m) => ({ default: m.CorrectionDialog })));
-const LazyReportMessageDialog = lazy(() =>
-  import("./ReportMessageDialog").then((m) => ({ default: m.ReportMessageDialog })),
-);
-const LazySaveToWikiDialog = lazy(() => import("./SaveToWiki").then((m) => ({ default: m.SaveToWikiDialog })));
+const LazyReactionsPopover = lazyNamed(() => import("./ReactionsPopover"), "ReactionsPopover");
+const LazyPinToDashboard = lazyNamed(() => import("@/components/widgets/PinToDashboard"), "PinToDashboard");
+const LazyCorrectionDialog = lazyNamed(() => import("./MessageFeedback"), "CorrectionDialog");
+const LazyReportMessageDialog = lazyNamed(() => import("./ReportMessageDialog"), "ReportMessageDialog");
+const LazySaveToWikiDialog = lazyNamed(() => import("./SaveToWiki"), "SaveToWikiDialog");
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -199,7 +196,7 @@ export function useMessageMenu(
             ]
           : [];
       return [
-        copy(selected, "copy", t("contextMenu.copy")),
+        copy(selected, "copy", t("common.copy")),
         ...quote,
         ...reply,
         { kind: "separator" },

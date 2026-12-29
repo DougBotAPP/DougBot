@@ -16,9 +16,9 @@ import {
 } from "@dougbot/db";
 import type { appLocale } from "@dougbot/i18n/locale";
 import { type Agent, currentHandles, getAgent, getAgentCached } from "./agents";
-import { canTalkTo, seesAgentDetails, speakerFor } from "./audience";
+import { ACCESS_COLUMNS, canTalkTo, seesAgentDetails, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
-import { caches, cachesEnabled } from "./cache";
+import { caches } from "./cache";
 import { canceledBy } from "./cancel";
 import { isChannelMember, personReach } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -29,6 +29,7 @@ import { cutText } from "./format";
 import { namedMessageLink } from "./message-links";
 import { insertMessage, messageView } from "./messages";
 import { quietNoticeSql } from "./notices";
+import { mayHaveRows } from "./org-rows";
 import { getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { actingRoutineOfCall, personBehindCall, personLocale } from "./requester";
@@ -825,15 +826,7 @@ export async function reportTeamIncident(
 }
 
 async function orgHasOpenTeamIncidents(db: Executor, orgId: string): Promise<boolean> {
-  if (!cachesEnabled() || "rollback" in db) return true;
-  return caches.orgResources.getOrLoad(`${orgId}:teamIncidents`, async () => {
-    const [row] = await db
-      .select({ id: teamIncidents.id })
-      .from(teamIncidents)
-      .where(and(eq(teamIncidents.orgId, orgId), inArray(teamIncidents.status, ["reported", "retried", "muted"])))
-      .limit(1);
-    return Boolean(row);
-  }) as Promise<boolean>;
+  return mayHaveRows(db, orgId, "teamIncidents");
 }
 
 /** Marks open incidents on a thread as resolved when a subsequent run succeeds cleanly. */
@@ -931,8 +924,7 @@ async function canAccessRetryTarget(
   if (channel.kind === "dm") {
     return isChannelMember(db, orgId, channelId, personId);
   }
-  const reach = await personReach(db, orgId, personId);
-  if (!reach.includes(channelId)) return false;
+  if (!(await personReach(db, orgId, personId, [channelId])).length) return false;
 
   const speaker = await speakerFor(db, orgId, personId);
   const membership = await getMembership(db, personId, orgId);
@@ -1381,15 +1373,12 @@ async function retryRoutineById(
   if (!routine?.active) {
     return refuse("That routine is paused or deleted and cannot be retried automatically.");
   }
-  const { enqueueRoutineJob } = await import("./routine-events");
+  const { insertRoutineSlots } = await import("./routine-events");
   const retryRun = await db.transaction(async (tx) => {
-    const [inserted] = await tx
-      .insert(routineRuns)
-      .values({ orgId: routine.orgId, routineId: routine.id, at: new Date(), trigger: "manual" })
-      .onConflictDoNothing()
-      .returning();
+    const [inserted] = await insertRoutineSlots(tx, [
+      { orgId: routine.orgId, routineId: routine.id, at: new Date(), trigger: "manual" },
+    ]);
     if (!inserted) return null;
-    await enqueueRoutineJob(tx, inserted);
     await recordIncidentRetryRow(tx, {
       orgId: ctx.orgId,
       targetAgentId: input.targetAgent.id,
@@ -1648,7 +1637,16 @@ export async function openIncidentsForRonda(
   count: number;
   lines: string[];
 }> {
-  const [incidentRows, reach, team] = await Promise.all([
+  // Flag live runs that crossed `INCIDENT_STALL_MS` (>20m idle) within [q.since, q.now) before the recovery sweep fails them.
+  const stallStart = new Date(q.since.getTime() - INCIDENT_STALL_MS);
+  const stallCutoff = new Date(q.now.getTime() - INCIDENT_STALL_MS);
+  const lastActivity = sql`greatest(
+    r.updated_at,
+    coalesce(r.started_at, r.created_at),
+    coalesce((select max(s.created_at) from ${agentRunSteps} s where s.run_id = r.id), r.created_at),
+    case when coalesce(r.brain, 'model') <> 'model' then r.heartbeat_at end
+  )`;
+  const [incidentRows, stalledNow] = await Promise.all([
     db
       .select()
       .from(teamIncidents)
@@ -1662,21 +1660,44 @@ export async function openIncidentsForRonda(
       )
       .orderBy(desc(teamIncidents.createdAt))
       .limit(40),
-    personReach(db, q.orgId, q.personId),
     db
-      .select()
-      .from(agents)
-      .where(and(eq(agents.orgId, q.orgId), isNull(agents.archivedAt), isNull(agents.deletedAt))),
+      .execute(sql`select r.id, r.agent_id, r.channel_id, r.thread_root_id
+      from ${agentRuns} r
+      where r.org_id = ${q.orgId}::uuid
+        and r.status = 'running'
+        and r.background = false
+        and r.waiting_machine_id is null
+        and ${lastActivity} >= ${stallStart.toISOString()}::timestamptz
+        and ${lastActivity} < ${stallCutoff.toISOString()}::timestamptz
+      limit 20`)
+      .then(rowsOf<{ id: string; agent_id: string; channel_id: string; thread_root_id: string }>),
   ]);
-
+  if (!incidentRows.length && !stalledNow.length) return { count: 0, lines: [] };
+  const places = [...incidentRows.map((r) => r.channelId), ...stalledNow.map((r) => r.channel_id)];
+  const targets = [...incidentRows.map((r) => r.targetAgentId), ...stalledNow.map((r) => r.agent_id)];
+  const [reach, team] = await Promise.all([
+    personReach(db, q.orgId, q.personId, places),
+    db
+      .select({ id: agents.id, handle: agents.handle, ...ACCESS_COLUMNS })
+      .from(agents)
+      .where(
+        and(
+          eq(agents.orgId, q.orgId),
+          inArray(agents.id, [...new Set(targets)]),
+          isNull(agents.archivedAt),
+          isNull(agents.deletedAt),
+        ),
+      ),
+  ]);
   const reachSet = new Set(reach);
-  const agentMap = new Map(team.map((a) => [a.id, a]));
+  const agentMap = new Map(
+    team.filter((a) => a.id === q.agentId || seesAgentDetails(a, q.personId, q.membership)).map((a) => [a.id, a]),
+  );
   const lines: string[] = [];
 
   for (const inc of incidentRows) {
     const target = agentMap.get(inc.targetAgentId);
     if (!target) continue;
-    if (target.id !== q.agentId && !seesAgentDetails(target, q.personId, q.membership)) continue;
     const inReach = reachSet.has(inc.channelId) || inc.accountableUserId === q.personId;
     if (!inReach) continue;
 
@@ -1689,36 +1710,9 @@ export async function openIncidentsForRonda(
     );
   }
 
-  // Flag live runs that crossed `INCIDENT_STALL_MS` (>20m idle) within [q.since, q.now) before the recovery sweep fails them.
-  const stallStart = new Date(q.since.getTime() - INCIDENT_STALL_MS);
-  const stallCutoff = new Date(q.now.getTime() - INCIDENT_STALL_MS);
-  const lastActivity = sql`greatest(
-    r.updated_at,
-    coalesce(r.started_at, r.created_at),
-    coalesce((select max(s.created_at) from ${agentRunSteps} s where s.run_id = r.id), r.created_at),
-    case when coalesce(r.brain, 'model') <> 'model' then r.heartbeat_at end
-  )`;
-  const stalledNow = rowsOf<{
-    id: string;
-    agent_id: string;
-    channel_id: string;
-    thread_root_id: string;
-  }>(
-    await db.execute(sql`select r.id, r.agent_id, r.channel_id, r.thread_root_id
-      from ${agentRuns} r
-      where r.org_id = ${q.orgId}::uuid
-        and r.status = 'running'
-        and r.background = false
-        and r.waiting_machine_id is null
-        and ${lastActivity} >= ${stallStart.toISOString()}::timestamptz
-        and ${lastActivity} < ${stallCutoff.toISOString()}::timestamptz
-      limit 20`),
-  );
-
   for (const s of stalledNow) {
     const target = agentMap.get(s.agent_id);
     if (!target) continue;
-    if (target.id !== q.agentId && !seesAgentDetails(target, q.personId, q.membership)) continue;
     if (!reachSet.has(s.channel_id)) continue;
     const link = namedMessageLink("thread", q.orgId, { id: s.thread_root_id, channelId: s.channel_id });
     lines.push(`- @${target.handle} [stalled >20m, run ${s.id}]: active run has not progressed ${link}`);

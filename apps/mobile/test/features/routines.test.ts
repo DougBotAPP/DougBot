@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Routine, RoutineRun } from "@dougbot/client";
-import { futureRunsByRoutine } from "@dougbot/client/lib/routine-view";
+import { futureRunsByRoutine, groupRoutines } from "@dougbot/client/lib/routine-view";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import {
   cleanFilter,
   draftChanges,
@@ -576,7 +577,9 @@ test("Nova rotina's templates: one row opens the search, by area, and picking on
   expect(form).toContain("if (!ownWords(d.prompt, template)) return applyTemplate(o);");
   expect(form).toContain("!unfilled &&");
   expect(form).toContain('t("routines.presets.fillBlank")');
-  expect(form).toContain("rule: templateRule(picked, x.rule)");
+  expect(form).toContain("useRoutineEditor(t, orgId, routine, myZone)");
+  const editor = await Bun.file(new URL(import.meta.resolve("@dougbot/client/lib/routine-editor"))).text();
+  expect(editor).toContain("pickRule(templateRule(choice, rule))");
   expect(form).not.toContain("PRESETS");
   expect(picker).toContain("routineTemplateOptions(t, catalog)");
   expect(picker).toContain("<PickList");
@@ -584,14 +587,110 @@ test("Nova rotina's templates: one row opens the search, by area, and picking on
   expect(picker).toContain('router.push("/connectors")');
 });
 
-test('a routine\'s row and its runs line show their words whole: they wrap, never end in a "…" that hides them', async () => {
-  // The screens are components the tests can't render: what they hold back, as text.
+test("09f8e37a86: the active routine list lets the title and schedule wrap, as does the run caption", async () => {
   const read = (f: string) => Bun.file(new URL(`../../src/features/routines/${f}`, import.meta.url).pathname).text();
-  const [parts, screen] = await Promise.all([read("parts.tsx"), read("RoutineScreen.tsx")]);
-  const row = parts.slice(parts.indexOf("export const RoutineRow"), parts.indexOf("const styles = StyleSheet.create"));
-  expect(row).toContain("{title}");
-  expect(row).not.toContain("numberOfLines");
-  // Where it delivers keeps its icon on its first line as it wraps.
-  expect(row).toContain('<LineIcon variant="footnote" name={targetIcon(r.target)}');
+  const [list, screen] = await Promise.all([read("RoutinesScreen.tsx"), read("RoutineScreen.tsx")]);
+  const row = list.slice(list.indexOf("const RoutineListRow"));
+  expect(list).toContain("<RoutineListRow routine={r}");
+  expect(row).toContain("title={routineTitle(r)}");
+  expect(row).toContain("titleLines={0}");
+  const when = row.slice(row.indexOf("<LineIcon"), row.indexOf("{line}"));
+  expect(when).toContain("whenIcon(r)");
+  expect(when).not.toContain("numberOfLines");
+  expect(screen).toContain("icon={targetIcon(r.target)}");
   expect(screen.slice(screen.indexOf("<RunStrip"))).not.toMatch(/numberOfLines=\{1\}[^>]*>\s*\{words\.caption/);
+});
+
+test("f5254516e2: a stop stays a stop behind unfinished runs and in the last-run fallback", () => {
+  forAll(array(pick(["queued", "waiting", "running"] as const)), (statuses) => {
+    const stopped = run({ id: "s", at: later(-HOUR), status: "canceled" });
+    const pending = statuses.map((status, i) => run({ id: String(i), at: later(-i), status }));
+    for (const recentRuns of [[], [...pending, stopped]]) {
+      const row = routine({ id: "r", recentRuns, lastRun: stopped });
+      expect(runCaption(row)).toEqual({ kind: "stopped", at: stopped.at });
+    }
+  });
+});
+
+test("an event week counts past occurrences including now and excludes future ones", () => {
+  forAll(array(int(-8 * 24, 24)), (hours) => {
+    const recentRuns = hours.map((h, i) => run({ id: String(i), at: later(h * HOUR), status: "reported" }));
+    const r = routine({ id: "r", trigger: event, recentRuns });
+    expect(nextLine(r, NOW)).toEqual({ kind: "event", week: hours.filter((h) => h > -168 && h <= 0).length });
+  });
+});
+
+test("06837f4ee2: renaming preserves hidden seconds, either copy of an autumn hour, and a cron until replaced", () => {
+  const timezone = "America/New_York";
+  forAll(record({ offset: int(0, 3599999), step: int(1, 59) }), ({ offset, step }) => {
+    for (const hour of [5, 6]) {
+      const at = new Date(Date.UTC(2026, 10, 1, hour) + offset).toISOString();
+      const r = routine({ id: "once", trigger: { ...once(at), timezone } });
+      const draft = { ...draftOf(r, timezone, NOW), name: "Revised" };
+      const saved = JSON.stringify(toApiRule(draft.rule));
+      expect(draftChanges(r, draft, saved)).toEqual({ name: "Revised" });
+      draft.rule.start = "2026-11-02";
+      expect(draftChanges(r, draft, saved).trigger).toEqual({
+        type: "once",
+        timezone,
+        at: new Date(Date.UTC(2026, 10, 2, 6) + Math.floor(offset / MIN) * MIN).toISOString(),
+      });
+    }
+    const r = routine({ id: "cron", trigger: { ...daily, rule: null, cron: `*/${step} * * * *` } });
+    const draft = { ...draftOf(r, SP, NOW), name: "Revised" };
+    const saved = JSON.stringify(toApiRule(draft.rule));
+    expect(draftChanges(r, draft, saved)).toEqual({ name: "Revised" });
+    expect(draftChanges(r, draft, saved, true).trigger).toEqual({ type: "schedule", rule: toApiRule(draft.rule) });
+  });
+});
+
+test("routine tabs preserve server order and separate finished reminders from runs still in progress", () => {
+  const row = record({
+    trigger: pick<Routine["trigger"]>([once(NOW.toISOString()), daily, event]),
+    active: bool,
+    state: pick<Routine["state"]>([
+      "active",
+      "running",
+      "usage_paused",
+      "waiting_person",
+      "waiting_computer",
+      "paused",
+      "failing",
+    ]),
+  });
+  forAll(
+    record({
+      items: array(row),
+      kind: pick(["all", "done", "once", "recurring"] as const),
+      status: pick(["all", "event", "paused", "active", "attention"] as const),
+    }),
+    ({ items, kind, status }) => {
+      const rows = items.map((item, i) => routine({ ...item, id: String(i) }));
+      const done = rows.filter(
+        (r) => !r.active && r.trigger.type === "once" && ["active", "paused", "failing"].includes(r.state),
+      );
+      const open = rows.filter((r) => !done.includes(r));
+      const singles = open.filter((r) => r.trigger.type === "once");
+      const chosen = open.filter((r) => kind === "all" || kind === (singles.includes(r) ? "once" : "recurring"));
+      const filters = {
+        all: chosen,
+        active: chosen.filter((r) => r.active),
+        event: chosen.filter((r) => r.trigger.type === "event"),
+        paused: chosen.filter((r) => !r.active && r.trigger.type !== "once"),
+        attention: chosen.filter((r) => ["failing", "waiting_person", "waiting_computer"].includes(r.state)),
+      };
+      expect(groupRoutines(rows, kind, status)).toEqual({
+        live: filters[status].filter((r) => !filters.paused.includes(r)),
+        paused: filters[status].filter((r) => filters.paused.includes(r)),
+        done: kind === "recurring" ? [] : done,
+        kindCounts: {
+          all: rows.length,
+          done: done.length,
+          once: singles.length,
+          recurring: open.length - singles.length,
+        },
+        counts: Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v.length])),
+      });
+    },
+  );
 });

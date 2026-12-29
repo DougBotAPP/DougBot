@@ -3,6 +3,7 @@ import { MACHINE_PROTOCOL_VERSION, type MachineReplies, type MachineRequest } fr
 import { and, asc, eq, schema } from "@dougbot/db";
 import {
   absorbToolData,
+  type Brain,
   bridgeToolsFor,
   buildStageHandoffPacket,
   CONVERSATION_SESSION_CAP,
@@ -45,7 +46,7 @@ import {
 import { sessionSize } from "../src/brains/select";
 import { toolPolicy } from "../src/tools/run-policy";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 /**
@@ -54,12 +55,34 @@ import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 setDefaultTimeout(30_000);
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
+
+async function stageWorkspace(options: Parameters<typeof setup>[0] = {}) {
+  let computer: ReturnType<typeof makeFakeComputer> | undefined;
+  const fx = await setup({
+    ...options,
+    toolSources: [
+      ...(options.toolSources ?? []),
+      {
+        name: "stages-wrapper",
+        async tools(ctx) {
+          if (!computer) return [];
+          return createStageToolSource({ db: ctx.db, machines: { hub: computer.hub } }).tools(ctx);
+        },
+      },
+    ],
+  });
+  computer = makeFakeComputer(fx.org.id);
+  return { fx, state: computer.state };
+}
+
+function stageHandlers(fx: Fixture, brain: Brain) {
+  return createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
+  });
+}
 
 /** Unquotes a single-quoted POSIX shell token produced by `shellQuote` (for inspecting commands in fake runners). */
 function unquoteLastArg(command: string): string {
@@ -370,22 +393,8 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
 
 describe("server verification and end-to-end stage runs", () => {
   test("verifies files, JSON, ffprobe duration, SRT/JSON timecodes, safe quoting, and reports unverifiable checks cleanly", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    const { state } = computer.current;
 
     const trigger = await post(fx, "@dev make a 60s video");
     const [run] = await fx.db
@@ -544,23 +553,8 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("end-to-end 3-stage run over 80k rotates sessions, sends deterministic packets, posts nothing extra, and posts final reply once", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        createGoalToolSource(),
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace({ toolSources: [createGoalToolSource()] });
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    const { state } = computer.current;
 
     // Populate verified artifacts on disk for 3 stages of a long video.
     state.mediaSizes.set("video/raw.mp4", 80_000_000);
@@ -781,22 +775,9 @@ describe("server verification and end-to-end stage runs", () => {
 
   test("below cap or unknown size continues in the SAME session without rotating", async () => {
     for (const reportedContext of [CONVERSATION_SESSION_CAP - 10_000, null]) {
-      const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-      f = await setup({
-        toolSources: [
-          {
-            name: "stages-wrapper",
-            async tools(ctx) {
-              if (!computer.current) return [];
-              return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-            },
-          },
-        ],
-      });
-      const fx = f;
+      const { fx, state } = await stageWorkspace();
       const machineId = await cliAgent(fx);
-      computer.current = makeFakeComputer(fx.org.id);
-      computer.current.state.files.set("out/step1.json", JSON.stringify({ ok: true }));
+      state.files.set("out/step1.json", JSON.stringify({ ok: true }));
 
       const { brain, seen } = scriptedCli(async function* (n, turn) {
         if (n === 0) {
@@ -831,11 +812,7 @@ describe("server verification and end-to-end stage runs", () => {
         }
         yield { type: "done", text: "Tudo pronto." };
       });
-      const handlers = createJobHandlers({
-        ...fx.jobDeps,
-        brains: { claude_code: () => brain },
-        machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-      });
+      const handlers = stageHandlers(fx, brain);
       await post(fx, "@dev faz o passo 1 e 2");
       await drainOutbox(fx.db, handlers);
 
@@ -845,27 +822,13 @@ describe("server verification and end-to-end stage runs", () => {
       expect(seen[1]?.handoff).toBeUndefined();
       expect(seen[1]?.trigger).toContain("step 2");
       await fx.close();
-      f = undefined;
     }
   });
 
   test("edge case: mid-run steering message is never lost across session rotation", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ready: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ready: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       if (n === 0) {
@@ -915,11 +878,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "done", text: "Mixado com jazz calmo." };
     });
 
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev monta o video");
     await drainOutbox(fx.db, handlers);
 
@@ -931,22 +890,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: the new session reads what was agreed before the request, and that its closing words went unread", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ready: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ready: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       if (n > 0) {
@@ -966,11 +912,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: 95_000 };
       yield { type: "done", text: "A fonte do titulo ficou em falta." };
     });
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "o video tem que abrir com a cena da praia");
     await post(fx, "@dev pode fazer");
     await drainOutbox(fx.db, handlers);
@@ -989,22 +931,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: a session lost after a stage goes on in a new one that still reads the finished stages", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ready: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ready: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       if (n === 0) {
@@ -1033,11 +962,7 @@ describe("server verification and end-to-end stage runs", () => {
       }
       yield { type: "done", text: "Pronto." };
     });
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev monta o video");
     await drainOutbox(fx.db, handlers);
 
@@ -1050,25 +975,10 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: no rotation while waiting on an approval, question, or secret", async () => {
-    const gh = fakeGithub();
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        gh.source,
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace({ toolSources: [fakeGithub().source] });
     await grantScopes(fx.db, fx.org.id, fx.agent.id, ALL_GITHUB_SCOPES);
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
@@ -1105,11 +1015,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "done", text: "Aprovado e concluído." };
     });
 
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev prepara e faz merge do PR 7");
     await drainOutbox(fx.db, handlers);
 
@@ -1213,22 +1119,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: restart/retry between verified stage and new session's first turn neither repeats nor skips it", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     let attempt = 0;
     const { brain, seen } = scriptedCli(async function* (n, turn) {
@@ -1313,25 +1206,10 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: a later pause and resume goes back to the NEW session", async () => {
-    const gh = fakeGithub();
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        gh.source,
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace({ toolSources: [fakeGithub().source] });
     await grantScopes(fx.db, fx.org.id, fx.agent.id, ALL_GITHUB_SCOPES);
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
@@ -1368,11 +1246,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "done", text: "Merge concluído." };
     });
 
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev faz etapa 1 e merge PR 99");
     await drainOutbox(fx.db, handlers);
 
@@ -1391,22 +1265,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: stage cap (12) and no loop when calling finish_stage again with nothing new", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ a: 1 }));
+    state.files.set("out/s1.json", JSON.stringify({ a: 1 }));
 
     const msg = await post(fx, "@dev work");
     const [run] = await fx.db
@@ -1468,7 +1329,7 @@ describe("server verification and end-to-end stage runs", () => {
       .update(schema.agentRuns)
       .set({ transcript: { stages: twelve, executedCalls: 20 } })
       .where(eq(schema.agentRuns.id, run.id));
-    computer.current.state.files.set("out/f13.json", JSON.stringify({ n: 13 }));
+    state.files.set("out/f13.json", JSON.stringify({ n: 13 }));
     const thirteenth = await executeToolForRun(fx.jobDeps, id, {
       id: "c3",
       name: FINISH_STAGE_TOOL,
@@ -1479,9 +1340,8 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: turn cap and turn-end judge still work, and empty reply after finish_stage is not done or interrupted", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
     let judgeCalled = 0;
-    f = await setup({
+    const { fx, state } = await stageWorkspace({
       judge: (kind, id) => {
         if (kind === "follow_through" && id === "verdict") {
           judgeCalled++;
@@ -1489,21 +1349,10 @@ describe("server verification and end-to-end stage runs", () => {
         }
         return undefined;
       },
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
     });
-    const fx = f;
     // Use cliSession: false so conductJudges runs at turn end, verifying continuation judge still works.
     const machineId = await cliAgent(fx, { cliSession: false });
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       if (n === 0) {
@@ -1544,11 +1393,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "done", text: "Etapa 2 concluída." };
     });
 
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev faz tudo");
     await drainOutbox(fx.db, handlers);
 
@@ -1593,20 +1438,7 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: background work (run.workId) is covered; routines, missions, and API models are NOT offered finish_stage", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
-    computer.current = makeFakeComputer(fx.org.id);
+    const { fx, state } = await stageWorkspace();
 
     // 1. API model agent: finish_stage is NOT listed in request.tools.
     await post(fx, "@dev quick question");
@@ -1678,7 +1510,7 @@ describe("server verification and end-to-end stage runs", () => {
     // 6. Execute a run with run.workId through finish_stage > 80k to verify rotation works for background works too.
     // Finish baseRun first so posting a new top-level message creates a fresh run.
     await fx.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, baseRun.id));
-    computer.current.state.files.set("out/bg-stage.json", JSON.stringify({ done: true }));
+    state.files.set("out/bg-stage.json", JSON.stringify({ done: true }));
     const mWork = await post(fx, "@dev edita o video longo em segundo plano");
     const [workRun] = await fx.db
       .select()
@@ -1744,22 +1576,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("edge case: two agents and two runs in one conversation do not affect each other", async () => {
-    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
+    state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     // Create a second agent in the same channel with its own bound session.
     const editor = await createAgent(
@@ -1845,11 +1664,7 @@ describe("server verification and end-to-end stage runs", () => {
       }
       yield { type: "done", text: "Done." };
     });
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev faz a edicao");
     await drainOutbox(fx.db, handlers);
 
@@ -1877,22 +1692,9 @@ describe("server verification and end-to-end stage runs", () => {
   });
 
   test("a stage's fresh session is measured by itself: the next stage and the next message keep it", async () => {
-    const computer: { current: ReturnType<typeof makeFakeComputer> | null } = { current: null };
-    f = await setup({
-      toolSources: [
-        {
-          name: "stages-wrapper",
-          async tools(ctx) {
-            if (!computer.current) return [];
-            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
-          },
-        },
-      ],
-    });
-    const fx = f;
+    const { fx, state } = await stageWorkspace();
     const machineId = await cliAgent(fx);
-    computer.current = makeFakeComputer(fx.org.id);
-    for (const n of [1, 2]) computer.current.state.files.set(`out/s${n}.json`, JSON.stringify({ ok: true }));
+    for (const n of [1, 2]) state.files.set(`out/s${n}.json`, JSON.stringify({ ok: true }));
     const { brain, seen } = scriptedCli(async function* (n, turn) {
       if (n < 2) {
         const st = await executeToolForRun(
@@ -1917,11 +1719,7 @@ describe("server verification and end-to-end stage runs", () => {
       yield { type: "usage", input: maxContext, output: 10, source: "plan", calls: 1, maxContext };
       yield { type: "done", text: n < 2 ? "" : "Done." };
     });
-    const handlers = createJobHandlers({
-      ...fx.jobDeps,
-      brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
-    });
+    const handlers = stageHandlers(fx, brain);
     await post(fx, "@dev faz a edicao");
     await drainOutbox(fx.db, handlers);
     const ids = seen.map((t) => t.session?.id);

@@ -17,16 +17,11 @@ import {
 import { listedTools } from "../src/tool-hunt";
 import { deferrableGroups, isCore } from "../src/tools/directory";
 import { workspaceActionTool } from "../src/workspace-actions";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setupEach } from "./fixtures";
 
 const WHY = "The person asked for this and the checks passed: this action finishes what was requested.";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const TIKTOK = "0b5c7f3e-1d2a-4c8b-9e6f-2a7d4c1b9e00";
 const SMALL = "6d1e2f3a-4b5c-4d7e-8f90-a1b2c3d4e5f6";
@@ -145,27 +140,7 @@ async function ctxOf(fx: Fixture): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body: "hi",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run?.id ?? "",
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id);
 }
 
 test("presentTools: a big connector becomes find_tools + use_tool; built-ins and small connectors stay as they are", () => {
@@ -192,7 +167,7 @@ test("rankTools finds the tool for what the agent needs, by name first", () => {
 });
 
 test("page totals belong to a directory read only. The connector sees its own input, and revoked reads stay blocked", async () => {
-  f = await setup();
+  const f = await setup();
   const input = { advertiser_id: "a1", pageTotals: false };
   const received: Record<string, unknown>[] = [];
   const raw = JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ spend: i, currency: "USD" })));
@@ -239,7 +214,7 @@ test("page totals belong to a directory read only. The connector sees its own in
 });
 
 test("through the directory the real tool runs with its own scope, schema, steps and approval", async () => {
-  f = await setup();
+  const f = await setup();
   const executed: string[] = [];
   const tools = createToolGateway({
     sources: [{ name: "fake", tools: async () => [builtIn, ...tiktokTools(executed)] }],
@@ -340,7 +315,7 @@ function vegaTools(executed: string[]): ToolDefinition[] {
 const UNKNOWN = { isError: true, data: { code: "tool.unknown" } };
 
 async function vegaGateway(executed: string[]) {
-  f = await setup();
+  const f = await setup();
   const tools = createToolGateway({
     sources: [{ name: "fake", tools: async () => [builtIn, ...vegaTools(executed)] }],
   });
@@ -366,7 +341,7 @@ const noteTool = (name: string, more: Partial<ToolDefinition> = {}): ToolDefinit
 const INPUT_LINE = /\n {2}input: /g;
 
 test("with every tool listed, find_tools shows the input of its best 3 matches, `why` included; other runs have the schema already", async () => {
-  f = await setup();
+  const f = await setup();
   const tools = createToolGateway({
     sources: [
       {
@@ -397,7 +372,7 @@ test("with every tool listed, find_tools shows the input of its best 3 matches, 
 });
 
 test("with every tool listed, a listed tool under a better match shows its input too", async () => {
-  f = await setup();
+  const f = await setup();
   const big = tiktokTools([]).map((t, i) =>
     i === 0 ? { ...t, description: `${t.description} zebra zebra zebra` } : t,
   );

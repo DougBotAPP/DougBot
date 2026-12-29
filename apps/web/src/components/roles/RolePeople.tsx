@@ -3,7 +3,7 @@ import { useApi, useSetMemberRoles } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { can } from "@dougbot/client/lib/permissions";
-import { isBelow, PEOPLE_SEARCH_FROM, peopleWith, roleLock, roleName } from "@dougbot/client/lib/roles";
+import { giveRole, isBelow, PEOPLE_SEARCH_FROM, peopleWith, roleLock, roleName } from "@dougbot/client/lib/roles";
 import {
   Avatar,
   Button,
@@ -46,19 +46,7 @@ export function useGiveRole() {
     // Not given after all: nothing changed, and the question goes back to the pick.
     if (!(await ask(lost))) return null;
     const seen = lost.map((m) => m.accountId);
-    let added = 0;
-    let failed: unknown = null;
-    for (const userId of userIds) {
-      const p = people.find((x) => x.userId === userId);
-      if (!p) continue;
-      try {
-        await set.mutateAsync({ userId, roleIds: [...(p.roleIds ?? []), role.id], mailLossSeen: seen });
-        added++;
-      } catch (e) {
-        failed ??= e;
-      }
-    }
-    return { added, failed };
+    return giveRole(people, userIds, role.id, (v) => set.mutateAsync({ ...v, mailLossSeen: seen }));
   };
 }
 
@@ -126,7 +114,7 @@ export function RolePeople({ role, data, people }: { role: OrgRole; data: OrgRol
       {
         onSuccess: () =>
           toast.show(t("rolesPage.holders.removed", { person: p.name, name }), "success", {
-            label: t("rolesPage.holders.undo"),
+            label: t("common.undo"),
             run: () => set.mutate({ userId: p.userId, roleIds: [...(p.roleIds ?? [])] }),
           }),
       },

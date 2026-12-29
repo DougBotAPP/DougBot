@@ -1,5 +1,21 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  schema,
+  sql,
+  textArray,
+} from "@dougbot/db";
 import type {
   CrmCompanyDetail as CrmCompanyDetailView,
   CreateCrmCompanyInput as CrmCompanyInput,
@@ -15,16 +31,22 @@ import type {
   UpdateCrmCompanyInput,
   UpdateCrmContactInput,
 } from "@dougbot/tokens/crm";
-import { recordAudit } from "./audit";
-import { formatCsv, parseCsvRecords } from "./csv";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "./audit";
+import { formatCsv, importedCsvCell, parseCsvRecords } from "./csv";
+import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
-import { type KanbanActor, visibleBoardIdsFor } from "./kanban-access";
-import { can, requireActiveMembership } from "./organizations";
+import { cutText, pgSafeText } from "./format";
+import {
+  boardAuthor as authorOf,
+  type KanbanActor,
+  requireKanbanWriter as mayChange,
+  requireKanbanReader as mayRead,
+  visibleBoardIdsFor,
+} from "./kanban-access";
+import { arrange } from "./positions";
 import { publishWhatsAppChanged, requireWhatsAppUse } from "./whatsapp/accounts";
 
 const {
-  agents,
   crmCompanies,
   crmContacts,
   kanbanBoards,
@@ -79,26 +101,18 @@ type ContactRow = typeof crmContacts.$inferSelect;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[+\d\s().-]{6,32}$/;
 
-const authorOf = (actor: CrmActor) =>
-  actor.type === "person"
-    ? { type: "person" as const, id: actor.userId }
-    : { type: "agent" as const, id: actor.agentId };
+const optionalLine = (raw: string | null | undefined, max: number) =>
+  raw ? cutText(pgSafeText(raw).replace(/\s+/g, " ").trim(), max) || null : null;
 
 const oneLine = (raw: string, max: number, what: string) => {
-  const text = raw.replace(/\s+/g, " ").trim().slice(0, max);
+  const text = optionalLine(raw, max);
   if (!text) throw new ValidationError(`Give the ${what} a name`, "crm.name");
   return text;
 };
 
-const optionalLine = (raw: string | null | undefined, max: number): string | null => {
-  if (raw === undefined || raw === null) return null;
-  const text = raw.replace(/\s+/g, " ").trim().slice(0, max);
-  return text || null;
-};
-
 function cleanEmail(raw: string | null | undefined): string | null {
   if (raw === undefined || raw === null) return null;
-  const em = raw.trim().toLowerCase();
+  const em = pgSafeText(raw).trim().toLowerCase();
   if (!em) return null;
   if (em.length > 254 || !EMAIL_RE.test(em)) {
     throw new ValidationError("Invalid email address", "crm.email");
@@ -117,9 +131,14 @@ function cleanPhone(raw: string | null | undefined): string | null {
 }
 
 function cleanJid(raw: string | null | undefined): string | null {
-  if (raw === undefined || raw === null) return null;
-  const jid = raw.trim().toLowerCase();
-  return jid ? jid.slice(0, 160) : null;
+  return (
+    cutText(
+      pgSafeText(raw ?? "")
+        .trim()
+        .toLowerCase(),
+      160,
+    ) || null
+  );
 }
 
 function cleanTags(tags: readonly string[] | undefined): string[] {
@@ -127,7 +146,7 @@ function cleanTags(tags: readonly string[] | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of tags) {
-    const t = raw.replace(/\s+/g, " ").trim().slice(0, CRM_LIMITS.tag);
+    const t = optionalLine(raw, CRM_LIMITS.tag);
     if (!t) continue;
     const key = t.toLowerCase();
     if (seen.has(key)) continue;
@@ -154,36 +173,10 @@ export function phoneDigits(raw: string | null | undefined): string {
   return (raw ?? "").replace(/\D/g, "");
 }
 
-function phonesMatch(a: string | null | undefined, b: string | null | undefined): boolean {
-  const da = phoneDigits(a);
-  const db = phoneDigits(b);
-  if (da.length < 6 || db.length < 6) return false;
-  if (da === db) return true;
-  if (da.length >= 10 && db.length >= 10) {
-    return da.slice(-10) === db.slice(-10);
-  }
-  return false;
-}
-
-async function mayRead(db: Database, actor: CrmActor, orgId: string) {
-  if (actor.type === "person") {
-    await requireActiveMembership(db, actor.userId, orgId);
-    return;
-  }
-  const [agent] = await db
-    .select({ id: agents.id })
-    .from(agents)
-    .where(and(eq(agents.id, actor.agentId), eq(agents.orgId, orgId)));
-  if (!agent) throw new ForbiddenError();
-}
-
-async function mayChange(db: Database, actor: CrmActor, orgId: string) {
-  if (actor.type === "person") {
-    const membership = await requireActiveMembership(db, actor.userId, orgId);
-    if (!can(membership, "post")) throw new ForbiddenError();
-    return;
-  }
-  await mayRead(db, actor, orgId);
+// Different country/area prefixes match only when both numbers have at least ten digits.
+function phoneKey(raw?: string | null) {
+  const digits = phoneDigits(raw);
+  return digits.length >= 6 ? digits.slice(-10) : null;
 }
 
 async function cleanOwnerUserId(
@@ -277,6 +270,73 @@ export interface ListCrmCompaniesQuery {
   offset?: number;
 }
 
+function page(query: ListCrmCompaniesQuery) {
+  return {
+    limit: Math.max(1, Math.min(200, Math.floor(query.limit ?? 50))),
+    offset: Math.max(0, Math.floor(query.offset ?? 0)),
+  };
+}
+
+type CardLink = typeof kanbanCards.companyId | typeof kanbanCards.contactId;
+
+async function countsBy(
+  db: Database,
+  orgId: string,
+  column: CardLink | typeof crmContacts.companyId,
+  ids: string[],
+  visible?: Set<string>,
+) {
+  if (!ids.length || visible?.size === 0) return new Map<string, number>();
+  const table = column === crmContacts.companyId ? crmContacts : kanbanCards;
+  const rows = await db
+    .select({ id: column, n: count() })
+    .from(table)
+    .where(
+      and(
+        eq(table.orgId, orgId),
+        inArray(column, ids),
+        isNull(table.archivedAt),
+        visible ? inArray(kanbanCards.boardId, [...visible]) : undefined,
+      ),
+    )
+    .groupBy(column);
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+async function linkedCards(
+  db: Database,
+  orgId: string,
+  column: CardLink,
+  id: string,
+  visible: Set<string>,
+): Promise<CrmLinkedCardSummary[]> {
+  if (!visible.size) return [];
+  const c = kanbanCards;
+  const rows = await db
+    .select({
+      id: c.id,
+      boardId: c.boardId,
+      boardName: kanbanBoards.name,
+      listId: c.listId,
+      listName: kanbanLists.name,
+      title: c.title,
+      done: c.done,
+      archivedAt: c.archivedAt,
+      values: c.values,
+      updatedAt: c.updatedAt,
+    })
+    .from(c)
+    .innerJoin(kanbanBoards, eq(c.boardId, kanbanBoards.id))
+    .innerJoin(kanbanLists, eq(c.listId, kanbanLists.id))
+    .where(and(eq(c.orgId, orgId), eq(column, id), inArray(c.boardId, [...visible])))
+    .orderBy(desc(c.updatedAt));
+  return rows.map((r) => ({
+    ...r,
+    archivedAt: r.archivedAt?.toISOString() ?? null,
+    updatedAt: r.updatedAt.toISOString(),
+  }));
+}
+
 export async function listCrmCompanies(
   db: Database,
   actor: CrmActor,
@@ -287,58 +347,30 @@ export async function listCrmCompanies(
   const conditions: SQL[] = [eq(crmCompanies.orgId, orgId)];
   if (query.archived === true) conditions.push(isNotNull(crmCompanies.archivedAt));
   else conditions.push(isNull(crmCompanies.archivedAt));
-  if (query.q && query.q.trim()) {
+  if (query.q?.trim()) {
     const pattern = `%${query.q.trim()}%`;
     conditions.push(
       sql`(${crmCompanies.name} ilike ${pattern} or coalesce(${crmCompanies.domain}, '') ilike ${pattern} or coalesce(${crmCompanies.segment}, '') ilike ${pattern})`,
     );
   }
-  const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50)));
-  const offset = Math.max(0, Math.floor(query.offset ?? 0));
-  const [rows, countRows, visibleBoards] = await Promise.all([
+  const { limit, offset } = page(query);
+  const where = and(...conditions);
+  const [rows, total, visible] = await Promise.all([
     db
       .select()
       .from(crmCompanies)
-      .where(and(...conditions))
-      .orderBy(desc(crmCompanies.updatedAt))
+      .where(where)
+      .orderBy(desc(crmCompanies.updatedAt), desc(crmCompanies.id))
       .limit(limit)
       .offset(offset),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(crmCompanies)
-      .where(and(...conditions)),
+    db.$count(crmCompanies, where),
     visibleBoardIdsFor(db, actor, orgId),
   ]);
-
-  const total = Number(countRows[0]?.n ?? 0);
   const ids = rows.map((r) => r.id);
-  const contactCounts = new Map<string, number>();
-  const cardCounts = new Map<string, number>();
-
-  if (ids.length > 0) {
-    const [ctRows, cdRows] = await Promise.all([
-      db
-        .select({ companyId: crmContacts.companyId, n: sql<number>`count(*)::int` })
-        .from(crmContacts)
-        .where(and(eq(crmContacts.orgId, orgId), inArray(crmContacts.companyId, ids), isNull(crmContacts.archivedAt)))
-        .groupBy(crmContacts.companyId),
-      visibleBoards.size > 0
-        ? db
-            .select({ companyId: kanbanCards.companyId, boardId: kanbanCards.boardId })
-            .from(kanbanCards)
-            .where(
-              and(eq(kanbanCards.orgId, orgId), inArray(kanbanCards.companyId, ids), isNull(kanbanCards.archivedAt)),
-            )
-        : Promise.resolve([]),
-    ]);
-    for (const c of ctRows) if (c.companyId) contactCounts.set(c.companyId, Number(c.n));
-    for (const cd of cdRows) {
-      if (cd.companyId && visibleBoards.has(cd.boardId)) {
-        cardCounts.set(cd.companyId, (cardCounts.get(cd.companyId) ?? 0) + 1);
-      }
-    }
-  }
-
+  const [contactCounts, cardCounts] = await Promise.all([
+    countsBy(db, orgId, crmContacts.companyId, ids),
+    countsBy(db, orgId, kanbanCards.companyId, ids, visible),
+  ]);
   return {
     companies: rows.map((r) => companyView(r, contactCounts.get(r.id) ?? 0, cardCounts.get(r.id) ?? 0)),
     total,
@@ -356,46 +388,31 @@ export async function getCrmCompany(
   const co = await companyRow(db, orgId, companyId);
   const visibleBoards = await visibleBoardIdsFor(db, actor, orgId);
 
-  const [contactRows, cardRows] = await Promise.all([
+  const [contactRows, cards] = await Promise.all([
     db
       .select()
       .from(crmContacts)
       .where(and(eq(crmContacts.orgId, orgId), eq(crmContacts.companyId, co.id), isNull(crmContacts.archivedAt)))
       .orderBy(desc(crmContacts.updatedAt)),
-    visibleBoards.size > 0
-      ? db
-          .select({ card: kanbanCards, boardName: kanbanBoards.name, listName: kanbanLists.name })
-          .from(kanbanCards)
-          .innerJoin(kanbanBoards, eq(kanbanCards.boardId, kanbanBoards.id))
-          .innerJoin(kanbanLists, eq(kanbanCards.listId, kanbanLists.id))
-          .where(
-            and(
-              eq(kanbanCards.orgId, orgId),
-              eq(kanbanCards.companyId, co.id),
-              inArray(kanbanCards.boardId, [...visibleBoards]),
-            ),
-          )
-          .orderBy(desc(kanbanCards.updatedAt))
-      : Promise.resolve([]),
+    linkedCards(db, orgId, kanbanCards.companyId, co.id, visibleBoards),
   ]);
-
-  const cards: CrmLinkedCardSummary[] = cardRows.map(({ card, boardName, listName }) => ({
-    id: card.id,
-    boardId: card.boardId,
-    boardName,
-    listId: card.listId,
-    listName,
-    title: card.title,
-    done: card.done,
-    archivedAt: card.archivedAt ? card.archivedAt.toISOString() : null,
-    values: card.values ?? {},
-    updatedAt: card.updatedAt.toISOString(),
-  }));
-
   return {
     ...companyView(co, contactRows.length, cards.filter((c) => !c.archivedAt).length),
     contacts: contactRows.map((c) => contactView(c, co.name)),
     cards,
+  };
+}
+
+function checkCapacity(kind: "contacts" | "companies", size: number) {
+  if (size >= CRM_LIMITS[kind]) throw new ValidationError(`This workspace has too many CRM ${kind}`, "crm.limit");
+}
+
+function creation(actor: CrmActor, kind: "contact" | "company", row: { id: string; name: string }) {
+  return {
+    actor: authorOf(actor),
+    action: `crm.${kind}_created`,
+    target: { type: `crm_${kind}`, id: row.id },
+    details: { name: row.name },
   };
 }
 
@@ -407,14 +424,9 @@ export async function createCrmCompany(
 ): Promise<CrmCompanyView> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const [count] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(crmCompanies)
-    .where(eq(crmCompanies.orgId, orgId));
-  if (Number(count?.n ?? 0) >= CRM_LIMITS.companies)
-    throw new ValidationError("This workspace has too many CRM companies", "crm.limit");
-  const ownerUserId = await cleanOwnerUserId(db, orgId, input.ownerUserId);
-  const created = await db.transaction(async (tx) => {
+  const created = await arrange(db, orgId, "crm", async (tx) => {
+    checkCapacity("companies", await tx.$count(crmCompanies, eq(crmCompanies.orgId, orgId)));
+    const ownerUserId = await cleanOwnerUserId(tx, orgId, input.ownerUserId);
     const [row] = await tx
       .insert(crmCompanies)
       .values({
@@ -428,13 +440,7 @@ export async function createCrmCompany(
       })
       .returning();
     if (!row) throw new Error("company insert failed");
-    await recordAudit(tx, {
-      orgId,
-      actor: authorOf(actor),
-      action: "crm.company_created",
-      target: { type: "crm_company", id: row.id },
-      details: { name: row.name },
-    });
+    await recordAudit(tx, { orgId, ...creation(actor, "company", row) });
     return row;
   });
   await publishListChanged(deps.pubsub, orgId, "crm");
@@ -493,6 +499,41 @@ export async function deleteCrmCompany(deps: CrmDeps, actor: CrmActor, orgId: st
 
 // ── Contacts ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const sameCompany = and(eq(crmContacts.orgId, crmCompanies.orgId), eq(crmContacts.companyId, crmCompanies.id));
+const contactsWithCompany = (db: Database) =>
+  db.select({ contact: crmContacts, company: crmCompanies.name }).from(crmContacts).leftJoin(crmCompanies, sameCompany);
+
+type Identity = Pick<ContactRow, "email" | "phone" | "whatsappJid">;
+
+function identityKeys(c: Identity) {
+  const phone = phoneKey(c.phone);
+  const keys: string[] = [];
+  if (c.email) keys.push(`email:${c.email.toLowerCase()}`);
+  if (c.whatsappJid) keys.push(`jid:${c.whatsappJid.toLowerCase()}`);
+  if (phone) keys.push(`phone:${phone}`);
+  return keys;
+}
+
+// Limit the result before fetching contact details. PostgreSQL lower() can differ
+// from JS for Unicode, so retain non-ASCII candidates and verify their keys in JS.
+function candidates(orgId: string, keys: Set<string>) {
+  const values = (prefix: string) => [...keys].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+  const field = (col: typeof crmContacts.email | typeof crmContacts.whatsappJid, vs: string[]) =>
+    vs.length ? sql`(lower(${col}) = any(${textArray(vs)}) or octet_length(${col}) <> char_length(${col}))` : undefined;
+  const phones = values("phone:");
+  return and(
+    eq(crmContacts.orgId, orgId),
+    isNull(crmContacts.archivedAt),
+    or(
+      field(crmContacts.email, values("email:")),
+      field(crmContacts.whatsappJid, values("jid:")),
+      phones.length
+        ? sql`right(regexp_replace(${crmContacts.phone},'[^0-9]','','g'),10) = any(${textArray(phones)})`
+        : undefined,
+    ),
+  );
+}
+
 export async function findDuplicateContacts(
   db: Database,
   actor: CrmActor,
@@ -500,44 +541,27 @@ export async function findDuplicateContacts(
   match: { email?: string | null; phone?: string | null; whatsappJid?: string | null; excludeId?: string },
 ): Promise<CrmContactView[]> {
   await mayRead(db, actor, orgId);
-  const email = cleanEmail(match.email);
-  const jid = cleanJid(match.whatsappJid);
-  const digits = phoneDigits(match.phone);
-  if (!email && !jid && digits.length < 6) return [];
-
-  const rows = await db
-    .select()
-    .from(crmContacts)
-    .where(and(eq(crmContacts.orgId, orgId), isNull(crmContacts.archivedAt)));
-
-  const matched = rows.filter((r) => {
-    if (match.excludeId && r.id === match.excludeId) return false;
-    if (email && r.email && r.email.toLowerCase() === email) return true;
-    if (jid && r.whatsappJid && r.whatsappJid.toLowerCase() === jid) return true;
-    if (digits.length >= 6 && phonesMatch(r.phone, digits)) return true;
-    return false;
-  });
-
-  const companyIds = [...new Set(matched.flatMap((c) => (c.companyId ? [c.companyId] : [])))];
-  const companyMap = new Map<string, string>();
-  if (companyIds.length > 0) {
-    const cos = await db
-      .select({ id: crmCompanies.id, name: crmCompanies.name })
-      .from(crmCompanies)
-      .where(inArray(crmCompanies.id, companyIds));
-    for (const co of cos) companyMap.set(co.id, co.name);
-  }
-  return matched.map((r) => contactView(r, r.companyId ? (companyMap.get(r.companyId) ?? null) : null));
+  const keys = new Set(
+    identityKeys({
+      email: cleanEmail(match.email),
+      whatsappJid: cleanJid(match.whatsappJid),
+      phone: match.phone ?? null,
+    }),
+  );
+  if (!keys.size) return [];
+  const rows = await contactsWithCompany(db)
+    .where(candidates(orgId, keys))
+    .orderBy(asc(crmContacts.createdAt), asc(crmContacts.id));
+  const exclude = match.excludeId?.toLowerCase();
+  return rows
+    .filter(({ contact }) => contact.id !== exclude && identityKeys(contact).some((k) => keys.has(k)))
+    .map(({ contact, company }) => contactView(contact, company));
 }
 
-export interface ListCrmContactsQuery {
-  q?: string;
+export interface ListCrmContactsQuery extends ListCrmCompaniesQuery {
   companyId?: string;
   tag?: string;
   ownerUserId?: string;
-  archived?: boolean;
-  limit?: number;
-  offset?: number;
 }
 
 export async function listCrmContacts(
@@ -552,68 +576,36 @@ export async function listCrmContacts(
   else conditions.push(isNull(crmContacts.archivedAt));
   if (query.companyId) conditions.push(eq(crmContacts.companyId, query.companyId));
   if (query.ownerUserId) conditions.push(eq(crmContacts.ownerUserId, query.ownerUserId));
-  if (query.tag && query.tag.trim()) {
+  if (query.tag?.trim()) {
     conditions.push(sql`${query.tag.trim()} = any(${crmContacts.tags})`);
   }
-  if (query.q && query.q.trim()) {
+  if (query.q?.trim()) {
     const pattern = `%${query.q.trim()}%`;
     conditions.push(
       sql`(${crmContacts.name} ilike ${pattern} or coalesce(${crmContacts.email}, '') ilike ${pattern} or coalesce(${crmContacts.phone}, '') ilike ${pattern} or coalesce(${crmContacts.whatsappJid}, '') ilike ${pattern} or coalesce(${crmContacts.role}, '') ilike ${pattern} or coalesce(${crmContacts.source}, '') ilike ${pattern})`,
     );
   }
 
-  const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50)));
-  const offset = Math.max(0, Math.floor(query.offset ?? 0));
-  const [rows, countRows, visibleBoards] = await Promise.all([
-    db
-      .select()
-      .from(crmContacts)
-      .where(and(...conditions))
-      .orderBy(desc(crmContacts.updatedAt))
+  const { limit, offset } = page(query);
+  const where = and(...conditions);
+  const [rows, total, visible] = await Promise.all([
+    contactsWithCompany(db)
+      .where(where)
+      .orderBy(desc(crmContacts.updatedAt), desc(crmContacts.id))
       .limit(limit)
       .offset(offset),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(crmContacts)
-      .where(and(...conditions)),
+    db.$count(crmContacts, where),
     visibleBoardIdsFor(db, actor, orgId),
   ]);
-
-  const total = Number(countRows[0]?.n ?? 0);
-  const companyIds = [...new Set(rows.flatMap((r) => (r.companyId ? [r.companyId] : [])))];
-  const contactIds = rows.map((r) => r.id);
-  const [companyRows, cardRows] = await Promise.all([
-    companyIds.length > 0
-      ? db
-          .select({ id: crmCompanies.id, name: crmCompanies.name })
-          .from(crmCompanies)
-          .where(inArray(crmCompanies.id, companyIds))
-      : Promise.resolve([]),
-    contactIds.length > 0 && visibleBoards.size > 0
-      ? db
-          .select({ contactId: kanbanCards.contactId, boardId: kanbanCards.boardId })
-          .from(kanbanCards)
-          .where(
-            and(
-              eq(kanbanCards.orgId, orgId),
-              inArray(kanbanCards.contactId, contactIds),
-              isNull(kanbanCards.archivedAt),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-  const companyMap = new Map(companyRows.map((c) => [c.id, c.name]));
-  const cardCounts = new Map<string, number>();
-  for (const cd of cardRows) {
-    if (cd.contactId && visibleBoards.has(cd.boardId)) {
-      cardCounts.set(cd.contactId, (cardCounts.get(cd.contactId) ?? 0) + 1);
-    }
-  }
-
+  const cardCounts = await countsBy(
+    db,
+    orgId,
+    kanbanCards.contactId,
+    rows.map((r) => r.contact.id),
+    visible,
+  );
   return {
-    contacts: rows.map((r) =>
-      contactView(r, r.companyId ? (companyMap.get(r.companyId) ?? null) : null, cardCounts.get(r.id) ?? 0),
-    ),
+    contacts: rows.map(({ contact, company }) => contactView(contact, company, cardCounts.get(contact.id))),
     total,
     hasMore: offset + rows.length < total,
   };
@@ -647,36 +639,7 @@ export async function getCrmContact(
     accessibleWhatsAppAccountMap(db, actor, orgId),
   ]);
 
-  const cardRows =
-    visibleBoards.size > 0
-      ? await db
-          .select({ card: kanbanCards, boardName: kanbanBoards.name, listName: kanbanLists.name })
-          .from(kanbanCards)
-          .innerJoin(kanbanBoards, eq(kanbanCards.boardId, kanbanBoards.id))
-          .innerJoin(kanbanLists, eq(kanbanCards.listId, kanbanLists.id))
-          .where(
-            and(
-              eq(kanbanCards.orgId, orgId),
-              eq(kanbanCards.contactId, ct.id),
-              inArray(kanbanCards.boardId, [...visibleBoards]),
-            ),
-          )
-          .orderBy(desc(kanbanCards.updatedAt))
-      : [];
-
-  const cards: CrmLinkedCardSummary[] = cardRows.map(({ card, boardName, listName }) => ({
-    id: card.id,
-    boardId: card.boardId,
-    boardName,
-    listId: card.listId,
-    listName,
-    title: card.title,
-    done: card.done,
-    archivedAt: card.archivedAt ? card.archivedAt.toISOString() : null,
-    values: card.values ?? {},
-    updatedAt: card.updatedAt.toISOString(),
-  }));
-
+  const cards = await linkedCards(db, orgId, kanbanCards.contactId, ct.id, visibleBoards);
   const cardInfoById = new Map(cards.map((c) => [c.id, c]));
   const visibleCardIds = cards.map((c) => c.id);
 
@@ -730,16 +693,11 @@ export async function getCrmContact(
         },
       ];
     }),
-    ...chats.map((ch) => ({
+    ...chats.map(({ lastAt, ...chat }) => ({
+      ...chat,
       kind: "whatsapp_chat" as const,
-      id: ch.id,
-      at: ch.lastAt ?? ct.updatedAt.toISOString(),
-      chatId: ch.id,
-      accountId: ch.accountId,
-      accountLabel: ch.accountLabel,
-      jid: ch.jid,
-      name: ch.name,
-      lastText: ch.lastText,
+      at: lastAt ?? ct.updatedAt.toISOString(),
+      chatId: chat.id,
     })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
@@ -752,6 +710,53 @@ export async function getCrmContact(
   };
 }
 
+function contactFields(input: CrmContactInput) {
+  return {
+    email: cleanEmail(input.email),
+    phone: cleanPhone(input.phone),
+    whatsappJid: cleanJid(input.whatsappJid),
+    role: optionalLine(input.role, CRM_LIMITS.role),
+    source: optionalLine(input.source, CRM_LIMITS.source),
+    tags: cleanTags(input.tags),
+  };
+}
+
+type DirectoryContact = ReturnType<typeof contactFields> & Pick<ContactRow, "companyId" | "id" | "name">;
+
+function enrich(current: DirectoryContact, fields: ReturnType<typeof contactFields>, companyId?: string | null) {
+  return {
+    companyId: current.companyId ?? companyId ?? null,
+    email: current.email || fields.email,
+    phone: current.phone || fields.phone,
+    whatsappJid: current.whatsappJid || fields.whatsappJid,
+    role: current.role || fields.role,
+    source: current.source || fields.source,
+    tags: fields.tags.length ? cleanTags([...current.tags, ...fields.tags]) : current.tags,
+  };
+}
+
+// Lock only potential matches. Resolve ambiguous keys in creation order, including for single inserts.
+async function matchingContacts(tx: Executor, orgId: string, keys: Set<string>) {
+  const c = crmContacts;
+  if (!keys.size) return [];
+  return tx
+    .select({
+      id: c.id,
+      name: c.name,
+      companyId: c.companyId,
+      email: c.email,
+      phone: c.phone,
+      whatsappJid: c.whatsappJid,
+      role: c.role,
+      source: c.source,
+      tags: c.tags,
+    })
+    .from(c)
+    .where(candidates(orgId, keys))
+    .orderBy(asc(c.createdAt), asc(c.id))
+    .for("update");
+}
+
 export async function createCrmContact(
   deps: CrmDeps,
   actor: CrmActor,
@@ -760,77 +765,44 @@ export async function createCrmContact(
 ): Promise<CrmContactView & { merged?: boolean }> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const [count] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(crmContacts)
-    .where(eq(crmContacts.orgId, orgId));
-  if (Number(count?.n ?? 0) >= CRM_LIMITS.contacts)
-    throw new ValidationError("This workspace has too many CRM contacts", "crm.limit");
-
-  const email = cleanEmail(input.email);
-  const phone = cleanPhone(input.phone);
-  const whatsappJid = cleanJid(input.whatsappJid);
-  const dedupe: CrmDedupeMode = input.dedupe ?? "error";
-
-  if (dedupe !== "allow") {
-    const dups = await findDuplicateContacts(db, actor, orgId, { email, phone, whatsappJid });
-    if (dups.length > 0) {
-      const existing = dups[0]!;
-      if (dedupe === "error") {
-        throw new ConflictError("A contact with this email, phone or WhatsApp already exists", "crm.duplicate", {
-          existingId: existing.id,
+  const result = await arrange(db, orgId, "crm", async (tx) => {
+    checkCapacity("contacts", await tx.$count(crmContacts, eq(crmContacts.orgId, orgId)));
+    const fields = contactFields(input);
+    if (input.dedupe !== "allow") {
+      const keys = new Set(identityKeys(fields));
+      const existing = (await matchingContacts(tx, orgId, keys)).find((c) => identityKeys(c).some((k) => keys.has(k)));
+      if (existing) {
+        if (input.dedupe !== "merge")
+          throw new ConflictError("A contact with this email, phone or WhatsApp already exists", "crm.duplicate", {
+            existingId: existing.id,
+          });
+        const updated = await updateCrmContact({ db: tx }, actor, orgId, existing.id, {
+          ...enrich(existing, fields, input.companyId),
+          values: input.values,
         });
+        return { ...updated, merged: true };
       }
-      // merge
-      const updated = await updateCrmContact(deps, actor, orgId, existing.id, {
-        ...(input.companyId !== undefined && !existing.companyId && { companyId: input.companyId }),
-        ...(email && !existing.email && { email }),
-        ...(phone && !existing.phone && { phone }),
-        ...(whatsappJid && !existing.whatsappJid && { whatsappJid }),
-        ...(input.role && !existing.role && { role: input.role }),
-        ...(input.source && !existing.source && { source: input.source }),
-        ...(input.tags && input.tags.length > 0 && { tags: [...existing.tags, ...input.tags] }),
-        ...(input.values && { values: input.values }),
-      });
-      return { ...updated, merged: true };
     }
-  }
-
-  const [companyId, ownerUserId] = await Promise.all([
-    cleanCompanyId(db, orgId, input.companyId),
-    cleanOwnerUserId(db, orgId, input.ownerUserId),
-  ]);
-
-  const created = await db.transaction(async (tx) => {
+    const companyId = await cleanCompanyId(tx, orgId, input.companyId);
+    const ownerUserId = await cleanOwnerUserId(tx, orgId, input.ownerUserId);
     const [row] = await tx
       .insert(crmContacts)
       .values({
         orgId,
-        companyId: companyId ?? null,
+        companyId,
+        ownerUserId,
         name: oneLine(input.name, CRM_LIMITS.name, "contact"),
-        email,
-        phone,
-        whatsappJid,
-        role: optionalLine(input.role, CRM_LIMITS.role),
-        source: optionalLine(input.source, CRM_LIMITS.source),
-        tags: cleanTags(input.tags),
+        ...fields,
         values: cleanValuesMap(input.values),
-        ownerUserId: ownerUserId ?? null,
       })
       .returning();
     if (!row) throw new Error("contact insert failed");
-    await recordAudit(tx, {
-      orgId,
-      actor: authorOf(actor),
-      action: "crm.contact_created",
-      target: { type: "crm_contact", id: row.id },
-      details: { name: row.name },
-    });
-    return row;
+    await recordAudit(tx, { orgId, ...creation(actor, "contact", row) });
+    const company = companyId ? await companyRow(tx, orgId, companyId) : null;
+    return contactView(row, company?.name);
   });
   await publishListChanged(deps.pubsub, orgId, "crm");
-  const company = created.companyId ? await companyRow(db, orgId, created.companyId).catch(() => null) : null;
-  return contactView(created, company?.name ?? null);
+  return result;
 }
 
 export async function updateCrmContact(
@@ -902,14 +874,13 @@ export async function mergeCrmContacts(
   sourceId: string,
   targetId: string,
 ): Promise<CrmContactView> {
-  if (sourceId === targetId) {
+  if (sourceId.toLowerCase() === targetId.toLowerCase())
     throw new ValidationError("Cannot merge a contact into itself", "crm.merge_same");
-  }
   const { db } = deps;
   await mayChange(db, actor, orgId);
   const [source, target] = await Promise.all([contactRow(db, orgId, sourceId), contactRow(db, orgId, targetId)]);
 
-  const mergedTags = cleanTags([...(target.tags ?? []), ...(source.tags ?? [])]);
+  if (source.id === target.id) throw new ValidationError("Cannot merge a contact into itself", "crm.merge_same");
   const mergedValues = { ...(source.values ?? {}), ...(target.values ?? {}) };
   const now = new Date();
 
@@ -917,14 +888,8 @@ export async function mergeCrmContacts(
     const [row] = await tx
       .update(crmContacts)
       .set({
-        companyId: target.companyId ?? source.companyId,
-        email: target.email ?? source.email,
-        phone: target.phone ?? source.phone,
-        whatsappJid: target.whatsappJid ?? source.whatsappJid,
-        role: target.role ?? source.role,
-        source: target.source ?? source.source,
+        ...enrich(target, source, source.companyId),
         ownerUserId: target.ownerUserId ?? source.ownerUserId,
-        tags: mergedTags,
         values: mergedValues,
         updatedAt: now,
       })
@@ -975,18 +940,26 @@ export async function exportCrmContactsCsv(
   orgId: string,
   options: { archived?: boolean } = {},
 ): Promise<{ filename: string; csv: string }> {
-  const { contacts } = await listCrmContacts(db, actor, orgId, { archived: options.archived, limit: 200 });
-  const headers = ["Name", "Email", "Phone", "WhatsApp JID", "Company", "Role", "Source", "Tags"];
-  const rows = contacts.map((c) => [
-    c.name,
-    c.email ?? "",
-    c.phone ?? "",
-    c.whatsappJid ?? "",
-    c.companyName ?? "",
-    c.role ?? "",
-    c.source ?? "",
-    c.tags.join("; "),
-  ]);
+  await mayRead(db, actor, orgId);
+  const c = crmContacts;
+  const fields = {
+    Name: c.name,
+    Email: c.email,
+    Phone: c.phone,
+    "WhatsApp JID": c.whatsappJid,
+    Company: crmCompanies.name,
+    Role: c.role,
+    Source: c.source,
+    Tags: c.tags,
+  };
+  const contacts = await db
+    .select(fields)
+    .from(c)
+    .leftJoin(crmCompanies, sameCompany)
+    .where(and(eq(c.orgId, orgId), options.archived ? isNotNull(c.archivedAt) : isNull(c.archivedAt)))
+    .orderBy(desc(c.updatedAt), desc(c.id));
+  const headers = Object.keys(fields) as (keyof typeof fields)[];
+  const rows = contacts.map((c) => headers.map((key) => c[key]));
   return { filename: "crm-contacts.csv", csv: formatCsv(headers, rows) };
 }
 
@@ -998,75 +971,128 @@ export async function importCrmContactsCsv(
 ): Promise<{ created: number; merged: number; skipped: number; errors: { row: number; message: string }[] }> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const { rows } = parseCsvRecords(input.csv, { maxRows: CRM_LIMITS.csvRows });
-  const dedupe: CrmDedupeMode = input.dedupe ?? "merge";
-
-  const existingCompanies = await db
-    .select()
-    .from(crmCompanies)
-    .where(and(eq(crmCompanies.orgId, orgId), isNull(crmCompanies.archivedAt)));
-  const companyByName = new Map(existingCompanies.map((c) => [c.name.trim().toLowerCase(), c.id]));
-
-  const col = (r: Record<string, string>, names: readonly string[]): string => {
-    for (const n of names) {
-      for (const [k, v] of Object.entries(r)) {
-        if (k.trim().toLowerCase() === n) return v.replace(/^'([=+\-@\t\r])/, "$1").trim();
+  const { headers, rows } = parseCsvRecords(input.csv, { maxRows: CRM_LIMITS.csvRows });
+  const dedupe = input.dedupe ?? "merge";
+  const columns = new Map(headers.reverse().map((h) => [h.toLowerCase(), h]));
+  const keys = new Set<string>();
+  const entries = rows.map((row) => {
+    const col = (...names: string[]) => {
+      for (const n of names) {
+        const key = columns.get(n);
+        if (key) return importedCsvCell(pgSafeText(row[key] ?? "")).trim();
       }
-    }
-    return "";
-  };
-
-  let created = 0;
-  let merged = 0;
-  let skipped = 0;
-  const errors: { row: number; message: string }[] = [];
-
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]!;
-    try {
-      const name = col(r, ["name", "nome"]);
-      if (!name) throw new ValidationError("Missing contact name", "crm.name");
-      const companyName = col(r, ["company", "empresa"]);
-      let companyId: string | undefined;
-      if (companyName) {
-        const key = companyName.toLowerCase();
-        companyId = companyByName.get(key);
-        if (!companyId) {
-          const co = await createCrmCompany(deps, actor, orgId, { name: companyName });
-          companyId = co.id;
-          companyByName.set(key, co.id);
+      return "";
+    };
+    const identity = {
+      email: col("email", "e-mail"),
+      phone: col("phone", "telefone", "celular"),
+      whatsappJid: cleanJid(col("whatsapp jid", "whatsapp", "jid")),
+    };
+    if (dedupe !== "allow") for (const key of identityKeys(identity)) keys.add(key);
+    return {
+      ...identity,
+      name: col("name", "nome"),
+      company: col("company", "empresa"),
+      role: col("role", "cargo"),
+      source: col("source", "origem"),
+      tags: col("tags", "etiquetas").split(/[;,]/),
+    };
+  });
+  const result = await arrange(db, orgId, "crm", async (tx) => {
+    const existing = await tx
+      .select({ id: crmCompanies.id, name: crmCompanies.name, archived: crmCompanies.archivedAt })
+      .from(crmCompanies)
+      .where(eq(crmCompanies.orgId, orgId));
+    const companies = new Map(existing.filter((c) => !c.archived).map((c) => [c.name.trim().toLowerCase(), c.id]));
+    const added: { id: string; orgId: string; name: string }[] = [];
+    const total = await tx.$count(crmContacts, eq(crmContacts.orgId, orgId));
+    // If different keys point to different people, use the earliest contact, like a single create.
+    type Match = { order: number; contact: DirectoryContact };
+    const index = new Map<string, Match>();
+    const pending = new Map<string, DirectoryContact>();
+    const audit: Omit<AuditEntry, "orgId">[] = [];
+    const errors: { row: number; message: string }[] = [];
+    let created = 0,
+      merged = 0,
+      skipped = 0;
+    const remember = (match: Match) => {
+      for (const key of identityKeys(match.contact)) {
+        const prior = index.get(key);
+        if (!prior || match.order < prior.order) index.set(key, match);
+      }
+    };
+    const matches = await matchingContacts(tx, orgId, keys);
+    for (const [order, contact] of matches.entries()) remember({ contact, order });
+    for (const [i, r] of entries.entries()) {
+      try {
+        if (!r.name) throw new ValidationError("Missing contact name", "crm.name");
+        const companyName = optionalLine(r.company, CRM_LIMITS.name);
+        const key = companyName?.toLowerCase() ?? "";
+        let companyId = companies.get(key);
+        if (companyName && !companyId) {
+          checkCapacity("companies", existing.length + added.length);
+          const company = { id: Bun.randomUUIDv7(), orgId, name: companyName };
+          companyId = company.id;
+          companies.set(key, companyId);
+          added.push(company);
+          audit.push(creation(actor, "company", company));
         }
-      }
-      const tagsRaw = col(r, ["tags", "etiquetas"]);
-      const tags = tagsRaw
-        ? tagsRaw
-            .split(/[;,]/)
-            .map((t) => t.trim())
-            .filter(Boolean)
-        : [];
-      const res = await createCrmContact(deps, actor, orgId, {
-        name,
-        companyId,
-        email: col(r, ["email", "e-mail"]) || null,
-        phone: col(r, ["phone", "telefone", "celular"]) || null,
-        whatsappJid: col(r, ["whatsapp jid", "whatsapp", "jid"]) || null,
-        role: col(r, ["role", "cargo"]) || null,
-        source: col(r, ["source", "origem"]) || null,
-        tags,
-        dedupe,
-      });
-      if (res.merged) merged++;
-      else created++;
-    } catch (err) {
-      if (err instanceof ConflictError) {
-        skipped++;
-      } else {
-        errors.push({ row: i + 1, message: err instanceof Error ? err.message : "Invalid row" });
+        checkCapacity("contacts", total + created);
+        const fields = contactFields(r);
+        let current: Match | undefined;
+        for (const k of identityKeys(fields)) {
+          const match = index.get(k);
+          if (match && (!current || match.order < current.order)) current = match;
+        }
+        if (current && dedupe === "error") {
+          skipped++;
+          continue;
+        }
+        const contact = current?.contact ?? {
+          ...fields,
+          id: Bun.randomUUIDv7(),
+          name: oneLine(r.name, CRM_LIMITS.name, "contact"),
+          companyId: companyId ?? null,
+        };
+        if (current) {
+          Object.assign(contact, enrich(contact, fields, companyId));
+          merged++;
+        } else {
+          audit.push(creation(actor, "contact", contact));
+          created++;
+        }
+        pending.set(contact.id, contact);
+        if (dedupe !== "allow") remember(current ?? { contact, order: matches.length + i });
+      } catch (err) {
+        if (!(err instanceof ValidationError)) throw err;
+        errors.push({ row: i + 1, message: err.message });
       }
     }
-  }
-
-  return { created, merged, skipped, errors };
+    if (added.length) await tx.insert(crmCompanies).values(added);
+    if (pending.size)
+      await tx
+        .insert(crmContacts)
+        .values([...pending.values()].map((c) => ({ ...c, orgId })))
+        .onConflictDoUpdate({
+          target: crmContacts.id,
+          setWhere: eq(crmContacts.orgId, orgId),
+          set: {
+            companyId: sql`excluded.company_id`,
+            email: sql`excluded.email`,
+            phone: sql`excluded.phone`,
+            whatsappJid: sql`excluded.whatsapp_jid`,
+            role: sql`excluded.role`,
+            source: sql`excluded.source`,
+            tags: sql`excluded.tags`,
+            updatedAt: new Date(),
+          },
+        });
+    await recordAuditBatch(tx, orgId, audit);
+    return { created, merged, skipped, errors, changed: added.length + pending.size > 0 };
+  });
+  const { changed, ...summary } = result;
+  if (changed) await publishListChanged(deps.pubsub, orgId, "crm");
+  return summary;
 }
 
 // ── WhatsApp CRM Integration ──────────────────────────────────────────────────────────────────────────────────────

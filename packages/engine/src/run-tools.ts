@@ -312,16 +312,35 @@ export type GenerationLook = {
 /** A generation on its way when its reply posts: its id, its kind and the shape it will have. */
 export type PendingGeneration = { id: string; kind: "image" | "video"; aspect?: string };
 
-/** Adds files to the reply's cards: one per file, its newest version in the first one's place. */
-function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): ArtifactLink[] {
-  const out = [...(list ?? [])];
-  for (const a of more) {
-    const i = out.findIndex((x) => x.id === a.id);
-    if (i < 0) out.push(a);
-    else if (a.version >= (out[i] as ArtifactLink).version) out[i] = a;
+/** First position wins. Files take the newest version (last on ties), pending frames keep their first shape. */
+function mergeCards<T extends { id: string }>(
+  list: T[] | undefined,
+  more: T[],
+  replace?: (a: T, b: T) => boolean,
+): T[] {
+  // A single call normally adds one card. Avoid indexing the entire transcript for a few lookups.
+  if (more.length <= 4) {
+    let out = list ?? [];
+    for (const card of more) {
+      const index = out.findIndex((a) => a.id === card.id);
+      const old = out[index];
+      if (old && !replace?.(old, card)) continue;
+      if (out === list) out = list.slice();
+      out[old ? index : out.length] = card;
+    }
+    return out;
   }
-  return out;
+  const byId = new Map<string, T>();
+  for (const card of list ?? []) byId.set(card.id, card);
+  for (const card of more) {
+    const old = byId.get(card.id);
+    if (!old || replace?.(old, card)) byId.set(card.id, card);
+  }
+  return [...byId.values()];
 }
+
+const withArtifacts = (list: ArtifactLink[] | undefined, more: ArtifactLink[]) =>
+  mergeCards(list, more, (a, b) => b.version >= a.version);
 
 /**
  * Moves what a tool returned (`output.data`) onto `t`. Returns the memory
@@ -336,7 +355,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
   if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
   const pending = data.generation as PendingGeneration | undefined;
-  if (pending?.id && !data.generationPosted) addGeneration(t, pending);
+  if (pending?.id && !data.generationPosted) t.generations = mergeCards(t.generations, [pending]);
   // A connected app's view (`mcpApp`): apart from `artifact`, which the proof on delivery counts as a file made.
   const view = data.mcpApp as ArtifactLink | undefined;
   if (view?.id) t.artifacts = withArtifacts(t.artifacts, [{ ...view, app: true }]);
@@ -406,16 +425,12 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   return update ?? null;
 }
 
-function addGeneration(t: ToolSideEffects, pending: PendingGeneration) {
-  if (!t.generations?.some((g) => g.id === pending.id)) t.generations = [...(t.generations ?? []), pending];
-}
-
 /** Adds side effects gathered elsewhere (the bridge's) onto `t`. */
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
   if (!e) return;
   if (e.fieldOrder) t.fieldOrder = e.fieldOrder;
   if (e.artifacts?.length) t.artifacts = withArtifacts(t.artifacts, e.artifacts);
-  for (const pending of e.generations ?? []) addGeneration(t, pending);
+  if (e.generations?.length) t.generations = mergeCards(t.generations, e.generations);
   if (e.memoryUpdates?.length) t.memoryUpdates = [...(t.memoryUpdates ?? []), ...e.memoryUpdates];
   if (e.missionLink) t.missionLink = e.missionLink;
   if (e.reacted) t.reacted = true;
@@ -438,32 +453,9 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.strategies?.length) t.strategies = mergeStrategies(t.strategies, e.strategies);
 }
 
+// The bridge holds only effects. Empty arrays, empty strings and false flags carry nothing.
 const hasEffects = (e: ToolSideEffects) =>
-  Boolean(
-    e.fieldOrder ||
-      e.artifacts?.length ||
-      e.generations?.length ||
-      e.memoryUpdates?.length ||
-      e.missionLink ||
-      e.reacted ||
-      e.mediaSent ||
-      e.reported ||
-      e.passed ||
-      e.repo ||
-      e.deniedRepo ||
-      e.browser?.length ||
-      e.desktop?.length ||
-      e.tasks?.length ||
-      e.feedbackOffer ||
-      e.toolOff ||
-      e.saidNow?.length ||
-      e.pick ||
-      e.goal ||
-      e.stageFinished ||
-      e.checkClaims ||
-      e.hiddenInstructions?.length ||
-      e.strategies?.length,
-  );
+  Object.values(e).some((value) => (Array.isArray(value) ? value.length > 0 : Boolean(value)));
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
 const BRIDGE_EFFECTS = "bridgeEffects";
@@ -547,11 +539,10 @@ async function recordBridgeEffects(
  */
 export function storedTranscript(t: object): SQL {
   const { [BRIDGE_EFFECTS]: _kept, [BRIDGE_CALLS]: _calls, ...rest } = t as Record<string, unknown>;
-  return sql`(${pgSafeStringify(rest)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
-    ${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text,
-    ${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text,
-    ${USAGE_GRANT}::text, ${agentRuns.transcript} -> ${USAGE_GRANT}::text
-  )))`;
+  // Omit absent top-level keys only. Nested nulls describe the generated file (quality, duration, aspect).
+  const keep = (key: string) => sql`case when ${agentRuns.transcript} -> ${key}::text <> 'null'::jsonb
+    then jsonb_build_object(${key}::text, ${agentRuns.transcript} -> ${key}::text) else '{}'::jsonb end`;
+  return sql`(${pgSafeStringify(rest)}::jsonb || (${keep(BRIDGE_EFFECTS)} || ${keep(BRIDGE_CALLS)} || ${keep(USAGE_GRANT)}))`;
 }
 
 /** What the bridge kept on a run while the engine held its own copy. */

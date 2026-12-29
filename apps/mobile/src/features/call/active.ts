@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -6,21 +7,16 @@ import { useSyncExternalStore } from "react";
  * for a minute drops this person.
  */
 let active = false;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 export const callActive = {
   get: () => active,
   set(next: boolean) {
     if (active === next) return;
     active = next;
-    for (const fn of listeners) fn();
+    listeners.notify();
   },
-  subscribe(fn: () => void) {
-    listeners.add(fn);
-    return () => {
-      listeners.delete(fn);
-    };
-  },
+  subscribe: listeners.subscribe,
 };
 
 export const useCallActive = () => useSyncExternalStore(callActive.subscribe, callActive.get, callActive.get);

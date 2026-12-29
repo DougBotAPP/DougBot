@@ -23,8 +23,10 @@ import {
   Popover,
   useScrollSides,
 } from "@dougbot/ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useRoving } from "../roving";
+import { keep, toolButton, toolKeys } from "../toolbar";
 
 /**
  * The spreadsheet's toolbar (ADR 0196): undo and redo, number formats and decimals, bold, italic, underline and
@@ -145,37 +147,9 @@ export function SheetToolbar(props: ToolbarProps) {
   const sides = useScrollSides(bar);
   useRoving(bar);
   const apple = isApple();
-  /** A shortcut as the platform writes it ("⌘⇧Z", "Ctrl+Shift+Z") and as `aria-keyshortcuts` names it. */
-  const keys = (key: string, shift = false) => ({
-    shown: apple ? `⌘${shift ? "⇧" : ""}${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`,
-    aria: `${apple ? "Meta" : "Control"}+${shift ? "Shift+" : ""}${key}`,
-  });
+  const keys = (key: string, shift = false) => toolKeys(key, { shift });
   const preset = numberFormatPreset(style?.nf, locale);
-  const keep = (e: { preventDefault(): void }) => e.preventDefault();
-
-  const tool = (
-    icon: IconName,
-    name: string,
-    run: () => void,
-    opts: { pressed?: boolean; disabled?: boolean; shortcut?: { shown: string; aria: string } } = {},
-  ) => (
-    <Button
-      size="sm"
-      variant="ghost"
-      iconOnly
-      icon={icon}
-      aria-label={name}
-      title={opts.shortcut ? `${name} (${opts.shortcut.shown})` : name}
-      aria-keyshortcuts={opts.shortcut?.aria}
-      aria-pressed={opts.pressed}
-      disabled={opts.disabled}
-      onMouseDown={keep}
-      onClick={() => {
-        run();
-        props.onDone();
-      }}
-    />
-  );
+  const tool = toolButton(props.onDone);
 
   const menuButton = (icon: IconName, name: string, extra?: ReactNode) => (
     <Button size="sm" variant="ghost" className="sheet-tools__menu" aria-label={name} title={name} onMouseDown={keep}>
@@ -212,7 +186,7 @@ export function SheetToolbar(props: ToolbarProps) {
         aria-label={t("live.sheet.toolbar")}
         aria-orientation="horizontal"
       >
-        {tool("undo", t("live.sheet.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
+        {tool("undo", t("common.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
         {tool("redo", t("live.sheet.redo"), props.onRedo, {
           disabled: !props.canRedo,
           shortcut: apple ? keys("Z", true) : keys("Y"),
@@ -496,47 +470,4 @@ function ColorButton({
       </div>
     </Popover>
   );
-}
-
-/** One tab stop for a toolbar: the arrow keys, Home and End move between its buttons. */
-export function useRoving(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const items = () =>
-      [...el.querySelectorAll<HTMLElement>("button, [role='button']")].filter(
-        (b) => !(b as HTMLButtonElement).disabled && b.closest("[role='toolbar']") === el,
-      );
-    const settle = (current: HTMLElement | null) => {
-      const list = items();
-      const keep = current && list.includes(current) ? current : list[0];
-      for (const b of list) b.tabIndex = b === keep ? 0 : -1;
-    };
-    settle(null);
-    const onFocus = (e: FocusEvent) => settle(e.target as HTMLElement);
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-      const list = items();
-      const at = list.indexOf(document.activeElement as HTMLElement);
-      if (at < 0) return;
-      e.preventDefault();
-      const next =
-        e.key === "Home"
-          ? 0
-          : e.key === "End"
-            ? list.length - 1
-            : (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length;
-      list[next]?.focus();
-    };
-    // Buttons that turn disabled or come back keep one stop.
-    const watch = new MutationObserver(() => settle(document.activeElement as HTMLElement));
-    watch.observe(el, { subtree: true, attributes: true, attributeFilter: ["disabled"] });
-    el.addEventListener("focusin", onFocus);
-    el.addEventListener("keydown", onKey);
-    return () => {
-      watch.disconnect();
-      el.removeEventListener("focusin", onFocus);
-      el.removeEventListener("keydown", onKey);
-    };
-  }, [ref]);
 }

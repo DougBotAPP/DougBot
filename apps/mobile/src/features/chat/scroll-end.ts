@@ -22,23 +22,24 @@ export interface EndMetrics {
   distanceFromEnd: number;
   /** The list's visible height. */
   scrollLength: number;
-  /** Rows between what is drawn and the end that were never measured: their heights are guesses. */
-  unmeasuredAhead: boolean;
+  /** Only a nearby animated trip needs to inspect the rows past the last one drawn. */
+  end: number;
+  data: readonly { key: string }[];
+  sizes: ReadonlyMap<string, number>;
 }
 
 /** Whether a trip to the end may animate: close, over rows whose heights are known. */
 export function animatesToEnd(m: EndMetrics): boolean {
-  return !m.unmeasuredAhead && m.distanceFromEnd <= JUMP_SCREENS * Math.max(1, m.scrollLength);
+  if (!(m.distanceFromEnd <= JUMP_SCREENS * Math.max(1, m.scrollLength))) return false;
+  for (let i = Math.max(0, m.end + 1); i < m.data.length; i++) {
+    const row = m.data[i];
+    if (!row || !m.sizes.has(row.key)) return false;
+  }
+  return true;
 }
 
 /** Whether the list rests at its end. */
 export const landedAt = (distanceFromEnd: number) => distanceFromEnd <= LANDED_PX;
-
-/** The keys after the last row on screen whose height the list has not measured. */
-export function unmeasuredAfter(keys: readonly string[], end: number, sizes: ReadonlyMap<string, number>): boolean {
-  for (let i = Math.max(0, end + 1); i < keys.length; i++) if (!sizes.has(keys[i] as string)) return true;
-  return false;
-}
 
 /**
  * The composer's box was laid out. The list is taken to its end when it follows the end and the box first measured
@@ -104,8 +105,9 @@ export function createEndLanding(deps: EndLandingDeps): EndLanding {
       if (!active()) return;
       const m = deps.metrics();
       if (!m) return;
-      if (!landedAt(m.distanceFromEnd)) deps.scrollToEnd(false);
-      settle(deps.metrics());
+      if (landedAt(m.distanceFromEnd)) return settle(m);
+      deps.scrollToEnd(false);
+      if (!saidLanded) settle(deps.metrics());
     },
     scrolled() {
       if (saidLanded) return;
@@ -128,6 +130,6 @@ export function keepRowData<T extends Record<string, unknown>>(previous: T | nul
   if (!previous) return next;
   const keys = Object.keys(next);
   if (keys.length !== Object.keys(previous).length) return next;
-  for (const k of keys) if (!Object.is(previous[k], next[k])) return next;
+  for (const k of keys) if (!Object.hasOwn(previous, k) || !Object.is(previous[k], next[k])) return next;
   return previous;
 }

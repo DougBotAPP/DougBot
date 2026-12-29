@@ -1,16 +1,14 @@
-import { useDispatchDougCentral, useDougCentralRoute } from "@dougbot/client";
 import {
-  type DougCentralRoute,
-  type DougCentralSendResult,
-  routeSelection,
-  talkableWorkspaces,
-} from "@dougbot/client/lib/doug-central";
-import {
-  type DougCentralTarget,
-  dougCentralClientId,
-  targetNeedsConfirm,
-  targetOrgIds,
-} from "@dougbot/client/lib/doug-central-view";
+  codeText,
+  confirmationView,
+  type DispatchShown,
+  MAX_DISPATCH,
+  type SendConfirmation,
+  useCentralCommand,
+} from "@dougbot/client/lib/central-command";
+
+export type { DispatchShown };
+
 import { errorText } from "@dougbot/client/lib/errors";
 import {
   Button,
@@ -28,24 +26,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
-import { codeText } from "./DecisionDialogs";
 import type { CentralWorkspace } from "./model";
-
-/** At most this many Dougs per send (the server's own limit, docs/adr/doug-0212-doug-central.md §5). */
-const MAX_DISPATCH = 20;
-
-interface Pending {
-  body: string;
-  clientId: string;
-  /** What Automático suggested; null when the person chose several or all. */
-  route: DougCentralRoute | null;
-  picked: string[];
-}
-
-export interface DispatchShown {
-  body: string;
-  results: DougCentralSendResult[];
-}
 
 /**
  * The global command (docs/adr/doug-0212-doug-central.md §5, addendum 2026-12-18): one box over every Doug. Automático
@@ -63,61 +44,15 @@ export function GlobalCommand({
 }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState("");
-  const [target, setTarget] = useState<DougCentralTarget>({ mode: "auto" });
-  const [pending, setPending] = useState<Pending | null>(null);
-  const route = useDougCentralRoute();
-  const dispatch = useDispatchDougCentral();
   const toast = useToast();
-  const open = talkableWorkspaces(workspaces);
-  const one = target.mode === "one" ? workspaces.find((w) => w.orgId === target.orgId) : undefined;
-
-  const send = (orgIds: string[], body: string, clientId: string) =>
-    dispatch.mutate(
-      { orgIds, body, clientId },
-      {
-        onSuccess: (results) => {
-          setText("");
-          setPending(null);
-          onResults({ body, results });
-        },
-        onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
-      },
-    );
-
-  const onSend = (body: string) => {
-    if (!body.trim() || dispatch.isPending || route.isPending) return;
-    const clientId = dougCentralClientId();
-    if (!targetNeedsConfirm(target)) {
-      const ids = targetOrgIds(target, workspaces);
-      if (ids.length === 0) {
-        toast.show(t("dougCentral.chat.cantTalk"), "warning");
-        return;
-      }
-      send(ids, body, clientId);
-      return;
-    }
-    if (target.mode === "auto") {
-      route.mutate(body, {
-        onSuccess: (suggested) =>
-          setPending({ body, clientId, route: suggested, picked: routeSelection(suggested, workspaces) }),
-        onError: () => setPending({ body, clientId, route: null, picked: [] }),
-      });
-      return;
-    }
-    setPending({ body, clientId, route: null, picked: targetOrgIds(target, workspaces) });
-  };
-
-  const chip =
-    target.mode === "auto"
-      ? t("dougCentral.composer.auto")
-      : target.mode === "all"
-        ? t("dougCentral.composer.all")
-        : target.mode === "one"
-          ? (one?.name ?? t("dougCentral.composer.auto"))
-          : target.orgIds.length > 0
-            ? t("dougCentral.composer.severalCount", { count: target.orgIds.length })
-            : t("dougCentral.composer.several");
-
+  const { target, setTarget, one, open, chip, busy, onSend, confirm } = useCentralCommand(t, workspaces, {
+    sent: (shown) => {
+      setText((current) => (current.trim() === shown.body ? "" : current));
+      onResults(shown);
+    },
+    failed: (error) => toast.show(errorText(t, error, i18n.language), "error"),
+    unavailable: () => toast.show(t("dougCentral.chat.cantTalk"), "warning"),
+  });
   const pills = (
     <Menu
       align="start"
@@ -196,7 +131,7 @@ export function GlobalCommand({
         }
         sendLabel={t("dougCentral.composer.send")}
         pills={pills}
-        sendBlocked={dispatch.isPending || route.isPending}
+        sendBlocked={busy}
         trailing={
           <button
             type="button"
@@ -209,21 +144,7 @@ export function GlobalCommand({
           </button>
         }
       />
-      {pending && (
-        <ConfirmSend
-          pending={pending}
-          workspaces={workspaces}
-          sending={dispatch.isPending}
-          onChange={(picked) => setPending({ ...pending, picked })}
-          onCancel={() => setPending(null)}
-          onConfirm={() => {
-            const ids = pending.picked.slice(0, MAX_DISPATCH);
-            if (ids.length === 0) return;
-            if (target.mode === "several") setTarget({ mode: "several", orgIds: ids });
-            send(ids, pending.body, pending.clientId);
-          }}
-        />
-      )}
+      {confirm.pending && <ConfirmSend {...confirm} />}
     </div>
   );
 }
@@ -232,28 +153,10 @@ export function GlobalCommand({
  * Before a send to more than one Doug: who gets it (Automático's suggestion preselected, with why), each one changeable,
  * and the note that each Doug gets only its own message.
  */
-function ConfirmSend({
-  pending,
-  workspaces,
-  sending,
-  onChange,
-  onCancel,
-  onConfirm,
-}: {
-  pending: Pending;
-  workspaces: CentralWorkspace[];
-  sending: boolean;
-  onChange: (picked: string[]) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
+function ConfirmSend({ pending, workspaces, sending, onChange, onCancel, onConfirm }: SendConfirmation) {
   const { t } = useTranslation();
-  const picked = new Set(pending.picked);
-  const reasons = new Map(pending.route?.candidates.map((c) => [c.orgId, c.reasons]) ?? []);
-  const tooMany = picked.size > MAX_DISPATCH;
-  const suggested = pending.route && pending.route.mode !== "none";
-  const toggle = (orgId: string) =>
-    onChange(picked.has(orgId) ? pending.picked.filter((id) => id !== orgId) : [...pending.picked, orgId]);
+  if (!pending) return null;
+  const { picked, reasons, tooMany, suggested, toggle } = confirmationView(pending, onChange);
   return (
     <Dialog
       open

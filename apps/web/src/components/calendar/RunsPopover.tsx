@@ -1,5 +1,6 @@
 import type { CalItem, RunEntry, RunStatus } from "@dougbot/client/lib/calendar";
-import { formatTime } from "@dougbot/client/lib/format";
+import type { CalendarClock } from "@dougbot/client/lib/zone-clock";
+
 import { Chip, cx, type IconName, Popover } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -28,7 +29,9 @@ export function RunsPopover({
   more,
   open,
   onOpenChange,
+  clock,
 }: {
+  clock: CalendarClock;
   runs: RunEntry[];
   /** How many runs the stack doesn't show. */
   more: number;
@@ -37,7 +40,7 @@ export function RunsPopover({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const time = (r: RunEntry) => formatTime(i18n.language, r.at.toISOString());
+  const time = (r: RunEntry) => clock.time(i18n.language, r.at);
   const agentName = (it: CalItem) => actors.name({ type: "agent", id: it.agentId ?? "" });
   const first = runs[0] as RunEntry;
   const title = t("calendar.runsAt", { time: time(first) });

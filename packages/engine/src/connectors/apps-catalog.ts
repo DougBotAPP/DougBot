@@ -1,9 +1,15 @@
 import type { Database } from "@dougbot/db";
-import { orgMailAccounts } from "../mail/accounts";
+import { getOrMake } from "../format";
 import { CONNECTOR_CATALOG } from "./catalog";
-import { activeConnections } from "./connections";
-import { type ConnectorListingEntry, connectorListing, connectorStates, type ServerCatalog } from "./listing";
-import { MCP_PRESETS, type McpPreset } from "./presets";
+import {
+  type ConnectorListingEntry,
+  connectorListing,
+  connectorOffer,
+  connectorStates,
+  type ServerCatalog,
+} from "./listing";
+import { composioToolName, MCP_PRESETS } from "./presets";
+import { CONNECTOR_NAMES, connectorSlug as slug } from "./sites";
 
 /**
  * Every app DougBot connects, as one agent reads it (docs/adr/doug-0072-connectors-via-dougbot.md, §5): what each does,
@@ -30,18 +36,19 @@ const MAILBOXES_VIA_COMPOSIO = new Set(["gmail", "outlook"]);
 /** The mailboxes connected by IMAP (ADR 0038): off only with `MAIL_IMAP_ENABLED=false`. */
 const IMAP_MAILBOXES = new Set(["icloud", "email"]);
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
-
-/** A Composio action as words: `INSTAGRAM_POST_IG_USER_MEDIA` → "post ig user media". */
-function actionWords(preset: McpPreset, action: string): string {
-  const prefix = `${preset.composio?.prefix ?? preset.composio?.toolkit ?? ""}_`.toUpperCase();
-  const bare = action.toUpperCase().startsWith(prefix) ? action.slice(prefix.length) : action;
-  return bare.toLowerCase().replace(/_+/g, " ").trim();
+/** Display the same action names that agents can call. Give each response its own mutable list. */
+const actionWords = new Map<string, string[]>();
+for (const { id, composio } of MCP_PRESETS) {
+  if (composio)
+    actionWords.set(
+      id,
+      composio.actions.map((a) => composioToolName(composio, a).replace(/_+/g, " ").trim()),
+    );
 }
 
-function capabilities(entry: Pick<ConnectorListingEntry, "id" | "label">): string[] {
-  const preset = MCP_PRESETS.find((p) => p.id === entry.id);
-  if (preset?.composio) return preset.composio.actions.map((a) => actionWords(preset, a));
+function capabilities(entry: ConnectorListingEntry): string[] {
+  const words = actionWords.get(entry.id);
+  if (words) return words.slice();
   const own = CONNECTOR_CATALOG[entry.id];
   if (own) return Object.values(own.scopes).map((s) => s.label);
   return [];
@@ -64,8 +71,7 @@ export function unavailableWhy(label: string, viaComposio: boolean): string {
 
 /** Whether a service of the catalog connects through Composio (here, or if this server had it on). */
 export const connectsViaComposio = (id: string, catalog?: ServerCatalog) =>
-  MAILBOXES_VIA_COMPOSIO.has(id) ||
-  Boolean(catalog && connectorListing(catalog).find((e) => e.id === id)?.via === "composio");
+  MAILBOXES_VIA_COMPOSIO.has(id) || Boolean(catalog && connectorOffer(id, catalog)?.via === "composio");
 
 /** The apps and how this workspace stands with each (`person`: of personal connections only theirs count). */
 export async function appsCatalog(
@@ -74,15 +80,12 @@ export async function appsCatalog(
   catalog: ServerCatalog,
   person: string | null,
 ): Promise<CatalogApp[]> {
-  const [connections, mailboxes] = await Promise.all([activeConnections(db, orgId), orgMailAccounts(db, orgId)]);
-  // Every connection of the workspace reads as "usable": a state here is the workspace's, not one agent's grants.
-  const held = [...connections.map((c) => ({ connectionId: c.id })), ...mailboxes.map((a) => ({ connectionId: a.id }))];
-  const states = await connectorStates(db, orgId, catalog, { usable: held, listed: held }, person);
   const listing = connectorListing(catalog);
+  const states = await connectorStates(db, orgId, catalog, { workspace: listing }, person);
+  const byLabel = new Map(listing.map((e) => [e.label.toLowerCase(), e]));
   return states.map((s) => {
     const entry =
-      listing.find((e) => e.label.toLowerCase() === s.label.toLowerCase()) ??
-      listing.find((e) => s.names.some((n) => slug(n) === slug(e.id)));
+      byLabel.get(s.label.toLowerCase()) ?? listing.find((e) => s.names.some((n) => slug(n) === slug(e.id)));
     const ownNumbers = s.state === "own_numbers";
     return {
       id: entry?.id ?? slug(s.label),
@@ -93,7 +96,7 @@ export async function appsCatalog(
         : s.description,
       state: s.state === "own_numbers" || s.state === "usable" || s.state === "not_given" ? "connected" : s.state,
       // The mailboxes Gmail and Outlook go through Composio too (ADR 0038), outside the listing.
-      viaComposio: entry?.via === "composio" || MAILBOXES_VIA_COMPOSIO.has(slug(s.label)),
+      viaComposio: !ownNumbers && (entry?.via === "composio" || MAILBOXES_VIA_COMPOSIO.has(slug(s.label))),
       can: entry && !ownNumbers ? capabilities(entry) : [],
     };
   });
@@ -126,7 +129,7 @@ export function catalogSummary(apps: CatalogApp[]): string {
   const of = (state: AppState) => apps.filter((a) => a.state === state);
   const byCategory = (list: CatalogApp[]) => {
     const groups = new Map<string, string[]>();
-    for (const a of list) groups.set(a.category, [...(groups.get(a.category) ?? []), a.label]);
+    for (const a of list) getOrMake(groups, a.category, () => []).push(a.label);
     return [...groups].map(([category, labels]) => `  ${category}: ${labels.join(", ")}`).join("\n");
   };
   const parts: string[] = [];
@@ -155,13 +158,50 @@ export function catalogSummary(apps: CatalogApp[]): string {
   return parts.join("\n");
 }
 
+// IDs win over labels, then preset aliases and alternate names. For instance Drive has its
+// own id even on servers where Google Workspace also answers to that name.
+function indexConnectorNames() {
+  const all = [...Object.values(CONNECTOR_CATALOG), ...MCP_PRESETS];
+  const index = new Map<string, { id: string; label: string }>();
+  function add(name: string, service: { id: string; label: string }) {
+    const key = slug(name);
+    if (key && !index.has(key)) index.set(key, service);
+  }
+  for (const entry of all) add(entry.id, entry);
+  for (const entry of all) add(entry.label, entry);
+  for (const entry of MCP_PRESETS) for (const name of entry.aliases ?? []) add(name, entry);
+  for (const entry of all) for (const name of CONNECTOR_NAMES[entry.id] ?? []) add(name, entry);
+  return index;
+}
+const connectorNames = indexConnectorNames();
+
+/**
+ * A catalog connector or one-click MCP server by its id, its name ("GitHub", "google-drive") or what it does when a
+ * preset answers to that (`McpPreset.aliases`: "geração de mídia"). With `server`, as this
+ * server's "Conectar um app" lists it, whether it connects here (`soon`: its vendor hasn't approved DougBot).
+ */
+export function catalogConnector(
+  name: string,
+  server?: ServerCatalog,
+): { id: string; label: string; available: boolean; soon: boolean } | null {
+  const match = connectorNames.get(slug(name));
+  if (!match) return null;
+  const { id, label } = match;
+  if (!server) return { id, label, available: true, soon: false };
+  const offer = connectorOffer(id, server);
+  return offer ? { id, label: offer.label, available: offer.available, soon: offer.soon } : null;
+}
+
 /** The apps a name points at: its id, its label, or a word of its label or description ("instagram", "email"). */
 export function findApps(apps: CatalogApp[], name: string): CatalogApp[] {
   const key = slug(name);
   if (!key) return [];
   const exact = apps.filter((a) => slug(a.id) === key || slug(a.label) === key);
   if (exact.length > 0) return exact;
-  const alias = MCP_PRESETS.find((p) => p.aliases?.some((x) => slug(x) === key))?.id;
-  if (alias) return apps.filter((a) => a.id === alias);
+  const alias = connectorNames.get(key)?.id;
+  if (alias) {
+    const matches = apps.filter((a) => a.id === alias);
+    if (matches.length) return matches;
+  }
   return apps.filter((a) => slug(a.label).includes(key) || slug(a.description).includes(key)).slice(0, 5);
 }

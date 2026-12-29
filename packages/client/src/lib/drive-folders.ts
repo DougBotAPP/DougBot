@@ -1,26 +1,38 @@
 import type { DriveFolder } from "../api/types";
 
-/**
- * The Drive's folders as the apps walk them (docs/adr/doug-0036-drive-folders.md): the way down to one, what is in
- * one, a folder's path, and where a folder may move to.
- */
-
 type Folder = Pick<DriveFolder, "id" | "parentId" | "name">;
 
-/** The folders from the top down to `id` (the folder last); [] for the top of the Drive or a folder gone. */
-export function folderChain<T extends Folder>(folders: T[], id: string | null): T[] {
-  const byId = new Map(folders.map((f) => [f.id, f]));
+/** Index a single Drive response. A rename or move replaces the query data and its index together. */
+export function folderIndex<T extends Folder>(folders: T[]) {
+  const byId = new Map<string, T>();
+  for (const f of folders) byId.set(f.id, f);
+  return byId;
+}
+
+export function folderChildren<T extends Folder>(folders: T[]) {
+  const children = new Map<string | null, T[]>();
+  for (const f of folders) {
+    const parent = f.parentId ?? null;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(f);
+    else children.set(parent, [f]);
+  }
+  return children;
+}
+
+/** Root first. Stop at a missing parent or a repeated id, even with a damaged response. */
+export function folderChain<T extends Folder>(folders: T[] | ReadonlyMap<string, T>, id: string | null): T[] {
+  const byId = Array.isArray(folders) ? folderIndex(folders) : folders;
   const out: T[] = [];
   const seen = new Set<string>();
-  for (
-    let at = id ? byId.get(id) : undefined;
-    at && !seen.has(at.id);
-    at = at.parentId ? byId.get(at.parentId) : undefined
-  ) {
-    seen.add(at.id);
-    out.unshift(at);
+  for (let at = id; at && !seen.has(at); ) {
+    const f = byId.get(at);
+    if (!f) break;
+    seen.add(at);
+    out.push(f);
+    at = f.parentId;
   }
-  return out;
+  return out.reverse();
 }
 
 function byFolderName(locale?: string) {
@@ -31,53 +43,58 @@ function byFolderName(locale?: string) {
   };
 }
 
-/** The folders right under `parentId` (null: the top), by name in the reader's language. */
-export function foldersIn<T extends Folder>(folders: T[], parentId: string | null, locale?: string): T[] {
-  return folders.filter((f) => (f.parentId ?? null) === parentId).sort(byFolderName(locale));
+/** Direct children only, ordered in the reader's language. */
+export function foldersIn<T extends Folder>(
+  folders: T[] | ReadonlyMap<string | null, T[]>,
+  parentId: string | null,
+  locale?: string,
+): T[] {
+  const list = Array.isArray(folders)
+    ? folders.filter((f) => (f.parentId ?? null) === parentId)
+    : (folders.get(parentId)?.slice() ?? []);
+  return list.sort(byFolderName(locale));
 }
 
-/** "Clientes / Aurora": a folder's way down, for a file's line; "" for the top. */
-export function folderPathOf(folders: Folder[], id: string | null | undefined, separator = " / "): string {
+export function folderPathOf(
+  folders: Folder[] | ReadonlyMap<string, Folder>,
+  id: string | null | undefined,
+  separator = " / ",
+): string {
   return folderChain(folders, id ?? null)
     .map((f) => f.name)
     .join(separator);
 }
 
-/** A folder and every folder under it: where it can't move to. */
+/** A folder can't move to itself or any descendant. Set iteration visits newly added ids exactly once. */
 export function folderAndBelow(folders: Folder[], id: string): Set<string> {
+  const children = folderChildren(folders);
   const out = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const f of folders) {
-      if (f.parentId && out.has(f.parentId) && !out.has(f.id)) {
-        out.add(f.id);
-        grew = true;
-      }
-    }
-  }
+  for (const parent of out) for (const child of children.get(parent) ?? []) out.add(child.id);
   return out;
 }
 
-/** Every folder as a tree's rows, depth first, by name: the "Mover para…" list. */
+/** Every folder as a tree's rows, depth first, by name for the move dialog. */
 export function folderRows<T extends Folder>(folders: T[], locale?: string): { folder: T; depth: number }[] {
-  const children = new Map<string | null, T[]>();
-  for (const folder of folders) {
-    const parent = folder.parentId ?? null;
-    const siblings = children.get(parent);
-    if (siblings) siblings.push(folder);
-    else children.set(parent, [folder]);
-  }
+  const children = folderChildren(folders);
   const compare = byFolderName(locale);
   const out: { folder: T; depth: number }[] = [];
-  const walk = (parentId: string | null, depth: number) => {
-    const siblings = children.get(parentId);
+  const stack: typeof out = [];
+  const seen = new Set<string>();
+  const pushChildren = (parent: string | null, depth: number) => {
+    const siblings = children.get(parent);
     if (!siblings) return;
-    for (const f of siblings.sort(compare)) {
-      out.push({ folder: f, depth });
-      walk(f.id, depth + 1);
+    if (siblings.length > 1) siblings.sort(compare);
+    for (let i = siblings.length - 1; i >= 0; i--) {
+      const folder = siblings[i];
+      if (folder) stack.push({ folder, depth });
     }
   };
-  walk(null, 0);
+  pushChildren(null, 0);
+  for (let row = stack.pop(); row; row = stack.pop()) {
+    if (seen.has(row.folder.id)) continue;
+    seen.add(row.folder.id);
+    out.push(row);
+    pushChildren(row.folder.id, row.depth + 1);
+  }
   return out;
 }

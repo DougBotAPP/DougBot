@@ -1,14 +1,25 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
   movedInPlan,
+  PORTAL_COLUMNS,
   type PortalMove,
+  portalBoardCards,
   portalListAcross,
   portalOrderAt,
   rememberPortalClientNames,
   renumberedInPlan,
 } from "../lib/portal";
-import { useApiMutation, useApiQuery } from "./api-hooks";
+import { firstRow, orderedRows, revise } from "../lib/row-lookup";
+import {
+  previewEdits,
+  refreshAfterEdits as refresh,
+  useApiMutation,
+  useApiQuery,
+  useApiWrite,
+  useFormChange,
+  useRefreshOnSettled,
+} from "./api-hooks";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { ApiError } from "./http";
@@ -42,11 +53,68 @@ export const PORTAL_JOB_POLL_MS = 2000;
 /** Whether an error is the server saying it has no approval portal (404 `portal.off`): nothing to retry. */
 export const isPortalOff = (error: unknown) => error instanceof ApiError && error.code === "portal.off";
 
-const portalOf = (api: ApiClient) => {
-  if (!api.portal) throw new ApiError(404, "portal.off", "This server has no approval portal");
-  return api.portal;
-};
-const refreshPortal = (qc: QueryClient, orgId: string) => qc.invalidateQueries({ queryKey: keys.portal(orgId) });
+function required<T>(value: T | undefined, message = "This server has no approval portal"): T {
+  if (!value) throw new ApiError(404, "portal.off", message);
+  return value;
+}
+
+const portalOf = (api: ApiClient) => required(api.portal);
+const refreshPortal = (qc: QueryClient, orgId: string) => refresh(qc, keys.portal(orgId));
+
+// Background reads stop polling when this server has no portal.
+const periodic = {
+  refetchInterval: (q: { state: { error: unknown } }) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
+  retry: false,
+  meta: { quiet: true },
+} as const;
+
+// A refusal may mean the board changed elsewhere. Wait for the refresh either way.
+function usePortalChange<Input, Result>(
+  orgId: string,
+  change: (portal: NonNullable<ApiClient["portal"]>, input: Input) => Promise<Result>,
+) {
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
+    mutationFn: (input: Input) => change(portalOf(api), input),
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  }));
+}
+
+type Finish = (ok: boolean) => void;
+
+function previews<Value extends object>() {
+  const start = previewEdits<Value>();
+  function options<Input>(
+    qc: QueryClient,
+    key: QueryKey,
+    refreshKey: QueryKey,
+    edit: (before: Value, input: Input, at: number) => Value,
+    remember?: (value: Value) => void,
+  ) {
+    return {
+      meta: { silent: true },
+      onMutate: async (input: Input) => {
+        await qc.cancelQueries({ queryKey: key });
+        const at = Date.now();
+        return { finish: start(qc, key, (value) => edit(value, input, at), remember) };
+      },
+      onSettled: (
+        _reply: unknown,
+        error: Error | null,
+        _input: Input,
+        context: { finish: Finish | undefined } | undefined,
+      ) => {
+        context?.finish?.(error === null);
+        return refresh(qc, refreshKey);
+      },
+    };
+  }
+  return { start, options };
+}
+
+const previewPlan = previews<PortalPlan>();
+const previewBoard = previews<PortalBoard>();
+const previewOverview = previews<PortalOverview>();
 
 /** What an approved design piece does for each client (doug-0010 §8): `portal` unless the team set `direct`. */
 export const usePortalAfterApprove = (orgId: string, enabled = true) =>
@@ -61,14 +129,11 @@ export const usePortalAfterApprove = (orgId: string, enabled = true) =>
   );
 
 export function useSetPortalAfterApprove(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ client, afterApprove }: { client: string; afterApprove: "portal" | "direct" }) => {
-      const set = portalOf(api).setAfterApprove;
-      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return set(orgId, client, afterApprove);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: [...keys.portal(orgId), "after-approve"] }),
-  }));
+  return useRefreshOnSettled(
+    [...keys.portal(orgId), "after-approve"],
+    (api, { client, afterApprove }: { client: string; afterApprove: "portal" | "direct" }) =>
+      required(portalOf(api).setAfterApprove)(orgId, client, afterApprove),
+  );
 }
 
 /** Every screen names a client through `portalClientName`: the team's names come with the overview on screen. */
@@ -78,77 +143,55 @@ const withClientNames = (overview: PortalOverview) => {
 };
 
 /** The approval portal's clients with their counts per column (ADR 9001): any member. */
-export const usePortalOverview = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.portalOverview(orgId),
-    queryFn: () => portalOf(api).overview(orgId),
-    // As it is shown, not as it is read: going back to another workspace shows the overview kept for it, and the names
-    // are that workspace's again at once.
-    select: withClientNames,
+export const usePortalOverview = (orgId: string, enabled = true) =>
+  useApiQuery(keys.portalOverview(orgId), (api) => portalOf(api).overview(orgId), {
+    ...periodic,
     enabled,
     staleTime: 30_000,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
     retryOnMount: false,
-    // Read again by itself every minute: no bar across the page for that.
-    meta: { quiet: true },
+    // Returning to a cached workspace must restore its names at once.
+    select: withClientNames,
   });
-};
 
 /** One client's board, read again every minute while it is open; null: no client picked. */
-export const usePortalBoard = (orgId: string, client: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.portalBoard(orgId, client ?? ""),
-    queryFn: () => portalOf(api).board(orgId, client ?? ""),
+export const usePortalBoard = (orgId: string, client: string | null) =>
+  useApiQuery(keys.portalBoard(orgId, client ?? ""), (api) => portalOf(api).board(orgId, client ?? ""), {
+    ...periodic,
     enabled: client !== null,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
-    // Read again by itself every minute: no bar across the page for that.
-    meta: { quiet: true },
   });
-};
 
 /**
  * Creates a card (`client` and `title`) or changes one (`cardId`), a move between To do and In production included.
  * The screens say what went wrong themselves (the portal's own words), so nothing is toasted here.
  */
-export function useSavePortalCard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (
+export const useSavePortalCard = (orgId: string) =>
+  usePortalChange(
+    orgId,
+    (
+      portal,
       input:
         | ({ cardId?: undefined; client: string; title: string } & PortalCardInput)
         | ({ cardId: string } & PortalCardInput),
     ): Promise<PortalCard> => {
-      if (input.cardId === undefined) return portalOf(api).createCard(orgId, input);
+      if (input.cardId === undefined) return portal.createCard(orgId, input);
       const { cardId, ...fields } = input;
-      return portalOf(api).updateCard(orgId, cardId, fields);
+      return portal.updateCard(orgId, cardId, fields);
     },
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+  );
 
-export function useDeletePortalCard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (cardId: string) => portalOf(api).deleteCard(orgId, cardId),
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useDeletePortalCard = (orgId: string) =>
+  usePortalChange(orgId, (portal, cardId: string) => portal.deleteCard(orgId, cardId));
 
 /** Starts a send for a client's approval: the job it answers is followed with `usePortalJob`. */
 export function useSendForApproval(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: PortalSendInput) => portalOf(api).send(orgId, input),
-    meta: { silent: true },
-    onSuccess: (job) => {
+  return useFormChange(
+    (api, input: PortalSendInput) => portalOf(api).send(orgId, input),
+    (qc, job) => {
       qc.setQueryData(keys.portalJob(orgId, job.id), job);
       // A send the portal took at once is already on the board.
       if (job.state !== "sending") void refreshPortal(qc, orgId);
     },
-  }));
+  );
 }
 
 /** How a send is going, asked every 2 s while it is `sending`; the overview and the boards are read again as it ends. */
@@ -186,65 +229,46 @@ export function usePortalArchived(orgId: string, client: string | null) {
 }
 
 /** Takes a post off the portal without deleting it, refreshing the board on settle. */
-export function useArchivePortalItem(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { client: string; itemId: string; reason?: string }) => {
-      const archive = portalOf(api).archiveItem;
-      if (!archive) throw new ApiError(404, "portal.off", "This server can't take posts off the portal");
-      return archive(orgId, input.client, input.itemId, input.reason);
-    },
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useArchivePortalItem = (orgId: string) =>
+  usePortalChange(orgId, (portal, input: { client: string; itemId: string; reason?: string }) =>
+    required(portal.archiveItem, "This server can't take posts off the portal")(
+      orgId,
+      input.client,
+      input.itemId,
+      input.reason,
+    ),
+  );
 
 /** Brings back a post taken off the portal, as it was. */
-export function useRestorePortalItem(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { client: string; itemId: string }) => {
-      const restore = portalOf(api).restoreItem;
-      if (!restore) throw new ApiError(404, "portal.off", "This server can't bring posts back to the portal");
-      return restore(orgId, input.client, input.itemId);
-    },
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useRestorePortalItem = (orgId: string) =>
+  usePortalChange(orgId, (portal, input: { client: string; itemId: string }) =>
+    required(portal.restoreItem, "This server can't bring posts back to the portal")(orgId, input.client, input.itemId),
+  );
 
 /** Completes or changes a post at the portal (title, caption, date, status, editor). */
-export function useEditPortalItem(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { client: string; itemId: string; edit: PortalItemEdit }) =>
-      portalOf(api).editItem(orgId, input.client, input.itemId, input.edit),
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useEditPortalItem = (orgId: string) =>
+  usePortalChange(orgId, (portal, input: { client: string; itemId: string; edit: PortalItemEdit }) =>
+    portal.editItem(orgId, input.client, input.itemId, input.edit),
+  );
 
 /**
  * Schedules an approved post: the board and the overview are read again, where it shows in Approved with its date
  * until the publishing service has it (then Scheduled, on a later read).
  */
-export function useSchedulePortalItem(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { client: string; itemId: string; scheduledFor: string }) =>
-      portalOf(api).schedule(orgId, input.client, input.itemId, input.scheduledFor),
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useSchedulePortalItem = (orgId: string) =>
+  usePortalChange(orgId, (portal, input: { client: string; itemId: string; scheduledFor: string }) =>
+    portal.schedule(orgId, input.client, input.itemId, input.scheduledFor),
+  );
 
 /** An administrator approves a post in the client's place (ADR 9001 §19): the board is read again, where it shows in Approved. */
-export function useApproveForClient(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { client: string; itemId: string; note?: string; channel?: PortalApprovalChannel }) =>
+export const useApproveForClient = (orgId: string) =>
+  usePortalChange(
+    orgId,
+    (portal, input: { client: string; itemId: string; note?: string; channel?: PortalApprovalChannel }) =>
       input.channel
-        ? portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note, input.channel)
-        : portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note),
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+        ? portal.approveForClient(orgId, input.client, input.itemId, input.note, input.channel)
+        : portal.approveForClient(orgId, input.client, input.itemId, input.note),
+  );
 
 /** A person's own work is asked about again this often while Home is open, and when the window comes back. */
 export const PORTAL_MINE_REFRESH_MS = 5 * 60_000;
@@ -253,9 +277,7 @@ export const PORTAL_MINE_REFRESH_MS = 5 * 60_000;
 export const usePortalPlan = (orgId: string, client: string | null) =>
   useApiQuery(keys.portalPlan(orgId, client ?? ""), (api) => portalOf(api).plan(orgId, client ?? ""), {
     enabled: client !== null,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
-    meta: { quiet: true },
+    ...periodic,
   });
 
 /** The caller's own open work by production day, for Home: every 5 minutes and when the window comes back. */
@@ -292,20 +314,9 @@ export function useMovePortalCard(orgId: string, client: string) {
         ...(input.date !== undefined ? { date: input.date } : {}),
       });
     },
-    meta: { silent: true },
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<PortalPlan>(key);
-      if (before) {
-        const renumbered = renumberedInPlan(before, input.renumber ?? []);
-        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order, input.date));
-      }
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(key, context.before);
-    },
-    onSettled: () => refreshPortal(qc, orgId),
+    ...previewPlan.options(qc, key, keys.portal(orgId), (before, { cardId, list, order, date, renumber }: PortalMove) =>
+      movedInPlan(renumberedInPlan(before, renumber ?? []), cardId, list, order, date),
+    ),
   });
 }
 
@@ -396,214 +407,163 @@ export function usePortalLists(orgId: string, client: string) {
     order: useMutation({
       // A board shows one kind of list at a time: the lists it doesn't show keep their place after the ones it moved.
       mutationFn: (ids: string[]) => {
-        const rest = (qc.getQueryData<PortalPlan>(key)?.lists ?? []).map((l) => l.id).filter((id) => !ids.includes(id));
-        return portalOf(api).orderLists(orgId, client, [...ids, ...rest]);
+        const order = new Set(ids);
+        for (const list of qc.getQueryData<PortalPlan>(key)?.lists ?? []) order.add(list.id);
+        return portalOf(api).orderLists(orgId, client, [...order]);
       },
-      meta: { silent: true },
-      onMutate: async (ids: string[]) => {
-        await qc.cancelQueries({ queryKey: key });
-        const before = qc.getQueryData<PortalPlan>(key);
-        if (before) {
-          const byId = new Map(before.lists.map((l) => [l.id, l]));
-          const lists = ids.flatMap((id) => byId.get(id) ?? []);
-          qc.setQueryData<PortalPlan>(key, {
-            ...before,
-            lists: [...lists, ...before.lists.filter((l) => !ids.includes(l.id))],
-          });
-        }
-        return { before };
-      },
-      onError: (_error: unknown, _ids: string[], context: { before?: PortalPlan } | undefined) => {
-        if (context?.before) qc.setQueryData(key, context.before);
-      },
-      onSettled: () => refreshPortal(qc, orgId),
+      ...previewPlan.options(qc, key, keys.portal(orgId), (before, ids: string[]) => ({
+        ...before,
+        lists: orderedRows(before.lists, ids),
+      })),
     }),
   };
 }
 
 /** Creates, changes or deletes a label: every schedule is read again, since the labels are the team's. */
 export function usePortalLabels(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
   return {
-    create: useMutation({
-      mutationFn: (input: { name: string; color: PortalLabelColor }) => portalOf(api).createLabel(orgId, input),
-      ...done,
-    }),
-    update: useMutation({
-      mutationFn: (input: { labelId: string; name?: string; color?: PortalLabelColor }) => {
-        const { labelId, ...change } = input;
-        return portalOf(api).updateLabel(orgId, labelId, change);
-      },
-      ...done,
-    }),
-    remove: useMutation({ mutationFn: (labelId: string) => portalOf(api).deleteLabel(orgId, labelId), ...done }),
+    create: usePortalChange(orgId, (p, input: { name: string; color: PortalLabelColor }) =>
+      p.createLabel(orgId, input),
+    ),
+    update: usePortalChange(
+      orgId,
+      (p, { labelId, ...change }: { labelId: string; name?: string; color?: PortalLabelColor }) =>
+        p.updateLabel(orgId, labelId, change),
+    ),
+    remove: usePortalChange(orgId, (p, labelId: string) => p.deleteLabel(orgId, labelId)),
   };
 }
 
-/**
- * Gives a client its colour (`null`: none). It shows at once wherever the overview is read, and goes back if the
- * server refuses.
- */
-export function useSetPortalClientColor(orgId: string) {
+function useClientChange<Input extends { client: string }, Result>(
+  orgId: string,
+  save: (portal: NonNullable<ApiClient["portal"]>, input: Input) => Promise<Result>,
+  patch: (input: Input) => Partial<Pick<PortalOverview["clients"][number], "name" | "color" | "mode">>,
+  rename = false,
+) {
+  const key = keys.portalOverview(orgId);
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ client, color }: { client: string; color: PortalClientColor | null }) =>
-      portalOf(api).setClientColor(orgId, client, color),
-    onMutate: async ({ client, color }) => {
-      await qc.cancelQueries({ queryKey: keys.portalOverview(orgId) });
-      const before = qc.getQueryData<PortalOverview>(keys.portalOverview(orgId));
-      qc.setQueryData<PortalOverview>(keys.portalOverview(orgId), (now) =>
-        now ? { ...now, clients: now.clients.map((c) => (c.client === client ? { ...c, color } : c)) } : now,
-      );
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(keys.portalOverview(orgId), context.before);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
+    mutationFn: (input: Input) => save(portalOf(api), input),
+    ...previewOverview.options(
+      qc,
+      key,
+      rename ? keys.portal(orgId) : key,
+      (before, input: Input) => ({
+        ...before,
+        clients: before.clients.map((c) => (c.client === input.client ? { ...c, ...patch(input) } : c)),
+      }),
+      rename ? rememberPortalClientNames : undefined,
+    ),
   }));
 }
 
-/**
- * The name the team shows for a client (`null`: back to its id's). It shows at once wherever the overview is read
- * (ADR 9001, addendum 2026-11-18), and goes back if the server refuses.
- */
-export function useSetPortalClientName(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ client, name }: { client: string; name: string | null }) => {
-      const set = portalOf(api).setClientName;
-      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return set(orgId, client, name);
-    },
-    onMutate: async ({ client, name }) => {
-      await qc.cancelQueries({ queryKey: keys.portalOverview(orgId) });
-      const before = qc.getQueryData<PortalOverview>(keys.portalOverview(orgId));
-      const kept = name?.replace(/\s+/g, " ").trim() || null;
-      const now = qc.setQueryData<PortalOverview>(keys.portalOverview(orgId), (was) =>
-        was ? { ...was, clients: was.clients.map((c) => (c.client === client ? { ...c, name: kept } : c)) } : was,
-      );
-      if (now) rememberPortalClientNames(now);
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (!context?.before) return;
-      qc.setQueryData(keys.portalOverview(orgId), context.before);
-      rememberPortalClientNames(context.before);
-    },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+/** A client's colour (null clears it). */
+export const useSetPortalClientColor = (orgId: string) =>
+  useClientChange(
+    orgId,
+    (portal, { client, color }: { client: string; color: PortalClientColor | null }) =>
+      portal.setClientColor(orgId, client, color),
+    ({ color }) => ({ color }),
+  );
 
-/**
- * A client's board (ADR 9001 §21): the schedule by week, or production states with no dates. It shows at once
- * wherever the overview is read, and goes back if the server refuses.
- */
-export function useSetPortalClientMode(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ client, mode }: { client: string; mode: PortalBoardMode }) => {
-      const set = portalOf(api).setClientMode;
-      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return set(orgId, client, mode);
-    },
-    onMutate: async ({ client, mode }) => {
-      await qc.cancelQueries({ queryKey: keys.portalOverview(orgId) });
-      const before = qc.getQueryData<PortalOverview>(keys.portalOverview(orgId));
-      qc.setQueryData<PortalOverview>(keys.portalOverview(orgId), (was) =>
-        was ? { ...was, clients: was.clients.map((c) => (c.client === client ? { ...c, mode } : c)) } : was,
-      );
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(keys.portalOverview(orgId), context.before);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
-  }));
-}
+/** A rename affects labels throughout the portal, including the names cached outside the overview. */
+export const useSetPortalClientName = (orgId: string) =>
+  useClientChange(
+    orgId,
+    (portal, { client, name }: { client: string; name: string | null }) =>
+      required(portal.setClientName)(orgId, client, name),
+    ({ name }) => ({ name: name?.replace(/\s+/g, " ").trim() || null }),
+    true,
+  );
+
+/** A weekly schedule or production states without dates (ADR 9001 §21). */
+export const useSetPortalClientMode = (orgId: string) =>
+  useClientChange(
+    orgId,
+    (portal, { client, mode }: { client: string; mode: PortalBoardMode }) =>
+      required(portal.setClientMode)(orgId, client, mode),
+    ({ mode }) => ({ mode }),
+  );
 
 /** Makes a client or a project in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). */
 export function useMakePortalClient(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: { name: string; as: PortalMadeAs }) => {
-      const make = portalOf(api).makeClient;
-      if (!make) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return make(orgId, input);
-    },
-    onSuccess: () =>
+  return useFormChange(
+    (api, input: { name: string; as: PortalMadeAs }) => required(portalOf(api).makeClient)(orgId, input),
+    (qc) =>
       Promise.all([
-        qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
+        refresh(qc, keys.portalOverview(orgId)),
         qc.invalidateQueries({ queryKey: ["portal-clients", orgId] }),
       ]),
-  }));
+  );
 }
 
 /**
  * Hides a client from every list and count, or shows it again (ADR 9001, addendum 2026-11-18). Nothing changes at
  * the portal; every portal read is asked again, since each one leaves the hidden clients out.
  */
-export function useSetPortalClientHidden(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ client, hidden }: { client: string; hidden: boolean }) => {
-      const set = portalOf(api).setClientHidden;
-      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return set(orgId, client, hidden);
-    },
-    onSettled: () => refreshPortal(qc, orgId),
-  }));
-}
+export const useSetPortalClientHidden = (orgId: string) =>
+  usePortalChange(orgId, (portal, { client, hidden }: { client: string; hidden: boolean }) =>
+    required(portal.setClientHidden)(orgId, client, hidden),
+  );
 
 /** Sets a client's logo (`null`: none); the overview is read again, where every page takes it from. */
 export function useSetPortalClientLogo(orgId: string, client: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (image: { imageBase64: string; contentType: string } | null) =>
+  return useFormChange(
+    (api, image: { imageBase64: string; contentType: string } | null) =>
       portalOf(api).setClientLogo(orgId, client, image),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
-  }));
+    (qc) => refresh(qc, keys.portalOverview(orgId)),
+  );
 }
 
 /** Posts a comment on a card, or deletes one. */
 export function usePortalComments(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
   return {
-    add: useMutation({
-      mutationFn: (input: { cardId: string; text: string }) =>
-        portalOf(api).addComment(orgId, input.cardId, input.text),
-      ...done,
-    }),
-    remove: useMutation({
-      mutationFn: (input: { cardId: string; commentId: string }) =>
-        portalOf(api).deleteComment(orgId, input.cardId, input.commentId),
-      ...done,
-    }),
+    add: usePortalChange(orgId, (p, { cardId, text }: { cardId: string; text: string }) =>
+      p.addComment(orgId, cardId, text),
+    ),
+    remove: usePortalChange(orgId, (p, { cardId, commentId }: { cardId: string; commentId: string }) =>
+      p.deleteComment(orgId, cardId, commentId),
+    ),
   };
 }
 
 /** Opens a card's conversation in its client's group (made on first use); null: the client has no group here. */
 export function usePortalCardThread(orgId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (cardId: string) => portalOf(api).cardThread(orgId, cardId),
-    meta: { silent: true },
-  });
+  return useApiWrite((api, cardId: string) => portalOf(api).cardThread(orgId, cardId), { silent: true });
 }
 
-const BOARD_CARD_COLUMNS: readonly PortalColumn[] = [
-  "todo",
-  "doing",
-  "approval",
-  "adjusting",
-  "approved",
-  "scheduled",
-  "posted",
-];
+type StageMove = {
+  cardId: string;
+  stage: PortalColumn;
+  approvalChannel?: PortalApprovalChannel | null;
+  note?: string | null;
+};
+
+function movedOnBoard(before: PortalBoard, input: StageMove, at: number): PortalBoard {
+  const cards = { ...before.cards };
+  let card: PortalBoardCard | undefined;
+  for (const column of PORTAL_COLUMNS) {
+    const rows = portalBoardCards(before, column);
+    card ??= rows[firstRow(rows, input.cardId)];
+    cards[column] = revise(rows, (c) => (c.id === input.cardId ? undefined : c), input.cardId);
+  }
+  if (!card) return before;
+  const { stage, approvalChannel = card.approvalChannel ?? null, note = card.approvalNote ?? null } = input;
+  const approved = stage === "approved" || stage === "scheduled" || stage === "posted";
+  const now = new Date(at).toISOString();
+  const next = {
+    ...card,
+    state: stage === "todo" ? "todo" : "doing",
+    done: stage === "posted",
+    stage,
+    manualStage: true,
+    approvalChannel: approved ? approvalChannel : null,
+    approvalNote: approved ? note : null,
+    approvedAt: !approved ? null : stage === "approved" || input.approvalChannel ? now : (card.approvedAt ?? null),
+    deliveredAt: stage === "posted" ? now : null,
+  } satisfies PortalBoardCard;
+  cards[stage] = [...(cards[stage] ?? []), next];
+  return { ...before, cards };
+}
 
 /**
  * Moves a card across any of the 7 stages (`todo`..`posted`), optionally recording an external approval channel +
@@ -615,12 +575,7 @@ export function useMovePortalCardStage(orgId: string, client: string) {
   const qc = useQueryClient();
   const key = keys.portalBoard(orgId, client);
   return useMutation({
-    mutationFn: async (input: {
-      cardId: string;
-      stage: PortalColumn;
-      approvalChannel?: PortalApprovalChannel | null;
-      note?: string | null;
-    }) => {
+    mutationFn: async (input: StageMove) => {
       const portal = portalOf(api);
       if (portal.moveCardStage) {
         return portal.moveCardStage(orgId, input.cardId, {
@@ -636,54 +591,7 @@ export function useMovePortalCardStage(orgId: string, client: string) {
       }
       throw new ApiError(404, "portal.off", "This server does not support manual workflow stages");
     },
-    meta: { silent: true },
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<PortalBoard>(key);
-      if (before) {
-        const allCards: PortalBoardCard[] = BOARD_CARD_COLUMNS.flatMap((col) => before.cards[col] ?? []);
-        const card = allCards.find((c) => c.id === input.cardId);
-        if (card) {
-          const nowIso = new Date().toISOString();
-          const isPostApproval = input.stage === "approved" || input.stage === "scheduled" || input.stage === "posted";
-          const nextCard: PortalBoardCard = {
-            ...card,
-            state: input.stage === "todo" ? "todo" : "doing",
-            done: input.stage === "posted",
-            stage: input.stage,
-            manualStage: true,
-            approvalChannel: !isPostApproval
-              ? null
-              : input.approvalChannel !== undefined
-                ? input.approvalChannel
-                : (card.approvalChannel ?? null),
-            approvalNote: !isPostApproval ? null : input.note !== undefined ? input.note : (card.approvalNote ?? null),
-            approvedAt: !isPostApproval
-              ? null
-              : input.stage === "approved" || input.approvalChannel
-                ? nowIso
-                : (card.approvedAt ?? null),
-            deliveredAt: input.stage === "posted" ? nowIso : null,
-          };
-          const nextCards: PortalBoard["cards"] = {
-            todo: (before.cards.todo ?? []).filter((c) => c.id !== input.cardId),
-            doing: (before.cards.doing ?? []).filter((c) => c.id !== input.cardId),
-            approval: (before.cards.approval ?? []).filter((c) => c.id !== input.cardId),
-            adjusting: (before.cards.adjusting ?? []).filter((c) => c.id !== input.cardId),
-            approved: (before.cards.approved ?? []).filter((c) => c.id !== input.cardId),
-            scheduled: (before.cards.scheduled ?? []).filter((c) => c.id !== input.cardId),
-            posted: (before.cards.posted ?? []).filter((c) => c.id !== input.cardId),
-          };
-          (nextCards[input.stage] as PortalBoardCard[]).push(nextCard);
-          qc.setQueryData<PortalBoard>(key, { ...before, cards: nextCards });
-        }
-      }
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(key, context.before);
-    },
-    onSettled: () => refreshPortal(qc, orgId),
+    ...previewBoard.options(qc, key, keys.portal(orgId), movedOnBoard),
   });
 }
 
@@ -702,11 +610,8 @@ export const usePortalCardHistory = (orgId: string, cardId: string | null, enabl
 export function useSetPortalClientPolicy(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
-    mutationFn: ({ client, portalPolicy }: { client: string; portalPolicy: PortalPolicy }) => {
-      const set = portalOf(api).setClientPortalPolicy;
-      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
-      return set(orgId, client, portalPolicy);
-    },
+    mutationFn: ({ client, portalPolicy }: { client: string; portalPolicy: PortalPolicy }) =>
+      required(portalOf(api).setClientPortalPolicy)(orgId, client, portalPolicy),
     onMutate: async ({ client, portalPolicy }) => {
       const overviewKey = keys.portalOverview(orgId);
       const boardKey = keys.portalBoard(orgId, client);
@@ -716,27 +621,19 @@ export function useSetPortalClientPolicy(orgId: string) {
         qc.cancelQueries({ queryKey: boardKey }),
         qc.cancelQueries({ queryKey: planKey }),
       ]);
-      const beforeOverview = qc.getQueryData<PortalOverview>(overviewKey);
-      const beforeBoard = qc.getQueryData<PortalBoard>(boardKey);
-      const beforePlan = qc.getQueryData<PortalPlan>(planKey);
-      if (beforeOverview) {
-        qc.setQueryData<PortalOverview>(overviewKey, {
-          ...beforeOverview,
-          clients: beforeOverview.clients.map((c) => (c.client === client ? { ...c, portalPolicy } : c)),
-        });
-      }
-      if (beforeBoard) qc.setQueryData<PortalBoard>(boardKey, { ...beforeBoard, portalPolicy });
-      if (beforePlan) qc.setQueryData<PortalPlan>(planKey, { ...beforePlan, portalPolicy });
-      return { beforeOverview, beforeBoard, beforePlan, client };
+      return [
+        previewOverview.start(qc, overviewKey, (before) => ({
+          ...before,
+          clients: before.clients.map((c) => (c.client === client ? { ...c, portalPolicy } : c)),
+        })),
+        previewBoard.start(qc, boardKey, (before) => ({ ...before, portalPolicy })),
+        previewPlan.start(qc, planKey, (before) => ({ ...before, portalPolicy })),
+      ];
     },
-    onError: (_error, _input, context) => {
-      if (!context) return;
-      if (context.beforeOverview) qc.setQueryData(keys.portalOverview(orgId), context.beforeOverview);
-      if (context.beforeBoard) qc.setQueryData(keys.portalBoard(orgId, context.client), context.beforeBoard);
-      if (context.beforePlan) qc.setQueryData(keys.portalPlan(orgId, context.client), context.beforePlan);
+    onSettled: (_reply, error, _input, context) => {
+      for (const finish of context ?? []) finish?.(error === null);
+      return Promise.all([refreshPortal(qc, orgId), qc.invalidateQueries({ queryKey: ["portal-clients", orgId] })]);
     },
-    onSettled: () =>
-      Promise.all([refreshPortal(qc, orgId), qc.invalidateQueries({ queryKey: ["portal-clients", orgId] })]),
   }));
 }
 
@@ -748,9 +645,7 @@ export const usePortalPipeline = (orgId: string, enabled = true) =>
   useApiQuery(keys.portalPipeline(orgId), (api) => portalOf(api).pipeline(orgId), {
     enabled,
     staleTime: 30_000,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
-    meta: { quiet: true },
+    ...periodic,
   });
 
 /**
@@ -775,9 +670,7 @@ export const usePortalToSchedule = (orgId: string, enabled = true) =>
   useApiQuery(keys.portalToSchedule(orgId), (api) => portalOf(api).toSchedule(orgId), {
     enabled,
     staleTime: 30_000,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
-    meta: { quiet: true },
+    ...periodic,
   });
 
 /**
@@ -788,7 +681,5 @@ export const usePortalTasks = (orgId: string, enabled = true) =>
   useApiQuery(keys.portalTasks(orgId), (api) => portalOf(api).tasks(orgId), {
     enabled,
     staleTime: 30_000,
-    refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
-    retry: false,
-    meta: { quiet: true },
+    ...periodic,
   });

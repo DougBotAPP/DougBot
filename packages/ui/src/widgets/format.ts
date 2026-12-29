@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { decimal } from "../decimal-format";
 import { prefersReducedMotion } from "../sky/engine";
 
 /** Units a number takes before it, as the chat's charts write them ("$18,420"). */
@@ -16,21 +17,13 @@ export const widgetDigits = (value: number) => {
   return Number.isInteger(value) || a >= 1000 ? 0 : a >= 10 ? 1 : 2;
 };
 
-const formats = new Map<string, Intl.NumberFormat>();
-
 /** A widget's number in the reader's language: "18.420", "3,9" (pt-BR), "18,420", "3.9" (en). */
 export function formatWidgetNumber(value: number, locale: string, digits = widgetDigits(value)): string {
-  const key = `${locale}|${digits}`;
-  let f = formats.get(key);
-  if (!f) {
-    try {
-      f = new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
-    } catch {
-      f = new Intl.NumberFormat("en", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
-    }
-    formats.set(key, f);
+  try {
+    return decimal(value, locale, digits);
+  } catch {
+    return decimal(value, "en", digits);
   }
-  return f.format(value);
 }
 
 /** A value with its unit, as a bar's label reads: "$41", "41%", "41 ms". */

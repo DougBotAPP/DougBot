@@ -1,4 +1,6 @@
+import { diffLines } from "@dougbot/ui/diff";
 import type { TFunction } from "i18next";
+import { useMemo, useState } from "react";
 import type {
   Agent,
   Memory,
@@ -46,12 +48,12 @@ export function messageProposalCards(meta: Record<string, unknown> | null | unde
 }
 
 /** What waits on an agent's page: its instructions and the skills it asked to change, both decided from there. */
-export const pendingOnAgent = <P extends Pick<Proposal, "agentId" | "status" | "target">>(list: P[], agentId: string) =>
+export const pendingOnAgent = <P extends Pick<Proposal, "agentId" | "status" | "target" | "stale">>(
+  list: P[],
+  agentId: string,
+) =>
   list.filter(
-    (p) =>
-      p.agentId === agentId &&
-      p.status === "pending" &&
-      (p.target.type === "agent_instructions" || p.target.type === "skill"),
+    (p) => p.agentId === agentId && isOpen(p) && (p.target.type === "agent_instructions" || p.target.type === "skill"),
   );
 
 /** The agent that proposed it (older servers: the agent it changes). */
@@ -60,11 +62,15 @@ export const proposerOf = (p: Pick<Proposal, "agentId" | "proposedByAgentId">) =
 /** Still waiting for a decision. */
 export const isOpen = (p: Pick<Proposal, "status" | "stale">) => p.status === "pending" && !p.stale;
 
+export const isText = (p: Proposal) => p.target.type === "agent_instructions" || p.target.type === "org_context";
+
 const place = (p: Proposal) => (isOpen(p) ? (p.canDecide ? 0 : 1) : 2);
 
 /** What waits on me first, then what waits on someone else, then what was decided: newest first inside each. */
 export function sortProposals(list: Proposal[]) {
-  return [...list].sort((a, b) => place(a) - place(b) || (a.createdAt < b.createdAt ? 1 : -1));
+  return [...list].sort(
+    (a, b) => place(a) - place(b) || (a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? 1 : -1),
+  );
 }
 
 /**
@@ -84,16 +90,12 @@ export interface ChangedLine {
 
 /** What a text proposal changes: the lines it takes out, then the ones it puts in (blank ones aside). */
 export function changedLines(p: Pick<Proposal, "before" | "after">): ChangedLine[] {
-  const before = p.before.split("\n");
-  const after = p.after.split("\n");
-  const only = (lines: string[], other: string[]) => {
-    const seen = new Set(other);
-    return lines.filter((l) => l.trim() && !seen.has(l));
-  };
-  return [
-    ...only(before, after).map((text) => ({ kind: "del" as const, text })),
-    ...only(after, before).map((text) => ({ kind: "add" as const, text })),
-  ];
+  const removed: ChangedLine[] = [];
+  const added: ChangedLine[] = [];
+  for (const { kind, text } of diffLines(p.before.split("\n"), p.after.split("\n"))) {
+    if (kind !== "same" && text.trim()) (kind === "del" ? removed : added).push({ kind, text });
+  }
+  return removed.concat(added);
 }
 
 /**
@@ -123,7 +125,9 @@ export type ProposalSection =
  * change the same lines together under those lines, then the new roles, then the apps.
  */
 export function proposalSections(rows: Proposal[]): ProposalSection[] {
-  const text = new Map<string, { kind: "text"; lines: ChangedLine[]; rows: Proposal[] }>();
+  type Text = Extract<ProposalSection, { kind: "text" }>;
+  const text = new Map<string, Text>();
+  const same = new Map<string, Map<string, Text>>();
   const role: Proposal[] = [];
   const access: Proposal[] = [];
   const settings: Proposal[] = [];
@@ -132,11 +136,20 @@ export function proposalSections(rows: Proposal[]): ProposalSection[] {
     else if (p.target.type === "agent_access") access.push(p);
     else if (p.target.type === "agent_settings") settings.push(p);
     else {
-      const lines = p.target.type === "memory" ? memoryChange(p) : changedLines(p);
-      const key = JSON.stringify(lines);
-      const section = text.get(key) ?? { kind: "text", lines, rows: [] };
+      // Identical instructions on teammates need one comparison. Different inputs can still
+      // yield identical edits. Memory replacements always retain the complete before and after.
+      const memory = p.target.type === "memory";
+      const byAfter = memory ? undefined : same.get(p.before);
+      let section = byAfter?.get(p.after);
+      if (!section) {
+        const lines = memory ? memoryChange(p) : changedLines(p);
+        const key = JSON.stringify(lines);
+        section = text.get(key) ?? { kind: "text", lines, rows: [] };
+        text.set(key, section);
+        if (byAfter) byAfter.set(p.after, section);
+        else if (!memory) same.set(p.before, new Map([[p.after, section]]));
+      }
       section.rows.push(p);
-      text.set(key, section);
     }
   }
   return [
@@ -155,6 +168,30 @@ export function chosenRows(rows: Proposal[], off: ReadonlySet<string>) {
   const open = rows.filter(isOpen);
   const chosen = open.filter((p) => p.canDecide && !off.has(p.id));
   return { chosen, all: chosen.length === open.length };
+}
+
+/** A switch changes the selection in card order. Only new rows change the comparisons or display order. */
+export function useProposalGroup(rows: Proposal[]) {
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const view = useMemo(() => {
+    const groups = proposalSections(rows);
+    const texts = groups.flatMap((g) => (g.kind === "text" && g.lines.length > 0 ? [g] : []));
+    return {
+      texts,
+      firstLine: firstChange(texts[0]?.lines),
+      ordered: groups.flatMap((g) => g.rows),
+      waiting: rows.some(isOpen),
+      decides: rows.some((p) => isOpen(p) && p.canDecide),
+    };
+  }, [rows]);
+  const toggle = (id: string, on?: boolean) =>
+    setOff((prev) => {
+      const next = new Set(prev);
+      if (on ?? prev.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  return { ...view, ...chosenRows(rows, off), off, toggle };
 }
 
 /** A row's state in words: decided, stale, or whom it waits for; null while the viewer may decide it. */
@@ -190,9 +227,30 @@ export function cardDecidedBy(t: TFunction, rows: Proposal[], meId: string): str
   return mine ? t("rightHand.card.declinedByYou") : t("rightHand.card.declinedBy", { name: by.name });
 }
 
-/** Rows a decision couldn't apply because what they were made against changed since (409). */
-export const staleCount = (failed: { error: unknown }[]) =>
-  failed.filter((f) => (f.error as { status?: unknown } | null)?.status === 409).length;
+export function proposalReceipt(t: TFunction, rows: Proposal[], meId: string) {
+  let at: string | undefined;
+  for (const p of rows) if (p.decidedAt && (!at || p.decidedAt > at)) at = p.decidedAt;
+  return { done: rows.some((p) => p.status === "accepted" && !p.stale), text: cardDecidedBy(t, rows, meId), at };
+}
+
+const conflict = (f: { error: unknown }) => (f.error as { status?: unknown } | null)?.status === 409;
+export const staleCount = (failed: { error: unknown }[]) => failed.filter(conflict).length;
+
+export type ProposalFailure = { id: string; error: unknown };
+
+/** A separate failure must never determine what went stale or be hidden by an earlier conflict. */
+export function proposalFailures(t: TFunction, rows: Proposal[], failed: ProposalFailure[], memoryIsText = false) {
+  const stale = failed.filter(conflict);
+  const ids = new Set(stale.map((f) => f.id));
+  const agent =
+    ids.size && rows.some((p) => ids.has(p.id) && !isText(p) && !(memoryIsText && p.target.type === "memory"));
+  return {
+    message: stale.length
+      ? t(agent ? "proposals.staleSomeAgent" : "proposals.staleSome", { count: stale.length })
+      : null,
+    other: failed.find((f) => !conflict(f)),
+  };
+}
 
 /** An app on an access row in the person's language: a built-in scope translated, a connection by its name. */
 export const appLabel = (t: TFunction, line: ProposalAccessLine) =>

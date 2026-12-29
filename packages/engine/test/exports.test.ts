@@ -15,14 +15,9 @@ import {
   setAgentAppearance,
   setAgentSkills,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const SKILL_MD = `---
 name: relatorio-semanal
@@ -58,7 +53,7 @@ function shape(b: MigrationBundle) {
 }
 
 test("export: what everyone may see, never keys; imported into another workspace it comes back the same", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, owner, org, agent, general } = f;
   const deps = { db, pubsub: f.pubsub };
   await setAgentAppearance(db, owner.id, org.id, agent.id, { color: "teal", eyes: "happy", accessory: "cap" });

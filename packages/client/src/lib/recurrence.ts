@@ -1,14 +1,17 @@
+import { localDate } from "@dougbot/ui/calendar-days";
 import {
   BUSINESS_DAYS,
   nextOccurrences,
+  previewZone,
   type RecurrenceRule,
   type Weekday,
   weekdayOfYmd,
 } from "@dougbot/ui/recurrence";
+import { ruleTimes, takeTimes } from "@dougbot/ui/schedule";
 import type { TFunction } from "i18next";
 import type { ApiRule, ProposedRoutine } from "../api/types";
 import { cronSaid } from "./cron-words";
-import { clockHour, joinNames, toYmd } from "./format";
+import { clockHour, dateFormat, joinNames, toYmd } from "./format";
 import { timezoneName } from "./routines";
 
 export const isBusiness = (days: Weekday[] | undefined) =>
@@ -23,16 +26,14 @@ export function defaultRule(timezone: string, today = new Date()): RecurrenceRul
 /** "15 de outubro". */
 export const dayMonth = (locale: string, ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(
-    new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1),
-  );
+  return dateFormat(locale, { day: "numeric", month: "long" }).format(localDate(y ?? 2000, (m ?? 1) - 1, d ?? 1));
 };
 
 /** "31/12" (with the year when it isn't this one). */
 const shortDate = (locale: string, ymd: string, now = new Date()) => {
   const [y, m, d] = ymd.split("-").map(Number);
-  const date = new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
-  return new Intl.DateTimeFormat(locale, {
+  const date = localDate(y ?? 2000, (m ?? 1) - 1, d ?? 1);
+  return dateFormat(locale, {
     day: "2-digit",
     month: "2-digit",
     ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
@@ -103,20 +104,36 @@ export function ruleSentence(
   return out;
 }
 
+const runClock = (locale: string, timeZone: string) =>
+  dateFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone });
+const runDay = (locale: string, timeZone: string) =>
+  dateFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone });
+const shortDay = (day: string) => day.replace(/\./g, "").replace(/ de /g, " ");
+
 /** A run in its zone: "seg, 20 out · 09:00" (the form's "Próximas"). */
 export function runLabel(locale: string, iso: string | Date, timeZone: string): string {
   const d = new Date(iso);
-  const date = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone })
-    .format(d)
-    .replace(/\./g, "")
-    .replace(/ de /g, " ");
-  const time = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone }).format(d);
-  return `${date} · ${time}`;
+  return `${shortDay(runDay(locale, timeZone).format(d))} · ${runClock(locale, timeZone).format(d)}`;
+}
+
+/** Apply exactly the filters the form submits, including positioned weekdays and annual dates. */
+function scheduledOccurrences(rule: RecurrenceRule, from: Date, n: number) {
+  if (rule.freq === "once") return nextOccurrences(rule, from, n);
+  const api = toApiRule(rule);
+  const schedule = {
+    ...api,
+    freq: rule.freq,
+    start: rule.start,
+    bySetPos: api.bySetPos ?? undefined,
+    times: rule.times.length ? rule.times : ["09:00"],
+    timezone: previewZone(rule.timezone, from),
+  };
+  return takeTimes(ruleTimes(schedule, from), n);
 }
 
 /** The next occurrences in the rule's zone, before the server answers with its own. */
 export function upcomingLabels(locale: string, rule: RecurrenceRule, from = new Date(), n = 3): string[] {
-  return nextOccurrences(rule, from, n).map((d) => runLabel(locale, d, rule.timezone));
+  return scheduledOccurrences(rule, from, n).map((d) => runLabel(locale, d, rule.timezone));
 }
 
 const POSITIONED = /^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/;
@@ -187,30 +204,25 @@ export const proposedRoutineWhen = (
 
 /** The form previews its current rule while the server is working, never the previous rule's answer. */
 export function upcomingRuns(rule: RecurrenceRule, described?: string[], now = new Date()) {
-  return described?.slice(0, 3) ?? nextOccurrences(rule, now, 3).map((d) => d.toISOString());
+  return described?.slice(0, 3) ?? scheduledOccurrences(rule, now, 3).map((d) => d.toISOString());
 }
 
 /** Format each execution in both zones. Comparing today's offsets would miss daylight saving changes. */
 export function runClocks(locale: string, runs: string[], zone: string | undefined, localZone: string) {
   const key = (name: string) => (name === "Etc/UTC" ? "UTC" : name);
   if (!zone || !runs.length || key(zone) === key(localZone)) return null;
-  const clock = (timeZone: string) =>
-    new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone });
-  const own = clock(zone);
-  const local = clock(localZone);
-  if (own.resolvedOptions().timeZone === local.resolvedOptions().timeZone) return null;
-  const date = (timeZone: string) =>
-    new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone });
-  const there = date(zone);
-  const here = date(localZone);
-  const short = (day: string) => day.replace(/\./g, "").replace(/ de /g, " ");
+  const own = runClock(locale, zone);
+  const local = runClock(locale, localZone);
+  if (own.timeZone === local.timeZone) return null;
+  const there = runDay(locale, zone);
+  const here = runDay(locale, localZone);
   return {
     zone: timezoneName(zone, locale),
     localZone: timezoneName(localZone, locale),
     rows: runs.map((iso) => {
       const at = new Date(iso);
-      const day = short(there.format(at));
-      const localDay = short(here.format(at));
+      const day = shortDay(there.format(at));
+      const localDay = shortDay(here.format(at));
       return {
         iso,
         day,

@@ -54,6 +54,7 @@ import {
   type CardMove,
   CardSlots,
   type DropResult,
+  MoveItems,
 } from "./board-parts";
 import { useCopyCardLink } from "./card-link";
 import { ExternalApprovalDialog } from "./ExternalApprovalDialog";
@@ -138,11 +139,9 @@ export function PortalBoard({
   };
   const ready = [...board.cards.todo, ...board.cards.doing].filter(teamApproved);
   const dragColumns: readonly PortalBoardColumn[] = allowManual ? PORTAL_BOARD_COLUMNS : TEAM_COLUMNS;
-  const draggableCards = dragColumns.flatMap((col) => columnCards[col]);
-  const onDrop = ({ id, from, to }: CardMove): DropResult => {
-    const card = draggableCards.find((c) => c.id === id);
+  const onDrop = ({ from, to }: CardMove, card: PortalBoardCard): DropResult => {
     // Dropped on the "Materiais do cliente" tab: it leaves the board for the client's materials (ADR 9001 §20).
-    if (changes && card && awayOf(to) === "materials") {
+    if (changes && awayOf(to) === "materials") {
       across.mutate(
         { cardId: card.id, kind: "materials", newList: t("portal.materials.newListName") },
         {
@@ -153,7 +152,7 @@ export function PortalBoard({
       return { changed: true };
     }
     // Inside a column the order is the board's own: only a change of column is a move.
-    if (!changes || !card || from === to || !isBoardColumn(to)) return { changed: false };
+    if (!changes || from === to || !isBoardColumn(to)) return { changed: false };
     if (!allowManual && !isTeam(to)) return { changed: false };
     moveStageTo(card, to);
     return { changed: true };
@@ -356,11 +355,12 @@ function TeamCard({
   const { t, i18n } = useTranslation();
   const copyLink = useCopyCardLink();
   const currentStage: PortalColumn = card.stage ?? column;
-  const moveTargets: PortalColumn[] = allowManual
-    ? PORTAL_BOARD_COLUMNS.filter((c) => c !== currentStage)
-    : !teamApproved(card)
-      ? [card.state === "todo" ? "doing" : "todo"]
-      : [];
+  const moveTargets = (): PortalColumn[] =>
+    allowManual
+      ? PORTAL_BOARD_COLUMNS.filter((c) => c !== currentStage)
+      : !teamApproved(card)
+        ? [card.state === "todo" ? "doing" : "todo"]
+        : [];
   // Highlighted once everything the post needs is on the card (docs/adr/doug-0162-manual-client-approval-upload.md).
   const ready = portalCardApprovalReadiness(card).ready;
   const when = portalWhen(i18n.language, card.date);
@@ -412,13 +412,11 @@ function TeamCard({
             <MenuItem icon="link" onSelect={() => copyLink(card)}>
               {t("portal.card.copyLink")}
             </MenuItem>
-            {changes &&
-              moveTargets.length > 0 &&
-              moveTargets.map((target) => (
-                <MenuItem key={target} icon="move" onSelect={() => onMoveStage(target)}>
-                  {t("portal.moveTo", { column: t(`portal.columns.${target}`) })}
-                </MenuItem>
-              ))}
+            {changes && (
+              <MoveItems separate={false} moves={() => moveTargets().map((id) => ({ id, go: () => onMoveStage(id) }))}>
+                {({ id }) => t("portal.moveTo", { column: t(`portal.columns.${id}`) })}
+              </MoveItems>
+            )}
             {changes && allowManual && (
               <>
                 <MenuSeparator />

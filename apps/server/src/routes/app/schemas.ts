@@ -2,6 +2,7 @@ import { ACCOUNT_KINDS, BRAIN_EFFORTS, BRAIN_SPEEDS } from "@dougbot/adapters";
 import {
   AGENT_ACTION_KINDS,
   AGENT_FALLBACK_MODES,
+  AGENT_LOOK,
   AGENT_STYLES,
   CHANNEL_BROWSER_MODES,
   CHANNEL_LEAD_MODES,
@@ -21,6 +22,7 @@ import {
   WORKSPACE_MODES,
 } from "@dougbot/engine";
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@dougbot/providers";
+import { AGENT_ACTION_TARGET_TYPES } from "@dougbot/tokens/agent-actions";
 import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { z } from "@hono/zod-openapi";
 
@@ -211,7 +213,7 @@ export const ChatPrefs = z
         "The home's widgets in this person's order, two to a page (docs/adr/doug-0055-redesign-vidro.md); absent: the app's defaults, empty: none.",
     }),
     fullMessages: z.boolean().optional().openapi({
-      description: "Show messages in full without See more; absent: long messages are folded.",
+      description: "Show messages in full without See more. Enabled by default.",
     }),
     accent: z.enum(CHAT_ACCENTS).optional(),
     palette: z.enum(CHAT_PALETTES).optional(),
@@ -513,60 +515,24 @@ export const PhotoMoods = z
 export const AgentAppearance = z
   .object({
     color: z.union([
-      z.enum(["sky", "indigo", "violet", "rose", "amber", "green", "teal", "graphite"]),
+      z.enum(AGENT_LOOK.colors),
       z
         .string()
         .regex(/^#[0-9a-fA-F]{6}$/)
         .openapi({ description: 'A custom color ("Personalizar"), stored lowercase.' }),
     ]),
-    eyes: z.enum(["round", "dots", "wide", "happy", "sleepy"]),
-    accessory: z.enum([
-      "none",
-      "hat",
-      "cap",
-      "headphones",
-      "bow",
-      "crown",
-      "antenna",
-      "headset",
-      "beanie",
-      "party",
-      "flower",
-      "scarf",
-      "tie",
-      "keys",
-    ]),
+    eyes: z.enum(AGENT_LOOK.eyes),
+    accessory: z.enum(AGENT_LOOK.accessories),
     shape: z
-      .enum(["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"])
+      .enum(AGENT_LOOK.shapes)
       .optional()
       .openapi({ description: "The DougBot's form; set, the bot draws as picked (color, eyes, accessory)." }),
     figure: z
-      .enum([
-        "balao",
-        "lampada",
-        "foguete",
-        "nuvem",
-        "cadeado",
-        "trofeu",
-        "lupa",
-        "engrenagem",
-        "casa",
-        "calendario",
-        "camera",
-        "coracao",
-        "estrela",
-        "gato",
-        "xicara",
-        "maleta",
-        "chama",
-        "diamante",
-        "pino",
-        "sino",
-      ])
+      .enum(AGENT_LOOK.figures)
       .optional()
       .openapi({ description: "A free figure of the avatar kit, drawn instead of `shape`." }),
     material: z
-      .enum(["vidro", "pelucia", "chapado"])
+      .enum(AGENT_LOOK.materials)
       .optional()
       .openapi({ description: "The body's material: glass (the default), plush or flat." }),
   })
@@ -933,20 +899,7 @@ export const AgentAction = z
       .nullable()
       .openapi({ description: "The person the agent worked for: they, admins and the agent's owner may undo." }),
     target: z.object({
-      type: z.enum([
-        "issue",
-        "memory",
-        "routine",
-        "channel",
-        "wiki_page",
-        "thread",
-        "skill",
-        "agent",
-        "repository",
-        "role",
-        "person",
-        "workspace",
-      ]),
+      type: z.enum(AGENT_ACTION_TARGET_TYPES),
       id: z.string(),
       number: z.number().optional().openapi({ description: "Issues." }),
       title: z.string().optional().openapi({ description: "Issue, routine, page or thread title; channel name." }),

@@ -3,6 +3,8 @@ import { useAllAgents, useApi, useMembers, usePortalPlan, useSavePortalCard } fr
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { portalWithResponsible } from "@dougbot/client/lib/portal";
+import { dateFormat } from "@dougbot/i18n/format";
+import { localDate } from "@dougbot/ui/calendar-days";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
@@ -18,7 +20,16 @@ import { SheetTitle } from "../shared/PromptForm";
 import { successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { usePortalFailed, usePortalWords } from "./hooks";
-import { allPlanCards, LABEL_COLOR, SCHEDULE_STEP, stepClock, toggledLabels, ymdOf } from "./model";
+import {
+  calendarDayName,
+  calendarWeeks,
+  findPlanCard,
+  LABEL_COLOR,
+  SCHEDULE_STEP,
+  stepClock,
+  toggledLabels,
+  ymdOf,
+} from "./model";
 
 /**
  * The card's own editing on the phone (ADR 9001 §8): what the web's card dialog changes, in the phone's shapes. A day
@@ -43,17 +54,12 @@ export function useCardPatch(cardId: string) {
 function useLiveCard(client: string, cardId: string) {
   const orgId = useOrgId();
   const plan = usePortalPlan(orgId, client);
-  return { plan: plan.data, card: allPlanCards(plan.data).find((x) => x.id === cardId) ?? null };
+  return { plan: plan.data, card: findPlanCard(plan.data, cardId) ?? null };
 }
 
 /** The six or so weeks a month shows, from the week its first day is in, the week starting on Sunday. */
 export function monthCells(year: number, month: number): (string | null)[] {
-  const first = new Date(year, month, 1);
-  const days = new Date(year, month + 1, 0).getDate();
-  const cells: (string | null)[] = Array.from({ length: first.getDay() }, () => null);
-  for (let d = 1; d <= days; d++) cells.push(ymdOf(new Date(year, month, d)));
-  while (cells.length % 7 !== 0) cells.push(null);
-  return cells;
+  return calendarWeeks(year, month, 0).map((d) => (d.getMonth() === month ? ymdOf(d) : null));
 }
 
 const DAY_CELL = 40;
@@ -89,15 +95,13 @@ export function DateSheet({
   const start = pick ?? today;
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   const cells = monthCells(view.y, view.m);
-  const monthName = new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(
-    new Date(view.y, view.m, 1),
-  );
+  const monthName = dateFormat(i18n.language, { month: "long", year: "numeric" }).format(localDate(view.y, view.m, 1));
   // Sunday first: 2023-01-01 was a Sunday.
   const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(2023, 0, 1 + i)),
+    dateFormat(i18n.language, { weekday: "narrow" }).format(new Date(2023, 0, 1 + i)),
   );
   const shift = (by: number) => {
-    const d = new Date(view.y, view.m + by, 1);
+    const d = localDate(view.y, view.m + by, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
   };
   const done = (next: string | null) => {
@@ -136,11 +140,7 @@ export function DateSheet({
                 onPress={() => setPick(d)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                accessibilityLabel={new Intl.DateTimeFormat(i18n.language, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                }).format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))))}
+                accessibilityLabel={calendarDayName(i18n.language, d)}
                 style={({ pressed }) => [
                   styles.day,
                   chosen ? { backgroundColor: c.green } : null,

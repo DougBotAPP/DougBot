@@ -38,7 +38,7 @@ import {
   transitionRun,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
@@ -93,28 +93,7 @@ async function runOf(agentId: string): Promise<ToolContext> {
     .insert(schema.messages)
     .values({ orgId: f.org.id, channelId: f.general.id, authorType: "person", authorUserId: f.owner.id, body: "go" })
     .returning();
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: f.general.id,
-      threadRootId: msg?.id ?? "",
-      triggerMessageId: msg?.id ?? "",
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId,
-    runId: run?.id ?? "",
-    channelId: f.general.id,
-    threadRootId: msg?.id ?? "",
-    triggerMessageId: msg?.id ?? "",
-  };
+  return mentionContext(f, msg?.id ?? "", { agentId, status: "running" });
 }
 
 async function profilesSetup(opts: { withArtifacts?: boolean } = {}) {

@@ -13,6 +13,7 @@ import {
   isPromotable,
   LEARN_JOB,
   learnRun,
+  learnTrust,
   openPersonAgentDm,
   openTaskConversation,
   proposeFromItem,
@@ -20,6 +21,8 @@ import {
   setMemoryReviewSettings,
   setWorkspacePause,
 } from "../src";
+import { readsOutside } from "../src/context/learn";
+import { runCalls } from "../src/continuation";
 import { type Fixture, setup } from "./fixtures";
 
 const access = (service: string, holder = "@dev") => ({
@@ -366,4 +369,37 @@ test("3e8334d08e: nightly consolidation keeps similar SSH access facts separate 
   expect(before).toHaveLength(rooms.length);
   await consolidateOrg(f.context, f.org.id);
   expect(await active()).toEqual(before);
+});
+
+// b24b0dcd54, 388c096646. The gateway may already have removed the outside-content envelope.
+test("every combination of computer, screen, connected app and conversation evidence lowers learning trust", async () => {
+  const { db, org, agent, general } = f;
+  for (const conversation of [false, true]) {
+    if (conversation)
+      await insertMessage(db, {
+        orgId: org.id,
+        channelId: general.id,
+        author: { type: "agent", agentId: agent.id, runId: null, hop: 1, stretchId: null },
+        body: "Relayed",
+        meta: { readOutside: true },
+      });
+    for (let mask = 0; mask < 8; mask++) {
+      const run = await personRun();
+      const check = () => learnTrust({ db, orgId: org.id, runId: run.id, triggerMessageId: run.triggerMessageId });
+      expect((await check()).trust).toBe(conversation ? "low" : "high");
+      const harnessTried = mask & 1 ? ["WebFetch(example.org)"] : ["Read(local)"];
+      await db.update(schema.agentRuns).set({ transcript: { harnessTried } }).where(eq(schema.agentRuns.id, run.id));
+      const tool = { toolUseId: crypto.randomUUID(), name: "look" };
+      await addRunStep(db, run, "tool_call", { ...tool, input: {} });
+      await addRunStep(db, run, "tool_result", {
+        ...tool,
+        content: "result",
+        external: Boolean(mask & 2),
+        data: { outside: Boolean(mask & 4) },
+      });
+      expect((await runCalls(db, run)).map(readsOutside)).toEqual([Boolean(mask & 6)]);
+      const outside = conversation || mask !== 0;
+      expect(await check()).toMatchObject({ outside, trust: outside ? "low" : "high" });
+    }
+  }
 });

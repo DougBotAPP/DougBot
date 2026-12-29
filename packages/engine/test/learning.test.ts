@@ -43,7 +43,7 @@ import {
 import { learnTags, readsOutside, reportLearnFailure } from "../src/context/learn";
 import { continuationVerdict, runCalls } from "../src/continuation";
 import { createLlmJudge, judgeCallOf, withJudgeCall, withJudgeFallback } from "../src/judge";
-import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
+import { addMember, setup as baseSetup, type Fixture, mentionRun } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -119,21 +119,7 @@ async function personRun(body = "@dev do it", background = false, meta?: Record<
     body,
     meta,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, msg.id, { status: "done", background });
   return { run, msg };
 }
 

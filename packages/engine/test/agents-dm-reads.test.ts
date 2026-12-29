@@ -19,7 +19,7 @@ import {
   type ToolSource,
 } from "../src";
 import { personBehindCall } from "../src/requester";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -30,30 +30,7 @@ afterEach(async () => {
 
 /** A run of `agentId` on `trigger`, as the dispatcher starts one. */
 async function runOn(agentId: string, channelId: string, triggerId: string, background = false): Promise<ToolContext> {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId,
-      threadRootId: triggerId,
-      triggerMessageId: triggerId,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId,
-    runId: run.id,
-    channelId,
-    threadRootId: triggerId,
-    triggerMessageId: triggerId,
-  };
+  return mentionContext(f, triggerId, { agentId, channelId, status: "running", background });
 }
 
 /** A person asks @dev in #general, and @dev consults @infra in the agents' DM: @infra's run there. */
@@ -390,4 +367,38 @@ describe("list_routines shows a person what Settings › Rotinas shows them", ()
     // Nobody behind the run: the agent's own view.
     expect(await list(null)).toContain("query the payroll table");
   });
+});
+
+test("a notice with a different reader cannot transfer access to its writing run's private steps", async () => {
+  const { bob, infra, dm, forAna } = await twoConsultations();
+  const runId = forAna.infra.runId;
+  await f.db.insert(schema.agentRunSteps).values({
+    orgId: f.org.id,
+    runId,
+    seq: 1,
+    kind: "tool_result",
+    data: { name: "lookup", content: "private-step-ana" },
+  });
+  for (const [personId, body] of [
+    [bob.id, "notice-bob"],
+    [f.owner.id, "notice-ana"],
+  ] as const) {
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: infra.id, runId, hop: 2 },
+      body,
+      meta: { notice: { kind: "github_event", refs: { personId } } },
+    });
+  }
+  for (const personId of [bob.id, f.owner.id]) {
+    const { infra: ctx } = await consultationFor(personId, infra.id, dm.id, "next question");
+    if (!ctx.runId) throw Error("missing run");
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
+    if (!run) throw Error("missing run");
+    const result = JSON.stringify(await buildRunContext(f.db, run, infra, { maxMessages: 30 }));
+    expect(result.includes("notice-ana")).toBe(personId === f.owner.id);
+    expect(result.includes("notice-bob")).toBe(personId === bob.id);
+    expect(result.includes("private-step-ana")).toBe(personId === f.owner.id);
+  }
 });

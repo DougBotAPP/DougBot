@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { ACCOUNTS_PROTOCOL, createFakeZimMedia, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { ACCOUNTS_PROTOCOL, createFakeZimMedia } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   type Brain,
   createJobHandlers,
   drainOutbox,
-  type MachineStatus,
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
@@ -27,7 +26,7 @@ import {
   settleRelayHouseAiCharges,
 } from "../src/house-ai";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, claudeStatus as statusOf } from "./machine-fixtures";
 
 /*
  * docs/adr/doug-0047-house-ai.md: the house AI is the last stand-in of the Doug, after its plan, the person's other
@@ -151,17 +150,6 @@ test("a call goes through the gateway on the house key and is charged once, by i
 });
 
 const WALTERS = "0193eeee-0000-4000-8000-0000000000a1";
-const statusOf = (id: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
-  id,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
-  ...over,
-});
 
 /** The Doug on Walter's plan, on a laptop that is away. */
 async function dougAway(house: HouseAi) {

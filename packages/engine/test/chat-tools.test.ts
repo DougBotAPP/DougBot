@@ -11,17 +11,18 @@ import {
   postPersonMessage,
   setChannelOverride,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 // A different run's result can be last in the table, especially after PostgreSQL reuses a tuple.
-async function askForTool(userId: string, channelId: string, body: string, name: "send_dm" | "post_message") {
+async function askForTool(
+  f: Fixture,
+  userId: string,
+  channelId: string,
+  body: string,
+  name: "send_dm" | "post_message",
+) {
   const request = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, channelId, { body });
   await drainOutbox(f.db, f.handlers);
   const steps = await f.db
@@ -37,7 +38,7 @@ async function askForTool(userId: string, channelId: string, body: string, name:
 test("post_message: from a DM to #general with the file (as a copy); only channels the person is in", async () => {
   let fileId = "";
   let target = "#general";
-  f = await setup({
+  const f = await setup({
     artifactTools: true,
     chatTools: true,
     reply: (req: ModelRequest) => {
@@ -73,7 +74,7 @@ test("post_message: from a DM to #general with the file (as a copy); only channe
   fileId = original?.id ?? "";
   expect(original?.channelId).toBe(dm.id);
 
-  expect(await askForTool(f.owner.id, dm.id, "boa, manda no canal geral", "post_message")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, dm.id, "boa, manda no canal geral", "post_message")).toMatchObject({
     isError: false,
   });
   const [posted] = await f.db
@@ -101,7 +102,7 @@ test("post_message: from a DM to #general with the file (as a copy); only channe
   // A private channel without the agent: refused, saying how to fix it.
   await createChannel(f.db, f.owner.id, f.org.id, { name: "diretoria", visibility: "private" });
   target = "diretoria";
-  expect(await askForTool(f.owner.id, dm.id, "manda no canal diretoria", "post_message")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, dm.id, "manda no canal diretoria", "post_message")).toMatchObject({
     isError: true,
     content: expect.stringContaining("You are not in #diretoria"),
   });
@@ -110,7 +111,7 @@ test("post_message: from a DM to #general with the file (as a copy); only channe
   const bia = await addMember(f.db, f.org.id, "admin", "bia");
   await createChannel(f.db, bia.id, f.org.id, { name: "segredo", visibility: "private" });
   target = "#segredo";
-  expect(await askForTool(f.owner.id, dm.id, "manda no canal segredo", "post_message")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, dm.id, "manda no canal segredo", "post_message")).toMatchObject({
     isError: true,
     content: "No channel #segredo that the person who asked can post in.",
   });
@@ -125,14 +126,14 @@ test("post_message: from a DM to #general with the file (as a copy); only channe
   });
   const leoDm = await openDm(f.db, leo.id, f.org.id, { agentId: f.agent.id });
   target = "#general";
-  expect(await askForTool(leo.id, leoDm.id, "boa, manda no canal geral", "post_message")).toMatchObject({
+  expect(await askForTool(f, leo.id, leoDm.id, "boa, manda no canal geral", "post_message")).toMatchObject({
     isError: true,
     content: "No channel #general that the person who asked can post in.",
   });
 });
 
 test("post_message from a consulted agent: never where an agent that asked it answers", async () => {
-  f = await setup({
+  const f = await setup({
     chatTools: true,
     askAgent: true,
     reply: (req: ModelRequest) => {
@@ -225,7 +226,7 @@ test("post_message from a consulted agent: never where an agent that asked it an
 
 test("send_dm: the agent writes to a person in its DM with them, they're notified; several matches ask which one", async () => {
   const person = "joao";
-  f = await setup({
+  const f = await setup({
     chatTools: true,
     reply: (req: ModelRequest) => {
       const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -240,9 +241,11 @@ test("send_dm: the agent writes to a person in its DM with them, they're notifie
     },
   });
   const joao = await addMember(f.db, f.org.id, "member", "João Lima");
-  expect(await askForTool(f.owner.id, f.general.id, "@dev avisa o joao desse email na dm", "send_dm")).toMatchObject({
-    isError: false,
-  });
+  expect(await askForTool(f, f.owner.id, f.general.id, "@dev avisa o joao desse email na dm", "send_dm")).toMatchObject(
+    {
+      isError: false,
+    },
+  );
 
   // The DM between Joao and the agent, with the message from the agent, and a notification for him.
   const dm = (await f.db.select().from(schema.channels)).find((c) => c.kind === "dm");
@@ -269,14 +272,14 @@ test("send_dm: the agent writes to a person in its DM with them, they're notifie
 
   // Two people whose first name is the same: the agent is told to ask which one.
   await addMember(f.db, f.org.id, "member", "Joao Souza");
-  expect(await askForTool(f.owner.id, f.general.id, "@dev avisa o joao de novo", "send_dm")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, f.general.id, "@dev avisa o joao de novo", "send_dm")).toMatchObject({
     isError: true,
     content: expect.stringContaining("Several people match"),
   });
 });
 
 test("send_dm to a blocked account or one waiting for its deletion: nobody by that name, nothing sent", async () => {
-  f = await setup({
+  const f = await setup({
     chatTools: true,
     reply: (req: ModelRequest) => {
       const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -292,7 +295,7 @@ test("send_dm to a blocked account or one waiting for its deletion: nobody by th
     { blockedAt: null, deletionDueAt: new Date(Date.now() + 86_400_000) },
   ]) {
     await f.db.update(schema.users).set(closed).where(eq(schema.users.id, joao.id));
-    expect(await askForTool(f.owner.id, f.general.id, "@dev avisa o joao na dm", "send_dm")).toMatchObject({
+    expect(await askForTool(f, f.owner.id, f.general.id, "@dev avisa o joao na dm", "send_dm")).toMatchObject({
       isError: true,
       content: 'No one called "joao" in this organization.',
     });
@@ -302,7 +305,7 @@ test("send_dm to a blocked account or one waiting for its deletion: nobody by th
 
 test("send_dm with a file: the person gets the file itself (a copy from the asker's DM), not only its name; a file the asker can't see is refused", async () => {
   let fileId = "";
-  f = await setup({
+  const f = await setup({
     artifactTools: true,
     chatTools: true,
     reply: (req: ModelRequest) => {
@@ -332,7 +335,7 @@ test("send_dm with a file: the person gets the file itself (a copy from the aske
   fileId = original?.id ?? "";
   expect(original?.channelId).toBe(dm.id);
 
-  expect(await askForTool(f.owner.id, dm.id, "manda pra bia na dm", "send_dm")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, dm.id, "manda pra bia na dm", "send_dm")).toMatchObject({
     isError: false,
     content: expect.stringContaining("with 1 file(s)"),
   });
@@ -368,7 +371,7 @@ test("send_dm with a file: the person gets the file itself (a copy from the aske
   const [leoFile] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.channelId, leoDm.id));
   fileId = leoFile?.id ?? "";
   expect(fileId).not.toBe("");
-  expect(await askForTool(f.owner.id, dm.id, "manda pra bia na dm esse outro", "send_dm")).toMatchObject({
+  expect(await askForTool(f, f.owner.id, dm.id, "manda pra bia na dm esse outro", "send_dm")).toMatchObject({
     isError: true,
     content: expect.stringContaining("not found"),
   });

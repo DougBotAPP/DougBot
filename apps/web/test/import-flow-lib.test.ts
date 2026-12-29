@@ -9,7 +9,6 @@ import type {
 } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import type { TFunction } from "i18next";
-import { createI18n } from "@/i18n";
 import { type AgentFile, ImportError } from "@/lib/import";
 import {
   agentsArrived,
@@ -32,9 +31,10 @@ import {
   sliceBundle,
   todoLine,
 } from "@/lib/import-flow";
+import { createI18n } from "./i18n";
 
 const bundle = (over: Partial<MigrationBundle> = {}): MigrationBundle => ({
-  format: "dougbot.bundle" as MigrationBundle["format"],
+  format: "dougbot.bundle",
   version: 1,
   source: { app: "openclaw", ref: "openclaw:pinch", name: "Pinch", files: [] },
   agents: [],

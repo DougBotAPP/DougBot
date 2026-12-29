@@ -1,3 +1,5 @@
+import { addDays, ymd } from "@dougbot/ui/calendar-days";
+import { addToGroup } from "@dougbot/ui/groups";
 import type {
   KanbanBoard,
   KanbanBoardKind,
@@ -235,18 +237,7 @@ export function buildBoardFromTemplate(template: KanbanTemplate, name: string, t
   };
 }
 
-export function isCardStale(
-  card: Pick<KanbanCard, "stageEnteredAt" | "done" | "archivedAt">,
-  list: Pick<KanbanList, "staleAfterHours" | "stageKind">,
-  nowMs = Date.now(),
-): boolean {
-  if (card.archivedAt || card.done) return false;
-  if (list.stageKind === "won" || list.stageKind === "lost") return false;
-  if (!list.staleAfterHours || list.staleAfterHours <= 0 || !card.stageEnteredAt) return false;
-  const entered = Date.parse(card.stageEnteredAt);
-  if (Number.isNaN(entered)) return false;
-  return nowMs - entered > list.staleAfterHours * 3_600_000;
-}
+export { isCardStale } from "@dougbot/ui/kanban";
 
 export function formatFieldValue(field: KanbanFieldDef, value: unknown, locale = "pt-BR"): string {
   if (value === null || value === undefined || value === "") return "";
@@ -294,27 +285,50 @@ export function formatFieldValue(field: KanbanFieldDef, value: unknown, locale =
   }
 }
 
-const renumber = <T extends { position: number }>(items: T[]): T[] => items.map((i, position) => ({ ...i, position }));
+const renumber = <T extends { position: number }>(items: T[]) =>
+  items.map((item, position) => (item.position === position ? item : { ...item, position }));
 
-/** The board with one card placed at `listId` and `index` (the end when absent). */
-export function moveCardIn(board: KanbanBoard, cardId: string, listId: string, index?: number): KanbanBoard {
-  const card = cardOf(board, cardId);
-  if (!card) return board;
-  const stageChanged = card.listId !== listId;
-  const moved: KanbanCard = {
-    ...card,
-    listId,
-    ...(stageChanged && { stageEnteredAt: new Date().toISOString() }),
-  };
-  return {
-    ...board,
-    lists: board.lists.map((l) => {
-      const rest = l.cards.filter((c) => c.id !== cardId);
-      if (l.id !== listId) return { ...l, cards: renumber(rest) };
-      const at = index === undefined ? rest.length : Math.max(0, Math.min(rest.length, index));
-      return { ...l, cards: renumber([...rest.slice(0, at), moved, ...rest.slice(at)]) };
-    }),
-  };
+// Server positions include hidden archives. Old servers only expose the last visible rank.
+const sizeOf = (list: KanbanList) => list.cardCount ?? (list.cards.at(-1)?.position ?? -1) + 1;
+
+function withoutSlot(list: KanbanList, at: number) {
+  const cards = list.cards.slice();
+  cards.splice(at, 1);
+  for (let i = at; i < cards.length; i++) {
+    const card = cards[i];
+    if (card) cards[i] = { ...card, position: card.position - 1 };
+  }
+  return { ...list, cards, cardCount: sizeOf(list) - 1 };
+}
+
+/** When the card is already here, shift only the siblings it crosses. */
+export function insertCardIn(list: KanbanList, card: KanbanCard, position?: number, from?: number) {
+  const count = sizeOf(list) - Number(from !== undefined);
+  const gap = Math.max(0, Math.min(count, Math.floor(position ?? count) || 0));
+  const cards = list.cards.slice();
+  let i = from ?? cards.length;
+  if (from === undefined) cards.push(card);
+  const step = from !== undefined && gap > card.position ? 1 : -1;
+  for (let sibling = cards[i + step]; sibling; sibling = cards[i + step]) {
+    if (step > 0 ? sibling.position > gap : sibling.position < gap) break;
+    cards[i] = { ...sibling, position: sibling.position - step };
+    i += step;
+  }
+  cards[i] = card.position === gap ? card : { ...card, position: gap };
+  return { ...list, cards, cardCount: count + 1 };
+}
+
+export function deleteCardIn(board: KanbanBoard, cardId: string): KanbanBoard {
+  const slot = cardSlot(board, cardId);
+  if (!slot) return board;
+  const lists = board.lists.slice();
+  lists[lists.indexOf(slot.from)] = withoutSlot(slot.from, slot.at);
+  return { ...board, lists };
+}
+
+/** Explicit move to a list position, appending when omitted. */
+export function moveCardIn(board: KanbanBoard, cardId: string, listId: string, position?: number): KanbanBoard {
+  return patchCardIn(board, cardId, { listId, position: position ?? Infinity });
 }
 
 /** The board with one list moved to `index`. */
@@ -326,44 +340,60 @@ export function moveListIn(board: KanbanBoard, listId: string, index: number): K
   return { ...board, lists: renumber([...rest.slice(0, at), list, ...rest.slice(at)]) };
 }
 
-/** The board with a card's fields changed in place (a move goes through `moveCardIn`). */
+/** Apply an edit and its optional move in one pass. Only the affected lists need new arrays. */
 export function patchCardIn(board: KanbanBoard, cardId: string, patch: KanbanCardPatch): KanbanBoard {
   const { listId, position, checklist, values, archived, ...rest } = patch;
-  let next: KanbanBoard = {
-    ...board,
-    lists: board.lists.map((l) => ({
-      ...l,
-      cards: l.cards
-        .filter((c) => !(c.id === cardId && archived === true))
-        .map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                ...rest,
-                ...(values !== undefined && { values: { ...(c.values ?? {}), ...values } }),
-                ...(archived === false && { archivedAt: null }),
-                ...(checklist && {
-                  checklist: checklist.map((i, n) => ({ id: i.id ?? `new-${n}`, text: i.text, done: i.done === true })),
-                }),
-              }
-            : c,
-        ),
-    })),
-  };
-  if (listId !== undefined || position !== undefined) {
-    const current = board.lists.find((l) => l.cards.some((c) => c.id === cardId));
-    next = moveCardIn(next, cardId, listId ?? current?.id ?? "", position);
+  const slot = cardSlot(board, cardId);
+  if (!slot) return board;
+  const { from, at, card } = slot;
+  const to = listId === undefined || from.id === listId ? from : board.lists.find((l) => l.id === listId);
+  // A stale menu can name a deleted destination. Leave the cache intact until the server answers.
+  if (!to) return board;
+  const moving = from !== to || position !== undefined;
+  const lists = board.lists.slice();
+  const index = lists.indexOf(from);
+
+  if (archived && !moving) {
+    const cards = from.cards.slice();
+    cards.splice(at, 1);
+    lists[index] = { ...from, cards, cardCount: sizeOf(from) };
+  } else {
+    const updated = {
+      ...card,
+      ...rest,
+      ...(from !== to && { listId: to.id, stageEnteredAt: new Date().toISOString() }),
+      ...(values !== undefined && { values: { ...card.values, ...values } }),
+      ...(archived === false && { archivedAt: null }),
+      ...(checklist && {
+        checklist: checklist.map((i, n) => ({ id: i.id ?? `new-${n}`, text: i.text, done: i.done === true })),
+      }),
+    };
+    if (moving) {
+      if (from !== to) lists[index] = withoutSlot(from, at);
+      const next = insertCardIn(to, updated, position, from === to ? at : undefined);
+      if (archived) next.cards = next.cards.filter((c) => c.id !== cardId);
+      lists[from === to ? index : lists.indexOf(to)] = next;
+    } else {
+      const cards = from.cards.slice();
+      cards[at] = updated;
+      lists[index] = { ...from, cards };
+    }
   }
-  return next;
+  return { ...board, lists };
+}
+
+function cardSlot(board: KanbanBoard, cardId: string) {
+  for (const from of board.lists) {
+    for (let at = 0; at < from.cards.length; at++) {
+      const card = from.cards[at];
+      if (card?.id === cardId) return { from, at, card };
+    }
+  }
 }
 
 /** A card wherever it is on the board. */
 export function cardOf(board: KanbanBoard | undefined, cardId: string): KanbanCard | undefined {
-  for (const l of board?.lists ?? []) {
-    const card = l.cards.find((c) => c.id === cardId);
-    if (card) return card;
-  }
-  return undefined;
+  return board && cardSlot(board, cardId)?.card;
 }
 
 /** "3/5" of a checklist, or null when it has none. */
@@ -372,14 +402,26 @@ export function checklistCount(card: Pick<KanbanCard, "checklist">): { done: num
   return { done: card.checklist.filter((i) => i.done).length, total: card.checklist.length };
 }
 
+/** Preserve board order within each day, counting undated cards in the same pass. */
+export function kanbanCalendar(board: Pick<KanbanBoard, "lists">) {
+  const days = new Map<string, KanbanCard[]>();
+  let undated = 0;
+  for (const list of board.lists)
+    for (const card of list.cards) {
+      if (!card.due) {
+        undated++;
+        continue;
+      }
+      addToGroup(days, card.due, card);
+    }
+  return { days, undated };
+}
+
 /** Whether a due day is past (`late`), today or tomorrow (`soon`), in the viewer's own day. */
 export function dueState(due: string | null, done: boolean, now = new Date()): "late" | "soon" | "later" | null {
   if (!due) return null;
   if (done) return "later";
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const next = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+  const today = ymd(now);
   if (due < today) return "late";
-  if (due === today || due === next) return "soon";
-  return "later";
+  return due === today || due === ymd(addDays(now, 1)) ? "soon" : "later";
 }

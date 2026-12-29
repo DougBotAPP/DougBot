@@ -32,6 +32,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { skillSuggestions } from "@/lib/composer-search";
 import "@/components/missions/missions.css";
 import "@/components/slash-command-card.css";
 import { useOrg } from "@/components/org-context";
@@ -61,17 +62,6 @@ const CARD_ICON: Record<SlashEphemeralState["kind"], IconName> = {
 
 const RONDA_SCHEDULES: readonly RondaSchedule[] = ["off", "daily", "three_daily", "hourly"];
 
-const CARD_TITLE: Record<SlashEphemeralState["kind"], string> = {
-  context: "slashCard.context.title",
-  mcp: "slashCard.mcp.title",
-  watch: "slashCard.watch.title",
-  usage: "slashCard.usage.title",
-  cost: "slashCard.cost.title",
-  effort: "slashCard.effort.title",
-  skills: "slashCard.skills.title",
-  goal: "slashCard.goal.title",
-};
-
 export function SlashCommandCard({
   state,
   channelId,
@@ -90,19 +80,10 @@ export function SlashCommandCard({
   onReloadSkills: () => void;
 }) {
   const { t } = useTranslation();
-  const titleByKind: Record<SlashEphemeralState["kind"], string> = {
-    context: t("slashCard.context.title"),
-    mcp: t("slashCard.mcp.title"),
-    watch: t("slashCard.watch.title"),
-    usage: t("slashCard.usage.title"),
-    cost: t("slashCard.cost.title"),
-    effort: t("slashCard.effort.title"),
-    skills: t("slashCard.skills.title"),
-    goal: t("slashCard.goal.title"),
-  };
-  const title = titleByKind[state.kind];
+  const titleKey = `slashCard.${state.kind}.title` as const;
+  const title = t(titleKey);
   return (
-    <section className="mi-card mi-ephemeral sc-card" aria-label={title} data-card-title-key={CARD_TITLE[state.kind]}>
+    <section className="mi-card mi-ephemeral sc-card" aria-label={title} data-card-title-key={titleKey}>
       <div className="mi-ephemeral__head">
         <Icon name={CARD_ICON[state.kind]} size={16} />
         <b>{title}</b>
@@ -580,12 +561,9 @@ function SkillsPanel({
   const { org } = useOrg();
   const agentSkills = useAgentSkills(org.id, agentId ?? "", Boolean(agentId));
   const orgSkills = useSkills(org.id, !agentId);
-  const raw = agentId ? (agentSkills.data ?? []).filter((s) => s.enabled) : (orgSkills.data ?? []);
-  const needle = (filter ?? "").trim().toLowerCase();
-  const filtered = raw.filter(
-    (s) => !needle || s.name.toLowerCase().includes(needle) || s.description.toLowerCase().includes(needle),
-  );
-
+  const filtered = agentId
+    ? skillSuggestions(agentSkills.data ?? [], filter ?? "", "agent", 8)
+    : skillSuggestions(orgSkills.data ?? [], filter ?? "", "org", 8);
   if ((agentId && agentSkills.isLoading && !agentSkills.data) || (!agentId && orgSkills.isLoading && !orgSkills.data)) {
     return <Skeleton width="70%" />;
   }
@@ -596,7 +574,7 @@ function SkillsPanel({
         <p className="sc-card__meta">{t("slashCard.skills.empty")}</p>
       ) : (
         <ul>
-          {filtered.slice(0, 8).map((s) => (
+          {filtered.map((s) => (
             <li key={s.id}>
               <div className="sc-card__row">
                 <div className="sc-card__row-main">
@@ -720,7 +698,7 @@ function GoalPanel({
                 params={{ orgId: org.id, threadId: m.threadId }}
                 onClick={onClose}
               >
-                {t("slashCard.goal.open")}
+                {t("common.open")}
               </Link>
             </Button>
           </div>

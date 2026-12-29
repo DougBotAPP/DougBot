@@ -52,3 +52,19 @@ describe("Organize on the phone (ADR 0135)", () => {
     expect(footprint("l")).toEqual({ cols: 2, rows: 2 });
   });
 });
+
+test("repeated, stale and partial drag orders keep every widget once and never move a fixed tile", () => {
+  const items = [
+    { id: "a", type: "widget" },
+    { id: "home", type: "tile" },
+    { id: "b", type: "widget" },
+    { id: "c", type: "widget" },
+  ] as const;
+  for (const first of ["a", "b", "c"]) {
+    const ids = [first, "gone", first, "home"];
+    const result = orderWidgets(items, ids);
+    expect(result[0]?.id).toBe(first);
+    expect(result[1]).toBe(items[1]);
+    expect(new Set(result)).toEqual(new Set(items));
+  }
+});

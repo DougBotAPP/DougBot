@@ -164,12 +164,7 @@ export function TeachSkillDialog({ onClose, onSaved }: { onClose: () => void; on
     } catch (e) {
       if (controller.signal.aborted) return;
       setPhase("select");
-      const code = errorCode(e);
-      if (code === "skill.teach_sensitive") setError(t("skills.teach.sensitive"));
-      else if (code === "skill.teach_vision") setError(t("skills.teach.vision"));
-      else if (code === "skill.teach_unclear") setError(t("skills.teach.unclear"));
-      else if (code) setError(errorText(t, e));
-      else setError(t("skills.teach.retry"));
+      setError(errorCode(e) ? errorText(t, e) : t("skills.teach.retry"));
     }
   }
 
@@ -196,7 +191,7 @@ export function TeachSkillDialog({ onClose, onSaved }: { onClose: () => void; on
     } catch (e) {
       if (job.current?.signal.aborted) return;
       setPhase("review");
-      setError(errorCode(e) === "skill.teach_sensitive" ? t("skills.teach.sensitive") : errorText(t, e));
+      setError(errorText(t, e));
     }
   }
 

@@ -13,7 +13,7 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { installMode } from "../../telemetry";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, described, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Storage"];
 
@@ -29,7 +29,7 @@ const S3Input = z
     region: z.string().max(64),
     bucket: z.string().min(1).max(63),
     prefix: z.string().max(200).nullable(),
-    pathStyle: z.boolean(),
+    pathStyle: scalar.boolean,
     accessKeyId: z.string().max(200).optional(),
     secretAccessKey: z.string().max(500).optional(),
   })
@@ -38,19 +38,17 @@ const S3Input = z
 const Migration = z
   .object({
     status: z.enum(["running", "failed", "done"]),
-    copied: z.number(),
-    total: z.number(),
-    error: z.string().nullable(),
+    copied: scalar.number,
+    total: scalar.number,
+    error: scalar.nullableText,
   })
   .openapi("StorageMigration");
 
 const StorageUsage = z
   .object({
-    platformBytes: z.number().int().openapi({
-      description: "Its files on this server's storage (`platform`), files in the trash left out.",
-    }),
-    ownBucketBytes: z.number().int().openapi({ description: "Its files in its own buckets, the trash left out too." }),
-    disk: z.object({ sizeBytes: z.number().int(), freeBytes: z.number().int() }).nullable().openapi({
+    platformBytes: described.integer("Its files on this server's storage (`platform`), files in the trash left out."),
+    ownBucketBytes: described.integer("Its files in its own buckets, the trash left out too."),
+    disk: z.object({ sizeBytes: scalar.integer, freeBytes: scalar.integer }).nullable().openapi({
       description:
         "The disk holding this server's files folder: its size and what is free. Null without a folder, and with `MACHINE_PROVISIONING=external` (the Cloud), where that disk is every workspace's.",
     }),
@@ -67,24 +65,24 @@ const StorageConfig = z
     s3: z
       .object({
         provider: Provider.nullable(),
-        endpoint: z.string(),
-        region: z.string(),
-        bucket: z.string(),
-        prefix: z.string().nullable(),
-        pathStyle: z.boolean(),
-        accessKeyIdHint: z.string(),
-        secretHint: z.string(),
+        endpoint: scalar.text,
+        region: scalar.text,
+        bucket: scalar.text,
+        prefix: scalar.nullableText,
+        pathStyle: scalar.boolean,
+        accessKeyIdHint: scalar.text,
+        secretHint: scalar.text,
       })
       .nullable(),
     migration: Migration.nullable(),
     platform: z
-      .object({ kind: z.enum(["disk", "database", "bucket"]), folder: z.string().nullable() })
+      .object({ kind: z.enum(["disk", "database", "bucket"]), folder: scalar.nullableText })
       .openapi("StoragePlatform", {
         description:
           "Where this server keeps the files of organizations without a bucket of their own. `folder`: the disk's folder, only where the server isn't in a container.",
       }),
     usage: StorageUsage,
-    provided: z.object({ name: z.string() }).nullable().openapi({
+    provided: z.object({ name: scalar.text }).nullable().openapi({
       description:
         'The storage server this server hands out (`STORAGE_HOST_*`): switched on with `PUT` `{ kind: "provided" }`, it gives the workspace a bucket and key of its own there. Null: none offered.',
     }),
@@ -105,12 +103,12 @@ export function storagePlatform(
 
 const TestResult = z
   .object({
-    ok: z.boolean(),
+    ok: scalar.boolean,
     steps: z.array(
       z.object({
         step: z.enum(["write", "read", "list", "delete"]),
-        ok: z.boolean(),
-        error: z.string().nullable(),
+        ok: scalar.boolean,
+        error: scalar.nullableText,
         code: z
           .string()
           .nullable()
@@ -128,9 +126,7 @@ const TestResult = z
  */
 export function storageRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const storage = (): StorageDeps => {
     const s = deps.extras?.storage;
     if (!s) throw new Error("storage is not configured on this server");
@@ -147,83 +143,75 @@ export function storageRoutes(deps: AppDeps) {
     return { ...bytes, disk };
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/storage",
+  workspace.get(
+    "/storage",
     {
       summary: "Current file storage (keys as hints only) and what the workspace's files take",
-      request: { params: OrgParams },
-      responses: { 200: json(StorageConfig), ...errors },
+      responses: returns.ok(StorageConfig),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const view = await getStorage(db, c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const view = await getStorage(db, userId, orgId);
       return c.json({ ...view, platform, usage: await usage(orgId), provided }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/storage/test",
+  workspace.post(
+    "/storage/test",
     {
       summary: "Check a bucket: write, read, list and delete a small test object",
-      request: { params: OrgParams, body: body(S3Input) },
-      responses: { 200: json(TestResult), ...errors },
+      body: body(S3Input),
+      responses: returns.ok(TestResult),
     },
-    async (c) => {
-      const result = await testStorage(storage(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
+    async (c, { orgId }, userId) => {
+      const result = await testStorage(storage(), userId, orgId, c.req.valid("json"));
       return c.json(result, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/storage",
+  workspace.put(
+    "/storage",
     {
       summary:
         "Switch storage: back to agentes, to a bucket that passed the test, or to the workspace's bucket on the storage server",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.union([
-            z.object({ kind: z.enum(["agentes", "platform"]) }),
-            z.object({ kind: z.literal("s3"), s3: S3Input }),
-            z.object({ kind: z.literal("provided") }),
-          ]),
-        ),
-      },
-      responses: { 200: json(StorageConfig), ...errors },
+      body: body(
+        z.union([
+          z.object({ kind: z.enum(["agentes", "platform"]) }),
+          z.object({ kind: z.literal("s3"), s3: S3Input }),
+          z.object({ kind: z.literal("provided") }),
+        ]),
+      ),
+      responses: returns.ok(StorageConfig),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const input = c.req.valid("json");
       const saved =
         input.kind === "provided"
-          ? await provideStorage(storage(), c.get("user").id, orgId)
-          : await saveStorage(storage(), c.get("user").id, orgId, input);
+          ? await provideStorage(storage(), userId, orgId)
+          : await saveStorage(storage(), userId, orgId, input);
       return c.json({ ...saved, platform, usage: await usage(orgId), provided }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/storage/migrate",
+  workspace.post(
+    "/storage/migrate",
     {
       summary: "Copy existing files to the current storage (starts or resumes)",
-      request: { params: OrgParams },
-      responses: { 200: json(Migration), ...errors },
+      responses: returns.ok(Migration),
     },
-    async (c) => {
-      const migration = await startMigration(storage(), c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const migration = await startMigration(storage(), userId, orgId);
       deps.wakeWorkers?.();
       return c.json(migration, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/storage/migration",
+  workspace.get(
+    "/storage/migration",
     {
       summary: "Progress of the latest copy (null if none)",
-      request: { params: OrgParams },
-      responses: { 200: json(Migration.nullable()), ...errors },
+      responses: returns.ok(Migration.nullable()),
     },
-    async (c) => c.json(await getMigration(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getMigration(db, userId, orgId), 200),
   );
 
   return app;

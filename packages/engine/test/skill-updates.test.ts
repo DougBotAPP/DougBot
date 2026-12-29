@@ -30,12 +30,9 @@ import {
   updateSkillFromSource,
   zip,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const LINK = "https://github.com/acme/skills/tree/main/deploy";
 const skillMd = (body: string) => `---\nname: deploy\ndescription: Antes de qualquer deploy.\n---\n${body}`;
@@ -82,7 +79,7 @@ const inbox = async (fx: Fixture, userId: string) =>
 
 describe("updating a skill from its link", () => {
   test("the same content changes nothing; new text applies as a version that can be undone, files and all", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/notes.md": "a" });
     expect(await updateSkillFromSource(deps, f.owner.id, f.org.id, skill.id)).toMatchObject({
       status: "unchanged",
@@ -105,7 +102,7 @@ describe("updating a skill from its link", () => {
   });
 
   test("a new or changed script waits for who manages skills; applied as shown, refused once", async () => {
-    f = await setup();
+    const f = await setup();
     const admin = await addMember(f.db, f.org.id, "admin");
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/run.sh": "echo 1" });
 
@@ -158,7 +155,7 @@ describe("updating a skill from its link", () => {
   });
 
   test("only who manages skills updates, approves or turns updating by itself on; only for a skill from a link", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/run.py": "1" });
     gh.state.files = { "deploy/SKILL.md": skillMd("# v2"), "deploy/run.py": "2" };
@@ -181,7 +178,7 @@ describe("updating a skill from its link", () => {
 
 describe("updating by itself, every day", () => {
   test("queued once a day per workspace; applied and told, a script waits, a refusal told once, GitHub limiting us never", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1") });
     expect(await enqueueSkillUpdates(f.db)).toBe(0);
     expect(await setSkillAutoUpdate(f.db, f.owner.id, f.org.id, skill.id, true)).toMatchObject({ autoUpdate: true });
@@ -213,7 +210,7 @@ describe("updating by itself, every day", () => {
   });
 
   test("a workspace being deleted keeps its skills as they are and tells nobody", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1") });
     await setSkillAutoUpdate(f.db, f.owner.id, f.org.id, skill.id, true);
     gh.state.files = { "deploy/SKILL.md": skillMd("# v2") };
@@ -229,7 +226,7 @@ describe("updating by itself, every day", () => {
 
 describe("edge cases of updating from a link", () => {
   test("installed before links kept their hash: a same-size script change still waits", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/run.sh": "echo 1" });
     await f.db.update(schema.skills).set({ sourceHash: null }).where(eq(schema.skills.id, skill.id));
     gh.state.files = { "deploy/SKILL.md": skillMd("# v1"), "deploy/run.sh": "echo 2" };
@@ -240,7 +237,7 @@ describe("edge cases of updating from a link", () => {
   });
 
   test("a refusal reaches who manages skills too; an edit by hand stops the daily update", async () => {
-    f = await setup();
+    const f = await setup();
     const admin = await addMember(f.db, f.org.id, "admin");
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1") });
     await setSkillAutoUpdate(f.db, admin.id, f.org.id, skill.id, true);
@@ -262,7 +259,7 @@ describe("edge cases of updating from a link", () => {
 
 describe("an agent's change and its link's next update", () => {
   test("an update that would replace what agents changed waits for a person; the same link keeps their change", async () => {
-    f = await setup();
+    const f = await setup();
     const admin = await addMember(f.db, f.org.id, "admin");
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/notes.md": "a" });
     await setSkillAutoUpdate(f.db, f.owner.id, f.org.id, skill.id, true);
@@ -300,7 +297,7 @@ describe("an agent's change and its link's next update", () => {
   });
 
   test("the waiting update shows both sides and who changed what; either choice has Desfazer", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1"), "deploy/run.sh": "echo 1" });
     await f.db.insert(schema.agentSkills).values({ orgId: f.org.id, agentId: f.agent.id, skillId: skill.id });
     const ctx = await runFor(f, f.owner.id);
@@ -362,7 +359,7 @@ describe("an agent's change and its link's next update", () => {
   });
 
   test("Desfazer mudança on the agents' only change: undone in its history, and the link's next update needs nobody", async () => {
-    f = await setup();
+    const f = await setup();
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1") });
     await f.db.insert(schema.agentSkills).values({ orgId: f.org.id, agentId: f.agent.id, skillId: skill.id });
     const ctx = await runFor(f, f.owner.id);
@@ -389,29 +386,7 @@ async function runFor(fx: Fixture, userId: string): Promise<ToolContext> {
     author: { type: "person", userId },
     body: "instala essa skill",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { status: "running" });
 }
 
 async function call(
@@ -433,7 +408,7 @@ const cardsOf = async (fx: Fixture) =>
 
 describe("agents installing and updating skills", () => {
   test("offer_install_skill posts the install card for who may confirm; only GitHub links, never one installed", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const { deps } = depsOf(f, { "deploy/SKILL.md": skillMd("# v1") });
     const ctx = await runFor(f, member.id);
@@ -462,7 +437,7 @@ describe("agents installing and updating skills", () => {
   });
 
   test("a skill sent as a file in the conversation: the card names it, and installing from it turns it on for the agent", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const { deps } = depsOf(f, {});
     const ctx = await runFor(f, member.id);
@@ -517,7 +492,7 @@ describe("agents installing and updating skills", () => {
   });
 
   test("update_skill_from_source: text applies with Undo, a script waits on a card, and who can't gets a card for who can", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const { gh, deps, skill } = await install(f, { "deploy/SKILL.md": skillMd("# v1") });
 

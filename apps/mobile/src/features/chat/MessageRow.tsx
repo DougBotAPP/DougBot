@@ -2,7 +2,7 @@ import {
   browserHandoffOf,
   browserTrailOf,
   desktopTrailOf,
-  keys,
+  type Member,
   type Message,
   type MessageReceipt,
   phoneCallOf,
@@ -12,10 +12,12 @@ import {
   type ScreenKind,
   type ThreadInfo,
   useApi,
+  useCachedMessages,
   useConsultations,
   useContinuedRun,
   useReactions,
   useRoles,
+  useRoutineReport,
   useToggleReaction,
   useWaiting,
 } from "@dougbot/client";
@@ -29,7 +31,6 @@ import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import {
   CONTINUE_ERRORS,
   errorCode,
@@ -52,7 +53,7 @@ import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { missionCommandOf, missionSetupOf, missionSuggestionOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
-import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
+import { isTalkerReply, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
@@ -287,8 +288,8 @@ interface RowProps {
   meId: string | null;
   /** Its thread, when it is the root of one the conversation shows as a link. */
   thread?: ThreadInfo;
-  /** With no `thread` yet: the agents answering in the thread under it, comma-joined (ADR 0214 / 0261). */
-  replying?: string | undefined;
+  /** With no `thread` yet: the agents answering in the thread under it (ADR 0214 / 0261). */
+  replying?: readonly string[] | undefined;
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
   /**
@@ -314,6 +315,23 @@ interface RowProps {
    * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
    */
   answers?: ReplyAnswers;
+}
+
+// Only non-bubble layouts show role ink. Subscribe only while such a name is visible.
+function RoleName({
+  orgId,
+  member,
+  dark,
+  children,
+}: {
+  orgId: string;
+  member: Member;
+  dark: boolean;
+  children: (ink?: string) => ReactNode;
+}) {
+  const roles = useRoles(orgId).data?.roles;
+  const color = memberRoleColor(member, roles ?? []);
+  return children(color ? nameInk(color as AgentColorName, dark) : undefined);
 }
 
 function RowBody({
@@ -346,8 +364,10 @@ function RowBody({
   const isAgent = m.author.type === "agent";
   const responseTime = statusReplyTime(t, m);
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
-  const accent = agent ? botColor(agentLook(agent)) : undefined;
-  const color = agentLook(agent).color;
+  const { color, accent } = useMemo(() => {
+    const face = agentLook(agent);
+    return { color: face.color, accent: agent ? botColor(face) : undefined };
+  }, [agent]);
   const meta = m.meta;
   // An integration app's message (ADR 0251): its mark, its name and an "App" tag, never a person's face or profile.
   const app = m.author.type === "app" ? appAuthor(meta) : null;
@@ -360,19 +380,10 @@ function RowBody({
   // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
-  const qc = useQueryClient();
   const orgId = useOrgId();
   const { org } = useOrg();
   const simple = useSimpleMode();
-  const report = routine?.noticeId
-    ? routineReportText(
-        [
-          ...(qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId)) ?? []),
-          ...((m.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId))) || []),
-        ],
-        routine.noticeId,
-      )
-    : null;
+  const report = useRoutineReport(orgId, m, routine?.noticeId);
   // A plain reminder: the agent's own message with a "Lembrete" label (the server's prefix dropped).
   const reminder = isReminderMessage(meta);
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
@@ -428,14 +439,10 @@ function RowBody({
   // place. On its thread's screen, and where it is read only, it stays whole.
   const talk = useMemo(
     () =>
-      isAgent &&
-      !inThread &&
-      !readOnly &&
-      !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
+      isAgent && !inThread && !readOnly && !m.local && talksToAgent(m, (handle) => dir.agentByHandle.get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
-    [isAgent, inThread, readOnly, m, body, dir.agentById],
+    [isAgent, inThread, readOnly, m, body, dir.agentByHandle],
   );
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone (no empty bubble).
   const media = messageMediaOf(meta);
@@ -649,12 +656,7 @@ function RowBody({
   // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
   const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
   const { scheme, colors } = useTheme();
-  const roles = useRoles(orgId).data?.roles;
-  const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
-  const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
-  // The redesign (rule 12): in bubbles the name is prominent and in ink (Manrope 800), its role and time small after
-  // it; the other looks keep the role's color.
-  const nameColor = bubbled || !roleColor ? undefined : nameInk(roleColor as AgentColorName, scheme === "dark");
+  const member = !bubbled && m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   // The words on my bubble: the green's own ink on Tom forte (`ownBubble`), the theme's otherwise.
   const solidInk = look.ink ?? undefined;
   const quote = replyOf(meta);
@@ -704,7 +706,7 @@ function RowBody({
         </View>
       ) : replying && !m.local ? (
         <View style={onRight ? styles.meEnd : undefined}>
-          <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying.split(",")} />
+          <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying} />
         </View>
       ) : null}
       {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} />}
@@ -916,6 +918,18 @@ function RowBody({
     !voiceOf(meta) &&
     [approvalId, question, secret].filter(Boolean).length === 1;
 
+  const authorLabel = (nameColor?: string) => (
+    <Text
+      variant="footnote"
+      tone="ink2"
+      style={[styles.name, bubbled && styles.nameProminent, nameSize, nameColor ? { color: nameColor } : undefined]}
+      numberOfLines={1}
+      maxFontSizeMultiplier={nameSize ? CHAT_TEXT_MAX_SCALE : undefined}
+    >
+      {name}
+    </Text>
+  );
+
   // Under a name, or in a bubble with it: the same line, its time last. In `bubbles` it goes in the bubble's end when
   // there is one; in a DM's bubble the line is only what a tag has to say. A row with no bubble (a card alone) keeps
   // the name ahead of its time, as anywhere else: a time alone beside a face reads as a broken line.
@@ -928,15 +942,13 @@ function RowBody({
       ]}
     >
       {!inBubble || look.names ? (
-        <Text
-          variant="footnote"
-          tone="ink2"
-          style={[styles.name, bubbled && styles.nameProminent, nameSize, nameColor ? { color: nameColor } : undefined]}
-          numberOfLines={1}
-          maxFontSizeMultiplier={nameSize ? CHAT_TEXT_MAX_SCALE : undefined}
-        >
-          {name}
-        </Text>
+        member ? (
+          <RoleName orgId={orgId} member={member} dark={scheme === "dark"}>
+            {authorLabel}
+          </RoleName>
+        ) : (
+          authorLabel()
+        )
       ) : null}
       {app ? <Tag icon="bolt" label={t("integrations.badge")} hint={t("integrations.appTip", { name })} /> : null}
       {app?.sender ? (
@@ -1514,10 +1526,7 @@ function StoppedLine({
       ? t("mobile.chat.stopped.plain")
       : (runErrorText(t, stopped.code) ?? t("mobile.chat.stopped.plain"));
   const owner = m.author.id ? dir.agentById.get(m.author.id)?.ownerUserId : null;
-  const loaded = [
-    ...(qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId)) ?? []),
-    ...((m.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId))) || []),
-  ];
+  const loaded = useCachedMessages(orgId, m.channelId, m.threadId, [m.threadId ?? m.id]);
   // Same people who may stop it (the server checks again): an admin, the agent's owner, or who asked.
   const may =
     byMe ||

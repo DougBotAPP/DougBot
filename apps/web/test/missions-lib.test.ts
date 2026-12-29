@@ -41,7 +41,7 @@ import {
 } from "@dougbot/client/lib/missions";
 
 import type { TFunction } from "i18next";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 const pt = createI18n("pt-BR");
 const t = pt.t.bind(pt) as TFunction;

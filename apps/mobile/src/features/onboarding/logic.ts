@@ -217,14 +217,7 @@ export function firstRunChoices(
   return [...all.filter((c) => c.recommended), ...all.filter((c) => !c.recommended)];
 }
 
-/** The first run's screens, in order (the web's), from where the rail stands. */
-export type FirstRunScreen = "type" | "company" | "template" | "plan" | "ai" | "people" | "open";
-
-export const firstRunScreen = (
-  at: "name" | "team" | "plan" | "ai" | "people" | "open",
-  created: boolean,
-  pro: boolean,
-): FirstRunScreen => (at === "name" ? (!created && !pro ? "type" : "company") : at === "team" ? "template" : at);
+export { type FirstRunScreen, firstRunScreen } from "@dougbot/client/lib/onboarding";
 
 /** Emails typed for the people step: split on commas, spaces and lines, trimmed, lowercased, each once. */
 export const typedEmails = (text: string) => [

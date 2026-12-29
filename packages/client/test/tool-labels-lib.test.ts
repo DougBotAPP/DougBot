@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { en as enStrings, resources, STRINGS } from "@dougbot/i18n";
 import { type AppLocale, LOCALE_CODES, localeInfo } from "@dougbot/i18n/locale";
-import { checkLocale } from "@dougbot/i18n/testing";
+import { localeChecker } from "@dougbot/i18n/testing";
 import i18next, { type TFunction } from "i18next";
-import identical from "../../i18n/test/identical.json";
 import type { Approval } from "../src/index";
 import { approvalDetail } from "../src/lib/approval-review";
 import { actionName, approvalRuleWords, approvalTitle, approveAlwaysWords } from "../src/lib/approval-words";
@@ -55,13 +54,13 @@ describe("the catalog of tool names", () => {
 
   test("every language has its own words for every tool, the same as English only where listed", () => {
     const source = { toolNames: { label: labelsOf("en") } };
-    const same: Record<string, string[]> = identical.app;
+    const check = localeChecker(source);
     for (const code of LOCALE_CODES) {
       const labels = labelsOf(code);
       const t = tOf(code);
       // Missing, empty, left in English, a glossary name reworded: the strings' own check, on the catalog alone.
       const target = { toolNames: { label: labels } };
-      const problems = code === "en" ? [] : checkLocale({ source, target, code, ready: true, identical: same[code] });
+      const problems = code === "en" ? [] : check({ target, code, ready: true, surface: "app" });
       // What the screens get: the lookup itself, for every key.
       const unread = KEYS.filter((key) => !labels[key] || catalogLabel(t, key) !== labels[key]);
       expect({ code, problems, unread }).toEqual({ code, problems: [], unread: [] });

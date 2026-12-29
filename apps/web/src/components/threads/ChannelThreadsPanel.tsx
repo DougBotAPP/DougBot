@@ -1,10 +1,10 @@
-import type { Actor, ThreadActor, ThreadInfo } from "@dougbot/client";
-import { runsInChannel, useChannelThreads } from "@dougbot/client";
+import type { ThreadInfo } from "@dougbot/client";
+import { threadActivityIn, useChannelThreads } from "@dougbot/client";
 import { type ThreadWorkState, threadWorkState, threadWorkTone, threadWorkWord } from "@dougbot/client/lib/agent-work";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { STATUS_ICON } from "@dougbot/client/lib/issues";
 import { previewBody } from "@dougbot/client/lib/message-body";
-import { threadMessageCount, threadStatus, threadTitle } from "@dougbot/client/lib/threads";
+import { threadAuthor, threadFaces, threadMessageCount, threadStatus, threadTitle } from "@dougbot/client/lib/threads";
 import {
   AvatarStack,
   Button,
@@ -26,7 +26,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useEscClose } from "@/hooks/useEscClose";
-import { useStreamsStructural } from "@/realtime/context";
+import { threadSlice, useStreamsStructural } from "@/realtime/live-context";
 import { useThreadControls } from "./ThreadBits";
 import "./threads.css";
 
@@ -43,14 +43,6 @@ const fold = (value: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-
-const participantsOf = (thread: ThreadInfo): Actor[] =>
-  thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
-
-const actorOf = (a: ThreadActor): Actor => ({
-  type: a.type === "agent" ? "agent" : "person",
-  id: a.id ?? "",
-});
 
 const isThreadActive = (th: ThreadInfo, liveAgents: ReadonlyMap<string, string>) =>
   th.state === "open" && Boolean(threadWorkState(th, liveAgents.has(th.id)));
@@ -129,23 +121,13 @@ export function ChannelThreadsPanel({
   const archived = useChannelThreads(org.id, channelId, "archived", !hidden);
 
   // Live agent runs in this channel's threads, so a thread that just started working reflects it before refetch.
-  const liveByThread = useStreamsStructural((s) => {
-    const entries: string[] = [];
-    for (const r of runsInChannel(s, channelId)) {
-      if (r.threadId && r.status !== "failed") entries.push(`${r.threadId}=${r.agentId}`);
-    }
-    entries.sort();
-    return entries.join("\n");
-  });
-  const liveAgents = useMemo(() => {
-    const map = new Map<string, string>();
-    if (!liveByThread) return map;
-    for (const line of liveByThread.split("\n")) {
-      const eq = line.indexOf("=");
-      if (eq > 0 && !map.has(line.slice(0, eq))) map.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    return map;
-  }, [liveByThread]);
+  const { workers: liveAgents } = useStreamsStructural(
+    (s) => ({ workers: threadActivityIn(s, channelId).workers }),
+    (a, b) =>
+      a.workers === b.workers ||
+      (a.workers.size === b.workers.size && [...a.workers].every(([id, agent]) => b.workers.get(id) === agent)),
+    threadSlice(channelId),
+  );
 
   const threads = list.data?.threads ?? [];
   const archivedThreads = archived.data?.threads ?? [];
@@ -190,9 +172,9 @@ export function ChannelThreadsPanel({
       if (last) {
         const preview = previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind);
         if (fold(preview).includes(query)) return true;
-        if (fold(actors.name(actorOf(last.author))).includes(query)) return true;
+        if (fold(actors.name(threadAuthor(last.author))).includes(query)) return true;
       }
-      return participantsOf(th).some((p) => fold(actors.name(p)).includes(query));
+      return threadFaces(th.participants).some((p) => fold(actors.name(p)).includes(query));
     });
   }, [source, query, t, actors]);
 
@@ -465,7 +447,7 @@ function ThreadPanelCard({
   const { t } = useTranslation();
   const actors = useActors();
   const title = threadTitle(thread);
-  const people = participantsOf(thread);
+  const people = threadFaces(thread.participants, 3);
   const status = threadStatus(thread);
   const work: ThreadWorkState | null = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
   const workTone = work ? threadWorkTone(work) : null;
@@ -478,7 +460,7 @@ function ThreadPanelCard({
   const last = thread.lastMessage;
   const rawPreview = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind).trim() : "";
   const showPreview = Boolean(last && rawPreview && fold(rawPreview) !== fold(title));
-  const lastAuthorName = last ? actors.name(actorOf(last.author)) : "";
+  const lastAuthorName = last ? actors.name(threadAuthor(last.author)) : "";
   const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
 
   const badge = work ? (
@@ -532,7 +514,7 @@ function ThreadPanelCard({
             ) : people.length > 0 ? (
               <span className="threads-panel__faces" aria-hidden="true">
                 <AvatarStack>
-                  {people.slice(0, 3).map((p) => (
+                  {people.map((p) => (
                     <ActorAvatar key={actorKey(p)} actor={p} name={actors.name(p)} size="xs" framed />
                   ))}
                 </AvatarStack>

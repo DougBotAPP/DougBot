@@ -171,3 +171,188 @@ test("cf43b835e4: paging adds only the cursor to the Drive filters, including ro
       }
     }
 });
+
+test("b91c0072b7: the audit list and both exports keep the same attribution and filters across pages", async () => {
+  const { api, sent } = capture();
+  for (const via of ids)
+    for (const waiting of [false, true])
+      for (const format of ["csv", "json"] as const) {
+        const input = {
+          via,
+          waiting,
+          format,
+          actorType: "person" as const,
+          actorId: via,
+          operation: "op",
+          before: "next",
+          limit: 3,
+          q: `  ${via}  `,
+          guardrailsOnly: !waiting,
+          configOnly: waiting,
+          outcome: ["failed" as const, "pending" as const],
+        };
+        const filters = {
+          via,
+          actorType: "person",
+          actorId: via,
+          q: via,
+          outcome: "failed,pending",
+          ...(waiting ? { waiting: "true", configOnly: "true" } : { guardrailsOnly: "true" }),
+        };
+        const url = new URL(api.orgs.auditExportUrl("o", input));
+        expect(url.pathname).toBe("/path/api/app/organizations/o/audit/export");
+        expect(Object.fromEntries(url.searchParams)).toEqual({ format, ...filters });
+        expect((await sent(api.orgs.audit("o", input), "GET", "/audit")).query).toEqual({
+          ...filters,
+          operation: "op",
+          before: "next",
+          limit: "3",
+        });
+      }
+});
+
+test("bb2145b74f: the reply rule stays on one channel and agent even when turned off", async () => {
+  const { api, sent } = capture();
+  for (const channel of ids)
+    for (const agent of ids)
+      for (const on of [true, false]) {
+        const path = `/channels/${encodeURIComponent(channel)}/members/agents/${encodeURIComponent(agent)}`;
+        expect((await sent(api.chat.setAutoReply("o", channel, agent, on), "PATCH", path)).body).toEqual({
+          autoReply: on,
+        });
+      }
+});
+
+test("44ddc04dda 5bdc6db20a 443166449c: control checks and takeovers agree on the screen, restart targets the browser", async () => {
+  const { api, sent } = capture();
+  for (const id of ids) {
+    const path = `/agents/${encodeURIComponent(id)}`;
+    for (const kind of [undefined, "browser", "desktop"] as const)
+      for (const seat of [undefined, "shared"] as const) {
+        const prefix = `${path}/${kind ?? "browser"}`;
+        expect((await sent(api.browser.agentControl("o", id, kind, seat), "GET", `${prefix}/control`)).query).toEqual(
+          seat ? { seat } : {},
+        );
+        for (const runId of [undefined, ...ids]) {
+          expect(
+            (await sent(api.browser.takeover("o", id, runId, kind, seat), "POST", `${prefix}/takeover`)).body,
+          ).toEqual({ ...(runId ? { runId } : {}), ...(seat ? { seat } : {}) });
+        }
+      }
+    expect((await sent(api.browser.restart("o", id), "POST", `${path}/browser/restart`)).body).toEqual({});
+  }
+});
+
+test("175649fa53: each invitation gets only the proof from its own link, even when accepted concurrently", async () => {
+  const api = createHttpApi({
+    baseUrl,
+    fetch: async (url, init) => {
+      const u = new URL(url);
+      expect(init.method).toBe("POST");
+      expect(init.body).toBe("{}");
+      expect(u.pathname).toStartWith("/path/api/app/invitations/");
+      expect(u.pathname).toEndWith("/accept");
+      return Response.json({
+        orgId: JSON.stringify([decodeURIComponent(u.pathname.split("/").at(-2) ?? ""), ...u.searchParams]),
+      });
+    },
+  });
+  await Promise.all(
+    ids.flatMap((token) =>
+      [undefined, "", ...ids].map(async (mail) => {
+        const { orgId } = await api.orgs.acceptInvitation(token, mail);
+        expect(JSON.parse(orgId)).toEqual(mail ? [token, ["mail", mail]] : [token]);
+      }),
+    ),
+  );
+});
+
+test("e5c76c0cc0: a card sends its optional vault choice in the same single delivery", async () => {
+  const { api, sent } = capture();
+  const box = { v: 1 as const, epk: "dummy", iv: "dummy", ct: "dummy" };
+  for (const id of ids)
+    for (const scope of [undefined, "personal", "team"] as const) {
+      const vault = scope ? { scope, allAgents: false, agentIds: [id], value: "dummy" } : undefined;
+      expect(
+        (
+          await sent(
+            api.secrets.deliver("o", id, box, vault),
+            "POST",
+            `/secret-requests/${encodeURIComponent(id)}/deliver`,
+          )
+        ).body,
+      ).toEqual(vault ? { box, vault } : { box });
+    }
+});
+
+test("a failed feature initialization is shared by concurrent calls and a later call can load again without replaying writes", async () => {
+  for (const count of [1, 2, 8]) {
+    const failed = new Error("unavailable");
+    let unavailable = false;
+    const writes: string[] = [];
+    const api = createHttpApi({
+      get fetch() {
+        if (unavailable) throw failed;
+        return async (url: string) => {
+          writes.push(url);
+          return new Response(null, { status: 204 });
+        };
+      },
+    });
+    const restart = api.browser.restart;
+    unavailable = true;
+    const failures = await Promise.allSettled(Array.from({ length: count }, () => restart("o", "a")));
+    expect(failures).toEqual(Array(count).fill({ status: "rejected", reason: failed }));
+    expect(writes).toEqual([]);
+    unavailable = false;
+    await restart("o", "b");
+    expect(writes).toEqual(["/api/app/organizations/o/agents/b/browser/restart"]);
+  }
+});
+
+test("c95d59908c review actions send one request with the right body for each review", async () => {
+  const { api, sent } = capture();
+  const gov = api.aiGovernance;
+  if (!gov) throw new Error("missing governance API");
+  for (const id of ids) {
+    const path = `/ai-governance/access-reviews/${encodeURIComponent(id)}`;
+    expect((await sent(gov.refreshReview("o", id), "POST", `${path}/refresh`)).body).toEqual({});
+    expect((await sent(gov.cancelReview("o", id), "POST", `${path}/cancel`)).body).toEqual({});
+    for (const decision of ["keep", "cut"] as const) {
+      const input = { itemIds: [id, ...ids], decision };
+      expect((await sent(gov.decideBatch("o", id, input), "POST", `${path}/decide-batch`)).body).toEqual(input);
+    }
+  }
+});
+
+test("9442b663eb older incident responses and operational totals both survive loading the feature", async () => {
+  for (const recentTotal of [undefined, 0, 1, 100]) {
+    const operationalSummary = recentTotal === undefined ? undefined : { recentTotal, openCount: 0, windowDays: 7 };
+    const body = { incidents: [], ...(operationalSummary ? { operationalSummary, operationalIncidents: [] } : {}) };
+    const api = createHttpApi({
+      baseUrl,
+      fetch: async (url, init) => {
+        expect(url).toBe(`${baseUrl}/api/app/organizations/o/ai-governance/incidents`);
+        expect(init.method).toBe("GET");
+        return Response.json(body);
+      },
+    });
+    const result = await api.aiGovernance?.incidents("o");
+    expect(result).toStrictEqual(body);
+    expect(result?.operationalSummary?.recentTotal).toBe(recentTotal);
+  }
+});
+
+test("the shared outage client lists computers and posts only the selected agents and destination", async () => {
+  const { api, sent } = capture();
+  expect(await sent(api.machines.outages("o"), "GET", "/machines/outages")).toEqual({ query: {}, body: null });
+  for (const machine of ids)
+    for (const to of ids) {
+      const body = { agentIds: [...ids], target: { kind: "machine" as const, machineId: to } };
+      const request = api.machines.moveAgents("o", machine, body);
+      expect(await sent(request, "POST", `/machines/${encodeURIComponent(machine)}/move-agents`)).toEqual({
+        query: {},
+        body,
+      });
+    }
+});

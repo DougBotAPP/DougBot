@@ -27,14 +27,11 @@ import {
   teamStatus,
   updateIssue,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 const { artifacts, auditLog, issues, videoReviews } = schema;
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const item = (over: Partial<PortalItem> = {}): PortalItem => ({
   client: "acme",
@@ -270,7 +267,7 @@ describe("portal-task-sync pure mapping and safety rules", () => {
 
 describe("portal-task-sync integration: lifecycle, activity, audit, final files, backfill, daily views", () => {
   test("full portal lifecycle records auto issue_activity and org-scoped audit_log and closes only on published", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const post = item({ createdAt: new Date().toISOString() });
     const portal = createFakeApprovalPortal({ items: [post] });
@@ -335,7 +332,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   });
 
   test("attaching a final deliverable file by assignee moves creation task to in_review automatically", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const editor = await addMember(f.db, f.org.id, "member", "Diego");
     const other = await addMember(f.db, f.org.id, "member", "Bia");
@@ -397,7 +394,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   });
 
   test("review event hook moves linked task to in_review on submit and back to in_progress on changes", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const task = await createIssue(deps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Vídeo institucional",
@@ -423,7 +420,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   });
 
   test("backfill logs dry-run counts, applies safely, protects done and recent manual overrides, and is idempotent", async () => {
-    f = await setup();
+    const f = await setup();
     const logs: { msg: string; details?: Record<string, unknown> }[] = [];
     const deps = {
       db: f.db,
@@ -487,7 +484,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   });
 
   test("daily work views (teamAgenda, openTasksBrief, myPortalWork, teamStatus) separate in_review from creation work", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const editor = await addMember(f.db, f.org.id, "member", "Diego");
     const today = "2026-11-18";

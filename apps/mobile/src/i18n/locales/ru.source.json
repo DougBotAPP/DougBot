@@ -1,8 +1,6 @@
 {
   "shared": true,
   "changes": {
-    "auth.server.appTooOld": {
-      "value": "Update the DougBot app to use {{host}}."
-    }
+    "auth.server.appTooOld": "Update the DougBot app to use {{host}}."
   }
 }

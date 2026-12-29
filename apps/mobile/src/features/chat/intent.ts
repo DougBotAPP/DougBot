@@ -1,4 +1,5 @@
 import type { Agent, Message } from "@dougbot/client";
+import { fold } from "@dougbot/ui/search";
 import type { IconName } from "@/ui";
 import { approvalIdOf, artifactsOf, questionOf } from "./logic";
 
@@ -32,8 +33,6 @@ export interface SuggestInput {
 const CODE = /\bPR\s*#?\d+|\bpull request\b|github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+|\bmerge\b/i;
 
 export const mentionsCodeChange = (text: string) => CODE.test(text);
-
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** The first person (not me) the text names by first name, as a whole word. */
 export function personNamed(text: string, people: SuggestInput["people"], meId: string | null) {

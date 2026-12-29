@@ -2,8 +2,10 @@ import type { Message } from "@dougbot/client";
 import { mentionsReader } from "@dougbot/client/lib/everyone";
 import { joinNames } from "@dougbot/client/lib/format";
 import { isMediaAfterReply } from "@dougbot/client/lib/media";
-import type { TimelineItem } from "@dougbot/client/lib/timeline";
 import type { TFunction } from "i18next";
+import type { timelineIndex } from "./run-slots";
+
+type Timeline = ReturnType<typeof timelineIndex>;
 
 /**
  * Scrolled up while things arrive: a "Novas" divider before the first unseen message, and the round button at the
@@ -13,30 +15,42 @@ import type { TFunction } from "i18next";
  */
 
 /** From `fromKey` to the end: how many someone else wrote, their authors in order, whether one @mentions me. */
-export function unseenOf(items: TimelineItem[], fromKey: string | null, meId: string, myHandle?: string) {
+export function unseenOf({ items, keys }: Timeline, fromKey: string | null, meId: string, myHandle?: string) {
   const authors: Message["author"][] = [];
   let count = 0;
   let mentionsMe = false;
   if (!fromKey) return { count, authors, mentionsMe };
-  const at = items.findIndex((i) => i.key === fromKey);
-  if (at < 0) return { count, authors, mentionsMe };
-  for (const item of items.slice(at)) {
-    if (item.kind !== "message" || isMediaAfterReply(item.message.meta)) continue;
+  const at = keys.get(fromKey);
+  if (at === undefined) return { count, authors, mentionsMe };
+  const seen = items.length - at > 12 ? new Map<Message["author"]["type"], Set<string | null>>() : null;
+  for (let i = at; i < items.length; i++) {
+    const item = items[i];
+    if (item?.kind !== "message" || isMediaAfterReply(item.message.meta)) continue;
     const a = item.message.author;
     if (a.type === "person" && a.id === meId) continue;
     count++;
     if (!mentionsMe) mentionsMe = mentionsReader(item.message, myHandle);
-    if (!authors.some((x) => x.type === a.type && x.id === a.id)) authors.push(a);
+    if (seen) {
+      const ids = seen.get(a.type);
+      if (ids?.has(a.id)) continue;
+      if (ids) ids.add(a.id);
+      else seen.set(a.type, new Set([a.id]));
+    } else if (authors.some((x) => x.type === a.type && x.id === a.id)) continue;
+    authors.push(a);
   }
   return { count, authors, mentionsMe };
 }
 
 /** The first row after `previousLastKey` (where the divider goes), or null when nothing is new. */
-export function firstNewKey(items: TimelineItem[], previousLastKey: string | undefined) {
+export function firstNewKey({ items, keys }: Timeline, previousLastKey: string | undefined) {
   if (previousLastKey === undefined) return null;
-  const at = items.findIndex((i) => i.key === previousLastKey);
-  const next = items.slice(at + 1).find((i) => i.kind === "message" && !isMediaAfterReply(i.message.meta));
-  return at < 0 ? null : (next?.key ?? null);
+  const at = keys.get(previousLastKey);
+  if (at === undefined) return null;
+  for (let i = at + 1; i < items.length; i++) {
+    const item = items[i];
+    if (item?.kind === "message" && !isMediaAfterReply(item.message.meta)) return item.key;
+  }
+  return null;
 }
 
 /**
@@ -46,21 +60,28 @@ export function firstNewKey(items: TimelineItem[], previousLastKey: string | und
  * when none is here.
  */
 export function landedKey(
-  items: TimelineItem[],
-  lastByRun: ReadonlyMap<string, string>,
+  { keys, lastByRun }: Timeline,
   runIds: ReadonlySet<string>,
-  before: ReadonlySet<string>,
+  before: Pick<ReadonlySet<string>, "has">,
 ) {
-  const keys = new Set([...runIds].flatMap((id) => lastByRun.get(id) ?? []));
-  return items.find((i) => keys.has(i.key) && !before.has(i.key))?.key ?? null;
+  let first = Infinity;
+  let result: string | null = null;
+  for (const id of runIds) {
+    const key = lastByRun.get(id);
+    if (key === undefined || before.has(key)) continue;
+    const at = keys.get(key);
+    if (at !== undefined && at < first) {
+      first = at;
+      result = key;
+    }
+  }
+  return result;
 }
 
-/** Of two rows' keys, the one higher up in `items`; the other when one is null or not there. */
-export function earlierKey(items: TimelineItem[], a: string | null, b: string | null) {
+/** The higher of the two divider candidates. Preserve the existing one when both are gone. */
+export function earlierKey({ keys }: Timeline, a: string | null, b: string | null) {
   if (!a || !b) return a ?? b;
-  const at = (key: string) => items.findIndex((i) => i.key === key);
-  const [ia, ib] = [at(a), at(b)];
-  return ib >= 0 && (ia < 0 || ib < ia) ? b : a;
+  return (keys.get(b) ?? Infinity) < (keys.get(a) ?? Infinity) ? b : a;
 }
 
 /** "2 novas", "Marina e Ada" (or "Marina, Ada e mais 2"), "Theo escrevendo", "mencionaram você": what applies. */

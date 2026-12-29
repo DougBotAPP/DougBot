@@ -13,11 +13,11 @@ import { I18nextProvider } from "react-i18next";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { ErrorState } from "@/components/Loading";
 import { BACK_SHOWN_MS } from "@/hooks/useServerBack";
-import { createI18n } from "@/i18n";
 import { createVersionWatch, reloadForNewVersion, resetVersionReload, startVersionWatch } from "@/lib/app-version";
 import { catchEarlyErrors, type ErrorSdk, reportError, startErrorReports } from "@/lib/error-reports";
 import { Route as RootRoute } from "@/routes/__root";
 import { createFakeApi } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());

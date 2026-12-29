@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { keys } from "../api/keys";
+import { invalidate, keys } from "../api/keys";
 
 /** A board changed (ADR 0135): its title, who sees it, its layout, a widget added or removed, deleted. */
 export const DASHBOARD_CHANGED = "dashboard.changed";
@@ -26,8 +26,7 @@ const isString = (v: unknown): v is string => typeof v === "string" && v.length 
 export function applyDashboardEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
   if (event.type !== DASHBOARD_CHANGED && event.type !== DASHBOARD_WIDGET) return false;
   const e = event as Partial<Record<"dashboardId" | "widgetId" | "status", unknown>> & { deleted?: unknown };
-  void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.dashboardHome(orgId) });
+  invalidate(qc, keys.dashboardList(orgId), keys.dashboardHome(orgId));
   if (isString(e.dashboardId)) {
     if (e.deleted === true) qc.removeQueries({ queryKey: keys.dashboard(orgId, e.dashboardId) });
     else void qc.invalidateQueries({ queryKey: keys.dashboard(orgId, e.dashboardId) });

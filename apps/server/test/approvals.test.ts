@@ -449,3 +449,26 @@ test("the pointer approves exactly the personal point displayed, with its versio
   expect(await version()).toBeUndefined();
   expect(pointEvents).toEqual(["wake", "published"]);
 });
+
+test("file edit rules round-trip every boolean transition per file and kind, invalid updates leave them alone", async () => {
+  const owner = browser(t);
+  await signUp(owner, "rules@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const url = (kind: string, file = "document-0001") =>
+    `/api/app/organizations/${orgId}/google-docs/${file}/edit-rule?kind=${kind}&channel=${channelId}`;
+  for (const kind of ["document", "presentation"]) {
+    const target = url(kind);
+    const set = (enabled: unknown) => owner(target, { method: "PUT", json: { enabled } });
+    const read = async (path = target) => (await owner(path)).json();
+    for (const enabled of [false, true, true, false, false]) {
+      const res = await set(enabled);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ enabled, canChange: true });
+      expect(await read()).toMatchObject({ enabled });
+      expect(await read(url(kind, "document-0002"))).toMatchObject({ enabled: false });
+      expect(await read(url(kind === "document" ? "presentation" : "document"))).toMatchObject({ enabled: false });
+      for (const invalid of ["false", null, 1, undefined]) expect((await set(invalid)).status).toBe(400);
+      expect(await read()).toMatchObject({ enabled });
+    }
+  }
+});

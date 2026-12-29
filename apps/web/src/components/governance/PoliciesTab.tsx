@@ -175,7 +175,7 @@ export function PoliciesTab({ overview }: { overview: GovernanceOverview }) {
             {t("governance.discard")}
           </Button>
           <Button variant="primary" loading={save.isPending} onClick={submit}>
-            {t("governance.save")}
+            {t("common.save")}
           </Button>
         </section>
       )}

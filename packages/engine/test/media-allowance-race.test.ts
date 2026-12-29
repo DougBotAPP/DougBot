@@ -105,13 +105,13 @@ const ctx = (): ToolContext =>
     toolUseId: `tool-${crypto.randomUUID()}`,
   }) as ToolContext;
 
-async function askVideo(zim: ZimMedia) {
+async function askVideo(zim: ZimMedia, quality?: string) {
   const deps: MediaDeps = { db: f.db, zimMedia: zim, artifacts: f.artifactDeps };
   const c = ctx();
   const tools = await createMediaGenerationToolSource(deps).tools(c);
   const video = tools.find((t) => t.name === GENERATE_VIDEO_TOOL);
   if (!video) throw new Error("generate_video isn't listed");
-  return video.execute({ model: VEO.id, prompt: "a storm at sea" }, c);
+  return video.execute({ model: VEO.id, quality, prompt: "a storm at sea" }, c);
 }
 
 async function clearMonth() {
@@ -174,5 +174,28 @@ test("a reservation left by a run that died stops counting after ten minutes, an
     { status: "reserved", credits: 10 },
     { status: "running", credits: CREDITS },
   ]);
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: 5000 });
+});
+
+test("an unknown price cannot bypass the allowance even if the service accepts the quality", async () => {
+  await clearMonth();
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: CREDITS });
+  const service = fakeService();
+  let quotes = 0;
+  service.zim.quote = async (request) => ({
+    model: VEO.id,
+    kind: "video",
+    aspect: "16:9",
+    seconds: 8,
+    audio: true,
+    quality: request.quality ?? "720p",
+    credits: ++quotes === 1 ? CREDITS : CREDITS + 1,
+  });
+  const first = await askVideo(service.zim, "new_quality");
+  expect(first.isError).toBeFalsy();
+  const next = await askVideo(service.zim, "new_quality");
+  expect(next.isError).toBe(true);
+  expect(service.calls).toHaveLength(1);
+  expect(await agentMonthSpent(f.db, f.org.id, f.agent.id)).toBe(CREDITS);
   await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: 5000 });
 });

@@ -16,12 +16,11 @@ import {
 import { mayKeepReferences } from "../src/cli-session/references";
 import type { HistoryMessageRow } from "../src/history/queries";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** A stable system prompt, and what changed in the turn (docs/adr/doug-0068-agent-as-cli-session.md §3). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const SYSTEM = "You are Dev.\n\n# Instructions\nBe brief.\n\n# Team\n- @ana\n\n# Rules\nNo secrets.";
 
@@ -52,7 +51,7 @@ test("a new session sends today's text whole; a resumed one keeps its text and g
 });
 
 test("on: an edit to the instructions keeps the session and its system text; the turn says what changed", async () => {
-  f = await setup();
+  const f = await setup();
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [
     { type: "usage", input: 40, output: 5, source: "plan", model: "claude-sonnet-5-5" },
@@ -90,7 +89,7 @@ test("on: an edit to the instructions keeps the session and its system text; the
 });
 
 test("bound CLI sessions receive recall once, and current activity, outside their cached system", async () => {
-  f = await setup({ contextTools: true });
+  const f = await setup({ contextTools: true });
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
   const handlers = createJobHandlers({
@@ -217,7 +216,7 @@ test("a section back to a version the session already has is pointed at, and wri
 });
 
 test("compaction resets delivery hashes and keeps the checks on previously visible rules and pages", async () => {
-  f = await setup();
+  const f = await setup();
   const orgId = f.org.id;
   const person = { type: "person" as const, userId: f.owner.id };
   const page = await createWikiPage({ db: f.db }, person, orgId, { title: "Contracts", body: "Net 30" });

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sectorFolders, sectorTab } from "@dougbot/client/lib/lab-list";
-import { movePin, pinnedOrder } from "@dougbot/client/lib/sidebar-view";
+import { movePin, pinnedOrder, SIDEBAR_VIEW_DEFAULT, sidebarPins } from "@dougbot/client/lib/sidebar-view";
 import { labHome, pinStep, withoutPinnedLab } from "../../src/features/chats/lab-list";
 import type { ConversationRow } from "../../src/features/chats/logic";
 import {
@@ -193,8 +193,35 @@ describe("the pinned rows in the person's order", () => {
 
   test("the phone saves the order and takes an unpinned row out of it, as the web", () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/chats/pins.ts"), "utf8");
-    expect(src).toContain("pinOrder: now.pinOrder?.filter((k) => k !== key)");
-    expect(src).toContain("movePin(");
+    expect(src).toContain("return sidebarPins(");
+    for (const to of [0, 1, 2, 3]) {
+      let view: typeof SIDEBAR_VIEW_DEFAULT = { ...SIDEBAR_VIEW_DEFAULT, pins, pinOrder: pinnedOrder(pins) };
+      const controls = sidebarPins({
+        view,
+        agents: [],
+        me: "me",
+        people: [],
+        channels: [],
+        full: () => {
+          throw new Error("unexpected full strip");
+        },
+        setView: (change) => {
+          const next = change(view);
+          if (!next.pins) throw new Error("missing saved pins");
+          view = { ...next, pins: next.pins };
+        },
+      });
+      controls.move("p:rosa", to);
+      expect(view.pinOrder?.[to]).toBe("p:rosa");
+      controls.toggle("agents", "bia");
+      const expected = ["a:ada", "a:bia", "c:g1"];
+      expected.splice(to, 0, "p:rosa");
+      const order = expected.filter((k) => k !== "a:bia");
+      expect(view.pinOrder).toEqual(order);
+      expect(
+        labHome(pinned, view.pins ?? pins, [], undefined, nameOf, null, view.pinOrder).pinned.map((r) => r.key),
+      ).toEqual(order);
+    }
   });
 });
 

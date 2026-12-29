@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { duplicateRoutines, memoryPlanOf, pauseDuplicateRoutines, reviewAgentMemory } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { channelRoutine } from "./routine-fixtures";
 
 /** A one-time cleanup of an agent (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("the plan keeps only ids it was shown, each once", () => {
   const ids = new Set(["a", "b", "c", "d"]);
@@ -27,7 +26,7 @@ test("the plan keeps only ids it was shown, each once", () => {
 });
 
 test("memory review: a dry run changes nothing; applied, it archives and merges, audited", async () => {
-  f = await setup();
+  const f = await setup();
   const item = async (content: string) => {
     const [row] = await f.db
       .insert(schema.contextItems)
@@ -81,7 +80,7 @@ test("memory review: a dry run changes nothing; applied, it archives and merges,
 });
 
 test("duplicate routines: found by prompt, target and trigger; applied, all but the oldest are paused", async () => {
-  f = await setup();
+  const f = await setup();
   const first = await channelRoutine(f, { name: "Ronda" });
   const second = await channelRoutine(f, { name: "Ronda (cópia)" });
   const other = await channelRoutine(f, { name: "Outra", prompt: "Outra coisa." });

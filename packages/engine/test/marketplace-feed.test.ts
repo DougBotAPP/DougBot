@@ -33,13 +33,9 @@ import {
   ValidationError,
   withdrawOwnFeedItem,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 const mpDeps = (fx: Fixture): MarketplaceDeps => ({ db: fx.db, blobs: fx.artifactDeps.blobs, pubsub: fx.pubsub });
 
@@ -72,7 +68,7 @@ async function publishedBot(fx: Fixture, instructions = "Answer every lead withi
 
 describe("the feed's signature", () => {
   test("a feed opens only with the key that signed it, and only as it was signed", async () => {
-    f = await setup();
+    const f = await setup();
     const { privateKey, publicKey } = keyPair();
     const body = await buildFeedBody(f.db);
     const signed = signFeed(body, privateKey);
@@ -89,7 +85,7 @@ describe("the feed's signature", () => {
   });
 
   test("a submission that looks like a credential, or the reserved author, is refused", async () => {
-    f = await setup();
+    const f = await setup();
     const content = {
       kind: "skill",
       slug: "leaky",
@@ -110,7 +106,7 @@ describe("the feed's signature", () => {
 
 describe("a listing on its way to every server", () => {
   test("with automatic review it is live at once; an item a person withdrew waits for one again", async () => {
-    f = await setup();
+    const f = await setup();
     const auto: MarketplaceFeedSource = { kind: "local", review: "auto" };
     const { agent, listing } = await publishedBot(f);
 
@@ -131,7 +127,7 @@ describe("a listing on its way to every server", () => {
   });
 
   test("sent, reviewed, read by the servers, installed, and its next version reaches the install", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = mpDeps(f);
     const { agent, listing } = await publishedBot(f);
 
@@ -191,7 +187,7 @@ describe("a listing on its way to every server", () => {
   });
 
   test("a refused submission tells its publisher why, and a member who isn't its publisher can't send it", async () => {
-    f = await setup();
+    const f = await setup();
     const { listing } = await publishedBot(f);
     await submitListingToFeed({ db: f.db }, local, f.owner.id, f.org.id, listing.id);
     const [queued] = await listFeedSubmissions(f.db);
@@ -215,7 +211,7 @@ describe("a listing on its way to every server", () => {
 
 describe("a server that reads the feed over the internet", () => {
   test("reads a signed feed, refuses a forged or an older one, and keeps what it had", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = mpDeps(f);
     const keys = keyPair();
     const { listing } = await publishedBot(f);
@@ -260,7 +256,7 @@ describe("a server that reads the feed over the internet", () => {
 
 describe("a link alone on the feed's site (addendum 2026-12-10)", () => {
   test("is live with no reviewer, out of the feed, signed by itself; listed once, it stays listed", async () => {
-    f = await setup();
+    const f = await setup();
     // People review the catalog: the link needs nobody.
     const people: MarketplaceFeedSource = { kind: "local", review: "people" };
     const { listing } = await publishedBot(f);
@@ -300,7 +296,7 @@ describe("a link alone on the feed's site (addendum 2026-12-10)", () => {
   });
 
   test("a link the operator took down waits for a person when shared again", async () => {
-    f = await setup();
+    const f = await setup();
     const { listing } = await publishedBot(f);
     const sent = await submitListingToFeed({ db: f.db }, local, f.owner.id, f.org.id, listing.id, new Date(), {
       unlisted: true,

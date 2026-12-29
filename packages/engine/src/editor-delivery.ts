@@ -10,12 +10,12 @@ import {
   type PortalJob,
   type PortalType,
 } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, isNull, rowsOf, schema, sql, textArray } from "@dougbot/db";
 import { cleanupFailedSend, portalColumnOf } from "./approval-portal";
 import { portalOf } from "./approval-portal-source";
 import { storedFileOfArtifact } from "./artifacts";
 import { afterApproveOf, type DesignDelivery } from "./design-delivery";
-import { ConflictError, ValidationError } from "./errors";
+import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { postKey } from "./file-reader";
 import { openTaskConversation } from "./issues";
@@ -27,7 +27,7 @@ import { backupCardFiles } from "./portal-card-backup";
 import { unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { syncReviewPostToCard } from "./review-gate";
-import { answerRounds, openRound } from "./review-rounds";
+import { answerRounds, indexEditorPosts } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import {
   cleanReviewText,
@@ -36,6 +36,7 @@ import {
   putFromDisk,
   queueReviewLight,
   type ReviewDecision,
+  recordReviewDecision,
   requireVideoReview,
   reviewSpot,
   reviewSummaries,
@@ -45,16 +46,7 @@ import {
   type VideoReviewSummary,
 } from "./video-reviews";
 
-const {
-  artifacts,
-  issues,
-  organizationMembers,
-  organizations,
-  users,
-  videoReviewNotes,
-  videoReviews,
-  videoReviewVersions,
-} = schema;
+const { artifacts, issues, organizationMembers, organizations, users, videoReviews, videoReviewVersions } = schema;
 type ReviewRow = typeof videoReviews.$inferSelect;
 
 /*
@@ -190,31 +182,116 @@ export async function editorPosts(db: Database, orgId: string): Promise<Set<stri
 }
 
 /** The portal's tick: each editor's post at the portal keeps where it stands there, read from the post itself. */
-export async function syncEditorStages(db: Database, orgId: string, items: PortalItem[]) {
-  const rows = await db
-    .select({ id: videoReviews.id, client: videoReviews.portalClient, delivery: videoReviews.delivery })
-    .from(videoReviews)
-    .where(
-      and(
-        eq(videoReviews.orgId, orgId),
-        sql`${videoReviews.senderUserId} is not null`,
-        sql`${videoReviews.delivery}->>'item' is not null`,
-      ),
-    );
-  let changed = 0;
-  for (const row of rows) {
-    const delivery = (row.delivery ?? {}) as DesignDelivery & { stage?: string };
-    const item = items.find((i) => i.id === delivery.item && i.client === row.client);
-    if (!item) continue;
-    const stage = portalColumnOf(item);
-    if (stage === delivery.stage) continue;
-    await db
-      .update(videoReviews)
-      .set({ delivery: { ...delivery, stage } })
-      .where(eq(videoReviews.id, row.id));
-    changed++;
-  }
-  return changed;
+export async function syncEditorStages(
+  db: Database,
+  orgId: string,
+  items: Pick<PortalItem, "client" | "id" | "status">[],
+) {
+  if (!items.length) return 0;
+  // Match the first occurrence of each pair. Patch the live document so a concurrent edit survives.
+  const stages = indexEditorPosts(items, portalColumnOf);
+  const stage = sql`p.stages -> ${videoReviews.portalClient} -> (${videoReviews.delivery}->>'item')`;
+  const changed = await db
+    .update(videoReviews)
+    .set({ delivery: sql`jsonb_set(${videoReviews.delivery},'{stage}',${stage})` })
+    .from(sql`(select ${JSON.stringify(stages)}::jsonb as stages) p`)
+    .where(sql`${videoReviews.orgId}=${orgId} and ${videoReviews.senderUserId} is not null
+      and jsonb_typeof(${videoReviews.delivery}->'item')='string'
+      and ${stage} is not null and ${videoReviews.delivery}->'stage' is distinct from ${stage}`)
+    .returning({ id: videoReviews.id });
+  return changed.length;
+}
+
+/** A manual submission and all the jobs it requires commit as one version (doug-0012, doug-0015). */
+export async function savePersonWork(
+  deps: Deps,
+  userId: string,
+  orgId: string,
+  input: {
+    existing: ReviewRow | null;
+    artifactId: string;
+    note: string;
+  } & ({ medium: "video" | "design"; title: string; pages: { artifactId: string }[] } | { toClient: boolean }),
+  create: (tx: Database) => Promise<typeof videoReviews.$inferInsert>,
+) {
+  const { existing, artifactId, note } = input;
+  const taskVideo = "toClient" in input;
+  const toClient = taskVideo && input.toClient;
+  const { title, pages, medium } = taskVideo ? { title: "", pages: [], medium: null } : input;
+  const review = await deps.db.transaction(async (tx) => {
+    const stamp = new Date();
+    const [row] = existing
+      ? await tx
+          .update(videoReviews)
+          .set({
+            version: sql`${videoReviews.version}+1`,
+            senderUserId: sql`coalesce(${videoReviews.senderUserId},${userId})`,
+            ...(title ? { title } : {}),
+            status: toClient ? "approved" : "in_review",
+            archivedReason: null,
+            decidedBy: toClient ? userId : null,
+            decidedAt: toClient ? stamp : null,
+            updatedAt: stamp,
+          })
+          .where(
+            and(
+              eq(videoReviews.orgId, orgId),
+              eq(videoReviews.id, existing.id),
+              taskVideo ? undefined : eq(videoReviews.senderUserId, userId),
+            ),
+          )
+          .returning()
+      : await tx
+          .insert(videoReviews)
+          .values(await create(tx))
+          .returning();
+    if (!row) {
+      if (!existing) throw new Error("review not inserted");
+      if (!taskVideo) throw new NotFoundError("No such review");
+      throw new ValidationError("No such review", "editor_delivery.bad_file");
+    }
+    const { id: reviewId, version } = row;
+    const [cut] = await tx
+      .insert(videoReviewVersions)
+      .values({ orgId, reviewId, version, artifactId, note, pages, editedBy: userId })
+      .returning({ id: videoReviewVersions.id });
+    if (!cut) throw new Error("version not inserted");
+    if (existing) await answerRounds(tx, reviewId, version);
+    if (medium !== "design") await queueReviewLight({ ...deps, db: tx }, orgId, cut.id);
+    if (toClient)
+      await enqueue(tx, {
+        orgId,
+        kind: EDITOR_SEND_JOB,
+        payload: { reviewId, version, kind: "version" },
+        maxAttempts: 4,
+      });
+    return row;
+  });
+  const what = medium === "design" ? " (a peça)" : medium === "video" ? " (o vídeo)" : "";
+  const action = toClient ? "com o ajuste que o cliente pediu: ela vai direto para ele no portal." : "para revisão.";
+  await line(
+    deps,
+    review,
+    { userId },
+    `Enviei a V${review.version} de «${review.title}»${what} ${action}${note ? `\n\n${note}` : ""}`,
+    "sent",
+  );
+  await syncTaskForReviewEvent(
+    { db: deps.db, pubsub: deps.pubsub },
+    orgId,
+    review,
+    toClient
+      ? { kind: "portal_stage", stage: "approval", fromStage: "adjusting", postStatus: "adjusted" }
+      : { kind: "team_review", reviewStatus: "in_review" },
+    {
+      actor: { type: "person", userId },
+      auditActor: { type: "person", id: userId },
+      details: { version: review.version, ...(medium ? { medium } : { toClient }) },
+    },
+  ).catch(() => {});
+  const [summary] = await reviewSummaries(deps.db, orgId, [review.id]);
+  if (!summary) throw new Error("review not found after send");
+  return { review: summary, toClient };
 }
 
 /**
@@ -266,31 +343,7 @@ export async function submitEditorVideo(
       "editor_delivery.with_client",
     );
   }
-  const stamp = new Date();
-  let versionId: string | null = null;
-  const reviewId = await deps.db.transaction(async (tx) => {
-    if (existing) {
-      const [review] = await tx.select().from(videoReviews).where(eq(videoReviews.id, existing.id)).for("update");
-      if (!review) throw new ValidationError("No such review", "editor_delivery.bad_file");
-      const version = review.version + 1;
-      const [added] = await tx
-        .insert(videoReviewVersions)
-        .values({ orgId, reviewId: review.id, version, artifactId: input.artifactId, note, editedBy: userId })
-        .returning({ id: videoReviewVersions.id });
-      versionId = added?.id ?? null;
-      await tx
-        .update(videoReviews)
-        .set({
-          version,
-          senderUserId: review.senderUserId ?? userId,
-          ...(toClient
-            ? { status: "approved" as const, archivedReason: null, decidedBy: userId, decidedAt: stamp }
-            : { status: "in_review" as const, archivedReason: null, decidedBy: null, decidedAt: null }),
-          updatedAt: stamp,
-        })
-        .where(eq(videoReviews.id, review.id));
-      return review.id;
-    }
+  return savePersonWork(deps, userId, orgId, { existing, artifactId: input.artifactId, note, toClient }, async (tx) => {
     // A new video of the task, numbered after the others. The first keeps the task's card; the next get their own when
     // they go to the client (`runEditorSend`).
     const part = siblings.reduce((most, r) => Math.max(most, r.taskPart ?? 1), 0) + 1;
@@ -307,75 +360,20 @@ export async function submitEditorVideo(
           ),
         );
     }
-    const [row] = await tx
-      .insert(videoReviews)
-      .values({
-        orgId,
-        agentId: null,
-        senderUserId: userId,
-        taskId: issue.id,
-        taskPart: part,
-        channelId: conversation.channelId,
-        threadId: conversation.rootId,
-        title: part === 1 ? issue.title.slice(0, 200) : partTitle(issue.title, part),
-        client: portalTask ? String(source.client) : "",
-        portalClient: portalTask ? String(source.client) : null,
-        portalCard: portalTask && source.cardId && part === 1 ? String(source.cardId) : null,
-      })
-      .returning({ id: videoReviews.id });
-    if (!row) throw new Error("video review not inserted");
-    const [added] = await tx
-      .insert(videoReviewVersions)
-      .values({ orgId, reviewId: row.id, version: 1, artifactId: input.artifactId, note, editedBy: userId })
-      .returning({ id: videoReviewVersions.id });
-    versionId = added?.id ?? null;
-    return row.id;
-  });
-  if (versionId) await queueReviewLight(deps, orgId, versionId);
-  const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
-  // The changes asked of them are answered by this version: the round's log says when.
-  if (existing && review) await answerRounds(deps.db, reviewId, review.version);
-  if (review) {
-    if (toClient) {
-      await enqueue(deps.db, {
-        orgId,
-        kind: EDITOR_SEND_JOB,
-        payload: { reviewId, version: review.version, kind: "version" },
-        maxAttempts: 4,
-      });
-      await line(
-        deps,
-        review,
-        { userId },
-        `Enviei a V${review.version} de «${review.title}» com o ajuste que o cliente pediu: ela vai direto para ele no portal.${note ? `\n\n${note}` : ""}`,
-        "sent",
-      );
-    } else {
-      await line(
-        deps,
-        review,
-        { userId },
-        `Enviei a V${review.version} de «${review.title}» para revisão.${note ? `\n\n${note}` : ""}`,
-        "sent",
-      );
-    }
-    await syncTaskForReviewEvent(
-      { db: deps.db, pubsub: deps.pubsub },
+    return {
       orgId,
-      review,
-      toClient
-        ? { kind: "portal_stage", stage: "approval", fromStage: "adjusting", postStatus: "adjusted" }
-        : { kind: "team_review", reviewStatus: "in_review" },
-      {
-        actor: { type: "person", userId },
-        auditActor: { type: "person", id: userId },
-        details: { version: review.version, toClient },
-      },
-    ).catch(() => {});
-  }
-  const [summary] = await reviewSummaries(deps.db, orgId, [reviewId]);
-  if (!summary) throw new Error("review not found after send");
-  return { review: summary, toClient };
+      agentId: null,
+      senderUserId: userId,
+      taskId: issue.id,
+      taskPart: part,
+      channelId: conversation.channelId,
+      threadId: conversation.rootId,
+      title: part === 1 ? issue.title.slice(0, 200) : partTitle(issue.title, part),
+      client: portalTask ? String(source.client) : "",
+      portalClient: portalTask ? String(source.client) : null,
+      portalCard: portalTask && source.cardId && part === 1 ? String(source.cardId) : null,
+    };
+  });
 }
 
 // ---------- the team decides ----------
@@ -390,72 +388,12 @@ export async function decidePersonVideo(
   review: ReviewRow,
   input: { decision: ReviewDecision; message?: string },
 ): Promise<VideoReviewSummary> {
-  const notes = await deps.db
-    .select({
-      id: videoReviewNotes.id,
-      atMs: videoReviewNotes.atMs,
-      endMs: videoReviewNotes.endMs,
-      page: videoReviewNotes.page,
-      kind: videoReviewNotes.kind,
-      x: videoReviewNotes.x,
-      y: videoReviewNotes.y,
-      areaWidth: videoReviewNotes.areaWidth,
-      areaHeight: videoReviewNotes.areaHeight,
-      body: videoReviewNotes.body,
-      attachments: videoReviewNotes.attachments,
-      author: users.name,
-    })
-    .from(videoReviewNotes)
-    .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
-    .where(
-      and(
-        eq(videoReviewNotes.reviewId, review.id),
-        eq(videoReviewNotes.version, review.version),
-        isNull(videoReviewNotes.sentAt),
-      ),
-    )
-    .orderBy(
-      sql`${videoReviewNotes.page} asc nulls first`,
-      sql`${videoReviewNotes.atMs} asc nulls first`,
-      asc(videoReviewNotes.createdAt),
-    );
-  const message = cleanReviewText(input.message ?? "");
-  if (input.decision === "changes" && notes.length === 0 && !message) {
-    throw new ValidationError("Say what to change: add a note first", "video_review.nothing_to_change");
-  }
-  const delivery = (review.delivery ?? null) as DesignDelivery | null;
-  if (delivery && delivery.state !== "failed") {
-    throw new ConflictError("This video is with the client already", "editor_delivery.with_client");
-  }
-  const stamp = new Date();
-  const [decided] = await deps.db
-    .update(videoReviews)
-    .set({
-      status: input.decision === "approve" ? "approved" : "changes",
-      decidedBy: userId,
-      decidedAt: stamp,
-      updatedAt: stamp,
-    })
-    .where(
-      and(
-        eq(videoReviews.id, review.id),
-        eq(videoReviews.version, review.version),
-        eq(videoReviews.status, review.status),
-      ),
-    )
-    .returning({ id: videoReviews.id });
-  if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
-  if (notes.length > 0) {
-    await deps.db
-      .update(videoReviewNotes)
-      .set({ sentAt: stamp })
-      .where(
-        inArray(
-          videoReviewNotes.id,
-          notes.map((n) => n.id),
-        ),
-      );
-  }
+  const { notes, message } = await recordReviewDecision(deps.db, userId, review, input, async () => {
+    const delivery = (review.delivery ?? null) as DesignDelivery | null;
+    if (delivery && delivery.state !== "failed") {
+      throw new ConflictError("This video is with the client already", "editor_delivery.with_client");
+    }
+  });
   const who = await mention(deps.db, review.orgId, review.senderUserId);
   const lines: string[] = [];
   const v = review.version;
@@ -488,15 +426,6 @@ export async function decidePersonVideo(
     }
   }
   await line(deps, review, { userId }, lines.join("\n"), input.decision);
-  if (input.decision === "changes") {
-    const [decider] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
-    await openRound(deps.db, review, {
-      askedByUserId: userId,
-      askedByName: decider?.name ?? "",
-      fromClient: false,
-      notes: notes.length + (message ? 1 : 0),
-    });
-  }
   await syncTaskForReviewEvent(
     { db: deps.db, pubsub: deps.pubsub },
     review.orgId,
@@ -962,46 +891,32 @@ export async function runEditorSend(
 
 // ---------- the final ----------
 
-/** Asks for the final once: the row says it is queued before the job exists, so two passes never queue two. */
-async function queueFinal(db: Database, orgId: string, reviewId: string) {
+/** Claim and enqueue together. A lost race has no effect, including on the returned count. */
+async function queueFinal(db: Database, orgId: string, reviewId?: string, retry = false) {
   const queued: EditorFinal = { state: "queued", at: now() };
-  const [claimed] = await db
-    .update(videoReviews)
-    .set({ final: queued })
-    .where(and(eq(videoReviews.id, reviewId), isNull(videoReviews.final)))
-    .returning({ id: videoReviews.id });
-  if (claimed) await enqueue(db, { orgId, kind: EDITOR_FINAL_JOB, payload: { reviewId }, maxAttempts: 6 });
+  // Match clientStageOf: the post wins, then its own task card, never a sibling's.
+  const target =
+    reviewId !== undefined
+      ? sql`r.id=${reviewId}`
+      : sql`r.sender_user_id is not null and r.delivery->>'state'='sent'
+    and exists (select from issues t where t.id=r.task_id and t.org_id=r.org_id and
+      case when jsonb_typeof(r.delivery->'stage')='string' then r.delivery->>'stage'
+           when r.portal_card<>'' and t.source->>'type'='portal' and t.source->'cardId'=to_jsonb(r.portal_card)
+           then t.source#>>'{synced,card,stage}' end = any(${textArray(CLIENT_APPROVED)}))`;
+  const result = await db.execute(sql`with claimed as (
+    update video_reviews r set final=${JSON.stringify(queued)}::jsonb
+    where r.org_id=${orgId} and ${retry ? sql`r.final->>'state'='failed'` : sql`r.final is null`} and ${target}
+    returning org_id,id
+  ), added as (
+    insert into outbox (id,org_id,kind,payload,max_attempts)
+    select gen_random_uuid(),org_id,${EDITOR_FINAL_JOB},jsonb_build_object('reviewId',id),6 from claimed returning 1
+  ) select count(*)::int as n from added`);
+  return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
 }
 
-/**
- * The posts the client approved since the last pass (the portal tick, ADR 9001 §11): an editor's video sent to the
- * client's approval whose card is now approved, scheduled or posted gets its final kept.
- */
-export async function queueEditorFinals(db: Database, orgId: string) {
-  const rows = await db
-    .select({
-      id: videoReviews.id,
-      source: issues.source,
-      delivery: videoReviews.delivery,
-      portalCard: videoReviews.portalCard,
-    })
-    .from(videoReviews)
-    .innerJoin(issues, eq(issues.id, videoReviews.taskId))
-    .where(
-      and(
-        eq(videoReviews.orgId, orgId),
-        sql`${videoReviews.senderUserId} is not null`,
-        isNull(videoReviews.final),
-        sql`${videoReviews.delivery}->>'state' = 'sent'`,
-      ),
-    );
-  let queued = 0;
-  for (const row of rows) {
-    if (!CLIENT_APPROVED.includes(clientStageOf(row, row.source) ?? "")) continue;
-    await queueFinal(db, orgId, row.id);
-    queued++;
-  }
-  return queued;
+/** The posts the client approved since the last pass (ADR 9001 §11). */
+export function queueEditorFinals(db: Database, orgId: string) {
+  return queueFinal(db, orgId);
 }
 
 /**
@@ -1098,8 +1013,6 @@ export async function runEditorFinal(
 /** "Try again" on a final whose backup failed. */
 export async function retryEditorFinal(deps: Pick<Deps, "db">, userId: string, orgId: string, reviewId: string) {
   const review = await requireVideoReview(deps.db, userId, orgId, reviewId);
-  const final = (review.final ?? null) as EditorFinal | null;
-  if (final?.state !== "failed") throw new ConflictError("Nothing to try again", "editor_delivery.nothing_to_retry");
-  await deps.db.update(videoReviews).set({ final: null }).where(eq(videoReviews.id, review.id));
-  await queueFinal(deps.db, orgId, review.id);
+  if (!(await queueFinal(deps.db, orgId, review.id, true)))
+    throw new ConflictError("Nothing to try again", "editor_delivery.nothing_to_retry");
 }

@@ -52,10 +52,6 @@ export function aboutParts(t: T, ref: LiveRef): { what: string; where: string } 
   return { what: selection.label, where: title };
 }
 
-/** Two selections are the same part of the file. */
-export const selectionKey = (s: LiveSelection | null | undefined) =>
-  s ? JSON.stringify([s.label, s.sheet, s.range, s.slide, s.shapes, s.point, s.text, s.block]) : "";
-
 // ── The line under the file ───────────────────────────────────────────────────────────────────────────────────────
 
 /** What the line under a file says (B · "Linha embaixo"). */

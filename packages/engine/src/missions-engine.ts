@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, gte, inArray, rowsOf, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, gte, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { publishApproval } from "./approvals";
 import type { BrainKind, BrainSession, BrainTurn, ToolResult } from "./brains/types";
 import { abortLocalRun, RUN_CANCEL_TOPIC } from "./cancel";
@@ -537,11 +537,12 @@ export async function missionReportSince(
         eq(messages.channelId, run.channelId),
         eq(messages.threadId, threadId),
         eq(messages.authorAgentId, run.agentId),
+        isNull(messages.deletedAt),
         gte(messages.createdAt, run.createdAt),
         sql`${messages.meta}->'missionReport' is not null`,
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
   return row?.body ?? "";
 }

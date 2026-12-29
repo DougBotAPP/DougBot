@@ -13,21 +13,22 @@ import {
   readGithubImport,
   ValidationError,
 } from "@dougbot/engine";
+import { IMPORT_FORMATS, IMPORT_SKIP_REASONS } from "@dougbot/tokens/imports";
 import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
+  described,
   errors,
   json,
   MULTIPART_SLACK_BYTES,
-  OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
   routineConnectorDeps,
-  sessionRoutes,
+  scalar,
 } from "./context";
 
 const tags = ["Agents"];
@@ -36,12 +37,12 @@ const ImportedFiles = z
   .object({
     files: z.array(
       z.object({
-        path: z.string().openapi({ description: "Relative to the linked folder, or the file's name." }),
-        text: z.string(),
+        path: described.text("Relative to the linked folder, or the file's name."),
+        text: scalar.text,
       }),
     ),
     skipped: z
-      .array(z.string())
+      .array(scalar.text)
       .optional()
       .openapi({ description: "Files that fit the list but not the limits (200 files, 8 MB), not read." }),
   })
@@ -52,12 +53,12 @@ const Key = z.string().min(1).max(200);
 /** Like the routines' schedule rule, but as other apps write it (nulls, no zone); the engine checks it. */
 const BundleRule = z.object({
   freq: z.enum(["once", "hourly", "daily", "weekly", "monthly", "yearly"]),
-  interval: z.number().int().optional(),
+  interval: scalar.optionalInteger,
   byWeekday: z.array(z.string().max(8)).max(14).optional(),
-  byMonthDay: z.array(z.number().int()).max(31).optional(),
-  byMonth: z.array(z.number().int()).max(12).optional(),
+  byMonthDay: z.array(scalar.integer).max(31).optional(),
+  byMonth: z.array(scalar.integer).max(12).optional(),
   bySetPos: z
-    .union([z.number().int(), z.array(z.number().int()).max(10)])
+    .union([scalar.integer, z.array(scalar.integer).max(10)])
     .nullable()
     .optional(),
   time: z.string().max(5).optional(),
@@ -74,7 +75,7 @@ const BundleRule = z.object({
  */
 const Bundle = z
   .object({
-    format: z.enum(["dougbot.bundle", "agenteschat.bundle"]),
+    format: z.enum(IMPORT_FORMATS),
     version: z.literal(1),
     source: z.object({
       app: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/),
@@ -107,7 +108,7 @@ const Bundle = z
           key: Key,
           name: z.string().max(200),
           topic: z.string().max(100_000),
-          agents: z.array(z.object({ key: Key, autoReply: z.boolean() })).max(IMPORT_LIMITS.agents),
+          agents: z.array(z.object({ key: Key, autoReply: scalar.boolean })).max(IMPORT_LIMITS.agents),
         }),
       )
       .max(IMPORT_LIMITS.channels),
@@ -157,32 +158,17 @@ const ImportPlan = z
     items: z.array(
       z.object({
         kind: z.enum(IMPORT_KINDS),
-        key: z.string(),
-        label: z.string(),
+        key: scalar.text,
+        label: scalar.text,
         action: z.enum(["create", "update", "unchanged", "skip"]),
-        reason: z
-          .enum([
-            "exists",
-            "model_not_in_catalog",
-            "invalid_skill",
-            "schedule_unsupported",
-            "schedule_in_past",
-            "secret_like",
-            "agent_not_picked",
-            "channel_not_picked",
-            "invalid",
-            "failed",
-            "too_many_routines",
-          ])
-          .optional()
-          .openapi({
-            description: "Why it is skipped; on a create or update, a note (default model, channel joined).",
-          }),
-        trimmed: z.array(z.string()).optional().openapi({ description: "Fields cut to fit our limits." }),
-        renamedTo: z.string().optional().openapi({
-          description: "The @handle an agent gets when it isn't the bundle's: that one was taken, or is an id.",
+        reason: z.enum(IMPORT_SKIP_REASONS).optional().openapi({
+          description: "Why it is skipped; on a create or update, a note (default model, channel joined).",
         }),
-        targetId: z.string().optional(),
+        trimmed: z.array(scalar.text).optional().openapi({ description: "Fields cut to fit our limits." }),
+        renamedTo: described.optionalText(
+          "The @handle an agent gets when it isn't the bundle's: that one was taken, or is an id.",
+        ),
+        targetId: scalar.optionalText,
       }),
     ),
   })
@@ -193,9 +179,9 @@ const ImportedFile = z
     status: z.enum(["created", "exists"]).openapi({
       description: "`exists`: the folder had a file with that name already, and it stays as it was.",
     }),
-    artifactId: z.uuid(),
-    title: z.string().openapi({ description: "`<folder>/<path>`." }),
-    folder: z.string().openapi({ description: "The agent's folder in the Drive: its name." }),
+    artifactId: scalar.uuid,
+    title: described.text("`<folder>/<path>`."),
+    folder: described.text("The agent's folder in the Drive: its name."),
   })
   .openapi("ImportedFile");
 
@@ -203,14 +189,14 @@ const ImportedSources = z
   .object({
     sources: z.array(
       z.object({
-        app: z.string().openapi({ description: "The app it came from (`openbotrun`, `openmausbot`, `dougbot`…)." }),
-        ref: z.string().openapi({ description: "The package or workspace in that app." }),
+        app: described.text("The app it came from (`openbotrun`, `openmausbot`, `dougbot`…)."),
+        ref: described.text("The package or workspace in that app."),
         counts: z.object({
-          agent: z.number().int(),
-          skill: z.number().int(),
-          channel: z.number().int(),
-          routine: z.number().int(),
-          note: z.number().int(),
+          agent: scalar.integer,
+          skill: scalar.integer,
+          channel: scalar.integer,
+          routine: scalar.integer,
+          note: scalar.integer,
         }),
       }),
     ),
@@ -225,9 +211,7 @@ const ImportedSources = z
  * items picked. Admins also download this workspace as a bundle.
  */
 export function agentImportRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   app.use(
     "/organizations/:orgId/imports",
     bodyLimit({
@@ -261,97 +245,84 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   };
 
-  endpoints.post(
-    "/organizations/{orgId}/agent-imports/github",
+  workspace.post(
+    "/agent-imports/github",
     {
       summary: "Read the files behind a GitHub link to import (nothing is saved)",
       description:
         "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            url: z
-              .string()
-              .max(2000)
-              .refine((value) => {
-                try {
-                  const u = new URL(value);
-                  return u.protocol === "https:" && ["github.com", "raw.githubusercontent.com"].includes(u.hostname);
-                } catch {
-                  return false;
-                }
-              }, "Only https://github.com or https://raw.githubusercontent.com links"),
-          }),
-        ),
-      },
-      responses: { 200: json(ImportedFiles), ...errors },
+      body: objectBody({
+        url: z
+          .string()
+          .max(2000)
+          .refine((value) => {
+            try {
+              const u = new URL(value);
+              return u.protocol === "https:" && ["github.com", "raw.githubusercontent.com"].includes(u.hostname);
+            } catch {
+              return false;
+            }
+          }, "Only https://github.com or https://raw.githubusercontent.com links"),
+      }),
+      responses: returns.ok(ImportedFiles),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const result = await readGithubImport(
         { db: deps.db, fetch: deps.extras?.http, resolveHost: deps.extras?.resolveHost, github },
-        c.get("user").id,
-        c.req.valid("param").orgId,
+        userId,
+        orgId,
         c.req.valid("json").url,
       );
       return c.json(result, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/imports",
+  workspace.post(
+    "/imports",
     {
       summary: "Plan (dryRun) or apply an import (admins)",
       description: `Every item comes back as create, update (made by an earlier import of this package and changed), unchanged or skip with the reason. Applying never brings chat history; routines arrive active (with their next run) and skills on for the agents that had them. One apply creates or updates at most ${IMPORT_LIMITS.perApply} items (\`import.too_many_items\`): apply a big import in chunks of \`pick\`, in the plan's order; each call is safe to repeat.`,
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            bundle: Bundle,
-            dryRun: z.boolean(),
-            pick: z
-              .array(z.string().max(300))
-              .max(20_000)
-              .optional()
-              .openapi({ description: "`kind:key` of the items to apply; default every item." }),
-          }),
-        ),
-      },
+      body: objectBody({
+        bundle: Bundle,
+        dryRun: scalar.boolean,
+        pick: z
+          .array(z.string().max(300))
+          .max(20_000)
+          .optional()
+          .openapi({ description: "`kind:key` of the items to apply; default every item." }),
+      }),
       responses: { 200: json(ImportPlan), ...errors, 413: errorResponse("Over 32 MB") },
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const blobs = deps.extras?.artifacts?.blobs;
       if (!blobs) throw new Error("storage is not configured on this server");
       const plan = await applyImport(
         { db: deps.db, blobs, pubsub: deps.adapters.pubsub, connectors: routineConnectorDeps(deps) },
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        c.req.valid("json") as unknown as Parameters<typeof applyImport>[3],
+        userId,
+        orgId,
+        c.req.valid("json"),
         NEW_AGENT_DEFAULTS,
       );
       return c.json(plan, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/imports/files",
+  workspace.post(
+    "/imports/files",
     {
       summary: "Copy one of an imported agent's files into its folder in the Drive (admins)",
       description:
         "The file lands as `<agent's name>/<path>`, keeping the source's folders, made by the agent and seen by the whole workspace. A name the folder already has is never overwritten (`exists`). Files with keys or sign-ins are refused (`import.secret_file`). The Drive's limits apply: 50 MB a file, the workspace's storage and daily uploads (409).",
-      request: {
-        params: OrgParams,
-        body: {
-          required: true,
-          content: {
-            "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary", description: "The file (≤ 50 MB)." }),
-                agentId: z.uuid(),
-                path: z.string().min(1).max(1000).openapi({ description: "Where it goes in the agent's folder." }),
-                note: z.string().max(500).optional().openapi({ description: "For its first version." }),
-              }),
-            },
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({
+              file: z.any().openapi({ type: "string", format: "binary", description: "The file (≤ 50 MB)." }),
+              agentId: scalar.uuid,
+              path: z.string().min(1).max(1000).openapi({ description: "Where it goes in the agent's folder." }),
+              note: z.string().max(500).optional().openapi({ description: "For its first version." }),
+            }),
           },
         },
       },
@@ -362,7 +333,7 @@ export function agentImportRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const artifacts = deps.extras?.artifacts;
       if (!artifacts) throw new Error("storage is not configured on this server");
       const form = c.req.valid("form");
@@ -374,7 +345,7 @@ export function agentImportRoutes(deps: AppDeps) {
         const maxMb = ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024;
         throw new ValidationError(`the file is too large (max ${maxMb} MB)`, "artifact.file_too_large", { maxMb });
       }
-      const copied = await copyImportedFile(artifacts, c.get("user").id, c.req.valid("param").orgId, {
+      const copied = await copyImportedFile(artifacts, userId, orgId, {
         agentId: form.agentId,
         path: form.path,
         name: form.file.name,
@@ -386,34 +357,32 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/imports",
+  workspace.get(
+    "/imports",
     {
       summary: "What this workspace brought from other apps (admins)",
       description:
         "One entry per source package, in the order they first came, with how many of each kind came. A channel that was here already isn't counted.",
-      request: { params: OrgParams },
-      responses: { 200: json(ImportedSources), ...errors },
+      responses: returns.ok(ImportedSources),
     },
-    async (c) => {
-      const sources = await importedSources(deps.db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const sources = await importedSources(deps.db, userId, orgId);
       return c.json({ sources }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/export",
+  workspace.get(
+    "/export",
     {
       summary: "Download this workspace as an import bundle (admins)",
       description:
         "Agents, skills (SKILL.md), public channels with their agents, scheduled routines and the memory everyone can see. Never keys, connections, computers, runs, usage, audit or messages.",
-      request: { params: OrgParams },
-      responses: { 200: json(Bundle), ...errors },
+      responses: returns.ok(Bundle),
     },
-    async (c) => {
-      const bundle = await exportBundle(deps.db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const bundle = await exportBundle(deps.db, userId, orgId);
       const day = new Date().toISOString().slice(0, 10);
-      return c.json({ ...bundle, format: "dougbot.bundle" as const }, 200, {
+      return c.json({ ...bundle, format: IMPORT_FORMATS[0] }, 200, {
         "content-disposition": attachmentDisposition(`dougbot-${day}.json`),
       });
     },

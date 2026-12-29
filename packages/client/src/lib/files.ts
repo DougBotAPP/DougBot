@@ -67,7 +67,7 @@ const PREVIEW: Record<string, PreviewKind> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "office-doc",
 };
 
-const extension = (name: string) => {
+export const extensionOf = (name: string) => {
   const m = /\.([a-z0-9]{1,8})$/i.exec(name.trim());
   return m?.[1]?.toLowerCase() ?? "";
 };
@@ -102,10 +102,9 @@ const PREVIEW_BY_EXTENSION: Record<string, PreviewKind> = {
  * `name`, when given, says what a generic type (`application/octet-stream`) doesn't, for Office files and sounds only.
  */
 export function previewKind(contentType: string, name?: string): PreviewKind | null {
-  const base = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  const byType = PREVIEW[base];
-  if (byType) return byType;
-  const byName = name ? PREVIEW_BY_EXTENSION[extension(name)] : undefined;
+  const base = previewType(contentType);
+  if (Object.hasOwn(PREVIEW, base)) return PREVIEW[base] ?? null;
+  const byName = name ? PREVIEW_BY_EXTENSION[extensionOf(name)] : undefined;
   if (byName === "audio") return !base || base === "application/octet-stream" ? byName : null;
   return byName && isOfficePreview(byName) ? byName : null;
 }
@@ -114,7 +113,7 @@ export function previewKind(contentType: string, name?: string): PreviewKind | n
  * What a file's name says its preview is ("tela.png"), for the box a message's attachment keeps before its details
  * load: a message names its files, their types come with each file.
  */
-export const previewKindOfName = (name: string): PreviewKind | null => PREVIEW_BY_EXTENSION[extension(name)] ?? null;
+export const previewKindOfName = (name: string): PreviewKind | null => PREVIEW_BY_EXTENSION[extensionOf(name)] ?? null;
 
 /** A file the viewer shows as a picture, with its zoom: a raster image small enough to load whole. */
 export const isPreviewImage = (content: { contentType: string; size: number }) =>
@@ -206,11 +205,11 @@ const BY_EXTENSION: Record<string, FileIconName> = {
 
 /** A JSON file, by its name or its type (`application/json`, `…+json`): the viewers show it formatted. */
 export const isJsonFile = (name: string, contentType = "") =>
-  extension(name) === "json" || /^application\/(?:[\w.-]+\+)?json$/.test(previewType(contentType));
+  extensionOf(name) === "json" || /^application\/(?:[\w.-]+\+)?json$/.test(previewType(contentType));
 
 /** An icon for a file from its name, then its type. */
 export function fileIcon(name: string, contentType = ""): FileIconName {
-  const byName = BY_EXTENSION[extension(name)];
+  const byName = BY_EXTENSION[extensionOf(name)];
   if (byName) return byName;
   const type = previewType(contentType);
   if (type.startsWith("image/")) return "image";
@@ -225,6 +224,11 @@ export function fileIcon(name: string, contentType = ""): FileIconName {
   return "file";
 }
 
+// A list shares at most nine unit/precision pairs. Discard them on language or Intl implementation changes.
+const byteFormats: Intl.NumberFormat[] = [];
+let byteLocale: string | undefined;
+let numberFormat = Intl.NumberFormat;
+
 /** "820 bytes", "1,2 MB" in the active locale (Intl units: no strings to translate). */
 export function formatBytes(locale: string, bytes: number) {
   const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
@@ -237,13 +241,20 @@ export function formatBytes(locale: string, bytes: number) {
   const digits = i === 0 || value >= 10 ? 0 : 1;
   // Rounded here too: the phone's engine (Hermes on iOS) drops `maximumFractionDigits` for a unit and wrote 38,882 MB.
   const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
-  return new Intl.NumberFormat(locale, {
+  if (byteLocale !== locale || numberFormat !== Intl.NumberFormat) {
+    byteFormats.length = 0;
+    byteLocale = locale;
+    numberFormat = Intl.NumberFormat;
+  }
+  const key = 2 * i + digits;
+  byteFormats[key] ??= new Intl.NumberFormat(locale, {
     style: "unit",
     unit: units[i],
     // English's short byte is "byte" whatever the count ("820 byte"): the long one is plural where it should be.
     unitDisplay: i === 0 ? "long" : "short",
     maximumFractionDigits: digits,
-  }).format(rounded);
+  });
+  return byteFormats[key].format(rounded);
 }
 
 /** Within the upload limit (checked before sending; the server checks again). Any type: only the size counts. */

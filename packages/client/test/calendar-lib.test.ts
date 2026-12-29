@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import {
+  addDays,
   type CalItem,
+  calendarEntries,
   collapseRoutines,
   dayEntries,
   dayRuns,
@@ -10,13 +13,18 @@ import {
   itemOwners,
   layoutBars,
   layoutDay,
+  moveSlot,
+  myRsvp,
   onDay,
+  type RunStack,
   rangeLabel,
   runStacks,
+  shiftDays,
   toItems,
   upcomingItems,
   viewDays,
 } from "../src/lib/calendar";
+import { calendarClock } from "../src/lib/zone-clock";
 
 const day = new Date(2026, 9, 14);
 const at = (h: number, m = 0, d = day) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
@@ -397,4 +405,266 @@ describe("routines on the calendar", () => {
     expect(next.filter((it) => it.routineId)).toHaveLength(1);
     expect(next.map((it) => it.key)).toContain("meet");
   });
+});
+
+test("every cluster uses the first free column, exactly its peak width, and only pure run columns shrink", () => {
+  forAll(
+    record({
+      year: pick([1965, 1970, 2026]),
+      slots: array(record({ top: int(0, 95), length: int(1, 10), px: int(0, 3), stack: bool }), { max: 40 }),
+    }),
+    ({ year, slots }) => {
+      const d = new Date(year, 5, 8),
+        events: CalItem[] = [],
+        stacks: RunStack[] = [],
+        heights = new Map<string, number>();
+      const intervals = slots
+        .map(({ top, length, px, stack }, i) => {
+          const key = String(i),
+            start = top * 15,
+            height = Math.min(length * 15, 1440 - start);
+          if (stack) stacks.push({ kind: "runs", key, top: start, height, runs: [], shown: 1, more: 0 });
+          else {
+            events.push(item(key, at(0, start, d), at(0, start + height, d)));
+            heights.set(key, px * HOUR_PX);
+          }
+          return { key, start, height, end: Math.min(1440, start + Math.max(height, stack ? 0 : px * 60)), stack };
+        })
+        .sort((a, b) => Number(a.stack) - Number(b.stack))
+        .sort((a, b) => a.start - b.start || b.end - a.end);
+      const expected = [];
+      while (intervals.length) {
+        const group: ((typeof intervals)[number] & { col: number })[] = [];
+        let end = 0,
+          peak = 0;
+        for (const row of intervals) {
+          if (group.length && row.start >= end) break;
+          const occupied = new Set(group.filter((x) => x.end > row.start).map((x) => x.col));
+          let col = 0;
+          while (occupied.has(col)) col++;
+          group.push({ ...row, col });
+          peak = Math.max(peak, occupied.size + 1);
+          end = Math.max(end, row.end);
+        }
+        intervals.splice(0, group.length);
+        const thin = Array.from({ length: peak }, (_, i) => i).filter(
+          (i) => group.some((x) => !x.stack) && group.every((x) => x.col !== i || x.stack),
+        );
+        for (const r of group)
+          expected.push([
+            r.key,
+            r.start,
+            r.height,
+            r.col,
+            peak,
+            thin.length,
+            thin.includes(r.col),
+            thin.filter((i) => i < r.col).length,
+          ]);
+      }
+      expect(
+        layoutDay(events, d, stacks, heights).map((p) => [
+          p.item.key,
+          p.top,
+          p.height,
+          p.col,
+          p.cols,
+          p.thins,
+          p.thin,
+          p.thinBefore,
+        ]),
+      ).toEqual(expected);
+    },
+  );
+});
+
+test("bda2c87f65: bars cover just the visible dates of each interval and reclaim the first unoccupied row", () => {
+  forAll(
+    record({ show: array(bool), slots: array(record({ start: int(-3, 18), length: int(1, 8) })) }),
+    ({ show, slots }) => {
+      const days = show.flatMap((yes, i) => (yes ? [addDays(day, i)] : []));
+      const items = slots.map(({ start, length }, i) =>
+        item(String(i), addDays(day, start), addDays(day, start + length), true),
+      );
+      const occupied: Set<number>[] = [];
+      const expected = [];
+      for (const it of [...items].sort((a, b) => +a.start - +b.start)) {
+        const indices = days.flatMap((d, i) => (it.start <= d && d < it.end ? [i] : []));
+        const from = indices[0];
+        if (from === undefined) continue;
+        let lane = 0;
+        while (indices.some((i) => occupied[lane]?.has(i))) lane++;
+        occupied[lane] ??= new Set();
+        for (const i of indices) occupied[lane]?.add(i);
+        expected.push({ item: it, from, span: indices.length, lane });
+      }
+      expect(layoutBars(items, days)).toEqual(expected);
+      expect(calendarEntries(items, days).map((g) => g.list.map((e) => e.item))).toEqual(
+        days.map((d) => items.filter((it) => it.start <= d && d < it.end).sort((a, b) => +a.start - +b.start)),
+      );
+    },
+  );
+});
+
+test("each band's daily total, first tick and failure precedence agree with individual runs", () => {
+  forAll(array(array(pick(["failed", "skipped", "ok", "silent"] as const), { max: 9 }), { max: 14 }), (dates) => {
+    const days = dates.map((_, i) => addDays(day, i));
+    const pastRuns = dates
+      .flatMap((statuses, i) => statuses.map((status, h) => ({ status, at: at(h, 0, days[i]) })))
+      .reverse();
+    const rows = collapseRoutines(
+      pastRuns.map(({ at, status }) => ({ ...run("r", at), key: String(+at), result: status })),
+      days,
+    );
+    for (const r of rows) if (r.runs) r.pastRuns = pastRuns;
+    const entries = dayRuns(rows, days);
+    for (const [i, statuses] of dates.entries()) {
+      const daily = entries.filter((e) => e.at.getTime() >= +addDays(day, i) && e.at.getTime() < +addDays(day, i + 1));
+      expect(daily.map((e) => [e.at.getHours(), e.count, e.status])).toEqual(
+        statuses.length < 4
+          ? statuses.map((s, h) => [h, 1, s])
+          : [[0, statuses.length, statuses.includes("failed") ? "failed" : statuses.at(-1)]],
+      );
+    }
+  });
+});
+
+test("0b45757ba0, f4cddfb992: forward and reverse drags, moves and scroll follow local hours through clock changes", () => {
+  const was = process.env.TZ;
+  try {
+    for (const [zone, date] of [
+      ["America/New_York", "2026-03-08"],
+      ["America/New_York", "2026-11-01"],
+      ["Australia/Lord_Howe", "2026-04-05"],
+      ["Australia/Lord_Howe", "2026-10-04"],
+      ["America/Sao_Paulo", "2018-11-04"],
+    ] as const) {
+      process.env.TZ = zone;
+      const d = new Date(`${date}T00:00:00`);
+      const local = calendarClock(zone, zone);
+      for (let minute = 0; minute <= 1440; minute += 15) {
+        const y = (minute * HOUR_PX) / 60;
+        const range = dragRange(d, y, y + HOUR_PX / 4);
+        expect(range).toEqual(dragRange(d, y + HOUR_PX / 4, y));
+        expect(range.end > range.start).toBe(true);
+        expect(range.start).toEqual(at(0, minute === 1440 ? 1410 : minute, d));
+        if (minute === 1425 || minute === 1440) expect(range.end).toEqual(addDays(d, 1));
+        if (minute >= 240 && minute < 1440) {
+          const start = at(0, minute, d),
+            meeting = item("m", start, at(0, minute + 15, d));
+          expect(local.shift(at(0, minute - 15, addDays(d, -1)), 1, 15)).toEqual(start);
+          expect(shiftDays(at(0, minute - 15, addDays(d, -1)), 1, 15)).toEqual(start);
+          expect(layoutDay([meeting], d)[0]).toMatchObject({ top: minute, height: 15 });
+          expect(initialScrollMinutes([meeting], [d])).toBe(Math.min(420, minute - 30));
+        }
+      }
+    }
+    process.env.TZ = "America/New_York";
+    const first = new Date("2026-11-01T05:55Z"),
+      second = new Date("2026-11-01T06:05Z");
+    expect(runStacks([run("a", first), run("b", second)], first).map((g) => g.top)).toEqual([65, 115]);
+    process.env.TZ = "UTC";
+    const clock = calendarClock("America/New_York", "UTC");
+    for (const offset of [5, 6])
+      for (let minute = 0; minute < 60; minute++) {
+        const original = new Date(Date.UTC(2026, 10, 1, offset, minute, 17, 513));
+        expect(clock.minute(original)).toBe(60 + minute);
+        expect(clock.shift(original, 0, 0)).toEqual(original);
+        if (minute < 45) expect(clock.shift(original, 0, 15)).toEqual(new Date(+original + 15 * 60_000));
+        expect(clock.shift(original, 1, 0)).toEqual(new Date(Date.UTC(2026, 10, 2, 6, minute, 17, 513)));
+        expect(clock.shift(new Date(Date.UTC(2026, 2, 8, 6, minute)), 0, 60)).toBeNull();
+      }
+    for (const [month, date, hours] of [
+      [2, 8, 23],
+      [10, 1, 25],
+    ] as const)
+      expect(+clock.dayStart(new Date(2026, month, date + 1)) - +clock.dayStart(new Date(2026, month, date))).toBe(
+        hours * 3600000,
+      );
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
+
+test("d4a0348250: only a person's invitation controls their answer, including a matching agent ID", () => {
+  forAll(
+    record({ id: int(0, 500), status: pick(["accepted", "declined", "needs_action"] as const), invited: bool }),
+    ({ id, status, invited }) => {
+      const rsvp = [
+        { type: "agent" as const, id: String(id), status: "accepted" as const },
+        { type: "person" as const, id: String(invited ? id : id + 1), status },
+      ];
+      for (const order of [rsvp, [...rsvp].reverse()])
+        expect(myRsvp({ rsvp: order }, String(id))).toBe(invited ? status : null);
+    },
+  );
+});
+
+test("f4cddfb992: moving changes the displayed start and keeps elapsed duration even when another clock changes", () => {
+  const was = process.env.TZ;
+  try {
+    for (const [device, zone, ymd] of [
+      ["America/New_York", "UTC", "2026-03-08"],
+      ["Australia/Lord_Howe", "Asia/Kathmandu", "2026-10-04"],
+      ["America/Sao_Paulo", "UTC", "2018-11-04"],
+      ["UTC", "America/New_York", "2026-11-01"],
+      ["UTC", "America/New_York", "2026-03-08"],
+    ] as const) {
+      process.env.TZ = device;
+      const clock = calendarClock(zone, device);
+      const focus = new Date(`${ymd}T12:00:00`);
+      const fmt = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: zone,
+        dateStyle: "short",
+        timeStyle: "short",
+        hourCycle: "h23",
+      });
+      const start = Date.parse(ymd);
+      const options = new Map<number, Date[]>();
+      for (let n = -720; n < 2160; n += 15) {
+        const d = new Date(start + n * 60000);
+        const label = fmt.format(d);
+        if (!label.startsWith(ymd)) continue;
+        const minute = Number(label.slice(-5, -3)) * 60 + Number(label.slice(-2));
+        const group = options.get(minute) ?? [];
+        group.push(d);
+        options.set(minute, group);
+      }
+      const events: CalItem[] = [];
+      for (const [minute, instants] of options)
+        for (const d of instants) {
+          const e = item(String(+d), d, new Date(+d + 900000));
+          events.push(e);
+          expect(clock.time("en-GB", d)).toBe(fmt.format(d).slice(-5));
+          expect(clock.minute(d)).toBe(minute);
+          expect(layoutDay([e], focus, [], new Map(), clock)[0]?.top).toBe(minute);
+          expect(initialScrollMinutes([e], [focus], clock)).toBe(Math.min(420, Math.max(0, minute - 30)));
+          for (const shift of [-60, -15, 0, 15, 60]) {
+            const next = minute + shift;
+            if (next < 0 || next >= 1440) continue;
+            const moved = moveSlot(e, clock, "move", 0, shift);
+            const choices = options.get(next);
+            if (!choices) expect(moved).toBeNull();
+            else {
+              if (!moved) throw new Error("Missing destination");
+              expect(choices).toContainEqual(moved.start);
+              expect(+moved.end - +moved.start).toBe(900000);
+            }
+          }
+        }
+      expect(calendarEntries(events, [focus], clock)[0]?.list.map((e) => e.item)).toEqual(
+        [...events].sort((a, b) => +a.start - +b.start),
+      );
+      const routines = events.map((e) => run("a", e.start));
+      const band = collapseRoutines(routines, [focus], clock);
+      expect(dayRuns(band, focus, clock).map((x) => x.count)).toEqual([events.length]);
+      expect(layoutBars(band, [addDays(focus, -1), focus, addDays(focus, 1)], clock)).toMatchObject([
+        { from: 1, span: 1 },
+      ]);
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
 });

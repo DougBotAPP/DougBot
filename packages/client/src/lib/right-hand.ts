@@ -16,6 +16,7 @@ import { CUSTOM_PROVIDER } from "./endpoints";
 import { agentGrammar } from "./grammar";
 import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { isRightHand, rightHandOf } from "./right-hand-id";
+import { rowLookup } from "./row-lookup";
 import { answerAfter } from "./team-plan";
 
 export { isRightHand, rightHandOf };
@@ -335,6 +336,20 @@ export function introCards(s: {
   return [];
 }
 
+const teams = new WeakMap<readonly Agent[], readonly Agent[]>();
+
+/** One filtered list per directory snapshot for the sidebar, first run and welcome cards. */
+export function teamWithoutRightHand(agents: readonly Agent[]) {
+  let team = teams.get(agents);
+  if (!team) {
+    team = agents.filter((a) => !isRightHand(a));
+    teams.set(agents, team);
+  }
+  return team;
+}
+
+const memberOf = rowLookup<Pick<Agent, "id">>((a) => a.id, "first");
+
 /**
  * A team agent has worked (`activeAt`: its last run's end, null while it never did): the person's first task had its
  * answer, or a routine ran. With no team there is no first task to wait for; before the statuses load, it waits.
@@ -342,7 +357,7 @@ export function introCards(s: {
 export const teamAnswered = (
   team: readonly Pick<Agent, "id">[],
   statuses: readonly Pick<AgentStatus, "agentId" | "activeAt">[] | undefined,
-) => team.length === 0 || (statuses?.some((s) => s.activeAt !== null && team.some((a) => a.id === s.agentId)) ?? false);
+) => team.length === 0 || (statuses?.some((s) => s.activeAt !== null && memberOf(team, s.agentId)) ?? false);
 
 /**
  * Why the right hand has no computer for anyone in this workspace, as its desktop's state says it (`reason`), by the

@@ -1,5 +1,6 @@
 import type { TeamAgendaTask } from "@dougbot/client";
-import { useMoveInQueue, useTeamAgenda } from "@dougbot/client";
+import { useTeamAgenda } from "@dougbot/client";
+import { dateFormat, dateOnly } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import {
   type AgendaItem,
@@ -7,32 +8,31 @@ import {
   addDays,
   agendaByAssignee,
   agendaInReview,
-  agendaView,
   daysBetween,
   localDay,
-  queueMoveFor,
   TEAM_AGENDA_DAYS,
-  tasksByDay,
 } from "@dougbot/client/lib/team-agenda";
 import { Button, Chip, GroupHeading, Segmented, Select } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
+import {
+  ALL,
+  chipDay,
+  keyOf,
+  type QueueDrag,
+  QueueGrip,
+  shortDay,
+  useTeamQueue,
+  WEEK,
+  WEEKS_AHEAD,
+} from "@/components/agenda/team-queue";
 import { useOrg } from "@/components/org-context";
-import { useQueueDrag } from "@/components/queue-drag";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import "@/pages/portal.css";
-
-/** Everyone, or one person's or agent's agenda (`person:<id>`, `agent:<id>`). */
-const ALL = "all";
-
-/** "Semana": every day of the week shown, none picked. */
-const WEEK = "week";
-/** How many weeks ahead the arrows reach. */
-const WEEKS_AHEAD = 8;
 
 /**
  * "Agenda da equipe" on Home, for owners and administrators: each person's (then each agent's) queue, the tasks they
@@ -53,57 +53,30 @@ export function TeamAgenda() {
   const from = addDays(today, weeks * TEAM_AGENDA_DAYS);
   const agenda = useTeamAgenda(org.id, from, TEAM_AGENDA_DAYS, admin).data;
   const [picked, setPicked] = useState(ALL);
-  const move = useMoveInQueue(org.id);
-  const [said, setSaid] = useState("");
-  // The drop reads what this render shows: set below, once the lanes are known.
-  const dropTo = useRef<(lane: string, id: string, index: number) => void>(() => {});
-  const drag = useQueueDrag({ enabled: admin, onDrop: (lane, id, index) => dropTo.current(lane, id, index) });
   const name = (a: TeamAgendaTask["assignee"]) =>
     a.type === "agent"
       ? (dir.anyAgent(a.id)?.name ?? t("channel.unknownAgent"))
       : (dir.memberById.get(a.id)?.name ?? t("channel.unknownPerson"));
   const everyone = agenda ? agendaByAssignee(agenda, name) : [];
   const inReviewAll = agenda ? agendaInReview(agenda) : [];
+  const { drag, said, moveTo, days, shownDay, chosen, counts, list, total } = useTeamQueue(
+    org.id,
+    everyone,
+    today,
+    from,
+    day,
+    picked,
+  );
   // Nothing at all to do or in review, this week or late: Home shows nothing here. Another week keeps the strip to come back.
   if (!admin || !agenda || (weeks === 0 && everyone.length === 0 && inReviewAll.length === 0)) return null;
 
-  const keyOf = (p: AgendaPerson) => `${p.assignee.type}:${p.assignee.id}`;
-  const chosen = picked === ALL ? [] : everyone.filter((p) => keyOf(p) === picked);
-  const whose = chosen.length > 0 ? chosen : everyone;
-  const inReviewShown =
-    chosen.length > 0
-      ? inReviewAll.filter((task) => `${task.assignee.type}:${task.assignee.id}` === picked)
-      : inReviewAll;
-  const week = agendaView(whose, { today, from, day: null });
-  const counts = tasksByDay(week);
-  const days = Array.from({ length: TEAM_AGENDA_DAYS }, (_, i) => addDays(from, i));
-  const shownDay = days.includes(day) ? day : null;
-  const list = agendaView(whose, { today, from, day: shownDay });
-  const total = list.reduce((n, p) => n + p.count, 0);
+  const inReviewShown = chosen
+    ? inReviewAll.filter((task) => `${task.assignee.type}:${task.assignee.id}` === picked)
+    : inReviewAll;
   const goWeek = (n: number) => {
     setWeeks(n);
     setDay(WEEK);
   };
-  /** `id` put at `index` among the other tasks `lane` shows: one move in that assignee's queue. */
-  const moveTo = (lane: string, id: string, index: number) => {
-    const shown = list.find((p) => keyOf(p) === lane);
-    const whole = everyone.find((p) => keyOf(p) === lane);
-    if (!shown || !whole) return;
-    const queue = whole.tasks.map((i) => i.task.id);
-    const at = queueMoveFor(
-      queue,
-      shown.tasks.map((i) => i.task.id),
-      id,
-      index,
-    );
-    if (!at) return;
-    move.mutate({ assignee: shown.assignee, taskId: id, afterId: at.afterId });
-    const others = shown.tasks.filter((i) => i.task.id !== id);
-    const number = shown.tasks.find((i) => i.task.id === id)?.task.number ?? 0;
-    setSaid(t("home.agenda.queue.moved", { number, place: Math.min(index, others.length) + 1, count: shown.count }));
-  };
-  dropTo.current = moveTo;
-
   return (
     <section className="home-sec team-agenda" aria-label={t("home.agenda.title")}>
       <GroupHeading
@@ -115,7 +88,7 @@ export function TeamAgenda() {
               size="sm"
               align="end"
               aria-label={t("home.agenda.who")}
-              value={chosen.length > 0 ? picked : ALL}
+              value={chosen ? picked : ALL}
               onValueChange={setPicked}
               options={[
                 { value: ALL, label: t("home.agenda.everyone") },
@@ -218,8 +191,6 @@ export function TeamAgenda() {
   );
 }
 
-type QueueDrag = ReturnType<typeof useQueueDrag>;
-
 function PersonAgenda({
   lane,
   person,
@@ -261,10 +232,7 @@ function PersonAgenda({
             place={i + 1}
             today={today}
             drag={drag}
-            onKey={(e) => {
-              const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-              if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-              e.preventDefault();
+            onStep={(step) => {
               const index = i + step;
               if (index < 0 || index >= person.tasks.length) return;
               onStep(item.task.id, index);
@@ -281,13 +249,13 @@ function QueueRow({
   place,
   today,
   drag,
-  onKey,
+  onStep,
 }: {
   item: AgendaItem;
   place: number;
   today: string;
   drag: QueueDrag;
-  onKey: (e: KeyboardEvent<HTMLButtonElement>) => void;
+  onStep: (step: -1 | 1) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -301,16 +269,7 @@ function QueueRow({
       data-lifted={drag.lifted === task.id || undefined}
       data-kind={kind}
     >
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="grip"
-        iconOnly
-        className="team-queue__grip"
-        aria-label={t("home.agenda.queue.move", { number: task.number })}
-        onKeyDown={onKey}
-        {...drag.handle(task.id)}
-      />
+      <QueueGrip className="team-queue__grip" task={task} drag={drag} onStep={onStep} />
       <span className="team-queue__place tabular" aria-hidden="true">
         {place}
       </span>
@@ -335,7 +294,7 @@ function QueueRow({
           )}
           {kind !== "late" && task.dueDate && (
             <Chip icon="calendar">
-              {t("home.agenda.due", { when: dayLabel(t, i18n.language, task.dueDate, today, true) })}
+              {t("home.agenda.due", { when: dayLabel(t, i18n.language, task.dueDate, today) })}
             </Chip>
           )}
           {kind === "now" && <Chip tone="info">{t(`home.agenda.status.${task.status as "in_progress"}`)}</Chip>}
@@ -347,33 +306,9 @@ function QueueRow({
   );
 }
 
-const dateOf = (day: string) => {
-  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
-
-/** "16 nov". */
-function shortDay(locale: string, day: string) {
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(dateOf(day));
-}
-
-/** "Hoje · segunda, 16", "Amanhã · terça, 17", "quarta, 18"; `short`: "hoje", "amanhã", "quarta, 18". */
-function dayLabel(t: TFunction, locale: string, day: string, today: string, short = false) {
-  const text = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric" }).format(dateOf(day));
+function dayLabel(t: TFunction, locale: string, day: string, today: string) {
   const away = daysBetween(today, day);
-  if (short && away === 0) return t("home.agenda.todayShort");
-  if (short && away === 1) return t("home.agenda.tomorrowShort");
-  if (short) return text;
-  if (away === 0) return t("home.agenda.today", { day: text });
-  if (away === 1) return t("home.agenda.tomorrow", { day: text });
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
-}
-
-/** A day in the strip: "Hoje", "Amanhã", then "ter. 17". */
-function chipDay(t: TFunction, locale: string, day: string, today: string) {
-  const away = daysBetween(today, day);
-  if (away === 0) return t("home.agenda.todayChip");
-  if (away === 1) return t("home.agenda.tomorrowChip");
-  const text = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(dateOf(day));
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+  if (away === 0) return t("home.agenda.todayShort");
+  if (away === 1) return t("home.agenda.tomorrowShort");
+  return dateFormat(locale, { weekday: "long", day: "numeric" }).format(dateOnly(day));
 }

@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Artifact, Issue, IssueColumn } from "@dougbot/client";
+import { folderChildren } from "@dougbot/client/lib/drive-folders";
 import { githubLinkLabel, isGithubLink } from "@dougbot/client/lib/github-link";
-import { conversationLine } from "@dougbot/client/lib/issues";
+import { conversationLine, STATUSES } from "@dougbot/client/lib/issues";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   cardPreview,
   cardShape,
@@ -11,7 +13,6 @@ import {
   changeKey,
   DRIVE_TYPES,
   driveConversations,
-  driveSections,
   fileMark,
   folderLine,
   gridRows,
@@ -81,17 +82,24 @@ const work = (state: NonNullable<Issue["work"]>["state"], steps: { tool: string;
 
 describe("a row's state in the list", () => {
   test("says only what its section doesn't", () => {
-    // The section already says these.
-    expect(listState(issue({ number: 1 }))).toBeNull();
-    expect(listState(issue({ number: 2, status: "in_progress" }))).toBeNull();
-    expect(listState(issue({ number: 3, status: "in_review" }))).toBeNull();
-    expect(listState(issue({ number: 4, status: "done" }))).toBeNull();
-    // What happens inside a section shows.
-    expect(listState(issue({ number: 5, status: "in_progress", work: work("running") }))).toBe("running");
-    expect(listState(issue({ number: 6, work: work("waiting_input") }))).toBe("waiting");
-    expect(listState(issue({ number: 7, status: "in_progress", work: work("stalled") }))).toBe("stalled");
+    // 58cf3830ef. Only live work, unresolved stalls and reviews with a PR add information.
     const pr = [{ number: 212, url: "https://x", openedBy: null }];
-    expect(listState(issue({ number: 8, status: "in_review", pullRequests: pr }))).toBe("review");
+    const workStates: Issue["work"][] = [
+      null,
+      work("running"),
+      work("waiting_input"),
+      work("waiting_approval"),
+      work("stalled"),
+      { ...work("stalled"), cleared: true },
+    ];
+    exhaust(product(STATUSES, workStates, [[], pr]), ([status, w, pullRequests]) => {
+      const row = listState({ status, work: w, pullRequests });
+      if (status === "done" || status === "canceled") expect(row).toBeNull();
+      else if (w?.state === "running") expect(row).toBe("running");
+      else if (w?.state.startsWith("waiting")) expect(row).toBe("waiting");
+      else if (w?.state === "stalled" && !w.cleared) expect(row).toBe("stalled");
+      else expect(row).toBe(status === "in_review" && pullRequests.length ? "review" : null);
+    });
   });
 });
 
@@ -224,6 +232,78 @@ describe("issue filters and sections", () => {
   });
   const plain = [col("c1", "todo", 0), col("c2", "in_progress", 1), col("c3", "in_review", 2), col("c4", "done", 3)];
 
+  // 5d635dff0c. Swipe order is fixed, including before columns load. Canceled comes last in done.
+  test("board property: stages, placement, order and conservation across column permutations", () => {
+    const pos = [-1, 0, 1];
+    exhaust(
+      product(pos, pos, [false, true], [null, "a", "b", "gone", "c4"], [false, true]),
+      ([a, b, reverse, columnId, loaded]) => {
+        const cols = loaded ? [col("a", "todo", a), col("b", "todo", b), ...plain.slice(1)] : [];
+        if (reverse) cols.reverse();
+        const tasks = STATUSES.map((status, n) => issue({ number: n, status, columnId }));
+        const original = JSON.stringify([tasks, cols]);
+        const first = a < b || (a === b && !reverse) ? "a" : "b";
+        const chosen = loaded ? (columnId === "a" || columnId === "b" ? columnId : first) : null;
+        const board = issueBoard(tasks, cols);
+        expect(board.map((s) => s.stage)).toEqual(["todo", "in_progress", "in_review", "done"]);
+        expect(board.map((s) => s.count)).toEqual([1, 1, 1, 2]);
+        expect(board.flatMap((s) => s.groups.flatMap((g) => g.items))).toEqual(tasks);
+        expect(columnOfIssue({ status: "todo", columnId }, cols)?.id ?? null).toBe(chosen);
+        const order = loaded ? [first, first === "a" ? "b" : "a"] : [];
+        expect(
+          columnChoices(cols)
+            .find((s) => s.stage === "todo")
+            ?.columns.map((c) => c.id) ?? [],
+        ).toEqual(order);
+        expect(board[0]?.groups.map((g) => g.column?.id ?? null)).toEqual(loaded ? order : [null]);
+        expect(board[0]?.groups.find((g) => g.items.length)?.column?.id ?? null).toBe(chosen);
+        expect(
+          issueSections(tasks, "open", null, cols)
+            .at(-1)
+            ?.groups.map((g) => g.column?.id ?? null),
+        ).toEqual([chosen]);
+        expect(JSON.stringify([tasks, cols])).toBe(original);
+      },
+    );
+  });
+
+  test("board property: blank names leave the default stage plain", () => {
+    exhaust(product(STATUSES, [null, "", "  ", "Ops"]), ([stage, name]) => {
+      const board = issueBoard([issue({ number: 1, status: stage })], [col("a", stage, 0, name)]);
+      expect(board.find((s) => s.count)?.showColumns).toBe(name === "Ops");
+    });
+  });
+
+  test("board property: urgency precedes rank and descending number only on the board", () => {
+    const states = [work("waiting_input"), work("running"), work("stalled"), null] as const;
+    const indexes = [0, 1, 2, 3] as const;
+    exhaust(product(indexes, indexes, [-1, 0, 1], [false, true]), ([x, y, rank, reverse]) => {
+      const tasks = [issue({ number: 1, work: states[x], boardRank: rank }), issue({ number: 2, work: states[y] })];
+      if (reverse) tasks.reverse();
+      const list = rank < 0 ? [1, 2] : [2, 1];
+      expect(issueSections(tasks, "open", null)[0]?.groups[0]?.items.map((i) => i.number)).toEqual(list);
+      expect(issueBoard(tasks)[0]?.groups[0]?.items.map((i) => i.number)).toEqual(
+        x === y ? list : x < y ? [1, 2] : [2, 1],
+      );
+    });
+  });
+
+  test("board property: assigning stale columns does not scan every column for every card", () => {
+    exhaust(product([4, 8, 10], [64, 128]), ([width, size]) => {
+      let reads = 0;
+      const columns = Array.from({ length: width }, (_, k) => ({
+        ...col(String(k), "todo", k),
+        get id() {
+          reads++;
+          return String(k);
+        },
+      }));
+      const list = Array.from({ length: size }, (_, number) => issue({ number, columnId: "gone" }));
+      expect(issueBoard(list, columns)[0]?.count).toBe(size);
+      expect(reads).toBeLessThanOrEqual(2 * size + 8 * width);
+    });
+  });
+
   test("one default column per stage: no column names, the board's order inside", () => {
     const tasks = [
       issue({ number: 1, columnId: "c1", boardRank: 3 }),
@@ -328,6 +408,21 @@ describe("issue row details", () => {
     expect(minutesSince(at(-3, NOW), NOW.getTime())).toBe(0);
   });
 
+  test("7dd353aefa: silent passes never become the current step, the last visible step or a line", async () => {
+    const pt = await translator("pt-BR");
+    const tools = ["pass", "read_file", "update_issue"];
+    exhaust(product(tools, tools, tools, [false, true]), ([a, b, c, running]) => {
+      const steps = [a, b, c].map((tool, i) => ({ tool, at: at(3 - i, NOW) }));
+      const visible = steps.filter((s) => s.tool !== "pass");
+      const lines = workLines(pt, steps, running);
+      expect(lines).toEqual(workLines(pt, visible, running));
+      expect(lines.at(-1)?.step).toEqual(visible.at(-1));
+      expect(currentStep(work(running ? "running" : "stalled", steps))).toEqual(
+        running ? (visible.at(-1) ?? null) : null,
+      );
+    });
+  });
+
   test("the work card's steps: the same words in a row once with how many, refused or waiting never 'Rodou'", async () => {
     const pt = await translator("pt-BR");
     const en = await translator("en");
@@ -408,6 +503,7 @@ describe("issue row details", () => {
 function artifact(over: Partial<Artifact> & { id: string }): Artifact {
   return {
     kind: "document",
+    audience: { kind: "workspace" },
     title: "Doc",
     version: 1,
     channelId: null,
@@ -444,22 +540,17 @@ describe("drive", () => {
     expect(kindKey(artifact({ id: "8", kind: "file", title: "x.zip" }))).toBe("file");
   });
 
-  test("sections: today, this week, then by month, newest first", () => {
-    const list = [
-      artifact({ id: "old", updatedAt: new Date(2026, 7, 3, 10).toISOString() }),
-      artifact({ id: "today", updatedAt: at(30, NOW) }),
-      artifact({ id: "sep2", updatedAt: new Date(2026, 8, 2, 10).toISOString() }),
-      artifact({ id: "week", updatedAt: new Date(2026, 9, 14, 10).toISOString() }),
-      artifact({ id: "sep1", updatedAt: new Date(2026, 8, 20, 10).toISOString() }),
-    ];
-    const s = driveSections(list, NOW);
-    expect(s.map((x) => [x.key, x.items.map((a) => a.id)])).toEqual([
-      ["today", ["today"]],
-      ["week", ["week"]],
-      ["2026-09", ["sep1", "sep2"]],
-      ["2026-08", ["old"]],
-    ]);
-    expect(s[2]?.label).toEqual({ kind: "month", year: 2026, month: 8 });
+  test("the grid keeps the files in order with at most one short row, last", () => {
+    for (let count = 0; count <= 100; count++) {
+      const files = Array.from({ length: count }, (_, i) => i);
+      const rows = gridRows(files);
+      expect(rows.flat()).toEqual(files);
+      expect(rows.map((row) => row.length)).toEqual(
+        Array(Math.floor(count / 2))
+          .fill(2)
+          .concat(count % 2 ? [1] : []),
+      );
+    }
     expect(gridRows([1, 2, 3])).toEqual([[1, 2], [3]]);
   });
 
@@ -519,25 +610,23 @@ const read = (file: string) => Bun.file(new URL(`../../src/features/${file}`, im
 
 describe("a task's number and title on one row; its conversation on the card", () => {
   test("the conversation line: how many, who (three faces), working or when; none before anyone wrote", () => {
-    const talk = (count: number, working = false) => ({
-      channelId: "c",
-      rootId: "m",
-      count,
-      lastAt: at(4, NOW),
-      participants: ["a", "b", "c", "d"].map((id) => ({ type: "person" as const, id })),
-      working,
+    // 1ec4be8748. A quiet conversation has no line. Faces retain participant order.
+    expect(conversationLine({ conversation: null })).toBeNull();
+    exhaust(product([0, 1, 7], [0, 1, 2, 3, 4, 8], [false, true]), ([count, size, working]) => {
+      const participants = Array.from({ length: size }, (_, i) => ({ type: "person" as const, id: String(i) }));
+      const lastAt = count ? at(4, NOW) : null;
+      const conversation = { channelId: "c", rootId: "m", count, lastAt, participants, working };
+      expect(conversationLine({ conversation })).toEqual(
+        count
+          ? {
+              count,
+              working,
+              lastAt,
+              people: participants.filter((_, i) => i < 3),
+            }
+          : null,
+      );
     });
-    expect(conversationLine(issue({ number: 1 }))).toBeNull();
-    expect(conversationLine(issue({ number: 2, conversation: null }))).toBeNull();
-    expect(conversationLine(issue({ number: 3, conversation: talk(0) }))).toBeNull();
-    const line = conversationLine(issue({ number: 4, conversation: talk(4) }));
-    expect(line).toEqual({
-      count: 4,
-      people: ["a", "b", "c"].map((id) => ({ type: "person", id })),
-      working: false,
-      lastAt: at(4, NOW),
-    });
-    expect(conversationLine(issue({ number: 5, conversation: talk(2, true) }))?.working).toBe(true);
   });
 
   test("the board card in the web card's three parts: the title whole, one row of facts, who has it and one state", async () => {
@@ -848,8 +937,9 @@ describe("Arquivos as the phone's file apps show it", () => {
       folder("d", null, "Marca", 2),
       folder("e", "d", "Logos", 9),
     ];
+    const index = folderChildren(tree);
     const line = (id: string) =>
-      folderLine(tree.find((f) => f.id === id) as (typeof tree)[number], tree, (n) => `${n} arquivos`, "pt-BR");
+      folderLine(tree.find((f) => f.id === id) as (typeof tree)[number], index, (n) => `${n} arquivos`, "pt-BR");
     expect(["a", "b", "c", "d"].map(line)).toEqual(["Ângulos, Reels", "4 arquivos", "0 arquivos", "2 arquivos"]);
   });
 

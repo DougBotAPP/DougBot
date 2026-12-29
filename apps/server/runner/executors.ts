@@ -517,28 +517,38 @@ export async function claudeAuth(
 /** Cursor's CLI, named `agent` since it was renamed from `cursor-agent`. */
 export const CURSOR_BIN = "agent";
 
+// Keep the first description of each model and stop as soon as the reported list is final.
+const MODEL_LIMIT = 60;
+function firstModels<T>(items: Iterable<T>, read: (item: T) => CursorModelInfo | undefined) {
+  const out = new Map<string, CursorModelInfo>();
+  for (const item of items) {
+    const model = read(item);
+    if (model && !out.has(model.id)) out.set(model.id, model);
+    if (out.size === MODEL_LIMIT) break;
+  }
+  return [...out.values()];
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
+const modelLines = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, "").split("\n");
+
 /**
  * `agent models` → the models its sign-in lists. One per line, `<id> - <label>` (or the id alone); a line that says
  * the plan includes it (`included`) marks it `inPlan`. Headers and anything that isn't a model id are skipped.
  */
 export function parseCursorModels(output: string): CursorModelInfo[] {
-  const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
-  for (const raw of clean.split("\n")) {
+  return firstModels(modelLines(output), (raw) => {
     const line = raw.replace(/^[\s*•>-]+/, "").trim();
     const m = /^([a-z0-9][\w.:/-]{0,79})(?:\s+[-–—:]\s+(.+))?$/i.exec(line);
-    if (!m?.[1] || !/[\d-]/.test(m[1]) || out.some((x) => x.id === m[1])) continue;
+    if (!m?.[1] || !/[\d-]/.test(m[1])) return undefined;
     const rest = m[2]?.trim() ?? "";
     const inPlan = /\bincluded\b/i.test(rest);
     const label = rest
       .replace(/\(?\s*(?:current|default|included(?: in (?:your )?plan)?)\s*\)?/gi, "")
       .trim()
       .slice(0, 80);
-    out.push({ id: m[1], ...(label ? { label } : {}), ...(inPlan ? { inPlan: true } : {}) });
-    if (out.length >= 60) break;
-  }
-  return out;
+    return { id: m[1], ...(label ? { label } : {}), ...(inPlan ? { inPlan: true } : {}) };
+  });
 }
 
 /** Cursor's CLI versions are dated (`2026.10.28-1a2b3c4`): an `agent` on the PATH that isn't Cursor's is skipped. */
@@ -561,17 +571,21 @@ export const OPENCODE_BIN = "opencode";
  * tier's. Anything that isn't a `provider/model` id is skipped.
  */
 export function parseOpencodeModels(output: string): CursorModelInfo[] {
-  const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  // The CLI sorts providers alphabetically. Keep two bounded prefixes so a late OpenCode
+  // model can still displace another provider, preserving encounter order within each group.
+  const own = new Set<string>(),
+    other = new Set<string>();
+  for (const raw of modelLines(output)) {
     const id = raw.trim();
-    if (!/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id) || id.length > 80 || out.some((x) => x.id === id)) continue;
-    const label = OPENCODE_FREE_MODELS.find((m) => m.id === id)?.label;
-    out.push({ id, ...(label ? { label } : {}), ...(isOpencodeFreeModel(id) ? { free: true } : {}) });
+    if (id.length > 80 || !/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id)) continue;
+    if (opencodeKeyReaches(id)) own.add(id);
+    else if (other.size < MODEL_LIMIT) other.add(id);
+    if (own.size === MODEL_LIMIT) break;
   }
-  // OpenCode's own models first: OpenCode 2 lists the providers alphabetically, and a computer whose environment shows
-  // one with a hundred models (Cloudflare's) would otherwise fill the 60 with it and leave OpenCode's out.
-  return out.sort((a, b) => Number(opencodeKeyReaches(b.id)) - Number(opencodeKeyReaches(a.id))).slice(0, 60);
+  return [...own, ...other].slice(0, MODEL_LIMIT).map((id) => {
+    const label = OPENCODE_FREE_MODELS.find((m) => m.id === id)?.label;
+    return { id, ...(label ? { label } : {}), ...(isOpencodeFreeModel(id) ? { free: true } : {}) };
+  });
 }
 
 /**
@@ -605,15 +619,11 @@ export const GROK_BIN = "grok";
  * 1.0.34). Anything else (its "Default model:" line, a sign-in notice) is skipped.
  */
 export function parseGrokModels(output: string): CursorModelInfo[] {
-  const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  return firstModels(modelLines(output), (raw) => {
     const id = /^\s*[*-]\s+([a-z0-9][\w.:/-]{0,79})(?:\s|$)/i.exec(raw)?.[1];
-    if (!id || out.some((x) => x.id === id)) continue;
-    out.push({ id });
-    if (out.length >= 60) break;
-  }
-  return out;
+    if (!id) return undefined;
+    return { id };
+  });
 }
 
 /** Grok Build's version line: `grok 1.0.34 (3736acbc8658) [stable]`; a `grok` that says anything else is skipped. */
@@ -632,15 +642,11 @@ export const AGY_BIN = "agy";
  * (High)`) or by spaces. A line without a slug and a name (a sign-in notice, `...`) is skipped.
  */
 export function parseAgyModels(output: string): CursorModelInfo[] {
-  const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  return firstModels(modelLines(output), (raw) => {
     const m = /^\s*([a-z0-9][\w.:/-]{0,79})(?:\t\s*| {2,})(\S.{0,79}?)\s*$/i.exec(raw);
-    if (!m?.[1] || !m[2] || out.some((x) => x.id === m[1])) continue;
-    out.push({ id: m[1], label: m[2] });
-    if (out.length >= 60) break;
-  }
-  return out;
+    if (!m?.[1] || !m[2]) return undefined;
+    return { id: m[1], label: m[2] };
+  });
 }
 
 /**
@@ -677,8 +683,7 @@ export function parseDevinModels(output: string): CursorModelInfo[] {
   const list = Array.isArray(data) ? data : rec(data) ? (data.models ?? data.data ?? data.items) : null;
   if (!Array.isArray(list)) return [];
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-  const out: CursorModelInfo[] = [];
-  for (const item of list) {
+  return firstModels(list, (item) => {
     const id = rec(item)
       ? text(item.uid) ||
         text(item.model_uid) ||
@@ -687,14 +692,12 @@ export function parseDevinModels(output: string): CursorModelInfo[] {
         text(item.slug) ||
         text(item.name)
       : text(item);
-    if (!MODEL_ID.test(id) || out.some((m) => m.id === id)) continue;
+    if (!MODEL_ID.test(id)) return undefined;
     const label = rec(item)
       ? text(item.display_name) || text(item.displayName) || text(item.label) || text(item.name)
       : "";
-    out.push({ id, ...(label && label !== id ? { label: label.slice(0, 80) } : {}) });
-    if (out.length >= 60) break;
-  }
-  return out;
+    return { id, ...(label && label !== id ? { label: label.slice(0, 80) } : {}) };
+  });
 }
 
 /**

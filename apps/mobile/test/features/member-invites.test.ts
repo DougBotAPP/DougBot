@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BatchInviteResult, InvitationWithStatus, OrgRole } from "@dougbot/client";
+import { pendingEmails } from "@dougbot/client/lib/join-requests";
 import {
   addressesLeft,
   addressState,
@@ -13,10 +14,10 @@ import {
   invitationRoles,
   invitationSender,
   invitersOf,
+  listedInvitations,
   memberActions,
   memberLine,
   offeredChannels,
-  pendingInvitations,
   readTyped,
   requestChips,
   sentWords,
@@ -90,7 +91,13 @@ describe("Membros e convites (ADR 0090)", () => {
       // Past its date, whatever the list said when it loaded.
       invitation({ id: "past", expiresAt: later(-1) }),
     ];
-    expect(pendingInvitations(list, NOW).map((i) => i.id)).toEqual(["new", "old"]);
+    const sent = list.map((i) => ({ ...i, email: `${i.id}@example.com` }));
+    const waiting = pendingEmails(sent, NOW.getTime());
+    expect(
+      listedInvitations(sent)
+        .filter((i) => waiting.has(i.email))
+        .map((i) => i.id),
+    ).toEqual(["new", "old"]);
   });
 
   test("an invitation's roles and line", async () => {
@@ -206,7 +213,9 @@ describe("Convidar pessoas (ADR 0090 §5)", () => {
       { email: "rui@example.com", status: "already_member" },
       { email: "x@bad", status: "invalid_email" },
     ];
-    expect(addressesLeft(addresses, results).map((a) => a.email)).toEqual(["x@bad", "nope"]);
+    const left = addressesLeft(addresses, results);
+    expect(left.map((a) => a.email)).toEqual(["x@bad", "nope"]);
+    expect(left.every((a) => addressState(a, new Set(), new Set()) === "bad")).toBe(true);
   });
 
   test("one toast says the whole batch", async () => {
@@ -318,8 +327,6 @@ describe("Convidar pessoas while it sends", () => {
     expect(invite).toContain(
       "const members = useHeldWhile(new Set(people.map((m) => m.email.toLowerCase())), inviteMany.isPending);",
     );
-    expect(invite).toMatch(
-      /const invited = useHeldWhile\(\s*new Set\(pendingInvitations\(invitations\)[^;]*\),\s*inviteMany\.isPending,\s*\);/,
-    );
+    expect(invite).toContain("const invited = useHeldWhile(pendingEmails(invitations), inviteMany.isPending);");
   });
 });

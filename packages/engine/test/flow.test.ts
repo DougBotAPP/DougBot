@@ -3,16 +3,15 @@ import type { RealtimeEvent } from "@dougbot/adapters";
 import { and, asc, eq, schema } from "@dougbot/db";
 import { ProviderError, systemText } from "@dougbot/providers";
 import { drainOutbox, listMessages, type OutboxJob, postPersonMessage } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const post = (fx: Fixture, body: string, threadId?: string) =>
   postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, { body, threadId });
 
 test("vertical slice: @mention → outbox → run → streamed reply → persisted message + usage", async () => {
-  f = await setup({
+  const f = await setup({
     reply: () => ({ chunks: ["Sure, ", "I'll check ", "the build."], usage: { inputTokens: 500, outputTokens: 30 } }),
   });
   const events: RealtimeEvent[] = f.listen(f.general.id);
@@ -110,7 +109,9 @@ test("vertical slice: @mention → outbox → run → streamed reply → persist
 });
 
 test("transient provider failures retry the job; the run completes on a later attempt", async () => {
-  f = await setup({ reply: (_req, n) => (n === 1 ? new ProviderError("overloaded", true, 529) : { chunks: ["ok"] }) });
+  const f = await setup({
+    reply: (_req, n) => (n === 1 ? new ProviderError("overloaded", true, 529) : { chunks: ["ok"] }),
+  });
   await post(f, "@dev hi");
   await drainOutbox(f.db, f.handlers);
   let [run] = await f.db.select().from(schema.agentRuns);
@@ -146,7 +147,7 @@ async function toldAboutRun(fx: Fixture, rounds = 1) {
 }
 
 test("a run that keeps failing on a provider outage parks on its last attempt, never told as a failed job", async () => {
-  f = await setup({ reply: () => new ProviderError("overloaded", true, 529) });
+  const f = await setup({ reply: () => new ProviderError("overloaded", true, 529) });
   await post(f, "@dev hi");
   const told = await toldAboutRun(f, 5);
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -158,7 +159,7 @@ test("a run that keeps failing on a provider outage parks on its last attempt, n
 });
 
 test("a request the provider rejects fails the run and is told as a failed job", async () => {
-  f = await setup({ reply: () => new ProviderError("provider rejected the request (400)", false, 400) });
+  const f = await setup({ reply: () => new ProviderError("provider rejected the request (400)", false, 400) });
   await post(f, "@dev hi");
   expect(await toldAboutRun(f)).toEqual(["1 failed: provider rejected the request (400)"]);
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -169,7 +170,7 @@ test("a request the provider rejects fails the run and is told as a failed job",
 });
 
 test("the account's own refusal (an invalid key) fails the run untold: the person sees why", async () => {
-  f = await setup({ reply: () => new ProviderError("invalid provider API key", false, 401) });
+  const f = await setup({ reply: () => new ProviderError("invalid provider API key", false, 401) });
   await post(f, "@dev hi");
   expect(await toldAboutRun(f)).toEqual([]);
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -177,7 +178,7 @@ test("the account's own refusal (an invalid key) fails the run untold: the perso
 });
 
 test("a refused request fails the run with the provider's words, credentials masked, on the run and its error step", async () => {
-  f = await setup({
+  const f = await setup({
     reply: () =>
       new ProviderError(
         "provider rejected the request (400 invalid_request_error): key sk-ant-test-key-in-the-error is not allowed",
@@ -196,7 +197,7 @@ test("a refused request fails the run with the provider's words, credentials mas
 });
 
 test("thinking a call went without is on its model_call step, the refusal's credentials masked", async () => {
-  f = await setup({
+  const f = await setup({
     reply: () => ({
       chunks: ["ok"],
       thinking: {
@@ -214,7 +215,7 @@ test("thinking a call went without is on its model_call step, the refusal's cred
 });
 
 test("an agent over budget waits for its budget without calling the model", async () => {
-  f = await setup({ budgetNanoUsd: 0 });
+  const f = await setup({ budgetNanoUsd: 0 });
   const events = f.listen(f.general.id);
   await post(f, "@dev hi");
   await drainOutbox(f.db, f.handlers);
@@ -228,7 +229,7 @@ test("an agent over budget waits for its budget without calling the model", asyn
 });
 
 test("a model refusal fails the run but still records usage", async () => {
-  f = await setup({
+  const f = await setup({
     reply: () => ({ chunks: [], stopReason: "refusal", usage: { inputTokens: 10, outputTokens: 0 } }),
   });
   await post(f, "@dev hi");

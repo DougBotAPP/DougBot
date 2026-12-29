@@ -15,7 +15,7 @@ import {
 } from "../src";
 import { houseInstructions } from "../src/doug-team/protected";
 import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 /*
  * The house's material never leaves through a tool (docs/adr/doug-0063-protected-house-material.md, doug-0136): a
@@ -60,20 +60,7 @@ async function rosaRun() {
     author: { type: "person", userId: f.owner.id },
     body: "faz uma capa",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { agentId: agent.id, status: "running" });
   const ctx: ToolContext = {
     db: f.db,
     orgId: f.org.id,

@@ -23,10 +23,10 @@ import { daysBetween, formatFullDate, formatShortDate, relativeTime } from "@dou
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { can } from "@dougbot/client/lib/permissions";
 import {
+  findPlanCard,
   PORTAL_COLUMNS,
   PORTAL_NO_LIST,
   PORTAL_TYPES,
-  planCards,
   portalArticle,
   portalArticleIsLong,
   portalCardApprovalReadiness,
@@ -123,7 +123,7 @@ export function CardDetailDialog({
   const fallbackLinks = usePortalClientLinks();
   const links = clientLinks ?? fallbackLinks;
   const plan = usePortalPlan(org.id, cardId ? client : null);
-  const card = cardId && plan.data ? (planCards(plan.data).find((c) => c.id === cardId) ?? null) : null;
+  const card = cardId ? (findPlanCard(plan.data, cardId) ?? null) : null;
   // A description being written is kept from a stray press outside or Esc.
   const [writing, setWriting] = useState(false);
   const [deleting, setDeleting] = useState(false);

@@ -11,7 +11,7 @@ import {
   useSetMemberRoles,
   useSettings,
 } from "@dougbot/client";
-import { type WorkPlaceNames, workDetail } from "@dougbot/client/lib/agent-work";
+import { type WorkPlaceNames, workDetail, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { canTalk, seesDetails } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -476,7 +476,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const channels = useChannels(org.id).data;
+  const names = workPlaceNames(dir.agentById, useChannels(org.id).data);
   const agentEntries = useAgentMenu();
   const openComputer = useOpenComputer();
   const opensComputer = useOpensComputer(agent);
@@ -489,7 +489,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const workingIn = useStreams((s) => agentWorkingIn(s, agent.id));
   const busy = workingIn !== null;
-  const here = workingIn ? channels?.find((c) => c.id === workingIn)?.name : undefined;
+  const here = workingIn ? names.channelName(workingIn) : undefined;
   const toComputer = opensComputer
     ? () => {
         onDone();
@@ -565,20 +565,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
           <>
             <dt>{t("profile.presence")}</dt>
             <dd>
-              {[
-                agentFaceWord(t, shown.presence),
-                agentWhy(
-                  t,
-                  shown,
-                  {
-                    agentName: (id) => dir.agentById.get(id)?.name,
-                    channelName: (id) => channels?.find((c) => c.id === id)?.name,
-                  },
-                  i18n.language,
-                ),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {[agentFaceWord(t, shown.presence), agentWhy(t, shown, names, i18n.language)].filter(Boolean).join(" · ")}
             </dd>
           </>
         )}

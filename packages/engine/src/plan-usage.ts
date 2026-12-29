@@ -1,27 +1,22 @@
-import {
-  type AccountKind,
-  isAccountKind,
-  type PlanUsage,
-  type PlanWindow,
-  type PlanWindowKind,
-} from "@dougbot/adapters";
-import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { isAccountKind, type PlanUsage, type PlanWindow, type PlanWindowKind } from "@dougbot/adapters";
+import { and, type Database, eq, gte, isNull, or, type SQL, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
-import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
+import { ACCESS_COLUMNS, canTalkTo, seesAgentDetails, speakerOf } from "./audience";
+import { ownSignInProven } from "./brains/select";
 import { sha256 } from "./crypto";
 import { NotFoundError } from "./errors";
-import { LISTED_ACCOUNT_STATUSES, type PlanServes, servesOf } from "./machine-accounts";
-import { requirePermission } from "./organizations";
+import { groupBy } from "./groups";
+import { LISTED_ACCOUNT_STATUSES, servesOf } from "./machine-accounts";
+import { can, type Membership, requirePermission } from "./organizations";
 import { ownSignInAccount } from "./own-sign-in";
-import { accountServes, ownSignInServes } from "./plan-access";
-import { type PromptCacheStats, promptCacheBy, promptCacheOf } from "./prompt-cache-usage";
-import { agentBudgetsThisMonth, budgetPercent, canViewCost, monthStartUtc } from "./usage";
+import { ownSignInServes, planAccounts } from "./plan-access";
+import { promptCacheBy, promptCacheOf } from "./prompt-cache-usage";
+import { agentBudgetsThisMonth, budgetPercent, monthStartUtc } from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
-const { usageRecords, agents, agentRuns, agentConsultations, machines, machineAccounts, users } = schema;
+const { usageRecords, agents, agentRuns, agentConsultations, machines, users } = schema;
 
 /*
  * The usage views (ADR 0063): Configurações › Uso (every plan account by
@@ -54,71 +49,16 @@ const WINDOW_MINUTES: Partial<Record<PlanWindowKind, number>> = {
 /** A model's own weekly window counts only that model's use. */
 const WINDOW_MODEL: Partial<Record<PlanWindowKind, string>> = { seven_day_opus: "opus", seven_day_sonnet: "sonnet" };
 
-export interface PlanWindowParts extends PlanWindow {
-  /** Each agent's estimated part of `usedPercent`, biggest first; null for a window of unknown length (no estimate). */
-  agents: { agentId: string; name: string; percent: number }[] | null;
-}
+export type PlanWindowParts = AppApi.PlanWindowParts;
 
-export interface PlanAccountInfo {
-  key: string;
-  machineId: string;
-  machineName: string;
-  kind: AccountKind;
-  /** Null: the computer's own sign-in ("Conta deste computador"). */
-  accountId: string | null;
-  /** Null for the computer's own sign-in (the app names it). */
-  label: string | null;
-  plan: string | null;
-  /** A key account's coding plan (`zai`, `kimi`…). */
-  provider: string | null;
-  /** Whose it is: its owner, or the person who connected the computer for its own sign-in. */
-  ownerName: string | null;
-  /** The viewer owns it. */
-  mine: boolean;
-  /** Its owner's eyes only. */
-  email: string | null;
-  signedOut: boolean;
-  /** Who it thinks for (ADR 0059 §3); null for the computer's own sign-in, which thinks for its pairer's agents. */
-  serves: PlanServes | null;
-  /**
-   * The same seat signed in on one computer by anyone in the workspace (its maker, plan and email, opaque): logins with
-   * one `seat` are one account, whoever connected them. Per computer, as "Quem usa" changes a computer's logins
-   * (`sameLogins`). Null where that isn't known (a key, or no email yet).
-   */
-  seat: string | null;
-}
+export type PlanAccountInfo = AppApi.PlanAccountInfo;
 
-/**
- * What a plan's use was for: work one agent handed another (the run a consultation started), a routine's run (in the
- * background, no long work behind it), or the rest, people's conversations (calls with no run too: the router).
- */
-export type UseKind = "handoffs" | "people" | "routines";
+export type UseKind = AppApi.PlanUseKind;
 const USE_KINDS: readonly UseKind[] = ["handoffs", "people", "routines"];
 /** The share of the week (in points of its percent) handoffs must reach, leading the other kinds, to suggest asking the agent directly. */
 const HANDOFF_HINT_PERCENT = 30;
 
-export interface PlanAccountUsage extends PlanAccountInfo {
-  /**
-   * The plan's windows as last reported, each with the agents' parts, and the models at a limit of their own that
-   * still hold (`models`: the quota per model, which the windows can't show); null: not known yet.
-   */
-  usage: (Omit<PlanUsage, "windows"> & { windows: PlanWindowParts[] }) | null;
-  /** This month per agent, biggest first; `now`: the agent thinks with this account today. */
-  agents: { agentId: string; name: string; tokens: number; now: boolean }[];
-  monthTokens: number;
-  /**
-   * This month's tokens by what they were for, with each kind's estimated part of the window the agents' list splits
-   * (the week, else the first with parts; null: none has parts). Kinds with neither are left out.
-   */
-  kinds: { kind: UseKind; tokens: number; percent: number | null }[];
-  /**
-   * Handoffs between agents led the week with at least 30 points: the agent that took most of that handed work,
-   * for the viewer to ask directly. Null otherwise, or when the viewer may not talk to it.
-   */
-  hint: { kind: "handoffs"; agentId: string } | null;
-  /** `view_usage` only: what the month's tokens would cost through the API; null when no model has a price. */
-  equivalentUsd?: number | null;
-}
+export type PlanAccountUsage = AppApi.PlanAccountUsage;
 
 interface Counts {
   input: number;
@@ -171,14 +111,9 @@ interface UsageRow extends Counts {
   bucket: string;
 }
 
-async function readUsage(
-  db: Database,
-  orgId: string,
-  since: Date,
-  opts: { agentId?: string; hourly?: boolean; planOnly?: boolean } = {},
-): Promise<UsageRow[]> {
+async function readUsage(db: Database, orgId: string, since: Date, scope?: SQL, hourly = false): Promise<UsageRow[]> {
   // A literal, never a parameter: Postgres must see the same expression in the select and the group by.
-  const fmt = sql.raw(opts.hourly ? `'YYYY-MM-DD"T"HH24'` : `'YYYY-MM-DD'`);
+  const fmt = sql.raw(hourly ? `'YYYY-MM-DD"T"HH24'` : `'YYYY-MM-DD'`);
   const bucket = sql<string>`to_char(${usageRecords.createdAt} at time zone 'UTC', ${fmt})`;
   // Literals inline for the same reason as `fmt`. The join is on the runs' primary key.
   const use = sql<UseKind>`case
@@ -216,8 +151,7 @@ async function readUsage(
         // on a key are recorded with its id but are no API use of its own (`agentBudgetsThisMonth`).
         or(eq(usageRecords.billedTo, "plan"), eq(usageRecords.kind, "agent")),
         sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
-        ...(opts.agentId ? [eq(usageRecords.agentId, opts.agentId)] : []),
-        ...(opts.planOnly ? [eq(usageRecords.billedTo, "plan")] : []),
+        scope,
       ),
     )
     .groupBy(
@@ -250,45 +184,10 @@ async function readUsage(
   });
 }
 
-interface Context {
-  machines: Map<
-    string,
-    {
-      name: string;
-      pairer: string | null;
-      pairerName: string | null;
-      own: Partial<Record<AccountKind, PlanUsage>>;
-      claudePlan: string | null;
-      claudeOut: boolean;
-      executors: schema.MachineExecutors | null;
-    }
-  >;
-  accounts: Map<string, { row: typeof machineAccounts.$inferSelect; ownerName: string | null }>;
-  /**
-   * A computer's own sign-in's key → the key of the account it is (`ownSignInAccount`): the same Claude account
-   * added there by the person who connected the computer is one row, never two
-   * (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27).
-   */
-  sameAs: Map<string, string>;
-  agents: Map<
-    string,
-    {
-      name: string;
-      machineId: string | null;
-      brain: string;
-      accountId: string | null;
-      ownerId: string | null;
-      archived: boolean;
-      audience: Pick<
-        typeof agents.$inferSelect,
-        "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId"
-      >;
-    }
-  >;
-}
+type Context = Awaited<ReturnType<typeof loadContext>>;
 
-async function loadContext(db: Database, orgId: string): Promise<Context> {
-  const [machineRows, accountRows, agentRows] = await Promise.all([
+async function loadContext(db: Database, orgId: string) {
+  const [machineRows, { accounts: accountRows, standIn }, agentRows] = await Promise.all([
     db
       .select({
         id: machines.id,
@@ -300,11 +199,7 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
       .from(machines)
       .leftJoin(users, eq(users.id, machines.pairedByUserId))
       .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt))),
-    db
-      .select({ row: machineAccounts, ownerName: users.name })
-      .from(machineAccounts)
-      .leftJoin(users, eq(users.id, machineAccounts.createdBy))
-      .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES))),
+    planAccounts(db, orgId, LISTED_ACCOUNT_STATUSES),
     db
       .select({
         id: agents.id,
@@ -314,55 +209,26 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
         accountId: agents.brainAccountId,
         ownerId: agents.ownerUserId,
         archivedAt: agents.archivedAt,
-        audience: {
-          audienceMode: agents.audienceMode,
-          audienceUserIds: agents.audienceUserIds,
-          audienceRoleIds: agents.audienceRoleIds,
-          ownerUserId: agents.ownerUserId,
-        },
+        audience: ACCESS_COLUMNS,
       })
       .from(agents)
       .where(eq(agents.orgId, orgId)),
   ]);
   const sameAs = new Map<string, string>();
+  const byMachine = groupBy(
+    accountRows.map((a) => a.row),
+    (r) => r.machineId,
+  );
   for (const m of machineRows) {
-    const account = ownSignInAccount(
-      m,
-      accountRows.map((a) => a.row),
-    );
+    const account = ownSignInAccount(m, byMachine.get(m.id) ?? []);
     if (account) sameAs.set(sourceKeyOf(m.id, "claude_code", null), sourceKeyOf(m.id, "claude_code", account.id));
   }
   return {
-    machines: new Map(
-      machineRows.map((m) => [
-        m.id,
-        {
-          name: m.name,
-          pairer: m.pairer,
-          pairerName: m.pairerName,
-          own: m.executors?.ownUsage ?? {},
-          claudePlan: m.executors?.claude?.plan ?? null,
-          claudeOut: m.executors?.claude?.loggedIn === false,
-          executors: m.executors ?? null,
-        },
-      ]),
-    ),
+    machines: new Map(machineRows.map((m) => [m.id, m])),
     accounts: new Map(accountRows.map((a) => [a.row.id, a])),
     sameAs,
-    agents: new Map(
-      agentRows.map((a) => [
-        a.id,
-        {
-          name: a.name,
-          machineId: a.machineId,
-          brain: a.brain,
-          accountId: a.accountId,
-          ownerId: a.ownerId,
-          archived: a.archivedAt !== null,
-          audience: a.audience,
-        },
-      ]),
-    ),
+    standIn,
+    agents: new Map(agentRows.map((a) => [a.id, a])),
   };
 }
 
@@ -370,7 +236,8 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
 const keyOf = (ctx: Context, key: string) => ctx.sameAs.get(key) ?? key;
 
 /** Usage rows by the keys the views show (`keyOf`). */
-const rekeyed = (ctx: Context, rows: UsageRow[]) => rows.map((r) => ({ ...r, key: keyOf(ctx, r.key) }));
+const rekeyed = (ctx: Context, rows: UsageRow[]) =>
+  ctx.sameAs.size ? rows.map((r) => ({ ...r, key: keyOf(ctx, r.key) })) : rows;
 
 /**
  * The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's.
@@ -379,7 +246,7 @@ const rekeyed = (ctx: Context, rows: UsageRow[]) => rows.map((r) => ({ ...r, key
  */
 function currentKey(ctx: Context, agentId: string): string | null {
   const a = ctx.agents.get(agentId);
-  if (!a || a.archived || !a.machineId || !isAccountKind(a.brain)) return null;
+  if (!a || a.archivedAt || !a.machineId || !isAccountKind(a.brain)) return null;
   // A computer's own sign-in thinks only for the agents of the person who connected it (ADR 0059 §3).
   const machine = ctx.machines.get(a.machineId);
   const ownServes = Boolean(machine) && ownSignInServes({ pairedByUserId: machine?.pairer ?? null }, a.ownerId);
@@ -389,22 +256,8 @@ function currentKey(ctx: Context, agentId: string): string | null {
     machine.executors?.mode !== "system" &&
     !(ownServes && ownSignInProven(machine.executors, a.brain))
   ) {
-    const owner = a.ownerId;
-    const kind = a.brain;
-    const rows = [...ctx.accounts.values()]
-      .map(({ row }) => row)
-      .filter(
-        (r) =>
-          r.machineId === a.machineId &&
-          r.kind === kind &&
-          r.status === "active" &&
-          r.accountRole === "queue" &&
-          accountServes(r, owner),
-      )
-      .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id))
-      .map((r) => ({ id: r.id, createdBy: r.createdBy, rank: r.useOrder }));
-    const pick = pickOwnSignInStandIn(rows, owner);
-    if (pick) return sourceKeyOf(a.machineId, kind, pick.id);
+    const pick = ctx.standIn(a.machineId, a.brain, a.ownerId);
+    if (pick) return sourceKeyOf(a.machineId, a.brain, pick.id);
   }
   if (!a.accountId && !ownServes) return null;
   return keyOf(ctx, sourceKeyOf(a.machineId, a.brain, a.accountId));
@@ -429,16 +282,16 @@ function accountOf(ctx: Context, key: string, viewerId: string | null): FoundAcc
         kind,
         accountId: null,
         label: null,
-        plan: kind === "claude_code" ? machine.claudePlan : null,
+        plan: kind === "claude_code" ? (machine.executors?.claude?.plan ?? null) : null,
         provider: null,
         ownerName: machine.pairerName,
         mine: viewerId !== null && machine.pairer === viewerId,
         email: null,
-        signedOut: kind === "claude_code" && machine.claudeOut,
+        signedOut: kind === "claude_code" && machine.executors?.claude?.loggedIn === false,
         serves: null,
         seat: null,
       },
-      usage: machine.own[kind] ?? null,
+      usage: machine.executors?.ownUsage?.[kind] ?? null,
     };
   }
   const found = ref ? ctx.accounts.get(ref) : undefined;
@@ -475,34 +328,23 @@ function accountOf(ctx: Context, key: string, viewerId: string | null): FoundAcc
 function windowStart(w: PlanWindow, now: number): number | null {
   const minutes = WINDOW_MINUTES[w.kind];
   if (!minutes) return null;
-  return (w.resetsAt ? Date.parse(w.resetsAt) : now) - minutes * 60_000;
+  const start = (w.resetsAt ? Date.parse(w.resetsAt) : now) - minutes * 60_000;
+  return Number.isFinite(new Date(start).getTime()) ? start : null;
 }
 
-/** The account's rows by hour since a window started (`only` its model's); null for a window of unknown length. */
-function windowRows(w: PlanWindow, key: string, hourly: UsageRow[], now: number): UsageRow[] | null {
+const windowReset = (w: PlanWindow, now: number) => w.usedPercent <= 0 || (w.resetsAt && Date.parse(w.resetsAt) <= now);
+
+/** Price the account's rows once for both the agent and use-kind shares of this window. */
+function windowShares(w: PlanWindow, hourly: UsageRow[], now: number) {
   const start = windowStart(w, now);
   if (start === null) return null;
   const from = new Date(start).toISOString().slice(0, 13);
   const only = WINDOW_MODEL[w.kind];
-  return hourly.filter((r) => r.key === key && r.bucket >= from && (!only || r.model?.includes(only)));
-}
-
-/**
- * Each part of a window, by `by` (an agent, a kind of use): its percent × that part's API-priced share of the
- * account's use since it started, biggest first; null for a window of unknown length.
- */
-function partsOf(
-  w: PlanWindow,
-  key: string,
-  hourly: UsageRow[],
-  now: number,
-  by: (r: UsageRow) => string,
-): { id: string; percent: number }[] | null {
-  const inWindow = windowRows(w, key, hourly, now);
-  if (inWindow === null) return null;
-  // A window that already reset is empty again: its parts are the next window's to tell.
-  if (w.usedPercent <= 0 || (w.resetsAt && Date.parse(w.resetsAt) <= now)) return [];
-  const rows = inWindow.map((r) => ({ id: by(r), tokens: tokensOf(r), nano: apiNano(r.model, r) }));
+  const rows = windowReset(w, now)
+    ? []
+    : hourly
+        .filter((r) => r.bucket >= from && (!only || r.model?.includes(only)))
+        .map((r) => ({ agentId: r.agentId, use: r.use, tokens: tokensOf(r), nano: apiNano(r.model, r) }));
   // A model without a price (Codex with no model chosen is stored as `codex`) weighs its tokens at the window's
   // average priced rate: a price is thousands of nano-USD per token, so a bare token count would weigh nothing.
   let pricedNano = 0;
@@ -513,75 +355,96 @@ function partsOf(
     pricedTokens += r.tokens;
   }
   const rate = pricedTokens > 0 ? pricedNano / pricedTokens : 1;
-  const weights = new Map<string, number>();
+  const agents = new Map<string, number>(),
+    kinds = new Map<UseKind, number>();
   let total = 0;
   for (const r of rows) {
     const weight = r.nano ?? r.tokens * rate;
-    weights.set(r.id, (weights.get(r.id) ?? 0) + weight);
+    agents.set(r.agentId, (agents.get(r.agentId) ?? 0) + weight);
+    kinds.set(r.use, (kinds.get(r.use) ?? 0) + weight);
     total += weight;
   }
-  return [...weights]
-    .map(([id, weight]) => ({ id, percent: Math.round(((w.usedPercent * weight) / total) * 10) / 10 }))
-    .filter((p) => p.percent > 0)
-    .sort((a, b) => b.percent - a.percent);
+  const parts = (weights: Map<string, number>) =>
+    [...weights]
+      .map(([id, weight]) => ({ id, percent: Math.round(((w.usedPercent * weight) / total) * 10) / 10 }))
+      .filter((p) => p.percent > 0)
+      .sort((a, b) => b.percent - a.percent);
+  return { agents: parts(agents), kinds: parts(kinds), rows };
 }
 
-/** Plan rows by hour since the earliest of these windows started (at most a month back); none without windows. */
-async function hourlySince(db: Database, ctx: Context, orgId: string, usages: (PlanUsage | null)[], now: Date) {
-  const starts = usages.flatMap((u) => u?.windows.map((w) => windowStart(w, now.getTime()) ?? Infinity) ?? []);
-  const earliest = Math.max(Math.min(...starts), now.getTime() - 32 * 86_400_000);
-  if (!Number.isFinite(earliest)) return [];
-  return rekeyed(ctx, await readUsage(db, orgId, new Date(earliest), { hourly: true, planOnly: true }));
+/** One account is exact, including its terminal alias. For a batch, group the candidates by canonical key afterwards. */
+function planScope(ctx: Context, plans: PlanAccountInfo[], since: Date) {
+  const { machineId, provider, brainAccountId, billedTo, createdAt } = usageRecords;
+  const single = plans.length === 1 ? plans[0] : undefined;
+  const terminal = (a: PlanAccountInfo) => keyOf(ctx, sourceKeyOf(a.machineId, a.kind, null)) === a.key;
+  const ids = new Set<string>();
+  for (const a of plans) {
+    if (a.accountId) ids.add(a.accountId);
+    if (terminal(a)) ids.add(a.machineId);
+  }
+  // Index candidates only. Computers and accounts can have identical UUIDs. readUsage keeps the exact instant.
+  return and(
+    eq(billedTo, "plan"),
+    sql`${machineId} is not null`,
+    sql`coalesce(${brainAccountId}, ${machineId}) = any(${`{${[...ids].join(",")}}`}::uuid[])`,
+    sql`(${createdAt} at time zone 'UTC')::date >= (${since.toISOString()}::timestamptz at time zone 'UTC')::date`,
+    single && eq(machineId, single.machineId),
+    single && eq(provider, single.kind),
+    single &&
+      or(
+        single.accountId ? eq(brainAccountId, single.accountId) : undefined,
+        terminal(single) ? isNull(brainAccountId) : undefined,
+      ),
+  );
 }
 
-/**
- * A plan's reading as the usage views show it: its windows with each agent's estimated part, and the models at a
- * limit of their own that still hold (`modelLimitOf`). The rest of the engine's bookkeeping stays where it is: this
- * is a reading for the person, never the switch ("Automático" and its turns decide by themselves).
- */
+/** Only accounts with estimates need hourly rows. ADR 0063 rounds the first bucket down to the UTC hour. */
+async function hourlySince(db: Database, ctx: Context, orgId: string, accounts: FoundAccount[], now: Date) {
+  let earliest = Infinity;
+  const plans: PlanAccountInfo[] = [];
+  for (const { info, usage } of accounts) {
+    let start = Infinity;
+    for (const w of usage?.windows ?? []) {
+      if (!windowReset(w, now.getTime())) start = Math.min(start, windowStart(w, now.getTime()) ?? Infinity);
+    }
+    if (!Number.isFinite(start)) continue;
+    earliest = Math.min(earliest, start);
+    plans.push(info);
+  }
+  if (!plans.length) return [];
+  const since = new Date(Math.max(Math.floor(earliest / 3_600_000) * 3_600_000, now.getTime() - 32 * 86_400_000));
+  return rekeyed(ctx, await readUsage(db, orgId, since, planScope(ctx, plans, since), true));
+}
+
+/** Keep only live model limits. Archived agents retain their names on earlier calls. */
 function usageForView(
   ctx: Context,
-  key: string,
-  usage: PlanUsage,
-  hourly: UsageRow[],
-  now: Date,
-): NonNullable<PlanAccountUsage["usage"]> {
-  const { models = {}, ...rest } = usage;
-  const held = Object.entries(models).filter(([id]) => modelLimitOf(models, id, now.getTime()));
-  return {
-    ...rest,
-    windows: usage.windows.map((w) => ({
-      ...w,
-      agents:
-        partsOf(w, key, hourly, now.getTime(), (r) => r.agentId)?.map((p) => ({
-          agentId: p.id,
-          // Archived agents too: their use still counts, and the app no longer lists them.
-          name: ctx.agents.get(p.id)?.name ?? "",
-          percent: p.percent,
-        })) ?? null,
-    })),
-    ...(held.length > 0 ? { models: Object.fromEntries(held) } : {}),
-  };
-}
-
-/**
- * The kinds of use of an account, and the hint. The window is the one the agents' list splits (`accountShares` in
- * the client): the week while it has parts, else the first window with parts.
- */
-function kindsOf(
   usage: PlanUsage | null,
-  key: string,
   rows: UsageRow[],
   hourly: UsageRow[],
   now: number,
   mayTalk: (agentId: string) => boolean,
-): Pick<PlanAccountUsage, "kinds" | "hint"> {
-  const parted = (usage?.windows ?? []).flatMap((w) => {
-    const parts = partsOf(w, key, hourly, now, (r) => r.use);
-    return parts && parts.length > 0 ? [{ w, parts }] : [];
-  });
-  const shown = parted.find((p) => p.w.kind === "seven_day") ?? parted[0] ?? null;
-  const percentOf = (kind: UseKind) => (shown ? (shown.parts.find((p) => p.id === kind)?.percent ?? 0) : null);
+): Pick<PlanAccountUsage, "usage" | "kinds" | "hint"> {
+  const windows = (usage?.windows ?? []).map((w) => ({ w, shares: windowShares(w, hourly, now) }));
+  let reading: PlanAccountUsage["usage"] = null;
+  if (usage) {
+    const { models = {}, ...rest } = usage;
+    const held = Object.entries(models).filter(([id]) => modelLimitOf(models, id, now));
+    reading = {
+      ...rest,
+      windows: windows.map(({ w, shares }) => ({
+        ...w,
+        agents:
+          shares?.agents.map(({ id, percent }) => ({ agentId: id, name: ctx.agents.get(id)?.name ?? "", percent })) ??
+          null,
+      })),
+      ...(held.length > 0 ? { models: Object.fromEntries(held) } : {}),
+    };
+  }
+  // Prefer the weekly split, otherwise the first window with parts.
+  const parted = windows.filter((p) => p.shares?.kinds.length);
+  const shown = parted.find((p) => p.w.kind === "seven_day") ?? parted[0];
+  const percentOf = (kind: UseKind) => (shown ? (shown.shares?.kinds.find((p) => p.id === kind)?.percent ?? 0) : null);
   const kinds = USE_KINDS.map((kind) => ({
     kind,
     tokens: rows.filter((r) => r.use === kind).reduce((s, r) => s + tokensOf(r), 0),
@@ -594,72 +457,62 @@ function kindsOf(
     handoffs >= HANDOFF_HINT_PERCENT &&
     handoffs >= (percentOf("people") ?? 0) &&
     handoffs >= (percentOf("routines") ?? 0);
-  if (!leads) return { kinds, hint: null };
+  if (!leads) return { usage: reading, kinds, hint: null };
   const handed = new Map<string, number>();
-  for (const r of windowRows(shown.w, key, hourly, now) ?? [])
-    if (r.use === "handoffs") handed.set(r.agentId, (handed.get(r.agentId) ?? 0) + tokensOf(r));
+  for (const r of shown.shares?.rows ?? [])
+    if (r.use === "handoffs") handed.set(r.agentId, (handed.get(r.agentId) ?? 0) + r.tokens);
   const top = [...handed].sort((a, b) => b[1] - a[1])[0]?.[0];
-  return { kinds, hint: top && mayTalk(top) ? { kind: "handoffs", agentId: top } : null };
+  return { usage: reading, kinds, hint: top && mayTalk(top) ? { kind: "handoffs", agentId: top } : null };
 }
 
 /** Who the viewer may message among the workspace's agents (null viewer: nobody). */
-async function talkableBy(db: Database, orgId: string, ctx: Context, viewer: string | null) {
-  if (!viewer) return () => false;
-  const speaker = await speakerFor(db, orgId, viewer);
+function talkableBy(ctx: Context, viewer: string | null, membership: Membership | null) {
+  if (viewer === null) return () => false;
+  const speaker = speakerOf(membership);
   return (agentId: string) => {
     const a = ctx.agents.get(agentId);
-    return !!a && !a.archived && canTalkTo(a.audience, viewer, speaker);
+    return !!a && !a.archivedAt && canTalkTo(a.audience, viewer, speaker);
   };
 }
+
+/** Resolve each agent once. Include current users even before the first charged call. */
+const currentAgents = (ctx: Context) => groupBy(ctx.agents.keys(), (id) => currentKey(ctx, id) ?? undefined);
 
 function accountUsage(
   ctx: Context,
   { info, usage }: FoundAccount,
   money: boolean,
-  month: UsageRow[],
+  rows: UsageRow[],
   hourly: UsageRow[],
+  using: string[],
   now: Date,
   mayTalk: (agentId: string) => boolean,
 ): PlanAccountUsage {
-  const rows = month.filter((r) => r.key === info.key);
+  const usingNow = new Set(using);
   const tokens = new Map<string, number>();
   for (const r of rows) tokens.set(r.agentId, (tokens.get(r.agentId) ?? 0) + tokensOf(r));
-  const usingNow = [...ctx.agents.keys()].filter((id) => currentKey(ctx, id) === info.key);
   for (const id of usingNow) if (!tokens.has(id)) tokens.set(id, 0);
   const list = [...tokens]
     .map(([agentId, n]) => ({
       agentId,
       name: ctx.agents.get(agentId)?.name ?? "",
       tokens: n,
-      now: usingNow.includes(agentId),
+      now: usingNow.has(agentId),
     }))
     .sort((a, b) => b.tokens - a.tokens || Number(b.now) - Number(a.now) || a.name.localeCompare(b.name));
-  const equivalent = equivalentNano(rows);
-  const shown = usage ? usageForView(ctx, info.key, usage, hourly, now) : null;
+  const equivalent = money ? equivalentNano(rows) : null;
   return {
     ...info,
-    usage: shown,
     agents: list,
     monthTokens: list.reduce((s, a) => s + a.tokens, 0),
-    ...kindsOf(usage, info.key, rows, hourly, now.getTime(), mayTalk),
+    ...usageForView(ctx, usage, rows, hourly, now.getTime(), mayTalk),
     ...(money ? { equivalentUsd: equivalent === null ? null : nanoUsdToUsd(equivalent) } : {}),
   };
 }
 
 // ── Configurações › Uso ──────────────────────────────────────────────────────
 
-export interface ApiAgentUsage {
-  agentId: string;
-  name: string;
-  /** API tokens this month. */
-  tokens: number;
-  /** This month's spend over its budget. */
-  budgetPercent: number;
-  /** `view_usage` only. */
-  costUsd?: number;
-  budgetUsd?: number;
-  budgetIsDefault?: boolean;
-}
+export type ApiAgentUsage = AppApi.ApiAgentUsage;
 
 /** An agent's API month as Uso shows it: tokens and budget use for everyone, money only with `view_usage`. */
 const apiUsageOf = (
@@ -680,24 +533,7 @@ const apiUsageOf = (
 
 export type OrgCostBreakdown = AppApi.OrgCostBreakdown;
 
-export interface OrgPlanUsageView {
-  /** `YYYY-MM` (UTC). */
-  month: string;
-  /** The viewer sees money (`view_usage`). */
-  money: boolean;
-  /** Every plan account worth showing, by computer: the accounts added there, and a computer's own sign-in agents used this month or think with now. */
-  accounts: PlanAccountUsage[];
-  /** The agents that spent through the API this month. */
-  api: ApiAgentUsage[];
-  /** The month's prompt cache across every agent, plan and API alike. */
-  cache: PromptCacheStats;
-  /** The same per agent the viewer sees, the biggest prompt first. */
-  cacheByAgent: ({ agentId: string; name: string } & PromptCacheStats)[];
-  /** The same per model, the biggest prompt first. */
-  cacheByModel: ({ model: string } & PromptCacheStats)[];
-  /** `view_usage` only: 4-way separation of API-equivalent subscription value, subscription tokens, actual paid spend, and free models. */
-  costBreakdown?: OrgCostBreakdown;
-}
+export type OrgPlanUsageView = AppApi.OrgPlanUsageView;
 
 async function readCostBreakdown(db: Database, orgId: string, since: Date): Promise<OrgCostBreakdown> {
   const isFree = sql<boolean>`${usageRecords.costNanoUsd} = 0`;
@@ -794,11 +630,11 @@ export async function orgPlanUsage(
   orgId: string,
   now = new Date(),
 ): Promise<OrgPlanUsageView> {
-  await requirePermission(db, userId, orgId, "read");
+  const membership = await requirePermission(db, userId, orgId, "read");
+  const money = can(membership, "view_usage");
   const since = monthStartUtc(now);
-  const [ctx, money, read, budgets] = await Promise.all([
+  const [ctx, read, budgets] = await Promise.all([
     loadContext(db, orgId),
-    canViewCost(db, userId, orgId),
     readUsage(db, orgId, since),
     agentBudgetsThisMonth(db, orgId, now),
   ]);
@@ -806,24 +642,29 @@ export async function orgPlanUsage(
   const keys = new Set<string>();
   for (const { row } of ctx.accounts.values()) keys.add(sourceKeyOf(row.machineId, row.kind, row.id));
   for (const r of month) if (r.machineId) keys.add(r.key);
-  for (const id of ctx.agents.keys()) {
-    const key = currentKey(ctx, id);
-    if (key) keys.add(key);
-  }
+  const using = currentAgents(ctx);
+  for (const key of using.keys()) keys.add(key);
   const found = [...keys].flatMap((k) => accountOf(ctx, k, userId) ?? []);
-  const [hourly, mayTalk, costBreakdown] = await Promise.all([
-    hourlySince(
-      db,
-      ctx,
-      orgId,
-      found.map((a) => a.usage),
-      now,
-    ),
-    talkableBy(db, orgId, ctx, userId),
+  const mayTalk = talkableBy(ctx, userId, membership);
+  const [hourly, costBreakdown] = await Promise.all([
+    hourlySince(db, ctx, orgId, found, now),
     money ? readCostBreakdown(db, orgId, since) : Promise.resolve(undefined),
   ]);
+  const monthly = groupBy(month, (r) => r.key);
+  const hours = groupBy(hourly, (r) => r.key);
   const accounts = found
-    .map((a) => accountUsage(ctx, a, money, month, hourly, now, mayTalk))
+    .map((a) =>
+      accountUsage(
+        ctx,
+        a,
+        money,
+        monthly.get(a.info.key) ?? [],
+        hours.get(a.info.key) ?? [],
+        using.get(a.info.key) ?? [],
+        now,
+        mayTalk,
+      ),
+    )
     .sort(
       (a, b) =>
         a.machineName.localeCompare(b.machineName) ||
@@ -835,7 +676,11 @@ export async function orgPlanUsage(
   const apiTokens = new Map<string, number>();
   for (const r of month) if (!r.plan) apiTokens.set(r.agentId, (apiTokens.get(r.agentId) ?? 0) + tokensOf(r));
   // Without `view_usage`, only the agents whose details the viewer sees (`seesAgentDetails`).
-  const seen = money ? null : await agentIdsWithDetails(db, userId, orgId);
+  const seen = money
+    ? null
+    : new Set(
+        [...ctx.agents.values()].filter((a) => seesAgentDetails(a.audience, userId, membership)).map((a) => a.id),
+      );
   const api = [...budgets]
     .filter(([id, b]) => (b.spentNanoUsd > 0 || (apiTokens.get(id) ?? 0) > 0) && (!seen || seen.has(id)))
     .map(([agentId, b]) =>
@@ -865,46 +710,9 @@ const cacheByModelOf = (rows: UsageRow[]) =>
 
 // ── The agent's "Uso" tab ────────────────────────────────────────────────────
 
-export interface AgentUsageSource {
-  /** An account's key, `plan:<kind>` (plan rows from before accounts were recorded) or `api`. */
-  key: string;
-  type: "plan" | "api";
-  kind: AccountKind | null;
-  /** Null: the API, an account no longer there (`removed`), or plan usage from before accounts were recorded. */
-  account: PlanAccountInfo | null;
-  /** A plan account that was removed (or its computer). */
-  removed: boolean;
-  tokens: number;
-  /** Share of the agent's month, 0–100. */
-  share: number;
-  /** The last day it was used this month (`YYYY-MM-DD`). */
-  lastDay: string | null;
-  /** The account it thinks with now. */
-  now: boolean;
-  /** `view_usage` only. Plan: what it would cost through the API (null: no price); API: what it cost. */
-  equivalentUsd?: number | null;
-  costUsd?: number;
-  /** API: this month's spend over the agent's budget. */
-  budgetPercent?: number;
-}
+export type AgentUsageSource = AppApi.AgentUsageSource;
 
-export interface AgentPlanUsageView {
-  month: string;
-  money: boolean;
-  tokens: number;
-  /** `view_usage` only: its plan tokens priced at API rates (null: no price). */
-  equivalentUsd?: number | null;
-  /** Now first, then the biggest. */
-  sources: AgentUsageSource[];
-  /** Every day of the month so far (UTC): tokens per source key. */
-  days: { date: string; tokens: Record<string, number> }[];
-  /** The account it thinks with now, with its windows and every agent's part; null on the API. */
-  current: PlanAccountUsage | null;
-  /** Its month's prompt cache. */
-  cache: PromptCacheStats;
-  /** The same per model, the biggest prompt first. */
-  cacheByModel: ({ model: string } & PromptCacheStats)[];
-}
+export type AgentPlanUsageView = AppApi.AgentPlanUsageView;
 
 export async function agentPlanUsage(
   db: Database,
@@ -913,13 +721,12 @@ export async function agentPlanUsage(
   agentId: string,
   now = new Date(),
 ): Promise<AgentPlanUsageView> {
-  await requirePermission(db, userId, orgId, "read");
   return (await agentUsageFor(db, userId, orgId, agentId, now)).view;
 }
 
 /**
  * The agent's "Uso" tab as `viewer` sees it (null: nobody, so no money), with the brain it thinks with and its API
- * month against its budget (null: an archived agent has none). The caller checks the viewer may read.
+ * month against its budget (null: an archived agent has none). A viewer must be able to read the workspace.
  */
 export async function agentUsageFor(
   db: Database,
@@ -934,11 +741,12 @@ export async function agentUsageFor(
   thinks?: { brain: string; machineId: string | null; accountId: string | null; ownerId: string | null },
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
-  const [loaded, money, read, budgets] = await Promise.all([
+  const membership = viewer === null ? null : await requirePermission(db, viewer, orgId, "read");
+  const money = can(membership, "view_usage");
+  const [loaded, read, budgets] = await Promise.all([
     loadContext(db, orgId),
-    viewer ? canViewCost(db, viewer, orgId) : false,
-    readUsage(db, orgId, since, { agentId }),
-    agentBudgetsThisMonth(db, orgId, now),
+    readUsage(db, orgId, since, eq(usageRecords.agentId, agentId)),
+    agentBudgetsThisMonth(db, orgId, now, agentId),
   ]);
   const own = loaded.agents.get(agentId);
   if (!own) throw new NotFoundError("Agent not found");
@@ -950,8 +758,7 @@ export async function agentUsageFor(
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);
   const curKey = currentKey(ctx, agentId);
-  const groups = new Map<string, UsageRow[]>();
-  for (const r of rows) groups.set(r.key, [...(groups.get(r.key) ?? []), r]);
+  const groups = groupBy(rows, (r) => r.key);
   if (curKey && !groups.has(curKey)) groups.set(curKey, []);
   const budget = budgets.get(agentId);
   let equivalent: number | null = null;
@@ -961,11 +768,7 @@ export async function agentUsageFor(
       key,
       tokens,
       share: total > 0 ? Math.round((tokens / total) * 1000) / 10 : 0,
-      lastDay:
-        list
-          .map((r) => r.bucket)
-          .sort()
-          .at(-1) ?? null,
+      lastDay: list.reduce<string | null>((latest, r) => (!latest || r.bucket > latest ? r.bucket : latest), null),
       now: key === curKey,
     };
     if (key === API_SOURCE) {
@@ -1017,12 +820,20 @@ export async function agentUsageFor(
   const found = curKey ? accountOf(ctx, curKey, viewer) : null;
   let current: PlanAccountUsage | null = null;
   if (found) {
-    const [month, hourly, mayTalk] = await Promise.all([
-      readUsage(db, orgId, since, { planOnly: true }).then((r) => rekeyed(ctx, r)),
-      hourlySince(db, ctx, orgId, [found.usage], now),
-      talkableBy(db, orgId, ctx, viewer),
+    const [month, hourly] = await Promise.all([
+      readUsage(db, orgId, since, planScope(ctx, [found.info], since)),
+      hourlySince(db, ctx, orgId, [found], now),
     ]);
-    current = accountUsage(ctx, found, money, month, hourly, now, mayTalk);
+    current = accountUsage(
+      ctx,
+      found,
+      money,
+      month,
+      hourly,
+      currentAgents(ctx).get(found.info.key) ?? [],
+      now,
+      talkableBy(ctx, viewer, membership),
+    );
   }
   const view: AgentPlanUsageView = {
     month: since.toISOString().slice(0, 7),

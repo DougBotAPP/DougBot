@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { resources } from "@dougbot/i18n";
 import { QueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
+import i18next from "i18next";
 import { ApiError } from "../src/api/http";
 import { createHttpApi } from "../src/api/http-client";
 import { keys } from "../src/api/keys";
@@ -75,10 +76,14 @@ describe("agent groups (ADR 0083)", () => {
   });
 
   test("its refusals in the person's words: too many groups, a group gone meanwhile", () => {
-    const t = ((key: string, o?: { max?: number }) => `${key} ${o?.max}`) as unknown as TFunction;
+    const instance = i18next.createInstance();
+    void instance.init({ lng: "en", resources, initAsync: false });
+    const { t } = instance;
     const said = (status: number, code: string, params?: { max: number }) =>
       knownErrorText(t, new ApiError(status, code, "In English", params));
-    expect(said(400, "agent_group.too_many", { max: 50 })).toBe("errors.agentGroup.tooMany 50");
-    expect(said(404, "agent_group.not_found")).toStartWith("errors.agentGroup.notFound");
+    expect(said(400, "agent_group.too_many", { max: 50 })).toBe(
+      "This workspace already has 50 departments. Delete one first.",
+    );
+    expect(said(404, "agent_group.not_found")).toBe("This department no longer exists.");
   });
 });

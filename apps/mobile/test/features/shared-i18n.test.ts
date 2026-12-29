@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { at as get, leafKeys as leaves } from "../../../../packages/i18n/test/leaves";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
 import {
@@ -60,14 +61,6 @@ describe("shared helpers", () => {
     expect(previewOf("**Feito!**\n\n```ts\nx\n```\nVeja [aqui](https://x).")).toBe("Feito! x Veja aqui.");
   });
 });
-
-function leaves(o: object, prefix = ""): string[] {
-  return Object.entries(o).flatMap(([k, v]) =>
-    typeof v === "string" ? [`${prefix}${k}`] : leaves(v as object, `${prefix}${k}.`),
-  );
-}
-const get = (o: object, path: string) =>
-  path.split(".").reduce<unknown>((a, k) => (a as Record<string, unknown>)[k], o);
 
 describe("the screens' strings", () => {
   test("pt-BR and en have the same keys and the same placeholders", () => {

@@ -1,13 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFileArtifact, sendForReview } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /** A reviewed version's edit as a multi-track timeline over HTTP (`video-timeline.ts` in the engine). */
 
-let t: TestServer;
-afterEach(async () => {
-  await t?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
 
@@ -27,7 +24,7 @@ const timeline = () => ({
 });
 
 test("a version's timeline: flagged on the review, read and replaced by the team, kept within its workspace", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(ana);
@@ -93,7 +90,7 @@ test("a version's timeline: flagged on the review, read and replaced by the team
 });
 
 test("the API lists both timeline routes", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const doc = (await (await t.app.request("/api/openapi.json")).json()) as {
     paths: Record<string, Record<string, unknown>>;
   };

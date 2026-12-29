@@ -9,6 +9,7 @@ import {
   isLiveVoice,
   LIVE_VOICES,
 } from "@dougbot/providers/live-voice";
+import { AGENT_LOOK, type AgentFullLook } from "@dougbot/tokens/look";
 import { ACESSORIOS_DO_PICKER, type AgenteParaBot, lookDoBot } from "@dougbot/ui/brand/dougbot-time";
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
@@ -22,69 +23,11 @@ import { getMembership, requirePermission } from "./organizations";
 
 const { agents } = schema;
 
-/** The looks the app knows how to draw; anything else is refused. */
-export const AGENT_LOOK = {
-  colors: ["sky", "indigo", "violet", "rose", "amber", "green", "teal", "graphite"],
-  eyes: ["round", "dots", "wide", "happy", "sleepy"],
-  // Pixel accessories drawn by the agent engine (packages/ui/src/agent/engine.js). Glasses were
-  // dropped (2026-10-15): stored ones still load, and the app shows them with no accessory.
-  accessories: [
-    "none",
-    "hat",
-    "cap",
-    "headphones",
-    "bow",
-    "crown",
-    "antenna",
-    "headset",
-    "beanie",
-    "party",
-    "flower",
-    "scarf",
-    // Drawn only by the DougBot (IDENTIDADE.md §6): a tie and keys.
-    "tie",
-    "keys",
-  ],
-  // The DougBot's forms: a look with a shape was picked for the bot and draws as picked (packages/tokens/src/look.ts).
-  shapes: ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"],
-  // The avatar kit's free figures and the body's materials (packages/tokens/src/look.ts, `AGENT_FIGURES`,
-  // `AGENT_MATERIALS`): a figure draws instead of the shape, a material holds for any look.
-  figures: [
-    "balao",
-    "lampada",
-    "foguete",
-    "nuvem",
-    "cadeado",
-    "trofeu",
-    "lupa",
-    "engrenagem",
-    "casa",
-    "calendario",
-    "camera",
-    "coracao",
-    "estrela",
-    "gato",
-    "xicara",
-    "maleta",
-    "chama",
-    "diamante",
-    "pino",
-    "sino",
-  ],
-  materials: ["vidro", "pelucia", "chapado"],
-} as const;
+export { AGENT_LOOK };
+export type AgentAppearance = AgentFullLook;
 
 /** A custom color picked in "Personalizar": "#rrggbb", stored lowercase in the same field as a preset name. */
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-export interface AgentAppearance {
-  color: (typeof AGENT_LOOK.colors)[number] | `#${string}`;
-  eyes: (typeof AGENT_LOOK.eyes)[number];
-  accessory: (typeof AGENT_LOOK.accessories)[number];
-  shape?: (typeof AGENT_LOOK.shapes)[number];
-  figure?: (typeof AGENT_LOOK.figures)[number];
-  material?: (typeof AGENT_LOOK.materials)[number];
-}
 
 /** A look as it is sent, checked by `validateAppearance`. */
 export interface AppearanceInput {

@@ -1,5 +1,5 @@
 import type { Message } from "@dougbot/client";
-import { VOICE_SPEEDS, voiceParts } from "@dougbot/client/lib/voice";
+import { voiceFields as fields, pendingVoice, VOICE_SPEEDS, voiceParts } from "@dougbot/client/lib/voice";
 import type { VoiceSend } from "./outbox";
 
 /**
@@ -21,51 +21,24 @@ export function spokenWords(message: Pick<Message, "body" | "meta" | "local">): 
 export const hasWords = (message: Pick<Message, "body" | "meta" | "local">) => spokenWords(message) !== null;
 
 /** The upload's form fields besides the recording; an older server ignores `text` and `attachments`. */
-export function voiceFields(item: VoiceSend): [string, string][] {
-  const fields: [string, string][] = [
-    ["durationMs", String(item.durationMs)],
-    ["peaks", JSON.stringify(item.peaks)],
-    ["clientId", item.clientId],
-  ];
-  if (item.threadId) fields.push(["threadId", item.threadId]);
-  if (item.replyTo) fields.push(["replyTo", item.replyTo]);
-  if (item.language) fields.push(["language", item.language]);
-  if (item.text?.trim()) fields.push(["text", item.text]);
-  if (item.artifacts?.length) fields.push(["attachments", JSON.stringify(item.artifacts.map((a) => a.id))]);
-  if (item.review) fields.push(["review", JSON.stringify(item.review)]);
-  return fields;
-}
+export const voiceFields = (item: VoiceSend) => fields({ ...item, attachments: item.artifacts?.map((a) => a.id) });
 
 /** Tries before the bubble says it didn't go (the first miss is often a blip the next try fixes). */
 const FAILED_AFTER = 2;
 
 /** The bubble until the real message arrives: my audio, not playable yet, no words; what I typed above it, my files. */
-export const localVoiceMessage = (item: VoiceSend): Message => ({
-  id: `local-${item.clientId}`,
-  channelId: item.channelId,
-  threadId: item.threadId,
-  author: { type: "person", id: item.authorId },
-  body: item.text ?? "",
-  mentionedAgentIds: [],
-  agentRunId: null,
-  meta: {
-    voice: {
-      clipId: `local:${item.clientId}`,
-      durationMs: item.durationMs,
-      peaks: item.peaks,
-      ...(item.text ? { text: item.text } : {}),
+export const localVoiceMessage = (item: VoiceSend) =>
+  pendingVoice(
+    item,
+    {
+      ...(item.artifacts?.length ? { artifacts: item.artifacts } : {}),
+      ...(item.lastError ? { sendError: item.lastError } : {}),
+      // An HTTP 202 ends the uploading state while the words are still being prepared.
+      ...(item.accepted ? { voiceAccepted: true } : {}),
     },
-    ...(item.artifacts?.length ? { artifacts: item.artifacts } : {}),
-    // Why it didn't go yet, under "Não foi enviada" once it failed: a sender is never left guessing.
-    ...(item.lastError ? { sendError: item.lastError } : {}),
-    // The server has it (it answered 202): it posts the message once the words are made out, which can take a moment;
-    // the bubble stops saying "Enviando…" meanwhile (the recording is safe there).
-    ...(item.accepted ? { voiceAccepted: true } : {}),
-  },
-  clientId: item.clientId,
-  local: (item.tries ?? 0) >= FAILED_AFTER ? "failed" : "pending",
-  createdAt: item.createdAt,
-});
+    `local:${item.clientId}`,
+    (item.tries ?? 0) >= FAILED_AFTER ? "failed" : "pending",
+  );
 
 /** Waits between upload tries, while the phone has no way through. */
 export function retryDelayMs(attempt: number): number {

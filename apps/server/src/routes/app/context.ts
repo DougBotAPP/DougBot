@@ -23,7 +23,7 @@ import {
   withComposio,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
-import { createRoute, OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
+import { createRoute, OpenAPIHono, type RouteConfig, type RouteHandler, z } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
@@ -333,7 +333,7 @@ export function agentDetailsGate(deps: Pick<AppDeps, "auth" | "db">) {
       !orgId ||
       !part ||
       !AGENT_DETAIL_READS.has(part) ||
-      !z.uuid().safeParse(agentId).success ||
+      !isUuid(agentId) ||
       (part === "memories" && c.req.query("about") === "me")
     ) {
       return next();
@@ -362,8 +362,7 @@ export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
   const session = requireSession(deps.auth);
   return createMiddleware<AppEnv>(async (c, next) => {
     const orgId = c.req.param("orgId");
-    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
-      return next();
+    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !isUuid(orgId)) return next();
     // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
     if (OPEN_WHILE_DELETING.test(c.req.path)) return next();
     const refusal = closedRefusal(await orgStanding(deps.db, orgId));
@@ -441,6 +440,69 @@ export function sessionRoutes(app: OpenAPIHono<AppEnv>, tags: string[]) {
   return { get: verb("get"), post: verb("post"), put: verb("put"), patch: verb("patch"), delete: verb("delete") };
 }
 
+type WorkspaceSpec = Pick<RouteConfig, "summary" | "description" | "deprecated" | "responses"> &
+  Pick<NonNullable<RouteConfig["request"]>, "params" | "query" | "body">;
+type WorkspaceParams<S> = S extends { params: infer T extends z.ZodType } ? T : typeof OrgParams;
+
+type PathKeys<P> = P extends `${string}{${infer Key}}${infer Rest}` ? Key | PathKeys<Rest> : never;
+
+type WorkspaceRoute<M extends RouteConfig["method"], P extends string, S extends WorkspaceSpec> = {
+  method: M;
+  path: `/organizations/{orgId}${P}`;
+  responses: S["responses"];
+  request: Omit<S, "summary" | "description" | "deprecated" | "responses" | "params"> & { params: WorkspaceParams<S> };
+};
+type WorkspaceHandler<M extends RouteConfig["method"], P extends string, S extends WorkspaceSpec> = RouteHandler<
+  WorkspaceRoute<M, P, S>,
+  AppEnv
+>;
+
+/** The session middleware supplies the caller. Hono validates the workspace and any extra path parameters first. */
+export function workspaceRoutes(app: OpenAPIHono<AppEnv>, tags: string[]) {
+  const verb =
+    <M extends RouteConfig["method"]>(method: M) =>
+    <P extends `/${string}`, S extends WorkspaceSpec>(
+      suffix: P,
+      spec: S &
+        Record<Exclude<keyof S, keyof WorkspaceSpec>, never> &
+        (z.output<WorkspaceParams<S>> extends { orgId: string } & Record<PathKeys<P>, unknown> ? unknown : never),
+      handler: (
+        c: Parameters<WorkspaceHandler<M, P, S>>[0],
+        params: z.output<WorkspaceParams<S>>,
+        userId: string,
+      ) => ReturnType<WorkspaceHandler<M, P, S>>,
+    ) => {
+      const { summary, description, deprecated, responses, params = OrgParams, ...fields }: S = spec;
+      const path = `/organizations/{orgId}${suffix}` as const;
+      const request = { params: params as WorkspaceParams<S>, ...fields };
+      const config = {
+        method,
+        path,
+        tags,
+        security,
+        ...(deprecated !== undefined && { deprecated }),
+        summary,
+        ...(description !== undefined && { description }),
+        request,
+        responses,
+      };
+      app.openapi<WorkspaceRoute<M, P, S>>(createRoute(config), (c) => {
+        // Hono's conditional input type resolves at each call site, after the concrete schema is known.
+        const req = c.req as { valid(target: "param"): z.output<WorkspaceParams<S>> };
+        return handler(c, req.valid("param"), c.get("user").id);
+      });
+    };
+  return { get: verb("get"), post: verb("post"), put: verb("put"), patch: verb("patch"), delete: verb("delete") };
+}
+
+/** The same workspace routes run on their own and mounted under /app. */
+export function organizationRoutes(deps: AppDeps, tags: string[]) {
+  const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
+  app.use("/organizations/*", requireSession(deps.auth));
+  return { app, endpoints, workspace: workspaceRoutes(app, tags) };
+}
+
 export const errors = {
   400: errorResponse("Invalid request"),
   401: errorResponse("Not signed in"),
@@ -456,8 +518,72 @@ export const body = <T extends z.ZodType>(schema: T) => ({
   required: true,
   content: { "application/json": { schema } },
 });
-export const OrgParams = z.object({ orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }) });
+export const pathUuid = (name: string) => z.uuid().openapi({ param: { name, in: "path" } });
+export const OrgParams = z.object({ orgId: pathUuid("orgId") });
 export const noContent = { 204: { description: "Done" } };
+
+export const objectBody = <T extends Record<string, z.ZodType>>(shape: T) => body(z.object(shape));
+export const returns = {
+  ok: <T extends z.ZodType>(schema: T, description?: string) => ({
+    200: json(schema, description),
+    ...errors,
+  }),
+  object: <T extends Record<string, z.ZodType>>(shape: T, description?: string) => ({
+    200: json(z.object(shape), description),
+    ...errors,
+  }),
+  created: <T extends z.ZodType>(schema: T, description = "Created") => ({
+    201: json(schema, description),
+    ...errors,
+  }),
+  done: { ...noContent, ...errors },
+};
+
+/** Immutable, unannotated schema instances shared by the app routes. */
+export const scalar = {
+  uuid: z.uuid(),
+  text: z.string(),
+  boolean: z.boolean(),
+  number: z.number(),
+  integer: z.number().int(),
+  nullableUuid: z.uuid().nullable(),
+  optionalUuid: z.uuid().optional(),
+  nullableText: z.string().nullable(),
+  optionalText: z.string().optional(),
+  nullableBoolean: z.boolean().nullable(),
+  optionalBoolean: z.boolean().optional(),
+  nullableNumber: z.number().nullable(),
+  optionalNumber: z.number().optional(),
+  nullableInteger: z.number().int().nullable(),
+  optionalInteger: z.number().int().optional(),
+};
+
+/** Use Zod's UUID rule directly for yes/no filters, without building a schema and issue list per ID. */
+const uuidPattern = z.regexes.uuid();
+export const isUuid = (value: unknown): value is string => typeof value === "string" && uuidPattern.test(value);
+
+/** OpenAPI annotations clone the scalar. Descriptions belong to the individual field only. */
+const describe =
+  <S extends z.ZodType>(schema: S) =>
+  (description: string) =>
+    schema.openapi({ description });
+export const described = {
+  uuid: describe(scalar.uuid),
+  text: describe(scalar.text),
+  boolean: describe(scalar.boolean),
+  number: describe(scalar.number),
+  integer: describe(scalar.integer),
+  nullableUuid: describe(scalar.nullableUuid),
+  optionalUuid: describe(scalar.optionalUuid),
+  nullableText: describe(scalar.nullableText),
+  optionalText: describe(scalar.optionalText),
+  nullableBoolean: describe(scalar.nullableBoolean),
+  optionalBoolean: describe(scalar.optionalBoolean),
+  nullableNumber: describe(scalar.nullableNumber),
+  optionalNumber: describe(scalar.optionalNumber),
+  nullableInteger: describe(scalar.nullableInteger),
+  optionalInteger: describe(scalar.optionalInteger),
+};
 
 export const iso = (d: Date | null) => (d ? d.toISOString() : null);
 

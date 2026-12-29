@@ -25,7 +25,7 @@ export interface ArrValue {
   k: "arr";
   rows: number;
   cols: number;
-  v: CellValue[];
+  readonly v: readonly CellValue[];
 }
 
 export type Val = CellValue | RefValue | ArrValue;

@@ -3,7 +3,7 @@ import { keysBetween } from "../fractional";
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
 import { clipRich, normalizeRich } from "../rich/text";
-import { writeRich } from "../rich/yjs";
+import { richFragment } from "../rich/yjs";
 import {
   cleanBackground,
   cleanChart,
@@ -79,9 +79,7 @@ function elementMap(el: DeckElementData, data: DeckData, fit: ReturnType<typeof 
   const style = scaledStyle(el.style, fit.s);
   if (style) map.set("style", style);
   if (el.type === "text" || el.type === "shape") {
-    const fragment = new Y.XmlFragment();
-    writeRich(fragment, clipRich(normalizeRich(el.text ?? []), LIVE_LIMITS.slides.textChars));
-    map.set("text", fragment);
+    map.set("text", richFragment(clipRich(normalizeRich(el.text ?? []), LIVE_LIMITS.slides.textChars)));
   }
   if (el.type === "image") {
     const asset = el.media ? data.media[el.media]?.asset : undefined;

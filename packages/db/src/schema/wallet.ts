@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, index, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 
 /**
  * Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6). On the server that runs the wallet relay
@@ -13,37 +14,35 @@ import { bigint, check, index, integer, pgTable, text, timestamp, unique, uuid }
 export const walletRelayInstallations = pgTable(
   "wallet_relay_installations",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** SHA-256 (hex) of the installation's secret. */
     secretHash: text().notNull().unique(),
     /** Its `PUBLIC_URL`, as it last said. */
     publicUrl: text(),
     version: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /** Last time it called the relay (moved at most once a minute). */
-    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestampNow(),
     /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
-    blockedAt: timestamp({ withTimezone: true }),
+    blockedAt: timestamptz(),
     /**
      * Its first authenticated call that named one of its workspaces; null: never used, forgotten once a day old and a
      * month quiet (§5, addendum 2026-12-05).
      */
-    usedAt: timestamp({ withTimezone: true }),
+    usedAt: timestamptz(),
     /** How many times it was handed the house craft's key, and the last time (addendum 2026-12-05). */
     craftUnlocks: integer().notNull().default(0),
-    craftUnlockedAt: timestamp({ withTimezone: true }),
+    craftUnlockedAt: timestamptz(),
     /** The first of its workspaces it named: where an older installation's credits go (addendum 2026-12-23). */
     firstOrgId: uuid(),
     /** SHA-256 (hex) of its recovery key, which outlives its database. */
     recoveryHashes: text().array(),
     /** The same server's newer installation, which has its credits now, and since when. */
     succeededBy: uuid(),
-    succeededAt: timestamp({ withTimezone: true }),
+    succeededAt: timestamptz(),
     /** Its tries at proving it was an older installation, and when the next may be. */
     claimAttempts: integer().notNull().default(0),
-    claimNextAt: timestamp({ withTimezone: true }),
+    claimNextAt: timestamptz(),
   },
   (t) => [index("wallet_relay_installations_public_url_index").on(t.publicUrl)],
 );
@@ -58,7 +57,7 @@ export const instanceWalletRelay = pgTable(
     instanceId: text().notNull(),
     /** Its secret at the relay, sealed with the installation's key. */
     secret: text().notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_wallet_relay_one_row", sql`${t.id} = 1`)],
 );
@@ -70,9 +69,7 @@ export const instanceWalletRelay = pgTable(
 export const walletCharges = pgTable(
   "wallet_charges",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** The wallet service's key: a workspace's uuid, or `relayWalletKey(…)` for an installation's workspace. */
     wallet: text().notNull(),
     /** A `WALLET_SERVICES` id. */
@@ -82,17 +79,17 @@ export const walletCharges = pgTable(
     calls: integer().notNull().default(1),
     /** The call's own key: a retry never charges twice. */
     key: text().notNull().unique(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /** The batch it was sent in (the charge's idempotency key); set before the charge is sent. */
     batchId: uuid(),
-    sentAt: timestamp({ withTimezone: true }),
+    sentAt: timestamptz(),
     /** What its batch took, in credits (the batch's whole, on every row of it). */
     credits: integer(),
     /**
      * When the wallet service refused its batch for good (a 4xx other than 404, 408 or 429): the batch is parked, never
      * sent again and never counted as owed.
      */
-    failedAt: timestamp({ withTimezone: true }),
+    failedAt: timestamptz(),
   },
   (t) => [
     index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`),
@@ -112,9 +109,7 @@ export const walletCharges = pgTable(
 export const walletRelaySessions = pgTable(
   "wallet_relay_sessions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     installationId: uuid().notNull(),
     /** The wallet service's key: `relayWalletKey(installation, workspace)`. */
     wallet: text().notNull(),
@@ -126,8 +121,8 @@ export const walletRelaySessions = pgTable(
     providerSessionId: text(),
     /** The most it may run, in seconds: what the wallet pays for, under the kind's own limit. */
     maxSeconds: integer().notNull(),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    endedAt: timestamp({ withTimezone: true }),
+    startedAt: timestampNow(),
+    endedAt: timestamptz(),
     /** Seconds billed: for the house voice, those in which audio crossed; for GPT-Live, OpenAI's count. */
     seconds: integer().notNull().default(0),
     /** What it cost the house, in nano-USD (GPT-Live), for the record. */
@@ -136,7 +131,7 @@ export const walletRelaySessions = pgTable(
     credits: integer(),
     unpaid: integer().notNull().default(0),
     /** When the charge was taken: null while it is still to be sent. */
-    chargedAt: timestamp({ withTimezone: true }),
+    chargedAt: timestamptz(),
     /**
      * Credits held against the wallet until the charge is taken (§6): `maxSeconds` at the price while it runs, its
      * seconds at the price once it ended, so sessions open at once never share the same credits.
@@ -146,9 +141,9 @@ export const walletRelaySessions = pgTable(
      * The process watching it renews this while the session runs (§8.2, §8.3): a row nobody renewed for a minute was
      * lost by a restart, and the sweep picks it up at its next tick, not at its limit.
      */
-    watchedAt: timestamp({ withTimezone: true }).defaultNow(),
+    watchedAt: timestamptz().defaultNow(),
     /** The wallet service refused its charge for good: parked, never tried again, holding nothing (§6). */
-    failedAt: timestamp({ withTimezone: true }),
+    failedAt: timestamptz(),
   },
   (t) => [
     unique("wallet_relay_sessions_installation_key").on(t.installationId, t.key),
@@ -171,10 +166,10 @@ export const walletRelayHolds = pgTable(
     id: uuid().primaryKey(),
     wallet: text().notNull(),
     credits: integer().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestampNow(),
+    expiresAt: timestamptz().notNull(),
     /** When the wallet service took what it holds (a passthrough write); null while the call runs. */
-    takenAt: timestamp({ withTimezone: true }),
+    takenAt: timestamptz(),
   },
   (t) => [index("wallet_relay_holds_wallet_index").on(t.wallet)],
 );
@@ -195,10 +190,10 @@ export const meetingRelaySessions = pgTable(
     key: text().notNull(),
     /** The worker that runs it; null while it is being sent. */
     workerUrl: text(),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
     /** Moved as the installation pulls (at most once a minute): one it forgot stops holding a bot. */
-    pulledAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    endedAt: timestamp({ withTimezone: true }),
+    pulledAt: timestampNow(),
+    endedAt: timestamptz(),
   },
   (t) => [
     unique("meeting_relay_sessions_key").on(t.installationId, t.wallet, t.key),

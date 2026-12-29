@@ -1,15 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import { createAgent, insertMessage, type Message, receiptsFor, withReceipts } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import type { Receipts } from "../src/messages";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 async function batch() {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner, general, agent } = f;
   const second = await createAgent(
     db,
@@ -29,7 +27,8 @@ async function batch() {
     if (!run) throw Error("missing run");
     return run;
   }
-  const main = await start(await post({}), agent.id);
+  const trigger = await post({});
+  const main = await start(trigger, agent.id);
   const also = await start(await post({}), second.id);
   const [question] = await db
     .insert(schema.agentQuestions)
@@ -43,7 +42,7 @@ async function batch() {
     })
     .returning();
   if (!question) throw Error("missing question");
-  return { db, org, agent, second, post, start, main, also, question };
+  return { db, org, agent, second, post, start, main, also, question, trigger };
 }
 
 test("2fdfa2e805 f9b9ef2d24: message lists and individual receipts agree on the first run for each agent", async () => {
@@ -68,7 +67,8 @@ test("2fdfa2e805 f9b9ef2d24: message lists and individual receipts agree on the 
         }
       }
   for (const rows of [list, [...list].reverse(), [...list.slice(15), ...list.slice(0, 15)]]) {
-    const map = await receiptsFor(db, org.id, rows);
+    const { result: map, queries } = await countQueries(() => receiptsFor(db, org.id, rows));
+    expect(queries).toBe(1);
     const views = await withReceipts(db, org.id, rows);
     expect(views.map((v) => v.id)).toEqual(rows.map((m) => m.id));
     for (const view of views) {
@@ -96,5 +96,94 @@ test("2fdfa2e805: malformed steering metadata cannot lose the other receipts on 
   for (const { receipts, id } of views) {
     expect(receipts).toEqual(map.get(id));
     expect(receipts?.handled.map((r) => r.runId)).toEqual([main.id]);
+  }
+});
+
+test("a7be71efb5 17cb948783: only a silent pass or cancellation before starting marks every related receipt unanswered", async () => {
+  const { db, org, main, also, trigger, post, question } = await batch();
+  const messages = [trigger, await post({ steeredRunIds: [main.id] }), await post({ answersQuestionId: question.id })];
+  const step = (runId: string, silent: boolean) => ({
+    orgId: org.id,
+    runId,
+    seq: 1,
+    kind: "context" as const,
+    data: { passed: { silent } },
+  });
+  const steps = schema.agentRunSteps;
+  const runs = schema.agentRuns;
+  // A pass on a neighbouring run must never be picked up by the subquery.
+  await db.insert(steps).values([step(also.id, true), step(main.id, false)]);
+  for (const silent of [false, true]) {
+    await db
+      .update(steps)
+      .set({ data: { passed: { silent } } })
+      .where(eq(steps.runId, main.id));
+    for (const status of schema.agentRunStatusEnum.enumValues)
+      for (const startedAt of [null, new Date()])
+        for (const replyMessageId of [null, Bun.randomUUIDv7()]) {
+          await db.update(runs).set({ status, startedAt, replyMessageId }).where(eq(runs.id, main.id));
+          const passed = status === "canceled" ? !startedAt : status === "done" && silent && !replyMessageId;
+          const map = await receiptsFor(db, org.id, messages);
+          for (const view of await withReceipts(db, org.id, messages)) {
+            const expected: Receipts["handled"] = [
+              { agentId: main.agentId, runId: main.id, status, ...(passed ? { passed: true } : {}) },
+            ];
+            expect(map.get(view.id)?.handled).toEqual(expected);
+            expect(view.receipts?.handled).toEqual(expected);
+          }
+        }
+  }
+});
+
+test("f89ffbc08e 90a93093ff 7c78f20887: a new computer or usage wait supersedes the earlier provider outage", async () => {
+  const { db, org, main, trigger, post, question } = await batch();
+  const messages = [trigger, await post({ steeredRunIds: [main.id] }), await post({ answersQuestionId: question.id })];
+  const quota = { until: new Date().toISOString() };
+  for (const waitingMachineId of [null, Bun.randomUUIDv7()])
+    for (const [code, detail] of [
+      [null, { outage: true, quota }],
+      ["plan_limit", { usage: "plan" }],
+      ["budget", { usage: "budget" }],
+      ["work_queue", { computer: "line" }],
+      ["busy", {}],
+    ] as const) {
+      const transcript = { outage: { quota }, waitingForBrain: code ? { code } : null };
+      const status = "waiting_input";
+      await db
+        .update(schema.agentRuns)
+        .set({ status, waitingMachineId, transcript })
+        .where(eq(schema.agentRuns.id, main.id));
+      const expected: Partial<Receipts["handled"][number]> = waitingMachineId
+        ? { computer: code === "busy" ? "queued" : "away" }
+        : detail;
+      const map = await receiptsFor(db, org.id, messages);
+      for (const view of await withReceipts(db, org.id, messages)) {
+        const handled: Receipts["handled"] = [{ agentId: main.agentId, runId: main.id, status, ...expected }];
+        expect(map.get(view.id)?.handled).toEqual(handled);
+        expect(view.receipts?.handled).toEqual(handled);
+      }
+    }
+});
+
+test("referenced, answering and blocked agents partition mentions despite repeated UUID spellings", async () => {
+  const { db, org, main, second, post } = await batch();
+  const normalized = main.agentId;
+  const cases = [];
+  for (const upper of [true, false])
+    for (const picked of [true, false]) {
+      const asWritten = upper ? normalized.toUpperCase() : normalized;
+      const m = await post({
+        referencedAgentIds: [asWritten, asWritten, normalized, "not a UUID"],
+        steeredRunIds: picked ? [main.id] : [],
+      });
+      cases.push({ ...m, mentionedAgentIds: [normalized, second.id] });
+    }
+  const map = await receiptsFor(db, org.id, cases);
+  for (const msg of cases) {
+    const receipt = map.get(msg.id);
+    const picked = msg.meta.steeredRunIds as string[];
+    expect(receipt?.pickedBy).toEqual(picked.length ? [normalized] : []);
+    expect(receipt?.referenced ?? []).toEqual(picked.length ? [] : [normalized]);
+    expect(receipt?.blocked).toEqual([second.id]);
   }
 });

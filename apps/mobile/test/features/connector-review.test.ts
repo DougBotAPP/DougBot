@@ -1,26 +1,30 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectorDef, CustomServer, CustomTool, ToolAccess } from "@dougbot/client";
 import { mailActionsChanged, mailActionsFrom, mailReviewTools } from "@dougbot/client/lib/mail";
-import { type ReviewTool, reviewDecisions, reviewToolsOf } from "@dougbot/client/lib/tool-review";
 import {
-  ADDRESS_STEPS,
   acceptAll,
-  CATALOG_STEPS,
   catalogReviewTools,
   choicesOf,
   choose,
   chosenLevel,
   confirm,
-  doneSummary,
   emptyReview,
-  firstStep,
   isWaiting,
-  returnHref,
+  type ReviewTool,
   reviewAgain,
+  reviewDecisions,
+  reviewGroups,
+  reviewToolsOf,
+  subjectsOf,
+} from "@dougbot/client/lib/tool-review";
+import {
+  ADDRESS_STEPS,
+  CATALOG_STEPS,
+  doneSummary,
+  firstStep,
+  returnHref,
   reviewTarget,
   STEP_KEYS,
-  subjectsOf,
-  waitingHits,
 } from "../../src/features/connectors/review";
 import { translator } from "./fixtures";
 
@@ -260,13 +264,13 @@ describe("the list", () => {
     const t = await translator("pt-BR");
     const tools = reviewToolsOf(t, server(TOOLS));
     const state = emptyReview();
-    const settled = tools.filter((x) => !isWaiting(state, x));
+    const { settled, hits } = reviewGroups(state, tools, "");
     const groups = subjectsOf(t, settled, "");
     expect(groups.map((g) => [g.label, g.tools.map((x) => x.name)])).toEqual([
       ["Chamados", ["list_tickets", "create_ticket"]],
       ["Clientes", ["delete_customer"]],
     ]);
-    expect(waitingHits(state, tools, "").map((h) => h.tool.name)).toEqual(["close_ticket"]);
+    expect(hits.map((h) => h.tool.name)).toEqual(["close_ticket"]);
     // The readable name ("Listar chamados"), else the technical one (then shown under it).
     expect(subjectsOf(t, settled, "listar").flatMap((g) => g.hits.map((h) => [h.tool.name, h.tech]))).toEqual([
       ["list_tickets", false],
@@ -275,7 +279,7 @@ describe("the list", () => {
       ["delete_customer", true],
     ]);
     expect(subjectsOf(t, settled, "nada disso")).toEqual([]);
-    expect(waitingHits(state, tools, "nada disso")).toEqual([]);
+    expect(reviewGroups(state, tools, "nada disso").hits).toEqual([]);
   });
 });
 
@@ -298,4 +302,16 @@ describe("a mailbox's tools", () => {
     expect([named(saved, "delete").level, named(saved, "organize").level]).toEqual(["off", "approval"]);
     expect(mailActionsChanged(chosen, mailActionsFrom(saved, {}))).toBe(false);
   });
+});
+
+test("every inherited spelling shows the level that confirmation will save", async () => {
+  const t = await translator("en");
+  for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+    const row = named(reviewToolsOf(t, server([tool(name, "approval", { pending: true })])), name);
+    const state = emptyReview();
+    expect(chosenLevel(state, row)).toBe("approval");
+    const ok = confirm(state, row);
+    expect(reviewDecisions([row], ok.levels, ok.decided)[0]?.access).toBe("approval");
+    expect(chosenLevel(choose(state, row, "off"), row)).toBe("off");
+  }
 });

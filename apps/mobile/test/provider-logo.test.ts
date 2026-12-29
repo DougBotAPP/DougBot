@@ -3,24 +3,10 @@ import type { AgentBrainLine } from "@dougbot/client";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { KEY_MARKS, PLAN_MARKS } from "@dougbot/client/lib/no-ai";
 import { keyStepHint, PROVIDERS } from "@dougbot/client/lib/providers";
-import { resources } from "@dougbot/i18n";
 import { markOf, PROVIDER_MARKS } from "@dougbot/ui/brand/marks";
-import i18next, { type TFunction } from "i18next";
-import { featureKeysEn } from "../src/features/i18n/keys.en";
-import { featureKeysPtBR } from "../src/features/i18n/keys.pt-BR";
-import { withMobileKeys } from "../src/i18n/merge";
 import { LOGO_SIZES, MARK_GRADIENT, markShapes, STACK_RING, stackChips } from "../src/ui/provider-marks";
 
-async function translator(lng: "pt-BR" | "en"): Promise<TFunction> {
-  const i18n = i18next.createInstance();
-  await i18n.init({
-    lng,
-    fallbackLng: "pt-BR",
-    resources: withMobileKeys(resources, { "pt-BR": featureKeysPtBR, en: featureKeysEn }),
-    interpolation: { escapeValue: false },
-  });
-  return i18n.t;
-}
+import { translator } from "./features/fixtures";
 
 /** What the phone's ProviderLogo draws for a brain line: the mark's id, or null (no logo). */
 const drawn = (line: { mark: string | null }) => (line.mark ? markOf(line.mark) : null);

@@ -1,5 +1,6 @@
-import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -16,7 +17,7 @@ export const liveVoiceKeys = pgTable("live_voice_keys", {
   kekId: text().notNull(),
   keyHint: text().notNull(),
   updatedBy: text().references(() => users.id, { onDelete: "set null" }),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
 });
 
 /**
@@ -30,9 +31,7 @@ export const liveVoiceSessions = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     userId: text().references(() => users.id, { onDelete: "set null" }),
     kind: text().$type<"call" | "agent" | "listen" | "sample">().notNull(),
     /** The agent speaking; null for a message a person wrote, told by the narrator's voice. No foreign key: history. */
@@ -44,8 +43,8 @@ export const liveVoiceSessions = pgTable(
     /** OpenAI's id for the session (`sess_…`). */
     providerSessionId: text(),
     voice: text().notNull(),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    endedAt: timestamp({ withTimezone: true }),
+    startedAt: timestampNow(),
+    endedAt: timestamptz(),
     /** `close_requested`, `expired`, `connection_lost`… as OpenAI says it, or `ended` (the app), `swept`. */
     endReason: text(),
     seconds: integer().notNull().default(0),
@@ -103,9 +102,7 @@ export const liveVoiceRooms = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     channelId: uuid().notNull(),
     hostUserId: text(),
     agentIds: jsonb().$type<string[]>().notNull().default([]),
@@ -127,8 +124,8 @@ export const liveVoiceRooms = pgTable(
     stageFileId: uuid(),
     stageKind: text().$type<"spreadsheet" | "document" | "slides" | "canvas">(),
     reportMessageId: uuid(),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    endedAt: timestamp({ withTimezone: true }),
+    startedAt: timestampNow(),
+    endedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.channelId, t.status)],
 );

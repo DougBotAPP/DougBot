@@ -1,63 +1,28 @@
-import { dayClock, parseCron, zonedParts } from "./cron";
+import { isoDay } from "@dougbot/ui/calendar-days";
+import {
+  DAY_SPEC,
+  FREQS,
+  type Freq,
+  fromDayNumber,
+  localDate,
+  parseDate,
+  ruleTimes,
+  type ScheduleRule,
+  setPos,
+  takeTimes,
+  WEEKDAYS,
+  type Weekday,
+} from "@dougbot/ui/schedule";
+import { parseCron } from "./cron";
 import { ValidationError } from "./errors";
 import { isScheduleDate } from "./schedule-reader";
 
-/**
- * Recurrence rules (RRULE-like, as JSON) for routines and calendar events.
- * Evaluated on local dates and wall-clock times in the rule's time zone, so
- * "every Monday at 9am" stays at 9:00 across DST. Cron can't say "every 2
- * weeks" or "last business day of the month"; these rules can.
- */
-export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
-export type Freq = "hourly" | "daily" | "weekly" | "monthly" | "yearly";
+export { type Freq, localDate, ruleTimes, type ScheduleRule, takeTimes, type Weekday };
 
-export interface ScheduleRule {
-  freq: Freq;
-  /** Every n periods (default 1). */
-  interval?: number;
-  /** Days of the week; in monthly/yearly rules they may carry a position: "2TU" (2nd Tuesday), "-1FR" (last Friday). */
-  byWeekday?: string[];
-  /** Days of the month, 1..31; negative from the end (-1 = last day). */
-  byMonthDay?: number[];
-  /** Months, 1..12 (yearly). */
-  byMonth?: number[];
-  /** Picks among the days a month rule matched: 1 = first, -1 = last ("last business day"). One or several. */
-  bySetPos?: number | number[];
-  /** Wall-clock time(s), "HH:MM" (hourly: only the minutes count). */
-  time?: string;
-  times?: string[];
-  /** IANA time zone the dates and times are in. */
-  timezone: string;
-  /** First day ("YYYY-MM-DD"): intervals count from here. */
-  start?: string;
-  /** Last day, inclusive ("YYYY-MM-DD"). */
-  until?: string | null;
-  /** At most this many occurrences, counted from `start`. */
-  count?: number | null;
-}
-
-const WEEKDAYS: Weekday[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const FREQS: Freq[] = ["hourly", "daily", "weekly", "monthly", "yearly"];
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const DAY_SPEC = /^([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)$/;
-
-const dayNumber = (y: number, m: number, d: number) => Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
-const fromDayNumber = (n: number) => {
-  const dt = new Date(n * 86_400_000);
-  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), weekday: dt.getUTCDay() };
-};
-const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-const parseDate = (s: string) => {
-  const [y, m, d] = s.split("-").map(Number) as [number, number, number];
-  return dayNumber(y, m, d);
-};
-export const localDate = (instant: Date, timezone: string) => {
-  const p = zonedParts(instant, timezone);
-  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
-};
 const toDateString = (n: number) => {
   const { y, m, d } = fromDayNumber(n);
-  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return isoDay(y, m, d);
 };
 
 /** Checks a rule and fills the defaults (`interval`, `start` = today in its zone, `times`). */
@@ -120,139 +85,9 @@ export function normalizeRule(input: ScheduleRule, now = new Date()): ScheduleRu
   return rule;
 }
 
-const setPos = (rule: Pick<ScheduleRule, "bySetPos">) =>
-  rule.bySetPos === undefined ? [] : typeof rule.bySetPos === "number" ? [rule.bySetPos] : rule.bySetPos;
-
-/** Days of month (y, m) a monthly/yearly rule picks, sorted. */
-function monthDays(rule: ScheduleRule, y: number, m: number, startDay: number) {
-  const dim = daysIn(y, m);
-  let days: number[];
-  const all = Array.from({ length: dim }, (_, i) => i + 1);
-  const byMonthDay = rule.byMonthDay?.map((v) => (v > 0 ? v : dim + 1 + v)).filter((v) => v >= 1 && v <= dim);
-  let byWeekday: number[] | null = null;
-  if (rule.byWeekday) {
-    const set = new Set<number>();
-    for (const spec of rule.byWeekday) {
-      const [, pos, code] = DAY_SPEC.exec(spec) as unknown as [string, string | undefined, Weekday];
-      const wd = WEEKDAYS.indexOf(code);
-      const matching = all.filter((d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay() === wd);
-      if (!pos) for (const d of matching) set.add(d);
-      else {
-        const n = Number(pos);
-        const pick = n > 0 ? matching[n - 1] : matching[matching.length + n];
-        if (pick) set.add(pick);
-      }
-    }
-    byWeekday = [...set];
-  }
-  if (byMonthDay && byWeekday) days = byMonthDay.filter((d) => (byWeekday as number[]).includes(d));
-  else if (byMonthDay) days = byMonthDay;
-  else if (byWeekday) days = byWeekday;
-  else days = startDay <= dim ? [startDay] : [];
-  days = [...new Set(days)].sort((a, b) => a - b);
-  if (rule.bySetPos !== undefined) {
-    const picked = setPos(rule)
-      .map((p) => (p > 0 ? days[p - 1] : days[days.length + p]))
-      .filter((d) => d !== undefined);
-    days = [...new Set(picked as number[])].sort((a, b) => a - b);
-  }
-  return days;
-}
-
-function cachedMonth(cache: Map<string, number[]>, rule: ScheduleRule, y: number, m: number, startDay: number) {
-  const key = `${y}-${m}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const days = monthDays(rule, y, m, startDay);
-  cache.set(key, days);
-  return days;
-}
-
-/** Whether a local day is one of the rule's days. */
-function matchesDay(rule: ScheduleRule, n: number, startN: number, cache: Map<string, number[]>) {
-  if (n < startN) return false;
-  if (rule.until && n > parseDate(rule.until)) return false;
-  const { y, m, d, weekday } = fromDayNumber(n);
-  const start = fromDayNumber(startN);
-  const interval = rule.interval ?? 1;
-  const plainDays = rule.byWeekday?.map((w) => WEEKDAYS.indexOf(w.slice(-2) as Weekday));
-  switch (rule.freq) {
-    case "hourly":
-    case "daily":
-      if (rule.freq === "daily" && (n - startN) % interval !== 0) return false;
-      if (plainDays && !plainDays.includes(weekday)) return false;
-      if (rule.byMonthDay) {
-        const dim = daysIn(y, m);
-        if (!rule.byMonthDay.some((v) => (v > 0 ? v : dim + 1 + v) === d)) return false;
-      }
-      return true;
-    case "weekly": {
-      const monday = (x: number) => x - ((fromDayNumber(x).weekday + 6) % 7);
-      if (((monday(n) - monday(startN)) / 7) % interval !== 0) return false;
-      return (plainDays ?? [start.weekday]).includes(weekday);
-    }
-    case "monthly": {
-      if ((y * 12 + m - (start.y * 12 + start.m)) % interval !== 0) return false;
-      return cachedMonth(cache, rule, y, m, start.d).includes(d);
-    }
-    case "yearly": {
-      if ((y - start.y) % interval !== 0) return false;
-      if (!(rule.byMonth ?? [start.m]).includes(m)) return false;
-      return cachedMonth(cache, rule, y, m, start.d).includes(d);
-    }
-  }
-}
-
-/** In local order, counted from the start of the series even when the window opens later. */
-export function* ruleTimes(rule: ScheduleRule, from: Date, to?: Date) {
-  const startN = parseDate(rule.start ?? localDate(from, rule.timezone));
-  const firstN = rule.count ? startN : Math.max(startN, parseDate(localDate(from, rule.timezone)));
-  const lastN = Math.min(
-    to ? parseDate(localDate(to, rule.timezone)) + 1 : Number.POSITIVE_INFINITY,
-    rule.until ? parseDate(rule.until) : Number.POSITIVE_INFINITY,
-    firstN + 366 * 12,
-  );
-  const cache = new Map<string, number[]>();
-  const times = (rule.times ?? ["09:00"]).map((t) => t.split(":").map(Number) as [number, number]);
-  times.sort(([a, b], [c, d]) => a - c || b - d);
-  const hourly = rule.freq === "hourly";
-  const [h0, minute] = times[0] ?? [0, 0];
-  const slots = hourly ? Array.from({ length: 24 }, (_, h) => [h, minute] as const) : times;
-  let seen = 0;
-  let previous = Number.NEGATIVE_INFINITY;
-  for (let n = firstN; n <= lastN; n++) {
-    if (!matchesDay(rule, n, startN, cache)) continue;
-    const { y, m, d } = fromDayNumber(n);
-    const clock = dayClock(y, m, d, rule.timezone);
-    for (const [h, mi] of slots) {
-      if (hourly) {
-        const index = (n - startN) * 24 + h - h0;
-        if (index < 0 || index % (rule.interval ?? 1) !== 0) continue;
-      }
-      const at = clock(h, mi);
-      // Slots in the same gap merge, including for the series count.
-      if (!at || at.getTime() <= previous) continue;
-      if (to && at >= to) return;
-      previous = at.getTime();
-      if (at >= from) yield at;
-      if (rule.count && ++seen >= rule.count) return;
-    }
-  }
-}
-
 /** Occurrences in [from, to), at most `limit`. */
 export function ruleOccurrences(rule: ScheduleRule, from: Date, to: Date, limit = 500): Date[] {
   return takeTimes(ruleTimes(rule, from, to), limit);
-}
-
-export function takeTimes(times: Iterable<Date>, limit: number): Date[] {
-  const out: Date[] = [];
-  if (limit <= 0) return out;
-  for (const at of times) {
-    out.push(at);
-    if (out.length >= limit) break;
-  }
-  return out;
 }
 
 /** The first occurrence strictly after `after`, or null when the series ended. */
@@ -265,8 +100,7 @@ export function nextOccurrence(rule: ScheduleRule, after: Date): Date | null {
 export function endRuleBefore(rule: ScheduleRule, date: string): ScheduleRule | null {
   const until = toDateString(parseDate(date) - 1);
   if (rule.start && until < rule.start) return null;
-  const { count: _c, ...rest } = rule;
-  return { ...rest, until: rule.until && rule.until < until ? rule.until : until };
+  return { ...rule, until: rule.until && rule.until < until ? rule.until : until };
 }
 
 const WORKDAYS = ["MO", "TU", "WE", "TH", "FR"];

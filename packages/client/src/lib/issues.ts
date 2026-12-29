@@ -1,5 +1,6 @@
+import { addToGroup } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
-import type { Issue, IssueActivity, IssuePriority, IssueStatus } from "../api/types";
+import type { Issue, IssueActivity, IssueColumn, IssuePriority, IssueStatus } from "../api/types";
 import { joinNames, namesText, timeAgo } from "./format";
 import { blockedText } from "./long-work";
 import { can } from "./permissions";
@@ -10,6 +11,73 @@ export const PRIORITIES: IssuePriority[] = ["low", "normal", "high"];
 
 /** Columns a stage of the board holds at most (mirror of packages/engine/src/issue-columns.ts). */
 export const STAGE_COLUMNS_MAX = 10;
+
+/** A column's title: its own name, or the stage's ("A fazer"; "Canceladas" for the canceled one). */
+export function columnTitle(col: Pick<IssueColumn, "name" | "stage">, stageName: (stage: IssueStatus) => string) {
+  return col.name?.trim() || stageName(col.stage);
+}
+
+/** Customized: some stage has more than one column, or a column has its own name. */
+export function isCustomBoard(columns: IssueColumn[]) {
+  return (
+    columns.some((c) => c.name !== null && c.name.trim() !== "") ||
+    BOARD.some((st) => columns.filter((c) => c.stage === st).length > 1)
+  );
+}
+
+/** A stage's columns, in board order. */
+export const columnsOf = (columns: IssueColumn[], stage: IssueStatus) =>
+  columns.filter((c) => c.stage === stage).sort((a, b) => a.position - b.position);
+
+/** The stages on the board with their columns (canceled only when asked). */
+export function boardStages(columns: IssueColumn[], showCanceled: boolean) {
+  const stages: IssueStatus[] = showCanceled ? STATUSES : BOARD;
+  return stages.map((stage) => ({ stage, columns: columnsOf(columns, stage) }));
+}
+
+/** The column picker omits stages that have no destinations yet. */
+export const columnChoices = (columns: IssueColumn[]) => boardStages(columns, true).filter((s) => s.columns.length);
+
+type Placement = Pick<Issue, "columnId" | "status">;
+type Ranked = Pick<Issue, "boardRank" | "number">;
+export const byBoard = (a: Ranked, b: Ranked) => a.boardRank - b.boardRank || b.number - a.number;
+
+/** Index once per batch. Equal positions keep the first column in response order. */
+export function issueColumnLookup(columns: IssueColumn[]) {
+  const byId = new Map<string, IssueColumn>();
+  const first = new Map<IssueStatus, IssueColumn>();
+  for (const column of columns) {
+    if (!byId.has(column.id)) byId.set(column.id, column);
+    const prev = first.get(column.stage);
+    if (!prev || column.position < prev.position) first.set(column.stage, column);
+  }
+  return (issue: Placement) => {
+    const own = issue.columnId ? byId.get(issue.columnId) : undefined;
+    return own?.stage === issue.status ? own : (first.get(issue.status) ?? null);
+  };
+}
+
+export const columnOfIssue = (issue: Placement, columns: IssueColumn[]) => issueColumnLookup(columns)(issue);
+export const columnIdOf = (issue: Placement, columns: IssueColumn[]) => columnOfIssue(issue, columns)?.id ?? null;
+
+/** Keep every column, even empty ones. The phone also shows tasks before their columns load. */
+export function groupByColumn<T extends Placement & Ranked>(
+  issues: T[],
+  columns: IssueColumn[],
+  compare: (a: T, b: T) => number = byBoard,
+  loose?: Map<IssueStatus, T[]>,
+) {
+  const out = new Map<string, T[]>(columns.map((c) => [c.id, []]));
+  const locate = issueColumnLookup(columns);
+  for (const issue of issues) {
+    const column = locate(issue);
+    if (column) out.get(column.id)?.push(issue);
+    else if (loose) addToGroup(loose, issue.status, issue);
+  }
+  for (const list of out.values()) list.sort(compare);
+  if (loose) for (const list of loose.values()) list.sort(compare);
+  return out;
+}
 
 /** A circle that fills as the work goes. */
 export const STATUS_ICON: Record<IssueStatus, "stageTodo" | "stageProgress" | "stageReview" | "stageDone" | "close"> = {

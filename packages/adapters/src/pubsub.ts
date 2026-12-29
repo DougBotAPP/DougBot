@@ -75,8 +75,10 @@ export const liveTopic = (fileId: string) => `live:${fileId}`;
  */
 export const livePresenceTopic = "live-presence";
 
-function deliver(handlers: Set<(event: RealtimeEvent) => void> | undefined, event: RealtimeEvent) {
-  for (const handler of handlers ?? []) {
+type Listeners = Map<(event: RealtimeEvent) => void, Unsubscribe>;
+
+function deliver(handlers: Listeners | undefined, event: RealtimeEvent) {
+  for (const handler of handlers?.keys() ?? []) {
     try {
       handler(event);
     } catch {
@@ -86,18 +88,19 @@ function deliver(handlers: Set<(event: RealtimeEvent) => void> | undefined, even
 }
 
 class Registry {
-  readonly topics = new Map<string, Set<(event: RealtimeEvent) => void>>();
+  readonly topics = new Map<string, Listeners>();
   add(topic: string, handler: (event: RealtimeEvent) => void): Unsubscribe {
-    let set = this.topics.get(topic);
-    if (!set) {
-      set = new Set();
-      this.topics.set(topic, set);
-    }
-    set.add(handler);
-    return () => {
+    const set: Listeners = this.topics.get(topic) ?? new Map();
+    const existing = set.get(handler);
+    if (existing) return existing;
+    const off = () => {
+      if (set.get(handler) !== off) return;
       set.delete(handler);
-      if (set.size === 0) this.topics.delete(topic);
+      if (!set.size) this.topics.delete(topic);
     };
+    set.set(handler, off);
+    this.topics.set(topic, set);
+    return off;
   }
 }
 
@@ -160,6 +163,32 @@ export type PubSubTrouble = "notify_failed" | "notify_timeout" | "queue_full" | 
 
 /** Postgres rejects NOTIFY payloads of 8000 bytes or more. */
 export const MAX_NOTIFY_BYTES = 7900;
+
+// A draft card is ephemeral. Send its parts in one transaction so no other publisher can interleave them.
+const MAX_CARD_BYTES = 128 * 1024;
+const PART_CHARS = 7800;
+const MAX_PARTS = Math.ceil((MAX_CARD_BYTES * 4) / 3 / PART_CHARS);
+function notifications(topic: string, event: RealtimeEvent): string | string[] {
+  const payload = JSON.stringify({ t: topic, e: event });
+  const bytes = Buffer.byteLength(payload);
+  if (bytes <= MAX_NOTIFY_BYTES) return payload;
+  if (
+    bytes > MAX_CARD_BYTES ||
+    event.type !== "agent.draft" ||
+    event.at !== -1 ||
+    event.text !== "" ||
+    !Array.isArray(event.cards) ||
+    event.cards.length !== 1
+  )
+    throw new PayloadTooLargeError(bytes);
+  const encoded = Buffer.from(payload).toString("base64");
+  const count = Math.ceil(encoded.length / PART_CHARS);
+  const key = crypto.randomUUID();
+  return Array.from(
+    { length: count },
+    (_, i) => `!${key}:${i}/${count}:${encoded.slice(i * PART_CHARS, (i + 1) * PART_CHARS)}`,
+  );
+}
 
 export class PayloadTooLargeError extends Error {
   constructor(bytes: number) {
@@ -281,10 +310,33 @@ export async function createPostgresPubSub(
   let generation = 0;
   const listen = () => {
     const mine = ++generation;
+    let partial: { key: string; count: number; chunks: string[] } | undefined;
     return notifier.listen(
       PG_CHANNEL,
       (payload) => {
         if (mine !== generation) return;
+        if (payload.startsWith("!")) {
+          const match = /^!([a-f0-9-]{36}):(\d{1,2})\/(\d{1,2}):/.exec(payload);
+          const index = Number(match?.[2]),
+            count = Number(match?.[3]);
+          const key = match?.[1];
+          if (key && index === 0 && count >= 2 && count <= MAX_PARTS) partial = { key, count, chunks: [] };
+          if (
+            !match ||
+            !partial ||
+            partial.key !== key ||
+            partial.count !== count ||
+            partial.chunks.length !== index ||
+            payload.length > MAX_NOTIFY_BYTES
+          ) {
+            partial = undefined;
+            return;
+          }
+          partial.chunks.push(payload.slice(match[0].length));
+          if (index + 1 < count) return;
+          payload = Buffer.from(partial.chunks.join(""), "base64").toString();
+        }
+        partial = undefined;
         // Every replica hears every event: one whose topic nobody here listens to isn't parsed at all.
         const peeked = topicOf(payload);
         if (peeked !== null && !registry.topics.has(peeked) && peeked !== HEARTBEAT_TOPIC && peeked !== MISSED_TOPIC) {
@@ -306,6 +358,7 @@ export async function createPostgresPubSub(
       () => {
         // postgres.js listening again once its connection came back: whatever was said meanwhile never came.
         if (!started || mine !== generation) return;
+        partial = undefined;
         gap = true;
         broke("deaf", { reason: "listen_reconnected" });
       },
@@ -317,7 +370,25 @@ export async function createPostgresPubSub(
   // Publishing doesn't wait for the database: events queue in order and go out together in one statement per tick (a
   // remote database costs one round trip per batch, not per event), one statement at a time, each within
   // `notifyTimeoutMs`. Delivery stays best effort, but a break is never silent.
-  const queue: string[] = [];
+  // A bounded ring. Dropping the oldest event under backpressure must not shift 10,000 strings per publish.
+  const queue: (string | string[] | undefined)[] = [];
+  let head = 0;
+  let queued = 0;
+  // Reserve one slot per physical notification, dequeue all parts of an event together.
+  const take = (batch?: string[]) => {
+    const item = queue[head];
+    if (item === undefined) throw new Error("empty pubsub queue slot");
+    const size = typeof item === "string" ? 1 : item.length;
+    if (batch) {
+      if (batch.length + size > MAX_BATCH) return false;
+      if (typeof item === "string") batch.push(item);
+      else batch.push(...item);
+    }
+    queue[head] = undefined;
+    queued -= size;
+    head = (head + size) % MAX_QUEUED;
+    return true;
+  };
   let scheduled = false;
   let pumping: Promise<void> | null = null;
   /** Events that never went out: the next statement carries the mark that has every replica's subscribers read again. */
@@ -328,16 +399,19 @@ export async function createPostgresPubSub(
     else for (const payload of batch) await notifier.notify(PG_CHANNEL, payload);
   };
   const pump = async () => {
-    while (queue.length > 0 || pendingBeat !== null) {
-      const batch = queue.splice(0, MAX_BATCH);
+    while (queued > 0 || pendingBeat !== null) {
+      const batch: string[] = [];
+      while (queued && batch.length < MAX_BATCH) if (!take(batch)) break;
       const beat = pendingBeat;
       pendingBeat = null;
       if (beat !== null) batch.push(JSON.stringify({ t: HEARTBEAT_TOPIC, e: { type: "heartbeat", replica, n: beat } }));
-      const marked = missed;
-      if (marked) batch.push(missedMark);
+      if (missed) {
+        batch.push(missedMark);
+        // Consume only the gap this batch reports. Another overflow may occur while NOTIFY is pending.
+        missed = false;
+      }
       try {
         await within(statement(batch), notifyTimeoutMs, "NOTIFY");
-        if (marked) missed = false;
         if (beat !== null) {
           beatOut = beat;
           beatOutAt = Date.now();
@@ -359,7 +433,7 @@ export async function createPostgresPubSub(
     if (pumping) return; // the statement on its way takes what was queued meanwhile next
     pumping = pump().finally(() => {
       pumping = null;
-      if (queue.length > 0 || pendingBeat !== null) flush();
+      if (queued > 0 || pendingBeat !== null) flush();
     });
   };
   const kick = () => {
@@ -413,15 +487,15 @@ export async function createPostgresPubSub(
 
   return {
     async publish(topic, event) {
-      const payload = JSON.stringify({ t: topic, e: event });
-      const bytes = Buffer.byteLength(payload);
-      if (bytes > MAX_NOTIFY_BYTES) throw new PayloadTooLargeError(bytes);
-      queue.push(payload);
-      if (queue.length > MAX_QUEUED) {
-        const dropped = queue.splice(0, queue.length - MAX_QUEUED).length;
+      const item = notifications(topic, event);
+      const size = typeof item === "string" ? 1 : item.length;
+      while (queued + size > MAX_QUEUED) {
+        take();
         missed = true;
-        broke("queue_full", { dropped });
+        broke("queue_full", { dropped: 1 });
       }
+      queue[(head + queued) % MAX_QUEUED] = item;
+      queued += size;
       kick();
     },
     subscribe: (topic, handler) => registry.add(topic, handler),
@@ -476,8 +550,15 @@ export function postgresJsNotifier(
         for (const p of payloads) await client.notify(channel, p);
         return;
       }
-      const calls = payloads.map((_, i) => `pg_notify($1, $${i + 2})`).join(", ");
-      await client.unsafe(`select ${calls}`, [channel, ...payloads]);
+      // Postgres folds identical notifications in a transaction. The envelope's extra field is invisible to readers.
+      const seen = new Set<string>();
+      const args = [channel];
+      const calls = payloads.map((p, i) => {
+        args.push(seen.has(p) && p.startsWith('{"t":') ? `${p.slice(0, -1)},"i":${i}}` : p);
+        seen.add(p);
+        return `pg_notify($1, $${i + 2})`;
+      });
+      await client.unsafe(`select ${calls.join(", ")}`, args);
     },
   };
 }

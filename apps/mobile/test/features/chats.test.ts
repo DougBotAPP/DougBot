@@ -107,6 +107,30 @@ describe("which threads are conversations of their own", () => {
   });
 });
 
+// f5be39309a, afb5fd2aa7. Threads can live in any tab, including one that is not in front.
+test("every listed thread resolves the same agent as its parent DM in any directory order", () => {
+  for (const n of [0, 1, 2, 8, 41]) {
+    const dms = Array.from({ length: n }, (_, i) => ({
+      ...dm(`base${i}`, `Agent ${i}`, 0, 1),
+      tabs: Array.from({ length: i % 4 }, (_, j) => ({ channelId: `${i}-${j}`, unread: j, lastMessage: null })),
+    }));
+    const ids = ["gone", ...dms.flatMap((d) => [d.channelId, ...d.tabs.map((t) => t.channelId)])];
+    const threads = ids.map((id) => thread({ id, title: id, channelId: id, channelKind: "dm" }));
+    for (const directory of [dms, dms.toReversed()]) {
+      const rows = buildConversations({ channels: [], dms: directory, threads, workingChannels: new Set(["3-1"]) });
+      expect(rows.length).toBe(n + ids.length);
+      for (const row of rows) {
+        if (row.kind === "thread") {
+          const owner = dms.find(
+            (d) => d.channelId === row.channelId || d.tabs.some((t) => t.channelId === row.channelId),
+          );
+          expect(row.dmWith).toBe(owner?.with ?? null);
+        } else if (row.kind === "dm") expect(row.working).toBe(row.channelId === "base3");
+      }
+    }
+  }
+});
+
 describe("the list", () => {
   const rows = buildConversations({
     channels: [channel("c2", "marketing"), channel("c1", "geral"), channel("c3", "secreto", false)],

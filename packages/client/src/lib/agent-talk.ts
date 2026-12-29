@@ -1,3 +1,4 @@
+import { wordPrefix } from "@dougbot/ui/clip";
 import type { Message } from "../api/types";
 import { parseMarkdown, plainLines } from "./markdown";
 
@@ -49,46 +50,26 @@ export interface TalkFold {
 const linesOf = (text: string, perLine: number) =>
   text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.trim().length / perLine)), 0);
 
-/** Cut at the last word before `max`, with "…". */
-function cut(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const head = text.slice(0, max);
-  const at = head.lastIndexOf(" ");
-  return `${(at > max * 0.6 ? head.slice(0, at) : head).trimEnd()}…`;
-}
-
 /**
  * A long text folded to its first paragraph, or null when it is short enough to read whole. `perLine` is how
  * many characters a line holds where it is drawn (`TALK_LINE_CHARS`): the same message folds sooner on a phone.
  */
 export function foldTalk(source: string, perLine: number): TalkFold | null {
   const blocks = parseMarkdown(source, { breaks: true });
-  const sizes = blocks.map((b) => {
-    switch (b.type) {
-      case "paragraph":
-      case "heading":
-        return linesOf(b.text, perLine);
-      case "quote":
-        return linesOf(b.lines.join("\n"), perLine);
-      case "list":
-        return b.items.reduce((n, item) => n + linesOf(item, perLine - 2), 0);
-      case "code":
-        return b.text.split("\n").length + 1;
-      case "table":
-        return b.rows.length + 2;
-      case "embed":
-        return 8;
-      default:
-        return 1;
-    }
-  });
-  const total = sizes.reduce((a, b) => a + b, 0);
+  const total = blocks.reduce((sum, b) => {
+    if (b.type === "paragraph" || b.type === "heading" || b.type === "quote") return sum + linesOf(b.text, perLine);
+    if (b.type === "list") return b.items.reduce((n, item) => n + linesOf(item, perLine - 2), sum);
+    if (b.type === "code") return sum + b.text.split("\n").length + 1;
+    if (b.type === "table") return sum + b.rows.length + 2;
+    return sum + (b.type === "embed" ? 8 : 1);
+  }, 0);
   const [first] = blocks;
   if (!first || total < FOLD_MIN_LINES) return null;
   // A paragraph first: it, as written. Anything else first (a heading, a list, code): its first line of prose.
-  const lead = first.type === "paragraph" ? first.text : (plainLines(source)[0] ?? "");
-  if (!lead.trim()) return null;
-  const shown = cut(lead.trim(), LEAD_MAX_CHARS);
+  const lead = (first.type === "paragraph" ? first.text : (plainLines(blocks, 1)[0] ?? "")).trim();
+  if (!lead) return null;
+  const shown =
+    lead.length <= LEAD_MAX_CHARS ? lead : `${wordPrefix(lead, LEAD_MAX_CHARS, LEAD_MAX_CHARS * 0.6).trimEnd()}…`;
   const more = total - linesOf(shown, perLine);
   return more < FOLD_MIN_MORE ? null : { lead: shown, more };
 }

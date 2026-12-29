@@ -1,6 +1,23 @@
-import type { AppNotification, PortalClientSummary, Proposal } from "@dougbot/client";
+import type { AppNotification, Approval, PortalClientSummary, Proposal } from "@dougbot/client";
+import { type DayGroup, inboxSections, type NotificationPages } from "@dougbot/client/lib/notifications";
 import { matches } from "../search/logic";
-import { activitySections } from "./logic";
+
+export type DecisionApproval = { request: Approval; onCard: number };
+
+/** A single request can be answered here. Money and groups need review, and
+ * the three embedded cards supply their own actions below the row. */
+export function decisionControls(n: Pick<AppNotification, "kind" | "latest">, approval?: DecisionApproval) {
+  const { request, onCard = 0 } = approval ?? {};
+  const spending = !!request && /spend|pay|charge|budget|billing/i.test(`${request.scope ?? ""} ${request.tool ?? ""}`);
+  const decidable = n.kind === "approval" && request?.canDecide && onCard <= 1 && !spending ? request : null;
+  const inline =
+    n.kind === "usage_limit" ||
+    n.kind === "change_request" ||
+    (n.kind === "admin_ask" && n.latest.reason === "channel_agent")
+      ? n.kind
+      : null;
+  return { request, onCard, spending, decidable, inline };
+}
 
 /** A request may carry only the reason for a change, with its title on the linked proposal. */
 export function decisionSearch(query: string, proposals?: readonly Pick<Proposal, "id" | "title">[]) {
@@ -8,6 +25,19 @@ export function decisionSearch(query: string, proposals?: readonly Pick<Proposal
   const titles = new Map(proposals?.map((p) => [p.id, p.title]));
   return ({ latest, source }: Pick<AppNotification, "latest" | "source">) =>
     matches(query, latest.title, latest.text, latest.quote, source.proposalId ? titles.get(source.proposalId) : null);
+}
+
+/** A search can match a waiting decision, a history row, or both. Omit empty day headings. */
+export function activityResults(
+  waiting: AppNotification[],
+  groups: [DayGroup, AppNotification[]][],
+  matches: (n: AppNotification) => boolean,
+) {
+  const shown = waiting.filter(matches);
+  const days = groups
+    .map(([key, rows]): [DayGroup, AppNotification[]] => [key, rows.filter(matches)])
+    .filter(([, rows]) => rows.length > 0);
+  return { shown, days, empty: !shown.length && !days.length };
 }
 
 /**
@@ -19,20 +49,9 @@ export function decisionSearch(query: string, proposals?: readonly Pick<Proposal
  * The home widget used to count only approvals, missions waiting on you and open questions, so a workspace whose
  * waiting items were a settings proposal or the right hand's finding read "0 esperando" while the tab listed them.
  */
-export interface Decisions {
-  /** In the tab's order. */
-  waiting: AppNotification[];
-  /** How many wait: the server's count when it knows more than the page loaded. */
-  count: number;
-}
-
-export function decisionsOf(
-  items: AppNotification[],
-  counts: { waiting?: number } | null | undefined,
-  now = new Date(),
-): Decisions {
-  const { waiting } = activitySections(items, "waiting", now);
-  return { waiting, count: decisionCount(waiting, counts) };
+export function decisionsOf(data: NotificationPages | undefined, now = new Date()) {
+  const { waiting } = inboxSections(data, "waiting", now);
+  return { waiting, count: decisionCount(waiting, data?.pages[0]?.counts) };
 }
 
 /** The count the tab's "Tudo" chip and the widget both show. */

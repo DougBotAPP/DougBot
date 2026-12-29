@@ -11,14 +11,9 @@ import {
   startOrJoinRun,
   type ToolDefinition,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const readTool = (name: string, execute: () => Promise<{ content: string }>): ToolDefinition => ({
   name,
@@ -56,7 +51,7 @@ test("independent read-only tool calls of one turn run together and keep result 
     name: "reads",
     tools: async () => [tool("look_one"), tool("look_two"), writeTool("save_one")],
   };
-  f = await setup({
+  const f = await setup({
     toolSources: [source],
     judge: (kind) => (kind === "follow_through" ? "done" : undefined),
     reply: (_request, call) =>
@@ -95,7 +90,7 @@ test("writes and sensitive tools are never classified as parallel reads", () => 
 
 test("a greeting skips the turn-end judge, while work still asks it", async () => {
   const judged: string[] = [];
-  f = await setup({
+  const f = await setup({
     judge: (kind) => {
       judged.push(String(kind));
       return kind === "follow_through" ? "done" : undefined;
@@ -116,7 +111,7 @@ test("a greeting skips the turn-end judge, while work still asks it", async () =
 });
 
 test("find_agent says who is in the current channel", async () => {
-  f = await setup({ askAgent: true });
+  const f = await setup({ askAgent: true });
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, {
     agentId: (
       await createAgent(

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust } from "@dougbot/ui/testing/property";
 
 setupDom();
 
@@ -85,12 +86,69 @@ const strings = (value: unknown): string[] =>
         ? Object.values(value).flatMap(strings)
         : [];
 
+test("94fe0786cc, 0bff167f2d: pointer focus never draws a keyboard ring and hovering a card never moves it", async () => {
+  // happy-dom lacks pointer input and :has(). Mirror the selected child’s focus on the tab.
+  const css = await Promise.all(
+    ["pages/public-marketplace", "lab"].map((path) => Bun.file(new URL(`../src/${path}.css`, import.meta.url)).text()),
+  );
+  const style = document.createElement("style");
+  style.textContent = css
+    .join("\n")
+    .replaceAll(":has(> .lab-sessions__select:focus-visible)", "[data-focus]")
+    .replaceAll(":focus-visible", "[data-focus]")
+    // Exclude the reduced-motion override so the normal hover behavior is exercised.
+    .replaceAll("(prefers-reduced-motion: reduce)", "print")
+    .replaceAll(":hover", "[data-hover]");
+  const root = document.documentElement;
+  const previous = root.getAttribute("data-pointer");
+  const fixture = document.createElement("div");
+  fixture.style.cssText = "--focus-ring: 0 0 3px red; --client-accent: blue; --accent: red;";
+  const card = document.createElement("a"),
+    tab = document.createElement("div");
+  card.className = "pm-card";
+  tab.className = "lab-sessions__tab";
+  fixture.append(card, tab);
+  document.head.append(style);
+  document.body.append(fixture);
+  try {
+    for (const pointer of [true, false])
+      for (const focus of [true, false]) {
+        root.toggleAttribute("data-pointer", pointer);
+        card.toggleAttribute("data-focus", focus);
+        tab.toggleAttribute("data-focus", focus);
+        expect(getComputedStyle(tab).boxShadow !== "none").toBe(focus && !pointer);
+        card.removeAttribute("data-hover");
+        const initial = getComputedStyle(card).transform;
+        for (const hover of [true, false]) {
+          card.toggleAttribute("data-hover", hover);
+          const actual = getComputedStyle(card);
+          expect(Boolean(actual.boxShadow)).toBe(hover);
+          expect(actual.transform).toBe(initial);
+          expect(Boolean(actual.outline)).toBe(focus && !pointer);
+        }
+      }
+  } finally {
+    if (previous === null) root.removeAttribute("data-pointer");
+    else root.setAttribute("data-pointer", previous);
+    style.remove();
+    fixture.remove();
+  }
+});
+
 describe("words", () => {
   test("Portuguese for pt, English for any other, with no semicolon or em dash", () => {
     expect(marketplaceWords("pt-BR").importBot).toBe("Importar bot");
     expect(marketplaceWords("de").importBot).toBe("Import bot");
     for (const lang of ["pt-BR", "en"])
       for (const text of strings(marketplaceWords(lang))) expect(text).not.toMatch(/[;—]/);
+  });
+
+  test("06bada3bbc: the team filter and search use the same name", () => {
+    exhaust(["pt-BR", "en"], (locale) => {
+      const { tabs, search } = marketplaceWords(locale);
+      expect(tabs.operations).toBe(locale === "en" ? "Teams" : "Times");
+      expect(search.toLowerCase()).toContain(tabs.operations.toLowerCase());
+    });
   });
 
   test("tags come trimmed, once each and at most ten", () => {
@@ -206,8 +264,40 @@ describe("operations", () => {
     expect(calls(state, "marketplace.installOperation")).toEqual([]);
   });
 
-  test("an operation is installed for a named project, its handles shown before", async () => {
+  test("375d76252b: operation hours are local to the installer for every source timezone", async () => {
+    const times = ["00:00", "08:15", "23:59"];
+    const cases = times.flatMap((time) =>
+      ["UTC", "America/Sao_Paulo", "Asia/Kathmandu", "Pacific/Auckland"].map((timezone, i) => ({
+        name: `Clock ${time} group ${i}`,
+        cron: "0 8 * * *",
+        rule: { freq: "daily" as const, times: [time], timezone },
+      })),
+    );
+    await open({
+      state: seedState(),
+      path: "?tab=operations",
+      set: (fake) => {
+        fake.operations = [{ ...PILOT, members: PILOT.members.map((m) => (m.lead ? { ...m, routines: cases } : m)) }];
+      },
+    });
+    await press(inCard("Piloto Automático"), "Instalar Piloto Automático");
+    await press(inDialog(), /Gerente/);
+    const labels = new Map<string, string>();
+    exhaust(cases, ({ name, rule }) => {
+      const text = inDialog()
+        .getByText((t) => t.startsWith(`${name} · `))
+        .textContent?.slice(name.length);
+      const time = rule.times[0] as string;
+      expect(text).toContain(time);
+      expect(text).not.toContain("(");
+      if (!labels.has(time)) labels.set(time, text ?? "");
+      expect(labels.get(time)).toBe(text);
+    });
+  });
+
+  test("06bada3bbc: every project preview keeps its hyphenated handle together under the Teams tab", async () => {
     const { state } = await open({
+      state: seedState(),
       path: "?tab=operations",
       set: (f) => {
         f.operations = [PILOT];
@@ -217,8 +307,23 @@ describe("operations", () => {
     await press(inCard("Piloto Automático"), "Instalar Piloto Automático");
     const install = inDialog().getByRole("button", { name: "Instalar" }) as HTMLButtonElement;
     expect(install.disabled).toBe(true);
-    await type(inDialog(), "Nome do projeto", "Pokémon Survivors");
-    expect(inDialog().getByText("@pokemon-survivors-gerente")).toBeTruthy();
+    const styles = document.createElement("style");
+    styles.textContent = await Bun.file(new URL("../src/pages/marketplace.css", import.meta.url)).text();
+    document.head.append(styles);
+    try {
+      for (const [project, slug] of [
+        ["Clínica São João", "clinica-sao-joao"],
+        ["A / B---C", "a-b-c"],
+        ["東京", "proj"],
+        ["Pokémon Survivors", "pokemon-survivors"],
+      ] as const) {
+        await type(inDialog(), "Nome do projeto", project);
+        const handle = inDialog().getByText(`@${slug}-gerente`);
+        expect(getComputedStyle(handle).whiteSpace).toBe("nowrap");
+      }
+    } finally {
+      styles.remove();
+    }
     await press(inDialog(), "Instalar");
     expect(calls(state, "marketplace.installOperation")[0]?.[2]).toMatchObject({
       project: "Pokémon Survivors",
@@ -1107,12 +1212,26 @@ describe("the Doug team's highlight", () => {
     return state;
   };
 
-  test("a personal workspace sees MARK too, with the people he brings", async () => {
-    const state = personal();
-    state.dougTemplate = DOUG;
-    await open({ state });
-    expect(inCard("MARK").getByText(/1 especialista|1 specialist/)).toBeTruthy();
-  });
+  for (const mode of ["personal", "team"] as const)
+    for (const role of ["owner", "member"] as const)
+      for (const canImportBots of [false, true]) {
+        test(`25b5014b2a: highlights the missing team in ${mode} for ${role}, import allowed=${canImportBots}`, async () => {
+          const state = seedState();
+          const org = state.me?.organizations.find((o) => o.id === ORG_ID);
+          if (!org) throw Error("missing workspace");
+          Object.assign(org, { role, mode });
+          state.dougTemplate = DOUG;
+          await open({
+            state,
+            set: (fake) => {
+              fake.permissions = { canImportBots, canInstallTeamSkills: false, canPublish: false };
+            },
+          });
+          expect(inCard("MARK").getByText(/1 especialista|1 specialist/)).toBeTruthy();
+          expect(!!inCard("MARK").queryByRole("button")).toBe(canImportBots);
+          noCard("Operador");
+        });
+      }
 
   test("a server whose team is away says why and tries again, never a page without it", async () => {
     const state = personal();

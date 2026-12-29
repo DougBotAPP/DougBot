@@ -1,3 +1,4 @@
+import { COMPUTER_STEPS, COMPUTERS_ROW, PERMISSION_AREAS, withRowLevel as withRow } from "@dougbot/tokens/roles";
 import type { TFunction } from "i18next";
 import type { OrgRole, PermissionArea, Person, RowHolders } from "../api/types";
 import { joinNames } from "./format";
@@ -8,36 +9,33 @@ import { can, type RolePermission } from "./permissions";
  * the order. Pure, for the web and the phone app.
  */
 
-/** The permission areas (`PERMISSION_AREAS` on the server). */
-export type PermissionAreaId = "chat" | "agents" | "tools" | "knowledge" | "org";
+export {
+  COMPUTERS_ROW,
+  type PermissionArea as PermissionAreaId,
+  ROLE_NAME_MAX,
+  ROLES_MAX,
+  withRowLevel as withRow,
+} from "@dougbot/tokens/roles";
+
+/** A mutable copy of the permission areas returned by the workspace roles endpoint. */
+export const permissionAreas = (): PermissionArea[] =>
+  PERMISSION_AREAS.map(({ id, use, keys }) => ({ id, use: [...use], keys: [...keys] }));
 
 /** An area's level: nothing past `everyone` ("Como Todos"), its "use" keys, all of them, or a mix. */
 export type AreaLevel = "none" | "use" | "manage" | "custom";
 
-/** Every key with `administrator` spread out, and what each computer key gives (`IMPLIED` on the server). */
+/** Every key with `administrator` spread out, and what each computer step gives. */
 export function grants(keys: readonly string[]): Set<string> {
   const out = new Set(keys);
   if (out.has("administrator")) for (const k of ALL_KEYS) out.add(k);
-  for (const k of [...out]) for (const i of IMPLIED[k] ?? []) out.add(i);
+  // Keep the previous descending insertion order of implied computer permissions.
+  for (const key of out) {
+    for (let i = COMPUTER_KEYS.indexOf(key) - 1; i >= 0; i--) out.add(COMPUTER_STEPS[i] as string);
+  }
   return out;
 }
 
-const IMPLIED: Record<string, readonly string[]> = {
-  control_computers: ["control_browsers", "own_computers", "own_browsers"],
-  control_browsers: ["own_computers", "own_browsers"],
-  own_computers: ["own_browsers"],
-};
-
-/** The computers' ladder, lowest first: step n holds the n-th (`COMPUTER_STEPS` on the server), step 0 none. */
-export const COMPUTER_KEYS: readonly string[] = [
-  "own_browsers",
-  "own_computers",
-  "control_browsers",
-  "control_computers",
-];
-
-/** The one row the four computer keys make (`COMPUTERS_ROW` on the server): a ladder of five steps. */
-export const COMPUTERS_ROW = "computers";
+export const COMPUTER_KEYS: readonly string[] = COMPUTER_STEPS;
 
 /** An area's rows on the roles screen: its keys, the four computer keys as one row in their place. */
 export const areaRows = (area: Pick<PermissionArea, "keys">): string[] =>
@@ -51,16 +49,13 @@ export const rowMax = (row: string) => (row === COMPUTERS_ROW ? COMPUTER_KEYS.le
  * isn't a role's own, and what is comes back when it goes off (`rowLevel` on the server).
  */
 export function levelOn(keys: readonly string[], row: string): number {
-  const own = grants(keys.filter((k) => k !== "administrator"));
-  if (row !== COMPUTERS_ROW) return own.has(row) ? 1 : 0;
-  return COMPUTER_KEYS.reduce((step, k, i) => (own.has(k) ? i + 1 : step), 0);
-}
-
-/** `keys` with `row` at `level` (the computers: its step's key alone), the rest untouched (`withRowLevel`). */
-export function withRow(keys: readonly string[], row: string, level: number): string[] {
-  const rowKeys = row === COMPUTERS_ROW ? COMPUTER_KEYS : [row];
-  const key = row === COMPUTERS_ROW ? COMPUTER_KEYS[level - 1] : level > 0 ? row : undefined;
-  return [...keys.filter((k) => !rowKeys.includes(k)), ...(key ? [key] : [])];
+  if (row === "administrator") return 0;
+  // A step includes every lower step, so the highest explicit one suffices.
+  const step = COMPUTER_KEYS.indexOf(row);
+  if (row !== COMPUTERS_ROW && step < 0) return Number(keys.includes(row));
+  for (let i = COMPUTER_STEPS.length - 1; i >= Math.max(0, step); i--)
+    if (keys.includes(COMPUTER_STEPS[i] as string)) return row === COMPUTERS_ROW ? i + 1 : 1;
+  return 0;
 }
 
 /**
@@ -74,7 +69,8 @@ export function rowState(role: OrgRole, everyone: OrgRole | undefined, row: stri
   return { own, everyone: base, level: Math.max(own, base), fromEveryone: base > 0 && base >= own };
 }
 
-const isAdmin = (r: Pick<OrgRole, "kind" | "permissions">) => !isEveryone(r) && r.permissions.includes("administrator");
+export const isAdmin = (r: Pick<OrgRole, "kind" | "permissions">) =>
+  !isEveryone(r) && r.permissions.includes("administrator");
 
 /**
  * The roles once a "Quem pode" change is saved, as the server applies it (`setRowHolders`): `everyone` at its level,
@@ -90,16 +86,21 @@ export function withRowHolders(roles: readonly OrgRole[], row: string, holders: 
   });
 }
 
-/** A person's level on a row: an owner's is the highest, anyone else's the most `everyone` or a role of theirs gives. */
-const personLevel = (p: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[], row: string) =>
-  p.role === "owner"
-    ? rowMax(row)
-    : Math.max(
-        0,
-        ...roles
-          .filter((r) => isEveryone(r) || (p.roleIds ?? []).includes(r.id))
-          .map((r) => (isAdmin(r) ? rowMax(row) : levelOn(r.permissions, row))),
-      );
+/** Resolve each role once for a preview. Repeated IDs contribute the highest level, like the role scan. */
+function levels(roles: readonly OrgRole[], row: string) {
+  const byId = new Map<string, number>();
+  let base = 0;
+  for (const role of roles) {
+    const value = isAdmin(role) ? rowMax(row) : levelOn(role.permissions, row);
+    if (isEveryone(role)) base = Math.max(base, value);
+    else if (value) byId.set(role.id, Math.max(value, byId.get(role.id) ?? 0));
+  }
+  return (ids: readonly string[]) => {
+    let level = base;
+    for (const id of ids) level = Math.max(level, byId.get(id) ?? 0);
+    return level;
+  };
+}
 
 /**
  * Who a "Quem pode" change takes the row from, or lowers on the computers' ladder, and who it gives it to
@@ -111,12 +112,14 @@ export function holdersAfter<P extends Pick<Person, "role" | "roleIds">>(
   row: string,
   holders: RowHolders,
 ) {
-  const next = withRowHolders(roles, row, holders);
+  const before = levels(roles, row);
+  const after = levels(withRowHolders(roles, row, holders), row);
   const losing: P[] = [];
   const gaining: P[] = [];
   for (const p of people) {
-    const was = personLevel(p, roles, row);
-    const now = personLevel(p, next, row);
+    if (p.role === "owner") continue;
+    const was = before(p.roleIds ?? []);
+    const now = after(p.roleIds ?? []);
     if (now < was) losing.push(p);
     else if (now > was) gaining.push(p);
   }
@@ -149,8 +152,8 @@ export function reachOf(role: OrgRole, everyone: OrgRole | undefined, areas: rea
 }
 
 /** The roles a "Quem pode" save writes: the custom ones the viewer may change, Administrador ones aside. */
-export const writableRoles = (roles: readonly OrgRole[]) =>
-  roles.filter((r) => !isEveryone(r) && r.editable && !isAdmin(r));
+export const tickable = (r: OrgRole) => !isEveryone(r) && r.editable && !isAdmin(r);
+export const writableRoles = (roles: readonly OrgRole[]) => roles.filter(tickable);
 
 /**
  * A "Quem pode" dialog's choice: everyone at `keep` (the row's level, or the computers' step Todos had), or only the
@@ -236,24 +239,29 @@ export function deleteLeavers<P extends Pick<Person, "userId" | "roleIds">>(
   membersOf: (channelId: string) => readonly string[],
   people: readonly P[],
 ) {
-  const out = new Set<P>();
-  for (const c of channels) {
+  // An ID can occur on more than one row while the directory refreshes.
+  const candidates = new Map<string, P[]>();
+  for (const p of people)
+    if (p.roleIds?.includes(role.id)) {
+      const list = candidates.get(p.userId);
+      if (list) list.push(p);
+      else candidates.set(p.userId, [p]);
+    }
+  const first = new Map<P, number>();
+  for (const [i, c] of channels.entries()) {
     const ids = c.audienceRoleIds ?? [];
     if (c.visibility !== "private" || !ids.includes(role.id)) continue;
-    const kept = ids.filter((id) => id !== role.id);
-    const members = new Set(membersOf(c.id));
-    for (const p of people) {
-      const mine = p.roleIds ?? [];
-      if (
-        members.has(p.userId) &&
-        p.userId !== c.createdByUserId &&
-        mine.includes(role.id) &&
-        !kept.some((id) => mine.includes(id))
-      )
-        out.add(p);
+    const kept = new Set(ids);
+    kept.delete(role.id);
+    for (const userId of membersOf(c.id)) {
+      const rows = candidates.get(userId);
+      if (!rows || userId === c.createdByUserId) continue;
+      for (const p of rows) if (!first.has(p) && !p.roleIds?.some((id) => kept.has(id))) first.set(p, i);
     }
   }
-  return [...out];
+  // Same order as walking channels first, people second, ignoring duplicate references.
+  const ordered = new Set(people.filter((p) => first.has(p)));
+  return [...ordered].sort((a, b) => (first.get(a) ?? 0) - (first.get(b) ?? 0));
 }
 
 /**
@@ -283,8 +291,6 @@ export const roleTabs = (role: Pick<OrgRole, "kind">): RoleTab[] =>
 
 /** Past this many cargos the list gets a search, and past as many channels, agents or people a tab does. */
 export const ROLES_SEARCH_FROM = 8;
-/** A workspace's cargos at most (`ROLES_MAX` on the server). */
-export const ROLES_MAX = 100;
 
 /**
  * What changing a channel's roles does to people (ADR 0125; `dropRoleLeavers` on the server): `leave`, its members
@@ -301,7 +307,8 @@ export function channelLeavers<P extends Pick<Person, "userId" | "role" | "roleI
   const before = channel.audienceRoleIds ?? [];
   const dropped = before.filter((id) => !next.audienceRoleIds.includes(id));
   const holds = (p: P, ids: readonly string[]) => ids.some((id) => (p.roleIds ?? []).includes(id));
-  const admin = (p: P) => p.role === "owner" || roles.some((r) => isAdmin(r) && (p.roleIds ?? []).includes(r.id));
+  const admins = new Set(roles.filter(isAdmin).map((r) => r.id));
+  const admin = (p: P) => p.role === "owner" || p.roleIds?.some((id) => admins.has(id));
   const sees = (p: P, c: { visibility: string; audienceRoleIds: readonly string[] }) =>
     c.visibility === "public" || admin(p) || (c.visibility === "private" && holds(p, c.audienceRoleIds));
   const members = new Set(memberIds);
@@ -373,6 +380,12 @@ export const sortRoles = (roles: readonly OrgRole[]) =>
       (isEveryone(a) ? 1 : 0) - (isEveryone(b) ? 1 : 0) || a.position - b.position || a.name.localeCompare(b.name),
   );
 
+export const customRoles = (roles: readonly OrgRole[]) => sortRoles(roles.filter((r) => !isEveryone(r)));
+
+/** The roles above a row's base level, in the order shown beside the row. */
+export const aboveLevel = (sorted: readonly OrgRole[], row: string, base: number) =>
+  sorted.filter((r) => isAdmin(r) || levelOn(r.permissions, row) > base);
+
 /** What `everyone` already gives (for a role that isn't it). */
 const baseOf = (role: OrgRole, everyone: OrgRole | undefined) =>
   isEveryone(role) || !everyone ? new Set<string>() : grants(everyone.permissions);
@@ -390,7 +403,8 @@ export function areaReach(role: OrgRole, area: PermissionArea, everyone: OrgRole
 const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 export function levelOf(role: OrgRole, area: PermissionArea, everyone: OrgRole | undefined): AreaLevel {
-  const base = new Set(areaKeys(area).filter((k) => baseOf(role, everyone).has(k)));
+  const inherited = baseOf(role, everyone);
+  const base = new Set(areaKeys(area).filter((k) => inherited.has(k)));
   const reach = new Set(areaReach(role, area, everyone));
   if (same(reach, base)) return "none";
   if (same(reach, new Set([...base, ...area.use]))) return "use";
@@ -453,8 +467,12 @@ export function roleSummary(t: TFunction, locale: string, role: OrgRole, everyon
 /** A person's rank: their highest role's position (an owner above all, `Infinity` with none). */
 export function rankOf(person: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[]) {
   if (person.role === "owner") return -1;
-  const mine = roles.filter((r) => !isEveryone(r) && (person.roleIds ?? []).includes(r.id));
-  return mine.length ? Math.min(...mine.map((r) => r.position)) : Number.POSITIVE_INFINITY;
+  let rank = Number.POSITIVE_INFINITY;
+  if (person.roleIds?.length)
+    for (const r of roles) {
+      if (!isEveryone(r) && person.roleIds.includes(r.id)) rank = Math.min(rank, r.position);
+    }
+  return rank;
 }
 
 /** Whether the viewer may touch this person's roles (the server checks it again): someone below them, or themselves. */
@@ -490,7 +508,7 @@ export function holdsAll(viewer: { role: string; permissions?: readonly string[]
 
 /** A person's roles, top first. */
 export const rolesOf = (person: Pick<Person, "roleIds">, roles: readonly OrgRole[]) =>
-  sortRoles(roles.filter((r) => !isEveryone(r) && (person.roleIds ?? []).includes(r.id)));
+  person.roleIds?.length ? sortRoles(roles.filter((r) => !isEveryone(r) && person.roleIds?.includes(r.id))) : [];
 
 /** Who holds a role (`everyone`: everybody). */
 export const peopleWith = <P extends Pick<Person, "roleIds">>(role: OrgRole, people: readonly P[]) =>
@@ -502,10 +520,22 @@ export function holdersOf<P extends Pick<Person, "role" | "roleIds">>(
   roles: readonly OrgRole[],
   permission: RolePermission,
 ): P[] {
-  const granting = roles.filter((r) => grants(r.permissions).has(permission));
-  return people.filter(
-    (p) => p.role === "owner" || granting.some((r) => isEveryone(r) || (p.roleIds ?? []).includes(r.id)),
-  );
+  const granting = new Set<string>();
+  for (const role of roles) {
+    if (!grants(role.permissions).has(permission)) continue;
+    if (isEveryone(role)) return [...people];
+    granting.add(role.id);
+  }
+  return people.filter((p) => p.role === "owner" || p.roleIds?.some((id) => granting.has(id)));
+}
+
+/** A suggestion is shown to owners and holders of a custom role that allows invitations. */
+export function invitersOf(people: readonly Pick<Person, "name" | "role" | "roleIds">[], roles: readonly OrgRole[]) {
+  return holdersOf(
+    people,
+    roles.filter((r) => !isEveryone(r)),
+    "invite_people",
+  ).map((p) => p.name);
 }
 
 /** Why the viewer can't change a role (`rolesPage.locked.*`), or null when they can. */
@@ -560,8 +590,10 @@ export async function giveRole(
 ) {
   let added = 0;
   let failed: unknown = null;
+  const first = new Map<string, (typeof people)[number]>();
+  for (const p of people) if (!first.has(p.userId)) first.set(p.userId, p);
   for (const userId of userIds) {
-    const p = people.find((x) => x.userId === userId);
+    const p = first.get(userId);
     if (!p) continue;
     try {
       await set({ userId, roleIds: [...(p.roleIds ?? []), roleId] });

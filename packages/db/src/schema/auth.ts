@@ -1,4 +1,5 @@
-import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { cascadeText, timestampNow, timestamptz } from "./columns";
 
 /**
  * Tables owned by Better Auth (people signing in). Columns mirror Better
@@ -25,14 +26,14 @@ export const users = pgTable("users", {
    * Blocked by the people who run this server (operator API, ADR 0056): no sign-in and no membership
    * anywhere (`standing.ts`). Not a Better Auth field, so it never reaches a session.
    */
-  blockedAt: timestamp({ withTimezone: true }),
+  blockedAt: timestamptz(),
   blockedReason: text(),
   /**
    * Deleted by the person, gone for good at this date (ADR 0088 §10): until then it signs in only to the waiting
    * screen, and every membership check reads it as no member (`accountInUse`). Not a Better Auth field.
    */
-  deletionDueAt: timestamp({ withTimezone: true }),
-  deletionRequestedAt: timestamp({ withTimezone: true }),
+  deletionDueAt: timestamptz(),
+  deletionRequestedAt: timestamptz(),
   /**
    * The person's own area, asked once during the onboarding: an id of `WORK_AREAS`
    * (`@dougbot/client/lib/work-area`) or `skipped`; null until asked. About the person, not a workspace, read by
@@ -48,25 +49,23 @@ export const users = pgTable("users", {
     .$type<{ enabled?: boolean; offerDismissed?: boolean; startHere?: boolean }>()
     .notNull()
     .default({}),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
+  updatedAt: timestampNow(),
 });
 
 export const sessions = pgTable(
   "sessions",
   {
     id: text().primaryKey(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamptz().notNull(),
     token: text().notNull().unique(),
     ipAddress: text(),
     userAgent: text(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: cascadeText(() => users.id),
     /** Organization the web app is showing in this session. Validated against memberships on every use. */
     activeOrganizationId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.userId)],
 );
@@ -78,19 +77,17 @@ export const accounts = pgTable(
     id: text().primaryKey(),
     accountId: text().notNull(),
     providerId: text().notNull(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: cascadeText(() => users.id),
     accessToken: text(),
     refreshToken: text(),
     idToken: text(),
-    accessTokenExpiresAt: timestamp({ withTimezone: true }),
-    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
+    accessTokenExpiresAt: timestamptz(),
+    refreshTokenExpiresAt: timestamptz(),
     scope: text(),
     /** Password hash (scrypt, by Better Auth). */
     password: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.userId)],
 );
@@ -102,9 +99,9 @@ export const verifications = pgTable(
     id: text().primaryKey(),
     identifier: text().notNull(),
     value: text().notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.identifier)],
 );

@@ -1,3 +1,4 @@
+import { cutWhole } from "@dougbot/ui/clip";
 import type { TFunction } from "i18next";
 import type {
   ApiRule,
@@ -10,8 +11,9 @@ import type {
   WebhookProvider,
 } from "../api/types";
 import type { RunStatus } from "./calendar";
-import { clockAt, whenAt } from "./format";
+import { clockAt, dateFormat, toYmd, whenAt } from "./format";
 import { previewOf } from "./markdown";
+import { type RoutineKindFilter, routineKindOf } from "./routines";
 
 /**
  * How Rotinas says a routine (ADR 0053 §11), as pure rules: its state and the one-tap fix for a pause,
@@ -24,6 +26,101 @@ export interface Words {
   key: string;
   values: Record<string, string | number>;
   fallback?: string;
+}
+
+/** Started by something happening (an event, an email, a webhook call), not by the clock. */
+export const isEventDriven = (r: Pick<Routine, "trigger">) =>
+  r.trigger.type !== "schedule" && r.trigger.type !== "once";
+/** A run of it is working now (Parar stops it). */
+export const isRunning = (r: Pick<Routine, "state">) => r.state === "running";
+/** A run of it is at work: working, waiting for a person or its computer, or paused near its plan's limit. */
+export const isAtWork = (r: Pick<Routine, "state">) =>
+  isRunning(r) || r.state === "waiting_person" || r.state === "waiting_computer" || r.state === "usage_paused";
+/** A one-off that already fired (or was cancelled): no switch, no "Rodar agora", nothing left to run. */
+export const hasFired = (r: Pick<Routine, "trigger" | "active">) => r.trigger.type === "once" && !r.active;
+/** A one-off that fired and whose run ended: shown muted, under "Concluídos" (while its run works, it is live). */
+export const isDoneOnce = (r: Pick<Routine, "trigger" | "active" | "state">) => hasFired(r) && !isAtWork(r);
+/** Paused: inactive and not a one-off (a fired one-off is done, or live while its run works). */
+export const isPaused = (r: Pick<Routine, "trigger" | "active">) => !r.active && r.trigger.type !== "once";
+export function routineTitle(r: Pick<Routine, "name" | "prompt">) {
+  const name = r.name.trim();
+  if (name !== (r.prompt ?? "").trim() && name.length <= 80) return name;
+  const first = (name.split("\n", 1)[0] ?? name).trim();
+  if (first.length <= 60) return first;
+  return `${cutWhole(first, Math.max(first.lastIndexOf(" ", 59), 40)).trimEnd()}…`;
+}
+
+/** The strip's slots. */
+export const RUN_SLOTS = 14;
+
+// ── The horizon (the next hours) ────────────────────────────────────────────
+
+/** The horizon: the last 4 hours and the next 20. */
+export const HORIZON_BACK = 4 * 3_600_000;
+export const HORIZON_AHEAD = 20 * 3_600_000;
+
+/** The calendar range asked for the coming runs: from this hour on (asked again once an hour, the calendar caches). */
+export function horizonRange(now: Date): { from: string; to: string } {
+  const start = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+  return { from: new Date(start).toISOString(), to: new Date(start + HORIZON_AHEAD + 3_600_000).toISOString() };
+}
+
+/** Where an instant falls across the horizon, 0 to 1. */
+export const horizonPos = (d: Date | string, from: Date, to: Date) =>
+  (new Date(d).getTime() - from.getTime()) / (to.getTime() - from.getTime());
+
+/** The scale's ticks every three hours on this phone's clock (a midnight says the day), off the edges and "now". */
+export function horizonTicks(from: Date, to: Date, now: Date): { at: Date; day: boolean; pos: number }[] {
+  const out: { at: Date; day: boolean; pos: number }[] = [];
+  const first = new Date(from);
+  first.setMinutes(0, 0, 0);
+  first.setHours(Math.ceil(first.getHours() / 3) * 3);
+  for (let d = new Date(first); d <= to; d = new Date(d.getTime() + 3 * 3_600_000)) {
+    const pos = horizonPos(d, from, to);
+    if (pos < 0.03 || pos > 0.97 || Math.abs(d.getTime() - now.getTime()) < 1.2 * 3_600_000) continue;
+    out.push({ at: d, day: d.getHours() === 0, pos });
+  }
+  return out;
+}
+
+/** One pass for both filter bars and the rows, in the order the server returned them. */
+export function groupRoutines<T extends Routine>(
+  rows: readonly T[],
+  kind: RoutineKindFilter | "done",
+  status: "all" | "active" | "event" | "paused" | "attention",
+) {
+  const live: T[] = [],
+    paused: T[] = [],
+    done: T[] = [];
+  const counts = { all: 0, active: 0, event: 0, paused: 0, attention: 0 };
+  const kindCounts = { all: rows.length, done: 0, once: 0, recurring: 0 };
+  for (const r of rows) {
+    if (isDoneOnce(r)) {
+      kindCounts.done++;
+      if (kind !== "recurring") done.push(r);
+      continue;
+    }
+    const type = routineKindOf(r);
+    kindCounts[type]++;
+    if (kind !== "all" && kind !== type) continue;
+    const event = isEventDriven(r),
+      stopped = isPaused(r),
+      attention = routineNeedsAttention(r);
+    counts.all++;
+    if (r.active) counts.active++;
+    if (event) counts.event++;
+    if (stopped) counts.paused++;
+    if (attention) counts.attention++;
+    if (
+      status === "all" ||
+      (status === "active" && r.active) ||
+      (status === "paused" && stopped) ||
+      (status === "event" && event) ||
+      (status === "attention" && attention)
+    )
+      (stopped ? paused : live).push(r);
+  }
+  return { live, paused, done, counts, kindCounts };
 }
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
@@ -42,23 +139,35 @@ export const routineMailTrouble = ({ trigger }: Pick<Routine, "trigger">) =>
 export const routineNeedsAttention = (routine: Routine) =>
   routineStateWords(routine).tone === "waiting" || Boolean(routineMailTrouble(routine));
 
-export function futureRunsByRoutine(slots: readonly { routineId: string; at: string }[], now: Date, to: Date) {
+type Slot = { routineId: string; at: string };
+type Future = (row: Pick<Routine, "id" | "nextRunAt">) => readonly string[];
+const windows = new WeakMap<readonly Slot[], { start: number; end: number; future: Future }>();
+
+/** One window per immutable calendar page. The next run is a fallback, never an extra slot. */
+export function futureRunsByRoutine(slots: readonly Slot[], now: Date, to: Date): Future {
   const start = now.getTime();
   const end = to.getTime();
-  const upcoming = (iso: string) => {
-    const time = Date.parse(iso);
-    return time > start && time <= end;
-  };
-  const byId = new Map<string, string[]>();
-  for (const slot of slots) {
-    if (!upcoming(slot.at)) continue;
-    const times = byId.get(slot.routineId);
-    if (times) times.push(slot.at);
-    else byId.set(slot.routineId, [slot.at]);
+  const cached = windows.get(slots);
+  if (cached?.start === start && cached.end === end) return cached.future;
+  const upcoming = (time: number) => time > start && time <= end;
+  const byId = new Map<string, { time: number; at: string }[]>();
+  for (const { routineId, at } of slots) {
+    const time = Date.parse(at);
+    if (!upcoming(time)) continue;
+    const times = byId.get(routineId);
+    if (times) times.push({ time, at });
+    else byId.set(routineId, [{ time, at }]);
   }
-  for (const times of byId.values()) times.sort((left, right) => Date.parse(left) - Date.parse(right));
-  return ({ id, nextRunAt }: Pick<Routine, "id" | "nextRunAt">) =>
-    byId.get(id) ?? (nextRunAt && upcoming(nextRunAt) ? [nextRunAt] : []);
+  const sorted = new Map<string, string[]>();
+  for (const [id, times] of byId)
+    sorted.set(
+      id,
+      times.sort((a, b) => a.time - b.time).map((x) => x.at),
+    );
+  const future: Future = ({ id, nextRunAt }) =>
+    sorted.get(id) ?? (nextRunAt && upcoming(Date.parse(nextRunAt)) ? [nextRunAt] : []);
+  windows.set(slots, { start, end, future });
+  return future;
 }
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */
@@ -92,6 +201,33 @@ export function runPixelStatus(status: RoutineRunStatus): RunStatus | null {
     default:
       return null;
   }
+}
+
+type Week = { key: string; label: string; cells: RunStatus[] }[];
+const weeks = new WeakMap<readonly RoutineRun[], { locale: string; limit: number; cuts: number[]; days: Week }>();
+
+/** Local midnights can be 23 or 25 hours apart. Reuse only while every boundary stays put. */
+export function weekOfRuns(runs: readonly RoutineRun[], now: Date, locale: string, limit: number) {
+  const y = now.getFullYear(),
+    m = now.getMonth(),
+    d = now.getDate();
+  const cuts = Array.from({ length: 8 }, (_, k) => new Date(y, m, d - 6 + k).getTime());
+  const prior = weeks.get(runs);
+  if (prior?.locale === locale && prior.limit === limit && cuts.every((v, i) => prior.cuts[i] === v)) return prior.days;
+  const format = dateFormat(locale, { weekday: "short" });
+  const days: Week = cuts.slice(0, 7).map((ms) => {
+    const start = new Date(ms);
+    return { key: toYmd(start), label: format.format(start).replace(/\./g, ""), cells: [] };
+  });
+  for (const run of runs) {
+    const status = runPixelStatus(run.status);
+    if (!status) continue;
+    const at = Date.parse(run.at);
+    const cells = days[cuts.findIndex((cut) => cut > at) - 1]?.cells;
+    if (cells && cells.length < limit) cells.push(status);
+  }
+  weeks.set(runs, { locale, limit, cuts, days });
+  return days;
 }
 
 /** The finished runs as pixels (newest first, as the API sends them). */
@@ -285,11 +421,14 @@ export function usagePauseRefetchMs(
   list: readonly Pick<Routine, "state" | "usagePause">[] | undefined,
   now = Date.now(),
 ) {
-  const resets = (list ?? [])
-    .map((r) => (r.state === "usage_paused" && r.usagePause?.resetsAt ? Date.parse(r.usagePause.resetsAt) : Number.NaN))
-    .filter((at) => Number.isFinite(at));
-  if (resets.length === 0) return false as const;
-  const next = Math.min(...resets) - now;
+  let earliest = Infinity;
+  for (const r of list ?? []) {
+    if (r.state !== "usage_paused" || !r.usagePause?.resetsAt) continue;
+    const at = Date.parse(r.usagePause.resetsAt);
+    if (at < earliest) earliest = at;
+  }
+  if (earliest === Infinity) return false as const;
+  const next = earliest - now;
   return next > 0 ? next + 1000 : 30_000;
 }
 

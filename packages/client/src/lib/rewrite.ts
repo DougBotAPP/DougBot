@@ -1,3 +1,4 @@
+import { cutWhole, splitWhole } from "@dougbot/ui/clip";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "../api/types";
 import { replyOf } from "./reply";
@@ -30,9 +31,8 @@ function plain(m: Message) {
 export function editRequest(previous: Message, ask: Message, agent: string | null) {
   const quote = replyOf(ask.meta);
   return Boolean(
-    plain(previous) &&
+    ask.author.type === "person" &&
       previous.author.id === agent &&
-      ask.author.type === "person" &&
       previous.channelId === ask.channelId &&
       previous.threadId === ask.threadId &&
       (!quote || quote.messageId === previous.id) &&
@@ -42,22 +42,23 @@ export function editRequest(previous: Message, ask: Message, agent: string | nul
           .replace(/^@\S+\s+/, "")
           .replace(/^gostei[, ]+mas\s+/i, ""),
       ) &&
-      !/\b(?:outra versão|nova opção|alternativa|another version)\b/iu.test(ask.body),
+      !/\b(?:outra versão|nova opção|alternativa|another version)\b/iu.test(ask.body) &&
+      plain(previous),
   );
 }
 
-function split(text: string) {
-  if (typeof Intl.Segmenter !== "function") return Array.from(text);
-  return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), (part) => part.segment);
-}
-
-export function changedSpan(before: string, after: string) {
-  const a = split(before),
-    b = split(after);
+function commonEnds(a: string | string[], b: string | string[]) {
   let i = 0,
     j = 0;
   while (i < a.length && a[i] === b[i]) i++;
   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return { i, j };
+}
+
+export function changedSpan(before: string, after: string) {
+  const a = splitWhole(before),
+    b = splitWhole(after);
+  const { i, j } = commonEnds(a, b);
   return {
     left: a.slice(0, i).join(""),
     right: a.slice(a.length - j).join(""),
@@ -66,56 +67,68 @@ export function changedSpan(before: string, after: string) {
   };
 }
 
+// An unchanged prefix ending at a grapheme boundary in both replies suffices. Otherwise
+// the sum of matching code units bounds how many units whole graphemes can keep.
+function similar(a: string, b: string) {
+  const minimum = Math.max(4, Math.ceil(Math.max(a.length, b.length) * 0.45));
+  if (Math.min(a.length, b.length) < minimum) return false;
+  const prefix = a.slice(0, minimum);
+  if (b.startsWith(prefix) && cutWhole(a, minimum) === prefix && cutWhole(b, minimum) === prefix) return true;
+  const { i, j } = commonEnds(a, b);
+  if (i + j < minimum) return false;
+  const complex = /[\r\u0100-\uffff]/;
+  if (!complex.test(a) && !complex.test(b)) return true;
+  const span = changedSpan(a, b);
+  return span.left.length + span.right.length >= minimum;
+}
+
 // Fold only consecutive, closely matching replies. Keep server ids for actions and never mutate cached history.
 export function rewriteRows<T extends Row>(rows: T[], focus?: string | null, arrived?: string): T[] {
-  const result: T[] = [];
+  let result: T[] | undefined;
   let anchor = -1;
+  let versions: NonNullable<Message["rewrite"]>["versions"] | undefined;
   let previous: Message | undefined;
-  let changed = false;
-  for (const row of rows) {
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at] as T;
     const m = row.kind === "message" ? row.message : undefined;
     const last = previous;
     previous = m;
-    const original = result[anchor];
-    const prev = original?.message;
-    if (
-      m &&
-      last &&
-      prev &&
-      original &&
-      prev.id !== focus &&
-      m.id !== focus &&
-      plain(m) &&
-      m.channelId === last.channelId &&
-      m.threadId === last.threadId &&
-      editRequest(prev, last, m.author.id) &&
-      m.body !== prev.body &&
-      !last.local &&
-      m.agentRunId !== prev.agentRunId &&
-      !last.receipts?.handled.some((h) => h.agentId === m.author.id && h.runId && h.runId !== m.agentRunId)
-    ) {
-      const span = changedSpan(prev.body, m.body);
-      const kept = span.left.length + span.right.length;
-      if (kept >= Math.max(4, Math.max(prev.body.length, m.body.length) * 0.45)) {
-        // `ask`: what the person asked that turned this version into the next ("Faça assim daqui pra frente").
-        const versions = [
-          ...(prev.rewrite?.versions ?? []),
-          { id: prev.id, body: prev.body, ask: last.body.trim().replace(/^@\S+\s+/u, "") },
-        ];
+    if (m?.author.type === "agent") {
+      const original = (result ?? rows)[anchor];
+      const prev = original?.message;
+      if (
+        last?.author.type === "person" &&
+        !last.local &&
+        prev &&
+        original &&
+        prev.id !== focus &&
+        m.id !== focus &&
+        m.agentRunId !== prev.agentRunId &&
+        m.channelId === last.channelId &&
+        m.threadId === last.threadId &&
+        editRequest(prev, last, m.author.id) &&
+        plain(m) &&
+        m.body !== prev.body &&
+        !last.receipts?.handled.some((h) => h.agentId === m.author.id && h.runId && h.runId !== m.agentRunId) &&
+        similar(prev.body, m.body)
+      ) {
+        result ??= rows.slice(0, at);
+        // Copy existing history only once. Subsequent corrections append to this projection's own list.
+        versions ??= prev.rewrite?.versions.slice() ?? [];
+        versions.push({ id: prev.id, body: prev.body, ask: last.body.trim().replace(/^@\S+\s+/u, "") });
         result[anchor] = {
           ...original,
           key: row.key,
           message: { ...m, rewrite: { versions, animate: arrived === m.id } },
         };
-        changed = true;
         continue;
       }
-    }
-    if (m?.author.type === "agent") anchor = result.length;
-    else if (m?.author.type !== "person" || last?.author.type === "person") anchor = -1;
-    result.push(row);
+      anchor = result?.length ?? at;
+      versions = undefined;
+    } else if (m?.author.type !== "person" || last?.author.type === "person") anchor = -1;
+    result?.push(row);
   }
-  return changed ? result : rows;
+  return result ?? rows;
 }
 
 export function useRewriteRows<T extends Row>(rows: T[], focus?: string | null) {

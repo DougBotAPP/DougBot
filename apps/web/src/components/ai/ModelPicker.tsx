@@ -1,6 +1,6 @@
 import type { Agent, AgentBrain, AgentBrainInput } from "@dougbot/client";
 import {
-  keys,
+  refreshAgentBrain,
   useAgentBrain,
   useApi,
   useCredentials,
@@ -258,12 +258,7 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
   const [busy, setBusy] = useState(false);
   const effort = effortOf(view.brain, view.effort);
 
-  const refresh = () =>
-    Promise.all(
-      [keys.agentBrain(org.id, agent.id), keys.agents(org.id), keys.aiStatus(org.id)].map((queryKey) =>
-        qc.invalidateQueries({ queryKey }),
-      ),
-    );
+  const refresh = () => refreshAgentBrain(qc, org.id, agent.id);
   const apply = async (brainInput: Parameters<typeof api.agents.setBrain>[2] | null, model?: string) => {
     if (target) return target.apply(brainInput, model);
     if (brainInput) await api.agents.setBrain(org.id, agent.id, brainInput);

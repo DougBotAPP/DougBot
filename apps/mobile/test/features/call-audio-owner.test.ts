@@ -15,6 +15,8 @@ function stream(name: string) {
 }
 
 mock.module("react-native-webrtc", () => ({
+  MediaStream: class {},
+  RTCPeerConnection: class {},
   mediaDevices: { getUserMedia: () => new Promise((done) => opening.push(done)) },
 }));
 mock.module("../../src/features/call/route", () => ({

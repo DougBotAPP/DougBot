@@ -1,5 +1,6 @@
 import { LiveEditError } from "../errors";
 import { LIVE_LIMITS } from "../limits";
+import { closeAt, escapeText, isWordEdge, openingAt, pairMarks } from "../rich/inline";
 import { RICH_MAX_LEVEL } from "../rich/schema";
 import { isRichHref } from "../rich/text";
 import { normalizeBlocks, normalizeRuns } from "./blocks";
@@ -29,23 +30,6 @@ const BARE_URL = /^https?:\/\/[^\s<>"'`]+/i;
  * text a budget in proportion to its length; once it is spent, the rest reads as plain words.
  */
 let lookahead = Number.POSITIVE_INFINITY;
-
-const isSpace = (ch: string | undefined) => ch === undefined || /\s/.test(ch);
-
-/** Where an underscore may open or close a mark: next to a space, punctuation or the edge (never inside snake_case). */
-const isWordEdge = (ch: string | undefined) => ch === undefined || /[\s.,;:!?()[\]{}"'“”‘’-]/.test(ch);
-
-function pairAt(src: string, i: number): string {
-  for (const delim of ["**", "__", "~~"]) if (src.startsWith(delim, i)) return delim;
-  const ch = src[i];
-  return ch === "*" || ch === "_" ? ch : "";
-}
-
-function pairMarks(pair: string, marks: Marks): Marks {
-  if (pair === "**" || pair === "__") return { ...marks, bold: true };
-  if (pair === "~~") return { ...marks, strike: true };
-  return { ...marks, italic: true };
-}
 
 /** Where a code span opening with `ticks` backticks at `from` closes (the index of its closing run), or -1. */
 function codeEnd(src: string, from: number, ticks: number): number {
@@ -94,11 +78,8 @@ function closing(src: string, from: number, delim: string): number {
       j = inner > 0 ? inner + 1 : j + 1;
       continue;
     }
-    if (!src.startsWith(delim, j) || isSpace(src[j - 1])) continue;
-    // "***both***": the bold closes on the last two stars, leaving the italic's inside it.
-    if (delim === "**" && src[j + 2] === "*") return j + 1;
-    if (delim.startsWith("_") && !isWordEdge(src[j + delim.length])) continue;
-    return j;
+    const end = closeAt(src, j, delim);
+    if (end >= 0) return end;
   }
   return -1;
 }
@@ -191,8 +172,7 @@ export function parseInlineMarkdown(src: string, marks: Marks = {}): DocRun[] {
 }
 
 function parseInline(src: string, marks: Marks, out: DocRun[]): void {
-  /** The text lowercased once, where `</u>` is looked for. */
-  let lowered: string | undefined;
+  const endUnderline = /<\/u>/gi;
   let buffer = "";
   const flush = () => {
     if (buffer) out.push({ text: buffer, ...marks });
@@ -231,8 +211,8 @@ function parseInline(src: string, marks: Marks, out: DocRun[]): void {
         continue;
       }
       if (lower.startsWith("<u>") && lookahead > 0) {
-        lowered ??= src.toLowerCase();
-        const close = lowered.indexOf("</u>", i + 3);
+        endUnderline.lastIndex = i + 3;
+        const close = endUnderline.exec(src)?.index ?? -1;
         lookahead -= (close < 0 ? src.length : close) - i;
         if (close > i + 3) {
           flush();
@@ -270,8 +250,8 @@ function parseInline(src: string, marks: Marks, out: DocRun[]): void {
         continue;
       }
     }
-    const pair = pairAt(src, i);
-    if (pair && !isSpace(src[i + pair.length]) && (!pair.startsWith("_") || isWordEdge(src[i - 1]))) {
+    const pair = openingAt(src, i);
+    if (pair) {
       const end = closing(src, i, pair);
       if (end > i + pair.length) {
         flush();
@@ -625,18 +605,6 @@ function parseBlocks(
 }
 
 // ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-function escapeText(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i] ?? "";
-    if (ch === "\\" || ch === "*" || ch === "~" || ch === "[" || ch === "]" || ch === "`" || ch === "<") {
-      out += `\\${ch}`;
-    } else if (ch === "_" && (isWordEdge(text[i - 1]) || isWordEdge(text[i + 1]))) out += "\\_";
-    else out += ch;
-  }
-  return out;
-}
 
 /** A code span around `text`, with a fence longer than any run of backticks inside it. */
 function codeSpan(text: string): string {

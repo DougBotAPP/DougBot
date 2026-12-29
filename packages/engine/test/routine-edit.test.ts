@@ -16,18 +16,13 @@ import {
   updateRoutine,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const deps = () => ({ db: f.db, pubsub: f.pubsub, context: f.context });
-const daily = () =>
-  createRoutine(deps(), f.owner.id, f.org.id, {
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub, context: f.context });
+const daily = (f: Fixture) =>
+  createRoutine(deps(f), f.owner.id, f.org.id, {
     name: "Resumo",
     agentId: f.agent.id,
     prompt: "Resuma o dia.",
@@ -37,11 +32,11 @@ const daily = () =>
 
 describe("editing routines", () => {
   test("a new schedule is parsed again and nextRunAt follows; fields change; audited", async () => {
-    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
-    const routine = await daily();
+    const f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const routine = await daily(f);
     expect(routine.nextRunAt?.endsWith("T09:00:00.000Z")).toBe(true);
 
-    const edited = await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, {
+    const edited = await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, {
       name: "Resumo da tarde",
       prompt: "Resuma a tarde.",
       trigger: { type: "schedule", phrase: "todo dia às 18h", timezone: "America/Sao_Paulo" },
@@ -54,21 +49,21 @@ describe("editing routines", () => {
     expect(edited.nextRunAt?.endsWith("T21:00:00.000Z")).toBe(true); // 18:00 in São Paulo
 
     // Pausing clears the next run; resuming computes it again.
-    expect((await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { active: false })).nextRunAt).toBeNull();
-    expect((await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { active: true })).nextRunAt).not.toBeNull();
+    expect((await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { active: false })).nextRunAt).toBeNull();
+    expect((await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { active: true })).nextRunAt).not.toBeNull();
 
     // A one-off in the future; one in the past is refused.
     const at = new Date(Date.now() + 3 * 86_400_000).toISOString();
-    const once = await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { trigger: { type: "once", at } });
+    const once = await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { trigger: { type: "once", at } });
     expect(once.trigger.type).toBe("once");
     expect(once.nextRunAt).toBe(new Date(at).toISOString());
     await expect(
-      updateRoutine(deps(), f.owner.id, f.org.id, routine.id, {
+      updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, {
         trigger: { type: "once", at: new Date(Date.now() - 60_000).toISOString() },
       }),
     ).rejects.toBeInstanceOf(ValidationError);
     await expect(
-      updateRoutine(deps(), f.owner.id, f.org.id, routine.id, {
+      updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, {
         trigger: { type: "schedule", phrase: "todo dia às 9h", timezone: "Mars/Olympus" },
       }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -84,16 +79,16 @@ describe("editing routines", () => {
   });
 
   test("who may edit: the creator, admins, the agent's owner; a new agent must be one they manage and talk to", async () => {
-    f = await setup();
-    const routine = await daily();
+    const f = await setup();
+    const routine = await daily(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    await expect(updateRoutine(deps(), bia.id, f.org.id, routine.id, { name: "x" })).rejects.toBeInstanceOf(
+    await expect(updateRoutine(deps(f), bia.id, f.org.id, routine.id, { name: "x" })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
-    await expect(deleteRoutine(deps(), bia.id, f.org.id, routine.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(deleteRoutine(deps(f), bia.id, f.org.id, routine.id)).rejects.toBeInstanceOf(ForbiddenError);
     // bia owns the agent now: she may edit.
     await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, f.agent.id));
-    expect((await updateRoutine(deps(), bia.id, f.org.id, routine.id, { name: "Dela" })).name).toBe("Dela");
+    expect((await updateRoutine(deps(f), bia.id, f.org.id, routine.id, { name: "Dela" })).name).toBe("Dela");
     // …but not move it to an agent she doesn't manage.
     const other = await createAgent(
       f.db,
@@ -102,17 +97,17 @@ describe("editing routines", () => {
       { name: "Ops", handle: "ops" },
       { model: "claude-sonnet-5-5" },
     );
-    await expect(updateRoutine(deps(), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
+    await expect(updateRoutine(deps(f), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
     // The admin may.
-    expect((await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id })).agentId).toBe(
+    expect((await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { agentId: other.id })).agentId).toBe(
       other.id,
     );
   });
 
   test("moved to another agent, it keeps reporting where it does: the agent joins the channel, or the DM follows", async () => {
-    f = await setup();
+    const f = await setup();
     const other = await createAgent(
       f.db,
       f.owner.id,
@@ -125,33 +120,33 @@ describe("editing routines", () => {
         .select({ id: schema.channelMembers.id })
         .from(schema.channelMembers)
         .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, other.id)));
-    const routine = await daily();
+    const routine = await daily(f);
     // Something else wrong with the change: nobody joins anything.
     await expect(
-      updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id, cooldownMinutes: 30 }),
+      updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { agentId: other.id, cooldownMinutes: 30 }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(await inGeneral()).toEqual([]);
-    const moved = await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id });
+    const moved = await updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { agentId: other.id });
     expect(moved).toMatchObject({ agentId: other.id, target: { type: "channel", channelId: f.general.id } });
     expect(await inGeneral()).toHaveLength(1);
 
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
-    const inDm = await createRoutine(deps(), f.owner.id, f.org.id, {
+    const inDm = await createRoutine(deps(f), f.owner.id, f.org.id, {
       name: "Na conversa",
       agentId: f.agent.id,
       prompt: "Resuma o dia.",
       target: { type: "conversation", channelId: dm.id, threadId: null },
       trigger: { type: "schedule", phrase: "todo dia às 9h", timezone: "UTC" },
     });
-    const followed = await updateRoutine(deps(), f.owner.id, f.org.id, inDm.id, { agentId: other.id });
+    const followed = await updateRoutine(deps(f), f.owner.id, f.org.id, inDm.id, { agentId: other.id });
     const theirs = await openPersonAgentDm(f.db, f.org.id, f.owner.id, other.id);
     expect(followed.target).toMatchObject({ type: "conversation", channelId: theirs.id });
   });
 
   test("who may not put the agent in the channel can't move the routine into it either", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    const routine = await daily();
+    const routine = await daily(f);
     const other = await createAgent(
       f.db,
       f.owner.id,
@@ -164,38 +159,38 @@ describe("editing routines", () => {
       .delete(schema.channelMembers)
       .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.userId, bia.id)));
     await f.db.update(schema.channels).set({ visibility: "private" }).where(eq(schema.channels.id, f.general.id));
-    await expect(updateRoutine(deps(), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
+    await expect(updateRoutine(deps(f), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
   });
 
   test("delete stops firing and keeps the history; duplicate makes a paused copy", async () => {
-    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
-    const routine = await daily();
-    await runRoutineNow(deps(), f.owner.id, f.org.id, routine.id);
+    const f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const routine = await daily(f);
+    await runRoutineNow(deps(f), f.owner.id, f.org.id, routine.id);
     await drainOutbox(f.db, f.handlers);
     expect(await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).toHaveLength(1);
 
-    const copy = await duplicateRoutine(deps(), f.owner.id, f.org.id, routine.id);
+    const copy = await duplicateRoutine(deps(f), f.owner.id, f.org.id, routine.id);
     expect(copy).toMatchObject({ name: "Resumo (copy)", active: false, nextRunAt: null, prompt: "Resuma o dia." });
     // The app names the copy in the person's language.
-    const named = await duplicateRoutine(deps(), f.owner.id, f.org.id, routine.id, { name: "Resumo (cópia)" });
+    const named = await duplicateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { name: "Resumo (cópia)" });
     expect(named.name).toBe("Resumo (cópia)");
-    await deleteRoutine(deps(), f.owner.id, f.org.id, named.id);
+    await deleteRoutine(deps(f), f.owner.id, f.org.id, named.id);
     expect(copy.id).not.toBe(routine.id);
 
-    await deleteRoutine(deps(), f.owner.id, f.org.id, routine.id);
+    await deleteRoutine(deps(f), f.owner.id, f.org.id, routine.id);
     expect((await listRoutines(f.db, f.owner.id, f.org.id)).map((r) => r.id)).toEqual([copy.id]);
     // Even overdue, it never fires again; its runs stay.
     await f.db
       .update(schema.routines)
       .set({ nextRunAt: new Date(Date.now() - 60_000) })
       .where(eq(schema.routines.id, routine.id));
-    expect(await fireDueRoutines(deps())).toBe(0);
+    expect(await fireDueRoutines(deps(f))).toBe(0);
     expect(await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).toHaveLength(1);
-    await expect(updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { name: "x" })).rejects.toBeInstanceOf(
+    await expect(updateRoutine(deps(f), f.owner.id, f.org.id, routine.id, { name: "x" })).rejects.toBeInstanceOf(
       NotFoundError,
     );
-    await expect(runRoutineNow(deps(), f.owner.id, f.org.id, routine.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(runRoutineNow(deps(f), f.owner.id, f.org.id, routine.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 });

@@ -9,10 +9,9 @@ import {
   saveSkill,
   setAgentSkills,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 const connectorsOf = (fx: Fixture): ConnectorDeps => ({
   db: fx.db,
   keyWrappers: [fx.keyWrapper],
@@ -23,7 +22,7 @@ const skillDeps = (fx: Fixture) => ({ db: fx.db, blobs: fx.artifactDeps.blobs })
 const carryOf = (fx: Fixture): CarryDeps => ({ connectors: connectorsOf(fx), skills: () => skillDeps(fx) });
 
 test("a person's join runs the twin sync as the system on their behalf, never as the group's creator", async () => {
-  f = await setup();
+  const f = await setup();
   const { organization: second } = await createOrganization(f.db, f.owner.id, { name: "Second" });
   const mk = async (orgId: string, owner: string) => {
     const [a] = await f.db

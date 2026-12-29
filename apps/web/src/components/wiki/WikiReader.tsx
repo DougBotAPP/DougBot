@@ -5,7 +5,7 @@ import { fileIcon } from "@dougbot/client/lib/files";
 import { relativeTime, whenAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { type AudienceChoice, EVERYONE } from "@dougbot/client/lib/who-sees";
-import { isImportedPage, leafTitle, wikiImportOf } from "@dougbot/client/lib/wiki";
+import { foldersIn, isImportedPage, leafTitle, wikiImportOf } from "@dougbot/client/lib/wiki";
 import {
   Avatar,
   Button,
@@ -666,7 +666,7 @@ export function WikiReader({
   const [accessOpen, setAccessOpen] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const embed = useEmbedRenderer(page.data?.source?.attachments);
-  const folders = [...new Set(pages.map((x) => x.folder).filter(Boolean))].sort();
+  const folders = foldersIn(pages);
   const look = useRightHandLook();
   // Who edits pages (and pins, moves and deletes them); a locked page, and locking it, only who configures.
   const writes = can(org, "edit_wiki") && p?.canEdit !== false;

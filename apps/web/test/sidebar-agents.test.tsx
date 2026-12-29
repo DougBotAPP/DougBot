@@ -219,7 +219,7 @@ describe("Dragging into a setor", () => {
   };
   const dragInto = async (agentId: string, zone: HTMLElement, at: { clientY?: number } = {}) => {
     const dt = dataTransfer();
-    const row = nav().querySelector(`[data-agent-row="${agentId}"] a, [data-hero-agent="${agentId}"] a`) as HTMLElement;
+    const row = nav().querySelector(`[data-agent-row="${agentId}"] a`) as HTMLElement;
     await act(async () => fireEvent.dragStart(row, { dataTransfer: dt }));
     await act(async () => fireEvent.dragOver(zone, { dataTransfer: dt, ...at }));
     await act(async () => fireEvent.drop(zone, { dataTransfer: dt, ...at }));

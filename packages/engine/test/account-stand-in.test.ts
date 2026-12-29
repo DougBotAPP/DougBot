@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   type Brain,
@@ -14,14 +13,13 @@ import {
   drainOutbox,
   enableAccountStandIns,
   listMessages,
-  type MachineStatus,
   notePlanLimit,
   postPersonMessage,
   setStandInOrder,
   turnLevel,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, LINUX_RUNNER as RUNNER, antigravityStatus as statusOf } from "./machine-fixtures";
 
 /**
  * ADR doug-0003: while an agent's account is at its plan's limit, another signed-in account of the same person and
@@ -36,26 +34,6 @@ afterEach(() => {
   const fx: Fixture | undefined = f;
   f = undefined as unknown as Fixture;
   return fx?.close();
-});
-
-const RUNNER = {
-  hostname: "box",
-  os: "linux" as const,
-  arch: "x64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/home/agentes/agentes",
-};
-
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "Box",
-  online: true,
-  execAllowed: true,
-  os: "linux",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { antigravity: { version: "1.5.9" }, detectedAt: new Date().toISOString() },
 });
 
 /** Dev thinks with its owner's first Gemini account on a computer that has a second one of theirs. */

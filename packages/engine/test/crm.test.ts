@@ -24,21 +24,16 @@ import {
   updateCrmCompany,
   updateCrmContact,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /** Internal CRM: companies, contacts, merge, WhatsApp link, ACL timelines & tools (docs/adr/doug-0088-flexible-crm-boards.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 
 test("companies CRUD lists contacts and cards counts", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
 
@@ -65,7 +60,7 @@ test("companies CRUD lists contacts and cards counts", async () => {
 });
 
 test("contacts deduplication (error/merge/allow) and atomic mergeCrmContacts", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
 
@@ -157,7 +152,7 @@ test("contacts deduplication (error/merge/allow) and atomic mergeCrmContacts", a
 });
 
 test("contact timeline strictly enforces board privacy and WhatsApp account access", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -242,7 +237,7 @@ test("contact timeline strictly enforces board privacy and WhatsApp account acce
 });
 
 test("WhatsApp context suggestions, linking, and CSV export/import work safely", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
 
@@ -297,7 +292,7 @@ test("WhatsApp context suggestions, linking, and CSV export/import work safely",
 });
 
 test("CRM agent tools wrap external text in untrustedBlock and never expose hard deletes", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const [waAcc] = await f.db
     .insert(schema.whatsappAccounts)

@@ -4,9 +4,10 @@ import { issueDiff, issueSnapshot } from "./agent-undo";
 import { currentHandles } from "./agents";
 import { portalOf } from "./approval-portal-source";
 import { type ArtifactDeps, fileRefOf, shareArtifact } from "./artifacts";
-import { canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, speakerOf } from "./audience";
 import { UUID } from "./authority";
 import { callableAgents, notCallableText } from "./brakes";
+import { assigneeKey, assigneesNotIn } from "./issue-assignees";
 import { projectByName } from "./issue-projects";
 import {
   askAgentToImplement,
@@ -21,13 +22,12 @@ import {
   listIssues,
   nameableIn,
   openTaskConversation,
-  setCriterion,
   updateIssue,
   type WorkActor,
 } from "./issues";
 import { MEETING_SCOPE_REFUSAL, meetingScopeOf, tasksInMeeting } from "./meeting-scope";
 import { fileIdsOf, getMessage } from "./messages";
-import { can, getMembership, listMembers } from "./organizations";
+import { can, getMembership, memberNames } from "./organizations";
 import { collectTaskAttachments, formatAttachmentLines } from "./portal-attachments";
 import { projectManagementOn } from "./project-management";
 import { chosenAudience, personBehindCall, visibleToField } from "./requester";
@@ -36,7 +36,8 @@ import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
 import { type Audience, audienceOfConversation } from "./task-access";
 import { ensureTaskConversation } from "./task-conversation";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { str, withToolErrors } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
 export const UPDATE_ISSUE_TOOL = "update_issue";
@@ -54,16 +55,11 @@ const filesField = (description: string) => ({
   description,
 });
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
 const actorOf = (ctx: ToolContext): IssueActor => ({
   type: "agent",
   agentId: ctx.agentId,
   channelId: ctx.channelId,
   runId: ctx.runId,
-});
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
 });
 
 /** Who each assignee is, as the agent can name them: "@ada (you)", "Walter (@walter)". */
@@ -71,7 +67,7 @@ async function assigneeNames(deps: IssueDeps, ctx: ToolContext, list: IssueView[
   const names = new Map<string, string>();
   const all = list.flatMap((i) => i.assignees);
   const agentIds = [...new Set(all.flatMap((a) => (a.type === "agent" ? [a.id] : [])))];
-  const hasPeople = all.some((a) => a.type === "person");
+  const peopleIds = [...new Set(all.filter((a) => a.type === "person").map((a) => a.id))];
   const [agentRows, people] = await Promise.all([
     agentIds.length
       ? deps.db
@@ -79,10 +75,12 @@ async function assigneeNames(deps: IssueDeps, ctx: ToolContext, list: IssueView[
           .from(schema.agents)
           .where(and(eq(schema.agents.orgId, ctx.orgId), inArray(schema.agents.id, agentIds)))
       : Promise.resolve([]),
-    hasPeople ? listMembers(deps.db, ctx.orgId) : Promise.resolve([]),
+    memberNames(deps.db, ctx.orgId, { ids: peopleIds }),
   ]);
-  for (const a of agentRows) names.set(a.id, `@${a.handle}${a.id === ctx.agentId ? " (you)" : ""}`);
-  for (const m of people) names.set(m.userId, m.handle ? `${m.name} (@${m.handle})` : m.name);
+  for (const a of agentRows)
+    names.set(assigneeKey({ type: "agent", id: a.id }), `@${a.handle}${a.id === ctx.agentId ? " (you)" : ""}`);
+  for (const m of people)
+    names.set(assigneeKey({ type: "person", id: m.userId }), m.handle ? `${m.name} (@${m.handle})` : m.name);
   return names;
 }
 
@@ -90,7 +88,7 @@ const line = (i: IssueView, names: Map<string, string>) =>
   `#${i.number} [${i.status}] ${i.title}${i.project ? ` [project: ${i.project.name}]` : ""}${
     i.assignees.length
       ? ` (${i.assignees.length === 1 ? "assignee" : "assignees"}: ${i.assignees
-          .map((a) => names.get(a.id) ?? `${a.type} ${a.id}`)
+          .map((a) => names.get(assigneeKey(a)) ?? `${a.type} ${a.id}`)
           .join(", ")})`
       : ""
   }${i.dueDate ? ` due ${i.dueDate}` : ""} id=${i.id}`;
@@ -114,19 +112,15 @@ async function chosenProject(deps: IssueDeps, ctx: ToolContext, input: Record<st
   return (await projectByName(deps, ctx.orgId, name, input.new_project === true ? "new" : "task")).id;
 }
 
-/** One issue's line with its assignees' names. */
-const lineOf = async (deps: IssueDeps, ctx: ToolContext, i: IssueView) => line(i, await assigneeNames(deps, ctx, [i]));
-
 /**
  * An issue just given to other agents (`added`): the assignment wakes nobody (only `askAgentToImplement` starts an
  * assignee's work), so the agent reads how to hand the job over before it tells anyone the task is being worked on.
  * "" otherwise.
  */
-async function handOverLine(deps: IssueDeps, ctx: ToolContext, i: IssueView, added: readonly WorkActor[]) {
+function handOverLine(names: Map<string, string>, ctx: ToolContext, i: IssueView, added: readonly WorkActor[]) {
   const others = added.filter((a) => a.type === "agent" && a.id !== ctx.agentId);
   if (others.length === 0) return "";
-  const names = await assigneeNames(deps, ctx, [i]);
-  const name = others.map((a) => names.get(a.id) ?? "that agent").join(", ");
+  const name = others.map((a) => names.get(assigneeKey(a)) ?? "that agent").join(", ");
   return `\nAssigning doesn't tell ${name} or start its work: to have it work on #${i.number} now, hand it the job with tell_agent (say it's task #${i.number}); otherwise say the task waits in its list.`;
 }
 
@@ -142,7 +136,7 @@ async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView)
       : "";
   const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, portal);
   return [
-    await lineOf(deps, ctx, i),
+    line(i, await assigneeNames(deps, ctx, [i])),
     `Priority: ${i.priority}${i.dueDate ? ` · due ${i.dueDate}` : ""}${i.labels.length ? ` · ${i.labels.join(", ")}` : ""}${i.project ? ` · project ${i.project.name}` : ""}`,
     portalLine,
     i.description
@@ -159,7 +153,6 @@ async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView)
     .join("\n");
 }
 
-/** Resolves `issue` as an id or a number (`131`, `#131`). */
 /** An issue's number (#131) or id, as `getIssue` takes it. */
 const issueKey = (ref: string) => {
   const n = /^#?(\d+)$/.exec(ref.trim());
@@ -173,47 +166,58 @@ async function find(deps: IssueDeps, ctx: ToolContext, ref: string) {
 /** `assignees` as given: the whole list in its order, or undefined when left out. An empty list is nobody. */
 async function assigneesFrom(deps: IssueDeps, ctx: ToolContext, input: unknown): Promise<WorkActor[] | undefined> {
   if (!Array.isArray(input)) return undefined;
-  const out: WorkActor[] = [];
-  for (const ref of input.map(String).filter((r) => r.trim())) out.push(await assigneeOf(deps, ctx, ref));
-  return out;
-}
-
-/**
- * Resolves one of `assignees`: "me" (the calling agent), an agent's or a person's handle (`@ada`), or a person's
- * name or email.
- */
-async function assigneeOf(deps: IssueDeps, ctx: ToolContext, ref: string): Promise<WorkActor> {
-  const [value = ""] = await currentHandles(deps.db, ctx.orgId, [ref.trim().replace(/^@/, "").toLowerCase()]);
-  if (value === "me") return { type: "agent", id: ctx.agentId };
-  const [agent] = await deps.db
-    .select({ id: schema.agents.id })
-    .from(schema.agents)
-    .where(
-      and(
-        eq(schema.agents.orgId, ctx.orgId),
-        isNull(schema.agents.archivedAt),
-        sql`lower(${schema.agents.handle}) = ${value}`,
-      ),
+  const refs = input.map(String).filter((r) => r.trim());
+  if (!refs.length) return [];
+  const handles = await currentHandles(
+    deps.db,
+    ctx.orgId,
+    refs.map((r) => r.trim().replace(/^@/, "").toLowerCase()),
+  );
+  const { agents } = schema;
+  const values = [...new Set(handles.filter((h) => h !== "me"))];
+  const rows = values.length
+    ? await deps.db
+        .select({ id: agents.id, handle: agents.handle })
+        .from(agents)
+        .where(
+          and(
+            eq(agents.orgId, ctx.orgId),
+            isNull(agents.archivedAt),
+            isNull(agents.deletedAt),
+            inArray(sql`lower(${agents.handle})`, values),
+          ),
+        )
+    : [];
+  const agentsByName = new Map(rows.map((a) => [a.handle.toLowerCase(), a.id]));
+  agentsByName.set("me", ctx.agentId);
+  // A person's name and handle can coincide. Only a second distinct person makes a name ambiguous.
+  const unresolved = new Set(values.filter((h) => !agentsByName.has(h)));
+  const people = new Map<string, string | null>();
+  if (unresolved.size) {
+    for (const m of await memberNames(deps.db, ctx.orgId, { names: unresolved })) {
+      for (const field of [m.handle, m.email, m.name]) {
+        const key = field?.toLowerCase();
+        if (!key || !unresolved.has(key)) continue;
+        people.set(key, people.has(key) && people.get(key) !== m.userId ? null : m.userId);
+      }
+    }
+  }
+  return handles.map((key, i) => {
+    const agent = agentsByName.get(key);
+    if (agent) return { type: "agent", id: agent };
+    const person = people.get(key);
+    if (person) return { type: "person", id: person };
+    throw new Error(
+      person === null
+        ? `"${refs[i]}" matches more than one person; use their handle`
+        : `Nobody called "${refs[i]}" in this organization (use "me", or an agent's or person's handle)`,
     );
-  if (agent) return { type: "agent", id: agent.id };
-  const people = (await listMembers(deps.db, ctx.orgId)).filter((m) =>
-    [m.handle, m.email, m.name].some((v) => v?.toLowerCase() === value),
-  );
-  if (people.length === 1 && people[0]) return { type: "person", id: people[0].userId };
-  throw new Error(
-    people.length > 1
-      ? `"${ref}" matches more than one person; use their handle`
-      : `Nobody called "${ref}" in this organization (use "me", or an agent's or person's handle)`,
-  );
+  });
 }
 
 /** Who a snapshot (`issueSnapshot`) says had the task. */
 const snapshotAssignees = (s: Record<string, unknown>) =>
   Array.isArray(s.assignees) ? (s.assignees as WorkActor[]) : [];
-
-/** Those of `list` that `before` didn't have. */
-const newAssignees = (list: readonly WorkActor[], before: readonly WorkActor[]) =>
-  list.filter((a) => !before.some((b) => b.type === a.type && b.id === a.id));
 
 /** The receipt of an issue change: `issue.assigned` when only its assignees changed, else `issue.updated`. */
 async function issueChange(
@@ -224,9 +228,6 @@ async function issueChange(
 ): Promise<ActionRecord | null> {
   const diff = issueDiff(before, issueSnapshot(i));
   if (diff.fields.length === 0) return null;
-  const names = await assigneeNames(deps, ctx, [i]);
-  const nameOf = (a: WorkActor) => names.get(a.id)?.replace(" (you)", "") ?? "";
-  const added = newAssignees(i.assignees, snapshotAssignees(before));
   const title = (await nameableIn(deps.db, ctx.channelId, i)) ? i.title : "";
   const params: AgentActionParams = { number: i.number, title, fields: diff.fields };
   if (diff.fields.includes("status")) params.status = i.status;
@@ -243,6 +244,9 @@ async function issueChange(
   }
   // Who was put on it, by name (`assigneeName`; null: people only left it), and everyone who has it now.
   if (diff.fields.includes("assignees")) {
+    const names = await assigneeNames(deps, ctx, [i]);
+    const nameOf = (a: WorkActor) => names.get(assigneeKey(a))?.replace(/ \(you\)$/, "") ?? "";
+    const added = assigneesNotIn(i.assignees, snapshotAssignees(before));
     params.assigneeName = added.map(nameOf).filter(Boolean).join(", ") || null;
     params.assigneeIsSelf = added.length === 1 && added[0]?.type === "agent" && added[0].id === ctx.agentId;
     params.assigneeNames = i.assignees.map(nameOf).filter(Boolean);
@@ -284,18 +288,28 @@ async function rightHandTaskRefusal(
   assignees: readonly WorkActor[],
   visibleTo: unknown,
 ) {
-  if (!can(await getMembership(deps.db, person, ctx.orgId), "post")) return "This person can't make tasks.";
+  const membership = await getMembership(deps.db, person, ctx.orgId);
+  if (!can(membership, "post")) return "This person can't make tasks.";
   if (visibleTo === "everyone")
     return "A task you make stays with the person who asked: they open it to others on the task.";
-  for (const assignee of assignees) {
-    if (assignee.type !== "agent") continue;
-    const [agent] = await deps.db.select().from(schema.agents).where(eq(schema.agents.id, assignee.id));
+  const ids = assignees.filter((a) => a.type === "agent").map((a) => a.id);
+  if (!ids.length) return null;
+  const { agents } = schema;
+  const [rows, callable] = await Promise.all([
+    deps.db
+      .select({ id: agents.id, handle: agents.handle, builtin: agents.builtin, ownerUserId: agents.ownerUserId })
+      .from(agents)
+      .where(and(eq(agents.orgId, ctx.orgId), inArray(agents.id, ids))),
+    callableAgents(deps.db, ctx.orgId, ctx.agentId, ids),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const id of ids) {
+    const agent = byId.get(id);
     if (!agent || isRightHand(agent)) return "A task isn't yours to take: assign it to the agent whose job it is.";
     // The first one starts on it at once, in the task's conversation the person reads: only agents they may talk to.
-    if (!canTalkTo(agent, person, await speakerFor(deps.db, ctx.orgId, person)))
+    if (!canTalkTo(agent, person, speakerOf(membership)))
       return `The role of the person you are helping doesn't let them call agents, so @${agent.handle} can't take this for them. Tell them; an admin can change their role.`;
-    if (!(await callableAgents(deps.db, ctx.orgId, ctx.agentId, [agent.id])).has(agent.id))
-      return notCallableText([`@${agent.handle}`]);
+    if (!callable.has(agent.id)) return notCallableText([`@${agent.handle}`]);
   }
   return null;
 }
@@ -484,49 +498,40 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
         },
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          // A run an external call's words started keeps to what everyone there may hear (`meeting-scope.ts`).
-          const call = await meetingScopeOf(ctx);
-          if (call && !call.sponsorId) return { content: MEETING_SCOPE_REFUSAL, isError: true };
-          if (str(input.issue)) {
-            const found = await find(deps, ctx, str(input.issue));
-            if (call && !(await tasksInMeeting(deps.db, ctx.orgId, call, [found.id])).has(found.id))
-              return { content: MEETING_SCOPE_REFUSAL, isError: true };
-            return { content: await describeIssue(deps, ctx, found) };
-          }
-          const reader = call?.sponsorId ?? (await rightHandReader(ctx));
-          const list = await listIssues(
-            deps.db,
-            reader ? { type: "person", userId: reader } : actorOf(ctx),
-            ctx.orgId,
-            {
-              q: str(input.query) || undefined,
-              status: (input.status as IssueStatus | undefined) ?? undefined,
-              projectId:
-                projectOf(input).toLowerCase() === "none"
-                  ? "none"
-                  : projectOf(input)
-                    ? (await projectByName(deps, ctx.orgId, projectOf(input), "list")).id
-                    : undefined,
-              limit: call ? 100 : 30,
-            },
-          );
-          const heard = call
-            ? await tasksInMeeting(
-                deps.db,
-                ctx.orgId,
-                call,
-                list.map((i) => i.id),
-              )
-            : null;
-          const shown = heard ? list.filter((i) => heard.has(i.id)).slice(0, 30) : list;
-          const names = await assigneeNames(deps, ctx, shown);
-          return { content: shown.length ? shown.map((i) => line(i, names)).join("\n") : "No issues." };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        // A run an external call's words started keeps to what everyone there may hear (`meeting-scope.ts`).
+        const call = await meetingScopeOf(ctx);
+        if (call && !call.sponsorId) return { content: MEETING_SCOPE_REFUSAL, isError: true };
+        if (str(input.issue)) {
+          const found = await find(deps, ctx, str(input.issue));
+          if (call && !(await tasksInMeeting(deps.db, ctx.orgId, call, [found.id])).has(found.id))
+            return { content: MEETING_SCOPE_REFUSAL, isError: true };
+          return { content: await describeIssue(deps, ctx, found) };
         }
-      },
+        const reader = call?.sponsorId ?? (await rightHandReader(ctx));
+        const list = await listIssues(deps.db, reader ? { type: "person", userId: reader } : actorOf(ctx), ctx.orgId, {
+          q: str(input.query) || undefined,
+          status: (input.status as IssueStatus | undefined) ?? undefined,
+          projectId:
+            projectOf(input).toLowerCase() === "none"
+              ? "none"
+              : projectOf(input)
+                ? (await projectByName(deps, ctx.orgId, projectOf(input), "list")).id
+                : undefined,
+          limit: call ? 100 : 30,
+        });
+        const heard = call
+          ? await tasksInMeeting(
+              deps.db,
+              ctx.orgId,
+              call,
+              list.map((i) => i.id),
+            )
+          : null;
+        const shown = heard ? list.filter((i) => heard.has(i.id)).slice(0, 30) : list;
+        const names = await assigneeNames(deps, ctx, shown);
+        return { content: shown.length ? shown.map((i) => line(i, names)).join("\n") : "No issues." };
+      }),
     },
     {
       name: "create_issue",
@@ -552,91 +557,86 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
         required: ["title"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const assignees = await assigneesFrom(deps, ctx, input.assignees);
-          const people = (assignees ?? []).filter((a) => a.type === "person").map((a) => a.id);
-          const reader = await rightHandReader(ctx);
-          if (reader) {
-            const refused = await rightHandTaskRefusal(deps, ctx, reader, assignees ?? [], input.visible_to);
-            if (refused) return { content: refused, isError: true };
-          }
-          const audience = await chosenAudience(ctx, input.visible_to);
-          const projectId = await chosenProject(deps, ctx, input);
-          // Into this conversation, whose readers a task made here has. One whose audience was chosen (the people
-          // assigned see it too) or made where no person reads (the workspace's) takes only files all its readers
-          // open already, never a copy.
-          const readers: Audience | null = audience
-            ? audience.mode === "people" && people.length > 0
-              ? { mode: "people", userIds: [...new Set([...audience.userIds, ...people])] }
-              : audience
-            : (await nobodyReads(deps, ctx.channelId))
-              ? { mode: "everyone" }
-              : null;
-          const files = await bringFiles(
-            deps,
-            ctx,
-            { channelId: ctx.channelId, threadId: replyThreadOf(ctx) },
-            givenFiles(input) ?? (await requestFiles(ctx)),
-            readers ? (id) => readsAsIs(deps, ctx.orgId, id, readers, ctx.channelId) : undefined,
-          );
-          const i = await actWithUndo(
-            ctx,
-            (db) =>
-              createIssue({ ...deps, db }, actorOf(ctx), ctx.orgId, {
-                title: str(input.title),
-                description: str(input.description),
-                criteria: Array.isArray(input.criteria) ? input.criteria.map(String) : [],
-                priority: (input.priority as IssuePriority | undefined) ?? undefined,
-                labels: Array.isArray(input.labels) ? input.labels.map(String) : undefined,
-                ...(projectId ? { projectId } : {}),
-                ...(assignees !== undefined ? { assignees } : {}),
-                ...(str(input.due_date) ? { dueDate: str(input.due_date) } : {}),
-                ...(str(input.github_url) ? { githubUrl: str(input.github_url) } : {}),
-                ...(audience ? { audience } : {}),
-                linkFileIds: files.brought,
-              }),
-            async (created, db) => {
-              const title = (await nameableIn(db, ctx.channelId, created)) ? created.title : "";
-              const names = fileTitles(created, files.brought, title !== "");
-              return {
-                kind: "issue.created",
-                target: { type: "issue", id: created.id, number: created.number, title },
-                params: {
-                  number: created.number,
-                  title,
-                  audience: created.audience.mode,
-                  ...(names.length ? { files: names } : {}),
-                },
-                after: issueSnapshot(created),
-              };
-            },
-          );
-          const nameable = await nameableIn(deps.db, ctx.channelId, i);
-          // The task stands either way: a start that fails is said, never a second task.
-          const handed = reader
-            ? await handTask(deps, ctx, reader, i).catch((e: unknown) =>
-                e instanceof Error ? e : new Error(String(e)),
-              )
-            : null;
-          return {
-            content: `Created ${await lineOf(deps, ctx, i)}\n${whoSees(i, nameable)}${filesNote(i, files)}${
-              handed instanceof Error
-                ? `\nIts agent couldn't start on it: ${handed.message} Don't make it again: tell them why; they can start it from the task.`
-                : handed
-                  ? "\nIts agent started on it in the task's own conversation, where the person follows it from the task's chip on your reply. What comes of it reaches you here by itself: tell them in a line who has it, without promising a time, and don't check on it."
-                  : await handOverLine(deps, ctx, i, i.assignees)
-            }`,
-            data: {
-              issue: { id: i.id, number: i.number },
-              outcome: stepOutcomeOf("task_created", 1, { n: i.number }),
-              ...(handed && !(handed instanceof Error) ? { handedTask: handed } : {}),
-            },
-          };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        const assignees = await assigneesFrom(deps, ctx, input.assignees);
+        const people = (assignees ?? []).filter((a) => a.type === "person").map((a) => a.id);
+        const reader = await rightHandReader(ctx);
+        if (reader) {
+          const refused = await rightHandTaskRefusal(deps, ctx, reader, assignees ?? [], input.visible_to);
+          if (refused) return { content: refused, isError: true };
         }
-      },
+        const audience = await chosenAudience(ctx, input.visible_to);
+        const projectId = await chosenProject(deps, ctx, input);
+        // Into this conversation, whose readers a task made here has. One whose audience was chosen (the people
+        // assigned see it too) or made where no person reads (the workspace's) takes only files all its readers
+        // open already, never a copy.
+        const readers: Audience | null = audience
+          ? audience.mode === "people" && people.length > 0
+            ? { mode: "people", userIds: [...new Set([...audience.userIds, ...people])] }
+            : audience
+          : (await nobodyReads(deps, ctx.channelId))
+            ? { mode: "everyone" }
+            : null;
+        const files = await bringFiles(
+          deps,
+          ctx,
+          { channelId: ctx.channelId, threadId: replyThreadOf(ctx) },
+          givenFiles(input) ?? (await requestFiles(ctx)),
+          readers ? (id) => readsAsIs(deps, ctx.orgId, id, readers, ctx.channelId) : undefined,
+        );
+        const i = await actWithUndo(
+          ctx,
+          (db) =>
+            createIssue({ ...deps, db }, actorOf(ctx), ctx.orgId, {
+              title: str(input.title),
+              description: str(input.description),
+              criteria: Array.isArray(input.criteria) ? input.criteria.map(String) : [],
+              priority: (input.priority as IssuePriority | undefined) ?? undefined,
+              labels: Array.isArray(input.labels) ? input.labels.map(String) : undefined,
+              ...(projectId ? { projectId } : {}),
+              ...(assignees !== undefined ? { assignees } : {}),
+              ...(str(input.due_date) ? { dueDate: str(input.due_date) } : {}),
+              ...(str(input.github_url) ? { githubUrl: str(input.github_url) } : {}),
+              ...(audience ? { audience } : {}),
+              linkFileIds: files.brought,
+            }),
+          async (created, db) => {
+            const title = (await nameableIn(db, ctx.channelId, created)) ? created.title : "";
+            const names = fileTitles(created, files.brought, title !== "");
+            return {
+              kind: "issue.created",
+              target: { type: "issue", id: created.id, number: created.number, title },
+              params: {
+                number: created.number,
+                title,
+                audience: created.audience.mode,
+                ...(names.length ? { files: names } : {}),
+              },
+              after: issueSnapshot(created),
+            };
+          },
+        );
+        const nameable = await nameableIn(deps.db, ctx.channelId, i);
+        // The task stands either way: a start that fails is said, never a second task.
+        const handed = reader
+          ? await handTask(deps, ctx, reader, i).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
+          : null;
+        const names = await assigneeNames(deps, ctx, [i]);
+        return {
+          content: `Created ${line(i, names)}\n${whoSees(i, nameable)}${filesNote(i, files)}${
+            handed instanceof Error
+              ? `\nIts agent couldn't start on it: ${handed.message} Don't make it again: tell them why; they can start it from the task.`
+              : handed
+                ? "\nIts agent started on it in the task's own conversation, where the person follows it from the task's chip on your reply. What comes of it reaches you here by itself: tell them in a line who has it, without promising a time, and don't check on it."
+                : handOverLine(names, ctx, i, i.assignees)
+          }`,
+          data: {
+            issue: { id: i.id, number: i.number },
+            outcome: stepOutcomeOf("task_created", 1, { n: i.number }),
+            ...(handed && !(handed instanceof Error) ? { handedTask: handed } : {}),
+          },
+        };
+      }),
     },
     {
       name: UPDATE_ISSUE_TOOL,
@@ -679,76 +679,75 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
         required: ["issue"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          // The right hand changes a task for the person in their DM, one they see, as they could (ADR 0137 §13).
-          const reader = await rightHandReader(ctx);
-          const url = str(input.pull_request_url);
-          const number = typeof input.pull_request_number === "number" ? input.pull_request_number : undefined;
-          const fromUrl = Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? Number.NaN);
-          const prNumber = number ?? (Number.isFinite(fromUrl) ? fromUrl : undefined);
-          const assignees = await assigneesFrom(deps, ctx, input.assignees);
-          if (reader) {
-            const seen = await getIssue(
-              deps.db,
-              { type: "person", userId: reader },
-              ctx.orgId,
-              issueKey(str(input.issue)),
-            );
-            // Whoever has the task already stays as they are: only the ones it adds are its to answer for.
-            const refused =
-              assignees !== undefined &&
-              (await rightHandTaskRefusal(deps, ctx, reader, newAssignees(assignees, seen.assignees), null));
-            if (refused) return { content: refused, isError: true };
-          }
-          const due = typeof input.due_date === "string" ? input.due_date.trim() : undefined;
-          const projectId = await chosenProject(deps, ctx, input);
-          let before: Record<string, unknown> = {};
-          const asked = givenFiles(input) ?? [];
-          const files = asked.length
-            ? await bringToTask(deps, ctx, (await find(deps, ctx, str(input.issue))).id, asked)
-            : { brought: [], refused: [] };
-          const latest = await actWithUndo(
-            ctx,
-            async (db) => {
-              const d = { ...deps, db };
-              const current = await find(d, ctx, str(input.issue));
-              before = issueSnapshot(current);
-              const i = await updateIssue(d, actorOf(ctx), ctx.orgId, current.id, {
-                ...(files.brought.length ? { addFiles: files.brought } : {}),
-                status: (input.status as IssueStatus | undefined) ?? undefined,
-                priority: (input.priority as IssuePriority | undefined) ?? undefined,
-                title: str(input.title) || undefined,
-                description: typeof input.description === "string" ? input.description : undefined,
-                ...(assignees !== undefined ? { assignees } : {}),
-                ...(Array.isArray(input.labels) ? { labels: input.labels.map(String) } : {}),
-                ...(projectId !== undefined ? { projectId } : {}),
-                ...(due !== undefined ? { dueDate: due || null } : {}),
-                ...(typeof input.github_url === "string" ? { githubUrl: input.github_url } : {}),
-                ...(url && prNumber ? { addPullRequest: { number: prNumber, url } } : {}),
-              });
-              const done = Array.isArray(input.done_criteria) ? input.done_criteria.map(Number) : [];
-              let last = i;
-              for (const n of [...new Set(done)]) {
-                const c = last.criteria[n - 1];
-                if (c && !c.done) last = await setCriterion(d, actorOf(ctx), ctx.orgId, i.id, c.id, true);
-              }
-              return last;
-            },
-            (i, db) => issueChange({ ...deps, db }, ctx, before, i),
+      execute: withToolErrors(async (input, ctx) => {
+        // The right hand changes a task for the person in their DM, one they see, as they could (ADR 0137 §13).
+        const reader = await rightHandReader(ctx);
+        const url = str(input.pull_request_url);
+        const number = typeof input.pull_request_number === "number" ? input.pull_request_number : undefined;
+        const fromUrl = Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? Number.NaN);
+        const prNumber = number ?? (Number.isFinite(fromUrl) ? fromUrl : undefined);
+        const assignees = await assigneesFrom(deps, ctx, input.assignees);
+        if (reader) {
+          const seen = await getIssue(
+            deps.db,
+            { type: "person", userId: reader },
+            ctx.orgId,
+            issueKey(str(input.issue)),
           );
-          const added = newAssignees(latest.assignees, snapshotAssignees(before));
-          return {
-            content: `Updated ${await lineOf(deps, ctx, latest)}${filesNote(latest, files)}${await handOverLine(deps, ctx, latest, added)}`,
-            data: {
-              issue: { id: latest.id, number: latest.number },
-              outcome: stepOutcomeOf("task_updated", 1, { n: latest.number }),
-            },
-          };
-        } catch (error) {
-          return failed(error);
+          // Whoever has the task already stays as they are: only the ones it adds are its to answer for.
+          const refused =
+            assignees !== undefined &&
+            (await rightHandTaskRefusal(deps, ctx, reader, assigneesNotIn(assignees, seen.assignees), null));
+          if (refused) return { content: refused, isError: true };
         }
-      },
+        const due = typeof input.due_date === "string" ? input.due_date.trim() : undefined;
+        const projectId = await chosenProject(deps, ctx, input);
+        let before: Record<string, unknown> = {};
+        const asked = givenFiles(input) ?? [];
+        const files = asked.length
+          ? await bringToTask(deps, ctx, (await find(deps, ctx, str(input.issue))).id, asked)
+          : { brought: [], refused: [] };
+        const latest = await actWithUndo(
+          ctx,
+          async (db) => {
+            const d = { ...deps, db };
+            const current = await getIssue(db, actorOf(ctx), ctx.orgId, {
+              ...issueKey(str(input.issue)),
+              lock: !!ctx.runId,
+            });
+            before = issueSnapshot(current);
+            const done = Array.isArray(input.done_criteria) ? input.done_criteria.map(Number) : [];
+            const checks = [...new Set(done)].flatMap((n) => {
+              const c = current.criteria[n - 1];
+              return c && !c.done ? [{ id: c.id, done: true }] : [];
+            });
+            return updateIssue(d, actorOf(ctx), ctx.orgId, current.id, {
+              ...(checks.length ? { checks } : {}),
+              ...(files.brought.length ? { addFiles: files.brought } : {}),
+              status: (input.status as IssueStatus | undefined) ?? undefined,
+              priority: (input.priority as IssuePriority | undefined) ?? undefined,
+              title: str(input.title) || undefined,
+              description: typeof input.description === "string" ? input.description : undefined,
+              ...(assignees !== undefined ? { assignees } : {}),
+              ...(Array.isArray(input.labels) ? { labels: input.labels.map(String) } : {}),
+              ...(projectId !== undefined ? { projectId } : {}),
+              ...(due !== undefined ? { dueDate: due || null } : {}),
+              ...(typeof input.github_url === "string" ? { githubUrl: input.github_url } : {}),
+              ...(url && prNumber ? { addPullRequest: { number: prNumber, url } } : {}),
+            });
+          },
+          (i, db) => issueChange({ ...deps, db }, ctx, before, i),
+        );
+        const added = assigneesNotIn(latest.assignees, snapshotAssignees(before));
+        const names = await assigneeNames(deps, ctx, [latest]);
+        return {
+          content: `Updated ${line(latest, names)}${filesNote(latest, files)}${handOverLine(names, ctx, latest, added)}`,
+          data: {
+            issue: { id: latest.id, number: latest.number },
+            outcome: stepOutcomeOf("task_updated", 1, { n: latest.number }),
+          },
+        };
+      }),
     },
     {
       name: "comment_issue",
@@ -764,27 +763,22 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
         required: ["issue", "text"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          // The right hand comments for the person in their DM, on a task they see (ADR 0137 §13).
-          const reader = await rightHandReader(ctx);
-          if (reader)
-            await getIssue(deps.db, { type: "person", userId: reader }, ctx.orgId, issueKey(str(input.issue)));
-          const current = await find(deps, ctx, str(input.issue));
-          const files = await bringToTask(deps, ctx, current.id, givenFiles(input) ?? []);
-          await commentIssue(deps, actorOf(ctx), ctx.orgId, current.id, str(input.text), {
-            linkFileIds: files.brought,
-          });
-          const note =
-            files.brought.length || files.refused.length ? filesNote(await find(deps, ctx, current.id), files) : "";
-          return {
-            content: `Commented on #${current.number}.${note}`,
-            data: { issue: { id: current.id, number: current.number } },
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        // The right hand comments for the person in their DM, on a task they see (ADR 0137 §13).
+        const reader = await rightHandReader(ctx);
+        if (reader) await getIssue(deps.db, { type: "person", userId: reader }, ctx.orgId, issueKey(str(input.issue)));
+        const current = await find(deps, ctx, str(input.issue));
+        const files = await bringToTask(deps, ctx, current.id, givenFiles(input) ?? []);
+        await commentIssue(deps, actorOf(ctx), ctx.orgId, current.id, str(input.text), {
+          linkFileIds: files.brought,
+        });
+        const note =
+          files.brought.length || files.refused.length ? filesNote(await find(deps, ctx, current.id), files) : "";
+        return {
+          content: `Commented on #${current.number}.${note}`,
+          data: { issue: { id: current.id, number: current.number } },
+        };
+      }),
     },
   ];
   return { name: "issues", tools: async () => tools };

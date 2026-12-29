@@ -4,6 +4,8 @@ import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import {
   approvedShare,
   boxDay,
+  calendarDayName,
+  calendarWeeks,
   contrast,
   dueSoon,
   glassBoardPaint,
@@ -188,4 +190,35 @@ test("the harness board has its lists' weeks: the heads say their range and the 
   expect(weekMoveOf({ ...jeitos, postOn: jeitos.date, item: null, done: false, material: false }, two?.week)).toBe(
     "2026-12-12",
   );
+});
+
+test("both portal calendars show exactly the weeks touching the month", () => {
+  for (const y of [0, 1, 99, 100, 1900, 2000, 2026, 2027, 2100, 9999]) {
+    for (let month = 0; month < 12; month++) {
+      const start = new Date(0);
+      start.setUTCFullYear(y, month, 1);
+      const end = new Date(0);
+      end.setUTCFullYear(y, month + 1, 0);
+      const count = end.getUTCDate();
+      for (const weekday of [0, 1] as const) {
+        const grid = calendarWeeks(y, month, weekday);
+        const lead = (start.getUTCDay() + 7 - weekday) % 7;
+        expect(grid.length).toBe(7 * Math.ceil((lead + count) / 7));
+        expect(grid[0]?.getDay()).toBe(weekday);
+        expect(grid.slice(lead, lead + count).map((d) => todayYmd(d))).toEqual(
+          Array.from({ length: count }, (_, i) => new Date(+start + 86400000 * i).toISOString().slice(0, 10)),
+        );
+      }
+      for (const locale of ["pt-BR", "en-US"]) {
+        const key = start.toISOString().slice(0, 10);
+        for (const n of [-1, 0, 1, 2, 3])
+          expect(dueSoon(new Date(+start + n * 86400000).toISOString(), key, "doing")).toBe(n >= 0 && n <= 2);
+        expect(calendarDayName(locale, key)).toBe(
+          new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+            start,
+          ),
+        );
+      }
+    }
+  }
 });

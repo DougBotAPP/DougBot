@@ -1,4 +1,14 @@
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useAfterBoot } from "@/lib/after-boot";
 import { IDLE_PREVIEW, type LiveVoiceApi, LiveVoiceContext } from "./live-voice-context";
 import type { VoicePreviewLike } from "./preview";
@@ -9,7 +19,13 @@ const LazyLiveVoiceBridge = lazy(() => import("./LiveVoice").then((m) => ({ defa
  * Non-remounting LiveVoice provider: supplies a stable `LiveVoiceContext` while deferring `LiveVoice.tsx`
  * (and `useLiveVoice`/`queries.ts`) until voice actions are invoked or the first screen is up (`useAfterBoot`).
  */
-export function DeferredLiveVoiceProvider({ children }: { children: ReactNode }) {
+export function DeferredLiveVoiceProvider({
+  children,
+  Bridge = LazyLiveVoiceBridge,
+}: {
+  children: ReactNode;
+  Bridge?: ComponentType<{ onSync: (api: LiveVoiceApi) => void }>;
+}) {
   const booted = useAfterBoot();
   const [asked, setNeeded] = useState(false);
   const needed = booted || asked;
@@ -23,14 +39,8 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
   const handleSync = useCallback((next: LiveVoiceApi) => {
     liveRef.current = next;
     setLiveApi(next);
-    if (pendingRef.current.length > 0) {
-      const tasks = pendingRef.current.splice(0, pendingRef.current.length);
-      for (const task of tasks) task(next);
-    }
-    if (next.known && knownRef.current.length > 0) {
-      const tasks = knownRef.current.splice(0, knownRef.current.length);
-      for (const task of tasks) task(next);
-    }
+    for (const task of pendingRef.current.splice(0)) task(next);
+    if (next.known) for (const task of knownRef.current.splice(0)) task(next);
   }, []);
 
   useEffect(() => {
@@ -43,23 +53,11 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
     return unsub;
   }, [liveApi?.preview]);
 
-  const enqueue = useCallback((task: (api: LiveVoiceApi) => void) => {
+  const enqueue = useCallback((task: (api: LiveVoiceApi) => void, waitForAnswer = false) => {
     const cur = liveRef.current;
-    if (cur) {
-      task(cur);
-      return;
-    }
-    pendingRef.current.push(task);
-    setNeeded(true);
-  }, []);
-
-  const whenKnown = useCallback((task: (api: LiveVoiceApi) => void) => {
-    const cur = liveRef.current;
-    if (cur?.known) {
-      task(cur);
-      return;
-    }
-    knownRef.current.push(task);
+    if (cur && (!waitForAnswer || cur.known)) return task(cur);
+    const queue = waitForAnswer ? knownRef : pendingRef;
+    queue.current.push(task);
     setNeeded(true);
   }, []);
 
@@ -92,11 +90,11 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
       callAgent: (agentId, channelId) => enqueue((api) => api.callAgent(agentId, channelId)),
       // Until the voice code loads and the server answers, "no key" is unknown, never assumed.
       callAgentOr: (agentId, channelId, needsKey) =>
-        whenKnown((api) => (api.available ? api.callAgent(agentId, channelId) : needsKey())),
+        enqueue((api) => (api.available ? api.callAgent(agentId, channelId) : needsKey()), true),
       listen: (message) => enqueue((api) => api.listen(message)),
       preview,
     }),
-    [liveApi, enqueue, whenKnown, preview],
+    [liveApi, enqueue, preview],
   );
 
   return (
@@ -104,7 +102,7 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
       {children}
       {needed && (
         <Suspense fallback={null}>
-          <LazyLiveVoiceBridge onSync={handleSync} />
+          <Bridge onSync={handleSync} />
         </Suspense>
       )}
     </LiveVoiceContext.Provider>

@@ -16,16 +16,11 @@ import {
   stepOutcomeOf,
   stepResult,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): what a run delivered, read from its steps. */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("proofOf", () => {
   test("files, screenshots, tasks, pages and outside actions, from what the steps returned", () => {
@@ -92,7 +87,7 @@ describe("on the reply", () => {
   const last = (req: ModelRequest) => JSON.stringify(req.messages.at(-1));
 
   test("the reply that delivers a file carries it; the next message only what came after", async () => {
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req) => {
         const text = last(req);
@@ -123,7 +118,7 @@ describe("on the reply", () => {
   });
 
   test("files people here can't see take no visible file's place in the line", async () => {
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req) => {
         const text = last(req);

@@ -11,14 +11,9 @@ import {
   RIGHT_HAND_RESOLVE_MAX_CHARS,
   SYSTEM_RULES_MAX_CHARS,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /**
  * Every agent reads the conduct and reply rules before anything about itself (docs/adr/doug-0098-agent-communication-policy.md).
@@ -27,7 +22,7 @@ afterEach(async () => {
 test("the rules every agent reads stay within their budget", async () => {
   expect(AGENT_CONDUCT_POLICY.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);
   expect(RIGHT_HAND_RESOLVE.length).toBeLessThanOrEqual(RIGHT_HAND_RESOLVE_MAX_CHARS);
-  f = await setup();
+  const f = await setup();
   const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
   });
@@ -62,7 +57,7 @@ const PLAYBOOK_MAX_CHARS = 5_000;
  * `turns-eval.test.ts` plays a plain agent: here each of those profiles is held too.
  */
 test("a role's playbook stays within its budget, one per agent", async () => {
-  f = await setup();
+  const f = await setup();
   const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
   });

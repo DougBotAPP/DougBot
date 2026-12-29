@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { storeAudience } from "../../../packages/engine/test/store-audience";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
 /** Marketplace HTTP API tests (docs/adr/doug-0114-marketplace-bots-skills.md). */
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 async function createOrg(b: ReturnType<typeof browser>, name: string) {
   const res = await b("/api/app/organizations", { json: { name } });
@@ -15,7 +14,7 @@ async function createOrg(b: ReturnType<typeof browser>, name: string) {
 
 describe("marketplace routes", () => {
   test("a sector is visible in the catalog and its install can be safely retried over HTTP", async () => {
-    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
     const owner = browser(t);
     await signUp(owner, "clinic@example.com");
     const orgId = await createOrg(owner, "Clinic");
@@ -38,7 +37,7 @@ describe("marketplace routes", () => {
   });
 
   test("lists catalog, imports bots and skills to target agents, publishes, deletes, and enforces auth", async () => {
-    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const orgId = await createOrg(owner, "Acme");
@@ -214,7 +213,7 @@ describe("marketplace routes", () => {
   });
 
   test("preview endpoint returns filtered snapshot and enforces seesAgentDetails and reserved author rules", async () => {
-    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const orgId = await createOrg(owner, "Acme");
@@ -271,7 +270,7 @@ describe("marketplace routes", () => {
   });
 
   test("versioned listings, 3-way provenance/sync routes, auto-update toggle, and zero hash leaks on wire", async () => {
-    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
     const publisher = browser(t);
     await signUp(publisher, "pub@example.com");
     const orgA = await createOrg(publisher, "Publisher Co");

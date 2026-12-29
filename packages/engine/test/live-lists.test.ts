@@ -14,17 +14,12 @@ import {
   updateIssue,
   updateRoutine,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** The ids-free broadcasts the org's topic carried, by name (`artifacts.changed`…). */
-function broadcasts() {
+function broadcasts(f: Fixture) {
   const heard: string[] = [];
   f.pubsub.subscribe(orgTopic(f.org.id), (e: RealtimeEvent) => {
     const inner = (e as { event?: { type?: unknown } }).event;
@@ -34,8 +29,8 @@ function broadcasts() {
 }
 
 test("the Drive hears a file saved, deleted and restored, with no channel open", async () => {
-  f = await setup();
-  const heard = broadcasts();
+  const f = await setup();
+  const heard = broadcasts(f);
   const file = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
     title: "Plano",
     content: { kind: "document", markdown: "# Plano" },
@@ -47,8 +42,8 @@ test("the Drive hears a file saved, deleted and restored, with no channel open",
 });
 
 test("the calendar hears an event made, moved and deleted, also one with no channel", async () => {
-  f = await setup();
-  const heard = broadcasts();
+  const f = await setup();
+  const heard = broadcasts(f);
   const deps = { db: f.db, pubsub: f.pubsub };
   const event = await createCalendarEvent(deps, f.owner.id, f.org.id, {
     title: "Planejamento",
@@ -63,8 +58,8 @@ test("the calendar hears an event made, moved and deleted, also one with no chan
 });
 
 test("Rotinas hears a routine made, changed and deleted", async () => {
-  f = await setup();
-  const heard = broadcasts();
+  const f = await setup();
+  const heard = broadcasts(f);
   const deps = { db: f.db, pubsub: f.pubsub, context: f.context };
   const routine = await createRoutine(deps, f.owner.id, f.org.id, {
     agentId: f.agent.id,
@@ -78,7 +73,7 @@ test("Rotinas hears a routine made, changed and deleted", async () => {
 });
 
 test("a task tied to my DM with an agent reaches my board, though I'm no admin; nobody else's", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);

@@ -3,16 +3,11 @@ import { eq, schema } from "@dougbot/db";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { type EmailTemplate, queueBudgetEmail, renderEmail } from "../src";
 import { EMAIL_SAMPLES, PERSONAL_EMAIL_SAMPLES } from "./email-samples";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** A personal workspace's emails (ADR 0159): the same emails, to the same people, in words for one person. */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** Words a personal workspace's email never says: a team, an admin, colleagues, its name ("Personal") as a place. */
 const TEAM_WORDS = {
@@ -77,7 +72,7 @@ describe("a personal workspace's emails (ADR 0159)", () => {
   });
 
   test("stamped where it is queued: a personal workspace's job carries it, a team's doesn't", async () => {
-    f = await setup();
+    const f = await setup();
     const fx = f;
     const budget = async () => {
       await fx.db.delete(schema.outbox).where(eq(schema.outbox.kind, "email.send"));

@@ -1,53 +1,33 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { usagePauseRefetchMs } from "../lib/routine-view";
+import { rowLookup } from "../lib/row-lookup";
 import { movedInAgenda } from "../lib/team-agenda";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { RealtimeConnection } from "../realtime/connection";
-import { useApiMutation, useApiQuery } from "./api-hooks";
+import { useApiChange, useApiMutation, useApiQuery, useFormChange, useRefreshOnSettled } from "./api-hooks";
 import { routinesQuery } from "./boot-queries";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
-import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
-import { invalidate, keys } from "./keys";
+import { dropIssueFromLists, isIssue, issueListsOf, previewIssues, previewPages, writeIssues } from "./issue-cache";
+import { invalidate, keepWithin, keys } from "./keys";
 import { applyIssueEvent, refreshBoardReads } from "./queries";
-import type {
-  Actor,
-  ApiRule,
-  Issue,
-  IssueActivity,
-  IssueActivityEvent,
-  IssueColumn,
-  IssueInput,
-  IssuePatch,
-  IssueProjectRef,
-  IssueStatus,
-  McpEventSubscriptionInput,
-  Routine,
-  RoutineBrain,
-  RoutineBrainInput,
-  RoutineHook,
-  RoutineInput,
-  RoutinePatch,
-  TaskQueueMove,
-  TeamAgenda,
-  WebhookProvider,
-  WebhookSetup,
-} from "./types";
+import type * as Api from "./types";
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 
 /** `project`: only a project's tasks (its id), or `none` for the ones with no project. The server filters. */
-export const useIssues = (orgId: string, q = "", project = "") => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.issueList(orgId, q, project),
-    queryFn: () => api.issues.list(orgId, { ...(q ? { q } : {}), ...(project ? { projectId: project } : {}) }),
-    placeholderData: (prev) => prev,
-    // While an agent works on an issue its steps change without an event: look again every 10 s.
-    refetchInterval: (query) => (query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false),
-  });
-};
+export const useIssues = (orgId: string, q = "", project = "") =>
+  useApiQuery(
+    keys.issueList(orgId, q, project),
+    (api) => api.issues.list(orgId, { ...(q && { q }), ...(project && { projectId: project }) }),
+    {
+      placeholderData: keepWithin(keys.org(orgId)),
+      // While an agent works on a task its steps change without an event.
+      refetchInterval: (query) =>
+        query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false,
+    },
+  );
 
 /**
  * The team's agenda on Home (owners and admins): every open, assigned task due from `from` (the person's today)
@@ -55,13 +35,12 @@ export const useIssues = (orgId: string, q = "", project = "") => {
  * every 5 minutes too, so a day that turns shows.
  */
 export const useTeamAgenda = (orgId: string, from: string, days: number, enabled = true) => {
-  const api = useApi();
-  const agenda = api.issues.agenda;
+  const agenda = useApi().issues.agenda;
   return useQuery({
     enabled: enabled && !!agenda,
     queryKey: keys.teamAgenda(orgId, from, days),
     queryFn: () => (agenda ? agenda(orgId, { from, days }) : Promise.reject(new Error("no agenda"))),
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
     refetchInterval: 5 * 60_000,
   });
 };
@@ -71,25 +50,18 @@ export const useTeamAgenda = (orgId: string, from: string, days: number, enabled
  * server's order read back. A refusal puts the order back.
  */
 export function useMoveInQueue(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const root = ["org", orgId, "issues", "agenda"] as const;
-  return useMutation({
-    mutationFn: (move: TaskQueueMove) =>
+  const agenda = { queryKey: [...keys.issues(orgId), "agenda"] };
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
+    mutationFn: (move: Api.TaskQueueMove) =>
       api.issues.moveInQueue ? api.issues.moveInQueue(orgId, move) : Promise.reject(new Error("no queue")),
-    onMutate: async (move) => {
-      await qc.cancelQueries({ queryKey: root });
-      const before = qc.getQueriesData<TeamAgenda>({ queryKey: root });
-      for (const [key, agenda] of before) {
-        if (agenda) qc.setQueryData<TeamAgenda>(key, { ...agenda, tasks: movedInAgenda(agenda.tasks, move) });
-      }
-      return { before };
-    },
-    onError: (_e, _v, ctx) => {
-      for (const [key, agenda] of ctx?.before ?? []) qc.setQueryData(key, agenda);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: root }),
-  });
+    onMutate: (move) =>
+      previewPages<Api.TeamAgenda>(qc, [agenda], (page) => {
+        const tasks = movedInAgenda(page.tasks, move);
+        return tasks.some((task, i) => task !== page.tasks[i]) ? { ...page, tasks } : page;
+      }),
+    onError: (_e, _v, undo) => undo?.(),
+    onSettled: () => qc.invalidateQueries(agenda),
+  }));
 }
 
 export const useIssue = (orgId: string, number: number, enabled = true) =>
@@ -102,14 +74,12 @@ export const useIssue = (orgId: string, number: number, enabled = true) =>
  * Where a task's conversation lives (ADR 0145): the one the task already carries, or, once `open`, the one the
  * server makes on first use. Null until then.
  */
-export function useTaskConversation(orgId: string, issue: Pick<Issue, "id" | "conversation">, open: boolean) {
-  const api = useApi();
-  const made = useQuery({
-    queryKey: [...keys.issueActivity(orgId, issue.id), "conversation"],
-    queryFn: () => api.issues.conversation(orgId, issue.id),
-    enabled: open && !issue.conversation,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+export function useTaskConversation(orgId: string, issue: Pick<Api.Issue, "id" | "conversation">, open: boolean) {
+  const made = useApiQuery(
+    [...keys.issueActivity(orgId, issue.id), "conversation"],
+    (api) => api.issues.conversation(orgId, issue.id),
+    { enabled: open && !issue.conversation, staleTime: Infinity },
+  );
   return issue.conversation ?? made.data ?? null;
 }
 
@@ -133,18 +103,22 @@ export const useIssueConsultations = (orgId: string, id: string | undefined) => 
  * an event also refreshes the task itself (status, assignee, a linked PR). `false`: not about this task.
  */
 export function applyIssueActivityEvent(
-  qc: ReturnType<typeof useQueryClient>,
+  qc: QueryClient,
   orgId: string,
   issueId: string,
   event: { type: string },
 ): boolean {
   if (event.type !== "issue.comment" || !("issueId" in event) || !("activity" in event)) return false;
-  const { issueId: id, activity } = event as IssueActivityEvent;
+  const { issueId: id, activity } = event as Api.IssueActivityEvent;
   if (id !== issueId) return false;
-  qc.setQueryData<IssueActivity[]>(keys.issueActivity(orgId, issueId), (list) =>
-    !list || list.some((a) => a.id === activity.id) ? list : [...list, activity],
+  qc.setQueryData<Api.IssueActivity[]>(keys.issueActivity(orgId, issueId), (list) =>
+    !list || list.some((a) => a.id === activity.id) ? undefined : [...list, activity],
   );
-  if (activity.kind === "event") void qc.invalidateQueries({ queryKey: [...keys.issues(orgId), "one"] });
+  if (activity.kind === "event")
+    void qc.invalidateQueries({
+      queryKey: [...keys.issues(orgId), "one"],
+      predicate: (q) => !q.state.data || (q.state.data as Api.Issue).id === issueId,
+    });
   return true;
 }
 
@@ -189,75 +163,58 @@ export function useTaskFromMessage(orgId: string) {
 }
 
 export function useIssueAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action:
-        | { type: "create"; input: IssueInput }
-        | { type: "update"; id: string; patch: IssuePatch }
+        | { type: "create"; input: Api.IssueInput }
+        | {
+            type: "update";
+            id: string;
+            patch: Api.IssuePatch;
+            shown?: Partial<Api.Issue>;
+            ranks?: ReadonlyMap<string, number>;
+          }
         | { type: "delete"; id: string }
         | { type: "criterion"; id: string; criterionId: string; done: boolean }
         | { type: "comment"; id: string; text: string; attachmentIds?: string[] }
         | { type: "ask"; id: string; agentId: string }
         | { type: "audience"; id: string; audience: AudienceChoice },
     ): Promise<unknown> => {
-      switch (action.type) {
-        case "create":
-          return api.issues.create(orgId, action.input);
-        case "update":
-          return api.issues.update(orgId, action.id, action.patch);
-        case "delete":
-          return api.issues.delete(orgId, action.id);
-        case "criterion":
-          return api.issues.setCriterion(orgId, action.id, action.criterionId, action.done);
-        case "comment":
-          return api.issues.comment(orgId, action.id, action.text, action.attachmentIds);
-        case "ask":
-          return api.issues.askAgent(orgId, action.id, action.agentId);
-        case "audience":
-          return api.issues.setAudience(orgId, action.id, action.audience);
-      }
+      const { issues } = api;
+      if (action.type === "create") return issues.create(orgId, action.input);
+      if (action.type === "update") return issues.update(orgId, action.id, action.patch);
+      if (action.type === "delete") return issues.delete(orgId, action.id);
+      if (action.type === "criterion") return issues.setCriterion(orgId, action.id, action.criterionId, action.done);
+      if (action.type === "comment") return issues.comment(orgId, action.id, action.text, action.attachmentIds);
+      if (action.type === "ask") return issues.askAgent(orgId, action.id, action.agentId);
+      return issues.setAudience(orgId, action.id, action.audience);
     },
     // A change to the task's own fields (status, priority, title, a date) shows on the open task at once, put back if
     // the server refuses: the chip waited for the answer and the refetch of every task query before it moved. A delete
     // is the same on the board: the card goes on the press, and a refused delete puts it back where it was.
     onMutate: async (action) => {
-      if (action.type === "delete") {
-        const lists = issueListsOf(orgId);
-        await qc.cancelQueries(lists);
-        const before = qc.getQueriesData<Issue[]>(lists);
-        qc.setQueriesData<Issue[]>(lists, (list) => list?.filter((i) => i.id !== action.id));
-        return { before };
-      }
-      if (action.type !== "update") return undefined;
-      const one = ["org", orgId, "issues", "one"] as const;
-      await qc.cancelQueries({ queryKey: one });
-      const before = qc.getQueriesData<Issue>({ queryKey: one });
-      for (const [key, issue] of before) {
-        if (issue?.id === action.id) qc.setQueryData<Issue>(key, patchedIssue(issue, action.patch));
-      }
-      return { before };
+      if (action.type === "delete")
+        return previewIssues(qc, orgId, "list", (row) => (row.id === action.id ? undefined : row));
+      if (action.type === "update")
+        return previewIssues(qc, orgId, action.shown ? "both" : "one", (row) => {
+          if (row.id === action.id) return { ...patchedIssue(row, action.patch), ...action.shown };
+          const boardRank = action.ranks?.get(row.id);
+          return boardRank === undefined ? row : { ...row, boardRank };
+        });
     },
-    onError: (_e, _action, ctx) => {
-      for (const [key, issue] of ctx?.before ?? []) qc.setQueryData(key, issue);
-    },
-    // The answer is the task as the server has it: into the lists, at once. A new task's card takes its place before
-    // the board's next read; a task just deleted leaves every list. The lists then only go stale, not read.
+    onError: (_e, _action, undo) => undo?.(),
     onSuccess: (data, action) => {
       if (action.type === "delete") dropIssueFromLists(qc, orgId, action.id);
-      else if (isIssue(data)) {
-        writeIssueIntoLists(qc, orgId, data);
-        writeIssueToOne(qc, orgId, data);
-      }
+      else if (isIssue(data)) writeIssues(qc, orgId, [data]);
     },
     onSettled: (_data, _error, action) => {
       refreshBoardReads(qc, orgId, true);
-      // Who sees it changed: the list this person may see it in is the server's answer, read now.
-      if (action.type === "audience") void qc.invalidateQueries(issueListsOf(orgId));
+      // Changes to visibility or neighbouring ranks can affect rows outside this one response.
+      if (action.type === "audience" || (action.type === "update" && action.patch.boardBeforeId !== undefined))
+        void qc.invalidateQueries(issueListsOf(orgId));
       invalidate(qc, keys.calendar(orgId));
     },
-  });
+  }));
 }
 
 /**
@@ -267,30 +224,16 @@ export function useIssueAction(orgId: string) {
 export function useClearStalled(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ ids, cleared }: { ids: string[]; cleared: boolean }) => api.issues.clearStalled(orgId, ids, cleared),
-    onMutate: async ({ ids, cleared }) => {
-      const lists = issueListsOf(orgId);
-      const one = { queryKey: ["org", orgId, "issues", "one"] as const };
-      await Promise.all([qc.cancelQueries(lists), qc.cancelQueries(one)]);
-      const before = [...qc.getQueriesData<Issue[]>(lists), ...qc.getQueriesData<Issue>(one)];
+    onMutate: ({ ids, cleared }) => {
       const picked = new Set(ids);
-      const marked = (i: Issue): Issue => {
-        if (!picked.has(i.id) || i.work?.state !== "stalled") return i;
+      return previewIssues(qc, orgId, "both", (i) => {
+        if (!picked.has(i.id) || i.work?.state !== "stalled" || !!i.work.cleared === cleared) return i;
         const { cleared: _was, ...work } = i.work;
         return { ...i, work: cleared ? { ...work, cleared } : work };
-      };
-      qc.setQueriesData<Issue[]>(lists, (list) => list?.map(marked));
-      qc.setQueriesData<Issue>(one, (i) => i && marked(i));
-      return { before };
+      });
     },
-    onError: (_e, _v, ctx) => {
-      for (const [key, data] of ctx?.before ?? []) qc.setQueryData(key, data);
-    },
-    onSuccess: (changed) => {
-      for (const issue of changed) {
-        writeIssueIntoLists(qc, orgId, issue);
-        writeIssueToOne(qc, orgId, issue);
-      }
-    },
+    onError: (_e, _v, undo) => undo?.(),
+    onSuccess: (changed) => writeIssues(qc, orgId, changed),
     onSettled: () => refreshBoardReads(qc, orgId, true),
   }));
 }
@@ -300,7 +243,7 @@ export function useClearStalled(orgId: string) {
  * has in that shape: what changes the shape (assignees as ids, labels) waits for the server's answer. Files taken off
  * (`removeFiles`) leave its `artifacts` too.
  */
-export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
+export function patchedIssue(issue: Api.Issue, patch: Api.IssuePatch): Api.Issue {
   const next: Record<string, unknown> = { ...issue };
   for (const [k, v] of Object.entries(patch)) {
     if (!(k in issue)) continue;
@@ -313,7 +256,26 @@ export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
     const gone = new Set(patch.removeFiles);
     next.artifacts = issue.artifacts.filter((f) => !gone.has(f.id));
   }
-  return next as unknown as Issue;
+  return next as unknown as Api.Issue;
+}
+
+type TaskStart = { issueId: string; agentId: string; assignees?: Api.Actor[] };
+export async function startAgentOnTask(
+  issues: Pick<ApiClient["issues"], "askAgent" | "update">,
+  orgId: string,
+  { issueId, agentId, assignees = [] }: TaskStart,
+) {
+  try {
+    return await issues.askAgent(orgId, issueId, agentId);
+  } catch (error) {
+    const others = assignees.filter((a) => a.type !== "agent" || a.id !== agentId);
+    try {
+      await issues.update(orgId, issueId, { assignees: [{ type: "agent", id: agentId }, ...others] });
+    } catch {
+      /* The person needs the reason the agent could not start. */
+    }
+    throw error;
+  }
 }
 
 /**
@@ -324,30 +286,10 @@ export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
 export function useStartAgentOnTask(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
-    mutationFn: async ({
-      issueId,
-      agentId,
-      assignees = [],
-    }: {
-      issueId: string;
-      agentId: string;
-      assignees?: Actor[];
-    }) => {
-      try {
-        return await api.issues.askAgent(orgId, issueId, agentId);
-      } catch (error) {
-        const others = assignees.filter((a) => !(a.type === "agent" && a.id === agentId));
-        await api.issues
-          .update(orgId, issueId, { assignees: [{ type: "agent", id: agentId }, ...others] })
-          .catch(() => {});
-        throw error;
-      }
-    },
+    mutationFn: (input: TaskStart) => startAgentOnTask(api.issues, orgId, input),
     // The answer is the task with the agent on it: the board takes it at once, and reads no list for it.
     onSuccess: (data) => {
-      if (!isIssue(data)) return;
-      writeIssueIntoLists(qc, orgId, data);
-      writeIssueToOne(qc, orgId, data);
+      if (isIssue(data)) writeIssues(qc, orgId, [data]);
     },
     onSettled: () => {
       refreshBoardReads(qc, orgId, true);
@@ -364,10 +306,10 @@ export function useIssueColumnAction(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action:
-        | { type: "add"; name: string; stage: IssueStatus; afterId?: string | null }
+        | { type: "add"; name: string; stage: Api.IssueStatus; afterId?: string | null }
         | { type: "update"; columnId: string; name?: string; index?: number }
         | { type: "delete"; columnId: string; moveTo: string },
-    ): Promise<IssueColumn[]> => {
+    ): Promise<Api.IssueColumn[]> => {
       switch (action.type) {
         case "add":
           return api.issues.addColumn(orgId, { name: action.name, stage: action.stage, afterId: action.afterId });
@@ -388,13 +330,16 @@ export const useIssueProjects = (orgId: string) =>
   useApiQuery(keys.issueProjects(orgId), (api) => api.issues.projects(orgId));
 
 export function useIssueProjectAction(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (
+  // The tasks carry their project's name and colour: they read again too.
+  return useRefreshOnSettled(
+    keys.issues(orgId),
+    (
+      api,
       action:
         | { type: "create"; name: string; color: string }
         | { type: "update"; projectId: string; name?: string; color?: string; archived?: boolean }
         | { type: "delete"; projectId: string },
-    ): Promise<IssueProjectRef | undefined> => {
+    ): Promise<Api.IssueProjectRef | undefined> => {
       switch (action.type) {
         case "create":
           return api.issues.createProject(orgId, { name: action.name, color: action.color });
@@ -406,9 +351,7 @@ export function useIssueProjectAction(orgId: string) {
           return api.issues.deleteProject(orgId, action.projectId).then(() => undefined);
       }
     },
-    // The tasks carry their project's name and colour: they read again too.
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
-  }));
+  );
 }
 
 // ── Routines ─────────────────────────────────────────────────────────────────
@@ -418,20 +361,13 @@ export const useRoutines = (orgId: string) => {
   return useQuery({ ...routinesQuery(api, orgId), refetchInterval: (q) => usagePauseRefetchMs(q.state.data) });
 };
 
-const routineIndexes = new WeakMap<readonly Routine[], Map<string, Routine>>();
+const routineById = rowLookup<Api.Routine>((routine) => routine.id, "last");
 
 export function useRoutineById(orgId: string, id: string) {
   const api = useApi();
   return useQuery({
     ...routinesQuery(api, orgId),
-    select: (list) => {
-      let index = routineIndexes.get(list);
-      if (!index) {
-        index = new Map(list.map((routine) => [routine.id, routine]));
-        routineIndexes.set(list, index);
-      }
-      return index.get(id) ?? null;
-    },
+    select: (list) => routineById(list, id) ?? null,
   });
 }
 
@@ -446,15 +382,14 @@ export const useRoutineBrain = (orgId: string, id: string | null, enabled = true
 
 /** Sets an AI of its own for a routine (`RoutineBrainInput`), or `null` to return to the agent's own AI. */
 export function useSetRoutineBrain(orgId: string, id: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: RoutineBrainInput | null): Promise<RoutineBrain> =>
+  return useFormChange(
+    (api, input: Api.RoutineBrainInput | null): Promise<Api.RoutineBrain> =>
       input === null ? api.routines.clearBrain(orgId, id) : api.routines.setBrain(orgId, id, input),
-    meta: { silent: true },
-    onSuccess: (next) => {
+    (qc, next) => {
       qc.setQueryData(keys.routineBrain(orgId, id), next);
       void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
     },
-  }));
+  );
 }
 
 /** A webhook routine's address and latest calls (ADR 0106), for who manages it. */
@@ -473,8 +408,8 @@ export function useRoutineMcpEventAction(orgId: string, id: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action:
-        | { kind: "add"; input: McpEventSubscriptionInput }
-        | { kind: "update"; subscriptionId: string; patch: Partial<McpEventSubscriptionInput> }
+        | { kind: "add"; input: Api.McpEventSubscriptionInput }
+        | { kind: "update"; subscriptionId: string; patch: Partial<Api.McpEventSubscriptionInput> }
         | { kind: "remove"; subscriptionId: string }
         | { kind: "reconnect"; subscriptionId: string },
     ): Promise<void> => {
@@ -496,7 +431,7 @@ export function useRoutineHookAction(orgId: string, id: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action: "address" | "secret" | "unsign" | "test" | "onAndTest",
-    ): Promise<{ hook: RoutineHook; secret?: string; runId?: string | null }> => {
+    ): Promise<{ hook: Api.RoutineHook; secret?: string; runId?: string | null }> => {
       if (action === "address") return { hook: await api.routines.newHookAddress(orgId, id) };
       if (action === "secret") return api.routines.newHookSecret(orgId, id);
       if (action === "unsign") return { hook: await api.routines.removeHookSecret(orgId, id) };
@@ -513,13 +448,13 @@ export function useRoutineHookAction(orgId: string, id: string) {
  * Whether GitHub's or Sentry's webhook works here (`null`: not asked). `waiting`: asked again every few seconds, while
  * Testar waits for its first call.
  */
-export const useWebhookSetup = (orgId: string, provider: WebhookProvider | null, waiting = false) => {
+export const useWebhookSetup = (orgId: string, provider: Api.WebhookProvider | null, waiting = false) => {
   const api = useApi();
   const qc = useQueryClient();
   return useQuery({
     queryKey: keys.webhookSetup(orgId, provider ?? ""),
     queryFn: async () => {
-      const before = qc.getQueryData<WebhookSetup>(keys.webhookSetup(orgId, provider ?? ""));
+      const before = qc.getQueryData<Api.WebhookSetup>(keys.webhookSetup(orgId, provider ?? ""));
       const setup = await api.routines.webhookSetup(orgId, provider ?? "github");
       // Its first good call moves the routines waiting on it out of "needs webhook" on the same screen.
       if (before && !before.receivedAt && setup.receivedAt) {
@@ -535,21 +470,22 @@ export const useWebhookSetup = (orgId: string, provider: WebhookProvider | null,
 };
 
 /** Makes the webhook, pastes the service's secret or adds it to a GitHub repository; the routines' states follow. */
-export function useWebhookSetupAction(orgId: string, provider: WebhookProvider) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (
+export function useWebhookSetupAction(orgId: string, provider: Api.WebhookProvider) {
+  return useApiChange(
+    (
+      api,
       action: { type: "ensure" } | { type: "secret"; secret: string } | { type: "repo"; repo: string },
-    ): Promise<WebhookSetup> =>
+    ): Promise<Api.WebhookSetup> =>
       action.type === "ensure"
         ? api.routines.ensureWebhook(orgId, provider)
         : action.type === "secret"
           ? api.routines.setWebhookSecret(orgId, provider, action.secret)
           : api.routines.addWebhookToRepo(orgId, action.repo),
-    onSuccess: (setup) => {
+    (qc, setup) => {
       qc.setQueryData(keys.webhookSetup(orgId, provider), setup);
       if (setup.receivedAt) void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
     },
-  }));
+  );
 }
 
 export const useScheduleParse = (
@@ -565,7 +501,7 @@ export const useScheduleParse = (
     queryKey: ["org", orgId, "routines", "parse", phrase, timezone ?? "", allowOnce] as const,
     queryFn: () => api.routines.parseSchedule(orgId, phrase, timezone, allowOnce ? { allowOnce } : undefined),
     enabled,
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
     staleTime: Number.POSITIVE_INFINITY,
   });
 };
@@ -579,14 +515,14 @@ export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, ti
   );
 
 /** `POST …/routines/describe-rule`: the picker's sentence and next runs. */
-export const useRuleDescribe = (orgId: string, rule: ApiRule | null) => {
+export const useRuleDescribe = (orgId: string, rule: Api.ApiRule | null) => {
   const api = useApi();
   const key = rule ? JSON.stringify(rule) : "";
   return useQuery({
     queryKey: ["org", orgId, "routines", "describe-rule", key] as const,
-    queryFn: () => api.routines.describeRule(orgId, rule as ApiRule),
+    queryFn: () => api.routines.describeRule(orgId, rule as Api.ApiRule),
     enabled: Boolean(rule),
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
     staleTime: Number.POSITIVE_INFINITY,
   });
 };
@@ -595,13 +531,13 @@ export function useRoutineAction(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action:
-        | { type: "create"; input: RoutineInput }
+        | { type: "create"; input: Api.RoutineInput }
         | { type: "active"; id: string; active: boolean }
         | { type: "run"; id: string }
         | { type: "stop"; id: string }
         /** Continuar agora on a run paused near its plan's or budget's limit. */
         | { type: "continueUsage"; id: string }
-        | { type: "update"; id: string; patch: RoutinePatch }
+        | { type: "update"; id: string; patch: Api.RoutinePatch }
         | { type: "delete"; id: string }
         | { type: "duplicate"; id: string; name?: string }
         /** "Assumir rotina": I become its creator, and it runs again. */
@@ -629,8 +565,8 @@ export function useRoutineAction(orgId: string) {
     // A routine just made or changed is in the list at once, before it comes back: its page reads it from there.
     onSuccess: (saved, action) => {
       if (action.type !== "create" && action.type !== "update" && action.type !== "duplicate") return;
-      const routine = saved as Routine;
-      qc.setQueryData<Routine[]>(keys.routines(orgId), (list) =>
+      const routine = saved as Api.Routine;
+      qc.setQueryData<Api.Routine[]>(keys.routines(orgId), (list) =>
         list?.some((r) => r.id === routine.id)
           ? list.map((r) => (r.id === routine.id ? routine : r))
           : list && [...list, routine],

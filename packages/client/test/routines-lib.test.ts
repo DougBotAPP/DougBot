@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, pick, record } from "@dougbot/ui/testing/property";
 import type { Message } from "../src/index";
 import {
   connectionReader,
@@ -157,4 +158,35 @@ describe("what a routine's email trigger offers for its agent", () => {
     const grants = connectionReader([{ connectionId: "c1", scope: "custom:c1:read" }]);
     expect([grants("c1"), grants("c2")]).toEqual([true, false]);
   });
+});
+
+test("28df794596: mail and connection choices keep the unreadable selection first and only grant exact reads", () => {
+  const id = pick(["a", "b", "c", "null", "a:b"]);
+  forAll(
+    record({ picked: id, list: array(id), grants: array(record({ key: id, read: bool, other: bool })) }),
+    ({ picked, list, grants }) => {
+      const items = list.map((id, i) => ({ id, i }));
+      const levels = grants.map(({ key, read }) => ({
+        accountId: key,
+        level: read ? ("read" as const) : ("none" as const),
+        canDelete: false,
+        policy: {} as never,
+      }));
+      const scopes = grants.map(({ key, read, other }) => ({
+        connectionId: other ? null : key,
+        scope: `custom:${key}:${read ? "read" : "write"}`,
+      }));
+      for (const kind of ["mail", "connection"]) {
+        const ids = grants.filter((g) => g.read && (kind === "mail" || !g.other)).map((g) => g.key);
+        const opts = items.filter((x) => ids.includes(x.id));
+        const first = items.find((x) => x.id === picked && !ids.includes(picked));
+        const reads = kind === "mail" ? mailboxReader(levels) : connectionReader(scopes);
+        expect(triggerChoices(items, reads, picked)).toEqual({
+          options: first ? [first, ...opts] : opts,
+          cantRead: !!first || !opts.length,
+        });
+        expect(triggerChoices(items, undefined, picked)).toEqual({ options: items, cantRead: false });
+      }
+    },
+  );
 });

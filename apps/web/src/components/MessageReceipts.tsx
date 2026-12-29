@@ -313,6 +313,7 @@ function MessageReceiptsInner({
     .join(". ");
   const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
   const reacted = new Set(reactions?.flatMap((r) => r.agentIds ?? []));
+  const referenced = new Set(view.referenced);
   const phaseText = (id: string) => {
     const phase = phases.get(id) ?? "seen";
     if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
@@ -320,9 +321,7 @@ function MessageReceiptsInner({
     if (reacted.has(id)) return t("receipts.status.reacted");
     const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
     if (quota) return quotaText(t, i18n.language, quota);
-    return view.referenced.includes(id) && phase === "seen"
-      ? t("receipts.status.referenced")
-      : t(`receipts.status.${phase}`);
+    return referenced.has(id) && phase === "seen" ? t("receipts.status.referenced") : t(`receipts.status.${phase}`);
   };
   const by = deciderOf(t, view, { agent: name });
 

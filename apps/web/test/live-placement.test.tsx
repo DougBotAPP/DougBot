@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -15,7 +15,15 @@ import {
 } from "@dougbot/client";
 import { elapsedParts } from "@dougbot/client/lib/activity";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { blockRowByRun, nextSlots, rowShows, SLOT_HOLD_MS, sameSlots, waitingLast } from "@/chat/run-slots";
+import {
+  blockKeyFor,
+  nextSlots,
+  rowShows,
+  SLOT_HOLD_MS,
+  sameSlots,
+  timelineIndex,
+  waitingLast,
+} from "@/chat/run-slots";
 import { createStreamsStore, reconcileChannelRuns } from "@/realtime/context";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -88,15 +96,28 @@ describe("one block per answer (run-slots)", () => {
   });
 
   test("a run with many messages: only its last one takes the block's key, none while it is live", () => {
-    const row = (key: string, agentRunId: string | null) => ({ kind: "message", key, message: { agentRunId } });
-    const items = [row("m1", "r1"), { kind: "day", key: "d" }, row("m2", null), row("m3", "r1"), row("m4", "r2")];
-    expect(blockRowByRun(items, new Set())).toEqual(
+    const base = seedState().messages[0];
+    if (!base) throw new Error("Missing message");
+    const { lastByRun } = timelineIndex(
+      ["r1", null, "r1", "r2"].map((agentRunId, i) => ({
+        kind: "message",
+        grouped: false,
+        key: `m${i + 1}`,
+        message: { ...base, agentRunId },
+      })),
+    );
+    expect(lastByRun).toEqual(
       new Map([
         ["r1", "m3"],
         ["r2", "m4"],
       ]),
     );
-    expect(blockRowByRun(items, new Set(["r1"]))).toEqual(new Map([["r2", "m4"]]));
+    const keys = new Map([
+      ["r1", "block1"],
+      ["r2", "block2"],
+    ]);
+    expect(blockKeyFor("r1", "m3", lastByRun, new Set(["r1"]), keys)).toBeUndefined();
+    expect(blockKeyFor("r2", "m4", lastByRun, new Set(["r1"]), keys)).toBe("block2");
   });
 
   test("every block draws, the ones still at work last (each group in its order)", () => {
@@ -231,6 +252,27 @@ describe("live row in the timeline", () => {
   const bar = () => document.querySelector(".ac-typing") as HTMLElement;
   /** The quiet lines under the last message while agents work (docs/adr/doug-0055-redesign-vidro.md). */
   const lines = () => [...document.querySelectorAll(".vd-inl__text")].map((l) => l.textContent ?? "");
+
+  test("a reply pending over HTTP expires at its own deadline even when another agent starts", async () => {
+    const { ev } = await open();
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await ev({ type: "agent.draft", ...ids, key: "k", at: 0, text: "Quase pronto." });
+    await settle();
+    const draft = row();
+    expect(draft).not.toBeNull();
+    jest.useFakeTimers();
+    try {
+      await ev({ type: "message.created", messageId: "large", agentRunId: ids.runId, threadId: null, message: null });
+      await act(() => void jest.advanceTimersByTime(3000));
+      await ev({ type: "agent.run", ...ids, runId: "other", agentId: ATLAS_ID, status: "running" });
+      await act(() => void jest.advanceTimersByTime(SLOT_HOLD_MS - 3001));
+      expect(row()).toBe(draft);
+      await act(() => void jest.advanceTimersByTime(1));
+      expect(row()).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   test("while it works only its quiet line speaks, writing too: no row, no words; its reply shows whole once, after what came meanwhile", async () => {
     const { ev } = await open();

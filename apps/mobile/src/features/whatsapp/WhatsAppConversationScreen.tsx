@@ -29,6 +29,7 @@ import {
   whatsappPhotoUrl,
 } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
+import { kindName } from "@dougbot/client/lib/whatsapp-chats";
 import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
@@ -125,7 +126,7 @@ import {
   uploadsIn,
 } from "./uploads";
 import { VoiceNote } from "./VoiceNote";
-import { useWhatsAppWords, type WhatsAppWords } from "./words";
+import { useWhatsAppWords } from "./words";
 
 /** How often the open conversation is asked again while it is in front (see `useWhatsAppKeepFresh`). */
 const CHAT_FRESH_MS = 6_000;
@@ -1380,11 +1381,14 @@ function AgentStrip({
 function FileRow({ message: m, gone = false }: { message: WhatsAppMessage; gone?: boolean }) {
   const w = useWhatsAppWords();
   const wa = useWa();
-  const kind = m.kind in w.kind ? (m.kind as keyof WhatsAppWords["kind"]) : "other";
-  const name = m.media?.fileName || w.kind[kind];
+  const name = m.media?.fileName || kindName(m.kind, w);
   return (
     <View style={[styles.file, { backgroundColor: wa.quoteFill }]}>
-      <Icon name={KIND_ICONS[m.kind] ?? "message"} size={22} color={wa.soft} />
+      <Icon
+        name={Object.hasOwn(KIND_ICONS, m.kind) ? (KIND_ICONS[m.kind] ?? "message") : "message"}
+        size={22}
+        color={wa.soft}
+      />
       <View style={styles.fileText}>
         <RNText numberOfLines={2} style={[styles.fileName, { color: wa.ink }]}>
           {name}

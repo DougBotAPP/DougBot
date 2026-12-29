@@ -11,26 +11,16 @@ import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError } from "../../http/errors";
 import { version } from "../../version";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, errors, json, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Safety"];
-const ReportParams = OrgParams.extend({ channelId: z.uuid(), messageId: z.uuid() });
+const ReportParams = OrgParams.extend({ channelId: scalar.uuid, messageId: scalar.uuid });
 const BlockParams = OrgParams.extend({ userId: z.string().min(1).max(200) });
 /** A report is a word and a short note: nothing near the general cap. */
 const REPORT_BODY_MAX = 4 * 1024;
 
 const BlockedPerson = z
-  .object({ userId: z.string(), name: z.string(), blockedAt: z.string() })
+  .object({ userId: scalar.text, name: scalar.text, blockedAt: scalar.text })
   .openapi("BlockedPerson");
 
 /**
@@ -39,9 +29,7 @@ const BlockedPerson = z
  */
 export function safetyRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const support = config.SUPPORT_EMAIL
     ? {
         to: config.SUPPORT_EMAIL,
@@ -58,27 +46,21 @@ export function safetyRoutes(deps: AppDeps) {
     }),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/channels/{channelId}/messages/{messageId}/report",
+  workspace.post(
+    "/channels/{channelId}/messages/{messageId}/report",
     {
       summary: "Report a message (a person's or an agent's)",
       description:
         "Anyone who reads the conversation. One report per person and message: `reported` is false when it was already sent. " +
         "The workspace's administrators see it in the audit log, and whoever runs the server by email (`SUPPORT_EMAIL`).",
-      request: {
-        params: ReportParams,
-        body: body(
-          z.object({
-            reason: z.enum(REPORT_REASONS),
-            note: z.string().max(REPORT_NOTE_MAX).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(z.object({ reported: z.boolean() })), 429: errors[400], ...errors },
+      params: ReportParams,
+      body: objectBody({
+        reason: z.enum(REPORT_REASONS),
+        note: z.string().max(REPORT_NOTE_MAX).optional(),
+      }),
+      responses: { 200: json(z.object({ reported: scalar.boolean })), 429: errors[400], ...errors },
     },
-    async (c) => {
-      const { orgId, channelId, messageId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, channelId, messageId }, userId) => {
       if (!(await adapters.rateLimiter.consume(`report:${userId}`, REPORTS_PER_HOUR)).allowed)
         return apiError(c, 429, "rate_limited", "Too many reports for now") as never;
       const input = c.req.valid("json");
@@ -86,45 +68,39 @@ export function safetyRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/blocks",
+  workspace.get(
+    "/blocks",
     {
       summary: "The people I blocked in this workspace",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ blocks: z.array(BlockedPerson) })), ...errors },
+      responses: returns.object({ blocks: z.array(BlockedPerson) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ blocks: await listBlocked(db, c.get("user").id, orgId) }, 200);
-    },
+    async (c, { orgId }, userId) => c.json({ blocks: await listBlocked(db, userId, orgId) }, 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/blocks/{userId}",
+  workspace.put(
+    "/blocks/{userId}",
     {
       summary: "Block a member",
       description:
         "No DM either way between the two, and nothing they do reaches me as a notification. Blocking again changes nothing.",
-      request: { params: BlockParams },
-      responses: { 204: noContent[204], ...errors },
+      params: BlockParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, userId } = c.req.valid("param");
-      await blockPerson(db, c.get("user").id, orgId, userId);
+    async (c, { orgId, userId }, viewerId) => {
+      await blockPerson(db, viewerId, orgId, userId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/blocks/{userId}",
+  workspace.delete(
+    "/blocks/{userId}",
     {
       summary: "Unblock a person",
-      request: { params: BlockParams },
-      responses: { 204: noContent[204], ...errors },
+      params: BlockParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, userId } = c.req.valid("param");
-      await unblockPerson(db, c.get("user").id, orgId, userId);
+    async (c, { orgId, userId }, viewerId) => {
+      await unblockPerson(db, viewerId, orgId, userId);
       return c.body(null, 204);
     },
   );

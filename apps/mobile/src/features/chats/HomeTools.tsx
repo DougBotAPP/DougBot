@@ -1,15 +1,11 @@
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, Text, useTheme } from "@/ui";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { useColors } from "../shared/hooks";
 import { MentionCount } from "../shared/parts";
-import { useSheet } from "../shared/SheetHost";
 import { WhatsAppMark } from "../whatsapp/look";
-import { AllSheet, openTool, useAllTools } from "./AllSheet";
-import { waitingBehind } from "./all-tools";
 
 export { WhatsAppMark };
 
@@ -25,41 +21,6 @@ export interface Tool {
 /** Up to five to the row (four tools and "Mais"), each a round glass plate (the site's pill) with its name under it. */
 const PLATE = 52;
 const GLYPH = 21;
-
-/**
- * Início's tools: one row of small plates under the bar. In front the four the person pinned in "Tudo" ("Editar
- * atalhos"); before anyone chose, what the team opens all day (WhatsApp, Mídia, Buscar, Tarefas), the next tools
- * taking the places of the ones this workspace lacks. "Mais" opens "Tudo": every tool, Buscar, and what to create
- * (the bar keeps no "+"). Threads aren't a tool: work is in Tarefas, missions included (ADR doug-0018).
- */
-export function HomeTools() {
-  const { t } = useTranslation();
-  const sheet = useSheet();
-  const { tools, front, counts } = useAllTools({ whatsappCount: true });
-  const shown = front.flatMap((key) => tools.filter((tool) => tool.key === key));
-  const waiting = waitingBehind(tools, front, counts);
-  return (
-    <View style={styles.row} accessibilityLabel={t("mobile.homeTools.title")}>
-      {shown.map((tool) => (
-        <ToolTile
-          key={tool.key}
-          tool={{
-            key: tool.key,
-            label: tool.label,
-            href: tool.href,
-            icon: tool.icon === "whatsapp" ? <WhatsAppMark size={GLYPH} /> : tool.icon,
-            count: tool.count,
-          }}
-          onPress={() => openTool(tool)}
-        />
-      ))}
-      <ToolTile
-        tool={{ key: "more", label: t("mobile.homeTools.more"), href: "", icon: "more", count: waiting }}
-        onPress={() => sheet.open(<AllSheet />)}
-      />
-    </View>
-  );
-}
 
 export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void }) {
   const c = useColors();
@@ -89,8 +50,6 @@ export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void })
 }
 
 const styles = StyleSheet.create({
-  // Room above and below: the plates' hairline and shadow are never cut.
-  row: { flexDirection: "row", paddingHorizontal: 8, paddingTop: 16, paddingBottom: 4 },
   tile: { flex: 1, alignItems: "center", gap: 6 },
   pressed: { opacity: 0.7 },
   plate: { width: PLATE, height: PLATE, alignItems: "center", justifyContent: "center" },

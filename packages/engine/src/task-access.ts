@@ -1,6 +1,7 @@
-import { and, type Executor, eq, isNotNull, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, isNotNull, rowsOf, type SQL, schema, sql, textArray } from "@dougbot/db";
 import { caches } from "./cache";
 import { maySql } from "./permissions";
+import { accountInUse } from "./standing";
 
 const { issues, issueAssignees, channels, channelMembers, agents, artifacts } = schema;
 
@@ -14,6 +15,13 @@ export const AUDIENCE_MAX = 200;
 export const adminChannelSql = (orgId: unknown, userId: unknown) =>
   and(eq(channels.kind, "channel"), maySql(orgId, userId, "administrator"));
 
+export function workspaceTaskSql(alias: string) {
+  const t = sql.raw(alias);
+  return sql`(not ${t}.restricted and (${t}.channel_id is null or exists (
+    select 1 from ${channels} tc where tc.id = ${t}.channel_id and tc.org_id = ${t}.org_id
+      and tc.visibility = 'public' and tc.kind = 'channel')))`;
+}
+
 /**
  * Whether `userId` sees the `issues` row `alias` (ADR 0151): an administrator always; a limited task, who it names; else
  * the whole workspace, or who reads the conversation it's tied to (`channel_id`: its members, anyone for a public
@@ -26,10 +34,9 @@ export function taskSeenSql(alias: string, userId: SQL, opts: { notAdmin?: boole
   const admin = opts.notAdmin ? sql`false` : maySql(sql`${t}.org_id`, userId, "administrator");
   return sql`(${admin}
     or (${t}.restricted and ${userId} = any(${t}.audience_user_ids))
-    or (not ${t}.restricted and (${t}.channel_id is null
-      or exists (select 1 from ${channelMembers} tm where tm.channel_id = ${t}.channel_id and tm.user_id = ${userId})
-      or exists (select 1 from ${channels} tc where tc.id = ${t}.channel_id and tc.visibility = 'public'
-        and tc.kind = 'channel'))))`;
+    or ${workspaceTaskSql(alias)}
+    or (not ${t}.restricted and exists (select 1 from ${channelMembers} tm where tm.channel_id = ${t}.channel_id
+        and tm.org_id = ${t}.org_id and tm.user_id = ${userId})))`;
 }
 
 /**
@@ -169,9 +176,11 @@ export async function taskReadersAmong(db: Executor, issueId: string, userIds: r
   const ids = [...new Set(userIds.filter(Boolean))];
   if (ids.length === 0) return [];
   const rows = rowsOf<{ user_id: string }>(
-    await db.execute(sql`select u.id as user_id from ${schema.users} u, ${issues} t
-      where t.id = ${issueId}::uuid and u.id = any(${`{${ids.join(",")}}`}::text[])
-        and ${taskSeenSql("t", sql`u.id`)}`),
+    await db.execute(sql`select u.user_id from ${issues} t
+      join ${schema.organizationMembers} u on u.org_id = t.org_id
+      join ${schema.users} on ${schema.users.id} = u.user_id
+      where t.id = ${issueId}::uuid and u.user_id = any(${textArray(ids)}) and ${accountInUse}
+        and ${taskSeenSql("t", sql`u.user_id`)}`),
   );
   return rows.map((r) => r.user_id);
 }

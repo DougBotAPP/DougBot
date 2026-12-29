@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -13,14 +13,14 @@ import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings
 import type { BrainPlan } from "./brains/select";
 import { type PlanTask, taskEffort } from "./brains/task-effort";
 import type { BrainKind } from "./brains/types";
-import { caches } from "./cache";
-import { defaultCredentials, usableCredentialRow } from "./credentials";
+import { cached, caches } from "./cache";
+import { usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { missionOfThread } from "./missions";
 import { cacheLifeMs } from "./prompt-cache-ttl";
 import { isRightHand, thinkingAgent } from "./right-hand";
-import { newestOrgKey, orgModelProvider } from "./router";
+import { orgModelKey, orgModelProvider } from "./router";
 
 /**
  * "Automático": an agent whose model (or effort) is `auto` gets them
@@ -500,26 +500,6 @@ export function withAuto<A extends AutoAgent>(
   return { agent: applied.apiModel ? { ...agent, model: applied.apiModel } : agent, plan: next };
 }
 
-/** The endpoint of a stored key, as Automático maps its tiers onto it; null for any other provider or a key without one. */
-const endpointOf = (row: Awaited<ReturnType<typeof usableCredentialRow>>): AutoEndpoint | null => {
-  const endpoint = row?.options.endpoint;
-  return row?.provider === "custom" && endpoint ? { credentialId: row.id, models: endpoint.models } : null;
-};
-
-/**
- * The workspace's endpoint key behind `orgModelProvider`'s `custom` answer, in the order that reads the provider from:
- * its default key, else the newest one it has.
- */
-async function orgEndpointKey(db: Executor, orgId: string) {
-  const { legacy } = await defaultCredentials(db, orgId);
-  const def = legacy ? await usableCredentialRow(db, orgId, legacy) : null;
-  // A live default is where `orgModelProvider` read the provider from; a revoked one leaves the newest key.
-  if (def) return def.provider === "custom" ? def : null;
-  const newest = await newestOrgKey(db, orgId);
-  const row = newest ? await usableCredentialRow(db, orgId, newest.id) : null;
-  return row?.provider === "custom" ? row : null;
-}
-
 /** What an `auto` API model thinks with: the provider of its key, and the endpoint whose own models stand for its tier. */
 export interface AutoLine {
   provider: string;
@@ -533,17 +513,12 @@ export interface AutoLine {
  * `custom` key resolves to a model only that key can call.
  */
 export async function autoLine(db: Executor, agent: Pick<Agent, "orgId" | "credentialId">): Promise<AutoLine> {
-  if (agent.credentialId) {
-    const own = await usableCredentialRow(db, agent.orgId, agent.credentialId);
-    if (own) {
-      const endpoint = endpointOf(own);
-      return { provider: own.provider, ...(endpoint ? { endpoint } : {}) };
-    }
+  const own = agent.credentialId ? await usableCredentialRow(db, agent.orgId, agent.credentialId) : null;
+  const key = own ?? (await orgModelKey(db, agent.orgId));
+  if (key?.provider === "custom" && key.options.endpoint) {
+    return { provider: key.provider, endpoint: { credentialId: key.id, models: key.options.endpoint.models } };
   }
-  const provider = await orgModelProvider(db, agent.orgId);
-  if (provider !== "custom") return { provider };
-  const endpoint = endpointOf(await orgEndpointKey(db, agent.orgId));
-  return { provider, ...(endpoint ? { endpoint } : {}) };
+  return { provider: key?.provider ?? "anthropic" };
 }
 
 /**
@@ -564,9 +539,26 @@ export async function autoProvider(db: Executor, agent: Pick<Agent, "orgId" | "c
 export async function agentBrainLines(db: Database, viewerId: string, orgId: string, agents: readonly Agent[]) {
   const seen = await Promise.all(agents.map((a) => (isRightHand(a) ? thinkingAgent(db, a, viewerId) : a)));
   const out = await agentBrainSummaries(db, viewerId, orgId, seen);
-  for (const a of agents) {
+  const automatic = seen.filter((a) => isAutoModel(a.model) && out.get(a.id)?.kind === "model");
+  if (!automatic.length) return out;
+  // A directory needs only provider names, not a credential row or a model list per agent.
+  const providers = automatic.some((a) => a.credentialId)
+    ? await cached(db, caches.credentials, `${orgId}:default:@makers`, async () => {
+        const k = schema.providerCredentials;
+        const keys = await db
+          .select({ id: k.id, provider: k.provider })
+          .from(k)
+          .where(and(eq(k.orgId, orgId), isNull(k.revokedAt)));
+        return new Map(keys.map((k) => [k.id, k.provider]));
+      })
+    : undefined;
+  let fallback: string | undefined;
+  for (const a of automatic) {
     const line = out.get(a.id);
-    if (line?.kind === "model" && isAutoModel(a.model)) out.set(a.id, { ...line, maker: await autoProvider(db, a) });
+    if (!line) continue;
+    const provider = a.credentialId ? providers?.get(a.credentialId) : undefined;
+    if (!provider) fallback ??= await orgModelProvider(db, orgId);
+    line.maker = provider ?? fallback;
   }
   return out;
 }

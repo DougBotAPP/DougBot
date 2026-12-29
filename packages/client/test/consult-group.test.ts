@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { array, forAll, pick, record } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { RunConsultation } from "../src/api/types";
 import {
   asExchanges,
   buildConsultationTree,
   consultAskedKey,
+  consultationIndex,
   consultBlocksNearEnd,
   consultChoiceKey,
   consultChoiceOf,
@@ -12,24 +14,24 @@ import {
   consultGroupSummary,
   consultLineKey,
   consultLineState,
-  consultLineTarget,
   consultNoticeFolds,
   consultOriginKey,
   consultPair,
-  consultSeconds,
   consultsForLine,
+  consultTreeDetails,
+  consultTreeSummary,
   EXCHANGE_GAP_MS,
   exchangeIds,
-  firstOfRun,
-  foldsNotice,
+  firstLoadedOfRun,
   formatDurationMs,
   formatTokenCount,
   groupsByRun,
   pairItemOf,
   type RelayRow,
   relayedAnswers,
-  shownConsultations,
+  replyConsultItems,
   subtreeConsultations,
+  visibleHandoffs,
 } from "../src/lib/consult-group";
 import { consultTimeText } from "../src/lib/consultations";
 
@@ -50,6 +52,24 @@ const q = (over: Partial<RunConsultation> = {}): RunConsultation => ({
   answeredAt: null,
   expiresAt: iso(900),
   ...over,
+});
+
+test("only a visible direct hand-off can take a second run out of the first reply's exchange", () => {
+  const second = q({ id: "q2", runId: "r2", kind: "note", createdAt: iso(20) });
+  const { exchanges, byRun, topIds } = consultationIndex([q(), second]);
+  const first = { id: "m1", agentRunId: "r1" };
+  for (const reason of ["not_in_channel", "audience"]) {
+    const row = {
+      id: "m2",
+      agentRunId: "r2",
+      meta: { reach: [{ reason, agentId: "theo", handle: "theo", consultationId: "q2" }] },
+    };
+    for (const rows of [[first], [first, row], [row, first], [first]]) {
+      const shown = visibleHandoffs(rows, exchanges);
+      const items = replyConsultItems(byRun.get("r1"), topIds, [], new Set(), shown);
+      expect(items.map((c) => c.id)).toEqual(rows.length === 2 && reason === "not_in_channel" ? ["q1"] : ["q1", "q2"]);
+    }
+  }
 });
 
 describe("consultLineState", () => {
@@ -200,61 +220,78 @@ describe("consultGroupSummary", () => {
   });
 });
 
-describe("foldsNotice", () => {
-  const notice = (consultationId?: string) => ({
-    notice: { kind: "consult_reply", text: "…", refs: consultationId ? { consultationId } : {} },
-  });
-  test("a consult_reply whose question a reply here shows", () => {
-    expect(foldsNotice(notice("q1"), new Set(["q1"]))).toBe(true);
-    expect(foldsNotice(notice("q9"), new Set(["q1"]))).toBe(false);
-    expect(foldsNotice(notice(), new Set(["q1"]))).toBe(false);
+describe("0bba7d20c0: only a loaded answer can replace its notice", () => {
+  const list = [q(), q({ id: "q2", runId: "r2" })];
+  const folds = (meta: Record<string, unknown> | undefined, loaded: boolean) =>
+    consultNoticeFolds([...(loaded ? [{ id: "reply", agentRunId: "r1" }] : []), { id: "notice", meta }], list).get(
+      "notice",
+    );
+  test("an answer keeps its own card when the question or its asking reply is absent", () => {
+    for (const loaded of [false, true])
+      for (const consultationId of ["q1", "q2", "q9", undefined]) {
+        const refs = consultationId ? { consultationId } : {};
+        expect(folds({ notice: { kind: "consult_reply", text: "…", refs } }, loaded)).toEqual({
+          fold: loaded && consultationId === "q1" ? "hide" : "card",
+        });
+      }
   });
   test("other notices and plain messages never fold", () => {
     const note = { notice: { kind: "agent_note", text: "hi", refs: { consultationId: "q1" } } };
-    expect(foldsNotice(note, new Set(["q1"]))).toBe(false);
-    expect(foldsNotice(undefined, new Set(["q1"]))).toBe(false);
+    expect(folds(note, true)).toBeUndefined();
+    expect(folds(undefined, true)).toBeUndefined();
+  });
+  test("only the question with a visible run folds for either anchor policy", () => {
+    for (const anchor of ["first", "last"] as const)
+      for (const runId of ["r1", "r2", null]) {
+        const map = consultNoticeFolds(
+          [{ id: "ask", agentRunId: runId }, answerOf("a"), answerOf("b", "q2")],
+          list,
+          undefined,
+          anchor,
+        );
+        expect(map.get("a")?.fold).toBe(runId === "r1" ? "hide" : "card");
+        expect(map.get("b")?.fold).toBe(runId === "r2" ? "hide" : "card");
+      }
   });
 });
 
-describe("shownConsultations", () => {
-  test("only the questions of runs with a reply in view", () => {
-    const list = [q({ id: "a", runId: "r1" }), q({ id: "b", runId: "r2" })];
-    expect([...shownConsultations(list, new Set(["r1"]))]).toEqual(["a"]);
-    expect(shownConsultations(list, new Set()).size).toBe(0);
-  });
+test("pair time counts until the answer, or until now while open", () => {
+  for (const seconds of [1, 12.4, 59.9, 80]) {
+    expect(
+      consultPair([q({ status: "answered", answer: "done", answeredAt: iso(seconds) })], T0 + 999000)?.seconds,
+    ).toBe(Math.round(seconds));
+    expect(consultPair([q()], T0 + seconds * 1000)?.seconds).toBe(Math.round(seconds));
+  }
 });
 
-describe("consultSeconds", () => {
-  test("until it closed, or until now while open", () => {
-    expect(consultSeconds(q({ status: "answered", answeredAt: iso(80) }), T0 + 999_000)).toBe(80);
-    expect(consultSeconds(q(), T0 + 12_400)).toBe(12);
-  });
-});
-
-describe("firstOfRun", () => {
+describe("firstLoadedOfRun", () => {
   test("the run's earliest message, whatever the list's order", () => {
     const list = [
       { id: "m3", agentRunId: "r1", createdAt: iso(30) },
       { id: "m1", agentRunId: "r1", createdAt: iso(10) },
       { id: "m2", agentRunId: "r2", createdAt: iso(1) },
     ];
-    expect(firstOfRun(list, "r1")).toBe("m1");
-    expect(firstOfRun(list, "r9")).toBeNull();
+    expect(firstLoadedOfRun("r1", list)).toBe("m1");
+    expect(firstLoadedOfRun("r9", list)).toBeNull();
   });
 });
 
-describe("consultLineTarget ('Ver' on the phone)", () => {
-  const fold = { fold: "line" as const, consultation: q(), messageId: "m3" };
-  test("the run's first message, which draws its block, not the one nearest the notice", () => {
-    const shown = [
-      { id: "m1", agentRunId: "r1", createdAt: iso(10) },
-      { id: "x", agentRunId: null, createdAt: iso(20) },
-      { id: "m3", agentRunId: "r1", createdAt: iso(30) },
-    ];
-    expect(consultLineTarget(shown, fold)).toBe("m1");
+describe("Ver on the phone", () => {
+  test("a distant answer targets the first reply of its run even with a later reply", () => {
+    const rows = [asked("m1"), said("x"), asked("m3"), said("y"), said("z"), said("w"), answerOf("n")];
+    expect(consultNoticeFolds(rows, [q()], undefined, "first").get("n")).toMatchObject({
+      fold: "line",
+      messageId: "m1",
+    });
+    expect(consultNoticeFolds(rows, [q()], undefined, "last").get("n")).toMatchObject({
+      fold: "line",
+      messageId: "m3",
+    });
   });
-  test("none of the run's messages shown: the one the fold names", () => {
-    expect(consultLineTarget([{ id: "x", agentRunId: "r2", createdAt: iso(1) }], fold)).toBe("m3");
+  test("an unloaded asking run leaves the full card accessible", () => {
+    expect(consultNoticeFolds([asked("x", "r2"), answerOf("n")], [q()], undefined, "first").get("n")).toEqual({
+      fold: "card",
+    });
   });
 });
 
@@ -620,5 +657,135 @@ describe("buildConsultationTree (nested & parallel delegations, timing and token
     expect(formatDurationMs(420)).toBe("420 ms");
     expect(formatDurationMs(12_400)).toBe("12 s");
     expect(formatDurationMs(135_000)).toBe("2 min 15 s");
+  });
+});
+
+test("exchange boundaries include exactly five minutes and keep agent pairs distinct", () => {
+  const end = "2026-01-01T10:00:00.123400Z";
+  const first = q({
+    id: "first",
+    agentId: "a b",
+    consultedAgentId: "c",
+    status: "answered",
+    createdAt: end,
+    answeredAt: end,
+  });
+  const unrelated = q({ id: "other", agentId: "a", consultedAgentId: "b c", createdAt: end });
+  for (const delta of [-1, 0, 1]) {
+    const next = q({
+      id: "next",
+      agentId: "c",
+      consultedAgentId: "a b",
+      createdAt: `2026-01-01T10:05:00.123${400 + delta}Z`,
+    });
+    expect(exchangeIds([first, next], "next")).toEqual(delta > 0 ? ["next"] : ["first", "next"]);
+    expect(exchangeIds([first, unrelated, next], "other")).toEqual(["other"]);
+  }
+});
+
+test("rechecking live questions never rereads unchanged messages for either layout", () => {
+  let reads = 0;
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    id: String(i),
+    agentRunId: i === 56 ? "r1" : "different",
+    get meta() {
+      reads++;
+      return i === 499 ? answerOf("a").meta : undefined;
+    },
+  }));
+  const list = [q()];
+  const live = new Set<string>();
+  for (const anchor of ["first", "last"] as const) {
+    for (const run of ["r1", "other", "r1"]) {
+      live.clear();
+      live.add(run);
+      expect(consultNoticeFolds(rows, list, live, anchor).get("499")?.fold).toBe(run === "r1" ? "hide" : "line");
+      expect(consultBlocksNearEnd(rows, list, undefined, anchor).size).toBe(0);
+    }
+  }
+  expect(reads).toBeLessThanOrEqual(rows.length);
+  expect(consultNoticeFolds(rows, [q({ runId: "missing" })]).get("499")?.fold).toBe("card");
+});
+
+test("first and last consultation anchors match visible distances as live runs come and go", () => {
+  const gen = record({ run: pick([null, "r1", "r2", "other"]), notice: pick([null, null, "q1", "q2", "unknown"]) });
+  const list = [q(), q({ id: "q2", runId: "r2" })];
+  forAll(
+    array(gen, { max: 35 }),
+    (data) => {
+      const rows = data.map(({ run, notice }, i) => ({
+        ...(notice ? answerOf(String(i), notice) : said(String(i))),
+        agentRunId: run,
+      }));
+      for (const anchor of ["first", "last"] as const)
+        for (const live of [new Set<string>(), new Set(["r1"]), new Set(["other", "r2"])]) {
+          const questions = data.map(({ notice }) =>
+            list.find((c) => c.id === notice && (live.has(c.runId) || data.some((r) => r.run === c.runId))),
+          );
+          const shown = data.filter((_, i) => !questions[i]);
+          const place = (run: string) =>
+            anchor === "last" ? shown.findLastIndex((r) => r.run === run) : shown.findIndex((r) => r.run === run);
+          const expected = new Map();
+          for (const [i, row] of data.entries()) {
+            if (!row.notice) continue;
+            const c = questions[i];
+            const pos = c ? place(c.runId) : -1;
+            const at = data.slice(0, i).filter((_, j) => !questions[j]).length;
+            const between = pos < at ? at - pos - 1 : pos - at;
+            if (c && live.has(c.runId)) expected.set(String(i), { fold: "hide" });
+            else if (!c || pos < 0) expected.set(String(i), { fold: "card" });
+            else if (between < 3) expected.set(String(i), { fold: "hide" });
+            else
+              expected.set(String(i), {
+                fold: "line",
+                consultation: c,
+                messageId: String(data.indexOf(shown[pos] as (typeof data)[number])),
+              });
+          }
+          expect(consultNoticeFolds(rows, list, live, anchor)).toEqual(expected);
+          const near = list.filter(
+            (c) => live.has(c.runId) || (place(c.runId) >= 0 && place(c.runId) >= shown.length - 3),
+          );
+          expect(consultBlocksNearEnd(rows, list, live, anchor)).toEqual(new Set(near.map((c) => c.runId)));
+        }
+    },
+    { runs: 360 },
+  );
+});
+
+test("every branch uses the same status, duration and total on both clients", () => {
+  const gen = record({
+    status: pick(["open", "answered", "failed", "expired"] as const),
+    answer: pick(["answer", "  ", null]),
+    waiting: pick(["approval", "computer", "agents", "queued", null] as const),
+    durationMs: pick([undefined, 0, 500]),
+    answeredAt: pick([null, iso(-1), iso(3)]),
+  });
+  forAll(array(gen), (data) => {
+    const list = data.map((x, i) => q({ ...x, id: String(i), parentConsultationId: i % 2 ? String(i - 1) : null }));
+    const summary = consultTreeSummary(list);
+    expect(summary.totalCount).toBe(list.length);
+    expect(summary.anyOpen).toBe(list.some((c) => c.status === "open"));
+    for (const now of [T0 + 5000, T0 + 1_000_000]) {
+      const pair = consultPair(list, now);
+      const group = consultGroupSummary(list, now);
+      const active = list.filter((c) => c.status === "open" && Date.parse(c.expiresAt) >= now);
+      expect(pair?.opens).toBe((active[0] ?? list[0])?.id);
+      expect(group.closed).toBe(list.length - active.length);
+      for (const item of list) {
+        const d = consultTreeDetails(item, now);
+        const ended = item.status === "open" ? now : item.answeredAt ? Date.parse(item.answeredAt) : null;
+        expect(d.durationMs).toBe(item.durationMs ?? (ended === null ? null : Math.max(0, ended - T0)));
+        expect(d.tone).toBe(
+          active.includes(item)
+            ? item.waiting
+              ? "wait"
+              : "live"
+            : item.status === "answered" && item.answer?.trim()
+              ? "done"
+              : "bad",
+        );
+      }
+    }
   });
 });

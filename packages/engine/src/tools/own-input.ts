@@ -1,12 +1,9 @@
 import { cutAtWord } from "@dougbot/adapters/redact";
-import { type JsonSchema, validateJson } from "./json-schema";
+import { isSchemaObject as isRecord, type JsonSchema, schemaProperties as propsOf, validateJson } from "./json-schema";
 import { repairInput, unwrapInput } from "./repair-input";
 import type { ToolDefinition } from "./types";
 
 type Input = Record<string, unknown>;
-const isRecord = (v: unknown): v is Input => typeof v === "object" && v !== null && !Array.isArray(v);
-const propsOf = (schema: JsonSchema) =>
-  (isRecord(schema.properties) ? schema.properties : {}) as Record<string, JsonSchema>;
 const says = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
 /**
@@ -90,8 +87,12 @@ const LEFT_OUT: Readonly<Record<string, (input: Input, fields: Input) => { input
     const known = (fields.action as { enum?: unknown[] } | undefined)?.enum ?? [];
     const word = typeof input.action === "string" ? input.action.trim().toLowerCase() : "";
     if (known.includes(word) || !says(input.card)) return null;
-    const changes = Object.keys(input).some((k) => k in fields && !["action", "card", "client"].includes(k));
-    const meant = changes ? word === "" || word in fields || CHANGES.has(word) : word === "" || LOOKS.has(word);
+    const changes = Object.keys(input).some(
+      (k) => Object.hasOwn(fields, k) && !["action", "card", "client"].includes(k),
+    );
+    const meant = changes
+      ? word === "" || Object.hasOwn(fields, word) || CHANGES.has(word)
+      : word === "" || LOOKS.has(word);
     if (!meant) return null;
     const action = changes ? "update" : "read";
     return { input: { ...input, action }, said: `It went as \`action\` "${action}".` };
@@ -136,7 +137,7 @@ function shortened(
     const items = isRecord(schema.items) ? schema.items : undefined;
     return Array.isArray(value) ? value.map((v) => shortened(items, v, rest, cut)) : value;
   }
-  if (!isRecord(value) || !(step in value)) return value;
+  if (!isRecord(value) || !Object.hasOwn(value, step)) return value;
   return { ...value, [step]: shortened(propsOf(schema)[step], value[step], rest, cut) };
 }
 
@@ -145,10 +146,10 @@ export const stepsOf = (path: string) => path.replaceAll("[]", ".[]").split(".")
 
 /** Fields a reading tool doesn't have, left out when the rest of the call still says what to read. */
 function withoutExtras(name: string, fields: Input, input: Input): { input: Input; said: string[] } | null {
-  const extra = Object.keys(input).filter((k) => !(k in fields));
+  const extra = Object.keys(input).filter((k) => !Object.hasOwn(fields, k));
   const filters = extra.filter(isFilter);
   if (extra.length === 0 || extra.some((k) => !isOption(k) && !isFilter(k))) return null;
-  const kept = Object.fromEntries(Object.entries(input).filter(([k]) => k in fields));
+  const kept = Object.fromEntries(Object.entries(input).filter(([k]) => Object.hasOwn(fields, k)));
   const reads = Object.values(kept).some((v) => says(v) || (Array.isArray(v) && v.length > 0));
   if (filters.length > 0 && !reads) return null;
   const list = (keys: string[]) => keys.map((k) => `\`${k}\``).join(", ");
@@ -211,9 +212,9 @@ export function madeWhole(
     apply(withoutExtras(tool.name, fields, input));
     apply(withinLimits(tool.name, fields, input));
   }
-  const whole = LEFT_OUT[tool.name]?.(input, fields);
+  const whole = Object.hasOwn(LEFT_OUT, tool.name) ? LEFT_OUT[tool.name]?.(input, fields) : undefined;
   if (whole) apply({ input: whole.input, said: [whole.said] });
-  for (const path of SHORT_LINES[tool.name] ?? []) {
+  for (const path of Object.hasOwn(SHORT_LINES, tool.name) ? (SHORT_LINES[tool.name] ?? []) : []) {
     const cuts: { max: number; short: string }[] = [];
     const next = shortened(tool.inputSchema, input, stepsOf(path), (max, short) => cuts.push({ max, short }));
     if (cuts.length === 0) continue;

@@ -29,6 +29,7 @@ export type KeyPurpose =
   | "portal-clients"
   | "google-relay"
   | "jev-trial"
+  | "drive-cursor"
   | "connector-media"
   | "scroll-tests"
   | "account-tokens"

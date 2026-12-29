@@ -648,7 +648,7 @@ function ShortcutsDialog({ open, kind, onClose }: { open: boolean; kind: LiveKin
   const { t } = useTranslation();
   const mod = modKey();
   const general: [string, string[]][] = [
-    [t("live.shell.shortcuts.undo"), [mod, "Z"]],
+    [t("common.undo"), [mod, "Z"]],
     [t("live.shell.shortcuts.redo"), [mod, "⇧", "Z"]],
     [t("live.shell.shortcuts.saveVersion"), [mod, "S"]],
     [t("live.shell.shortcuts.show"), ["?"]],
@@ -666,7 +666,7 @@ function ShortcutsDialog({ open, kind, onClose }: { open: boolean; kind: LiveKin
         [t("live.shell.shortcuts.italic"), [mod, "I"]],
         [t("live.shell.shortcuts.fillDown"), [mod, "D"]],
         [t("live.shell.shortcuts.clear"), ["⌫"]],
-        [t("live.shell.shortcuts.selectAll"), [mod, "A"]],
+        [t("common.selectAll"), [mod, "A"]],
       ],
     },
     slides: {

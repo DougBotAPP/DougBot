@@ -16,11 +16,16 @@ export function messageAt(id: string, createdAt: Date) {
 /** Complete order of a conversation, including messages in the same microsecond. */
 export const messagePosition = sql`(${schema.messages.createdAt}, ${schema.messages.id})`;
 
+/** Preserve the channel's exact database timestamp when comparing neighbours or measuring their gap. */
+export function messageTimeOf(orgId: string, channelId: string, id: string) {
+  return sql`(select anchor.created_at from ${schema.messages} anchor
+    where anchor.org_id = ${orgId}::uuid and anchor.channel_id = ${channelId}::uuid and anchor.id = ${id}::uuid)`;
+}
+
 /** Look up the anchor in its channel so Date's millisecond precision never determines a neighbour.
  * A purged review cursor starts a fresh review. Other missing anchors have no neighbours. */
 export function messagePositionOf(orgId: string, channelId: string, id: string, missing?: "start") {
-  const at = sql`(select anchor.created_at from ${schema.messages} anchor
-    where anchor.org_id = ${orgId}::uuid and anchor.channel_id = ${channelId}::uuid and anchor.id = ${id}::uuid)`;
+  const at = messageTimeOf(orgId, channelId, id);
   return sql`(${missing === "start" ? sql`coalesce(${at}, '-infinity'::timestamptz)` : at}, ${id}::uuid)`;
 }
 
@@ -66,4 +71,13 @@ export function postedBySql(
       : sql`${t} + ${PLACE_KEPT_MS / 1000}::int * interval '1 second'`;
   return sql`(${m.createdAt} <= ${ceiling}
     and (${m.createdAt} <= ${t} or ${m.id} < ${id}))`;
+}
+
+/** The newest replies and surrounding messages, each already limited in SQL and merged newest first.
+ * Keep the same total cutoff as a thread-first sort, including the extra row used to detect a history cut. */
+export function prioritizeRootHistory<T extends { threadId: string | null }>(rows: T[], root: string, limit: number) {
+  const thread = rows.filter((m) => m.threadId === root);
+  const before = rows.filter((m) => m.threadId !== root);
+  before.splice(Math.max(0, limit - thread.length));
+  return [thread, before] as const;
 }

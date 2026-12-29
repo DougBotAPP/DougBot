@@ -1,5 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
+import { lazyLocales } from "@dougbot/i18n/sync";
 
 /**
  * The screens' strings, required only when a language is used: Metro bundles every file, while lazy `require`
@@ -22,24 +23,5 @@ const LOADERS: Record<AppLocale, () => LocaleStrings> = {
   ru: () => require("./locales/ru.json") as LocaleStrings,
 };
 
-const loaded: Partial<Record<AppLocale, LocaleStrings>> = {};
-
-/** Parses and caches a single feature locale on demand without loading the remaining languages. */
-export function loadFeatureLocale(code: AppLocale): LocaleStrings {
-  let entry = loaded[code];
-  if (!entry) {
-    entry = LOADERS[code]();
-    loaded[code] = entry;
-  }
-  return entry;
-}
-
-/** The screens' strings per language, backed by lazy getters so unaccessed locales stay unparsed. */
-export const FEATURES = {} as Record<AppLocale, LocaleStrings>;
-for (const code of Object.keys(LOADERS) as AppLocale[]) {
-  Object.defineProperty(FEATURES, code, {
-    enumerable: true,
-    configurable: true,
-    get: () => loadFeatureLocale(code),
-  });
-}
+export const FEATURES = lazyLocales(LOADERS);
+export const loadFeatureLocale = (code: AppLocale) => FEATURES[code];

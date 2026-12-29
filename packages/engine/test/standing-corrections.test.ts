@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import { createChannel, drainOutbox, insertMessage, postPersonMessage, rememberCorrection, rulesForRun } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -27,19 +27,7 @@ async function rulesIn(channelId: string, userId = f.owner.id) {
     author: { type: "person", userId },
     body: "Escreve a legenda de amanhã",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { channelId });
   return (await rulesForRun(f.db, run, { ...f.agent, ownerUserId: f.owner.id })).text;
 }
 

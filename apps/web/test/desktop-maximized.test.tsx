@@ -6,7 +6,7 @@ setupDom();
 import { act, cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { readMaximized, WindowButtons } from "@/components/DesktopWindow";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 afterEach(() => {
   cleanup();

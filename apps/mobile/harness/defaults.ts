@@ -68,6 +68,7 @@ export function readDefaults(repoRoot: string): {
   // The client's routes: its main file and each area's own (`dashboards/api.ts`, `kanban/api.ts`, `live/api.ts`).
   const files = [
     join(clientSrc, "api/http-client.ts"),
+    join(clientSrc, "api/http-client-features.ts"),
     ...readdirSync(clientSrc)
       .map((dir) => join(clientSrc, dir, "api.ts"))
       .filter((file) => existsSync(file)),
@@ -83,11 +84,11 @@ function readRoutes(src: string, routes: DefaultRoute[], emptyOf: (type: string)
   for (let m = re.exec(src); m; m = re.exec(src)) {
     const [, rawType = "", , template = ""] = m;
     // Nested generics: the regexp stops at the first `>(`; good enough for the types this client writes.
-    const type = rawType.replace(/\s+/g, " ");
+    // Both HTTP clients import the public types as Api. The shape index uses their exported names.
+    const type = rawType.replace(/\bApi\./g, "").replace(/\s+/g, " ");
     const after = src.slice(re.lastIndex, re.lastIndex + 240);
-    const close = after.indexOf(")),") >= 0 ? after : after;
-    const methodMatch = close.match(/^[^)]*?method:\s*"(GET|POST|PUT|PATCH|DELETE)"/);
-    const writes = /^\s*,\s*\{[^)]*?\b(json|form|body)\b/.test(close);
+    const methodMatch = after.match(/^[^)]*?method:\s*"(GET|POST|PUT|PATCH|DELETE)"/);
+    const writes = /^\s*,\s*\{[^)]*?\b(json|form|body)\b/.test(after);
     const method = methodMatch?.[1] ?? (writes ? "POST" : "GET");
     const body = emptyOf(type === "void" ? "null" : type);
     // One route read by several methods: the answer with the most in it (a wrapper's lists over a bare `{}`).

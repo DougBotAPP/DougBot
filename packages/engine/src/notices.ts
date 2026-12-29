@@ -1,78 +1,15 @@
 import { type SQL, sql } from "@dougbot/db";
+import { AGENT_ONLY_NOTICES, isSilentAutoWork, type NoticeKind, QUIET_NOTICES } from "@dougbot/ui/message-notices";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
-/**
- * What an agent is told about something that happened while it wasn't
- * looking: a routine's report (`routine_handoff`), another agent's answer or
- * what it did with work handed to it (`consult_reply`; `refs.kind` `note`), a
- * note from before notes were tracked (`agent_note`), the late result of a wait it
- * stopped waiting on (`wait_result`; with `refs.task`, news of a task the right hand handed over), a fast reply it gave while it worked
- * (`talker_reply`), what people decided on its proposal of a new agent or of
- * a change (`proposal_result`), how a vote it started came out (`poll_result`), its own follow-up (`follow_up`: the line it set, and at
- * its time the notice that wakes it, `refs.wake`), agents its @mention couldn't wake (`wake_skipped`, ADR 0097), a person stopping one of its tasks (`run_stopped`, ADR 0128),
- * something that happened on GitHub to an item it worked on or that names the app (`github_event`, `git/github-events.ts`), its background
- * work ending after people's messages were passed on to it (`work_follow_up`, `works.ts`), a question it asked that
- * nobody answered in instinct mode's check-in hours (`instinct_check_in`, `instinct.ts`), what the server found watching
- * Gestão de projetos (`portal_watch`, `approval-portal-tasks.ts`; `refs.personId` is who it works for), what someone
- * asked it aloud in an external call (`meeting_request`, `meeting-assistant.ts`; words of the call, already inside
- * their envelope). Stored on the notice
- * message as `meta.notice`; the agent's context reads it as an event, never
- * as a person's words.
- *
- * A notice is written as the agent it is for (its message's author). It reads
- * as that agent's own ("Your routine reports…") only in that agent's context;
- * other agents in the conversation read a neutral line or nothing
- * (`noticeForOthers`), so nobody takes another agent's report or note as theirs.
- */
-export type NoticeKind =
-  | "routine_handoff"
-  | "consult_reply"
-  | "agent_note"
-  | "wait_result"
-  | "talker_reply"
-  | "proposal_result"
-  | "poll_result"
-  | "follow_up"
-  | "wake_skipped"
-  | "work_check_in"
-  | "run_stopped"
-  | "github_event"
-  | "work_follow_up"
-  | "instinct_check_in"
-  | "context_compaction_ineffective"
-  | "context_compaction_stopped"
-  | "provider_retrying"
-  | "run_retried"
-  | "agent_interrupted"
-  | "team_incident"
-  | "review_decision"
-  | "portal_watch"
-  | "meeting_request";
-
-/**
- * Notices only for the agent they are for: another agent's note, the late result of a wait it stopped waiting on, what
- * a person decided on its proposal (the card already says it). People never see them, nor hear of them (no unread
- * count, no notification, no preview): what matters to them, the agent says in its reply. Mirrored by the apps'
- * `AGENT_ONLY_NOTICES` (packages/client/src/lib/notices.ts).
- */
-export const AGENT_ONLY_NOTICES: readonly NoticeKind[] = [
-  "agent_note",
-  "wait_result",
-  "proposal_result",
-  "poll_result",
-  "work_check_in",
-  "work_follow_up",
-  "instinct_check_in",
-  "agent_interrupted",
-  "team_incident",
-  "review_decision",
-  "portal_watch",
-  "meeting_request",
-];
-
-/** Whether a message is a notice only its agent reads (`AGENT_ONLY_NOTICES`). */
-export const isAgentOnlyNotice = (meta: Record<string, unknown> | null | undefined) =>
-  AGENT_ONLY_NOTICES.includes((meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+export {
+  AGENT_ONLY_NOTICES,
+  isAgentOnlyNotice,
+  isQuietNotice,
+  isSilentAutoWork,
+  type NoticeKind,
+  QUIET_NOTICES,
+} from "@dougbot/ui/message-notices";
 
 /**
  * The person a `portal_watch` notice works for (its `refs.personId`, written by the server): they asked nothing and
@@ -83,34 +20,12 @@ export function watchedFor(meta: Record<string, unknown> | null | undefined): st
   return n?.kind === "portal_watch" && typeof n.refs?.personId === "string" && n.refs.personId ? n.refs.personId : null;
 }
 
-/** The same, in SQL, on a message's `meta` (`sql\`m.meta\``). */
+/** SQL counterpart of `isAgentOnlyNotice` on a message's `meta` (`sql\`m.meta\``). */
 export const agentOnlyNoticeSql = (meta: SQL): SQL =>
   sql`coalesce(${meta}->'notice'->>'kind', '') in (${sql.join(
     AGENT_ONLY_NOTICES.map((k) => sql`${k}`),
     sql`, `,
   )})`;
-
-/**
- * Notices people see in the conversation but that are never news: a person stopping a task is a receipt (ADR 0128), a
- * follow-up's line and the notice that wakes it are followed by the agent's own reply, and an @mention that couldn't
- * wake an agent is said under the message that named it (`meta.reach`). Their text is written for the agent, in
- * English. Conversation previews, unread counts, a thread's activity, notifications and search skip them, like the
- * agent-only ones.
- */
-export const QUIET_NOTICES: readonly NoticeKind[] = [
-  "run_stopped",
-  "run_retried",
-  "follow_up",
-  "wake_skipped",
-  "context_compaction_ineffective",
-  "context_compaction_stopped",
-  "provider_retrying",
-];
-
-/** Agent-only or quiet (`QUIET_NOTICES`): never news, never found. */
-export const isQuietNotice = (meta: Record<string, unknown> | null | undefined) =>
-  isAgentOnlyNotice(meta) ||
-  QUIET_NOTICES.includes((meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
 
 /**
  * Notices that report on what the agent's own run did (its mention woke nobody, its work moved on, a person stopped
@@ -173,13 +88,6 @@ export const quietNoticeSql = (meta: SQL): SQL =>
     QUIET_NOTICES.map((k) => sql`${k}`),
     sql`, `,
   )}))`;
-
-/**
- * A safety-net background anchor (`meta.longWork.silent`) when the run already spoke to the person: hidden in calm chat,
- * kept out of previews, unread counts, thread counts and notifications (docs/adr/doug-0046-conversation-without-technique.md).
- */
-export const isSilentAutoWork = (meta: Record<string, unknown> | null | undefined): boolean =>
-  (meta?.longWork as { silent?: unknown } | undefined)?.silent === true;
 
 /** Any safety-net background anchor (`work_auto_moved` or `meta.longWork.silent`): never notifies people on its own. */
 export const isAutoMovedWork = (meta: Record<string, unknown> | null | undefined): boolean =>

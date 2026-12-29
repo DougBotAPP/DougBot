@@ -51,7 +51,18 @@ import {
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import {
+  type AppDeps,
+  body,
+  errors,
+  json,
+  OrgParams,
+  objectBody,
+  organizationRoutes,
+  pathUuid,
+  returns,
+  scalar,
+} from "./context";
 
 /**
  * Installable Mini-Apps & Hosted DougBot Apps routes (docs/adr/doug-0133-mini-apps.md,
@@ -71,7 +82,7 @@ const AppParams = OrgParams.extend({
 });
 
 const AppSessionParams = AppParams.extend({
-  sessionId: z.uuid().openapi({ param: { name: "sessionId", in: "path" } }),
+  sessionId: pathUuid("sessionId"),
 });
 
 const PreviewDbParams = AppParams.extend({
@@ -85,129 +96,129 @@ const AppPresetSchema = z.enum(["personal", "shared", "published", "inbox", "tea
 const AppFieldTypeSchema = z.enum(["string", "number", "boolean", "date", "json"]);
 
 const AppCollectionManifestSchema = z.object({
-  name: z.string(),
+  name: scalar.text,
   preset: AppPresetSchema,
-  fields: z.record(z.string(), AppFieldTypeSchema),
-  approvedWriteFields: z.array(z.string()).optional(),
+  fields: z.record(scalar.text, AppFieldTypeSchema),
+  approvedWriteFields: z.array(scalar.text).optional(),
 });
 
 const AppManifestSchema = z.object({
   version: z.literal(1),
-  description: z.string().optional(),
+  description: scalar.optionalText,
   libs: z.array(z.enum(["three", "chart"])).optional(),
-  uses: z.array(z.string()).optional(),
+  uses: z.array(scalar.text).optional(),
   collections: z.array(AppCollectionManifestSchema).optional(),
   actions: z
     .array(
       z.object({
-        name: z.string(),
-        label: z.string().optional(),
-        collection: z.string().optional(),
+        name: scalar.text,
+        label: scalar.optionalText,
+        collection: scalar.optionalText,
       }),
     )
     .optional(),
 });
 
 const AppScanFindingSchema = z.object({
-  code: z.string(),
+  code: scalar.text,
   severity: z.enum(["block", "warn"]),
-  message: z.string(),
-  line: z.number().int().optional(),
-  excerpt: z.string().optional(),
+  message: scalar.text,
+  line: scalar.optionalInteger,
+  excerpt: scalar.optionalText,
 });
 
 const AppScanReportSchema = z.object({
-  scannerVersion: z.number().int(),
-  ok: z.boolean(),
-  blocked: z.boolean(),
+  scannerVersion: scalar.integer,
+  ok: scalar.boolean,
+  blocked: scalar.boolean,
   findings: z.array(AppScanFindingSchema),
-  htmlSha256: z.string(),
-  scannedAt: z.string(),
+  htmlSha256: scalar.text,
+  scannedAt: scalar.text,
 });
 
 const AppReleaseSchema = z.object({
-  id: z.string(),
-  appId: z.string(),
-  n: z.number().int(),
-  rev: z.number().int(),
-  htmlSha256: z.string(),
+  id: scalar.text,
+  appId: scalar.text,
+  n: scalar.integer,
+  rev: scalar.integer,
+  htmlSha256: scalar.text,
   manifest: AppManifestSchema,
   scan: AppScanReportSchema,
-  scannerVersion: z.number().int(),
-  publishedByUserId: z.string().nullable(),
-  createdAt: z.string(),
+  scannerVersion: scalar.integer,
+  publishedByUserId: scalar.nullableText,
+  createdAt: scalar.text,
 });
 
 const AppSiteSchema = z.object({
-  appId: z.string(),
-  slug: z.string().nullable(),
+  appId: scalar.text,
+  slug: scalar.nullableText,
   visibility: AppVisibilitySchema,
   authPolicy: AppAuthPolicySchema,
-  allowAnonInbox: z.boolean(),
-  searchable: z.boolean(),
-  currentReleaseId: z.string().nullable(),
+  allowAnonInbox: scalar.boolean,
+  searchable: scalar.boolean,
+  currentReleaseId: scalar.nullableText,
   currentRelease: AppReleaseSchema.nullable(),
-  accessEpoch: z.number().int(),
-  publishedAt: z.string().nullable(),
-  pausedAt: z.string().nullable(),
-  suspendedAt: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  accessEpoch: scalar.integer,
+  publishedAt: scalar.nullableText,
+  pausedAt: scalar.nullableText,
+  suspendedAt: scalar.nullableText,
+  createdAt: scalar.text,
+  updatedAt: scalar.text,
 });
 
 const LocalAppVersionSummarySchema = z.object({
-  rev: z.number().int(),
-  sourceVersion: z.number().int().nullable(),
-  uses: z.array(z.string()),
-  createdAt: z.string(),
+  rev: scalar.integer,
+  sourceVersion: scalar.nullableInteger,
+  uses: z.array(scalar.text),
+  createdAt: scalar.text,
 });
 
 const LocalAppSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  icon: z.string().nullable(),
-  sample: z.boolean(),
-  artifactId: z.string().nullable(),
-  channelId: z.string().nullable(),
-  threadId: z.string().nullable(),
-  agentId: z.string().nullable(),
-  agentName: z.string().nullable(),
-  ownerUserId: z.string().nullable(),
-  latestRev: z.number().int(),
-  activeRev: z.number().int(),
-  pinnedRev: z.number().int().nullable(),
+  id: scalar.text,
+  name: scalar.text,
+  icon: scalar.nullableText,
+  sample: scalar.boolean,
+  artifactId: scalar.nullableText,
+  channelId: scalar.nullableText,
+  threadId: scalar.nullableText,
+  agentId: scalar.nullableText,
+  agentName: scalar.nullableText,
+  ownerUserId: scalar.nullableText,
+  latestRev: scalar.integer,
+  activeRev: scalar.integer,
+  pinnedRev: scalar.nullableInteger,
   versions: z.array(LocalAppVersionSummarySchema),
-  uses: z.array(z.string()),
-  chatExists: z.boolean(),
-  sourceExists: z.boolean(),
-  canChange: z.boolean(),
-  canPublish: z.boolean(),
+  uses: z.array(scalar.text),
+  chatExists: scalar.boolean,
+  sourceExists: scalar.boolean,
+  canChange: scalar.boolean,
+  canPublish: scalar.boolean,
   site: AppSiteSchema.nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  createdAt: scalar.text,
+  updatedAt: scalar.text,
 });
 
 const LocalAppDocumentSchema = z.object({
   app: LocalAppSchema,
-  rev: z.number().int(),
-  html: z.string(),
+  rev: scalar.integer,
+  html: scalar.text,
   manifest: AppManifestSchema,
   securityReport: AppScanReportSchema.nullable(),
-  uses: z.array(z.string()),
+  uses: z.array(scalar.text),
   can: z.object({
-    state: z.boolean(),
-    connectors: z.boolean(),
+    state: scalar.boolean,
+    connectors: scalar.boolean,
   }),
 });
 
 const AppCollectionViewSchema = AppCollectionManifestSchema.extend({
-  appId: z.string(),
+  appId: scalar.text,
   env: AppEnvironmentSchema,
-  approvedWriteFields: z.array(z.string()),
-  recordsCount: z.number().int(),
-  bytesUsed: z.number().int(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  approvedWriteFields: z.array(scalar.text),
+  recordsCount: scalar.integer,
+  bytesUsed: scalar.integer,
+  createdAt: scalar.text,
+  updatedAt: scalar.text,
 });
 
 const AppAccessEntrySchema = z.object({
@@ -217,73 +228,73 @@ const AppAccessEntrySchema = z.object({
 });
 
 const AppUserSchema = z.object({
-  id: z.string(),
-  appId: z.string(),
+  id: scalar.text,
+  appId: scalar.text,
   kind: z.enum(["member", "external"]),
-  memberUserId: z.string().nullable(),
-  email: z.string().nullable(),
-  name: z.string().nullable(),
+  memberUserId: scalar.nullableText,
+  email: scalar.nullableText,
+  name: scalar.nullableText,
   role: z.enum(["user", "admin"]),
-  blockedAt: z.string().nullable(),
-  lastSeenAt: z.string().nullable(),
-  createdAt: z.string(),
+  blockedAt: scalar.nullableText,
+  lastSeenAt: scalar.nullableText,
+  createdAt: scalar.text,
 });
 
 const AppInviteSchema = z.object({
-  id: z.string(),
-  appId: z.string(),
-  email: z.string().nullable(),
-  domain: z.string().nullable(),
-  invitedByUserId: z.string().nullable(),
-  acceptedAt: z.string().nullable(),
-  revokedAt: z.string().nullable(),
-  expiresAt: z.string().nullable(),
-  createdAt: z.string(),
+  id: scalar.text,
+  appId: scalar.text,
+  email: scalar.nullableText,
+  domain: scalar.nullableText,
+  invitedByUserId: scalar.nullableText,
+  acceptedAt: scalar.nullableText,
+  revokedAt: scalar.nullableText,
+  expiresAt: scalar.nullableText,
+  createdAt: scalar.text,
 });
 
 const AppSessionSummarySchema = z.object({
-  id: z.string(),
-  appUserId: z.string(),
-  expiresAt: z.string(),
-  createdAt: z.string(),
+  id: scalar.text,
+  appUserId: scalar.text,
+  expiresAt: scalar.text,
+  createdAt: scalar.text,
 });
 
 const AppErrorSchema = z.object({
-  id: z.string(),
-  appId: z.string(),
-  releaseN: z.number().int().nullable(),
-  rev: z.number().int(),
-  fingerprint: z.string(),
-  message: z.string(),
-  stack: z.string().nullable(),
-  occurrences: z.number().int(),
-  firstSeenAt: z.string(),
-  lastSeenAt: z.string(),
+  id: scalar.text,
+  appId: scalar.text,
+  releaseN: scalar.nullableInteger,
+  rev: scalar.integer,
+  fingerprint: scalar.text,
+  message: scalar.text,
+  stack: scalar.nullableText,
+  occurrences: scalar.integer,
+  firstSeenAt: scalar.text,
+  lastSeenAt: scalar.text,
 });
 
 const AppBindingSchema = z.object({
-  id: z.string(),
-  appId: z.string(),
+  id: scalar.text,
+  appId: scalar.text,
   triggerKind: z.enum(["record_created", "agent_trigger"]),
-  collection: z.string().nullable(),
-  actionName: z.string().nullable(),
-  routineId: z.string().nullable(),
-  agentId: z.string().nullable(),
-  enabled: z.boolean(),
-  lastTriggeredAt: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  collection: scalar.nullableText,
+  actionName: scalar.nullableText,
+  routineId: scalar.nullableText,
+  agentId: scalar.nullableText,
+  enabled: scalar.boolean,
+  lastTriggeredAt: scalar.nullableText,
+  createdAt: scalar.text,
+  updatedAt: scalar.text,
 });
 
 const AppDbFilterSchema = z.object({
-  field: z.string(),
+  field: scalar.text,
   op: z.enum(["eq", "neq", "lt", "lte", "gt", "gte", "in"]),
   value: z.unknown(),
 });
 
 const RpcResponseSchema = z.union([
   z.object({ ok: z.literal(true), result: z.unknown() }),
-  z.object({ ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
+  z.object({ ok: z.literal(false), error: z.object({ code: scalar.text, message: scalar.text }) }),
 ]);
 
 function rpcStatusForCode(code: string): 400 | 403 | 404 | 409 | 429 {
@@ -306,10 +317,7 @@ function rpcStatusForCode(code: string): 400 | 403 | 404 | 409 | 429 {
 }
 
 export function localAppRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  const auth = requireSession(deps.auth);
-  app.use("/organizations/*", auth);
+  const { app, workspace } = organizationRoutes(deps, tags);
 
   const localAppsDeps = () => ({
     db: deps.db,
@@ -317,218 +325,166 @@ export function localAppRoutes(deps: AppDeps) {
     artifacts: deps.extras?.artifacts,
   });
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps",
+  workspace.get(
+    "/local-apps",
     {
       summary: "List installable Mini-Apps visible in this workspace",
-      request: { params: OrgParams },
-      responses: {
-        200: json(z.object({ apps: z.array(LocalAppSchema) })),
-        ...errors,
-      },
+      responses: returns.object({ apps: z.array(LocalAppSchema) }),
     },
-    async (c) => {
+    async (c, { orgId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId } = c.req.valid("param");
-      const apps = await listLocalApps(localAppsDeps(), c.get("user").id, orgId);
+      const apps = await listLocalApps(localAppsDeps(), actorId, orgId);
       return c.json({ apps }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/slug-check",
+  workspace.get(
+    "/local-apps/slug-check",
     {
       summary: "Check availability of a hosted app slug",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          slug: z.string().max(80),
-          appId: z
-            .string()
-            .regex(/^la_[A-Za-z0-9_-]{16}$/)
-            .optional(),
-        }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            slug: z.string(),
-            available: z.boolean(),
-            reason: z.enum(["invalid", "taken"]).nullable(),
-          }),
-        ),
-        ...errors,
-      },
+      query: z.object({
+        slug: z.string().max(80),
+        appId: z
+          .string()
+          .regex(/^la_[A-Za-z0-9_-]{16}$/)
+          .optional(),
+      }),
+      responses: returns.object({
+        slug: scalar.text,
+        available: scalar.boolean,
+        reason: z.enum(["invalid", "taken"]).nullable(),
+      }),
     },
-    async (c) => {
+    async (c, { orgId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId } = c.req.valid("param");
       const { slug, appId } = c.req.valid("query");
-      await requirePermission(deps.db, c.get("user").id, orgId, "read");
+      await requirePermission(deps.db, actorId, orgId, "read");
       const out = await checkSlugAvailability(deps.db, slug, orgId, appId);
       return c.json(out, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps",
+  workspace.post(
+    "/local-apps",
     {
       summary: "Save an HTML artifact or Live Block as a workspace Mini-App",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            artifactId: z.uuid(),
-            name: z.string().min(1).max(LOCAL_APP_NAME_MAX).optional(),
-            manifest: AppManifestSchema.optional(),
-          }),
-        ),
-      },
+      body: objectBody({
+        artifactId: scalar.uuid,
+        name: z.string().min(1).max(LOCAL_APP_NAME_MAX).optional(),
+        manifest: AppManifestSchema.optional(),
+      }),
       responses: {
         200: json(z.object({ app: LocalAppSchema, created: z.literal(false) }), "Already saved"),
         201: json(z.object({ app: LocalAppSchema, created: z.literal(true) }), "Saved"),
         ...errors,
       },
     },
-    async (c) => {
+    async (c, { orgId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const result = await saveLocalApp(localAppsDeps(), c.get("user").id, orgId, input);
+      const result = await saveLocalApp(localAppsDeps(), actorId, orgId, input);
       if (result.created) return c.json({ app: result.app, created: true as const }, 201);
       return c.json({ app: result.app, created: false as const }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}",
+  workspace.get(
+    "/local-apps/{appId}",
     {
       summary: "Get one Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ app: LocalAppSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ app: LocalAppSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const item = await getLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
+      const item = await getLocalApp(localAppsDeps(), actorId, orgId, appId);
       return c.json({ app: item }, 200);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/local-apps/{appId}",
+  workspace.patch(
+    "/local-apps/{appId}",
     {
       summary: "Rename or pin/unpin a Mini-App version",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(LOCAL_APP_NAME_MAX).optional(),
-            pinnedRev: z.number().int().min(1).nullable().optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ app: LocalAppSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({
+        name: z.string().min(1).max(LOCAL_APP_NAME_MAX).optional(),
+        pinnedRev: z.number().int().min(1).nullable().optional(),
+      }),
+      responses: returns.object({ app: LocalAppSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const item = await updateLocalApp(localAppsDeps(), c.get("user").id, orgId, appId, c.req.valid("json"));
+      const item = await updateLocalApp(localAppsDeps(), actorId, orgId, appId, c.req.valid("json"));
       return c.json({ app: item }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/local-apps/{appId}",
+  workspace.delete(
+    "/local-apps/{appId}",
     {
       summary: "Remove a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ removed: z.literal(true) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ removed: z.literal(true) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const out = await removeLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
+      const out = await removeLocalApp(localAppsDeps(), actorId, orgId, appId);
       return c.json(out, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/restore",
+  workspace.post(
+    "/local-apps/{appId}/restore",
     {
       summary: "Restore a removed starter sample Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ app: LocalAppSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ app: LocalAppSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const restored = await restoreStarterLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
+      const restored = await restoreStarterLocalApp(localAppsDeps(), actorId, orgId, appId);
       return c.json({ app: restored }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/document",
+  workspace.get(
+    "/local-apps/{appId}/document",
     {
       summary: "Load isolated HTML document and capabilities for a Mini-App",
-      request: {
-        params: AppParams,
-        query: z.object({ rev: z.coerce.number().int().min(1).optional() }),
-      },
-      responses: {
-        200: json(z.object({ document: LocalAppDocumentSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      query: z.object({ rev: z.coerce.number().int().min(1).optional() }),
+      responses: returns.object({ document: LocalAppDocumentSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const { rev } = c.req.valid("query");
-      const document = await getLocalAppDocument(localAppsDeps(), c.get("user").id, orgId, appId, rev);
+      const document = await getLocalAppDocument(localAppsDeps(), actorId, orgId, appId, rev);
       c.header("Cache-Control", "private, no-store");
       return c.json({ document }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/scan",
+  workspace.post(
+    "/local-apps/{appId}/scan",
     {
       summary: "Run security preflight scan on a Mini-App revision",
-      request: {
-        params: AppParams,
-        body: body(
-          z
-            .object({
-              rev: z.number().int().min(1).optional(),
-              visibility: AppVisibilitySchema.optional(),
-              manifest: AppManifestSchema.optional(),
-            })
-            .optional(),
-        ),
-      },
-      responses: {
-        200: json(z.object({ report: AppScanReportSchema, rev: z.number().int() })),
-        ...errors,
-      },
+      params: AppParams,
+      body: body(
+        z
+          .object({
+            rev: z.number().int().min(1).optional(),
+            visibility: AppVisibilitySchema.optional(),
+            manifest: AppManifestSchema.optional(),
+          })
+          .optional(),
+      ),
+      responses: returns.object({ report: AppScanReportSchema, rev: scalar.integer }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const input = c.req.valid("json") ?? {};
-      const appRow = await requireAppPublisher(localAppsDeps(), c.get("user").id, orgId, appId);
+      const appRow = await requireAppPublisher(localAppsDeps(), actorId, orgId, appId);
       const targetRev = input.rev ?? appRow.pinnedRev;
       const [ver] = await deps.db
         .select()
@@ -561,36 +517,27 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/publish",
+  workspace.post(
+    "/local-apps/{appId}/publish",
     {
       summary: "Publish a scanned Mini-App revision as a live hosted release",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            rev: z.number().int().min(1),
-            htmlSha256: z.string().regex(/^[0-9a-f]{64}$/i),
-            slug: z.string().min(1).max(80).optional(),
-            visibility: AppVisibilitySchema.optional(),
-            authPolicy: AppAuthPolicySchema.optional(),
-            allowAnonInbox: z.boolean().optional(),
-            searchable: z.boolean().optional(),
-            manifest: AppManifestSchema.optional(),
-            acknowledgeWarnings: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ release: AppReleaseSchema, app: LocalAppSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({
+        rev: z.number().int().min(1),
+        htmlSha256: z.string().regex(/^[0-9a-f]{64}$/i),
+        slug: z.string().min(1).max(80).optional(),
+        visibility: AppVisibilitySchema.optional(),
+        authPolicy: AppAuthPolicySchema.optional(),
+        allowAnonInbox: scalar.optionalBoolean,
+        searchable: scalar.optionalBoolean,
+        manifest: AppManifestSchema.optional(),
+        acknowledgeWarnings: scalar.optionalBoolean,
+      }),
+      responses: returns.object({ release: AppReleaseSchema, app: LocalAppSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, userId) => {
       if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const userId = c.get("user").id;
       await requireAppPublisher(localAppsDeps(), userId, orgId, appId);
       const [ver] = await deps.db
         .select({ rev: localAppVersions.rev, html: localAppVersions.html, htmlSha256: localAppVersions.htmlSha256 })
@@ -623,49 +570,37 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/unpublish",
+  workspace.post(
+    "/local-apps/{appId}/unpublish",
     {
       summary: "Take a published Mini-App offline",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ unpublished: z.literal(true) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ unpublished: z.literal(true) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      await unpublishApp(localAppsDeps(), c.get("user").id, orgId, appId);
+      await unpublishApp(localAppsDeps(), actorId, orgId, appId);
       return c.json({ unpublished: true as const }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/rollback",
+  workspace.post(
+    "/local-apps/{appId}/rollback",
     {
       summary: "Roll back a published Mini-App to an earlier release",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            releaseN: z.number().int().min(1),
-            acknowledgeWarnings: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ release: AppReleaseSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({
+        releaseN: z.number().int().min(1),
+        acknowledgeWarnings: scalar.optionalBoolean,
+      }),
+      responses: returns.object({ release: AppReleaseSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const { releaseN, acknowledgeWarnings } = c.req.valid("json");
       const release = await rollbackAppRelease(
         localAppsDeps(),
-        c.get("user").id,
+        actorId,
         orgId,
         appId,
         releaseN,
@@ -675,38 +610,30 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/releases",
+  workspace.get(
+    "/local-apps/{appId}/releases",
     {
       summary: "List release history for a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ releases: z.array(AppReleaseSchema) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ releases: z.array(AppReleaseSchema) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const releases = await listAppReleases(localAppsDeps(), c.get("user").id, orgId, appId);
+      const releases = await listAppReleases(localAppsDeps(), actorId, orgId, appId);
       return c.json({ releases }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/access",
+  workspace.get(
+    "/local-apps/{appId}/access",
     {
       summary: "List fine-grained workspace access entries for a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ entries: z.array(AppAccessEntrySchema) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ entries: z.array(AppAccessEntrySchema) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      await requireAppPublisher(localAppsDeps(), c.get("user").id, orgId, appId);
+      await requireAppPublisher(localAppsDeps(), actorId, orgId, appId);
       const rows = await deps.db
         .select({
           subjectType: localAppAccess.subjectType,
@@ -719,113 +646,87 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/local-apps/{appId}/access",
+  workspace.patch(
+    "/local-apps/{appId}/access",
     {
       summary: "Replace fine-grained workspace access entries for a Mini-App",
-      request: {
-        params: AppParams,
-        body: body(z.object({ entries: z.array(AppAccessEntrySchema).max(200) })),
-      },
-      responses: {
-        200: json(z.object({ site: AppSiteSchema.nullable() })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({ entries: z.array(AppAccessEntrySchema).max(200) }),
+      responses: returns.object({ site: AppSiteSchema.nullable() }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const { entries } = c.req.valid("json");
-      const site = await updateAppAccess(localAppsDeps(), c.get("user").id, orgId, appId, entries);
+      const site = await updateAppAccess(localAppsDeps(), actorId, orgId, appId, entries);
       return c.json({ site }, 200);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/local-apps/{appId}/pause",
+  workspace.patch(
+    "/local-apps/{appId}/pause",
     {
       summary: "Pause or resume a published Mini-App site",
-      request: {
-        params: AppParams,
-        body: body(z.object({ paused: z.boolean() })),
-      },
-      responses: {
-        200: json(z.object({ site: AppSiteSchema.nullable() })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({ paused: scalar.boolean }),
+      responses: returns.object({ site: AppSiteSchema.nullable() }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const { paused } = c.req.valid("json");
-      const site = await setAppSitePaused(localAppsDeps(), c.get("user").id, orgId, appId, paused);
+      const site = await setAppSitePaused(localAppsDeps(), actorId, orgId, appId, paused);
       return c.json({ site }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/collections",
+  workspace.get(
+    "/local-apps/{appId}/collections",
     {
       summary: "List declared database collections for a Mini-App",
-      request: {
-        params: AppParams,
-        query: z.object({ env: AppEnvironmentSchema.optional() }),
-      },
-      responses: {
-        200: json(z.object({ collections: z.array(AppCollectionViewSchema) })),
-        ...errors,
-      },
+      params: AppParams,
+      query: z.object({ env: AppEnvironmentSchema.optional() }),
+      responses: returns.object({ collections: z.array(AppCollectionViewSchema) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const { env } = c.req.valid("query");
-      const collections = await listAppCollections(localAppsDeps(), c.get("user").id, orgId, appId, env);
+      const collections = await listAppCollections(localAppsDeps(), actorId, orgId, appId, env);
       return c.json({ collections }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/preview/db/{op}",
+  workspace.post(
+    "/local-apps/{appId}/preview/db/{op}",
     {
       summary: "Run a database operation against a Mini-App's draft preview or inspector",
-      request: {
-        params: PreviewDbParams,
-        body: body(
-          z.object({
-            collection: z.string().min(1).max(64),
-            env: AppEnvironmentSchema.optional(),
-            id: z.string().optional(),
-            data: z.record(z.string(), z.unknown()).optional(),
-            ifVersion: z.number().int().min(1).optional(),
+      params: PreviewDbParams,
+      body: objectBody({
+        collection: z.string().min(1).max(64),
+        env: AppEnvironmentSchema.optional(),
+        id: scalar.optionalText,
+        data: z.record(scalar.text, z.unknown()).optional(),
+        ifVersion: z.number().int().min(1).optional(),
+        filters: z.array(AppDbFilterSchema).optional(),
+        sort: z
+          .object({
+            field: scalar.text,
+            direction: z.enum(["asc", "desc"]).optional(),
+          })
+          .optional(),
+        cursor: z.string().nullable().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+        aggregate: z
+          .object({
+            op: z.enum(["count", "sum", "avg", "min", "max"]),
+            field: scalar.optionalText,
+            groupBy: scalar.optionalText,
             filters: z.array(AppDbFilterSchema).optional(),
-            sort: z
-              .object({
-                field: z.string(),
-                direction: z.enum(["asc", "desc"]).optional(),
-              })
-              .optional(),
-            cursor: z.string().nullable().optional(),
-            limit: z.number().int().min(1).max(100).optional(),
-            aggregate: z
-              .object({
-                op: z.enum(["count", "sum", "avg", "min", "max"]),
-                field: z.string().optional(),
-                groupBy: z.string().optional(),
-                filters: z.array(AppDbFilterSchema).optional(),
-              })
-              .optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ ok: z.literal(true), result: z.unknown() })),
-        ...errors,
-      },
+          })
+          .optional(),
+      }),
+      responses: returns.object({ ok: z.literal(true), result: z.unknown() }),
     },
-    async (c) => {
+    async (c, { orgId, appId, op }) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId, op } = c.req.valid("param");
       const input = c.req.valid("json");
       const user = c.get("user");
       const env = input.env ?? "draft";
@@ -883,26 +784,20 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/users",
+  workspace.get(
+    "/local-apps/{appId}/users",
     {
       summary: "List app users, pending invites, and active sessions for a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(
-          z.object({
-            users: z.array(AppUserSchema),
-            invites: z.array(AppInviteSchema),
-            sessions: z.array(AppSessionSummarySchema),
-          }),
-        ),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({
+        users: z.array(AppUserSchema),
+        invites: z.array(AppInviteSchema),
+        sessions: z.array(AppSessionSummarySchema),
+      }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const users = await listAppUsers(localAppsDeps(), c.get("user").id, orgId, appId);
+      const users = await listAppUsers(localAppsDeps(), actorId, orgId, appId);
       const [inviteRows, sessionRows] = await Promise.all([
         deps.db
           .select()
@@ -959,92 +854,68 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/invites",
+  workspace.post(
+    "/local-apps/{appId}/invites",
     {
       summary: "Invite an external email or domain to a Mini-App",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            email: z.string().max(254).optional(),
-            domain: z.string().max(253).optional(),
-          }),
-        ),
-      },
-      responses: {
-        201: json(z.object({ invite: AppInviteSchema, token: z.string() }), "Created"),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({
+        email: z.string().max(254).optional(),
+        domain: z.string().max(253).optional(),
+      }),
+      responses: returns.created(z.object({ invite: AppInviteSchema, token: scalar.text })),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const out = await createAppInvite(localAppsDeps(), c.get("user").id, orgId, appId, c.req.valid("json"));
+      const out = await createAppInvite(localAppsDeps(), actorId, orgId, appId, c.req.valid("json"));
       return c.json(out, 201);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/local-apps/{appId}/sessions/{sessionId}",
+  workspace.delete(
+    "/local-apps/{appId}/sessions/{sessionId}",
     {
       summary: "Revoke an active hosted app session",
-      request: { params: AppSessionParams },
-      responses: {
-        200: json(z.object({ revoked: z.boolean() })),
-        ...errors,
-      },
+      params: AppSessionParams,
+      responses: returns.object({ revoked: scalar.boolean }),
     },
-    async (c) => {
+    async (c, { orgId, appId, sessionId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId, sessionId } = c.req.valid("param");
-      const out = await revokeAppSession(localAppsDeps(), c.get("user").id, orgId, appId, sessionId);
+      const out = await revokeAppSession(localAppsDeps(), actorId, orgId, appId, sessionId);
       return c.json(out, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/errors",
+  workspace.get(
+    "/local-apps/{appId}/errors",
     {
       summary: "List redacted runtime errors recorded for a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ errors: z.array(AppErrorSchema) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ errors: z.array(AppErrorSchema) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const list = await listAppErrors(localAppsDeps(), c.get("user").id, orgId, appId);
+      const list = await listAppErrors(localAppsDeps(), actorId, orgId, appId);
       return c.json({ errors: list }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/errors",
+  workspace.post(
+    "/local-apps/{appId}/errors",
     {
       summary: "Record a runtime error from workspace preview",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            rev: z.number().int().min(1).optional(),
-            message: z.string().min(1).max(2048),
-            stack: z.string().max(8192).nullable().optional(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ recorded: z.literal(true) })),
-        ...errors,
-      },
+      params: AppParams,
+      body: objectBody({
+        rev: z.number().int().min(1).optional(),
+        message: z.string().min(1).max(2048),
+        stack: z.string().max(8192).nullable().optional(),
+      }),
+      responses: returns.object({ recorded: z.literal(true) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const appView = await getLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
+      const appView = await getLocalApp(localAppsDeps(), actorId, orgId, appId);
       await recordAppError(localAppsDeps(), orgId, appId, {
         rev: input.rev ?? appView.activeRev,
         message: input.message,
@@ -1054,55 +925,44 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/local-apps/{appId}/bindings",
+  workspace.get(
+    "/local-apps/{appId}/bindings",
     {
       summary: "List event-to-routine bindings for a Mini-App",
-      request: { params: AppParams },
-      responses: {
-        200: json(z.object({ bindings: z.array(AppBindingSchema) })),
-        ...errors,
-      },
+      params: AppParams,
+      responses: returns.object({ bindings: z.array(AppBindingSchema) }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
-      const bindings = await listAppBindings(localAppsDeps(), c.get("user").id, orgId, appId);
+      const bindings = await listAppBindings(localAppsDeps(), actorId, orgId, appId);
       return c.json({ bindings }, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/local-apps/{appId}/bindings",
+  workspace.put(
+    "/local-apps/{appId}/bindings",
     {
       summary: "Create or toggle an event-to-routine binding for a Mini-App",
-      request: {
-        params: AppParams,
-        body: body(
-          z.union([
-            z.object({
-              id: z.uuid(),
-              enabled: z.boolean(),
-            }),
-            z.object({
-              triggerKind: z.enum(["record_created", "agent_trigger"]),
-              collection: z.string().max(64).optional(),
-              actionName: z.string().max(64).optional(),
-              routineId: z.uuid(),
-            }),
-          ]),
-        ),
-      },
-      responses: {
-        200: json(z.object({ binding: AppBindingSchema })),
-        ...errors,
-      },
+      params: AppParams,
+      body: body(
+        z.union([
+          z.object({
+            id: scalar.uuid,
+            enabled: scalar.boolean,
+          }),
+          z.object({
+            triggerKind: z.enum(["record_created", "agent_trigger"]),
+            collection: z.string().max(64).optional(),
+            actionName: z.string().max(64).optional(),
+            routineId: scalar.uuid,
+          }),
+        ]),
+      ),
+      responses: returns.object({ binding: AppBindingSchema }),
     },
-    async (c) => {
+    async (c, { orgId, appId }, userId) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
-      const { orgId, appId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const userId = c.get("user").id;
       if ("id" in input) {
         await requireAppPublisher(localAppsDeps(), userId, orgId, appId);
         const bindingKey = and(
@@ -1142,20 +1002,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/local-apps/{appId}/rpc",
+  workspace.post(
+    "/local-apps/{appId}/rpc",
     {
       summary: "Execute a server-gated RPC call from a Mini-App iframe",
-      request: {
-        params: AppParams,
-        body: body(
-          z.object({
-            method: z.string().min(1).max(120),
-            params: z.record(z.string(), z.unknown()).optional(),
-            engaged: z.boolean().optional(),
-          }),
-        ),
-      },
+      params: AppParams,
+      body: objectBody({
+        method: z.string().min(1).max(120),
+        params: z.record(scalar.text, z.unknown()).optional(),
+        engaged: scalar.optionalBoolean,
+      }),
       responses: {
         200: json(RpcResponseSchema),
         400: json(RpcResponseSchema, "Invalid request"),
@@ -1166,14 +1022,13 @@ export function localAppRoutes(deps: AppDeps) {
         429: json(RpcResponseSchema, "Rate limited"),
       },
     },
-    async (c) => {
+    async (c, { orgId, appId }, actorId) => {
       if (!deps.config.LOCAL_APPS) {
         return c.json(
           { ok: false as const, error: { code: "not_found", message: "Mini-apps are disabled on this server" } },
           404,
         );
       }
-      const { orgId, appId } = c.req.valid("param");
       const req = c.req.valid("json");
       const composio = composioConnectorsOf(deps.adapters.mail);
       const out = await runLocalAppRpc(
@@ -1189,7 +1044,7 @@ export function localAppRoutes(deps: AppDeps) {
           rateLimiter: deps.adapters.rateLimiter,
           artifacts: deps.extras?.artifacts,
         },
-        c.get("user").id,
+        actorId,
         orgId,
         appId,
         req,

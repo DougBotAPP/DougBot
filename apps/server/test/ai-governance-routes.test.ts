@@ -1,15 +1,14 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** Inventário, Revisões and Incidentes over the API (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
 
 setDefaultTimeout(60_000);
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("inventory, assessments, reviews and incidents: read by the governance hub, written by who may", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

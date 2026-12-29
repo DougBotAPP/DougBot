@@ -69,7 +69,7 @@ import {
 } from "../src";
 import { addApprovalRules } from "../src/approval-rules";
 import { mayJoin } from "../src/dispatch";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 /** The right hand as someone in an external call (docs/adr/doug-0238-meeting-live-assistant.md). */
 
@@ -1012,27 +1012,7 @@ async function noticeRun(w: World, sessionId: string, kind: "meeting_request" | 
 }
 
 async function runOf(w: World, triggerMessageId: string, agentId = w.doug.id): Promise<ToolContext> {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: f.general.id,
-      threadRootId: triggerMessageId,
-      triggerMessageId,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId,
-    runId: run!.id,
-    channelId: f.general.id,
-    threadRootId: triggerMessageId,
-    triggerMessageId,
-  };
+  return mentionContext(f, triggerMessageId, { agentId });
 }
 
 async function outcome(ctx: ToolContext, name: string, input: Record<string, unknown> = { id: "1", why: WHY }) {

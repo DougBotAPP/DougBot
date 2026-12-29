@@ -18,6 +18,7 @@ import { removalLines } from "@dougbot/client/lib/removal";
 import { isBelow, leaves, removes } from "@dougbot/client/lib/roles";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -54,6 +55,8 @@ export function MembersPage() {
   const toast = useToast();
   // "Bloquear" (docs/adr/doug-0120-report-and-block.md): no DM either way, nothing from them reaches the person.
   const blocked = useBlockedPeople(orgId).data;
+  const blockedIds = useMemo(() => blocked && new Set(blocked.map((b) => b.userId)), [blocked]);
+  const sorted = useMemo(() => list && membersByName(list, i18n.language), [list, i18n.language]);
   const setBlocked = useBlockPerson(orgId);
   const viewer = { role: org?.role ?? "member", rank: org?.rank, userId: meId ?? "", permissions: org?.permissions };
   // Being deleted, inviting and removing are greyed out, as on the web; leaving stays (the server takes it then too).
@@ -64,8 +67,8 @@ export function MembersPage() {
   const removable = (m: Person) =>
     m.userId === meId ? leaves(viewer, list ?? []) : !frozen && removes(viewer, m, roles);
   // Their cargos (P11): who manages people, for someone below them (or themselves), with a cargo to give.
-  const givesCargos = (m: Person) =>
-    !frozen && can(org, "manage_members") && isBelow(viewer, m, roles) && roles.some((r) => r.givable);
+  const gives = !frozen && can(org, "manage_members") && roles.some((r) => r.givable);
+  const givesCargos = (m: Person) => gives && isBelow(viewer, m, roles);
 
   return (
     <Page
@@ -105,11 +108,11 @@ export function MembersPage() {
       ) : null}
 
       <GroupedHeader>{list ? `${t("members.people")} · ${list.length}` : t("members.people")}</GroupedHeader>
-      {list ? (
+      {sorted ? (
         <Loaded>
           <GroupedList>
-            {membersByName(list, i18n.language).map((m) => {
-              const isBlocked = blocked ? blocked.some((b) => b.userId === m.userId) : null;
+            {sorted.map((m) => {
+              const isBlocked = blockedIds?.has(m.userId) ?? null;
               const acts = memberActions(m.userId === meId, Boolean(removable(m)), givesCargos(m), isBlocked);
               const toggleBlock = (next: boolean) =>
                 setBlocked.mutate(

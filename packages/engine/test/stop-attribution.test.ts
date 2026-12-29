@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { channelTopic, type RealtimeEvent } from "@dougbot/adapters";
-import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   asPersonRequest,
   canceledBy,
-  canceledBySql,
   cancelRun,
   continuableEnd,
   continueRun,
@@ -108,16 +107,6 @@ describe("who or what stopped a run, as its row keeps it", () => {
     expect(personStopOf("agent_archived")).toBeNull();
     expect(canceledBy("mission_stopped")).toBeNull();
     expect(canceledBy(null)).toBeNull();
-  });
-
-  test("the SQL reader finds the same person", async () => {
-    f = await setup();
-    const read = async (error: string | null) =>
-      rowsOf<{ by: string | null }>(await f.db.execute(sql`select ${canceledBySql(sql`${error}::text`)} as by`))[0]?.by;
-    expect(await read("canceled_by:user_ana")).toBe("user_ana");
-    expect(await read("canceled_by:user_ana|agent:agent-lodi")).toBe("user_ana");
-    expect(await read("agent_archived")).toBeNull();
-    expect(await read(null)).toBeNull();
   });
 });
 

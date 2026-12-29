@@ -1,16 +1,17 @@
 import { createHash } from "node:crypto";
 import type { EmailSender } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
-import { and, asc, desc, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, getTableColumns, inArray, schema, sql } from "@dougbot/db";
 import { type AppLocale, appLocale, isAppLocale } from "@dougbot/i18n/locale";
 import { clientLinkUrl } from "./approval-portal-clients";
+import { preparedFor } from "./cache";
 import { queueEmail } from "./email";
-import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { maySql } from "./permissions";
 import { notArchivedSql } from "./portal-archive";
 import { portalPublicUrl } from "./portal-brand";
 import { projectManagementOn } from "./project-management";
-import { STANDING_COLUMNS, workRefusal } from "./standing";
+import { accountInUse, STANDING_COLUMNS, workRefusal } from "./standing";
 import { gatewayOrNull, type WhatsAppAccountRow, type WhatsAppDeps } from "./whatsapp/accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./whatsapp/conversations";
 
@@ -160,24 +161,41 @@ export async function portalClientLocale(
  * every number) is ignored, as a number that left the workspace or went disconnected is: a number the chooser lost
  * access to is not the workspace's to tell clients from.
  */
-async function chosenNumber(db: Database, orgId: string): Promise<WhatsAppAccountRow | null> {
-  const [choice] = await db
-    .select({ id: organizationSettings.portalNoticeNumber, by: organizationSettings.portalNoticeNumberBy })
+function prepareChoice(db: Database) {
+  // Read the choice, number and rights in one snapshot. Cached membership can outlive a revocation.
+  // Only legacy choices predate the chooser column. A deleted chooser still has an id here.
+  const by = organizationSettings.portalNoticeNumberBy;
+  return db
+    .select(getTableColumns(whatsappAccounts))
     .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  if (!choice?.id) return null;
-  const [row] = await db
-    .select()
-    .from(whatsappAccounts)
-    .where(and(eq(whatsappAccounts.orgId, orgId), eq(whatsappAccounts.id, choice.id)));
-  if (row?.status !== "connected") return null;
-  // A number whose author is no person any more (or none was kept, as a choice made before this existed is) goes out
-  // as it did: the author's access is what is read, never a reason to silence a choice that never said who made it.
-  if (!choice.by) return row;
-  const by = await getMembership(db, choice.by, orgId);
-  if (!by) return null;
-  if (!can(by, "manage_connectors") && !row.people.includes(choice.by)) return null;
-  return row;
+    .innerJoin(
+      whatsappAccounts,
+      and(
+        eq(whatsappAccounts.orgId, organizationSettings.orgId),
+        eq(whatsappAccounts.id, organizationSettings.portalNoticeNumber),
+      ),
+    )
+    .where(
+      and(
+        eq(organizationSettings.orgId, sql.placeholder("orgId")),
+        eq(whatsappAccounts.status, "connected"),
+        sql`(${by} is null or exists (
+        select 1 from ${organizationMembers} join ${users} on ${users.id} = ${organizationMembers.userId}
+        where ${organizationMembers.orgId} = ${organizationSettings.orgId}
+          and ${organizationMembers.userId} = ${by} and ${accountInUse}
+          and (${by} = any(${whatsappAccounts.people})
+            or ${maySql(organizationSettings.orgId, by, "manage_connectors")})
+      ))`,
+      ),
+    )
+    .prepare("portal_chosen_number");
+}
+
+const choices = preparedFor(prepareChoice);
+
+async function chosenNumber(db: Database, orgId: string): Promise<WhatsAppAccountRow | null> {
+  const [row] = await choices(db).execute({ orgId });
+  return row ?? null;
 }
 
 /**

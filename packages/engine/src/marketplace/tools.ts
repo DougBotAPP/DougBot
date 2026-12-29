@@ -4,6 +4,7 @@ import { learnTrust, ownWords } from "../context/learn";
 import { getMembership } from "../organizations";
 import { typedPersonBehindCall } from "../requester";
 import { hiddenToolsOf } from "../sidebar-items";
+import { failed, str } from "../tools/output";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { previewBotPublish, publishBotToMarketplace, publishSkillToMarketplace } from "./service";
 import { MARKETPLACE_CATEGORIES, type MarketplaceCategory, type MarketplaceListingSummary } from "./types";
@@ -12,12 +13,6 @@ export const PUBLISH_BOT_TO_MARKETPLACE_TOOL = "publish_bot_to_marketplace";
 export const PUBLISH_SKILL_TO_MARKETPLACE_TOOL = "publish_skill_to_marketplace";
 
 const { agentSkills, organizationSettings, skills } = schema;
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 function stringTags(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;

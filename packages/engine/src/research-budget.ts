@@ -135,6 +135,9 @@ export interface ResearchBudgetContext {
   mayAutoContinue?: boolean;
   contextTokens?: number;
   contextBudgetTokens?: number;
+  scopeByName?: ReadonlyMap<string, string>;
+  /** Preserve evidence while waiting for input. A reply can reopen the allowance. */
+  suspending?: boolean;
 }
 
 export interface ResearchStepOutcome {
@@ -145,96 +148,8 @@ export interface ResearchStepOutcome {
   stepNovelty: number | null;
 }
 
-/** Tools that save memory, review/update skills, deliver artifacts, or control the run: never counted or blocked. */
-const PROTECTED_TOOLS: ReadonlySet<string> = new Set([
-  // Memory saving and curation
-  "remember",
-  "forget",
-  "save_how_to",
-  "update_memory",
-  "propose_memory",
-  "review_memory",
-  "memory_review",
-  "save_memory",
-  "write_memory",
-  "store_memory",
-  "add_memory",
-  "delete_memory",
-  "consolidate_memory",
-  // Skill review, creation, update, and instruction loading
-  "load_skill",
-  "create_skill",
-  "update_skill",
-  "update_skill_from_source",
-  "review_skill",
-  "skill_review",
-  "save_brand",
-  "offer_install_skill",
-  "propose_instruction_change",
-  "edit_instructions",
-  // Artifact, deliverable, and file creation/editing
-  "create_artifact",
-  "update_artifact",
-  "create_document",
-  "edit_document",
-  "create_spreadsheet",
-  "edit_spreadsheet",
-  "create_presentation",
-  "edit_presentation",
-  "create_canvas",
-  "edit_canvas",
-  "upload_file",
-  "export_file",
-  "share_artifact",
-  "show_block",
-  "start_poll",
-  "ask_choices",
-  "create_wiki_page",
-  "update_wiki_page",
-  "create_issue",
-  "update_issue",
-  "write_file",
-  "edit_file",
-  "read_file",
-  "list_files",
-  // Communication, hand-off, and run control
-  "hand_off",
-  "post_message",
-  "send_dm",
-  "post_update",
-  "ask_user",
-  "ask_agent",
-  "tell_agent",
-  "say_now",
-  "react",
-  "pass",
-  "set_goal",
-  "finish_stage",
-  "update_widget",
-  "finish_routine",
-  "record_findings",
-  "report",
-  "work_in_background",
-  "set_status",
-  "set_reply_style",
-  "withdraw_request",
-  "follow_up",
-  "cancel_follow_up",
-  // Directory discovery (tracked by tool-hunt.ts)
-  "find_tools",
-  "tool_search",
-  "tool_describe",
-  // Status / polling / metadata checks (handled by stuck.ts)
-  "check_build",
-  "task_status",
-  "computer_status",
-  "t3_status",
-  "t3_wait_thread",
-  "t3_capabilities",
-  "get_my_usage",
-  "team_usage",
-  "vault_list",
-]);
+// Read-like names that the verb and directory rules alone would count as research.
+const PROTECTED_TOOLS = new Set(["show_block", "read_file", "list_files", "get_my_usage", "vault_list"]);
 
 /** Built-in tools known to perform memory, document, or search research. */
 const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
@@ -281,6 +196,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   image_search: "search",
   search_audio_bank: "search",
   trace_change: "search",
+  x_get_post: "read",
 };
 
 /** Write, save, review, mutate, or action verbs that mark a tool as non-research. */
@@ -446,11 +362,17 @@ const DIRECTORY_FIND_TOOL = /(^|_)find_tools$|^tool_(search|describe)$/;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+// Resolve camel case and separators just as the tool directory does.
+function researchName(name: string) {
+  const bare = bareName(name);
+  return /^[a-z0-9_]+$/.test(bare) ? bare : nameWords(bare).join("_");
+}
+
 /** Classifies a resolved tool name into a research category, or null if it is not a research/read tool. */
 export function classifyResearchTool(name: string, scope?: string): ResearchCategory | null {
-  const bare = bareName(name);
-  if (!bare) return null;
   if (scope === "memory:write") return null;
+  const bare = researchName(name);
+  if (!bare) return null;
   if (PROTECTED_TOOLS.has(bare) || DIRECTORY_FIND_TOOL.test(bare)) return null;
   if (
     bare.startsWith("request_") ||
@@ -525,6 +447,12 @@ export function unwrapToolInvocation(name: string, input: unknown, depth = 0): U
     if (nested && nested.length > 0 && nested.every((item) => isRecord(item))) {
       const expanded: UnwrappedCall[] = [];
       for (const item of nested.slice(0, 20)) {
+        // A batch can carry the same argument spellings and JSON as a single tool_call.
+        const inner = unwrapToolCall(item);
+        if (inner.ok) {
+          expanded.push(...unwrapToolInvocation(inner.name, inner.input, depth + 1));
+          continue;
+        }
         const subName = [item.tool, item.name, item.tool_name].find(
           (v): v is string => typeof v === "string" && v.trim() !== "",
         );
@@ -569,60 +497,79 @@ const METADATA_KV_RE =
 const EMPTY_RESULT_RE = /^(?:no results?\.?|not found\.?|no matches?\.?|empty\.?|0 results?\.?|\(empty\))$/i;
 const MAX_UNITS_PER_CALL = 120;
 
+// An unfinished marker is ordinary text. Do not retry every opener against the same unclosed suffix.
+function evidenceText(text: string): string {
+  const tags = text.lastIndexOf(">") + 1;
+  if (tags && text.includes("<")) text = text.slice(0, tags).replace(EXTERNAL_ENVELOPE, "\n") + text.slice(tags);
+  const cuts = text.lastIndexOf("]") + 1;
+  if (cuts && text.includes("[")) text = text.slice(0, cuts).replace(CUT_MARKER, "\n") + text.slice(cuts);
+  return text.trim();
+}
+
 /** Extracts normalized deduplicatable evidence units (short lines and 4-word shingles) from tool output. */
 export function extractEvidenceUnits(content: string): string[] {
-  const cleaned = content.replace(EXTERNAL_ENVELOPE, "\n").replace(CUT_MARKER, "\n").trim();
-  if (!cleaned || EMPTY_RESULT_RE.test(cleaned)) return [];
+  return textUnits(evidenceText(content));
+}
 
+function textUnits(cleaned: string): string[] {
+  if (!cleaned || EMPTY_RESULT_RE.test(cleaned)) return [];
   const units = new Set<string>();
-  const lines = cleaned.split(/\r?\n/);
-  for (const rawLine of lines) {
-    if (units.size >= MAX_UNITS_PER_CALL) break;
-    const normalized = rawLine
+  for (let at = 0; at < cleaned.length && units.size < MAX_UNITS_PER_CALL; ) {
+    const end = cleaned.indexOf("\n", at);
+    const line = end < 0 ? cleaned.slice(at) : cleaned.slice(at, end);
+    at = end < 0 ? cleaned.length : end + 1;
+    const words = line
       .replace(UUID_RE, " ")
       .replace(ISO_TS_RE, " ")
       .replace(METADATA_KV_RE, " ")
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-    if (!normalized || normalized.length < 4 || EMPTY_RESULT_RE.test(normalized)) continue;
-
-    const words = normalized.split(" ").filter((w) => w.length > 0);
-    if (words.length < 4) {
-      units.add(normalized);
+      .match(/[\p{L}\p{N}]+/gu);
+    if (!words) continue;
+    if (words.length <= 4) {
+      const phrase = words.join(" ");
+      if (phrase.length >= 4 && !EMPTY_RESULT_RE.test(phrase)) units.add(phrase);
       continue;
     }
     const stride = words.length <= 40 ? 1 : words.length <= 200 ? 2 : 4;
-    for (let i = 0; i <= words.length - 4; i += stride) {
+    for (let i = 0; i <= words.length - 4 && units.size < MAX_UNITS_PER_CALL; i += stride) {
       units.add(`${words[i]} ${words[i + 1]} ${words[i + 2]} ${words[i + 3]}`);
-      if (units.size >= MAX_UNITS_PER_CALL) break;
     }
   }
   return [...units];
 }
 
-function decodeBloom(encoded: string | undefined, bytes: number): Uint8Array {
-  if (!encoded) return new Uint8Array(bytes);
-  try {
-    const buf = Buffer.from(encoded, "base64");
-    if (buf.length === bytes) return new Uint8Array(buf);
-  } catch {
-    // Corrupted/old bloom: start fresh.
+// A live spreadsheet repeats its instructions, file description and sheet list on every read.
+// Compare the displayed cells by address, even for one digit or a value like "Total: 1500".
+function sheetUnits(content: string): string[] | undefined {
+  const table = /<external_data source="spreadsheet[^"]*">\n(.+)![^\n]*\n\t([A-Z\t]+)\n/.exec(content);
+  if (!table) return;
+  const artifact = /\(spreadsheet, artifact ([^,\n]+), version /.exec(content)?.[1];
+  if (!artifact) return;
+  const columns = table[2]?.split("\t") ?? [];
+  const units: string[] = [];
+  for (const line of content.slice(table.index + table[0].length).split("\n")) {
+    if (!/^\d+\t/.test(line)) break;
+    const [row, ...cells] = line.split("\t");
+    for (const [i, value] of cells.entries()) {
+      if (value && columns[i]) units.push(`${artifact}:${table[1]}!${columns[i]}${row}\t${value}`);
+      if (units.length === MAX_UNITS_PER_CALL) return units;
+    }
   }
-  return new Uint8Array(bytes);
+  return units;
 }
 
-function encodeBloom(bloom: Uint8Array): string {
-  return Buffer.from(bloom).toString("base64");
+function decodeBloom(encoded: string, bytes: number) {
+  const buf = encoded && typeof encoded === "string" ? Buffer.from(encoded, "base64") : null;
+  return buf?.length === bytes ? buf : Buffer.alloc(bytes);
 }
 
-const BLOOM_SEEDS = [0x9e3779b1n, 0x85ebca77n, 0xc2b2ae3dn] as const;
+const BLOOM_SEEDS = [0x9e3779b1, 0x85ebca77, 0xc2b2ae3d] as const;
 
 function bloomCheckAndInsert(bloom: Uint8Array, unit: string): boolean {
   const bitCount = BigInt(bloom.length * 8);
   let seen = true;
   for (const seed of BLOOM_SEEDS) {
-    const h = BigInt(Bun.hash(unit, Number(seed & 0xffffffffn)));
+    const h = BigInt(Bun.hash(unit, seed));
     const bit = Number(h % bitCount);
     const byteIdx = bit >> 3;
     const mask = 1 << (bit & 7);
@@ -669,12 +616,14 @@ function targetOf(input: unknown): string {
   return json === "{}" ? "" : cutText(json, 80);
 }
 
-function excerptOf(content: string): string {
-  const cleaned = content.replace(EXTERNAL_ENVELOPE, " ").replace(CUT_MARKER, " ").replace(/\s+/g, " ").trim();
-  return cutText(cleaned, 180);
+function excerptOf(cleaned: string): string {
+  for (let end = 256; ; end *= 2) {
+    const text = cleaned.slice(0, end).replace(/\s+/g, " ").trim();
+    if (text.length >= 180 || end >= cleaned.length) return cutText(text, 180);
+  }
 }
 
-function emptyState(bloomBytes: number): ResearchBudgetState {
+function emptyState(): ResearchBudgetState {
   return {
     phase: "research",
     totalCalls: 0,
@@ -682,7 +631,7 @@ function emptyState(bloomBytes: number): ResearchBudgetState {
     consecutiveLowNoveltyCalls: 0,
     consecutiveLowNoveltySteps: 0,
     blockedSynthesisSteps: 0,
-    seenBloom: encodeBloom(new Uint8Array(bloomBytes)),
+    seenBloom: "",
     evidence: [],
     seenTargets: [],
   };
@@ -699,9 +648,8 @@ export function noteResearchStep(
   ctx: ResearchBudgetContext,
   overrides?: Partial<ResearchBudgetConfig>,
 ): ResearchStepOutcome {
-  const cfg: ResearchBudgetConfig = { ...RESEARCH_BUDGET, ...overrides };
-  const prev = state ?? emptyState(cfg.bloomBytes);
-  const bloom = decodeBloom(prev.seenBloom, cfg.bloomBytes);
+  const cfg = overrides ? { ...RESEARCH_BUDGET, ...overrides } : RESEARCH_BUDGET;
+  const prev = state ?? emptyState();
   const next: ResearchBudgetState = {
     ...prev,
     byCategory: { ...prev.byCategory },
@@ -726,26 +674,29 @@ export function noteResearchStep(
   }
 
   let stepResearchCalls = 0;
-  let stepNonResearchCalls = 0;
+  let researchOnlyStep = !ctx.suspending;
   let stepUnits = 0;
   let stepNewUnits = 0;
-  const seenTargetsSet = new Set(next.seenTargets);
+  let seenTargetsSet: Set<string> | undefined;
+  let bloom: Buffer | undefined;
 
   for (const call of calls) {
-    const unwrapped = unwrapToolInvocation(call.name, call.input);
-    const classified = unwrapped.map((u) => ({
-      ...u,
-      category: classifyResearchTool(u.name, u.name === bareName(call.name) ? call.scope : undefined),
-    }));
-    const researchParts = classified.filter(
-      (u): u is UnwrappedCall & { category: ResearchCategory } => u.category !== null,
-    );
-    if (researchParts.length === 0) {
-      stepNonResearchCalls += 1;
-      continue;
+    const outer = bareName(call.name);
+    const researchParts = [];
+    for (const part of unwrapToolInvocation(call.name, call.input)) {
+      const scope = (part.name === outer ? call.scope : undefined) ?? ctx.scopeByName?.get(part.name);
+      const category = classifyResearchTool(part.name, scope);
+      if (category) researchParts.push({ ...part, category });
+      else researchOnlyStep = false;
     }
+    if (!researchParts.length) continue;
 
-    const units = call.isError ? [] : extractEvidenceUnits(call.content);
+    const cleaned = call.isError ? "" : evidenceText(call.content);
+    const sheet =
+      cleaned && researchParts.length === 1 && researchName(researchParts[0]?.name ?? "") === "read_spreadsheet";
+    const units = (sheet ? sheetUnits(call.content) : undefined) ?? textUnits(cleaned);
+    bloom ??= decodeBloom(prev.seenBloom, cfg.bloomBytes);
+    let excerpt: string | undefined;
     let newUnits = 0;
     for (const u of units) {
       if (bloomCheckAndInsert(bloom, u)) newUnits += 1;
@@ -770,9 +721,12 @@ export function noteResearchStep(
 
       const target = targetOf(part.input);
       const targetKey = `${part.name}:${target.toLowerCase()}`;
-      if (!seenTargetsSet.has(targetKey)) {
-        seenTargetsSet.add(targetKey);
-        if (next.seenTargets.length < cfg.maxTargets) next.seenTargets.push(targetKey);
+      if (next.seenTargets.length < cfg.maxTargets) {
+        seenTargetsSet ??= new Set(next.seenTargets);
+        if (!seenTargetsSet.has(targetKey)) {
+          seenTargetsSet.add(targetKey);
+          next.seenTargets.push(targetKey);
+        }
       }
 
       if (
@@ -781,7 +735,7 @@ export function noteResearchStep(
         (!isLowNovelty || next.evidence.length < 4) &&
         next.evidence.length < cfg.maxEvidenceEntries
       ) {
-        const excerpt = excerptOf(call.content);
+        excerpt ??= excerptOf(cleaned);
         if (excerpt) {
           next.evidence.push({
             tool: part.name,
@@ -795,7 +749,7 @@ export function noteResearchStep(
     }
   }
 
-  next.seenBloom = encodeBloom(bloom);
+  if (bloom || !prev.seenBloom) next.seenBloom = (bloom ?? Buffer.alloc(cfg.bloomBytes)).toString("base64");
 
   if (stepResearchCalls === 0) {
     // Non-research step (synthesis, artifact creation, memory write, skill update): reset streak.
@@ -804,81 +758,48 @@ export function noteResearchStep(
   }
 
   const stepNovelty = stepUnits === 0 ? 0 : stepNewUnits / stepUnits;
-  const researchOnlyStep = stepNonResearchCalls === 0;
-  if (researchOnlyStep && (stepUnits === 0 || stepNovelty <= cfg.lowNoveltyRatio)) {
-    next.consecutiveLowNoveltySteps += 1;
-  } else if (stepNovelty > cfg.lowNoveltyRatio) {
-    next.consecutiveLowNoveltySteps = 0;
+  next.consecutiveLowNoveltySteps =
+    researchOnlyStep && stepNovelty <= cfg.lowNoveltyRatio ? next.consecutiveLowNoveltySteps + 1 : 0;
+
+  if (ctx.suspending) return { state: next, action: null, stepResearchCalls, stepNovelty };
+
+  const prior = next.priorCalls ?? 0;
+  const enough = next.totalCalls + prior >= cfg.minCallsForDiminishing;
+  const reserve = next.totalCalls >= cfg.minCallsForBudgetReserve;
+  const remaining = Math.max(0, ctx.maxTurns - turn);
+  let share: number | undefined;
+  // Check synthesis first. Only measure the transcript when context pressure can affect a decision.
+  function reason(end: boolean): ResearchBudgetReason | undefined {
+    if (next.totalCalls >= (end ? cfg.maxCalls : cfg.warnCalls)) return "volume_limit";
+    if (
+      enough &&
+      (next.consecutiveLowNoveltyCalls >= (end ? cfg.diminishingEndCalls : cfg.diminishingWarnCalls) ||
+        next.consecutiveLowNoveltySteps >= (end ? cfg.diminishingEndSteps : cfg.diminishingWarnSteps) ||
+        (end && next.phase === "warn" && next.consecutiveLowNoveltySteps >= 2) ||
+        (end &&
+          prior > 0 &&
+          next.consecutiveLowNoveltyCalls >= Math.max(2, Math.floor(cfg.diminishingWarnCalls / 2) + 1)))
+    )
+      return "diminishing_evidence";
+    if (!reserve) return;
+    share ??=
+      ctx.contextBudgetTokens && ctx.contextBudgetTokens > 0 ? (ctx.contextTokens ?? 0) / ctx.contextBudgetTokens : 0;
+    if (share >= (end ? cfg.contextSynthesisShare : cfg.contextWarnShare)) return "context_budget";
+    const turns = cfg.reserveTurns + (end ? 0 : 2);
+    if (!ctx.mayAutoContinue && ctx.maxTurns > turns + 2 && remaining <= turns) return "step_reserve";
   }
 
-  const effectiveCalls = next.totalCalls + (next.priorCalls ?? 0);
-  const remainingTurns = Math.max(0, ctx.maxTurns - turn);
-  const contextShare =
-    ctx.contextBudgetTokens && ctx.contextBudgetTokens > 0 && ctx.contextTokens
-      ? ctx.contextTokens / ctx.contextBudgetTokens
-      : 0;
-
-  // Check transition to dedicated synthesis phase.
-  let synthReason: ResearchBudgetReason | undefined;
-  if (next.totalCalls >= cfg.maxCalls) {
-    synthReason = "volume_limit";
-  } else if (
-    effectiveCalls >= cfg.minCallsForDiminishing &&
-    (next.consecutiveLowNoveltyCalls >= cfg.diminishingEndCalls ||
-      next.consecutiveLowNoveltySteps >= cfg.diminishingEndSteps ||
-      (next.phase === "warn" && next.consecutiveLowNoveltySteps >= 2) ||
-      ((next.priorCalls ?? 0) > 0 &&
-        next.consecutiveLowNoveltyCalls >= Math.max(2, Math.floor(cfg.diminishingWarnCalls / 2) + 1)))
-  ) {
-    synthReason = "diminishing_evidence";
-  } else if (next.totalCalls >= cfg.minCallsForBudgetReserve && contextShare >= cfg.contextSynthesisShare) {
-    synthReason = "context_budget";
-  } else if (
-    !ctx.mayAutoContinue &&
-    next.totalCalls >= cfg.minCallsForBudgetReserve &&
-    ctx.maxTurns > cfg.reserveTurns + 2 &&
-    remainingTurns <= cfg.reserveTurns
-  ) {
-    synthReason = "step_reserve";
-  }
-
-  if (synthReason) {
-    next.phase = "synthesis";
-    next.reason = synthReason;
-    next.synthesisStartedAt = turn;
-    next.endAt = Math.min(ctx.maxTurns, turn + cfg.synthesisTurns);
-    return { state: next, action: "synthesize", reason: synthReason, stepResearchCalls, stepNovelty };
-  }
-
-  // Check transition to warning phase (sent once).
-  if (next.phase === "research") {
-    let warnReason: ResearchBudgetReason | undefined;
-    if (next.totalCalls >= cfg.warnCalls) {
-      warnReason = "volume_limit";
-    } else if (
-      effectiveCalls >= cfg.minCallsForDiminishing &&
-      (next.consecutiveLowNoveltyCalls >= cfg.diminishingWarnCalls ||
-        next.consecutiveLowNoveltySteps >= cfg.diminishingWarnSteps)
-    ) {
-      warnReason = "diminishing_evidence";
-    } else if (next.totalCalls >= cfg.minCallsForBudgetReserve && contextShare >= cfg.contextWarnShare) {
-      warnReason = "context_budget";
-    } else if (
-      !ctx.mayAutoContinue &&
-      next.totalCalls >= cfg.minCallsForBudgetReserve &&
-      ctx.maxTurns > cfg.reserveTurns + 4 &&
-      remainingTurns <= cfg.reserveTurns + 2
-    ) {
-      warnReason = "step_reserve";
+  const synth = reason(true);
+  const cause = synth ?? (next.phase === "research" ? reason(false) : undefined);
+  if (cause) {
+    next.phase = synth ? "synthesis" : "warn";
+    next.reason = cause;
+    if (synth) {
+      next.synthesisStartedAt = turn;
+      next.endAt = Math.min(ctx.maxTurns, turn + cfg.synthesisTurns);
     }
-
-    if (warnReason) {
-      next.phase = "warn";
-      next.reason = warnReason;
-      return { state: next, action: "warn", reason: warnReason, stepResearchCalls, stepNovelty };
-    }
+    return { state: next, action: synth ? "synthesize" : "warn", reason: cause, stepResearchCalls, stepNovelty };
   }
-
   return { state: next, action: null, stepResearchCalls, stepNovelty };
 }
 
@@ -890,13 +811,8 @@ export function noteResearchStep(
 export function resumeResearchBudget(stopped: ResearchBudgetState | undefined): ResearchBudgetState | undefined {
   if (!stopped) return undefined;
   return {
-    phase: "research",
-    totalCalls: 0,
+    ...emptyState(),
     priorCalls: (stopped.priorCalls ?? 0) + stopped.totalCalls,
-    byCategory: { memory: 0, document: 0, search: 0, read: 0 },
-    consecutiveLowNoveltyCalls: 0,
-    consecutiveLowNoveltySteps: 0,
-    blockedSynthesisSteps: 0,
     seenBloom: stopped.seenBloom,
     evidence: [...stopped.evidence],
     seenTargets: [...stopped.seenTargets],

@@ -115,7 +115,7 @@ describe("planning and applying an import", () => {
   test("a dry run plans every item and writes nothing", async () => {
     f = await setup();
     const before = await counts();
-    const plan = await run({ bundle: bundle({ format: "dougbot.bundle" as MigrationBundle["format"] }), dryRun: true });
+    const plan = await run({ bundle: bundle({ format: "dougbot.bundle" }), dryRun: true });
     expect(await counts()).toEqual(before);
     expect(plan.items.map((i) => `${i.kind}:${i.key}:${i.action}`)).toEqual([
       "skill:weekly:create",

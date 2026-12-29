@@ -830,7 +830,7 @@ export interface PortalToolDeps {
    */
   clients?: { publicUrl: string; secret: string; domains?: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
-  settle?: { waitMs?: number; pollMs?: number };
+  settle?: { waitMs?: number; pollMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> };
   /** Live events: the private line an agent writes once it put a client's change up (doug-0105 §3). */
   pubsub?: PubSub;
 }
@@ -1597,7 +1597,8 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           ? (input.upsert_checklist as { text: string; done: boolean }[])
           : [];
         const reads = moving || addFiles.length > 0 || upserts.length > 0;
-        const current = reads ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
+        const cards = reads ? await portal.cards() : [];
+        const current = cards.find((c) => c.id === cardId);
         if (reads && !current) throw new ValidationError("no such card");
         if (current && addFiles.length > 0) fields.files = await withAddedFiles(deps, ctx, current.files, addFiles);
         if (current && upserts.length > 0) {
@@ -1608,7 +1609,7 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           const list = (await listed(current.client)) ?? current.list;
           place =
             list !== current.list || position !== undefined
-              ? { list, order: await orderIn(portal, current.client, list, current.id, position) }
+              ? { list, order: await orderIn(portal, current.client, list, current.id, position, cards) }
               : {};
         }
         const card = await portal.updateCard(cardId, { ...fields, ...place }, by);
@@ -1640,15 +1641,26 @@ async function orderIn(
   list: string | null,
   cardId: string,
   position: number | undefined,
+  cards?: PortalCard[],
 ): Promise<number> {
-  const others = (await portal.cards())
-    .filter((c) => c.client === client && c.list === list && c.id !== cardId)
-    .sort((a, b) => a.order - b.order);
-  const at = position === undefined ? others.length : Math.max(0, Math.min(position - 1, others.length));
-  const before = others[at - 1]?.order;
-  const after = others[at]?.order;
-  if (before === undefined) return after === undefined ? 1 : after - 1;
-  return after === undefined ? before + 1 : (before + after) / 2;
+  const rank = (rows: PortalCard[]) => {
+    const others = rows
+      .filter((c) => c.client === client && c.list === list && c.id !== cardId)
+      .sort((a, b) => a.order - b.order);
+    const at = position === undefined ? others.length : Math.max(0, Math.min(position - 1, others.length));
+    const a = others[at - 1]?.order;
+    const b = others[at]?.order;
+    const order = a === undefined ? (b ?? 2) - 1 : b === undefined ? a + 1 : (a + b) / 2;
+    return Number.isFinite(order) && (a === undefined || a < order) && (b === undefined || order < b) ? order : null;
+  };
+  const order = rank(cards ?? (await portal.cards(client)));
+  if (order !== null) return order;
+  if (portal.spaceCardOrders) {
+    await portal.spaceCardOrders(client, list);
+    const spaced = rank(await portal.cards(client));
+    if (spaced !== null) return spaced;
+  }
+  throw new ValidationError("There is no space at this position. Reorder the list and try again.");
 }
 
 /** The post this send would repeat: the one its card is tied to, or one of the same client, type and title still open. */
@@ -1790,7 +1802,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
           },
         );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
-        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
+        const done = await settled(portal, job, deps.settle);
         if (done.state === "failed") {
           const cleaned = await cleanupFailedSend(portal, str(input.client), done, by);
           const reason = cleaned.job.error ?? "the portal gave no reason";
@@ -1897,7 +1909,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             by,
           },
         );
-        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
+        const done = await settled(portal, job, deps.settle);
         if (done.state === "failed") {
           return {
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,
@@ -2496,11 +2508,21 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
 }
 
 /** Waits a short while for a send to end, so the answer usually carries the link. */
-async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, pollMs = 1000): Promise<PortalJob> {
-  const until = Date.now() + waitMs;
+async function settled(
+  portal: ApprovalPortal,
+  job: PortalJob,
+  options: PortalToolDeps["settle"] = {},
+): Promise<PortalJob> {
+  const {
+    waitMs = 20_000,
+    pollMs = 1000,
+    now = Date.now,
+    sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  } = options;
+  const until = now() + waitMs;
   let last = job;
-  while (last.state === "sending" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  while (last.state === "sending" && now() < until) {
+    await sleep(pollMs);
     try {
       last = (await portal.job(job.id)) ?? last;
     } catch {

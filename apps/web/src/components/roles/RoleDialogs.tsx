@@ -1,10 +1,12 @@
 import type { OrgRole, OrgRoles, Person } from "@dougbot/client";
-import { channelMembersQuery, useApi, useChannels, useCreateRole, useDeleteRole, useUpdateRole } from "@dougbot/client";
+import { useChannelMemberLists, useChannels, useCreateRole, useDeleteRole, useUpdateRole } from "@dougbot/client";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import {
   deleteLeavers,
   holdsAll,
   isEveryone,
+  ROLE_NAME_MAX as NAME_MAX,
+  newRoleInput,
   peopleWith,
   ROLE_TEMPLATES,
   ROLES_MAX,
@@ -30,15 +32,11 @@ import {
   SettingRow,
   Switch,
 } from "@dougbot/ui";
-import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { Names, useRoleNav } from "./parts";
-
-/** A cargo's name at most (`ROLE_NAME_MAX` on the server). */
-const NAME_MAX = 40;
 
 /**
  * Duplicar: a copy below the viewer with the source's keys, channels and agents (`copyFrom`), opened at once. Only a
@@ -267,13 +265,7 @@ export function NewRoleDialog({
   const submit = () => {
     if (!typed || typed.length > NAME_MAX) return;
     const copy = from.startsWith("copy:") ? copies.find((r) => `copy:${r.id}` === from) : undefined;
-    const tpl = ROLE_TEMPLATES.find((x) => x.id === from);
-    // A cargo below the viewer is copied whole, its channels and agents too (`copyFrom`); one above, its keys only.
-    const input = copy
-      ? copy.editable
-        ? { name: typed, copyFrom: copy.id }
-        : { name: typed, icon: copy.icon, color: copy.color, permissions: copy.permissions }
-      : { name: typed, icon: tpl?.icon, color: tpl?.color, permissions: [...(tpl?.keys ?? [])] };
+    const input = copy?.editable ? { name: typed, copyFrom: copy.id } : newRoleInput(typed, from, copies);
     create.mutate(input, {
       onSuccess: (r) => {
         toast.show(t("rolesPage.created", { name: typed }));
@@ -362,7 +354,6 @@ export function DeleteRoleDialog({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const api = useApi();
   const toast = useToast();
   const nav = useRoleNav();
   const remove = useDeleteRole(org.id, true);
@@ -370,15 +361,8 @@ export function DeleteRoleDialog({
   const channels = (useChannels(org.id).data ?? []).filter(
     (c) => c.visibility === "private" && (c.audienceRoleIds ?? []).includes(role.id),
   );
-  const members = useQueries({
-    queries: channels.map((c) => ({ ...channelMembersQuery(api, org.id, c.id), enabled: open })),
-  });
-  const membersOf = (channelId: string) => {
-    const i = channels.findIndex((c) => c.id === channelId);
-    return (members[i]?.data ?? []).filter((m) => m.type === "person").map((m) => m.id);
-  };
-  // Until its channels' members are in, the line holds its place and Apagar waits: who leaves is said before it goes.
-  const reading = open && members.some((m) => m.isPending);
+  const { byId, pending: reading } = useChannelMemberLists(org.id, open ? channels : []);
+  const membersOf = (id: string) => (byId.get(id) ?? []).filter((m) => m.type === "person").map((m) => m.id);
   const leaving = open ? deleteLeavers(role, channels, membersOf, people) : [];
   return (
     <Dialog

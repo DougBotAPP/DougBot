@@ -142,6 +142,12 @@ function teamWorkConversationsSql(orgId: string): SQL {
   )`;
 }
 
+/** Check a batch of artifacts against the workspace's attachments without returning the whole scope to the app. */
+export function attachedToTeamWorkSql(orgId: string): SQL {
+  return sql`(${artifacts.id}::text in ${teamWorkFilesSql(orgId)}
+    or ${artifacts.channelId}::text in ${teamWorkConversationsSql(orgId)})`;
+}
+
 /** What the team's own work carries in a workspace (`teamWorkScope`): its files, and the conversations made for it. */
 export interface TeamWorkScope {
   /** Every Drive file attached to team work. */

@@ -22,11 +22,7 @@ const ours = (b: HelpBlock) => !THEIRS.test(typeof b === "string" ? b : "code" i
 
 const brandLine = (text: string) => brandText(text.replace(INSTALL, `${BRAND_SITE}/install`));
 
-const wordsOf = (text: string) =>
-  text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1);
+const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 1);
 
 const blockText = (b: HelpBlock) =>
   typeof b === "string"
@@ -45,21 +41,68 @@ const publicLinks = (text: string, locale: AppLocale, slug: HelpSlug) =>
     .replace(/\]\(#([\w-]+)\)/g, (_, id: string) => `](${docsUrl(locale, slug, id)})`)
     .replace(/\]\((\/[^)\s]*)\)/g, (_, path: string) => `](${BRAND_SITE}${path})`);
 
-interface Hit {
+// wordsOf keeps only terms of at least two UTF-16 code units.
+const bucketOf = (word: string) => word.charCodeAt(0) * 65_536 + word.charCodeAt(1);
+
+interface Passage {
+  key: string;
+  answer: string;
+}
+
+interface PageIndex {
   slug: HelpSlug;
   locale: AppLocale;
-  title: string;
-  section: HelpDocument["sections"][number];
-  body: string;
-  score: number;
+  name: string;
+  passages: Passage[];
+  terms: Map<number, { word: string; slot: number; points: number }[]>;
+}
+
+// Only shipped pages are cached, never query text or results. A different product name
+// changes both the searchable words and the public answer, including its heading.
+const indexed = new WeakMap<HelpDocument, PageIndex>();
+
+function indexPage(doc: HelpDocument, slug: HelpSlug, locale: AppLocale): PageIndex {
+  const name = brandName();
+  const prior = indexed.get(doc);
+  if (prior?.name === name && prior.slug === slug && prior.locale === locale) return prior;
+  const title = brandLine(doc.title);
+  const passages: Passage[] = [];
+  const terms: PageIndex["terms"] = new Map();
+  function add(text: string, points: number) {
+    for (const word of wordsOf(text)) {
+      const prefix = bucketOf(word);
+      const term = { word, slot: passages.length, points };
+      const bucket = terms.get(prefix);
+      if (bucket) bucket.push(term);
+      else terms.set(prefix, [term]);
+    }
+  }
+  for (const section of doc.sections) {
+    const blocks = section.blocks.filter(ours);
+    if (!blocks.length) continue;
+    const heading = brandLine(section.heading);
+    const body = blocks.map(blockText).join("\n\n");
+    add(`${title} ${heading}`, 2);
+    add(body, 1);
+    passages.push({
+      key: `${slug}#${section.id}`,
+      answer: [
+        `## ${title} › ${heading}`,
+        `Link: ${docsUrl(locale, slug, section.id)}`,
+        publicLinks(body, locale, slug),
+      ].join("\n"),
+    });
+  }
+  const page = { name, slug, locale, passages, terms };
+  indexed.set(doc, page);
+  return page;
 }
 
 /**
  * The help pages' best sections for `query`, in `locale` with English beside it (an agent may ask in either), each
  * with its public link. `page` keeps the search to one page. Only the pages `edition` reads: a Cloud agent never answers
  * from the self-host install, nor a self-hosted one from the Cloud's managed computer.
- * ponytail: a naive word match (prefix, rarer words weigh more, a heading's twice); the hybrid search in
- * `search.ts` over the pages if agents miss sections that are there.
+ * Rarer prefixes weigh more within just those pages. Heading matches count double.
  */
 export function productHelp(query: string, locale: AppLocale, edition: Edition, page?: string): string {
   const wanted = [...new Set(wordsOf(query))];
@@ -67,62 +110,61 @@ export function productHelp(query: string, locale: AppLocale, edition: Edition, 
     (s) => HELP_PAGES[s] === "both" || HELP_PAGES[s] === edition,
   );
   const slugs = all.includes(page as HelpSlug) ? [page as HelpSlug] : all;
-  const sections = (locale === "en" ? ["en" as const] : [locale, "en" as const]).flatMap((at) =>
-    slugs.flatMap((slug) => {
-      const doc = HELP[at][slug];
-      if (!doc) return [];
-      const title = brandLine(doc.title);
-      return doc.sections.flatMap((section) => {
-        const blocks = section.blocks.filter(ours);
-        if (blocks.length === 0) return [];
-        const headingText = brandLine(section.heading);
-        const body = blocks.map(blockText).join("\n\n");
-        return [
-          {
-            slug,
-            locale: at,
-            title,
-            section,
-            body,
-            heading: wordsOf(`${title} ${headingText}`),
-            bodyWords: wordsOf(body),
-          },
-        ];
-      });
-    }),
-  );
-  const has = (words: string[], w: string) => words.some((x) => x.startsWith(w));
-  // A word few sections hold says more about which one is meant ("VPS" more than "agent").
-  const weight = new Map(
-    wanted.map((w) => {
-      const holding = sections.filter((s) => has(s.heading, w) || has(s.bodyWords, w)).length;
-      return [w, 1 + Math.log((sections.length + 1) / (holding + 1))];
-    }),
-  );
-  const best = new Map<string, Hit>();
-  for (const { heading, bodyWords, ...hit } of sections) {
-    const score = wanted.reduce(
-      (sum, w) => sum + (weight.get(w) ?? 0) * (has(heading, w) ? 2 : has(bodyWords, w) ? 1 : 0),
-      0,
-    );
-    const key = `${hit.slug}#${hit.section.id}`;
-    // The person's language comes first, so it wins a tie with English.
-    if (score > 0 && score > (best.get(key)?.score ?? 0)) best.set(key, { ...hit, score });
+  const pages: PageIndex[] = [];
+  let count = 0;
+  if (wanted.length) {
+    const languages: AppLocale[] = locale === "en" ? ["en"] : [locale, "en"];
+    for (const at of languages) {
+      for (const slug of slugs) {
+        const doc = HELP[at][slug];
+        if (!doc) continue;
+        const index = indexPage(doc, slug, at);
+        pages.push(index);
+        count += index.passages.length;
+      }
+    }
+  }
+
+  const scores = new Float64Array(count);
+  const points = new Uint8Array(count);
+  for (const prefix of wanted) {
+    const bucket = bucketOf(prefix);
+    let holding = 0;
+    let base = 0;
+    points.fill(0);
+    for (const index of pages) {
+      const terms = index.terms.get(bucket);
+      if (terms) {
+        for (const term of terms) {
+          if (prefix.length > 2 && !term.word.startsWith(prefix)) continue;
+          const slot = base + term.slot;
+          const previous = points[slot] ?? 0;
+          if (!previous) holding++;
+          if (term.points > previous) points[slot] = term.points;
+        }
+      }
+      base += index.passages.length;
+    }
+    const weight = 1 + Math.log((count + 1) / (holding + 1));
+    for (let i = 0; i < count; i++) scores[i] = (scores[i] ?? 0) + weight * (points[i] ?? 0);
+  }
+
+  // Visit passages in the original order, independent of the order of prefix matches.
+  // A translation wins a tie with English. Replacing it keeps its position among ties.
+  const best = new Map<string, { answer: string; score: number }>();
+  let slot = 0;
+  for (const { passages } of pages) {
+    for (const { key, answer } of passages) {
+      const score = scores[slot++] ?? 0;
+      if (score > 0 && score > (best.get(key)?.score ?? 0)) best.set(key, { answer, score });
+    }
   }
   const hits = [...best.values()].sort((a, b) => b.score - a.score).slice(0, MAX_SECTIONS);
   if (!hits.length) {
-    const pages = all.map((slug) => `${slug} (${brandLine(HELP.en[slug]?.title ?? slug)})`);
-    return `Nothing in the help pages matches that. Try other words, or one page with \`page\`: ${pages.join(", ")}. If it isn't there, say you're not sure rather than guess.`;
+    const choices = all.map((slug) => `${slug} (${brandLine(HELP.en[slug]?.title ?? slug)})`);
+    return `Nothing in the help pages matches that. Try other words, or one page with \`page\`: ${choices.join(", ")}. If it isn't there, say you're not sure rather than guess.`;
   }
-  return hits
-    .map(({ slug, locale: at, title, section, body }) =>
-      [
-        `## ${title} › ${brandLine(section.heading)}`,
-        `Link: ${docsUrl(at, slug, section.id)}`,
-        publicLinks(body, at, slug),
-      ].join("\n"),
-    )
-    .join("\n\n");
+  return hits.map((hit) => hit.answer).join("\n\n");
 }
 
 /**

@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentStatus, AiStatus, Person } from "@dougbot/client";
@@ -129,4 +129,44 @@ describe("Android Conversas scroll-performance invariants", () => {
     expect(bot).toContain("export function warmBotAvatarBitmaps(");
     expect(bot).toContain("export function resolveAndroidBotAvatarPath(");
   });
+});
+
+test("cached agent and member lines expire on read even before the next poll", () => {
+  const t = ((k: string) => k) as unknown as TFunction;
+  const at = Date.parse("2026-01-01T12:00:00Z");
+  const clock = spyOn(Date, "now");
+  try {
+    const agents: AgentStatus[] = [null, new Date(at).toISOString()].map((until, i) => ({
+      agentId: String(i),
+      activeAt: null,
+      presence: "online",
+      status: { by: "self", emoji: null, text: "At lunch", kind: null, subject: null, until },
+    }));
+    clock.mockReturnValue(at - 1);
+    const people: Person[] = agents.map(({ agentId, status }) => ({
+      userId: agentId,
+      name: "Ada",
+      email: "ada@example.com",
+      image: null,
+      role: "member",
+      joinedAt: new Date(0).toISOString(),
+      lastSeenAt: null,
+      online: true,
+      presence: "busy",
+      status: { text: "At lunch", emoji: null, until: status?.until ?? null },
+      handle: "ada",
+      timezone: "UTC",
+    }));
+    const shown = presenceOf("expiry", people, agents, undefined, t, "en");
+    for (const delta of [-1, 0, 1, 60_000]) {
+      clock.mockReturnValue(at + delta);
+      expect(shown.person("0")?.status?.text).toBe("At lunch");
+      expect(shown.person("1")?.status).toBe(delta < 0 ? people[1]?.status : null);
+      expect(shown.person("1")?.presence).toBe("busy");
+      expect(shown.agent("0")?.line?.text).toBe("At lunch");
+      expect(shown.agent("1")?.line?.text ?? null).toBe(delta < 0 ? "At lunch" : null);
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });

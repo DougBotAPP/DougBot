@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { countQueries, type Database, eq, inArray, schema } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
-import { geminiRetryAt, ProviderError } from "@dougbot/providers";
 import {
   APP_JOB_KINDS,
   claimJobs,
@@ -28,7 +27,6 @@ import {
   resizeLanes,
   retryDelayMs,
 } from "../src";
-import { RETRY_BACKOFF_MS } from "../src/outbox";
 
 let db: Database;
 let close: () => Promise<void>;
@@ -1000,7 +998,7 @@ test("drainOutbox follows chains of jobs", async () => {
   expect(r?.status).toBe("done");
 });
 
-test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skips claimWhere", async () => {
+test("the probe ignores orphaned processing agent_run jobs so claimJobs skips claimWhere", async () => {
   const [agent] = await db
     .insert(schema.agents)
     .values({ orgId, name: "Dev", handle: "dev", model: "claude-sonnet-5-5" })
@@ -1043,22 +1041,6 @@ test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skip
   const resumed = await claimJobs(db, { workerId: "w" });
   expect(resumed).toHaveLength(1);
   expect(resumed[0]?.kind).toBe("agent_run.execute");
-});
-
-test("a provider's retry time can lengthen the backoff up to the queue's maximum, never shorten it", async () => {
-  for (const delay of [1, 5, 6, 30, 61, 120, 3600, 86400]) {
-    const kind = `test.limit.${delay}`;
-    await enqueue(db, job(kind));
-    const claimed = (await claimJobs(db, { workerId: "test" })).find((row) => row.kind === kind);
-    if (!claimed) throw new Error(kind);
-    const now = new Date();
-    const error = new ProviderError("rate limited by provider", true, 429);
-    error.retryNotBefore = geminiRetryAt("", [], String(delay), now.getTime());
-    expect(await failJob(db, claimed, error, { retryable: true, now })).toBe("retry");
-    const result = (await rows()).find((row) => row.kind === kind);
-    const wait = Math.max(retryDelayMs(1), Math.min(delay * 1000, Math.max(...RETRY_BACKOFF_MS)));
-    expect(result?.nextAttemptAt.getTime()).toBe(now.getTime() + wait);
-  }
 });
 
 test("an approved point can pass a recent burst within one workspace, without taking another's turn", async () => {

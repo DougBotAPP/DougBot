@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -17,15 +18,9 @@ import { organizations } from "./tenancy";
 export const notifications = pgTable(
   "notifications",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     kind: text().notNull(),
     /** Blocks an agent or a decision ("Esperando você"). */
     waiting: boolean().notNull().default(false),
@@ -35,12 +30,12 @@ export const notifications = pgTable(
     count: integer().notNull().default(1),
     source: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     latest: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    readAt: timestamp({ withTimezone: true }),
-    doneAt: timestamp({ withTimezone: true }),
+    readAt: timestamptz(),
+    doneAt: timestamptz(),
     doneByUser: boolean().notNull().default(false),
-    snoozedUntil: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    snoozedUntil: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     // The inbox: a person's open notifications, newest first.

@@ -29,11 +29,10 @@ export const everyoneWord = (locale: string): string => EVERYONE_WORD[locale as 
 
 export const isEveryoneWord = (word: string): boolean => EVERYONE_WORDS.includes(word.toLowerCase());
 
-/**
- * `@todos`, `@everyone`, `@全員`… as a mention: the handles' bounds (not inside a word or an email, nothing of a word
- * glued after), in any script.
- */
-const EVERYONE_MENTION = new RegExp(`(^|[^\\p{L}\\p{N}_@.])@(${EVERYONE_WORDS.join("|")})(?![\\p{L}\\p{N}_@-])`, "iu");
+/** Shared word boundaries for handles and localized mentions, excluding addresses and package scopes. */
+export const mentionPattern = (word: string, flags: string) =>
+  new RegExp(String.raw`(^|[^\p{L}\p{M}\p{N}_@./])@(${word})(?![\p{L}\p{M}\p{N}_@/-]|\.[\p{L}\p{N}])`, flags);
+const EVERYONE_MENTION = mentionPattern(EVERYONE_WORDS.join("|"), "iu");
 
 /** Whether a text mentions everyone in some language. */
 export const mentionsEveryone = (text: string): boolean => EVERYONE_MENTION.test(text);

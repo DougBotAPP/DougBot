@@ -1,24 +1,4 @@
 {
   "shared": true,
-  "changes": {
-    "prefs.updates.autoInstall": {
-      "value": "Install updates by itself"
-    },
-    "prefs.updates.autoInstallDesc": {
-      "value": "When you're away and no agent is working. The server and agents restart for a minute. If the new version doesn't start, it goes back by itself."
-    },
-    "prefs.general.dougTitle": {
-      "value": "The doug command in the terminal"
-    },
-    "prefs.general.dougDesc": {
-      "value": "Ask for code changes, see what changed and open the pull request from the terminal."
-    },
-    "prefs.general.dougReady": {
-      "value": "Ready. In a new terminal, run doug login."
-    },
-    "prefs.general.dougTaken": {
-      "value": "This computer already has another doug command, at {{path}}."
-    },
-    "prefs.pointer.hintLinux": null
-  }
+  "changes": {}
 }

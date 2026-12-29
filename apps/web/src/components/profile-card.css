@@ -97,11 +97,6 @@
   flex-direction: column;
   gap: 6px;
 }
-.mcard__label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
 .mcard__label {
   font-size: 12px;
   font-weight: 600;

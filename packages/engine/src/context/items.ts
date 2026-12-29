@@ -2,10 +2,12 @@ import {
   and,
   arrayContained,
   arrayContains,
+  asc,
   type Database,
   desc,
   type Executor,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNull,
@@ -14,7 +16,9 @@ import {
   or,
   schema,
   sql,
+  type Transaction,
 } from "@dougbot/db";
+import { cutText } from "@dougbot/tokens/text";
 import { setsCredential } from "@dougbot/ui/names";
 import { getAgent } from "../agents";
 import { agentIdsSeen, isPlaybook, readsPlaybook, seesAgentDetails } from "../audience";
@@ -24,13 +28,32 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type Judge, triesToChangePermissions } from "../judge";
 import { can, getMembership, type Membership, requirePermission } from "../organizations";
 import { hasContact } from "../outside";
-import { enqueueIndex, userVisibleChannels } from "../search";
+import { enqueueIndex, enqueueIndexes, userVisibleChannels } from "../search";
 import { type Plan, planConsolidation } from "./judgments";
 import { strategyFromContent } from "./strategy";
 
 const { agentActions, agents, contextItems, messages } = schema;
 
 export type ContextItem = typeof contextItems.$inferSelect;
+
+// Compare versions only within one consolidation pass. Some updates leave updatedAt untouched.
+// Rechecking xmin avoids fetching long notes and their evidence a second time.
+const revision = sql<string>`${contextItems}.xmin::text`;
+export const memorySnapshot = { ...getTableColumns(contextItems), revision };
+export type MemorySnapshot = ContextItem & { revision: string };
+
+export async function lockMemories(tx: Transaction, orgId: string, rows: MemorySnapshot[]) {
+  const ids = rows.map((r) => r.id);
+  const locked = await tx
+    .select({ id: contextItems.id, revision })
+    .from(contextItems)
+    .where(and(eq(contextItems.orgId, orgId), sql`${contextItems.id} = any(${`{${ids.join(",")}}`}::uuid[])`))
+    .orderBy(asc(contextItems.id))
+    .for("update");
+  const current = new Map(locked.map((row) => [row.id, row.revision]));
+  return (row: MemorySnapshot) => current.get(row.id) === row.revision;
+}
+
 export type ContextKind = ContextItem["kind"];
 
 /** A refused proposal in its agent's memory (`recordRefusal`): English, for the agent. */
@@ -150,9 +173,14 @@ export const isVerified = (evidence: Evidence[]) => evidence.some((e) => e.type 
 export const evidenceWeight = (evidence: Evidence[]) => Math.max(0, ...evidence.map((e) => EVIDENCE_WEIGHT[e.type]));
 
 /** Merges evidence lists, dropping duplicates (same type and ref). */
-export function mergeEvidence(a: Evidence[], b: Evidence[]) {
-  const seen = new Set(a.map((e) => `${e.type}:${e.ref}`));
-  return [...a, ...b.filter((e) => !seen.has(`${e.type}:${e.ref}`))];
+export function mergeEvidence(a: Evidence[], b: Evidence[] = []) {
+  const first = new Map<string, Evidence>();
+  for (const list of [a, b])
+    for (const e of list) {
+      const key = `${e.type}:${e.ref}`;
+      if (!first.has(key)) first.set(key, e);
+    }
+  return [...first.values()];
 }
 
 /** Its content is a person's exact words (`quote` evidence): a model reads them without the agent's title (ADR 0167). */
@@ -275,7 +303,7 @@ export function saysSentences(within: string, text: string) {
 
 /** Subject key: its words, once each, sorted. */
 export function normalizeSubject(subject: string) {
-  return [...new Set(wordList(subject))].sort().join(" ").slice(0, 200);
+  return cutText([...new Set(wordList(subject))].sort().join(" "), 200);
 }
 
 /** The word set `similarity` compares: build it once to compare one text with many. */
@@ -369,6 +397,9 @@ export interface NewContextItem {
   strategy?: schema.StrategyFacts | null;
 }
 
+const subjectOf = (input: NewContextItem) =>
+  normalizeSubject(input.subject ?? input.title ?? cutText(input.content, 120));
+
 /** Inserts an item (content checked) and enqueues its indexing, in the caller's transaction. */
 export async function insertContextItem(tx: Executor, input: NewContextItem): Promise<ContextItem> {
   checkContent(`${input.title ?? ""}\n${input.content}`);
@@ -381,9 +412,9 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
       scopeType: input.scopeType,
       scopeId: input.scopeId ?? null,
       agentId: input.agentId ?? null,
-      subjectKey: normalizeSubject(input.subject ?? input.title ?? input.content.slice(0, 120)),
-      title: (input.title ?? "").slice(0, 300),
-      content: input.content.slice(0, 8000),
+      subjectKey: subjectOf(input),
+      title: cutText(input.title ?? "", 300),
+      content: cutText(input.content, 8000),
       sourceIds: input.sourceIds ?? [],
       channelIds: [...new Set(input.channelIds ?? [])],
       trust: input.trust ?? "high",
@@ -422,6 +453,17 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
   return row;
 }
 
+/** Archive the source rows together and keep one independently claimable index job per item. */
+export async function archiveMemories(tx: Executor, orgId: string, rows: { id: string }[], supersededBy?: string) {
+  const ids = rows.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 1000)
+    await tx
+      .update(contextItems)
+      .set({ status: "archived", supersededBy, updatedAt: new Date() })
+      .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, ids.slice(i, i + 1000))));
+  await enqueueIndexes(tx, orgId, "context_item", ids);
+}
+
 /** Replaces `old` by a new version (history kept: `superseded_by`, archived). */
 export async function supersede(tx: Executor, old: ContextItem, next: NewContextItem): Promise<ContextItem> {
   // A new version goes as far as the old one did, unless it says otherwise.
@@ -435,11 +477,7 @@ export async function supersede(tx: Executor, old: ContextItem, next: NewContext
     .update(contextItems)
     .set({ version: old.version + 1 })
     .where(eq(contextItems.id, row.id));
-  await tx
-    .update(contextItems)
-    .set({ supersededBy: row.id, status: "archived", updatedAt: new Date() })
-    .where(eq(contextItems.id, old.id));
-  await enqueueIndex(tx, { orgId: old.orgId, kind: "context_item", sourceId: old.id });
+  await archiveMemories(tx, old.orgId, [old], row.id);
   return { ...row, version: old.version + 1 };
 }
 
@@ -534,7 +572,7 @@ export async function consolidateItem(
       if (done) return done;
     }
   }
-  const subjectKey = normalizeSubject(input.subject ?? input.title ?? input.content.slice(0, 120));
+  const subjectKey = subjectOf(input);
   return db.transaction(async (tx) => {
     const existing = await tx
       .select()
@@ -1075,9 +1113,15 @@ export async function makeTeamMemory(db: Database, actorId: string, orgId: strin
       createdByKind: "person",
       createdById: personSaid(item) && item.createdById ? item.createdById : actorId,
     });
+    const words = wordSet(item.content);
     const copies = (
       await tx
-        .select()
+        .select({
+          id: contextItems.id,
+          agentId: contextItems.agentId,
+          subjectKey: contextItems.subjectKey,
+          content: contextItems.content,
+        })
         .from(contextItems)
         .where(
           and(
@@ -1092,16 +1136,11 @@ export async function makeTeamMemory(db: Database, actorId: string, orgId: strin
       (c) =>
         c.id === item.id ||
         c.subjectKey === item.subjectKey ||
-        similarity(c.content, item.content) >= SAME_ITEM_SIMILARITY,
+        wordSetSimilarity(wordSet(c.content), words) >= SAME_ITEM_SIMILARITY,
     );
-    for (const c of copies) {
-      await tx
-        .update(contextItems)
-        .set({ status: "archived", supersededBy: team.id, updatedAt: new Date() })
-        .where(eq(contextItems.id, c.id));
-      await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: c.id });
-      if (c.kind === "rule" && c.agentId) caches.contextPresence.delete(rulesPresenceKey(orgId, c.agentId));
-    }
+    await archiveMemories(tx, orgId, copies, team.id);
+    if (item.kind === "rule")
+      for (const c of copies) if (c.agentId) caches.contextPresence.delete(rulesPresenceKey(orgId, c.agentId));
     caches.contextPresence.delete(teamMemoryPresenceKey(orgId));
     return team;
   });
@@ -1185,7 +1224,7 @@ export async function revertMemoryChange(
         .returning();
       next = row ?? item;
     }
-    for (const id of new Set([item.id, next.id])) await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: id });
+    await enqueueIndexes(tx, orgId, "context_item", [...new Set([item.id, next.id])]);
     return next;
   });
   caches.contextPresence.delete(`${orgId}:`);

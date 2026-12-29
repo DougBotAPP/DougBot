@@ -7,6 +7,7 @@ import {
   useBlockPipelineExecute,
   useBlockPipelinePlan,
 } from "@dougbot/client";
+import { cardOwner, pipelineCards, reusableCard } from "@dougbot/client/lib/pipeline-cards";
 import {
   type BlockOpen,
   buildPipelineSteps,
@@ -89,6 +90,7 @@ interface Picks {
   newListName?: string;
   existingOpen?: boolean;
   existingCardId?: string | null;
+  fileCardId?: string;
   cardQuery?: string;
   title?: string;
   files?: string[];
@@ -447,53 +449,25 @@ function NextStep({
   // The client's approval is always the person's own choice, never ticked for them.
   const sendToClient = picks.sendToClient ?? false;
   const cardId =
-    (picks.existingCardId && existingCards.some((x) => x.id === picks.existingCardId) ? picks.existingCardId : null) ??
+    (picks.fileCardId && existingCards.some((x) => x.id === picks.fileCardId) ? picks.fileCardId : null) ??
     rec.cardId ??
     persisted?.cardId ??
     plan.linkedCard?.id ??
     null;
-  /** The client a card is on, as far as this screen knows it. */
-  const clientOfCard = (cid: string) =>
-    [plan.linkedCard, ...existingCards].find((x) => x?.id === cid)?.client ??
-    (persisted?.cardId === cid ? persisted.client : null) ??
-    null;
-  /**
-   * The card a new card step goes on instead of making another: the one the block is tied to, else the one the plan
-   * suggests, so approving again never makes a second card. Only on the client chosen.
-   */
-  const reusedCard = (() => {
-    if (picks.existingOpen) return null;
-    const cid = persisted?.cardId ?? rec.cardId ?? plan.linkedCard?.id ?? null;
-    if (!cid) return null;
-    const on = clientOfCard(cid);
-    return on && client && on !== client ? null : cid;
-  })();
+  const reusedCard = picks.existingOpen
+    ? null
+    : reusableCard(plan, persisted, client, persisted?.cardId ?? rec.cardId ?? plan.linkedCard?.id);
   const makesCard = CARD_ACTIONS.has(action);
   const isSingleCardAction = action === "handoff_and_card" || action === "create_card_only";
   const canPutExisting = gestao && isSingleCardAction && existingCards.length > 0;
-  const inExisting = canPutExisting && !!picks.existingOpen;
-  const clientCards = client ? existingCards.filter((x) => x.client === client) : existingCards;
-  // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
-  const existingPool = clientCards;
-  /** Whose a card is, said wherever cards of more than one client are listed. */
-  const clientNameOf = (slug: string) =>
-    clients.length > 1 ? (clients.find((x) => x.client === slug)?.name ?? slug) : null;
   const cardQuery = picks.cardQuery ?? "";
-  const normalizedQuery = cardQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  const filteredCards = normalizedQuery
-    ? existingPool.filter((x) => {
-        const hay = `${x.title} ${clientNameOf(x.client) ?? ""} ${x.listName ?? ""}`
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "");
-        return hay.includes(normalizedQuery);
-      })
-    : existingPool;
-  const chosenExisting = inExisting ? (existingPool.find((x) => x.id === picks.existingCardId) ?? null) : null;
+  const { inExisting, existingPool, filteredCards, chosenExisting, clientNameOf } = pipelineCards(
+    plan.options,
+    client,
+    isSingleCardAction && !!picks.existingOpen,
+    picks.client === client ? picks.existingCardId : null,
+    cardQuery,
+  );
   const altProducers =
     !inExisting && isSingleCardAction && gestao
       ? (rec.alternativeAgents ?? []).filter((alt) => alt.id !== agent?.id)
@@ -549,7 +523,11 @@ function NextStep({
           : {}),
       ...((a === "handoff_and_card" || a === "create_card_only") && reusedCard ? { cardId: reusedCard } : {}),
       ...(FILE_ACTIONS.has(a)
-        ? { cardId, client: clientOfCard(cardId ?? "") ?? plan.linkedCard?.client ?? rec.client, artifactIds: files }
+        ? {
+            cardId,
+            client: cardOwner(plan, persisted, cardId ?? "") ?? plan.linkedCard?.client ?? rec.client,
+            artifactIds: files,
+          }
         : {}),
       ...(a === "attach_to_card" ? { sendToClient } : {}),
     };
@@ -639,7 +617,7 @@ function NextStep({
                           client: x.client,
                           listId: undefined,
                           newList: undefined,
-                          ...(inExisting ? { existingCardId: null } : {}),
+                          ...(inExisting ? { existingCardId: null, cardQuery: "" } : {}),
                         })
                       }
                     />
@@ -694,7 +672,7 @@ function NextStep({
 
       {inExisting ? (
         <Field label={w.fields.pickExistingCard}>
-          {existingPool.length > 5 ? (
+          {existingPool.length > 5 || cardQuery ? (
             <TextInput
               value={cardQuery}
               onChangeText={(next) => setPicks((old) => ({ ...old, cardQuery: next }))}
@@ -707,7 +685,7 @@ function NextStep({
           {filteredCards.length ? (
             <View style={styles.cardList}>
               {filteredCards.map((item) => {
-                const on = picks.existingCardId === item.id;
+                const on = chosenExisting?.id === item.id;
                 const meta = [clientNameOf(item.client), types[item.type], item.listName, w.linked[item.state]]
                   .filter(Boolean)
                   .join(" · ");
@@ -752,7 +730,7 @@ function NextStep({
                 key={item.id}
                 label={[item.title, clientNameOf(item.client), item.listName].filter(Boolean).join(" · ")}
                 on={item.id === cardId}
-                onPress={() => pick({ existingCardId: item.id })}
+                onPress={() => pick({ fileCardId: item.id })}
               />
             ))}
           </Chips>

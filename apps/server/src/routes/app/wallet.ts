@@ -3,43 +3,48 @@ import { setWalletService, WALLET_SERVICES, walletHistory, walletView } from "@d
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, errors, json, OrgParams, objectBody, organizationRoutes, scalar } from "./context";
 
 const tags = ["Doug Wallet"];
 
 const off = errorResponse("This server has no wallet (`wallet.off`)");
 const unavailable = errorResponse("The wallet didn't answer (`wallet.unavailable`)");
 
-const Price = z.object({ unit: z.string(), credits: z.number() });
+const Price = z.object({ unit: scalar.text, credits: scalar.number });
 const ServiceId = z.enum(WALLET_SERVICES);
 const Service = z.object({
   id: ServiceId,
-  served: z.boolean().openapi({ description: "This server (its house key) or its relay offers it." }),
-  on: z.boolean().openapi({ description: "The workspace hasn't switched it off." }),
+  served: described.boolean("This server (its house key) or its relay offers it."),
+  on: described.boolean("The workspace hasn't switched it off."),
   paidBy: z.enum(["wallet", "own", "platform", "none"]).openapi({
     description:
       "Who pays it here: the wallet, a key of the workspace's own, the server's operator (under the platform cap), or nobody.",
   }),
-  monthCredits: z.number().openapi({ description: "Credits the wallet paid for it this month (UTC)." }),
-  monthCalls: z.number().openapi({
-    description: "How many calls those credits summed (generations, minutes or months: the service's own unit).",
-  }),
+  monthCredits: described.number("Credits the wallet paid for it this month (UTC)."),
+  monthCalls: described.number(
+    "How many calls those credits summed (generations, minutes or months: the service's own unit).",
+  ),
   price: Price.nullable().openapi({ description: "What it costs, where it has a list price." }),
 });
-const Pack = z.object({ id: z.string(), brl: z.number(), credits: z.number(), highlight: z.boolean().optional() });
+const Pack = z.object({
+  id: scalar.text,
+  brl: scalar.number,
+  credits: scalar.number,
+  highlight: scalar.optionalBoolean,
+});
 const View = z
   .object({
     mode: z.enum(["direct", "relay"]),
-    available: z.boolean().openapi({ description: "The wallet answered now." }),
-    balance: z.number().nullable(),
+    available: described.boolean("The wallet answered now."),
+    balance: scalar.nullableNumber,
     packs: z.array(Pack),
-    canTopUp: z.boolean(),
-    editable: z.boolean().openapi({ description: "The person may switch services (`configure`)." }),
-    pricing: z.object({ creditsPerUsd: z.number(), marginBps: z.number() }),
+    canTopUp: scalar.boolean,
+    editable: described.boolean("The person may switch services (`configure`)."),
+    pricing: z.object({ creditsPerUsd: scalar.number, marginBps: scalar.number }),
     month: z.object({
-      since: z.string(),
-      credits: z.number(),
-      other: z.array(z.object({ service: z.string(), credits: z.number(), calls: z.number() })).openapi({
+      since: scalar.text,
+      credits: scalar.number,
+      other: z.array(z.object({ service: scalar.text, credits: scalar.number, calls: scalar.number })).openapi({
         description:
           "What the wallet paid this month under ids the services don't list (phone calls on the house voice: `phone`), so the rows sum to the total.",
       }),
@@ -48,27 +53,27 @@ const View = z
   })
   .openapi("Wallet");
 const Topup = z.object({
-  id: z.string(),
-  pack: z.string(),
-  amountBrl: z.number(),
-  credits: z.number(),
+  id: scalar.text,
+  pack: scalar.text,
+  amountBrl: scalar.number,
+  credits: scalar.number,
   status: z.enum(["pending", "approved", "rejected"]),
-  createdAt: z.string(),
-  approvedAt: z.string().nullable(),
+  createdAt: scalar.text,
+  approvedAt: scalar.nullableText,
 });
 const History = z
   .object({
-    balance: z.number(),
+    balance: scalar.number,
     ledger: z.array(
       z.object({
-        id: z.number(),
+        id: scalar.number,
         kind: z.enum(["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"]),
-        service: z.string().nullable(),
-        credits: z.number(),
-        balanceAfter: z.number(),
-        generationId: z.string().nullable(),
-        note: z.string().nullable(),
-        createdAt: z.string(),
+        service: scalar.nullableText,
+        credits: scalar.number,
+        balanceAfter: scalar.number,
+        generationId: scalar.nullableText,
+        note: scalar.nullableText,
+        createdAt: scalar.text,
       }),
     ),
     topups: z.array(Topup),
@@ -83,9 +88,7 @@ const ServiceParams = OrgParams.extend({
  * brain, its services switched per workspace, and its history. Top-ups stay at `POST …/media/topups`.
  */
 export function walletRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const wallet = () => deps.extras?.wallet ?? null;
   const walletOff = <C extends Context>(c: C) => apiError(c, 404, "wallet.off", "This server has no wallet");
   const refused = <C extends Context>(c: C, error: unknown) => {
@@ -94,49 +97,48 @@ export function walletRoutes(deps: AppDeps) {
     return apiError(c, 502, "wallet.unavailable", "The wallet isn't answering. Try again shortly.");
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/wallet",
+  workspace.get(
+    "/wallet",
     {
       summary: "The wallet's balance, packs, pricing and what it pays here, service by service (members)",
-      request: { params: OrgParams },
       responses: { 200: json(View), ...errors, 404: off },
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const w = wallet();
       if (!w) return walletOff(c);
-      return c.json(await walletView(w, c.get("user").id, c.req.valid("param").orgId), 200);
+      return c.json(await walletView(w, userId, orgId), 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/wallet/services/{serviceId}",
+  workspace.put(
+    "/wallet/services/{serviceId}",
     {
       summary: "Switch one of the wallet's services on or off here",
       description:
         "Needs `configure`. An id that isn't a service is 400 `wallet.unknown_service`. Recorded in the audit log as `wallet.service_changed`.",
-      request: { params: ServiceParams, body: body(z.object({ on: z.boolean() })) },
+      params: ServiceParams,
+      body: objectBody({ on: scalar.boolean }),
       responses: { 200: json(View), ...errors, 404: off },
     },
-    async (c) => {
+    async (c, params, userId) => {
       const w = wallet();
       if (!w) return walletOff(c);
-      const { orgId, serviceId } = c.req.valid("param");
-      return c.json(await setWalletService(w, c.get("user").id, orgId, serviceId, c.req.valid("json").on), 200);
+      const { orgId, serviceId } = params;
+      return c.json(await setWalletService(w, userId, orgId, serviceId, c.req.valid("json").on), 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/wallet/history",
+  workspace.get(
+    "/wallet/history",
     {
       summary: "The wallet's ledger and its top-ups (who manages billing)",
-      request: { params: OrgParams },
       responses: { 200: json(History), 502: unavailable, ...errors, 404: off },
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const w = wallet();
       if (!w) return walletOff(c);
       try {
-        return c.json(await walletHistory(w, c.get("user").id, c.req.valid("param").orgId), 200);
+        return c.json(await walletHistory(w, userId, orgId), 200);
       } catch (error) {
         return refused(c, error);
       }

@@ -1,4 +1,4 @@
-import { withoutQuotes } from "@dougbot/ui/quote";
+import { referenceProse } from "@dougbot/ui/quote";
 
 /**
  * Explicit composer skill mentions (`/skill:<slug>` and `$<slug>`, docs/adr/doug-0172-composer-slash-commands.md).
@@ -12,40 +12,24 @@ const SLUG_CHARS = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}";
 const DOLLAR_SLUG = '(?:^|[\\s([{"\'“‘])\\$([a-zA-Z][a-zA-Z0-9_-]{0,63})(?=$|[\\s.,;:!?\\])}"”’])';
 const SLASH_SKILL = new RegExp(`(?:^|[\\s([{"'“‘])/skill:(${SLUG_CHARS})(?=$|[\\s.,;:!?\\])}"”’])`, "g");
 
-const CURRENCY_TOKEN_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(?:[kmb])?)?(?:\/[a-zA-Z]{1,16})?$/i;
-
-/** Returns true for tokens right after `$` that represent prices or quantities (`$50`, `$10k`, `$9.99`, `$5-10`). */
+/** Every supported currency or quantity token starts with a digit. */
 export function isCurrencyAmountToken(rawAfterDollar: string): boolean {
-  const token = rawAfterDollar.trim();
-  if (!token) return false;
-  if (/^\d/.test(token)) return true;
-  return CURRENCY_TOKEN_RE.test(token);
+  return /^\d/.test(rawAfterDollar.trimStart());
 }
 
-/** Masks fenced code blocks and inline code spans while preserving string length for surrounding boundaries. */
-function stripCodeSegments(text: string): string {
-  const withoutFences = text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, (m) => " ".repeat(m.length));
-  return withoutFences.replace(/`[^`\n]+`/g, (m) => " ".repeat(m.length));
-}
+const DOLLAR_SKILL = new RegExp(DOLLAR_SLUG, "g");
 
-/** Extracts unique lowercased skill slugs invoked via `/skill:<slug>` or `$<slug>` outside code blocks. */
+/** Explicit slash commands precede dollar mentions, each in encounter order. */
 export function extractSkillMentions(text: string): string[] {
-  if (!text) return [];
-  const clean = stripCodeSegments(withoutQuotes(text));
-  const found: string[] = [];
-  const seen = new Set<string>();
-  const add = (raw: string | undefined) => {
-    const slug = raw?.trim().toLowerCase();
-    if (!slug || isCurrencyAmountToken(slug) || seen.has(slug)) return;
-    seen.add(slug);
-    found.push(slug);
-  };
-
-  for (const match of clean.matchAll(SLASH_SKILL)) add(match[1]);
-  const dollarRe = new RegExp(DOLLAR_SLUG, "g");
-  for (const match of clean.matchAll(dollarRe)) add(match[1]);
-
-  return found;
+  if (!text.includes("$") && !text.includes("/skill:")) return [];
+  const clean = referenceProse(text);
+  const found = new Set<string>();
+  for (const pattern of [SLASH_SKILL, DOLLAR_SKILL])
+    for (const match of clean.matchAll(pattern)) {
+      const slug = match[1];
+      if (slug && !isCurrencyAmountToken(slug)) found.add(slug.toLowerCase());
+    }
+  return [...found];
 }
 
 export interface RequestedSkillRef {

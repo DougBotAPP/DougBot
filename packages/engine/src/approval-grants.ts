@@ -1,8 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, gt, inArray, lt, schema } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, gt, inArray, lt, schema, sql } from "@dougbot/db";
 import { COMMAND_RULE_TOOL, decidesAgentApprovals, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { decideApprovals, requiresControlCard } from "./approvals";
-import { cachesEnabled, hasOrgResource } from "./cache";
+import { preparedFor } from "./cache";
 import { ownWords } from "./context/learn";
 import { delegatedWithoutWords } from "./doug-central-prefs";
 import { ForbiddenError } from "./errors";
@@ -150,21 +150,24 @@ const strings = (v: unknown, max: number) =>
     ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0))].slice(0, max)
     : [];
 
-/** Whether a card waits in this conversation: a bare "sim" may then be the answer to it. */
-export async function approvalWaits(db: Database, orgId: string, channelId: string): Promise<boolean> {
-  if (cachesEnabled()) {
-    const any = await hasOrgResource(orgId, "approvals", async () => {
-      const [row] = await db.select({ id: approvals.id }).from(approvals).where(eq(approvals.orgId, orgId)).limit(1);
-      return Boolean(row);
-    });
-    if (!any) return false;
-  }
-  const rows = await db
+const pendingCard = preparedFor((db) =>
+  db
     .select({ id: approvals.id })
     .from(approvals)
-    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending"), eq(approvals.channelId, channelId)))
-    .limit(1);
-  return rows.length > 0;
+    .where(
+      and(
+        eq(approvals.orgId, sql.placeholder("orgId")),
+        eq(approvals.status, "pending"),
+        eq(approvals.channelId, sql.placeholder("channelId")),
+      ),
+    )
+    .limit(1)
+    .prepare("pending_card_in_channel"),
+);
+
+/** A first pending card must be visible immediately, even after an empty read. */
+export async function approvalWaits(db: Database, orgId: string, channelId: string): Promise<boolean> {
+  return (await pendingCard(db).execute({ orgId, channelId })).length > 0;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { reviewFeedRows, usePortalOverview, useTasksUnread, useVideoReviews, useWhatsApp } from "@dougbot/client";
+import { reviewQueue, usePortalOverview, useTasksUnread, useVideoReviews, useWhatsApp } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
 import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
@@ -65,7 +65,7 @@ export function PlacesNav({ waiting }: { waiting: number }) {
     const counts = portalTotals(overview.data?.clients ?? []).counts;
     return counts.adjusting + counts.approved > 0;
   })();
-  const reviewsWaiting = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
+  const reviewsWaiting = reviewQueue(reviews.data ?? [], me.user.id).all.length;
   const reviewTotal = reviewsWaiting + waiting;
   const reviewAria = [
     reviewsWaiting > 0 ? t("lab.review.waitingMaterials", { count: reviewsWaiting }) : "",

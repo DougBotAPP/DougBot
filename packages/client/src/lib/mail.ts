@@ -18,7 +18,7 @@ import type {
 import type { Level } from "./access-levels";
 import { isRightHand } from "./right-hand";
 import { webmailOf } from "./text";
-import type { ReviewTool } from "./tool-review";
+import { effectiveLevel, type ReviewTool } from "./tool-review";
 
 /** The cards in the catalog's "Email" group. */
 export type MailChoice = "gmail" | "outlook" | "icloud" | "other";
@@ -240,7 +240,7 @@ export function mailReviewTools(t: TFunction, account: Pick<MailAccount, "offAct
 
 /** What the review's choices mean for the mailbox: actions turned off, and those that must ask. */
 export function mailActionsFrom(tools: ReviewTool[], levels: Record<string, ToolDecision>) {
-  const of = (tool: ReviewTool) => levels[tool.name] ?? tool.level;
+  const of = (tool: ReviewTool) => effectiveLevel(levels, tool);
   const names = (want: ToolDecision) =>
     tools.filter((tool) => of(tool) === want).map((tool) => tool.name as MailActionName);
   return {

@@ -62,12 +62,27 @@ export function useLinkCheck(orgId: string, channelId: string, draft: string, or
   const api = useApi();
   const rested = useRested(draft);
   const links = useMemo(() => (on ? draftLinks(rested) : []), [rested, on]);
-  const own = useMemo(() => links.filter((u) => isOwnFileLink(u, origin)), [links, origin]);
-  const outside = useMemo(() => links.filter((u) => !isOwnFileLink(u, origin)), [links, origin]);
+  const { own, outside } = useMemo(() => {
+    const own: string[] = [];
+    const outside: string[] = [];
+    for (const url of links) (isOwnFileLink(url, origin) ? own : outside).push(url);
+    return { own, outside };
+  }, [links, origin]);
   const ownQuery = useQuery<LinkCheck[]>({
     queryKey: sendCheckKeys.ownLinks(orgId, channelId, own),
-    queryFn: () => api.sendChecks.links(orgId, channelId, own),
-    enabled: own.length > 0,
+    // Send only paths automatically. Even a server with a different public origin cannot fetch a draft URL.
+    queryFn: async () => {
+      const paths = own.map((raw) => {
+        const url = new URL(raw);
+        return url.pathname + url.search;
+      });
+      const checks = await api.sendChecks.links(orgId, channelId, paths);
+      return own.flatMap((url, i) => {
+        const check = checks.find((c) => c.url === paths[i]);
+        return check ? [{ ...check, url }] : [];
+      });
+    },
+    enabled: draft === rested && own.length > 0,
     staleTime: 30_000,
     retry: false,
     meta: { quiet: true },
@@ -84,7 +99,8 @@ export function useLinkCheck(orgId: string, channelId: string, draft: string, or
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the outside links alone
   useEffect(() => reset(), [outside.join(" ")]);
   return {
-    links,
+    // While typing, neither a receipt nor the action for a previous link applies.
+    links: draft === rested ? links : [],
     results,
     /** Outside links not asked about yet. */
     pending,

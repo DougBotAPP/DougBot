@@ -59,51 +59,17 @@ export function subscribeBrand(heard: () => void): () => void {
  * those are words a person reads, not an address, since a host can't follow its name with a hyphen and a letter. The
  * character before is captured, not looked behind, for old engines.
  */
-const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/]|\.\w)/g;
-
-/**
- * The same name hyphenated, which the install scene, the German and Dutch compounds and the Indonesian gloss write
- * (`agentes-chat`, `agentes.chat-mu`'s sibling). Renamed only as a whole word: a path or a registry image
- * (`ghcr.io/agentes-chat/…`) and a repository slug (`agentes-chat/agentes-chat`) keep every letter, since the
- * character before or after is `/` or `-`.
- */
-const UPSTREAM_HYPHEN_NAME = "agentes-chat";
-const UPSTREAM_HYPHEN = /(^|[^\w@./:-])agentes-chat(?![\w/-]|\.\w)/g;
-
-/**
- * This build's name as a word, for a client's: the same rule, and a capital D so a lowercase address (`dougbot.app`)
- * never matches.
- */
-const BRAND_WORD = /(^|[^\w@./:-])DougBot(?![\w/-]|\.\w)/g;
-
-/**
- * `pattern`'s matches replaced by `name`, the captured character before kept. A function, never a `$`-template: a
- * client's name is text a person typed, and `"Doces R$1"` or `"A & B $&"` in it must reach the screen as written,
- * not be read as a replacement pattern.
- */
-const renamed = (text: string, pattern: RegExp, name: string): string =>
-  text.replace(pattern, (_match, before: string) => `${before}${name}`);
-
-/** A character no name or string carries: it holds a client's name still while the pass looks for the others. */
-const KEPT = "\u0000";
+const PRODUCT_WORD = /(^|[^\w@./:-])(?:agentes\.chat(?![\w/]|\.\w)|(?:agentes-chat|DougBot)(?![\w/-]|\.\w))/g;
 
 /** Keep the Cloud offering's own name and the attribution required by NOTICE on every client. */
 export const KEPT_KEYS: ReadonlySet<string> = new Set(["hosting.cloud.name", "settings.about.basedOn"]);
 
-const KEPT_LEAVES = new Set([...KEPT_KEYS].map((k) => k.slice(k.lastIndexOf(".") + 1)));
-
-/** Whether a path names one of `KEPT_KEYS`, at any depth above it: a language's tree may sit under its code. */
-const keptKey = (path: readonly string[]): boolean => {
-  const last = path[path.length - 1];
-  if (!last || !KEPT_LEAVES.has(last)) return false;
-  if (KEPT_KEYS.has(last)) return true;
-  let suffix = last;
-  for (let i = path.length - 2; i >= 0; i--) {
-    suffix = `${path[i]}.${suffix}`;
-    if (KEPT_KEYS.has(suffix)) return true;
-  }
+/** Catalog keys can be nested, dotted or prefixed by their language. Match whole segments only. */
+function keptKey(path: readonly string[]): boolean {
+  const full = `.${path.join(".")}`;
+  for (const key of KEPT_KEYS) if (full.endsWith(`.${key}`)) return true;
   return false;
-};
+}
 
 /**
  * The vendor's own phrases inside a sentence, held out of the rename: "DougBot Cloud", "DougBot plan". They name what
@@ -113,55 +79,28 @@ const keptKey = (path: readonly string[]): boolean => {
  */
 const VENDOR_PHRASES = /\bDougBot\s+(?:Cloud|plan)\b|\bplan(?:o|os)?\s+d[oa]s?\s+DougBot\b/gi;
 
-/** A character no name or string carries: the vendor phrases stand as placeholders with it while the rename runs. */
-const HELD = "\u0001";
-
-/**
- * `text` with the product's name as this server's, addresses left alone.
- *
- * Applied twice, the text reads the same as once: the client's name already standing in it is held out, so a name
- * that itself holds the build's (`DougBot Padaria`) is not renamed again by its own tail. The build's name is also
- * renamed first, before the upstream pass writes the client's name in, which keeps a name that starts with the
- * build's (`DougBot Padaria`) from being taken for one more. A string branded by the language files when they load
- * and again for the tab's title is what needs it.
- */
+/** Replace only original words, leaving existing client names, vendor phrases and literal dollar signs intact. */
 export function brandText(text: string): string {
+  if (!text.includes("agentes") && (!clientProductName || !text.includes(BRAND_NAME))) return text;
   const name = brandName();
-  const upstream = (text: string) => {
-    if (!text.includes("agentes")) return text;
-    let out = text.includes(UPSTREAM_NAME) ? renamed(text, UPSTREAM_WORD, name) : text;
-    if (out.includes(UPSTREAM_HYPHEN_NAME)) out = renamed(out, UPSTREAM_HYPHEN, name);
-    return out;
-  };
-  if (name === BRAND_NAME) return upstream(text);
-  // The vendor's own phrases are held out first, whatever else the name does: the plan it sells and the cloud it runs
-  // keep their name whichever client reads them (ADR doug-0032 §3). A name of free text may carry a marker itself;
-  // then the text takes the plain passes, exact once, and no phrase survives as a placeholder either.
-  const vendor = heldOut(text);
-  const markers = vendor.held.includes(HELD) || text.includes(KEPT) || name.includes(KEPT);
-  const brand = markers
-    ? (text: string) => upstream(renamed(text, BRAND_WORD, name))
-    : (text: string) => {
-        const parts = text.split(name);
-        const branded = upstream(renamed(parts.join(KEPT), BRAND_WORD, name));
-        return parts.length > 1 ? branded.split(KEPT).join(name) : branded;
-      };
-  return vendor.restore(brand(vendor.held));
+  const vendor = clientProductName ? text.matchAll(VENDOR_PHRASES) : undefined;
+  // Matches arrive in order, so neither search needs to revisit an earlier phrase.
+  let phrase = vendor?.next().value;
+  let at = clientProductName && (name.includes(BRAND_NAME) || name.includes("agentes")) ? text.indexOf(name) : -1;
+  return text.replace(PRODUCT_WORD, (match, before: string, offset: number) => {
+    const start = offset + before.length;
+    const end = offset + match.length;
+    while (phrase && phrase.index + phrase[0].length < end) phrase = vendor?.next().value;
+    if (phrase && phrase.index <= start) return match;
+    while (at >= 0 && at + name.length < end) at = text.indexOf(name, at + 1);
+    if (at >= 0 && at <= start) return match;
+    return before + name;
+  });
 }
 
-/** `text` with each vendor phrase swapped for `HELD` and its position, to put back after the rename. */
-function heldOut(text: string): { held: string; restore: (text: string) => string } {
-  const phrases: string[] = [];
-  const held = text.replace(VENDOR_PHRASES, (phrase) => {
-    phrases.push(phrase);
-    return `${HELD}${phrases.length - 1}${HELD}`;
-  });
-  if (phrases.length === 0) return { held, restore: (same) => same };
-  return {
-    held,
-    restore: (branded) =>
-      branded.replace(new RegExp(`${HELD}(\\d+)${HELD}`, "g"), (_m, at: string) => phrases[Number(at)] ?? ""),
-  };
+export function brandLeaf(text: string, path: readonly string[]): string {
+  const renamed = brandText(text);
+  return renamed !== text && keptKey(path) ? text : renamed;
 }
 
 /**
@@ -169,49 +108,33 @@ function heldOut(text: string): { held: string; restore: (text: string) => strin
  * as the same object, so a tree that never names the product is returned untouched. Functions and other values stay.
  * A key in `KEPT_KEYS` names the vendor, not the product, and its string stays as written.
  */
-export function brandTree<T>(tree: T, path: readonly string[] = []): T {
+export function brandTree<T>(tree: T, path: readonly string[] = [], index?: WeakMap<object, string[]>): T {
   const stack = [...path];
   const walk = (node: unknown): unknown => {
-    if (typeof node === "string") return keptKey(stack) ? node : brandText(node);
-    if (Array.isArray(node)) {
-      let out: unknown[] | null = null;
-      for (let i = 0; i < node.length; i++) {
-        const item = node[i];
-        stack.push(String(i));
-        const next = walk(item);
-        stack.pop();
-        if (next !== item) {
-          out ??= node.slice(0, i);
-          out.push(next);
-        } else if (out) {
-          out.push(item);
-        }
-      }
-      return out ?? node;
-    }
+    if (typeof node === "string") return brandLeaf(node, stack);
     if (node && typeof node === "object") {
-      let out: Record<string, unknown> | null = null;
-      const keys = Object.keys(node);
+      let out: object | undefined;
       const record = node as Record<string, unknown>;
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i] as string;
+      // Immutable catalogs opt in. Keep candidate keys, never rendered words or a path-dependent decision.
+      const keys = index?.get(node);
+      const candidates = index && !keys ? ([] as string[]) : undefined;
+      for (const key of keys ?? Object.keys(record)) {
         const value = record[key];
+        if (candidates && typeof value === "string" && !value.includes(BRAND_NAME) && !value.includes("agentes"))
+          continue;
         stack.push(key);
         const next = walk(value);
         stack.pop();
-        if (next !== value) {
-          if (!out) {
-            out = {};
-            for (let j = 0; j < i; j++) {
-              const prev = keys[j] as string;
-              out[prev] = record[prev];
-            }
-          }
-          out[key] = next;
-        } else if (out) {
-          out[key] = value;
-        }
+        if (
+          candidates &&
+          (typeof value === "string" || (value && typeof value === "object" && index?.get(value)?.length))
+        )
+          candidates.push(key);
+        if (next === value) continue;
+        out ??= Array.isArray(node) ? node.slice() : { ...record };
+        (out as Record<string, unknown>)[key] = next;
       }
+      if (candidates) index?.set(node, candidates);
       return out ?? node;
     }
     return node;

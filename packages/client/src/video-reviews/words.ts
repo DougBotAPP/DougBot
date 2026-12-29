@@ -1246,11 +1246,24 @@ export function voiceFailure(w: ReviewWords, error: unknown): string | null {
  */
 export function reviewLinksIn(text: string): { orgId: string; reviewId: string }[] {
   const out: { orgId: string; reviewId: string }[] = [];
+  if (!text.includes("/")) return out;
+  const seen = new Set<string>();
   for (const m of text.matchAll(/\/org\/([0-9a-f-]{36})\/review\/([0-9a-f-]{36})(?![0-9a-z-])/gi)) {
     const [, orgId, reviewId] = m;
-    if (orgId && reviewId && !out.some((r) => r.reviewId === reviewId)) out.push({ orgId, reviewId });
+    if (!orgId || !reviewId || seen.has(reviewId)) continue;
+    seen.add(reviewId);
+    out.push({ orgId, reviewId });
   }
   return out;
+}
+
+/** The reviews a message points at: links in its words, and the decision a person sent (`meta.videoReview`). */
+export function linkedReviewIds(links: ReturnType<typeof reviewLinksIn>, orgId: string, meta: unknown): string[] {
+  const ids = links.filter((l) => l.orgId === orgId).map((l) => l.reviewId);
+  const decided =
+    meta && typeof meta === "object" ? (meta as { videoReview?: { id?: unknown } }).videoReview?.id : undefined;
+  if (typeof decided === "string" && !ids.includes(decided)) ids.push(decided);
+  return ids;
 }
 
 const two = (n: number) => String(n).padStart(2, "0");

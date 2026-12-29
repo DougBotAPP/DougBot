@@ -41,15 +41,14 @@ interface Entry {
 
 export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
   const entries = new Map<unknown, Entry>();
+  const visibleEntries = new Set<Entry>();
   let seq = 0;
   let queued = false;
 
   const assign = (): void => {
     const { glassLimit, aliveLimit } = limits();
-    const shown: Entry[] = [];
-    for (const e of entries.values()) {
-      if (e.visible) shown.push(e);
-    }
+    queued = false;
+    const shown = [...visibleEntries];
     shown.sort(
       (a, b) =>
         b.priority - a.priority ||
@@ -57,10 +56,12 @@ export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
         Number(b.tier === "chapado") - Number(a.tier === "chapado") ||
         a.seq - b.seq,
     );
-    for (let i = 0; i < shown.length; i++) {
-      const e = shown[i];
-      if (!e) continue;
+    let i = 0;
+    for (const e of shown) {
+      // An earlier onTier callback may have unmounted or replaced this face.
+      if (!visibleEntries.has(e)) continue;
       const tier: BotTier = i < glassLimit ? "vidro" : i < aliveLimit ? "chapado" : "parado";
+      i++;
       if (tier === e.tier) continue;
       e.tier = tier;
       e.onTier(tier);
@@ -71,47 +72,53 @@ export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
     if (queued) return;
     queued = true;
     queueMicrotask(() => {
-      queued = false;
-      assign();
+      if (queued) assign();
     });
   };
 
+  function remove(entry: Entry) {
+    if (entries.get(entry.key) !== entry) return;
+    entries.delete(entry.key);
+    if (visibleEntries.delete(entry) && entry.tier !== "parado") schedule();
+  }
   return {
     join(key, { priority, visible, onTier }) {
       const entry: Entry = { key, priority, seq: seq++, visible, tier: "parado", onTier };
+      const previous = entries.get(key);
+      if (previous) remove(previous);
       entries.set(key, entry);
-      if (visible) schedule();
+      if (visible) {
+        visibleEntries.add(entry);
+        schedule();
+      }
       return {
         get tier() {
           return entry.tier;
         },
         setPriority(p) {
-          if (p === entry.priority) return;
+          if (entries.get(key) !== entry || p === entry.priority) return;
           entry.priority = p;
           if (entry.visible) schedule();
         },
         setVisible(v) {
-          if (v === entry.visible) return;
+          if (entries.get(key) !== entry || v === entry.visible) return;
           entry.visible = v;
+          if (v) visibleEntries.add(entry);
+          else visibleEntries.delete(entry);
           schedule();
         },
-        stop() {
-          entries.delete(key);
-          if (entry.visible && entry.tier !== "parado") schedule();
-        },
+        stop: () => remove(entry),
       };
     },
     assign,
     counts() {
-      const counts = { vidro: 0, chapado: 0, parado: 0, offscreen: 0 };
-      for (const e of entries.values()) {
-        if (!e.visible) counts.offscreen++;
-        else counts[e.tier]++;
-      }
+      const counts = { vidro: 0, chapado: 0, parado: 0, offscreen: entries.size - visibleEntries.size };
+      for (const e of visibleEntries) counts[e.tier]++;
       return counts;
     },
     reset() {
       entries.clear();
+      visibleEntries.clear();
       seq = 0;
       queued = false;
     },

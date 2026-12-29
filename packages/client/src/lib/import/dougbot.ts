@@ -1,5 +1,6 @@
+import { IMPORT_FORMATS, NOTE_KINDS } from "@dougbot/tokens/imports";
 import { normalizeAppearance } from "@dougbot/tokens/look";
-import type { ApiRule, BundleNote, BundleTodo } from "../../api/types";
+import type { ApiRule, BundleTodo } from "../../api/types";
 import {
   cleanUrl,
   cronTrigger,
@@ -22,11 +23,9 @@ import {
  * `EXPORT_PROMPT`. Read like any other source: nothing in it is trusted.
  */
 
-const FORMAT = "dougbot.bundle";
-const LEGACY_FORMAT = "agenteschat.bundle";
+const [FORMAT, LEGACY_FORMAT] = IMPORT_FORMATS;
 const OWN_APPS = new Set(["dougbot", "agenteschat"]);
 const isBundleFormat = (format: unknown) => format === FORMAT || format === LEGACY_FORMAT;
-const NOTE_KINDS: BundleNote["kind"][] = ["fact", "preference", "decision", "note", "lesson"];
 const TODO_KINDS: BundleTodo["kind"][] = ["connection", "app", "secret", "model", "file"];
 const LEFT_OUT_KINDS = new Set<string>([
   "skill",

@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import type { MediaModel, MediaPack, MediaRef, MediaRefKind, MediaRequest } from "@dougbot/tokens/media";
 
 /**
  * The Zim Mídia service (ADR doug-0011): image and video generation through the Zim's provider accounts, paid from
@@ -6,156 +7,25 @@ import { createHash, createHmac } from "node:crypto";
  * calls (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`) and never hands an address of the service to a browser.
  */
 
-/** What a video model takes besides the prompt, as the Zim Studio offers it. */
-export interface MediaInputs {
-  /** Reference images (multi-reference). */
-  images: number;
-  /** Reference videos. */
-  videos: number;
-  /** Reference audios. */
-  audios: number;
-  firstFrame: boolean;
-  /** A last frame, only with a first one. */
-  lastFrame: boolean;
-  /** A quality that takes another number of reference images than `images`. */
-  imagesByQuality?: Record<string, number>;
-  /** References or frames, never both in one request. */
-  framesOrRefs?: boolean;
-  /** The only picture it takes is the first frame. */
-  firstFrameOnly?: boolean;
-}
+export {
+  MEDIA_MODES,
+  type MediaInputs,
+  type MediaMode,
+  type MediaModeEntry,
+  type MediaModel,
+  type MediaPack,
+  type MediaRef,
+  type MediaRefKind,
+  type MediaRefPrice,
+  type MediaRequest,
+  type MediaRequestMode,
+} from "@dougbot/tokens/media";
 
-/**
- * The Studio's names for what a quality does: `text_to_video`, `multi_reference`, `first_n_last_frames`,
- * `video_reference`, `edit`, `extend`.
- */
-export type MediaMode = string;
-
-/** The modes a request may name (`MediaRequest.mode`); without one the service works it out from the files. */
-export const MEDIA_MODES = [
-  "text_to_video",
-  "multi_reference",
-  "first_n_last_frames",
-  "video_reference",
-  "edit",
-  "extend",
-] as const;
-/**
- * A request's mode: one of `MEDIA_MODES`, or a newer one a catalog v2 names in a model's `modes`
- * (docs/adr/doug-0168-media-catalog-in-the-cloud.md); the service holds each model to its own.
- */
-export type MediaRequestMode = string;
 /** What a request's `mode` may look like, whatever the catalog names. */
 export const MEDIA_MODE_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 
-/**
- * One way in a video model offers at one quality, as a catalog v2 describes it
- * (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the slots the page draws and the service's name for it, so a
- * mode added in the cloud shows on every server without an update.
- */
-export interface MediaModeEntry {
-  /** The page's name: `text`, `first`, `frames`, `references`, `video_reference`, `edit`, `extend`, or a newer one. */
-  id: string;
-  /** The service's name, sent as the request's `mode`. */
-  service: string;
-  /** For a mode the apps have no words for: its name and a line about it, by language (`pt`, `en`). */
-  label?: Record<string, string>;
-  hint?: Record<string, string>;
-  firstFrame: boolean;
-  lastFrame: boolean;
-  /** The one video the mode works on, its own large slot. */
-  video: boolean;
-  images: number;
-  videos: number;
-  audios: number;
-  /** The modes to fall back on when this one isn't offered any more, nearest first. */
-  near?: string[];
-}
-
-/**
- * What reference pictures add to a price (a catalog v2's): each one past the first `free` costs `credits`; `base` is
- * an image's price before rounding, which the service rounds once with them.
- */
-export interface MediaRefPrice {
-  free: number;
-  credits: number;
-  base?: number;
-}
-
 /** The catalog version this server reads (`GET /v1/catalog?v=2`). */
 export const MEDIA_CATALOG_VERSION = 2;
-
-export interface MediaModel {
-  id: string;
-  kind: "image" | "video";
-  label: string;
-  description: string;
-  /** What it's best at, a few words (newer catalogs). */
-  bestFor?: string;
-  /** Just added to the catalog (newer catalogs). */
-  isNew?: boolean;
-  qualities: string[];
-  defaultQuality: string;
-  aspects: string[];
-  /** Only where the aspects change with the quality. */
-  aspectsByQuality?: Record<string, string[]>;
-  /** Images: how many reference pictures (0 takes none). */
-  maxRefs?: number;
-  /** Videos. */
-  durations?: { min: number; max: number; fixed?: number[]; default: number };
-  audio?: "optional" | "always" | "none";
-  /** The older form of `inputs.firstFrame`. */
-  firstFrame?: boolean;
-  inputs?: MediaInputs;
-  modesByQuality?: Record<string, MediaMode[]>;
-  prices: Record<string, number | { perSecond: boolean; credits: number; silentCredits: number }>;
-  /** Catalog v2: the ways in per quality, read before `inputs` and `modesByQuality`. */
-  modes?: Record<string, MediaModeEntry[]>;
-  /** Catalog v2: whose model it is, for its logo (`zim`, `google`, `bytedance`…). */
-  brand?: string;
-  /** Catalog v2: what reference pictures add per quality, where they cost anything. */
-  refPrices?: Record<string, MediaRefPrice>;
-}
-
-export interface MediaPack {
-  id: string;
-  brl: number;
-  credits: number;
-  highlight?: boolean;
-}
-
-export interface MediaRequest {
-  model: string;
-  prompt: string;
-  quality?: string;
-  aspect?: string;
-  seconds?: number;
-  audio?: boolean;
-  /** Tokens from `uploadRef`: reference images. */
-  refs?: string[];
-  /** An image token. */
-  firstFrame?: string;
-  /** An image token, only with `firstFrame`. */
-  lastFrame?: string;
-  /** Video tokens. */
-  videoRefs?: string[];
-  /** Audio tokens. */
-  audioRefs?: string[];
-  /**
-   * What to do with the files, the Studio's mode: an `edit` or `extend` changes or continues the one video in
-   * `videoRefs`, where the same files alone would read as references. Left out, the service works it out.
-   */
-  mode?: MediaRequestMode;
-}
-
-export type MediaRefKind = "image" | "video" | "audio";
-
-/** A file the service keeps for a day to hand its provider; `seconds` for a video or an audio, measured there. */
-export interface MediaRef {
-  ref: string;
-  kind: MediaRefKind;
-  seconds?: number;
-}
 
 export interface MediaQuote {
   model: string;

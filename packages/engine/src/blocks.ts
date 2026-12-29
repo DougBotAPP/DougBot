@@ -1,5 +1,5 @@
 import { type PubSub, StorageError } from "@dougbot/adapters";
-import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
+import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { type BlockSpec, type OpeningPick, parseBlockSpec, specActs, videoHooks } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
@@ -13,8 +13,10 @@ import {
   getArtifact,
   updateArtifact,
 } from "./artifacts";
-import { runAuthorityById } from "./authority";
+import { runAuthorityById, UUID } from "./authority";
+import { batchRows } from "./batch-by-id";
 import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
+import { caches, cachesEnabled } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { getChannelCached } from "./context";
 import { groundCreativeBlock } from "./creative-review";
@@ -35,11 +37,12 @@ import { projectManagementOn } from "./project-management";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
 import { onceInListing } from "./tools/listing-memo";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { failed, str, withToolErrors } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+import { userNamesOf } from "./user-names";
 import { personCardPlace } from "./works";
 
-const { agentRuns, agents, artifacts, channelMembers, channels, choiceAnswers, messages, pollVotes, polls, users } =
-  schema;
+const { agentRuns, agents, artifacts, channelMembers, channels, choiceAnswers, messages, pollVotes, polls } = schema;
 
 /**
  * What lives in a conversation and not in the Drive (ADR 0113). A file is for keeping; a block is for using now: a
@@ -134,11 +137,6 @@ A draw:
 
 Only if parts cannot show it (game, drawing), send html instead: inline script and canvas, no <html>, <body> or network. Colors: --ink, --muted, --raised, --line, --s1 to --s6. Share state via agentes.set(name, value), agentes.on(s => ...), agentes.draw(name, options). It runs only when a person presses it.`;
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 const actorOf = async (ctx: ToolContext, db: Database) => {
   const place = await personCardPlace(db, ctx);
   return {
@@ -150,45 +148,51 @@ const actorOf = async (ctx: ToolContext, db: Database) => {
   };
 };
 
-export interface PollVote {
-  userId: string;
-  option: number;
-}
+export type PollVote = AppApi.PollVote;
 
 /** A poll as the apps draw it; its question and options are the artifact's content (`poll.updated`). */
-export interface PollView {
-  id: string;
-  closesAt: string;
-  closedAt: string | null;
-  /** How many people can answer: the conversation's members, or more when others voted. */
-  people: number;
-  votes: PollVote[];
-}
+export type PollView = AppApi.Poll;
 
-async function memberCount(db: Database, channelId: string) {
-  const [row] = await db
-    .select({ n: count() })
+const memberCounts = batchRows((db, orgId, ids) =>
+  db
+    .select({ id: channelMembers.channelId, n: count() })
     .from(channelMembers)
-    .where(and(eq(channelMembers.channelId, channelId), isNotNull(channelMembers.userId)));
-  return row?.n ?? 0;
-}
+    .where(
+      and(eq(channelMembers.orgId, orgId), inArray(channelMembers.channelId, ids), isNotNull(channelMembers.userId)),
+    )
+    .groupBy(channelMembers.channelId),
+);
+
+// Read the closing time and votes in the same snapshot. A voter can mark several options.
+const pollRows = batchRows((db, orgId, ids) =>
+  db
+    .select({
+      id: polls.artifactId,
+      closesAt: polls.closesAt,
+      closedAt: polls.closedAt,
+      votes: sql<
+        PollVote[]
+      >`coalesce(json_agg(json_build_object('userId', ${pollVotes.userId}, 'option', ${pollVotes.option})
+      order by ${pollVotes.createdAt}, ${pollVotes.id}) filter (where ${pollVotes.id} is not null), '[]'::json)`,
+    })
+    .from(polls)
+    .leftJoin(pollVotes, and(eq(pollVotes.orgId, polls.orgId), eq(pollVotes.artifactId, polls.artifactId)))
+    .where(and(eq(polls.orgId, orgId), inArray(polls.artifactId, ids)))
+    .groupBy(polls.artifactId),
+);
 
 async function loadPollView(db: Database, orgId: string, artifactId: string, channelId: string): Promise<PollView> {
-  const [poll] = await db
-    .select()
-    .from(polls)
-    .where(and(eq(polls.artifactId, artifactId), eq(polls.orgId, orgId)));
+  const [poll, members] = await Promise.all([
+    pollRows(db, orgId, artifactId.toLowerCase()),
+    memberCounts(db, orgId, channelId.toLowerCase()),
+  ]);
   if (!poll) throw new NotFoundError("Poll not found");
-  const votes = await db
-    .select({ userId: pollVotes.userId, option: pollVotes.option })
-    .from(pollVotes)
-    .where(eq(pollVotes.artifactId, artifactId));
-  const voters = new Set(votes.map((v) => v.userId)).size;
+  const votes = poll.votes.map((v) => ({ ...v }));
   return {
     id: artifactId,
     closesAt: poll.closesAt.toISOString(),
     closedAt: poll.closedAt?.toISOString() ?? null,
-    people: Math.max(voters, await memberCount(db, channelId)),
+    people: Math.max(new Set(votes.map((v) => v.userId)).size, members?.n ?? 0),
     votes,
   };
 }
@@ -247,14 +251,12 @@ async function resultText(
   poll: PollView,
 ): Promise<string> {
   const ids = [...new Set(poll.votes.map((v) => v.userId))];
-  const people = ids.length
-    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))
-    : [];
-  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "someone";
-  const lines = content.options.map((label, i) => {
-    const who = poll.votes.filter((v) => v.option === i).map((v) => nameOf(v.userId));
-    return `- ${label}: ${who.length}${who.length ? ` (${who.join(", ")})` : ""}`;
-  });
+  const names = await userNamesOf(db, ids);
+  const byOption = content.options.map(() => [] as string[]);
+  for (const { option, userId } of poll.votes) byOption[option]?.push(names.get(userId) ?? "someone");
+  const lines = byOption.map(
+    (who, i) => `- ${content.options[i]}: ${who.length}${who.length ? ` (${who.join(", ")})` : ""}`,
+  );
   return `"${content.question}"\n${lines.join("\n")}\n${ids.length} of ${poll.people} people answered.`;
 }
 
@@ -332,20 +334,40 @@ async function replyAsPerson(
   deps: ReplyDeps,
   userId: string,
   orgId: string,
-  a: { channelId: string | null; threadId: string | null; createdBy: { id: string } },
+  a: { id: string; channelId: string | null; threadId: string | null; createdBy: { id: string } },
   text: string,
   meta: Record<string, unknown>,
   clientId?: string | null,
+  recordChoice?: (tx: Executor, messageId: string) => Promise<void>,
 ): Promise<MessageView> {
   if (!a.channelId) throw new NotFoundError("Not in a conversation");
   const [where] = await deps.db
-    .select({ kind: channels.kind, handle: agents.handle })
+    .select({
+      kind: channels.kind,
+      handle: agents.handle,
+      // Preserve the conflict response before checking posting rights or consulting a judge.
+      ...(recordChoice
+        ? {
+            answered: sql<number>`(select 1 from ${choiceAnswers}
+        where ${choiceAnswers.artifactId} = ${a.id} and ${choiceAnswers.orgId} = ${orgId}
+        and not (${abandonedChoice()}))`,
+          }
+        : {}),
+    })
     .from(channels)
     .leftJoin(agents, and(eq(agents.orgId, orgId), eq(agents.id, a.createdBy.id)))
     .where(and(eq(channels.id, a.channelId), eq(channels.orgId, orgId)));
+  if (where?.answered) throw alreadyAnswered();
   // Other agents may be in the channel: the answer goes to the one that asked.
   const body = where?.handle && where.kind !== "dm" ? `@${where.handle} ${text}` : text;
-  return postPersonMessage(deps, userId, orgId, a.channelId, { body, threadId: a.threadId, clientId, meta });
+  return postPersonMessage(
+    deps,
+    userId,
+    orgId,
+    a.channelId,
+    { body, threadId: a.threadId, clientId, meta },
+    { recordChoice },
+  );
 }
 
 /**
@@ -354,48 +376,36 @@ async function replyAsPerson(
  */
 export type ChoicesView = AppApi.Choices;
 
-/**
- * A claim whose message was never posted (the process died between the two steps) stops holding the card after this:
- * the card opens again. Posting can wait on the judge, so it is far longer than a post takes.
- */
+// Older servers could leave a claim behind without posting the message.
 const UNPOSTED_CLAIM_MS = 5 * 60_000;
-const unposted = (artifactId: string) =>
-  and(
-    eq(choiceAnswers.artifactId, artifactId),
-    isNull(choiceAnswers.messageId),
-    lt(choiceAnswers.createdAt, new Date(Date.now() - UNPOSTED_CLAIM_MS)),
-  );
+const alreadyAnswered = () => new ConflictError("This card was already answered", "choices.answered");
+const abandonedChoice = () =>
+  and(isNull(choiceAnswers.messageId), lt(choiceAnswers.createdAt, new Date(Date.now() - UNPOSTED_CLAIM_MS)));
 
-/** The written answers a reply carries (`meta.choiceReply.others`), the person's message being where they live. */
-async function writtenAnswers(db: Database, orgId: string, messageId: string) {
-  const [row] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
-    .limit(1);
-  const others = (row?.meta.choiceReply as { others?: unknown } | undefined)?.others;
-  return Array.isArray(others) && others.every((o) => o === null || typeof o === "string")
-    ? (others as (string | null)[])
-    : undefined;
-}
+const replies = batchRows((db, orgId, ids) =>
+  db
+    .select({
+      id: choiceAnswers.artifactId,
+      userId: choiceAnswers.userId,
+      picks: choiceAnswers.picks,
+      messageId: choiceAnswers.messageId,
+      createdAt: choiceAnswers.createdAt,
+      others: sql<unknown>`${messages.meta} -> 'choiceReply' -> 'others'`,
+    })
+    .from(choiceAnswers)
+    .leftJoin(messages, and(eq(messages.orgId, choiceAnswers.orgId), eq(messages.id, choiceAnswers.messageId)))
+    .where(and(eq(choiceAnswers.orgId, orgId), inArray(choiceAnswers.artifactId, ids))),
+);
 
 async function loadChoicesView(db: Database, orgId: string, artifactId: string): Promise<ChoicesView> {
-  const [row] = await db
-    .select()
-    .from(choiceAnswers)
-    .where(and(eq(choiceAnswers.artifactId, artifactId), eq(choiceAnswers.orgId, orgId)));
-  const lost = row && !row.messageId && row.createdAt.getTime() < Date.now() - UNPOSTED_CLAIM_MS;
-  if (!row || lost) return { id: artifactId, answer: null };
-  const others = row.messageId ? await writtenAnswers(db, orgId, row.messageId) : undefined;
+  const row = await replies(db, orgId, artifactId.toLowerCase());
+  if (!row || (!row.messageId && row.createdAt.getTime() < Date.now() - UNPOSTED_CLAIM_MS))
+    return { id: artifactId, answer: null };
+  const { userId, picks, messageId, createdAt, others } = row;
+  const written = Array.isArray(others) && others.every((o) => o === null || typeof o === "string");
   return {
     id: artifactId,
-    answer: {
-      userId: row.userId,
-      picks: row.picks,
-      messageId: row.messageId,
-      at: row.createdAt.toISOString(),
-      ...(others ? { others } : {}),
-    },
+    answer: { userId, picks, messageId, at: createdAt.toISOString(), ...(written ? { others } : {}) },
   };
 }
 
@@ -447,13 +457,6 @@ export async function answerChoices(
   if (picks.length !== questions.length || !picks.every(fits))
     throw new ValidationError("Pick an option or write an answer for each question");
   const wrote = others.some((o) => o !== null);
-  await deps.db.delete(choiceAnswers).where(unposted(artifactId));
-  const [claimed] = await deps.db
-    .insert(choiceAnswers)
-    .values({ artifactId, orgId, userId, picks })
-    .onConflictDoNothing()
-    .returning({ artifactId: choiceAnswers.artifactId });
-  if (!claimed) throw new ConflictError("This card was already answered", "choices.answered");
   const message = await replyAsPerson(
     deps,
     userId,
@@ -462,12 +465,20 @@ export async function answerChoices(
     choiceReplyText(questions, picks, others),
     { choiceReply: { id: a.id, title: a.title, ...(wrote ? { others } : {}) } },
     input.clientId,
-  ).catch(async (error: unknown) => {
-    // Not sent: the card stays open for another try.
-    await deps.db.delete(choiceAnswers).where(eq(choiceAnswers.artifactId, artifactId));
-    throw error;
-  });
-  await deps.db.update(choiceAnswers).set({ messageId: message.id }).where(eq(choiceAnswers.artifactId, artifactId));
+    async (tx, messageId) => {
+      const reply = { userId, picks, messageId, createdAt: new Date() };
+      const [claimed] = await tx
+        .insert(choiceAnswers)
+        .values({ artifactId, orgId, ...reply })
+        .onConflictDoUpdate({
+          target: choiceAnswers.artifactId,
+          set: reply,
+          setWhere: and(eq(choiceAnswers.orgId, orgId), abandonedChoice()),
+        })
+        .returning({ id: choiceAnswers.artifactId });
+      if (!claimed) throw alreadyAnswered();
+    },
+  );
   const choices = await loadChoicesView(deps.db, orgId, artifactId);
   await publishChannelEvent(deps.pubsub, { type: "choices.updated", channelId: a.channelId, choices });
   return { choices, message };
@@ -575,38 +586,34 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Start a vote: ${cutText(str(input.question), 60)}` }),
-    async execute(input, ctx) {
-      try {
-        const hours = typeof input.closes_in_hours === "number" ? input.closes_in_hours : DEFAULT_POLL_HOURS;
-        const closesAt = new Date(Date.now() + Math.min(MAX_POLL_HOURS, Math.max(1, hours)) * 3600_000);
-        const question = str(input.question);
-        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
-          title: question,
-          content: {
-            kind: "poll",
-            question,
-            options: (input.options as string[]) ?? [],
-            multiple: input.multiple === true,
-          },
+    execute: withToolErrors(async (input, ctx) => {
+      const hours = typeof input.closes_in_hours === "number" ? input.closes_in_hours : DEFAULT_POLL_HOURS;
+      const closesAt = new Date(Date.now() + Math.min(MAX_POLL_HOURS, Math.max(1, hours)) * 3600_000);
+      const question = str(input.question);
+      const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
+        title: question,
+        content: {
+          kind: "poll",
+          question,
+          options: (input.options as string[]) ?? [],
+          multiple: input.multiple === true,
+        },
+      });
+      await deps.db.transaction(async (tx) => {
+        await tx.insert(polls).values({ artifactId: a.id, orgId: ctx.orgId, runId: ctx.runId, closesAt });
+        await enqueue(tx, {
+          orgId: ctx.orgId,
+          kind: POLL_CLOSE_JOB,
+          payload: { artifactId: a.id },
+          dedupeKey: `${POLL_CLOSE_JOB}:${a.id}`,
+          runAt: closesAt,
         });
-        await deps.db.transaction(async (tx) => {
-          await tx.insert(polls).values({ artifactId: a.id, orgId: ctx.orgId, runId: ctx.runId, closesAt });
-          await enqueue(tx, {
-            orgId: ctx.orgId,
-            kind: POLL_CLOSE_JOB,
-            payload: { artifactId: a.id },
-            dedupeKey: `${POLL_CLOSE_JOB}:${a.id}`,
-            runAt: closesAt,
-          });
-        });
-        return {
-          content: `The vote is in your reply. It closes on ${closesAt.toISOString()} or when everyone has voted, and you'll hear the result then. Say in a line what you're asking and end your turn.`,
-          data: { artifact: { id: a.id, version: a.version, title: a.title } },
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+      });
+      return {
+        content: `The vote is in your reply. It closes on ${closesAt.toISOString()} or when everyone has voted, and you'll hear the result then. Say in a line what you're asking and end your turn.`,
+        data: { artifact: { id: a.id, version: a.version, title: a.title } },
+      };
+    }),
   };
 
   const askChoices: ToolDefinition = {
@@ -650,32 +657,28 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Ask: ${cutText(str(input.title), 60)}` }),
-    async execute(input, ctx) {
-      try {
-        const questions = (input.questions as ChoiceQuestion[]) ?? [];
-        if (await toldNotToAsk(deps.db, ctx.orgId, ctx.triggerMessageId)) return { content: TOLD_NOT_TO_ASK };
-        if (
-          questions.length > 0 &&
-          questions.every((q) =>
-            asksNothingReal(
-              str(q.question),
-              (q.options ?? []).map((o) => str(o.label)),
-            ),
-          )
+    execute: withToolErrors(async (input, ctx) => {
+      const questions = (input.questions as ChoiceQuestion[]) ?? [];
+      if (await toldNotToAsk(deps.db, ctx.orgId, ctx.triggerMessageId)) return { content: TOLD_NOT_TO_ASK };
+      if (
+        questions.length > 0 &&
+        questions.every((q) =>
+          asksNothingReal(
+            str(q.question),
+            (q.options ?? []).map((o) => str(o.label)),
+          ),
         )
-          return { content: ASKS_NOTHING_REAL };
-        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
-          title: str(input.title).trim(),
-          content: { kind: "choices", questions },
-        });
-        return {
-          content: "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
-          data: { artifact: { id: a.id, version: a.version, title: a.title } },
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+      )
+        return { content: ASKS_NOTHING_REAL };
+      const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
+        title: str(input.title).trim(),
+        content: { kind: "choices", questions },
+      });
+      return {
+        content: "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
+        data: { artifact: { id: a.id, version: a.version, title: a.title } },
+      };
+    }),
   };
 
   // A run that lists every tool has it whoever is behind the run, and is told why it can't use it when nobody can pick.
@@ -702,9 +705,30 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What the apps draw as a card in the conversation rather than a file's tile: its height depends on what it holds. */
 const CARD_KINDS = ["block", "poll", "choices"] as const;
+
+// Kind never changes. A hit can classify a card, but opening it still checks the reader and version.
+async function artifactKinds(db: Executor, orgId: string, ids: string[]) {
+  const kinds = new Map<string, string>();
+  const missing = new Set<string>();
+  const shared = cachesEnabled(db);
+  for (const id of ids) {
+    const row = shared ? (caches.artifacts.get(`${orgId}:${id}`) as { kind: string } | null | undefined) : undefined;
+    if (row) kinds.set(id, row.kind);
+    else missing.add(id);
+  }
+  if (missing.size) {
+    const rows = await db
+      .select({ id: artifacts.id, kind: artifacts.kind })
+      .from(artifacts)
+      .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, [...missing])));
+    for (const row of rows) kinds.set(row.id, row.kind);
+  }
+  return kinds;
+}
+const isCard = (kind?: string) => (CARD_KINDS as readonly string[]).includes(kind ?? "");
+
 /**
  * The line a reply posts for what it carries when it wrote no words of its own: "File saved." only where a file is
  * among it. A card an agent put in the conversation (a question, a vote, a live block) is no file saved: a question and
@@ -718,25 +742,17 @@ export async function cardOrFileLine(
 ): Promise<{ body: string; code?: { code: string; params?: Record<string, string> } }> {
   const own = (attached ?? []).filter((a) => !a.app);
   if (own.length === 0) return { body: "" };
-  const rows = await db
-    .select({ id: artifacts.id, kind: artifacts.kind })
-    .from(artifacts)
-    .where(
-      and(
-        eq(artifacts.orgId, orgId),
-        inArray(
-          artifacts.id,
-          own.map((a) => a.id),
-        ),
-      ),
-    );
-  const kinds = new Map(rows.map((r) => [r.id, r.kind]));
-  const isCard = (id: string) => (CARD_KINDS as readonly string[]).includes(kinds.get(id) ?? "");
-  if (!own.every((a) => isCard(a.id))) return { body: "File saved.", code: { code: "file_saved" } };
+  const kinds = await artifactKinds(
+    db,
+    orgId,
+    own.map((a) => a.id.toLowerCase()),
+  );
+  const kindOf = (a: { id: string }) => kinds.get(a.id.toLowerCase());
+  if (!own.every((a) => isCard(kindOf(a)))) return { body: "File saved.", code: { code: "file_saved" } };
   // A question first: it is what waits on the person.
-  const card = own.find((a) => kinds.get(a.id) === "choices") ?? own.find((a) => kinds.get(a.id) === "poll") ?? own[0];
+  const card = own.find((a) => kindOf(a) === "choices") ?? own.find((a) => kindOf(a) === "poll") ?? own[0];
   const title = card?.title.trim() ?? "";
-  const kind = card ? kinds.get(card.id) : undefined;
+  const kind = card ? kindOf(card) : undefined;
   if (kind === "choices")
     return { body: `A question for you: ${title}`, code: { code: "card_question", params: { title } } };
   if (kind === "poll") return { body: `A vote: ${title}`, code: { code: "card_poll", params: { title } } };
@@ -813,7 +829,8 @@ export async function messageCards(
     for (const r of refs as { id?: unknown; version?: unknown; deleted?: unknown }[]) {
       if (typeof r?.id !== "string" || !UUID.test(r.id) || r.deleted === true) continue;
       const version = typeof r.version === "number" ? r.version : undefined;
-      shown.set(`${r.id}@${version ?? ""}`, { id: r.id, version });
+      const id = r.id.toLowerCase();
+      shown.set(`${id}@${version ?? ""}`, { id, version });
     }
   }
   const out: MessageCards = { artifacts: [], polls: [], choices: [], blocks: [], approvals: [] };
@@ -821,19 +838,13 @@ export async function messageCards(
     out.approvals = await approvalsRead;
     return out;
   }
-  const rows = await deps.db
-    .select({ id: schema.artifacts.id, kind: schema.artifacts.kind })
-    .from(schema.artifacts)
-    .where(
-      and(
-        eq(schema.artifacts.orgId, orgId),
-        inArray(schema.artifacts.id, [...new Set([...shown.values()].map((r) => r.id))]),
-        inArray(schema.artifacts.kind, [...CARD_KINDS, "file"]),
-      ),
-    );
-  const kinds = new Map(rows.map((r) => [r.id, r.kind]));
   const refs = [...shown.values()];
-  const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
+  const kinds = await artifactKinds(
+    deps.db,
+    orgId,
+    refs.map((r) => r.id),
+  );
+  const cards = refs.filter((r) => isCard(kinds.get(r.id)));
   const files = refs.filter((r) => kinds.get(r.id) === "file").slice(0, MAX_PAGE_FILES);
   const read = async ({ id, version }: { id: string; version?: number }) => {
     const a = await getArtifact(deps, { type: "person", userId }, orgId, id, version);

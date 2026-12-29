@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PLAN_CHOICES } from "@dougbot/client/lib/no-ai";
+import { planWait } from "@dougbot/client/lib/use-plan-gates";
+import { createInstance } from "i18next";
 
 /** The team's right hand on a plan (ADR 0137 §1, §7) on the phone: components the tests can't render, read as text. */
 const source = (path: string) => readFileSync(join(import.meta.dir, "../../src/features/ai", path), "utf8");
@@ -99,12 +102,20 @@ test("Lodi's settings: the workspace's plan has no lending switch, since a plan 
   expect(screen).toContain("t(`aiAccounts.connect.$" + "{kind}`)");
 });
 
-test("Connect is everyone's for Lodi, and no AI asks whom its agent answers", () => {
+test("Connect is everyone's for Lodi, and no AI asks whom its agent answers", async () => {
   const sheet = source("ConnectAi.tsx");
   expect(sheet).toContain("connectsByDefault(a, meId)");
   const steps = source("ConnectAiSteps.tsx");
   expect(steps).not.toMatch(/PlanReplies|onlyOwner|aiAccounts\.share\.switch/);
-  expect(steps).toContain('t("noAi.lockedOwner")');
+  expect(steps).toContain('if (locked) wait = <InfoCard icon="lock">{locked}</InfoCard>');
+  const i18n = createInstance();
+  await i18n.init({ lng: "en", resources: {} });
+  for (const choice of PLAN_CHOICES)
+    for (const who of ["computer", "owner"] as const) {
+      const info = planWait(i18n.t, null, choice, { edition: "selfhost" }, { state: "locked", who }, undefined, false);
+      expect(info.locked).toBe(who === "owner" ? "noAi.lockedOwner" : "connectAi.accountsLocked");
+      expect(info.steps).toBe(false);
+    }
 });
 
 test("another plan answered for its own: a quiet pill with Change (ADR 0137 §7, amended)", () => {

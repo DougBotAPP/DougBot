@@ -19,7 +19,9 @@ describe("a text's pieces", () => {
       "return <MentionText key={key} text={s.text} everyone={everyone} ink={ink} faceSize={faceSize} />;",
     );
     const mention = spans.slice(mentionAt, spans.indexOf("type TableBlock"));
-    for (const hook of ["useDirectory()", "useMyHandle()", "useTranslation()", "useTheme()"])
+    expect(mention).toContain("agentByHandle.has(handle)");
+    expect(mention).not.toContain("agentById.values()");
+    for (const hook of ["useDirectory()", "useMyHandle()", "useTranslation()"])
       expect({ hook, inMention: mention.includes(hook) }).toEqual({ hook, inMention: true });
   });
 

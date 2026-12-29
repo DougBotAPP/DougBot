@@ -5,7 +5,6 @@ import {
   cx,
   Icon,
   type IconName,
-  Input,
   Menu,
   MenuItem,
   MenuSeparator,
@@ -13,12 +12,13 @@ import {
   Popover,
   useScrollSides,
 } from "@dougbot/ui";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RichFormat, RichMarkKey } from "../rich";
+import { useRoving } from "../roving";
+import { keep, LinkButton, toolButton, toolKeys } from "../toolbar";
 import type { AlignHow } from "./actions";
 import { LayoutPicker, Swatches, TableSizePicker, ThemePicker } from "./pickers";
-import { useRoving } from "./roving";
 
 /**
  * The presentation's toolbar (ADR 0196 §2): undo and redo; a new slide (with its layout), the slide's layout and the
@@ -107,38 +107,19 @@ const SHAPES: readonly { kind: ShapeKind | "line"; icon: IconName }[] = [
 const ARRANGE = ["front", "forward", "backward", "back"] as const;
 const ALIGN_ELEMENTS: readonly AlignHow[] = ["left", "center", "right", "top", "middle", "bottom"];
 
-/** Keeps the caret in the text being typed when a button is pressed. */
-const keep = (e: { preventDefault(): void }) => e.preventDefault();
-
 export function SlideToolbar(props: SlideToolbarProps) {
   const { t } = useTranslation();
   const bar = useRef<HTMLDivElement>(null);
   const sides = useScrollSides(bar);
   useRoving(bar);
   const mod = modKey();
-  const keys = (key: string, shift = false) => `${mod}${shift ? "⇧" : ""}${key}`;
+  const keys = (key: string, shift = false) => ({
+    shown: `${mod}${shift ? "⇧" : ""}${key}`,
+    aria: toolKeys(key, { shift }).aria,
+  });
   const { text, shape, theme } = props;
 
-  const tool = (
-    icon: IconName,
-    name: string,
-    run: () => void,
-    opts: { pressed?: boolean; disabled?: boolean; shortcut?: string } = {},
-  ) => (
-    <Button
-      size="sm"
-      variant="ghost"
-      iconOnly
-      icon={icon}
-      aria-label={name}
-      title={opts.shortcut ? `${name} (${opts.shortcut})` : name}
-      aria-keyshortcuts={opts.shortcut}
-      aria-pressed={opts.pressed}
-      disabled={opts.disabled}
-      onMouseDown={keep}
-      onClick={run}
-    />
-  );
+  const tool = toolButton();
 
   /** A button that opens a menu or a picker: its icon or words, then a small chevron. */
   const opener = (name: string, content: ReactNode, opts: { words?: boolean; disabled?: boolean } = {}) => (
@@ -167,7 +148,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
       aria-label={t("live.slides.tools.label")}
       aria-orientation="horizontal"
     >
-      {tool("undo", t("live.slides.tools.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
+      {tool("undo", t("common.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
       {tool("redo", t("live.slides.tools.redo"), props.onRedo, {
         disabled: !props.canRedo,
         shortcut: keys("Z", true),
@@ -340,10 +321,13 @@ export function SlideToolbar(props: SlideToolbarProps) {
           })}
           {tool("outdent", t("live.slides.tools.outdent"), () => props.onLevel(-1), {
             disabled: text.format.level <= 0,
-            shortcut: "⇧Tab",
+            shortcut: { shown: "⇧Tab", aria: "Shift+Tab" },
           })}
-          {tool("indent", t("live.slides.tools.indent"), () => props.onLevel(1), { shortcut: "Tab" })}
+          {tool("indent", t("live.slides.tools.indent"), () => props.onLevel(1), {
+            shortcut: { shown: "Tab", aria: "Tab" },
+          })}
           <LinkButton
+            editor="slides"
             current={text.format.link}
             disabled={!text.editing}
             open={props.linkOpen && text.editing}
@@ -462,7 +446,10 @@ export function SlideToolbar(props: SlideToolbarProps) {
           </MenuItem>
         ))}
       </Menu>
-      {tool("trash", t("live.slides.tools.delete"), props.onDelete, { disabled: props.selected === 0, shortcut: "⌫" })}
+      {tool("trash", t("live.slides.tools.delete"), props.onDelete, {
+        disabled: props.selected === 0,
+        shortcut: { shown: "⌫", aria: "Backspace" },
+      })}
     </div>
   );
 }
@@ -519,89 +506,5 @@ function ShapeGlyph({ kind }: { kind: ShapeKind | "line" }) {
       {kind === "arrow" && <path d="M3.5 8h7V5l6 5-6 5v-3h-7z" {...common} />}
       {kind === "line" && <path d="M4 16 16 4" {...common} strokeLinecap="round" />}
     </svg>
-  );
-}
-
-/** The link of the words chosen in the text: an address field, Apply and Remove. */
-function LinkButton({
-  current,
-  disabled,
-  open,
-  onOpenChange,
-  onLink,
-  onDone,
-  shortcut,
-}: {
-  current: string | null;
-  disabled: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onLink: (href: string | null) => void;
-  onDone: () => void;
-  shortcut: string;
-}) {
-  const { t } = useTranslation();
-  const [href, setHref] = useState("");
-  const [was, setWas] = useState(false);
-  // The field starts with the link already there, each time it opens.
-  if (open !== was) {
-    setWas(open);
-    if (open) setHref(current ?? "");
-  }
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onOpenChange(false);
-    onLink(href.trim() || null);
-  };
-  return (
-    <Popover
-      label={t("live.slides.tools.link")}
-      side="bottom"
-      className="sl-pop"
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) onDone();
-      }}
-      trigger={
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="link"
-          aria-label={t("live.slides.tools.link")}
-          title={`${t("live.slides.tools.link")} (${shortcut})`}
-          aria-keyshortcuts={shortcut}
-          aria-pressed={!!current}
-          disabled={disabled}
-          onMouseDown={keep}
-        />
-      }
-    >
-      <form className="sl-link" onSubmit={submit}>
-        <Input
-          value={href}
-          placeholder={t("live.slides.link.placeholder")}
-          aria-label={t("live.slides.link.address")}
-          onChange={(e) => setHref(e.target.value)}
-        />
-        <div className="sl-link__acts">
-          {current && (
-            <Button
-              size="sm"
-              onClick={() => {
-                onOpenChange(false);
-                onLink(null);
-              }}
-            >
-              {t("live.slides.link.remove")}
-            </Button>
-          )}
-          <Button size="sm" variant="primary" type="submit" disabled={!href.trim()}>
-            {t("live.slides.link.apply")}
-          </Button>
-        </div>
-      </form>
-    </Popover>
   );
 }

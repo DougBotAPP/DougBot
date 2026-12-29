@@ -4,9 +4,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { applyDesktopDevice, type ThisMacStatus } from "@/lib/desktop";
 import { createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 /**

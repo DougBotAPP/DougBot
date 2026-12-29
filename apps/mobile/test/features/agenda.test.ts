@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { AgendaTask } from "@dougbot/client";
 import type { CalItem } from "@dougbot/client/lib/calendar";
 import { addDays, startOfDay, toItems } from "@dougbot/client/lib/calendar";
+import { array, bool, forAll, int, record } from "@dougbot/ui/testing/property";
 import {
   AGENDA_DAYS,
   agendaDays,
@@ -113,6 +114,23 @@ describe("Agenda filter, dense routine collapsing, and screen performance", () =
     people: [{ type: "agent", id: "doug" }],
   });
 
+  test("43e12d0976: schedule and routines partition each visible day even across the band threshold", () => {
+    forAll(array(record({ count: int(0, 24), meeting: bool }), { max: AGENDA_DAYS }), (dates) => {
+      const days = agendaDays(today);
+      const entries = dates.flatMap(({ count, meeting }, d) => [
+        ...Array.from({ length: count }, (_, h) => routineRun("r", "R", at(d, h))),
+        ...(meeting ? [event(String(d), at(d, 11))] : []),
+      ]);
+      const schedule = agendaGroups(entries, days, "schedule"),
+        routines = agendaGroups(entries, days, "routines");
+      expect(schedule.flatMap((g) => g.list.map((row) => row.item.key))).toEqual(
+        dates.flatMap(({ meeting }, d) => (meeting ? [String(d)] : [])),
+      );
+      expect(routines.map((g) => [g.day, g.list.length, g.list.reduce((n, r) => n + (r.day?.count ?? 1), 0)])).toEqual(
+        dates.flatMap(({ count }, d) => (count ? [[days[d], count >= 4 ? 1 : count, count]] : [])),
+      );
+    });
+  });
   test("filterAgendaItems separates commitments from routine runs", () => {
     const meeting = event("Alinhamento", at(0, 10));
     const reminder: CalItem = { ...event("Lembrar envio", at(0, 14)), kind: "reminder", source: "reminder" };

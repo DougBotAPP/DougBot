@@ -1,9 +1,10 @@
-import { type CalItem, type DayEntry, dayEntries, sameDay } from "@dougbot/client/lib/calendar";
-import { toYmd } from "@dougbot/client/lib/format";
+import { type CalItem, calendarEntries, type DayEntry, sameDay, shortDay } from "@dougbot/client/lib/calendar";
+import { dateFormat, toYmd } from "@dougbot/client/lib/format";
+import type { CalendarClock } from "@dougbot/client/lib/zone-clock";
 import { Popover } from "@dougbot/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { dayLabel, EventChip } from "./EventChip";
+import { EventChip } from "./EventChip";
 
 /** Rows shown per day before "+N mais". */
 const PER_DAY = 3;
@@ -24,7 +25,9 @@ export function MonthView({
   onOpenKey,
   details,
   onFocusDay,
+  clock,
 }: {
+  clock: CalendarClock;
   days: Date[];
   month: number;
   items: CalItem[];
@@ -37,9 +40,11 @@ export function MonthView({
   onFocusDay: (d: Date) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const groups = useMemo(() => calendarEntries(items, days, clock), [items, days, clock]);
   const weekdays = days.slice(0, 7);
   const row = (e: DayEntry) => (
     <EventChip
+      clock={clock}
       key={e.key}
       item={e.item}
       variant="line"
@@ -55,14 +60,14 @@ export function MonthView({
       <div className="cal-month__head">
         {weekdays.map((d) => (
           <span key={toYmd(d)} className="small muted">
-            {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
+            {dateFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
           </span>
         ))}
       </div>
       <div className="cal-month__grid">
-        {days.map((d) => {
-          const list = dayEntries(items, d);
+        {groups.map(({ day: d, list }) => {
           const rest = list.length - PER_DAY;
+          const label = shortDay(i18n.language, d);
           return (
             <div
               key={toYmd(d)}
@@ -76,7 +81,7 @@ export function MonthView({
                 className="cal-month__num tabular"
                 aria-current={sameDay(d, today) ? "date" : undefined}
                 aria-pressed={sameDay(d, focusDay)}
-                aria-label={dayLabel(i18n.language, d)}
+                aria-label={label}
                 onClick={() => onFocusDay(d)}
               >
                 {d.getDate()}
@@ -84,7 +89,7 @@ export function MonthView({
               {list.slice(0, rest > 0 ? PER_DAY : list.length).map(row)}
               {rest > 0 && (
                 <Popover
-                  label={dayLabel(i18n.language, d)}
+                  label={label}
                   side="bottom"
                   className="cal-more"
                   trigger={
@@ -95,7 +100,7 @@ export function MonthView({
                     </button>
                   }
                 >
-                  <p className="cal-more__title">{dayLabel(i18n.language, d)}</p>
+                  <p className="cal-more__title">{label}</p>
                   <div className="cal-more__list">{list.map(row)}</div>
                 </Popover>
               )}

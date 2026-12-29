@@ -1,4 +1,5 @@
 import { appDocsUrl } from "@dougbot/i18n/docs";
+import { withoutTrailingSlashes } from "@dougbot/tokens/server-url";
 import type { FetchLike } from "../api/http";
 import type { Instance } from "../api/types";
 
@@ -24,15 +25,7 @@ export const helpUrl = (slug: string, _locale: string, section?: string) => appD
 /** The app API contract these apps speak; a server serves its `minApi` up to its `api` (`GET /api/instance`). */
 export const APP_API = 1;
 
-/**
- * `address` without the slashes it ends with, read from the end. Not by `/\/+$/`: a person types the address, and
- * that pattern reads each run of slashes that doesn't end it again from each of its slashes, quadratic in its length.
- */
-export function withoutTrailingSlashes(address: string): string {
-  let end = address.length;
-  while (end > 0 && address.charAt(end - 1) === "/") end--;
-  return address.slice(0, end);
-}
+export { withoutTrailingSlashes };
 
 /** A workspace's Settings section on the server's website (from the phone, which has no such screen). */
 export const webSettingsUrl = (server: string, orgId: string, section: string) =>

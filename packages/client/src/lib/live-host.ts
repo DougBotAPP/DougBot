@@ -39,6 +39,8 @@ export interface LiveHostDeps {
   roomId: string;
   /** The room's agents in order (the first leads the meeting). */
   agents: () => FloorAgent[];
+  /** A room update can precede the directory entries used to match names. */
+  agentIds?: () => readonly string[];
   /** People on the call now. */
   people: () => number;
   /** The agent's session, once it is open. */
@@ -110,13 +112,16 @@ export class LiveHost {
     return this.floor.holder;
   }
   private get moderator(): string | null {
-    return this.d.agents()[0]?.id ?? null;
+    return this.d.agentIds?.()[0] ?? this.d.agents()[0]?.id ?? null;
+  }
+  get hearingPerson() {
+    return !!this.personText;
   }
 
   /** The host starts running the agents: the lead has the word (it greets a new call). */
   start(lines: LiveRoomLine[]) {
     this.lines = [...lines];
-    const ids = this.d.agents().map((a) => a.id);
+    const ids = this.d.agentIds?.() ?? this.d.agents().map((a) => a.id);
     for (const id of ids) this.voices.set(id, { cut: false, said: "", idle: null, seen: this.lines.length });
     this.floor = initialFloor(ids[0] ?? null, this.now());
     this.d.onHolder(this.floor.holder);
@@ -142,27 +147,30 @@ export class LiveHost {
   }
 
   /** An agent was removed from an ongoing call: drop its state and hand off the word if it held it. */
-  removeAgent(agentId: string) {
+  removeAgent(agentId: string, finishLine = false) {
     if (this.stopped) return;
     const voice = this.voices.get(agentId);
     if (voice?.idle) clearTimeout(voice.idle);
-    this.voices.delete(agentId);
+    if (!finishLine) this.voices.delete(agentId);
     this.answers = this.answers.filter((a) => a.agentId !== agentId);
     if (this.floor.holder === agentId) {
       const next =
         this.d.agents().find((a) => a.id !== agentId && this.voices.has(a.id) && this.d.live(a.id))?.id ?? null;
       this.apply(giveFloor(this.floor, next, "manual"), false);
     }
+    if (finishLine) this.voices.delete(agentId);
   }
 
   /** An agent's session opened: it hears only if it has the word; the lead of a new call is asked to greet. */
   voiceOpened(agentId: string) {
+    const opened = this.voices.get(agentId);
     const leg = this.d.leg(agentId);
     leg?.hear(this.floor.holder === agentId);
     if (this.floor.holder === agentId && this.lines.length === 0)
       setTimeout(() => {
         const voice = this.voices.get(agentId);
-        if (this.stopped || voice?.said || this.lines.length || this.floor.holder !== agentId) return;
+        if (this.stopped || voice !== opened || voice?.said || this.lines.length || this.floor.holder !== agentId)
+          return;
         this.d
           .leg(agentId)
           ?.instruct("The call is on. Greet everyone now in one short sentence and ask what we'll work on.");
@@ -206,14 +214,16 @@ export class LiveHost {
   /** The agent delegated ("já vejo"): what was being asked goes to the conversation for it to work on. */
   delegated(agentId: string, delegationId: string) {
     // Its last words and the person's arrive just after the delegation: until they stop coming.
+    const voice = this.voices.get(agentId);
+    if (!voice || this.stopped) return;
     const began = Date.now();
     const ask = () => {
+      if (this.stopped || this.voices.get(agentId) !== voice) return;
       const quiet = Date.now() - Math.max(this.lastHeardAt, began);
       if (quiet < ASK_QUIET_MS && Date.now() - began < ASK_WAIT_MS) {
         setTimeout(ask, 50);
         return;
       }
-      if (this.stopped) return;
       const recent = this.lines.slice(-6);
       const lastPerson = [...recent].reverse().find((l) => l.who.type === "person")?.text ?? "";
       const now = this.personText.trim();
@@ -224,6 +234,7 @@ export class LiveHost {
         .filter(Boolean)
         .join("\n\n");
       this.d.api.ask(this.d.orgId, this.d.roomId, { agentId, ask: request, delegationId }).catch(() => {
+        if (this.stopped || this.voices.get(agentId) !== voice) return;
         this.d
           .leg(agentId)
           ?.answer(
@@ -400,6 +411,7 @@ export class LiveHost {
     const asked = this.lines.length;
     setTimeout(
       async () => {
+        if (this.stopped) return;
         let agentId: string | null = null;
         try {
           agentId = (await this.d.api.next(this.d.orgId, this.d.roomId)).agentId;
@@ -432,7 +444,8 @@ export class LiveHost {
       this.cutOff(before, d.state.holder);
     this.floor = d.state;
     const holder = d.state.holder;
-    for (const a of this.d.agents()) this.d.leg(a.id)?.hear(a.id === holder);
+    const ids = this.d.agentIds?.() ?? this.d.agents().map((a) => a.id);
+    for (const id of ids) this.d.leg(id)?.hear(id === holder);
     if (holder && holder !== before) {
       const voice = this.voices.get(holder);
       if (voice) {

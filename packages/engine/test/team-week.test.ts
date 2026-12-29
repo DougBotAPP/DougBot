@@ -31,14 +31,9 @@ import {
   teamWeekCardOf,
   weekKey,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -117,7 +112,7 @@ describe("when it comes", () => {
   });
 
   test("queued for admins of a workspace with a team, once, and never when off or before there is a team", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const member = await addMember(f.db, f.org.id, "member", "bia");
     const at = new Date(SLOT.getTime() + HOUR);
@@ -217,7 +212,7 @@ describe("the card", () => {
   };
 
   test("posted in the admin's DM with Doug from stored data, each fix a row, once a week", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const { lodi, lia, parent } = await busyWeek(f);
     const id = await postTeamWeek({ db: f.db, pubsub: f.pubsub }, f.org.id, {
       userId: f.owner.id,
@@ -270,7 +265,7 @@ describe("the card", () => {
   });
 
   test("a personal workspace's card says the week is the person's own (ADR 0159)", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await busyWeek(f);
     await f.db
       .update(schema.organizationSettings)
@@ -285,7 +280,7 @@ describe("the card", () => {
   });
 
   test("a quiet week says nothing, and a member never gets the week's", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     expect(
       await postTeamWeek({ db: f.db, pubsub: f.pubsub }, f.org.id, { userId: f.owner.id, slot: SLOT.toISOString() }),
@@ -302,7 +297,7 @@ describe("the card", () => {
   });
 
   test("a busy week whose workspace began being deleted since it was queued posts nothing", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await busyWeek(f);
     await f.db
       .update(schema.organizations)
@@ -314,7 +309,7 @@ describe("the card", () => {
   });
 
   test("rows apply as whoever clicks: the budget with Undo on the card, a routine, Doug asked, the task's agent told", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const { lodi, dm, parent } = await busyWeek(f);
     const id = (await postTeamWeek({ db: f.db, pubsub: f.pubsub }, f.org.id, {
       userId: f.owner.id,
@@ -384,7 +379,7 @@ describe("the card", () => {
   });
 
   test("next week's fix replaces last week's open one: its Undo lands on the card it was applied from", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await busyWeek(f);
     const post = (slot: Date) =>
       postTeamWeek({ db: f.db, pubsub: f.pubsub }, f.org.id, { userId: f.owner.id, slot: slot.toISOString() });
@@ -410,7 +405,7 @@ describe("the card", () => {
   });
 
   test("telling Doug to stop it: set_team_week, for the person behind the run", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
     const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
@@ -513,7 +508,7 @@ describe("suggestions on the week's card", () => {
     (await fx.db.select().from(schema.contextProposals).where(eq(schema.contextProposals.id, id)))[0];
 
   test("an idle agent is offered for archiving, one with a routine or an open task is not", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const ivo = await agent(f, "Ivo");
     const rita = await agent(f, "Rita");
@@ -568,7 +563,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("an offer to archive is not applied once the agent went back to work", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const ivo = await agent(f, "Ivo");
     await busy(f, SLOT);
@@ -587,7 +582,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("an agent on a large model with light work is offered the next one down, never the smallest", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const light = await agent(f, "Opa", "claude-opus-5-5");
     const heavy = await agent(f, "Hugo", "claude-opus-5-5");
@@ -628,7 +623,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("put away, it never returns for any administrator. Left alone, it returns after four weeks", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const ivo = await agent(f, "Ivo");
     const caio = await addMember(f.db, f.org.id, "admin", "caio");
@@ -680,7 +675,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("a dormant workspace gets no card, and one suggestion left alone holds the next agent back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const ivo = await agent(f, "Ivo", undefined, 90);
     const rita = await agent(f, "Rita", undefined, 80);
@@ -710,7 +705,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("unanswered questions: two askers in a team, muted per person, and only some rows are put away alone", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const caio = await addMember(f.db, f.org.id, "admin", "caio");
     const ask = (userId: string, n: number, slot = SLOT) =>
@@ -776,7 +771,7 @@ describe("suggestions on the week's card", () => {
   });
 
   test("a row that applies a fix is not put away alone, and nobody skips a row of someone else's card", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const ivo = await agent(f, "Ivo");
     await budgetStop(f, new Date(SLOT.getTime() - DAY));
@@ -820,7 +815,7 @@ describe("Resumo do dia", () => {
       new Date(NINE.getTime() - DAY).toISOString(),
     );
 
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await setLodiPrefs(f.db, f.org.id, f.owner.id, { off: true });
@@ -904,7 +899,7 @@ describe("Resumo do dia", () => {
   const FIRST_KINDS = ["approvals", "howto", "budget", "channel", "unanswered", "routine", "stalled"];
 
   test("what waits on the person, what they asked for that finished, and what is stuck with its cause", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await ask(f, bia.id, new Date(NINE.getTime() - 5 * HOUR), "done");
@@ -957,7 +952,7 @@ describe("Resumo do dia", () => {
   });
 
   test("a team busy with other people's asks posts nothing to the 30 who asked for none of it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const people = [];
     for (let i = 0; i < 30; i++) people.push(await addMember(f.db, f.org.id, "member", `p${i}`));
@@ -981,7 +976,7 @@ describe("Resumo do dia", () => {
   });
 
   test("said once: the same waiting items and held runs the next day post nothing, a new one does", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await waits(f, bia.id, "question:1");
@@ -1049,7 +1044,7 @@ describe("Resumo do dia", () => {
   });
 
   test("a run counts on the day it ended, and one that failed posts without ringing again", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const day = (n: number) => new Date(NINE.getTime() + n * DAY);
@@ -1074,7 +1069,7 @@ describe("Resumo do dia", () => {
   });
 
   test("a task is an agent's work only when an agent closed it, and only on the day it did", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const day = (n: number) => new Date(NINE.getTime() + n * DAY);
@@ -1125,7 +1120,7 @@ describe("Resumo do dia", () => {
   });
 
   test("a task its maker no longer sees is not counted for them", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const at = new Date(NINE.getTime() - 2 * HOUR);
@@ -1177,7 +1172,7 @@ describe("Resumo do dia", () => {
     for (const wait of ["machine_paused", "plan_not_shared", "plan_not_owner", "plan_unattended", "tool_off"])
       expect([wait, stuckCause({ wait })]).toEqual([wait, "other"]);
 
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     // A long work paused on the agent's budget is a budget's wait, read from the run as it is stored.
@@ -1194,7 +1189,7 @@ describe("Resumo do dia", () => {
   });
 
   test("only where the reader reads: a private channel they are not in, and someone else's DM, stay off", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     // Bia's own agent works in a private channel she is not in, for someone else.
@@ -1238,7 +1233,7 @@ describe("Resumo do dia", () => {
   });
 
   test("a how-to learned in someone else's DM or a private channel is on no card of the agent's owner", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const [lia] = await f.db
@@ -1293,7 +1288,7 @@ describe("Resumo do dia", () => {
   });
 
   test("three approvals or more are on the summary of approvals alone, for who has it on", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await inZone(f);
     const approvals = await f.db
       .insert(schema.approvals)
@@ -1346,7 +1341,7 @@ describe("Resumo do dia", () => {
   });
 
   test("asked of Doug: set_team_week moves it for the person behind the run", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const lodi = await lodiOf(f);
     const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, lodi.id);

@@ -29,16 +29,14 @@ import {
   agentAnswering,
   agentHere,
   type ChatFilter,
+  chatCounts,
   chatTitle,
   filterChats,
   lastLine,
-  needsPersonChats,
   openWhatsAppChat,
   ownFile,
   previewOf,
   showPhone,
-  suggestedChats,
-  unreadChats,
   useWhatsAppKeepFresh,
 } from "./logic";
 import { useWa, WA_FONT, type WaColors, WaGlyph, WaPhoto, WaTicks, WhatsAppMark } from "./look";
@@ -78,13 +76,15 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   useWhatsAppKeepFresh(mine ? keys.whatsappChats(orgId, accountId) : null, LIST_FRESH_MS);
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), mine ? chats.refetch() : null]));
   const [query, setQuery] = useState("");
-  const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
+  const active = useMemo(() => inbox.data?.pages.flatMap((page) => page.chats) ?? [], [inbox.data]);
+  const all = useMemo(
+    () => (filter === "ignored" ? (ignored.data?.pages.flatMap((page) => page.chats) ?? []) : active),
+    [filter, ignored.data, active],
+  );
   const list = useMemo(() => filterChats(all, filter, query, w), [all, filter, query, w]);
-  const active = filter === "ignored" ? (inbox.data?.pages.flatMap((page) => page.chats) ?? []) : all;
+  const activeCounts = useMemo(() => chatCounts(active), [active]);
   const counts: Partial<Record<ChatFilter, number>> = {
-    suggestions: suggestedChats(active),
-    needs_person: needsPersonChats(active),
-    unread: unreadChats(active),
+    ...activeCounts,
     ignored: account?.ignoredCount ?? 0,
   };
   const agentId = account?.agentOn ? account.agentId : null;

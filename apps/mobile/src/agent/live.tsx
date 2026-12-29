@@ -1,6 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { CALM } from "@/ui/calm";
-import { frameClock } from "./clock";
+import { createContext, type ReactNode, useContext } from "react";
 
 /**
  * Living things (agents, orbits) move only on screens that are showing. `LivePause` marks a subtree as
@@ -15,19 +13,3 @@ export function LivePause({ paused, children }: { paused: boolean; children?: Re
 }
 
 export const useLivePaused = () => useContext(PausedContext);
-
-/**
- * The shared clock's time in seconds, updating ~25 times a second while `active` (and not paused);
- * otherwise `still`. With `fps`, in steps of that rate: the same step again renders nothing, so what costs more to
- * draw (a sticker) stays on the one clock at fewer frames.
- */
-export function useFrameTime(active: boolean, still: number, fps?: number): number {
-  const paused = useLivePaused();
-  const running = active && !paused && !CALM;
-  const [t, setT] = useState(() => (running ? frameClock.time() : still));
-  useEffect(() => {
-    if (!running) return;
-    return frameClock.subscribe(fps ? (now) => setT(Math.floor(now * fps) / fps) : setT);
-  }, [running, fps]);
-  return running ? t : still;
-}

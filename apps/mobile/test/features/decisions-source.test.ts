@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AppNotification } from "@dougbot/client";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import {
+  activityResults,
   changesOf,
   decisionCount,
   decisionSearch,
@@ -12,6 +14,17 @@ import {
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 const NOW = new Date("2026-11-21T09:00:00.000Z");
+
+const page = (items: AppNotification[], waiting: number) => ({
+  pages: [
+    {
+      items,
+      counts: { all: items.length, waiting, unread: items.length, mentions: 0, reactions: 0 },
+      nextCursor: null,
+    },
+  ],
+  pageParams: [null],
+});
 
 function notice(over: Partial<AppNotification> & { id: string; kind: string }): AppNotification {
   return {
@@ -52,7 +65,7 @@ describe("Decisões: one source for the tab and the home's widget", () => {
       notice({ id: "6", kind: "usage_limit" }),
       notice({ id: "7", kind: "join_request" }),
     ];
-    const d = decisionsOf(inbox, { waiting: 7 }, NOW);
+    const d = decisionsOf(page(inbox, 7), NOW);
     expect(d.count).toBe(7);
     expect(d.waiting.map((n) => n.id).sort()).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
   });
@@ -64,7 +77,7 @@ describe("Decisões: one source for the tab and the home's widget", () => {
       notice({ id: "done", kind: "approval", doneAt: "2026-11-21T08:30:00.000Z" }),
       notice({ id: "later", kind: "approval", snoozedUntil: "2026-11-22T08:00:00.000Z" }),
     ];
-    expect(decisionsOf(inbox, null, NOW).waiting.map((n) => n.id)).toEqual(["w"]);
+    expect(decisionsOf(page(inbox, 1), NOW).waiting.map((n) => n.id)).toEqual(["w"]);
   });
 
   test("the server's count wins when it knows more than the page loaded; never less than what shows", () => {
@@ -174,5 +187,44 @@ describe("decision rows show the thing's own picture", () => {
     expect(approvalSheet).toContain('t("decisionsPage.act.openConversation")');
     expect(approvalSheet).toContain("/issues/");
     expect(approvalSheet).toContain("a.issue?.number");
+  });
+});
+
+import { decisionsFor, placeOf, subtitleOf } from "../../src/features/activity/logic";
+import { DEVICE_NOTICES } from "../../src/features/devices/logic";
+
+test("57994bc1a7: proposal titles stay searchable under Approve and only matching days get headings", () => {
+  forAll(array(record({ id: int(0, 4), proposal: bool })), (rows) => {
+    const items = rows.map(({ id, proposal }, i) =>
+      notice({ kind: proposal ? "proposal_waiting" : "approval", id: String(i), source: { proposalId: String(id) } }),
+    );
+    const titles = [
+      { id: "0", title: "Ação" },
+      { id: "2", title: "Nova ação" },
+    ];
+    const search = decisionSearch("Acao", titles);
+    const filtered = decisionsFor(items, "approve");
+    const expected = items.filter((n) => ["0", "2"].includes(n.source.proposalId ?? ""));
+    for (const inHistory of [true, false]) {
+      const result = activityResults(
+        inHistory ? [] : filtered,
+        [
+          ["today", inHistory ? filtered : []],
+          ["older", []],
+        ],
+        search,
+      );
+      expect(result.shown).toEqual(inHistory ? [] : expected);
+      expect(result.days).toEqual(inHistory && expected.length ? [["today", expected]] : []);
+      expect(result.empty).toBe(expected.length === 0);
+    }
+  });
+});
+
+test("67b41cf387: a device row never repeats the device title or place below it", () => {
+  forAll(record({ kind: pick(DEVICE_NOTICES), action: pick(["working", undefined, ""]) }), ({ kind, action }) => {
+    const row = notice({ kind, id: "d", source: { label: "Phone" }, latest: { text: action, title: "Person" } });
+    expect(placeOf(row)).toBe("");
+    expect(subtitleOf(row, () => "sharing")).toBe(kind === "device.internet_shared" ? "sharing" : (action ?? ""));
   });
 });

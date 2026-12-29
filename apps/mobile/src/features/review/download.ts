@@ -1,13 +1,7 @@
 import { Directory, File, FileMode, Paths } from "expo-file-system";
-import * as MediaLibrary from "expo-media-library";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { Linking } from "react-native";
 import { appHeaders, readCookie } from "@/lib/auth";
-import { useToast } from "@/ui";
 import { safeFileName } from "../files/logic";
-import { type LocalCopy, openShareSheet, useDownloadFailed, useKeepOnPhone } from "../files/saving";
-import { successHaptic } from "../shared/parts";
+import { type LocalCopy, useCopyActions } from "../files/saving";
 import { replaceFileExtension, sniffImageFormat } from "./design-logic";
 
 /** Target file to fetch from an authenticated review endpoint into the phone cache. */
@@ -19,8 +13,6 @@ export interface ReviewDownloadTarget {
   mediaKind?: "photo" | "video";
   sniffImage?: boolean;
 }
-
-export type ReviewDownloadBusy = "download" | "zip" | "photos" | "share" | null;
 
 /**
  * Fetches an authenticated review asset into an isolated cache directory and, when requested, sniffs
@@ -63,62 +55,5 @@ async function downloadToCache(target: ReviewDownloadTarget): Promise<LocalCopy>
  * matching the behavior and feedback of `useFileActions` without needing an intermediate Drive lookup.
  */
 export function useReviewDownload() {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const keep = useKeepOnPhone();
-  const failed = useDownloadFailed();
-  const [busy, setBusy] = useState<ReviewDownloadBusy>(null);
-
-  const download = async (target: ReviewDownloadTarget, busyKey: "download" | "zip" = "download") => {
-    if (busy !== null) return;
-    setBusy(busyKey);
-    try {
-      await keep(await downloadToCache(target), () => setBusy(null));
-    } catch (error) {
-      failed(error);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const saveToPhotos = async (target: ReviewDownloadTarget) => {
-    if (busy !== null) return;
-    setBusy("photos");
-    try {
-      const perm = await MediaLibrary.requestPermissionsAsync(true, [target.mediaKind === "video" ? "video" : "photo"]);
-      if (!perm.granted) {
-        toast({
-          title: t("mobile.files.photosDenied"),
-          subtitle: t("mobile.files.photosDeniedSub"),
-          icon: "x",
-          action: { label: t("mobile.common.openSettings"), onPress: () => void Linking.openSettings() },
-        });
-        return;
-      }
-      const { uri } = await downloadToCache(target);
-      await MediaLibrary.Asset.create(uri);
-      successHaptic();
-      toast({ title: t("mobile.files.saved"), icon: "photos" });
-    } catch {
-      toast({ title: t("mobile.files.saveFailed"), icon: "x" });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const share = async (target: ReviewDownloadTarget) => {
-    if (busy !== null) return;
-    setBusy("share");
-    try {
-      const copy = await downloadToCache(target);
-      setBusy(null);
-      await openShareSheet(copy);
-    } catch {
-      toast({ title: t("mobile.files.shareFailed"), icon: "x" });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return { busy, download, saveToPhotos, share };
+  return useCopyActions(downloadToCache, (target) => target.mediaKind ?? "photo");
 }

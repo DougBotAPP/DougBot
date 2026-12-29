@@ -13,44 +13,40 @@ import {
 import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
+  described,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  pathUuid,
+  returns,
+  scalar,
 } from "./context";
 
 const tags = ["Agents"];
 
-const AgentParams = OrgParams.extend({ agentId: z.uuid().openapi({ param: { name: "agentId", in: "path" } }) });
+const AgentParams = OrgParams.extend({ agentId: pathUuid("agentId") });
 const MessageParams = AgentParams.extend({
-  messageId: z.uuid().openapi({ param: { name: "messageId", in: "path" } }),
+  messageId: pathUuid("messageId"),
 });
 
-const Address = z.object({ name: z.string().optional(), address: z.string() }).openapi("AgentMailAddress");
+const Address = z.object({ name: scalar.optionalText, address: scalar.text }).openapi("AgentMailAddress");
 
 const Mailbox = z
   .object({
-    available: z
-      .boolean()
-      .openapi({ description: "Whether this server gives agents mailboxes (`AGENT_MAIL_DOMAIN`)." }),
-    domain: z.string().nullable(),
-    sends: z.boolean().openapi({ description: "Whether replies can go out (the server's email sender delivers)." }),
-    suggested: z.string().nullable().openapi({ description: "A free address to offer when there is no mailbox yet." }),
-    workspacePart: z.string().nullable().openapi({
-      description:
-        "The workspace's part every new address here ends with (`acme` in `rosa.acme@…`), unique on the server; null with a mailbox or when mailboxes are off.",
-    }),
+    available: described.boolean("Whether this server gives agents mailboxes (`AGENT_MAIL_DOMAIN`)."),
+    domain: scalar.nullableText,
+    sends: described.boolean("Whether replies can go out (the server's email sender delivers)."),
+    suggested: described.nullableText("A free address to offer when there is no mailbox yet."),
+    workspacePart: described.nullableText(
+      "The workspace's part every new address here ends with (`acme` in `rosa.acme@…`), unique on the server; null with a mailbox or when mailboxes are off.",
+    ),
     mailbox: z
       .object({
-        accountId: z.uuid(),
-        address: z.string(),
-        unread: z.number().int(),
+        accountId: scalar.uuid,
+        address: scalar.text,
+        unread: scalar.integer,
         routine: z
-          .object({ id: z.uuid(), active: z.boolean() })
+          .object({ id: scalar.uuid, active: scalar.boolean })
           .nullable()
           .openapi({ description: "The routine that wakes the agent on each message; null when there is none." }),
       })
@@ -59,27 +55,27 @@ const Mailbox = z
   .openapi("AgentMailbox");
 
 const Attachment = z.object({
-  index: z.number().int(),
-  filename: z.string(),
-  contentType: z.string(),
-  size: z.number().int(),
+  index: scalar.integer,
+  filename: scalar.text,
+  contentType: scalar.text,
+  size: scalar.integer,
 });
 
 const Item = z
   .object({
-    id: z.uuid(),
-    folder: z.string(),
+    id: scalar.uuid,
+    folder: scalar.text,
     from: Address.nullable(),
     to: z.array(Address),
-    subject: z.string(),
-    date: z.string(),
-    snippet: z.string(),
-    unread: z.boolean(),
+    subject: scalar.text,
+    date: scalar.text,
+    snippet: scalar.text,
+    unread: scalar.boolean,
     attachments: z.array(Attachment),
   })
   .openapi("AgentMailItem");
 
-const Message = Item.extend({ text: z.string(), cc: z.array(Address), replyTo: z.array(Address) }).openapi(
+const Message = Item.extend({ text: scalar.text, cc: z.array(Address), replyTo: z.array(Address) }).openapi(
   "AgentMailMessage",
 );
 
@@ -97,9 +93,7 @@ const RoutineText = z
  */
 export function agentMailRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const mail: MailDeps & { routines: RoutineDeps } = {
     db,
     keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
@@ -107,106 +101,89 @@ export function agentMailRoutes(deps: AppDeps) {
     publicUrl: config.PUBLIC_URL,
     routines: { db, pubsub: adapters.pubsub, mail: adapters.mail },
   };
-  const path = "/organizations/{orgId}/agents/{agentId}/mailbox";
+  const path = "/agents/{agentId}/mailbox";
 
-  endpoints.get(
+  workspace.get(
     path,
     {
       summary: "The agent's own mailbox",
       description: "Who manages the agent. `available` false: this server gives agents no mailboxes.",
-      request: { params: AgentParams },
-      responses: { 200: json(Mailbox), ...errors },
+      params: AgentParams,
+      responses: returns.ok(Mailbox),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await agentMailboxView(mail, c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, actorId) => c.json(await agentMailboxView(mail, actorId, orgId, agentId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path,
     {
       summary: "Give the agent its own email address",
       description:
         "Who manages the agent. `local` is the agent's part, before the workspace's (`rosa` in `rosa.acme@…`: letters, numbers, hyphens, underscores, up to 32); absent: the suggested one. The agent may read, draft, organize and send there (a send asks a person, as in any mailbox), and a routine wakes it on each message. 409 `agent_mail.address_taken` when the address is someone else's.",
-      request: {
-        params: AgentParams,
-        body: body(z.object({ local: z.string().max(64).nullable().optional(), routine: RoutineText })),
-      },
-      responses: { 200: json(Mailbox), ...errors },
+      params: AgentParams,
+      body: objectBody({ local: z.string().max(64).nullable().optional(), routine: RoutineText }),
+      responses: returns.ok(Mailbox),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await createAgentMailbox(mail, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, agentId }, actorId) =>
+      c.json(await createAgentMailbox(mail, actorId, orgId, agentId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     `${path}/routine`,
     {
       summary: "Make again the routine that wakes the agent on each message",
       description: "Who manages the agent; nothing changes when the mailbox has its routine.",
-      request: { params: AgentParams, body: body(z.object({ routine: RoutineText })) },
-      responses: { 200: json(Mailbox), ...errors },
+      params: AgentParams,
+      body: objectBody({ routine: RoutineText }),
+      responses: returns.ok(Mailbox),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(
-        await restoreAgentMailRoutine(mail, c.get("user").id, orgId, agentId, c.req.valid("json").routine),
-        200,
-      );
-    },
+    async (c, { orgId, agentId }, actorId) =>
+      c.json(await restoreAgentMailRoutine(mail, actorId, orgId, agentId, c.req.valid("json").routine), 200),
   );
 
-  endpoints.delete(
+  workspace.delete(
     path,
     {
       summary: "Take the agent's mailbox away",
       description: "Who manages the agent. Its routines, its access and its messages go; the address is free again.",
-      request: { params: AgentParams },
-      responses: { ...noContent, ...errors },
+      params: AgentParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      await removeAgentMailbox(mail, c.get("user").id, orgId, agentId);
+    async (c, { orgId, agentId }, actorId) => {
+      await removeAgentMailbox(mail, actorId, orgId, agentId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
+  workspace.get(
     `${path}/messages`,
     {
       summary: "What arrived in the agent's mailbox",
       description: "Who manages the agent. Newest first; `q` looks in the sender, subject and text.",
-      request: {
-        params: AgentParams,
-        query: z.object({
-          folder: z.enum(["inbox", "sent", "drafts", "archive", "trash"]).optional(),
-          q: z.string().max(200).optional(),
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-        }),
-      },
-      responses: { 200: json(z.object({ messages: z.array(Item) })), ...errors },
+      params: AgentParams,
+      query: z.object({
+        folder: z.enum(["inbox", "sent", "drafts", "archive", "trash"]).optional(),
+        q: z.string().max(200).optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+      }),
+      responses: returns.object({ messages: z.array(Item) }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const messages = await listAgentMail(mail, c.get("user").id, orgId, agentId, c.req.valid("query"));
+    async (c, { orgId, agentId }, actorId) => {
+      const messages = await listAgentMail(mail, actorId, orgId, agentId, c.req.valid("query"));
       return c.json({ messages }, 200);
     },
   );
 
-  endpoints.get(
+  workspace.get(
     `${path}/messages/{messageId}`,
     {
       summary: "One message of the agent's mailbox",
       description: "Who manages the agent. Opening it marks it read.",
-      request: { params: MessageParams },
-      responses: { 200: json(Message), ...errors },
+      params: MessageParams,
+      responses: returns.ok(Message),
     },
-    async (c) => {
-      const { orgId, agentId, messageId } = c.req.valid("param");
-      return c.json(await readAgentMail(mail, c.get("user").id, orgId, agentId, messageId), 200);
-    },
+    async (c, { orgId, agentId, messageId }, actorId) =>
+      c.json(await readAgentMail(mail, actorId, orgId, agentId, messageId), 200),
   );
 
   // An attachment's bytes, always as a download: a mailed page never runs on this site.
@@ -226,7 +203,7 @@ export function agentMailRoutes(deps: AppDeps) {
         "content-type": "application/octet-stream",
         "content-disposition": attachmentDisposition(file.filename),
         "x-content-type-options": "nosniff",
-        "content-security-policy": "sandbox",
+        "content--policy": "sandbox",
         "cache-control": "private, no-store",
       },
     });

@@ -49,8 +49,8 @@ export function ImageInspector({
           variant="ghost"
           iconOnly
           icon="close"
-          aria-label={t("live.canvas.inspector.close")}
-          title={t("live.canvas.inspector.close")}
+          aria-label={t("common.close")}
+          title={t("common.close")}
           onClick={onClose}
         />
       </header>
@@ -59,7 +59,7 @@ export function ImageInspector({
           <button
             type="button"
             className="cnv-insp__picture"
-            aria-label={t("live.canvas.inspector.open")}
+            aria-label={t("common.open")}
             onClick={onOpen}
             style={shape.nw && shape.nh ? { aspectRatio: `${shape.nw} / ${shape.nh}` } : undefined}
           >
@@ -113,13 +113,13 @@ export function ImageInspector({
         )}
         <div className="cnv-insp__acts">
           <Button size="sm" icon="download" onClick={onDownload}>
-            {t("live.canvas.inspector.download")}
+            {t("common.download")}
           </Button>
           <Button size="sm" icon="copy" onClick={onCopy}>
             {t("live.canvas.inspector.copy")}
           </Button>
           <Button size="sm" icon="expand" onClick={onOpen}>
-            {t("live.canvas.inspector.open")}
+            {t("common.open")}
           </Button>
         </div>
         {!gen && (

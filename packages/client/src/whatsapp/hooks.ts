@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import { useApiChange, useApiQuery, useApiWrite, useFormChange, useSilentChange } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type { UploadOptions } from "../api/http";
@@ -175,44 +175,23 @@ export function useWhatsAppMessages(
 }
 
 export function useConnectWhatsApp(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (label: string) => whatsappOf(api).connect(orgId, label),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, label: string) => whatsappOf(api).connect(orgId, label));
 }
 
 export function useReconnectWhatsApp(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (accountId: string) => whatsappOf(api).reconnect(orgId, accountId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, accountId: string) => whatsappOf(api).reconnect(orgId, accountId));
 }
 
 export function useUpdateWhatsApp(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ accountId, ...patch }: WhatsAppAccountPatch & { accountId: string }) =>
+  return useSilentChange(
+    keys.whatsapp(orgId),
+    (api, { accountId, ...patch }: WhatsAppAccountPatch & { accountId: string }) =>
       whatsappOf(api).update(orgId, accountId, patch),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  );
 }
 
 export function useRemoveWhatsApp(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (accountId: string) => whatsappOf(api).remove(orgId, accountId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, accountId: string) => whatsappOf(api).remove(orgId, accountId));
 }
 
 /** Maps each `useSendWhatsApp` mutation execution's context from synchronous `onMutate` to `mutationFn`. */
@@ -313,24 +292,19 @@ export function useDismissLocalWhatsAppMessage(orgId: string, accountId: string)
 
 /** The person opened the conversation: nothing in it is unread, and the other side sees it read. */
 export function useReadWhatsAppChat(orgId: string, accountId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (chatId: string) => whatsappOf(api).read(orgId, accountId, chatId),
-    meta: { silent: true },
-    onSuccess: (done, chatId) => {
+  return useFormChange(
+    (api, chatId: string) => whatsappOf(api).read(orgId, accountId, chatId),
+    (qc, done, chatId) => {
       if (done.read > 0) invalidateWhatsAppChat(qc, orgId, accountId, chatId, "message");
     },
-  }));
+  );
 }
 
 /** Sends a file or a recording into a conversation. */
 export function useSendWhatsAppFile(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: WhatsAppFileInput) => whatsappOf(api).sendFile(orgId, accountId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, input: WhatsAppFileInput) =>
+    whatsappOf(api).sendFile(orgId, accountId, input),
+  );
 }
 
 /**
@@ -352,37 +326,23 @@ export function useWhatsAppUpload(orgId: string, accountId: string) {
 
 /** Reacts to a message as the number; an empty emoji takes it back. */
 export function useReactWhatsApp(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: { messageId: string; emoji: string }) =>
-      whatsappOf(api).react(orgId, accountId, input.messageId, input.emoji),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, input: { messageId: string; emoji: string }) =>
+    whatsappOf(api).react(orgId, accountId, input.messageId, input.emoji),
+  );
 }
 
 /** Deletes one of the number's own messages for everyone. */
 export function useDeleteWhatsAppMessage(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (messageId: string) => whatsappOf(api).deleteMessage(orgId, accountId, messageId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, messageId: string) =>
+    whatsappOf(api).deleteMessage(orgId, accountId, messageId),
+  );
 }
 
 /** Forwards a message to some of the number's conversations. */
 export function useForwardWhatsApp(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: { messageId: string; chatIds: string[] }) =>
-      whatsappOf(api).forward(orgId, accountId, input.messageId, input.chatIds),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, input: { messageId: string; chatIds: string[] }) =>
+    whatsappOf(api).forward(orgId, accountId, input.messageId, input.chatIds),
+  );
 }
 
 /** The number's latest stickers, read when the picker's tab opens (`enabled`). */
@@ -394,34 +354,23 @@ export function useWhatsAppStickers(orgId: string, accountId: string, enabled: b
 
 /** Sends a sticker the number already has. */
 export function useSendWhatsAppSticker(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: { chatId: string; messageId: string }) => whatsappOf(api).sendSticker(orgId, accountId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, input: { chatId: string; messageId: string }) =>
+    whatsappOf(api).sendSticker(orgId, accountId, input),
+  );
 }
 
 /** Asks the phone for a conversation's older messages; what comes arrives by itself (`whatsapp.changed`). */
 export function useWhatsAppOlderHistory(orgId: string, accountId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (chatId: string) => whatsappOf(api).olderHistory(orgId, accountId, chatId),
-    meta: { silent: true },
-  });
+  return useApiWrite((api, chatId: string) => whatsappOf(api).olderHistory(orgId, accountId, chatId), { silent: true });
 }
 
 /** The number's agent on or off in one conversation (with an optional timed pause). */
 export function useWhatsAppChatAgent(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: { chatId: string; on: boolean; pauseMinutes?: number | null }) =>
+  return useSilentChange(
+    keys.whatsapp(orgId),
+    (api, input: { chatId: string; on: boolean; pauseMinutes?: number | null }) =>
       whatsappOf(api).chatAgent(orgId, accountId, input.chatId, input.on, input.pauseMinutes),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  );
 }
 
 /** Who a contact is: a member of the workspace, a portal client, or neither. */
@@ -455,7 +404,7 @@ export function useWhatsAppAccountFiles(
   const api = useApi();
   const q = options?.q?.trim() || "";
   return useQuery({
-    queryKey: keys.whatsappAccountFiles(orgId, accountId ?? "", q),
+    queryKey: keys.whatsappAccountFiles(orgId, accountId ?? "", q, options?.limit),
     queryFn: () =>
       whatsappMethod(api, "accountFiles")(orgId, accountId ?? "", {
         ...(q ? { q } : {}),
@@ -478,16 +427,16 @@ export function useWhatsAppGroupConfig(orgId: string, chatId: string | null, ena
 
 /** Sets a group's autopilot (who manages connectors). */
 export function useSetWhatsAppGroupConfig(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { chatId: string } & WhatsAppGroupConfigInput) => {
+  return useApiChange(
+    (api, input: { chatId: string } & WhatsAppGroupConfigInput) => {
       const { chatId, ...rest } = input;
       return whatsappMethod(api, "setGroupConfig")(orgId, chatId, rest);
     },
-    onSuccess: (config) => {
+    (qc, config) => {
       qc.setQueryData(keys.whatsappGroupConfig(orgId, config.chatId), config);
       void qc.invalidateQueries({ queryKey: keys.whatsappGroupInfo(orgId, config.chatId) });
     },
-  }));
+  );
 }
 
 /** The approval portal's clients a contact may be. */
@@ -550,44 +499,41 @@ export function useWhatsAppBrain(orgId: string, accountId: string, enabled = tru
 
 /** Gives the number an AI of its own (`input`), or back its agent's (`null`). */
 export function useSetWhatsAppBrain(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: WhatsAppBrainInput | null) =>
-      input ? whatsappOf(api).setBrain(orgId, accountId, input) : whatsappOf(api).clearBrain(orgId, accountId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, input: WhatsAppBrainInput | null) =>
+    input ? whatsappOf(api).setBrain(orgId, accountId, input) : whatsappOf(api).clearBrain(orgId, accountId),
+  );
 }
 
 /** Rewrites the number's instructions with a direction typed or recorded; answers the draft, saving nothing. */
 export function useDraftWhatsAppInstructions(orgId: string, accountId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (input: {
-      text?: string;
-      audio?: { file: Blob; fileName: string; seconds?: number };
-      current?: string;
-    }) => whatsappOf(api).draftInstructions(orgId, accountId, input),
-    meta: { silent: true },
-  });
+  return useApiWrite(
+    (
+      api,
+      input: {
+        text?: string;
+        audio?: { file: Blob; fileName: string; seconds?: number };
+        current?: string;
+      },
+    ) => whatsappOf(api).draftInstructions(orgId, accountId, input),
+    { silent: true },
+  );
 }
 
 /** Connects a number of Meta's WhatsApp Cloud API. */
 export function useConnectMetaWhatsApp(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: {
-      label: string;
-      phoneNumberId: string;
-      accessToken: string;
-      verifyToken?: string;
-      appSecret?: string;
-    }) => whatsappMethod(api, "connectMeta")(orgId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(
+    keys.whatsapp(orgId),
+    (
+      api,
+      input: {
+        label: string;
+        phoneNumberId: string;
+        accessToken: string;
+        verifyToken?: string;
+        appSecret?: string;
+      },
+    ) => whatsappMethod(api, "connectMeta")(orgId, input),
+  );
 }
 
 /** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
@@ -664,22 +610,16 @@ export function useWhatsAppChatMedia(
   });
 }
 
+type ChatInput<Method extends keyof WhatsAppApi> = { chatId: string } & Parameters<NonNullable<WhatsAppApi[Method]>>[3];
+
 /** Creates a Kanban card linked to a conversation and refreshes both WhatsApp and Kanban caches. */
 export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      boardId: string;
-      listId: string;
-      title?: string;
-      description?: string;
-    }) => whatsappMethod(api, "createKanbanCard")(orgId, accountId, chatId, input),
+    mutationFn: ({ chatId, ...input }: ChatInput<"createKanbanCard">) =>
+      whatsappMethod(api, "createKanbanCard")(orgId, accountId, chatId, input),
     meta: { silent: true },
     onSuccess: () => {
       void refresh();
@@ -693,16 +633,8 @@ export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
   const api = useApi();
   const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      kind: "reply" | "followup";
-      direction?: string;
-      save?: boolean;
-      agentId?: string;
-    }) => whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
+    mutationFn: ({ chatId, ...input }: ChatInput<"suggestReply">) =>
+      whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
     meta: { silent: true },
     onSuccess: (res) => {
       if (res.suggestion) void refresh();
@@ -712,130 +644,58 @@ export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
 
 /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
 export function useSendWhatsAppSuggestion(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      suggestionId?: string;
-      messages?: string[];
-      asVoice?: boolean;
-      voice?: string | null;
-      keepFailed?: boolean;
-    }) => whatsappMethod(api, "sendSuggestion")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"sendSuggestion">) =>
+    whatsappMethod(api, "sendSuggestion")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Discards the conversation's pending reply suggestion without sending anything. */
 export function useDismissWhatsAppSuggestion(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (chatId: string) => whatsappMethod(api, "dismissSuggestion")(orgId, accountId, chatId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, chatId: string) =>
+    whatsappMethod(api, "dismissSuggestion")(orgId, accountId, chatId),
+  );
 }
 
 /** Generates and saves a contact's dossier from the conversation. */
 export function useGenerateWhatsAppDossier(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (chatId: string) => whatsappMethod(api, "generateDossier")(orgId, accountId, chatId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, chatId: string) =>
+    whatsappMethod(api, "generateDossier")(orgId, accountId, chatId),
+  );
 }
 
 /** Sends a Pix charge ("copia e cola") into a conversation. */
 export function useSendWhatsAppPix(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      amount: number;
-      description?: string;
-      key?: string;
-      merchantName?: string;
-      city?: string;
-    }) => whatsappMethod(api, "sendPix")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"sendPix">) =>
+    whatsappMethod(api, "sendPix")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Sends an existing Drive file into a conversation. */
 export function useSendWhatsAppDriveFile(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      artifactId: string;
-      caption?: string;
-      replyToId?: string | null;
-      mentions?: string[];
-    }) => whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"sendDriveFile">) =>
+    whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Re-sends an attachment from another WhatsApp message on this number into the conversation. */
 export function useSendWhatsAppMessageFile(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({
-      chatId,
-      ...input
-    }: {
-      chatId: string;
-      sourceMessageId: string;
-      caption?: string;
-      replyToId?: string | null;
-      mentions?: string[];
-    }) => whatsappMethod(api, "sendMessageFile")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"sendMessageFile">) =>
+    whatsappMethod(api, "sendMessageFile")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Hands a WhatsApp conversation to a workspace colleague (sends nothing to WhatsApp). */
 export function useHandoffWhatsAppChat(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ chatId, ...input }: { chatId: string; toUserId: string; note?: string }) =>
-      whatsappMethod(api, "handoff")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"handoff">) =>
+    whatsappMethod(api, "handoff")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Synthesizes text as a voice message and sends it into a conversation. */
 export function useSendWhatsAppVoiceText(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ chatId, ...input }: { chatId: string; text: string; voice?: string | null }) =>
-      whatsappMethod(api, "sendVoiceText")(orgId, accountId, chatId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, { chatId, ...input }: ChatInput<"sendVoiceText">) =>
+    whatsappMethod(api, "sendVoiceText")(orgId, accountId, chatId, input),
+  );
 }
 
 /** Retries sending a previously failed text message. */
@@ -855,28 +715,26 @@ export function useRetryWhatsAppMessage(orgId: string, accountId: string) {
 
 /** Transcribes a voice message and stores its text on the message. */
 export function useTranscribeWhatsAppMessage(orgId: string, accountId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (messageId: string) => whatsappMethod(api, "transcribeMessage")(orgId, accountId, messageId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, messageId: string) =>
+    whatsappMethod(api, "transcribeMessage")(orgId, accountId, messageId),
+  );
 }
 
 /** Simulates what the number (rules or agent) would answer to a sample message without sending or saving. */
 export function useSimulateWhatsApp(orgId: string, accountId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (input: {
-      text: string;
-      contactName?: string;
-      isNew?: boolean;
-      portalClient?: string | null;
-      simulateOutsideHours?: boolean;
-    }) => whatsappMethod(api, "simulate")(orgId, accountId, input),
-    meta: { silent: true },
-  });
+  return useApiWrite(
+    (
+      api,
+      input: {
+        text: string;
+        contactName?: string;
+        isNew?: boolean;
+        portalClient?: string | null;
+        simulateOutsideHours?: boolean;
+      },
+    ) => whatsappMethod(api, "simulate")(orgId, accountId, input),
+    { silent: true },
+  );
 }
 
 /** Lists the workspace's quick replies and optionally a specific number's quick replies. */
@@ -891,37 +749,27 @@ export function useWhatsAppQuickReplies(orgId: string, accountId?: string | null
 
 /** Creates a quick reply for one number or the whole workspace. */
 export function useCreateWhatsAppQuickReply(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: { accountId?: string | null; shortcut: string; title?: string; body: string }) =>
+  return useSilentChange(
+    keys.whatsapp(orgId),
+    (api, input: { accountId?: string | null; shortcut: string; title?: string; body: string }) =>
       whatsappMethod(api, "createQuickReply")(orgId, input),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  );
 }
 
 /** Updates a quick reply. */
 export function useUpdateWhatsAppQuickReply(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ replyId, ...patch }: { replyId: string; shortcut?: string; title?: string; body?: string }) =>
+  return useSilentChange(
+    keys.whatsapp(orgId),
+    (api, { replyId, ...patch }: { replyId: string; shortcut?: string; title?: string; body?: string }) =>
       whatsappMethod(api, "updateQuickReply")(orgId, replyId, patch),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  );
 }
 
 /** Deletes a quick reply. */
 export function useDeleteWhatsAppQuickReply(orgId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (replyId: string) => whatsappMethod(api, "deleteQuickReply")(orgId, replyId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, replyId: string) =>
+    whatsappMethod(api, "deleteQuickReply")(orgId, replyId),
+  );
 }
 
 /** Workspaces a WhatsApp number is shared with and other workspaces the caller manages (`doug-0172`). */
@@ -968,21 +816,12 @@ export function useUnshareWhatsAppAccount(orgId: string, accountId: string) {
 
 /** Binds a WhatsApp group on a shared number to a specific workspace. */
 export function useSetWhatsAppGroupWorkspace(orgId: string, accountId: string, chatId: string) {
-  const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
-  return useMutation({
-    mutationFn: (targetOrgId: string) =>
-      whatsappMethod(api, "setGroupWorkspace")(orgId, accountId, chatId, targetOrgId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.whatsapp(orgId), (api, targetOrgId: string) =>
+    whatsappMethod(api, "setGroupWorkspace")(orgId, accountId, chatId, targetOrgId),
+  );
 }
 
 /** Generates a one-use code (`DOUG-XXXXXX`) to link the caller's WhatsApp phone to this workspace. */
 export function useWhatsAppLinkCode(orgId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: () => whatsappMethod(api, "linkCode")(orgId),
-    meta: { silent: true },
-  });
+  return useApiWrite((api) => whatsappMethod(api, "linkCode")(orgId), { silent: true });
 }

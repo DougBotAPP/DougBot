@@ -697,7 +697,7 @@ export function lineStep(t: TFunction, line: AgentStatusLine | null | undefined)
  * the agent and the run the list names for it, unknown before the list has it), and its step while it works.
  */
 export function consultDetails(
-  c: Pick<LiveConsult, "runId" | "consultedAgentId" | "kind">,
+  c: Pick<LiveConsult, "runId" | "consultedAgentId" | "kind" | "consultationId">,
   list: readonly Pick<
     RunConsultation,
     "id" | "runId" | "consultedAgentId" | "consultedRunId" | "status" | "waiting" | "waitingSince"
@@ -705,10 +705,16 @@ export function consultDetails(
   yours: (agentId: string, runId: string | null) => "approval" | "answer" | null,
   step: (agentId: string) => string | null,
 ): Pick<EntryConsult, "kind" | "id" | "wait" | "waitSince" | "yours" | "toRun" | "step"> {
-  const row = list.find((r) => r.runId === c.runId && r.consultedAgentId === c.consultedAgentId && r.status === "open");
+  const row = list.find(
+    (r) =>
+      r.runId === c.runId &&
+      r.consultedAgentId === c.consultedAgentId &&
+      (!c.consultationId || r.id === c.consultationId) &&
+      r.status === "open",
+  );
   const since = row?.waitingSince ? Date.parse(row.waitingSince) : Number.NaN;
   const toRun = row?.consultedRunId ?? null;
-  const mine = yours(c.consultedAgentId, toRun);
+  const mine = toRun ? yours(c.consultedAgentId, toRun) : null;
   return {
     kind: c.kind ?? "question",
     ...(row ? { id: row.id } : {}),
@@ -748,17 +754,20 @@ export function barEntries(
 ): ActivityEntry[] {
   const out: ActivityEntry[] = [];
   const seen = new Set<string>();
+  // null means several different turns. Every question then has another active turn beside it.
+  const active = new Map<string, string | null>();
+  const failed = new Set<string>();
+  if (consults.length)
+    for (const r of runs) {
+      if (r.status === "failed") failed.add(r.runId);
+      if (!BAR_STATUSES.has(r.status)) continue;
+      const previous = active.get(r.agentId);
+      active.set(r.agentId, previous === undefined || previous === r.runId ? r.runId : null);
+    }
   for (const c of consults) {
-    if (seen.has(c.agentId)) continue;
-    // Its run failed: its row in the conversation says so.
-    if (runs.some((r) => r.runId === c.runId && r.status === "failed")) continue;
-    // At work on something else while its question is out (a message that came meanwhile started another turn, or
-    // woke the asking one): the bar says that work, and the question takes the line back once it is done.
-    if (
-      c.status === "asking" &&
-      runs.some((r) => r.agentId === c.agentId && (r.runId !== c.runId || c.woke) && BAR_STATUSES.has(r.status))
-    )
-      continue;
+    if (seen.has(c.agentId) || failed.has(c.runId)) continue;
+    const work = active.get(c.agentId);
+    if (c.status === "asking" && work !== undefined && (work !== c.runId || c.woke)) continue;
     seen.add(c.agentId);
     out.push({
       id: c.agentId,
@@ -840,10 +849,19 @@ export function peopleGroups(entries: ActivityEntry[]): { kind: PersonVerb; name
   });
 }
 
+export function soloAgent(entries: readonly ActivityEntry[]) {
+  let agent: ActivityEntry | undefined;
+  for (const entry of entries)
+    if (entry.type === "agent") {
+      if (agent) return undefined;
+      agent = entry;
+    }
+  return agent;
+}
+
 /** The question the bar tells and times: one agent's on its own (beside others, its reply tells it). */
 export function barAsking(entries: ActivityEntry[]): EntryConsult | undefined {
-  const agents = entries.filter((e) => e.type === "agent");
-  const consult = agents.length === 1 ? agents[0]?.consult : undefined;
+  const consult = soloAgent(entries)?.consult;
   return consult?.status === "asking" ? consult : undefined;
 }
 
@@ -858,8 +876,17 @@ export function elapsedParts(ms: number): { m: number; s: number } | null {
  * The turn the bar tells for one agent on its own, its phrase and its time alike: a turn that failed can still be
  * listed beside the one at work.
  */
-const turnAtWork = (runs: LiveRun[], agentId: string) =>
-  runs.find((r) => r.agentId === agentId && r.status !== "failed");
+export function turnAtWork(entries: readonly ActivityEntry[], runs: readonly LiveRun[]) {
+  const agent = soloAgent(entries);
+  if (!agent) return undefined;
+  let turn: LiveRun | undefined;
+  for (const r of runs) {
+    if (r.agentId !== agent.id || !BAR_STATUSES.has(r.status)) continue;
+    if (!turn || turn.provisional) turn = r;
+    else if (!r.provisional) return undefined;
+  }
+  return turn;
+}
 
 /** How long a run has been at it ("16 s", "1 min 5 s"), from 2 s on: the bar's time and its live row's alike. */
 export function runElapsed(t: TFunction, run: Pick<LiveRun, "startedAt" | "workingSince">, now: number): string | null {
@@ -871,10 +898,8 @@ export function runElapsed(t: TFunction, run: Pick<LiveRun, "startedAt" | "worki
 
 /** How long one agent on its own has been at it ("16 s", "1 min 5 s"): none for several, or while it asks another. */
 export function barElapsed(t: TFunction, entries: ActivityEntry[], runs: LiveRun[], now: number): string | null {
-  const agents = entries.filter((e) => e.type === "agent");
-  const only = agents.length === 1 ? agents[0] : undefined;
-  if (!only || only.consult?.status === "asking") return null;
-  const run = turnAtWork(runs, only.id);
+  if (barAsking(entries)) return null;
+  const run = turnAtWork(entries, runs);
   return run ? runElapsed(t, run, now) : null;
 }
 

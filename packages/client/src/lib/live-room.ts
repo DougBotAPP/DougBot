@@ -1,6 +1,8 @@
+import { groupBy } from "@dougbot/ui/groups";
 import type { ApiClient } from "../api/client";
 import type { LiveCallStageWork, LiveRoomLine, LiveVoiceRoom } from "../api/types";
 import type { RealtimeConnection } from "../realtime/connection";
+import { createSignal } from "./keyed-listeners";
 import type { FloorAgent } from "./live-floor";
 import { type LiveHost, type Who, whoOf } from "./live-host";
 import {
@@ -87,7 +89,7 @@ export abstract class VoiceRoom<
   protected abstract readonly host: RoomHost | null;
   protected abstract readonly maxCaptions: number;
   protected abstract startVoices(): Promise<void>;
-  protected abstract syncVoices(): Promise<void>;
+  protected abstract syncVoices(current: () => boolean): Promise<void>;
   protected abstract closeVoices(): Promise<void>;
   protected abstract teardown(): void;
   protected abstract openPeer(userId: string): void;
@@ -105,23 +107,23 @@ export abstract class VoiceRoom<
   protected peers = new Map<string, Peer>();
   protected agentStreams = new Map<string, string>();
   protected hosting = false;
+  private membership = 0;
+  protected connectingVoices(ids: string[], reset = false) {
+    const connecting = Object.fromEntries(ids.map((id) => [id, "connecting" as const]));
+    this.set({ agentVoices: reset ? connecting : { ...this.state.agentVoices, ...connecting } });
+  }
   protected torn = false;
   protected timers: ReturnType<typeof setInterval>[] = [];
   private off?: () => void;
   private offReconnect?: () => void;
-  private listeners = new Set<() => void>();
+  private listeners = createSignal();
   private said = 0;
 
-  subscribe = (fn: () => void) => {
-    this.listeners.add(fn);
-    return () => {
-      this.listeners.delete(fn);
-    };
-  };
+  subscribe = this.listeners.subscribe;
   getState = () => this.state;
   protected set(patch: Partial<RoomCallState> | Partial<State>) {
     this.state = { ...this.state, ...patch };
-    for (const fn of this.listeners) fn();
+    this.listeners.notify();
   }
 
   get channelId() {
@@ -130,11 +132,20 @@ export abstract class VoiceRoom<
   get isHost() {
     return this.state.room?.hostUserId === this.o.me;
   }
+  private participants?: { ids: string[]; agents: FloorAgent[] };
   protected get roomAgents(): FloorAgent[] {
-    const ids = this.state.room?.agentIds ?? [];
-    return ids.flatMap((id) => this.o.agents.filter((a) => a.id === id));
+    const ids = this.state.room?.agentIds;
+    if (!ids?.length) return [];
+    const cached = this.participants;
+    if (cached && ids.length === cached.ids.length && ids.every((id, i) => id === cached.ids[i])) return cached.agents;
+    const wanted = new Set(ids);
+    const matches = groupBy(this.o.agents, ({ id }) => (wanted.has(id) ? id : undefined));
+    const agents = ids.flatMap((id) => matches.get(id) ?? []);
+    this.participants = { ids: ids.slice(), agents };
+    return agents;
   }
   setAgents(agents: FloorAgent[]) {
+    this.participants = undefined;
     this.o.agents = agents;
   }
 
@@ -299,7 +310,10 @@ export abstract class VoiceRoom<
 
   protected async applyRoom(room: LiveVoiceRoom) {
     if (this.torn) return;
+    // A close can finish after a new invitation or a host transfer.
+    const membership = ++this.membership;
     this.set({ room });
+    if (this.torn || membership !== this.membership) return;
     if (room.status === "ended") {
       this.teardown();
       this.set({ phase: "ended" });
@@ -316,7 +330,7 @@ export abstract class VoiceRoom<
       this.hosting = true;
       await this.startVoices();
     } else if (this.isHost && this.hosting) {
-      await this.syncVoices();
+      await this.syncVoices(() => !this.torn && membership === this.membership);
     } else if (!this.isHost && this.hosting) {
       this.hosting = false;
       await this.closeVoices();

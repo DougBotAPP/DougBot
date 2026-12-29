@@ -1,61 +1,8 @@
+import { catalogModes, catalogValue, mediaInputs } from "@dougbot/tokens/media";
+
+export { MEDIA_REF_LIMITS, type MediaInputLimits, mediaAspects, mediaInputs } from "@dougbot/tokens/media";
+
 import type { MediaModeEntry, MediaModel, MediaRefKind, MediaServiceMode } from "./types";
-
-/**
- * What a model takes besides the prompt at one quality (ADR doug-0011), the same reading as the server's
- * `modelInputs` (`packages/engine/src/media-generation.ts`): an image model takes `maxRefs` pictures; a video model
- * what `inputs` says, narrowed by the quality's modes when the catalog lists them.
- */
-export interface MediaInputLimits {
-  images: number;
-  videos: number;
-  audios: number;
-  firstFrame: boolean;
-  lastFrame: boolean;
-  /** References or frames, never both. */
-  framesOrRefs: boolean;
-}
-
-export function mediaInputs(model: MediaModel | undefined, quality?: string): MediaInputLimits {
-  const none = { images: 0, videos: 0, audios: 0, firstFrame: false, lastFrame: false, framesOrRefs: false };
-  if (!model) return none;
-  if (model.kind === "image") return { ...none, images: model.maxRefs ?? model.inputs?.images ?? 0 };
-  const q = quality ?? model.defaultQuality;
-  const i = model.inputs;
-  const firstFrame = i?.firstFrame ?? model.firstFrame ?? false;
-  const out: MediaInputLimits = {
-    images: i ? (i.imagesByQuality?.[q] ?? i.images) : 0,
-    videos: i?.videos ?? 0,
-    audios: i?.audios ?? 0,
-    firstFrame,
-    lastFrame: firstFrame && (i?.lastFrame ?? false),
-    framesOrRefs: i?.framesOrRefs ?? false,
-  };
-  if (i?.firstFrameOnly) {
-    out.images = 0;
-    out.lastFrame = false;
-  }
-  const modes = model.modesByQuality?.[q];
-  if (modes) {
-    const has = (...names: string[]) => names.some((n) => modes.includes(n));
-    if (!has("multi_reference")) out.images = 0;
-    if (!has("multi_reference", "video_reference")) out.audios = 0;
-    if (!has("multi_reference", "video_reference", "edit", "extend")) out.videos = 0;
-    if (!has("first_n_last_frames")) {
-      out.firstFrame = false;
-      out.lastFrame = false;
-    }
-  }
-  // The service never takes frames and references in one request (the Zim Studio's rule), so a model that takes
-  // both makes the person pick one side.
-  out.framesOrRefs = out.firstFrame && out.images + out.videos + out.audios > 0;
-  return out;
-}
-
-/** The aspects a model offers at a quality. */
-export function mediaAspects(model: MediaModel | undefined, quality?: string): string[] {
-  if (!model) return [];
-  return model.aspectsByQuality?.[quality ?? model.defaultQuality] ?? model.aspects;
-}
 
 /** A file the person sent for a generation: its token and what the form shows of it. */
 export interface MediaRefFile {
@@ -89,17 +36,19 @@ export const NO_MEDIA_FILES: MediaFileSet = { images: [], videos: [], audios: []
 export type KnownMediaInputMode = "text" | "first" | "frames" | "references" | "video_reference" | "edit" | "extend";
 export type MediaInputMode = KnownMediaInputMode | (string & {});
 
-const KNOWN_MODES: readonly string[] = ["text", "first", "frames", "references", "video_reference", "edit", "extend"];
+const KNOWN_MODES: readonly KnownMediaInputMode[] = [
+  "text",
+  "first",
+  "frames",
+  "references",
+  "video_reference",
+  "edit",
+  "extend",
+];
 
 /** Whether the apps have their own words for a mode (`mediaGen.modes.<mode>`); else the catalog's `label`. */
 export function isKnownMediaMode(mode: string): mode is KnownMediaInputMode {
-  return KNOWN_MODES.includes(mode);
-}
-
-/** A model's ways in at a quality as a catalog v2 lists them; null for an older catalog (the rules below decide). */
-function catalogModes(model: MediaModel, quality: string): MediaModeEntry[] | null {
-  if (model.kind !== "video" || !model.modes) return null;
-  return model.modes[quality] ?? [];
+  return (KNOWN_MODES as readonly string[]).includes(mode);
 }
 
 /** The catalog's entry for a mode, where a catalog v2 lists it. */
@@ -127,7 +76,14 @@ export function mediaModeWords(
   const pick = (words: Record<string, string> | undefined) => {
     if (!words) return "";
     const base = language.split("-")[0] ?? language;
-    return words[language] ?? words[base] ?? words.en ?? words.pt ?? Object.values(words)[0] ?? "";
+    return (
+      catalogValue(words, language) ??
+      catalogValue(words, base) ??
+      words.en ??
+      words.pt ??
+      Object.values(words)[0] ??
+      ""
+    );
   };
   return { label: pick(entry?.label) || mode, hint: pick(entry?.hint) };
 }
@@ -144,8 +100,6 @@ export interface MediaModeSpec {
   audios: number;
 }
 
-const ORDER: MediaInputMode[] = ["text", "first", "frames", "references", "video_reference", "edit", "extend"];
-
 /**
  * The modes a model offers at a quality, in the Studio's order. "Primeiro quadro" exists where the model takes a first
  * frame, "Primeiro e último quadro" where it takes a last one too, "Multi referências" where its references mode takes
@@ -157,11 +111,11 @@ export function mediaModes(model: MediaModel | undefined, quality?: string): Med
   const q = quality ?? model.defaultQuality;
   const entries = catalogModes(model, q);
   if (entries) return entries.map((e) => e.id);
-  const listed = model.modesByQuality?.[q];
+  const listed = catalogValue(model.modesByQuality, q);
   const has = (name: string) => !listed || listed.includes(name);
   const clips = model.inputs?.videos ?? 0;
-  return ORDER.filter((mode) => {
-    const spec = mediaModeSpec(model, q, mode);
+  const spec = mediaInputs(model, q);
+  return KNOWN_MODES.filter((mode) => {
     switch (mode) {
       case "text":
         return has("text_to_video");
@@ -209,7 +163,7 @@ export function mediaModeSpec(
   if (model.kind === "image") return mode === "references" ? { ...none, images: limits.images } : none;
   const q = quality ?? model.defaultQuality;
   const i = model.inputs;
-  const pictures = i ? (i.imagesByQuality?.[q] ?? i.images) : 0;
+  const pictures = i ? (catalogValue(i.imagesByQuality, q) ?? i.images) : 0;
   switch (mode) {
     case "first":
       return { ...none, firstFrame: limits.firstFrame };
@@ -246,9 +200,9 @@ export function mediaServiceMode(mode: MediaInputMode, model?: MediaModel, quali
 
 /** Whether the request names its mode: where the catalog lists the quality's modes; else the service works it out. */
 export function mediaNamesMode(model: MediaModel | undefined, quality: string | undefined): boolean {
-  if (!model || model.kind !== "video") return false;
+  if (model?.kind !== "video") return false;
   const q = quality ?? model.defaultQuality;
-  return Boolean(catalogModes(model, q)?.length || model.modesByQuality?.[q]);
+  return Boolean(catalogModes(model, q)?.length ?? catalogValue(model.modesByQuality, q));
 }
 
 /** The modes to fall back on, nearest first, when the chosen one isn't there any more. */
@@ -387,30 +341,39 @@ export function mediaModeFor(
   quality: string | undefined,
   kind: MediaRefKind,
 ): MediaInputMode | null {
-  const modes = mediaModes(model, quality);
-  const preferred: MediaInputMode[] =
+  if (!model) return null;
+  const preferred =
     kind === "image"
       ? ["first", "references"]
       : kind === "video"
         ? ["references", "video_reference", "edit"]
         : ["references"];
-  // Then any other the model offers, a mode the catalog added included.
-  const wants = [...preferred, ...modes.filter((m) => !preferred.includes(m))];
-  const takes = (spec: MediaModeSpec) =>
+  const takes = (spec: MediaModeSpec | MediaModeEntry) =>
     kind === "image"
       ? spec.firstFrame || spec.images > 0
       : kind === "video"
         ? spec.video || spec.videos > 0
         : spec.audios > 0;
-  return wants.find((m) => modes.includes(m) && takes(mediaModeSpec(model, quality, m))) ?? null;
+  const entries = catalogModes(model, quality ?? model.defaultQuality);
+  if (entries) {
+    for (const id of preferred) {
+      const match = entries.find((entry) => entry.id === id);
+      if (match && takes(match)) return id;
+    }
+    const fallback = entries.find(takes);
+    if (!fallback) return null;
+    // A repeated id resolves to its first entry, just like mediaModeEntry.
+    if (entries.find((entry) => entry.id === fallback.id) === fallback) return fallback.id;
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (!seen.has(entry.id) && takes(entry)) return entry.id;
+      seen.add(entry.id);
+    }
+    return null;
+  }
+  const modes = mediaModes(model, quality);
+  return [...preferred, ...modes].find((m) => modes.includes(m) && takes(mediaModeSpec(model, quality, m))) ?? null;
 }
-
-/** The largest reference file of each kind, in bytes: what the server and the service take. */
-export const MEDIA_REF_LIMITS: Record<MediaRefKind, number> = {
-  image: 12 * 1024 * 1024,
-  video: 50 * 1024 * 1024,
-  audio: 15 * 1024 * 1024,
-};
 
 /** What the file picker offers for each kind (the server checks the bytes anyway). */
 export const MEDIA_REF_ACCEPT: Record<MediaRefKind, string> = {

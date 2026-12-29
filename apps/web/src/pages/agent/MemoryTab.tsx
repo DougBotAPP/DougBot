@@ -223,7 +223,7 @@ function LearnedRow({ m }: { m: Memory }) {
         )
       ) : (
         <Locked when={act.isPending}>
-          <Field label={t("agentPage.memory.edit")} id={`learned-${m.id}`}>
+          <Field label={t("common.edit")} id={`learned-${m.id}`}>
             <Textarea rows={3} limit={limit} value={draft} onChange={(e) => setDraft(e.target.value)} />
           </Field>
         </Locked>
@@ -276,7 +276,7 @@ function LearnedRow({ m }: { m: Memory }) {
               </Button>
             )}
             <Button variant="link" onClick={() => setDraft(m.text)}>
-              {t("agentPage.memory.edit")}
+              {t("common.edit")}
             </Button>
             <Button
               variant="link"
@@ -300,10 +300,10 @@ function LearnedRow({ m }: { m: Memory }) {
               loading={act.isPending}
               onClick={save}
             >
-              {t("agentPage.memory.save")}
+              {t("common.save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-              {t("agentPage.memory.cancel")}
+              {t("common.cancel")}
             </Button>
           </>
         )}

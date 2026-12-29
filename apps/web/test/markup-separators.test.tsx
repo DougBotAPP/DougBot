@@ -9,7 +9,7 @@ import { FoldRow } from "@dougbot/ui";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { SetupCardView } from "@/components/AgentSetup";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 afterEach(cleanup);
 

@@ -1,4 +1,10 @@
-import { inlineRefs, type JsonSchema, nestsTooDeep, SCHEMA_LIMITS } from "../tools/json-schema";
+import {
+  isSchemaObject as isObject,
+  isSchemaMap,
+  type JsonSchema,
+  nestsTooDeep,
+  SCHEMA_LIMITS,
+} from "../tools/json-schema";
 import { toBrainSchema } from "../tools/schema-compat";
 
 /**
@@ -13,12 +19,9 @@ export class UnusableSchema extends Error {
   }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
 const TYPES = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
 const ONE_SCHEMA = new Set(["additionalProperties", "not", "contains", "propertyNames", "if", "then", "else"]);
 const SCHEMA_LIST = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
-const SCHEMA_MAP = new Set(["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"]);
 
 const isSchema = (v: unknown) => isObject(v) || typeof v === "boolean";
 
@@ -43,7 +46,7 @@ function repaired(schema: unknown): unknown {
       if (!Array.isArray(value) || value.length === 0) next = undefined;
     } else if (key === "$ref") {
       if (typeof value !== "string") next = undefined;
-    } else if (SCHEMA_MAP.has(key)) {
+    } else if (isSchemaMap(key)) {
       if (!isObject(value)) next = undefined;
       else next = repairedEntries(value);
     } else if (SCHEMA_LIST.has(key)) {
@@ -89,9 +92,7 @@ function read(schema: unknown): JsonSchema {
   }
   const fixed = repaired(schema) as JsonSchema;
   const root = fixed.type === "object" ? fixed : { ...fixed, type: "object" };
-  // A ref or a union at the root, or a ref that goes in circles or nowhere: rewritten without them.
-  const rewrite = ["$ref", "allOf", "anyOf", "oneOf"].some((k) => root[k] !== undefined) || inlineRefs(root).lossy;
-  return rewrite ? toBrainSchema(root) : root;
+  return toBrainSchema(root, "connector");
 }
 
 const readings = new WeakMap<object, JsonSchema | UnusableSchema>();

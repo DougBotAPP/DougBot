@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, schema } from "@dougbot/db";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   addMemberRolesInTx,
   addRunStep,
@@ -1388,41 +1389,67 @@ describe("marketplace chat tools", () => {
     expect(audits.some((a) => (a.details as { via?: string }).via === "chat")).toBe(true);
   });
 
-  test("a conversation with outside content publishes only after the person who asked approves its card", async () => {
-    f = await setup({ marketplaceTools: true });
-    const member = await addMember(f.db, f.org.id, "member", "flora");
-    const asked = await outsideChatRun(member.id, "@dev pode publicar você como template público");
-    const listed = async () =>
-      f.db.select().from(schema.marketplaceListings).where(eq(schema.marketplaceListings.orgId, f.org.id));
+  for (const kind of ["bot", "skill"] as const)
+    for (const visibility of ["org", "public"] as const) {
+      test(`d8301c3d33: only the requester can approve the ${kind} card for ${visibility} publication after outside content`, async () => {
+        f = await setup({ marketplaceTools: true });
+        const member = await addMember(f.db, f.org.id, "member", "flora");
+        const skill =
+          kind === "skill"
+            ? await saveSkill(skillDeps(), f.owner.id, f.org.id, {
+                name: "sample",
+                description: "A skill",
+                body: "Body",
+                source: "manual",
+                metadata: {},
+              })
+            : null;
+        const asked = await outsideChatRun(member.id, `@dev publique ${kind} ${visibility}`);
+        const listed = async () =>
+          f.db.select().from(schema.marketplaceListings).where(eq(schema.marketplaceListings.orgId, f.org.id));
 
-    const res = await invokeRaw(asked.run, PUBLISH_BOT_TO_MARKETPLACE_TOOL, {
-      visibility: "public",
-      name: "Garimpeiro",
-      summary: "Acha as dores de um nicho.",
-      why: "Flora pediu para publicar o bot como template público.",
-    });
-    if (res?.type !== "approval") throw new Error(`expected approval, got ${res?.type}`);
-    // Hers alone to decide, and the card says what goes out; nothing is published while it waits.
-    expect(res.approval.approvers).toMatchObject({ userIds: [member.id], required: true, requestedBy: null });
-    expect(res.approval.detail).toContain("Garimpeiro · public template");
-    expect(res.approval.detail).toContain("Acha as dores de um nicho.");
-    expect(await listed()).toHaveLength(0);
+        const res = await invokeRaw(
+          asked.run,
+          skill ? PUBLISH_SKILL_TO_MARKETPLACE_TOOL : PUBLISH_BOT_TO_MARKETPLACE_TOOL,
+          {
+            ...(skill ? { skill_name: skill.name } : {}),
+            visibility,
+            name: "Garimpeiro",
+            summary: "Acha as dores de um nicho.",
+            why: `Flora pediu para publicar este modelo de ${kind} no Marketplace em ${visibility}.`,
+          },
+        );
+        if (res?.type !== "approval")
+          throw new Error(`expected approval, got ${res?.type === "result" ? res.output.content : res?.type}`);
+        // Hers alone to decide, and the card says what goes out; nothing is published while it waits.
+        expect(res.approval.approvers).toMatchObject({ userIds: [member.id], required: true, requestedBy: null });
+        const label = visibility === "public" ? "public template" : "workspace template";
+        exhaust([`Garimpeiro · ${label}`, "Acha as dores de um nicho."], (field) =>
+          expect(res.approval.detail).toContain(field),
+        );
+        expect(await listed()).toHaveLength(0);
 
-    // An admin can't publish it in her name.
-    await expect(
-      decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, res.approval.id, { decision: "approve" }),
-    ).rejects.toThrow();
+        // An admin can't publish it in her name.
+        await expect(
+          decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, res.approval.id, {
+            decision: "approve",
+          }),
+        ).rejects.toThrow();
 
-    await decideApproval({ db: f.db, pubsub: f.pubsub }, member.id, f.org.id, res.approval.id, { decision: "approve" });
-    const [approved] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.id, res.approval.id));
-    if (!approved || !f.tools) throw new Error("expected the approval");
-    const out = await f.tools.executeApproved(ctxOfRun(asked.run), approved);
-    expect(out.isError).toBeFalsy();
-    expect(out.content).toContain("public template");
-    const [listing] = await listed();
-    expect(listing).toMatchObject({ name: "Garimpeiro", visibility: "public", createdByUserId: member.id });
-  });
-
+        await decideApproval({ db: f.db, pubsub: f.pubsub }, member.id, f.org.id, res.approval.id, {
+          decision: "approve",
+        });
+        const [approved] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.id, res.approval.id));
+        if (!approved || !f.tools) throw new Error("expected the approval");
+        const out = await f.tools.executeApproved(ctxOfRun(asked.run), approved);
+        expect(out.isError).toBeFalsy();
+        expect(out.content).toContain(label);
+        const listings = await listed();
+        expect(listings).toHaveLength(1);
+        const [listing] = listings;
+        expect(listing).toMatchObject({ kind, name: "Garimpeiro", visibility, createdByUserId: member.id });
+      });
+    }
   test("chat publish tools block indirect prompt injection, routines, and disabled Marketplace settings", async () => {
     f = await setup({ marketplaceTools: true });
     const member = await addMember(f.db, f.org.id, "member", "elena");

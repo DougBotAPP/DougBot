@@ -24,7 +24,7 @@ import { dayLabel, shortTarget } from "@dougbot/client/lib/format";
 import { buildTimeline, groupsWith, messageKey } from "@dougbot/client/lib/timeline";
 import { barStep, stepLabel, stepPhrase, toolPhrase, toolWhy, waitStep } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 const i18n = createI18n("pt-BR");
 const t = i18n.t.bind(i18n) as TFunction;

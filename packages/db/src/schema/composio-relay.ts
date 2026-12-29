@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 
 /**
  * DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md). On the server that runs it
@@ -11,9 +12,7 @@ import { check, date, index, integer, pgTable, primaryKey, text, timestamp, uuid
 
 /** An installation registered at the relay: an id and a secret, of which only the SHA-256 is kept. */
 export const composioRelayInstallations = pgTable("composio_relay_installations", {
-  id: uuid()
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7()),
+  id: uuidV7PrimaryKey(),
   /** SHA-256 (hex) of the installation's secret. */
   secretHash: text().notNull().unique(),
   /** The secret the relay signs the events it forwards with, sealed with this server's key. */
@@ -27,11 +26,11 @@ export const composioRelayInstallations = pgTable("composio_relay_installations"
   /** Billed calls since it registered, and Composio accounts it made. */
   calls: integer().notNull().default(0),
   connections: integer().notNull().default(0),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
   /** Last time it called the relay (moved at most once a minute). */
-  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestampNow(),
   /** Set by the relay's operator: its requests are refused (`blocked`) from then on and its events dropped. */
-  blockedAt: timestamp({ withTimezone: true }),
+  blockedAt: timestamptz(),
 });
 
 /** A Composio connected account an installation made through the relay: the only one it may use. */
@@ -39,13 +38,11 @@ export const composioRelayAccounts = pgTable(
   "composio_relay_accounts",
   {
     connectedAccountId: text().primaryKey(),
-    installationId: uuid()
-      .notNull()
-      .references(() => composioRelayInstallations.id, { onDelete: "cascade" }),
+    installationId: cascadeUuid(() => composioRelayInstallations.id),
     toolkit: text().notNull(),
     /** The Composio user id it was linked for, namespaced by installation (`relayUserId`). */
     userId: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.installationId)],
 );
@@ -55,11 +52,9 @@ export const composioRelayTriggers = pgTable(
   "composio_relay_triggers",
   {
     triggerId: text().primaryKey(),
-    installationId: uuid()
-      .notNull()
-      .references(() => composioRelayInstallations.id, { onDelete: "cascade" }),
+    installationId: cascadeUuid(() => composioRelayInstallations.id),
     connectedAccountId: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.installationId)],
 );
@@ -69,9 +64,7 @@ export const composioRelayUsageDays = pgTable(
   "composio_relay_usage_days",
   {
     day: date({ mode: "string" }).notNull(),
-    installationId: uuid()
-      .notNull()
-      .references(() => composioRelayInstallations.id, { onDelete: "cascade" }),
+    installationId: cascadeUuid(() => composioRelayInstallations.id),
     toolkit: text().notNull(),
     executions: integer().notNull().default(0),
     failures: integer().notNull().default(0),
@@ -94,7 +87,7 @@ export const instanceComposioRelay = pgTable(
     /** Its secret and its webhook secret at the relay, sealed with the installation's key. */
     secret: text().notNull(),
     webhookSecret: text().notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_composio_relay_one_row", sql`${t.id} = 1`)],
 );

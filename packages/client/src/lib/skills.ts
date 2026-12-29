@@ -14,6 +14,7 @@ import type {
 import { errorText } from "./errors";
 import { joinNames, relativeTime } from "./format";
 import { ownerSplit, ownerTabsShown } from "./owner-split";
+import { norm as fold } from "./search-fold";
 
 /**
  * What a GitHub link holds when `skills.import` answers with skills to pick from, else null. `via`: which of the
@@ -71,8 +72,22 @@ export function pickSkills(picked: ReadonlySet<string>, paths: string[], on: boo
  * Where a skill came from, as its chip says it (`skills.source.*`): "GitHub" for github.com links, "Link" for other
  * addresses, "Enviada", "Criada aqui". A Doug team house skill says whose it is: nobody here wrote it.
  */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl" | "house">) =>
-  s.house ? "house" : s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
+export function skillSourceKey(s: Pick<Skill, "source" | "sourceUrl" | "house">) {
+  if (s.house) return "house";
+  if (s.source !== "url") return s.source;
+  return /^https?:\/\/(?:[\w-]+\.)*github\.com(?::\d+)?(?:[/?#]|$)/i.test(s.sourceUrl?.trim() ?? "") ? "github" : "url";
+}
+
+export function searchSkills<S extends Pick<Skill, "name" | "description">>(
+  skills: S[],
+  query: string,
+  { nameOnly = false } = {},
+) {
+  const q = fold(query.trim());
+  return q ? skills.filter((s) => fold(nameOnly ? s.name : `${s.name} ${s.description}`).includes(q)) : skills;
+}
+
+export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
 
 /** A repository's link on GitHub, as the import reads it. */
 export const githubRepoLink = (fullName: string) => `https://github.com/${fullName}`;
@@ -293,9 +308,12 @@ export function skillRemovalText(t: TFunction, users: readonly { name: string }[
  */
 export const skillScopes = ownerSplit;
 
-/** The skills a person may turn on for an agent: the team's and their own personal ones. */
-export const skillsToGive = <T extends Pick<Skill, "ownerUserId">>(skills: readonly T[], userId: string) =>
-  skills.filter((s) => !s.ownerUserId || s.ownerUserId === userId);
+/** Only offer another person’s skill if already selected, so it can be switched off. */
+export const skillsToGive = <T extends Pick<Skill, "ownerUserId"> & { id?: string }>(
+  skills: readonly T[],
+  userId: string,
+  selected?: ReadonlySet<string>,
+) => skills.filter((s) => !s.ownerUserId || s.ownerUserId === userId || (s.id && selected?.has(s.id)));
 
 /** Whether Skills shows "Equipe | Pessoal": a workspace of one person keeps one library, unless personal ones exist. */
 export const skillsSplit = ownerTabsShown;

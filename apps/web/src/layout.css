@@ -153,14 +153,6 @@ p {
 .grid-fields--wide {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 }
-.invite-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 8px 8px 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
 
 /* Workspace shell: locked to the viewport like an app, so scrolling never moves or bounces the whole window. */
 html:has(.shell),
@@ -1717,13 +1709,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .ac-link.when-asks:hover {
   color: var(--ink);
 }
-/* "Nunca perguntar"'s reason under the choices (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
-.never-ask {
-  display: flex;
-  flex-direction: column;
-  gap: var(--form-gap);
-  margin-top: var(--space-4);
-}
 .scope-row {
   display: flex;
   align-items: flex-start;
@@ -1906,15 +1891,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .sidebar__unread--quiet {
   background: color-mix(in srgb, var(--ink) 14%, transparent);
   color: var(--ink);
-}
-.sidebar__label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: 4px;
-}
-.sidebar__label-row .sidebar__label {
-  padding-bottom: 0;
 }
 
 /* ── Artifacts: chat card, viewer, Drive ─────────────────────────────────── */
@@ -6392,11 +6368,6 @@ html:not([data-pointer]) .cflow__more summary:focus-visible {
   grid-template-columns: minmax(0, 1fr) 96px;
   gap: var(--space-3);
 }
-.mail-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--form-gap);
-}
 /* One field and what belongs to it: its chips and notes, closer to it than the next field. */
 .mail-list,
 .channel-access {
@@ -7278,13 +7249,6 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 html:not([data-pointer]) .sidebar__jump:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-/* ⌘K and, beside it, Agora and the button that shrinks the sidebar to its icon rail (desktop), their plates 8 apart. */
-.sidebar__jump-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: -8px;
 }
 /* The same 32px box as the field beside it, a bare icon until hovered (Agora's too, beside the bell in a personal
    workspace). */
@@ -8498,8 +8462,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .sidebar[data-rail="true"] .sidebar__jump .ac-kbd,
 .sidebar[data-rail="true"] .sidebar__item-meta,
 .sidebar[data-rail="true"] .sidebar__item-role,
-.sidebar[data-rail="true"] .sidebar__user-text,
-.sidebar[data-rail="true"] .sidebar__label-row .ac-btn {
+.sidebar[data-rail="true"] .sidebar__user-text {
   display: none;
 }
 /* The name out of its column, so the face stays centred in the rail. */
@@ -8522,9 +8485,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
   gap: 2px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-}
-.sidebar[data-rail="true"] .sidebar__label-row {
-  display: contents;
 }
 .sidebar[data-rail="true"] .sidebar__item,
 .sidebar[data-rail="true"] .sidebar__jump {
@@ -8581,10 +8541,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
   margin: -4px -10px;
   padding: 4px 0 4px 10px;
   overflow-x: hidden;
-}
-.sidebar[data-rail="true"] .sidebar__jump-row {
-  flex-direction: column;
-  gap: 2px;
 }
 .sidebar[data-rail="true"] .sidebar__jump {
   flex: none;
@@ -13300,19 +13256,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   }
 }
 
-/* Who can edit an agent: the choice cards' pictures (neutral tiles, like the other option cards). */
-.audience-card__icon {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink2);
-}
-/* On a chosen card such a tile is the pressed face's, as light's sunken is: dark's --sunken would be a hole in it. */
-.ac-optrow[data-state="checked"] .audience-card__icon,
+/* The key takes the selected background in both themes. */
 .ac-optrow[data-state="checked"] .agp-wdlg__key {
   background: var(--chosen-bg);
 }
@@ -14843,26 +14787,6 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
 }
 .ac-typing[data-active="true"] .ac-typing__text:has(+ .ac-typing__also) {
   flex: 0 1 auto;
-}
-/* The end of an agent's live row: its time and its stop ("· 12 s ■") right after its words, which the bar no longer
-   repeats while the row is on screen. The stop never raises the line it ends. */
-.run-tail {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-}
-.run-tail__clock {
-  white-space: nowrap;
-}
-.run-tail__clock:not(:empty)::before {
-  content: "· ";
-}
-.run-tail .stop-run {
-  --stop-size: 24px;
-  width: 24px;
-  height: 24px;
-  margin-block: -4px;
 }
 .ac-typing__see {
   flex: none;

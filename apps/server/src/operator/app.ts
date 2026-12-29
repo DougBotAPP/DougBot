@@ -4,6 +4,7 @@ import type { Database } from "@dougbot/db";
 import { type MachineHub, type SessionScreening, safeEqual } from "@dougbot/engine";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "../http/errors";
+import { registerOpenApi } from "../http/openapi";
 import type { Logger } from "../logger";
 import { registerOperatorAccess } from "./access";
 import { registerOperatorAnalytics } from "./analytics";
@@ -98,7 +99,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorPeople(api, deps);
   registerOperatorComposioRelay(api, deps);
   if (deps.config.TUNNEL_RELAY_SERVE === "on") registerOperatorTunnels(api, deps);
-  api.doc31("/openapi.json", {
+  registerOpenApi(api, {
     openapi: "3.1.0",
     info: {
       title: "DougBot operator API",

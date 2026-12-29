@@ -506,7 +506,7 @@ export function RoutineAlertCard({
                 disabled={!draft.trim()}
                 onClick={submitCustomReply}
               >
-                {t("notifications.composer.send")}
+                {t("common.send")}
               </Button>
             </div>
           </div>

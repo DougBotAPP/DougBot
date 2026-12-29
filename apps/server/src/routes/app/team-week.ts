@@ -10,15 +10,13 @@ import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
-  createAppRouter,
-  errors,
+  described,
   hookConfig,
-  json,
-  noContent,
   OrgParams,
-  requireSession,
+  organizationRoutes,
+  returns,
   routineConnectorDeps,
-  sessionRoutes,
+  scalar,
 } from "./context";
 
 const tags = ["Right hand"];
@@ -28,13 +26,13 @@ const legacy = "For app builds from before the day's and the week's cards were t
 
 /** What I let the right hand do for me by itself (`right-hand-prefs.ts`). */
 const TeamWeekSaved = z.object({
-  weekOff: z.boolean().openapi({ description: "Semana da equipe, an administrator's weekly card, stopped." }),
+  weekOff: described.boolean("Semana da equipe, an administrator's weekly card, stopped."),
   day: z.number().int().min(0).max(6).openapi({ description: "The weekly card's day. 0 = Sunday." }),
   weekHour: hour.openapi({ description: "The weekly card's hour, in `timezone`." }),
-  dayOff: z.boolean().openapi({ description: "Resumo do dia, everyone's daily card, stopped." }),
+  dayOff: described.boolean("Resumo do dia, everyone's daily card, stopped."),
   dayHour: hour.openapi({ description: "The daily card's hour, in `dayTimezone`." }),
-  digestOff: z.boolean().openapi({ description: "The summary of approvals waiting on me, stopped." }),
-  remindOff: z.boolean().openapi({ description: "Reminders of what the right hand and I agreed on, stopped." }),
+  digestOff: described.boolean("The summary of approvals waiting on me, stopped."),
+  remindOff: described.boolean("Reminders of what the right hand and I agreed on, stopped."),
   off: z.boolean().openapi({
     description: `${legacy} Read: nothing comes. Written true: stops both cards. Written false: starts the one card that build draws (the weekly for an administrator, the daily for anyone else).`,
   }),
@@ -45,8 +43,8 @@ const TeamWeekSaved = z.object({
 });
 
 const TeamWeekPrefs = TeamWeekSaved.extend({
-  timezone: z.string().openapi({ description: "The workspace's time zone, which `day` and `weekHour` are in." }),
-  dayTimezone: z.string().openapi({ description: "My own time zone, else the workspace's: `dayHour` is in it." }),
+  timezone: described.text("The workspace's time zone, which `day` and `weekHour` are in."),
+  dayTimezone: described.text("My own time zone, else the workspace's: `dayHour` is in it."),
   switches: z.array(z.enum(LODI_SWITCHES)).openapi({
     description:
       "Read only: the other things the right hand does by itself on this server, each with a switch to show. `digest` and `reminders` are mine (`digestOff`, `remindOff`), `teamWatch` and `welcomePeople` the workspace's (its settings).",
@@ -79,9 +77,7 @@ const TeamWeekAct = z
  */
 export function teamWeekRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const routines: RoutineDeps = {
     db,
     pubsub: adapters.pubsub,
@@ -91,47 +87,43 @@ export function teamWeekRoutes(deps: AppDeps) {
     connectors: routineConnectorDeps(deps),
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/team-week",
+  workspace.get(
+    "/team-week",
     {
       summary: "When my daily and weekly cards come, or that they are off",
-      request: { params: OrgParams },
-      responses: { 200: json(TeamWeekPrefs), ...errors },
+      responses: returns.ok(TeamWeekPrefs),
     },
-    async (c) =>
-      c.json(
-        { ...(await getLodiPrefs(db, c.req.valid("param").orgId, c.get("user").id)), switches: liveLodiSwitches() },
-        200,
-      ),
+    async (c, { orgId }, userId) =>
+      c.json({ ...(await getLodiPrefs(db, orgId, userId)), switches: liveLodiSwitches() }, 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/team-week",
+  workspace.put(
+    "/team-week",
     {
       summary: "Move my daily or weekly card, stop it or start it again",
-      request: { params: OrgParams, body: body(TeamWeekSaved.partial()) },
-      responses: { 200: json(TeamWeekPrefs), ...errors },
+      body: body(TeamWeekSaved.partial()),
+      responses: returns.ok(TeamWeekPrefs),
     },
-    async (c) =>
+    async (c, { orgId }, userId) =>
       c.json(
         {
-          ...(await setLodiPrefs(db, c.req.valid("param").orgId, c.get("user").id, c.req.valid("json"))),
+          ...(await setLodiPrefs(db, orgId, userId, c.req.valid("json"))),
           switches: liveLodiSwitches(),
         },
         200,
       ),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/team-week/{messageId}",
+  workspace.post(
+    "/team-week/{messageId}",
     {
       summary: "Apply a row of my daily or weekly card, put that row away, or put the card away",
-      request: { params: OrgParams.extend({ messageId: z.uuid() }), body: body(TeamWeekAct) },
-      responses: { ...noContent, ...errors },
+      params: OrgParams.extend({ messageId: scalar.uuid }),
+      body: body(TeamWeekAct),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
-      await actOnTeamWeek(routines, c.get("user").id, orgId, messageId, c.req.valid("json"));
+    async (c, { orgId, messageId }, userId) => {
+      await actOnTeamWeek(routines, userId, orgId, messageId, c.req.valid("json"));
       return c.body(null, 204);
     },
   );

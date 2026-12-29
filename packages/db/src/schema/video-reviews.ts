@@ -7,12 +7,12 @@ import {
   primaryKey,
   real,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -27,9 +27,7 @@ export const videoReviews = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The agent that made it and gets the notes back. */
     agentId: uuid().references(() => agents.id, { onDelete: "set null" }),
     /** Where the agent sent it from: the notes are posted there, and who reads that conversation reviews it. */
@@ -81,9 +79,9 @@ export const videoReviews = pgTable(
     /** The newest version's number. */
     version: integer().notNull().default(1),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
-    decidedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.status, t.updatedAt)],
 );
@@ -92,15 +90,9 @@ export const videoReviews = pgTable(
 export const videoReviewDismissals = pgTable(
   "video_review_dismissals",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    reviewId: uuid()
-      .notNull()
-      .references(() => videoReviews.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
+    reviewId: cascadeUuid(() => videoReviews.id),
     version: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.userId, t.reviewId, t.version] })],
@@ -144,12 +136,8 @@ export const videoReviewVersions = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    reviewId: uuid()
-      .notNull()
-      .references(() => videoReviews.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    reviewId: cascadeUuid(() => videoReviews.id),
     version: integer().notNull(),
     artifactId: uuid().notNull(),
     /** What the agent says changed, or what it is (V1). */
@@ -182,7 +170,7 @@ export const videoReviewVersions = pgTable(
     qa: jsonb().$type<Record<string, unknown> | null>(),
     /** Null until the team edits the suggested scenes. Approving a scene never decides the review. */
     scenes: jsonb().$type<ReviewScene[]>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.reviewId, t.version)],
 );
@@ -199,9 +187,7 @@ export const videoReferenceBlueprints = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The Drive file measured, and its version then. */
     artifactId: uuid().notNull(),
     artifactVersion: integer().notNull().default(1),
@@ -216,8 +202,8 @@ export const videoReferenceBlueprints = pgTable(
     threadId: uuid(),
     taskId: uuid(),
     reviewId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index().on(t.orgId, t.sha256, t.analyzerVersion),
@@ -234,12 +220,8 @@ export const videoReviewNotes = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    reviewId: uuid()
-      .notNull()
-      .references(() => videoReviews.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    reviewId: cascadeUuid(() => videoReviews.id),
     version: integer().notNull(),
     /** Where in the video, in milliseconds; null: about the whole video. */
     atMs: integer(),
@@ -267,8 +249,8 @@ export const videoReviewNotes = pgTable(
     /** The client wrote it at the approval portal (docs/adr/doug-0012-editor-delivery.md §12). */
     fromClient: boolean().notNull().default(false),
     /** Sent to the agent with a decision: kept, read only. */
-    sentAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.reviewId, t.version)],
 );
@@ -283,12 +265,8 @@ export const videoReviewRounds = pgTable(
     id: uuid()
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    reviewId: uuid()
-      .notNull()
-      .references(() => videoReviews.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    reviewId: cascadeUuid(() => videoReviews.id),
     /** The version the changes are on. */
     version: integer().notNull(),
     /** Who has to do them: the review's sender. */
@@ -299,11 +277,11 @@ export const videoReviewRounds = pgTable(
     fromClient: boolean().notNull().default(false),
     /** How many notes it carried. */
     notes: integer().notNull().default(0),
-    askedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    askedAt: timestampNow(),
     /** How the person was told beyond the app (`{ whatsapp: { at, chat } }` or `{ error }`); null: not yet. */
     notified: jsonb().$type<Record<string, unknown>>(),
-    seenAt: timestamp({ withTimezone: true }),
-    answeredAt: timestamp({ withTimezone: true }),
+    seenAt: timestamptz(),
+    answeredAt: timestamptz(),
     answeredVersion: integer(),
   },
   (t) => [index().on(t.reviewId, t.askedAt), index().on(t.orgId, t.forUserId)],
@@ -313,14 +291,12 @@ export const videoReviewRounds = pgTable(
 export const reviewWhatsapp = pgTable(
   "review_whatsapp",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     userId: text().notNull(),
     accountId: uuid().notNull(),
     chatId: uuid().notNull(),
     updatedBy: text(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.userId] })],
 );
@@ -333,15 +309,13 @@ export const reviewWhatsapp = pgTable(
 export const portalClientSettings = pgTable(
   "portal_client_settings",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     afterApprove: text().notNull().default("portal"),
     /** The name the team shows for the client, when the portal's slug isn't it (ADR 9001, addendum 2026-11-18). */
     displayName: text(),
     /** When the team hid the client from every list (ADR 9001, addendum 2026-11-18); null: shown. */
-    hiddenAt: timestamp({ withTimezone: true }),
+    hiddenAt: timestamptz(),
     /** The client's board (ADR 9001 §21): null, the strategic schedule by week; "production", states with no dates. */
     boardMode: text().$type<"production">(),
     /** Made in the app's "New" (docs/adr/doug-0111-project-management-name.md): listed even while empty. Null: not. */
@@ -349,7 +323,7 @@ export const portalClientSettings = pgTable(
     /** Whether sending to the client portal is optional or required before moving past production. */
     portalPolicy: text().$type<"optional" | "required">().notNull().default("optional"),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.client] })],
 );
@@ -370,8 +344,8 @@ export const videoProductions = pgTable(
     clientKey: text().notNull(),
     revision: integer().notNull().default(1),
     state: jsonb().$type<Record<string, unknown>>().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("video_productions_owner").on(t.orgId, t.userId, t.updatedAt),

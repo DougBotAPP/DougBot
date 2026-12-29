@@ -366,24 +366,12 @@ function mailboxNamed(boxes: Offer["mailboxes"], asked: string) {
   return kind.length === 1 ? kind[0] : undefined;
 }
 
-/** A routine to create with the agent, read now in the asker's time zone. */
-export async function checkRoutine(
-  deps: { db: Database; context?: ContextDeps },
+async function readRoutineSchedule(
+  deps: { context?: ContextDeps },
   at: DraftPlace,
-  raw: unknown,
-  /** The person's time zone, already read by a caller that checks many routines at once. */
-  zone?: string,
-): Promise<ProposedRoutine> {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  if (!at.personId) {
-    throw new ValidationError(
-      "Only a person's request comes with a routine, and nobody is behind this run: propose the agent without it.",
-    );
-  }
-  const prompt = str(r.prompt);
-  if (!prompt) throw new ValidationError("Say in the routine's `prompt` what each run does.");
-  const schedule = str(r.schedule);
-  const timezone = zone ?? (await routineTimezone(deps.db, at.personId, at.orgId));
+  schedule: string,
+  timezone: string,
+) {
   const read = await parseSchedule(deps.context ? schedulesOf(deps.context) : null, {
     orgId: at.orgId,
     phrase: schedule,
@@ -409,6 +397,37 @@ export async function checkRoutine(
       `The routine's schedule: ${error instanceof Error ? error.message : String(error)}. Propose one at most that often.`,
     );
   }
+  return read;
+}
+
+/** One template request has a single reader, organization and time zone. Share the schedule, never the task. */
+export type TemplateSchedules = Map<string, ReturnType<typeof readRoutineSchedule>>;
+
+/** A routine to create with the agent, read now in the asker's time zone. */
+export async function checkRoutine(
+  deps: { db: Database; context?: ContextDeps },
+  at: DraftPlace,
+  raw: unknown,
+  /** The person's time zone, already read by a caller that checks many routines at once. */
+  zone?: string,
+  schedules?: TemplateSchedules,
+): Promise<ProposedRoutine> {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (!at.personId) {
+    throw new ValidationError(
+      "Only a person's request comes with a routine, and nobody is behind this run: propose the agent without it.",
+    );
+  }
+  const prompt = str(r.prompt);
+  if (!prompt) throw new ValidationError("Say in the routine's `prompt` what each run does.");
+  const schedule = str(r.schedule);
+  const timezone = zone ?? (await routineTimezone(deps.db, at.personId, at.orgId));
+  let reading = schedules?.get(schedule);
+  if (!reading) {
+    reading = readRoutineSchedule(deps, at, schedule, timezone);
+    schedules?.set(schedule, reading);
+  }
+  const read = await reading;
   return {
     name: str(r.title).slice(0, 120) || prompt.split("\n")[0]?.slice(0, 60) || "Routine",
     prompt: prompt.slice(0, 10_000),
@@ -452,14 +471,24 @@ export async function agentsLike(
     .select({ name: agents.name, handle: agents.handle, role: agents.role })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt), leaving));
-  const same = (have: string, asked: unknown) => {
-    const plain = normalizeNote(have);
-    return plain !== "" && plain === normalizeNote(str(asked));
-  };
-  return drafts.flatMap((d) => {
-    const found = team.find((a) => same(a.name, d.name) || same(a.role, d.role));
-    return found ? [{ draft: str(d.name), ...found }] : [];
-  });
+  // At most six drafts. Normalize each team member once, keeping the first match
+  // on either field and returning matches in draft order, including repeated drafts.
+  const wanted = drafts.map((d) => ({ name: normalizeNote(str(d.name)), role: normalizeNote(str(d.role)) }));
+  const found: AgentLike[] = [];
+  let left = wanted.length;
+  for (const agent of team) {
+    if (!left) break;
+    const name = normalizeNote(agent.name);
+    const role = normalizeNote(agent.role);
+    for (let i = 0; i < wanted.length; i++) {
+      if (found[i]) continue;
+      if ((name && name === wanted[i]?.name) || (role && role === wanted[i]?.role)) {
+        found[i] = { draft: str(drafts[i]?.name), ...agent };
+        left--;
+      }
+    }
+  }
+  return found.filter(Boolean);
 }
 
 /** What a proposing tool answers when agents like its drafts exist: who they are, and to ask the person first. */

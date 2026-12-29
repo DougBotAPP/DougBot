@@ -91,7 +91,7 @@ export function LiveHeader({
     duplicate.mutate(t("live.shell.copyTitle", { title: artifact.title }), {
       onSuccess: (made) =>
         toast.show(t("live.shell.duplicated", { title: made.title }), "success", {
-          label: t("live.shell.open"),
+          label: t("common.open"),
           run: () =>
             void navigate({ to: "/org/$orgId/drive/$fileId", params: { orgId: org.id, fileId: made.id }, search: {} }),
         }),
@@ -108,7 +108,7 @@ export function LiveHeader({
           ...(shares
             ? ([
                 { kind: "item", id: "share", label: t("share.button"), icon: "personAdd", run: onShare },
-                { kind: "item", id: "link", label: t("live.shell.menu.copyLink"), icon: "link", run: onCopyLink },
+                { kind: "item", id: "link", label: t("common.copyLink"), icon: "link", run: onCopyLink },
               ] as const)
             : []),
           { kind: "item", id: "versions", label: t("live.shell.menu.versions"), icon: "clock", run: onVersions },
@@ -198,7 +198,7 @@ export function LiveHeader({
                   </>
                 )}
                 {formats.length > 0 && (
-                  <MenuSub icon="download" label={t("live.shell.download")}>
+                  <MenuSub icon="download" label={t("common.download")}>
                     {formats.map((f) => (
                       <MenuItem key={f.key} icon={f.icon} onSelect={() => void downloads.save(artifact, f.format)}>
                         {f.label}
@@ -214,7 +214,7 @@ export function LiveHeader({
                 </MenuItem>
                 {shares && (
                   <MenuItem icon="link" onSelect={onCopyLink}>
-                    {t("live.shell.menu.copyLink")}
+                    {t("common.copyLink")}
                   </MenuItem>
                 )}
                 <MenuItem icon="copy" disabled={duplicate.isPending} onSelect={copy}>

@@ -1,24 +1,16 @@
 import type { Agent, AgentBrain, AiComputer } from "@dougbot/client";
-import { keys, useAgentBrain, useAiAccounts, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
+import { useAgentBrain, useAiAccounts, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
 import {
   agentModelChip,
   type Intent,
   type IntentPlace,
-  intentChoices,
-  intentOptions,
-  intentPlaces,
-  limitedHere,
+  intentMenu,
   movesAccount,
   pricesInReais,
 } from "@dougbot/client/lib/ai-panel";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import {
-  mayChangeAi,
-  modelPickerSave,
-  modelPickerUndo,
-  ownSignedOut,
-  type PickerBefore,
-} from "@dougbot/client/lib/brain-picker";
+import { mayChangeAi, ownSignedOut } from "@dougbot/client/lib/brain-picker";
+import { changeAi } from "@dougbot/client/lib/change-ai";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import type { PlanChoice } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
@@ -132,12 +124,16 @@ function Choices({
   const own = rightHand ? { ...view, ownSignIn: false } : view;
   const row = computers.find((c) => c.machineId === view.computer?.machineId);
   const offered = { ...own, ownSignedOut: ownSignedOut(own, row) };
-  const options = intentOptions(t, i18n.language, offered, agent.ownerUserId, choices, agent.model, models);
-  const places = intentPlaces(t, offered, agent.ownerUserId, choices, agent.model, models);
-  const stuck = limitedHere(view, places);
-  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
+  const { places, stuck, stuckPlace, picks } = intentMenu(
+    t,
+    i18n.language,
+    offered,
+    agent.ownerUserId,
+    choices,
+    agent.model,
+    models,
+  );
   const meterText = planMeterText(t, i18n.language);
-  const picks = intentChoices(view, options, Date.now(), stuck !== null);
   const connect = useConnectAi();
   const mayConnect = useMayConnectAi();
   // "Claude 2 · ana@estudio.com", a key by its maker's tile: where an option would move the agent to.
@@ -230,49 +226,23 @@ function Choices({
     chosen && movesAccount(view, chosen)
       ? `${chosen.label} · ${chosen.account?.label ?? chosen.tile.name}`
       : chosen?.label;
-  const refresh = () => {
-    for (const key of [
-      keys.agentBrain(org.id, agent.id),
-      keys.agents(org.id),
-      keys.aiStatus(org.id),
-      keys.aiAccounts(org.id),
-    ])
-      void qc.invalidateQueries({ queryKey: key });
-  };
-  const apply = async (input: ReturnType<typeof modelPickerSave>) => {
-    if (input.brain)
-      await api.agents.setBrain(org.id, agent.id, rightHand ? { ...input.brain, scope: "workspace" } : input.brain);
-    if (input.model !== undefined) await api.agents.update(org.id, agent.id, { model: input.model });
-  };
   const save = async () => {
     if (!chosen || !changes || busy) return;
-    const before: PickerBefore = {
-      brain: view.brain,
-      account: view.account,
-      model: view.model,
-      effort: view.effort,
-      apiModel: agent.model,
-    };
-    const saving = modelPickerSave(view, chosen.tile, chosen.account, chosen.model.value);
     setBusy(true);
     try {
-      await apply(saving);
+      const undo = await changeAi(api, qc, org.id, agent, view, chosen);
       onClose();
       const done = stuck
         ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: target ?? chosen.label })
         : t("brain.picker.saved", { agent: agent.name, model: chosen.label });
       toast.show(done, "success", {
         label: t("brain.picker.undo"),
-        run: () =>
-          void apply(modelPickerUndo(before, saving))
-            .catch(() => toast.show(t("agentPage.work.failed"), "error"))
-            .finally(refresh),
+        run: () => void undo().catch(() => toast.show(t("agentPage.work.failed"), "error")),
       });
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
     } finally {
       setBusy(false);
-      refresh();
     }
   };
   const lineOf = (i: Intent, prices: boolean) =>

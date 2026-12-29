@@ -1,5 +1,4 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
-import { caches } from "./cache";
 import type { NotificationKind } from "./notifications";
 import { requirePermission } from "./organizations";
 
@@ -135,6 +134,5 @@ export async function setNoticePref(
       noticePrefs: sql`${organizationMembers.noticePrefs} || jsonb_build_object(${category}::text, ${on}::boolean)`,
     })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  caches.orgResources.delete(`${orgId}:noticePrefs:${userId}`);
   return noticePrefsView(db, orgId, userId);
 }

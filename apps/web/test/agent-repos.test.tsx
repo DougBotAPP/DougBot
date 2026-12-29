@@ -15,6 +15,7 @@ import {
   sameRepoChoice,
   toggleRepo,
 } from "@dougbot/client/lib/repos";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -194,3 +195,39 @@ describe("agent page: GitHub repositories", () => {
     ).toBe("true");
   });
 });
+
+// 20003bfcff. The count follows live choices. A label must toggle just its own row,
+// including repositories whose names differ only by a punctuation mark.
+for (const merge of [false, true]) {
+  test(`repository labels identify one checkbox each in the ${merge ? "merge" : "access"} picker`, async () => {
+    const names = ["acme/a.b", "acme/a-b", "acme/a_b"];
+    const state = withRepos(names);
+    state.githubRepos = {
+      ...LISTING,
+      accounts: [{ login: "acme", type: "Organization", repositories: names.map((n) => repo(n)) }],
+    };
+    await go("?tab=access", state);
+    const github = screen().getByRole("radiogroup", { name: "Nível em GitHub" });
+    await click(within(github).getByRole("radio", { name: "Ler e escrever" }));
+    const row = github.closest("li") as HTMLElement;
+    await click(within(row).getByRole("button", { name: merge ? "Escolher" : "Mudar" }));
+    const dialog = within(screen().getByRole("dialog"));
+    const boxes = names.map((name) => dialog.getByText(name, { selector: "b" }).closest("label") as HTMLLabelElement);
+    expect(new Set(boxes.map((label) => label.htmlFor)).size).toBe(names.length);
+    for (const [i, label] of boxes.entries()) {
+      expect(document.getElementById(label.htmlFor)).toBe(label.querySelector('[role="checkbox"]'));
+      await click(label);
+      exhaust([...boxes.entries()], ([j, other]) => {
+        expect(other.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe(
+          String(j <= i ? merge : !merge),
+        );
+      });
+      if (!merge) {
+        const remaining = names.length - i - 1;
+        if (remaining)
+          expect(dialog.getByRole("button", { name: new RegExp(`^Usar ${remaining} repositório`) })).toBeDefined();
+        else expect(dialog.getByRole("button", { name: "Escolha pelo menos um" }).hasAttribute("disabled")).toBe(true);
+      }
+    }
+  });
+}

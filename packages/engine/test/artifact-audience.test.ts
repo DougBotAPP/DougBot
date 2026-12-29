@@ -15,14 +15,9 @@ import {
   restoreArtifact,
   withPersonFacts,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 const doc = (title: string, channelId: string | null = null) => ({
@@ -32,7 +27,7 @@ const doc = (title: string, channelId: string | null = null) => ({
 });
 
 test("who can see a file, per source: workspace, public channel, private channel, DM with an agent or a person", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "secret", visibility: "private" });
   await addChannelMember(f.db, f.owner.id, f.org.id, secret.id, { userId: bia.id });
@@ -60,7 +55,7 @@ test("who can see a file, per source: workspace, public channel, private channel
 });
 
 test("a DM's files stay in the DM: other people, admins included, and agents outside it never see them", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const dm = await openDm(f.db, bia.id, f.org.id, { userId: caio.id });
@@ -77,7 +72,7 @@ test("a DM's files stay in the DM: other people, admins included, and agents out
 });
 
 test("canDelete: the creator, the agent's owner and admins; not other members", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   await f.db.update(schema.agents).set({ ownerUserId: caio.id }).where(eq(schema.agents.id, f.agent.id));
@@ -98,7 +93,7 @@ test("canDelete: the creator, the agent's owner and admins; not other members", 
 });
 
 test("delete for good from the trash: contents gone now, out of the trash, no restore; same people only", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const file = await createArtifact(f.artifactDeps, person(bia.id), f.org.id, doc("Velho"));
@@ -126,7 +121,7 @@ test("delete for good from the trash: contents gone now, out of the trash, no re
 });
 
 test("agents' tools never see a trashed file", async () => {
-  f = await setup();
+  const f = await setup();
   const agent = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
   const file = await createArtifact(f.artifactDeps, agent, f.org.id, doc("Relatório"));
   expect((await listArtifacts(f.db, agent, f.org.id)).map((a) => a.id)).toContain(file.id);
@@ -136,7 +131,7 @@ test("agents' tools never see a trashed file", async () => {
 });
 
 test("the trash follows who may read: an admin and the agent's owner outside a DM never see, restore or purge its file", async () => {
-  f = await setup();
+  const f = await setup();
   const theo = await addMember(f.db, f.org.id, "member", "theo");
   const ana = await addMember(f.db, f.org.id, "member", "ana");
   await f.db.update(schema.agents).set({ ownerUserId: ana.id }).where(eq(schema.agents.id, f.agent.id));
@@ -160,7 +155,7 @@ test("the trash follows who may read: an admin and the agent's owner outside a D
 });
 
 /** The deps with `fn` run (and committed) just before the next transaction starts: another request racing in. */
-function racing(fn: () => Promise<unknown>) {
+function racing(f: Fixture, fn: () => Promise<unknown>) {
   let done = false;
   const db = new Proxy(f.db, {
     get(target, key, receiver) {
@@ -176,12 +171,12 @@ function racing(fn: () => Promise<unknown>) {
 }
 
 test("restore and delete for good racing: whichever commits first wins, a restored file keeps its contents", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const file = await createArtifact(f.artifactDeps, person(bia.id), f.org.id, doc("Corrida"));
   await deleteArtifact(f.artifactDeps, bia.id, f.org.id, file.id);
   // A restore commits after the purge read the row.
-  const restoredFirst = racing(() =>
+  const restoredFirst = racing(f, () =>
     f.db.update(schema.artifacts).set({ deletedAt: null }).where(eq(schema.artifacts.id, file.id)),
   );
   await expect(purgeArtifactNow(restoredFirst, bia.id, f.org.id, file.id)).rejects.toBeInstanceOf(NotFoundError);
@@ -193,7 +188,7 @@ test("restore and delete for good racing: whichever commits first wins, a restor
 
   // A delete for good commits after the restore read the row.
   await deleteArtifact(f.artifactDeps, bia.id, f.org.id, file.id);
-  const purgedFirst = racing(() =>
+  const purgedFirst = racing(f, () =>
     f.db
       .update(schema.artifacts)
       .set({ deletedAt: sql`now() - interval '31 days'` })
@@ -205,7 +200,7 @@ test("restore and delete for good racing: whichever commits first wins, a restor
 });
 
 test("a DM with an archived agent or a person who left is marked gone, so the app offers no way into it", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const withAgent = await openDm(f.db, bia.id, f.org.id, { agentId: f.agent.id });

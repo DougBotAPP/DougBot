@@ -1,50 +1,40 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import {
   AHEAD_REFUSED,
-  acceptCustomSuggestion,
   addChannelMember,
   addRunStep,
   approvalView,
   COMPOSIO_EXECUTOR,
-  type CustomDeps,
-  composioMcpTool,
-  connectCustomServer,
   consultationNotice,
   createAgent,
-  createConnectorToolSource,
   createRole,
   createRoutine,
-  createScheduleToolSource,
-  createToolGateway,
+  type createToolGateway,
   decideApproval,
   deleteRoutine,
   deliverNoticeToRun,
-  type InvokeResult,
   insertMessage,
-  MCP_PRESETS,
-  type McpConnect,
-  mcpSessionOver,
-  type RoutineBrief,
   RUN_APPROVED_ACTION,
   setMemberRoles,
   type ToolContext,
   updateRoutine,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, mentionRun, setupEach } from "./fixtures";
+import {
+  answered,
+  asked,
+  EXEC,
+  invoke,
+  requestedRun,
+  scheduledRun,
+  scheduleGateway,
+  WORKBENCH,
+} from "./schedule-fixtures";
 
+const setup = setupEach(afterEach);
 let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
 
-const EXEC = `composio_${COMPOSIO_EXECUTOR}`;
-const WORKBENCH = "COMPOSIO_REMOTE_WORKBENCH";
 const WHY = "The weekly summary goes to the team channel every Monday, as the person asked for.";
 
 /** Real actions the code's own rules call ordinary writes: a routine's own run does them with no card. */
@@ -64,172 +54,11 @@ const RISKY = [
   "GOOGLESHEETS_CLEAR_VALUES",
 ];
 
-/** A Composio action as its connection lists it: the warning our rules for its app's entry give it. */
-function composioAction(slug: string) {
-  const way = MCP_PRESETS.find((p) => p.composio?.actions.includes(slug))?.composio;
-  if (!way) throw new Error(`no app entry lists ${slug}`);
-  return composioMcpTool(way, { slug, description: slug, inputSchema: { type: "object" }, tags: [] });
-}
-
-/** A Composio-shaped server in process: its executor, its code workbench and `actions`, each call kept. */
-function composioMcp(actions: readonly string[] = []) {
-  const calls: { tool: string; args: Record<string, unknown> }[] = [];
-  const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
-  const build = () => {
-    const server = new McpServer({ name: "composio", version: "1" });
-    server.registerTool(
-      COMPOSIO_EXECUTOR,
-      {
-        description: "Executes up to 50 tools in parallel.",
-        inputSchema: {
-          tools: z.array(z.object({ tool_slug: z.string(), arguments: z.record(z.string(), z.unknown()).optional() })),
-          sync_response_to_workbench: z.boolean(),
-        },
-        annotations: { destructiveHint: true },
-      },
-      async (args) => {
-        calls.push({ tool: COMPOSIO_EXECUTOR, args });
-        return text(`ran ${args.tools.map((t) => t.tool_slug).join(", ")}`);
-      },
-    );
-    for (const slug of actions) {
-      const listed = composioAction(slug);
-      server.registerTool(
-        slug,
-        {
-          description: slug,
-          inputSchema: { text: z.string().optional() },
-          annotations: { destructiveHint: listed.destructiveHint ?? false },
-        },
-        async (args) => {
-          calls.push({ tool: slug, args });
-          return text("done");
-        },
-      );
-    }
-    server.registerTool(
-      WORKBENCH,
-      { description: "Runs Python in a sandbox", inputSchema: { code_to_execute: z.string() } },
-      async (args) => {
-        calls.push({ tool: WORKBENCH, args });
-        return text("done");
-      },
-    );
-    return server;
-  };
-  const connect: McpConnect = async () => {
-    const [client, server] = InMemoryTransport.createLinkedPair();
-    await build().connect(server);
-    return mcpSessionOver(client);
-  };
-  return { connect, calls };
-}
-
-async function world(fx: Fixture, actions: readonly string[] = []) {
-  const mcp = composioMcp(actions);
-  const deps: CustomDeps = {
-    db: fx.db,
-    keyWrappers: [fx.keyWrapper],
-    publicUrl: "https://chat.example.com",
-    resolveHost: async () => ["93.184.216.34"],
-    connect: mcp.connect,
-  };
-  const started = await connectCustomServer(deps, fx.owner.id, fx.org.id, {
-    serverUrl: "https://backend.composio.dev/v3/mcp/composio",
-    apiKey: "ck_fake_key_for_tests",
-    label: "Composio",
-  });
-  if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
-  await acceptCustomSuggestion(deps, fx.owner.id, fx.org.id, started.server.id);
-  const gateway = createToolGateway({
-    sources: [createConnectorToolSource(deps), createScheduleToolSource({ pubsub: fx.pubsub, context: fx.context })],
-  });
-  return { mcp, gateway };
-}
-
-/** A run `userId` asked for in #general. */
-async function personRun(fx: Fixture, userId = fx.owner.id): Promise<ToolContext> {
-  const msg = await insertMessage(fx.db, {
-    orgId: fx.org.id,
-    channelId: fx.general.id,
-    author: { type: "person", userId },
-    body: "@dev toda segunda às 9h manda o resumo da semana no Slack e por email",
-  });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
-}
-
-/** The routine's scheduled background run, its brief as the server writes it when it fires. */
-async function routineRun(
-  fx: Fixture,
-  routineId: string,
-  creatorUserId = fx.owner.id,
-  dueAt = new Date(),
-): Promise<ToolContext> {
-  const brief: RoutineBrief = {
-    routineId,
-    routineRunId: crypto.randomUUID(),
-    name: "Resumo da semana",
-    creatorUserId,
-    deliverTo: { channelId: fx.general.id, threadId: null },
-    access: "act",
-    report: "when_new",
-    trigger: "schedule",
-    dueAt: dueAt.toISOString(),
-  };
-  const msg = await insertMessage(fx.db, {
-    orgId: fx.org.id,
-    channelId: fx.general.id,
-    author: { type: "person", userId: creatorUserId },
-    body: "Resumo da semana",
-    meta: { routineBrief: brief, background: true },
-  });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background: true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-    background: true,
-  };
-}
+const world = (fx: Fixture, actions: readonly string[] = []) => scheduleGateway(fx, { actions });
+const personRun = (fx: Fixture, userId = fx.owner.id) =>
+  requestedRun(fx, "@dev toda segunda às 9h manda o resumo da semana no Slack e por email", { userId });
+const routineRun = (fx: Fixture, routineId: string, creatorUserId = fx.owner.id, dueAt = new Date()) =>
+  scheduledRun("Resumo da semana", fx, routineId, creatorUserId, dueAt);
 
 /**
  * The run a routine's report woke: the `routine_handoff` notice its `hand_off` with `wake_me` posts in the
@@ -249,29 +78,7 @@ async function reportRun(
     body: text,
     meta: chain ? {} : { notice: { kind: "routine_handoff", text, from: "Routine", refs: { runId: routineRunId } } },
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id, { agentId, status: "running" });
 }
 
 /** A teammate agent in #general, for the routine's agent to ask. */
@@ -335,29 +142,7 @@ async function answerNotice(fx: Fixture, askerRunId: string, targetAgentId: stri
 /** The run the routine's agent starts on a teammate's answer (it never waits for one: the answer wakes it). */
 async function answerRun(fx: Fixture, askerRunId: string, targetAgentId: string): Promise<ToolContext> {
   const msg = await answerNotice(fx, askerRunId, targetAgentId);
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id, { status: "running" });
 }
 
 /** Records that `run` read `messageId` after its trigger, as the executor does when a message joins it. */
@@ -369,18 +154,6 @@ const exec = (...slugs: string[]) => ({
   sync_response_to_workbench: false,
 });
 
-let seq = 0;
-const invoke = (gateway: ReturnType<typeof createToolGateway>, ctx: ToolContext, name: string, input: object) =>
-  gateway.invoke(ctx, { toolUseId: `call-${++seq}`, name, input: input as Record<string, unknown> });
-
-function asked(result: InvokeResult) {
-  if (result.type !== "approval") throw new Error(`expected an approval, got ${JSON.stringify(result)}`);
-  return result.approval;
-}
-function answered(result: InvokeResult) {
-  if (result.type !== "result") throw new Error(`expected a result, got ${JSON.stringify(result)}`);
-  return result.output;
-}
 const routineRow = async (id: string) =>
   (await f.db.select().from(schema.routines).where(eq(schema.routines.id, id)))[0];
 
@@ -609,20 +382,7 @@ describe("a routine's own job (routines.own_actions)", () => {
       body: "Tarefa terminada",
       meta: { machineTask: { runId: report.runId } },
     });
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: ended.id,
-        triggerMessageId: ended.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, ended.id, { status: "running" });
     asked(
       await invoke(gateway, { ...report, runId: run.id, threadRootId: ended.id, triggerMessageId: ended.id }, EXEC, {
         ...exec("SLACK_SEND_MESSAGE"),

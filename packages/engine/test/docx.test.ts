@@ -1,13 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { artifactFile, crc32, createArtifact, markdownToDocx, readZip } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const parts = (docx: Uint8Array) =>
   Object.fromEntries(
@@ -96,7 +91,7 @@ test("inline marks are read in linear time, however many are never closed", () =
 });
 
 test("documents and tables download as .docx; other kinds can't", async () => {
-  f = await setup();
+  const f = await setup();
   const person = { type: "person" as const, userId: f.owner.id };
   const doc = await createArtifact(f.artifactDeps, person, f.org.id, {
     title: "Plano",

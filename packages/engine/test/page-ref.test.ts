@@ -12,7 +12,7 @@ import {
   sanitizeOuterHtmlSnippet,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * A web page sent with a message from the browser extension (docs/adr/doug-0078-browser-extension.md) or visual
@@ -20,15 +20,11 @@ import { type Fixture, setup } from "./fixtures";
  * as `meta.page`, and read by the agent with every DOM-originated field inside `<external_data>` blocks.
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 describe("the page on a message", () => {
   test("stored as meta.page, trimmed and cut", async () => {
-    f = await setup();
+    const f = await setup();
     const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "o que acha deste preço?",
       page: { url: "https://loja.example/produto?id=1", title: "  Produto X  ", text: "a".repeat(40_000) },
@@ -42,7 +38,7 @@ describe("the page on a message", () => {
   });
 
   test("an address that isn't web is refused", async () => {
-    f = await setup();
+    const f = await setup();
     const post = postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "olha",
       page: { url: "javascript:alert(1)", title: "x" },
@@ -51,7 +47,7 @@ describe("the page on a message", () => {
   });
 
   test("stores viewport and up to 10 visual annotations, redacting input values", async () => {
-    f = await setup();
+    const f = await setup();
     const annotations = Array.from({ length: 12 }, (_, i) => ({
       index: i + 1,
       note: `Ajustar botão ${i + 1}`,
@@ -190,7 +186,7 @@ describe("what the agent reads", () => {
 
 describe("a message sent from the panel in the person's Chrome (doug-0079, addendum 2026-12-07)", () => {
   test("stored as meta.fromBrowser and read by the agent as: do the web work in their browser", async () => {
-    f = await setup();
+    const f = await setup();
     const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "abre o site da loja",
       fromBrowser: true,
@@ -203,7 +199,7 @@ describe("a message sent from the panel in the person's Chrome (doug-0079, adden
   });
 
   test("no mark without the flag, and only `true` counts", async () => {
-    f = await setup();
+    const f = await setup();
     const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "oi",
     });

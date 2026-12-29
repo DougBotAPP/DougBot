@@ -1,4 +1,12 @@
-import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan, PortalWeek } from "@dougbot/client";
+import type {
+  PlanCard,
+  PortalAgentWork,
+  PortalLabel,
+  PortalList,
+  PortalListKind,
+  PortalPlan,
+  PortalWeek,
+} from "@dougbot/client";
 import {
   useMovePortalCard,
   useMovePortalCardAcross,
@@ -22,6 +30,7 @@ import {
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
+import { dateFormat } from "@dougbot/i18n/format";
 import {
   Button,
   Chip,
@@ -35,7 +44,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@dougbot/ui";
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
@@ -43,6 +52,7 @@ import { awayOf } from "@/lib/drop-away";
 import { useToast } from "@/lib/toast";
 import { useIssueDrag } from "@/pages/issue-drag";
 import {
+  BoardAdd,
   BoardColumn,
   BoardFrame,
   type CardDrag,
@@ -50,6 +60,9 @@ import {
   type CardMove,
   CardSlots,
   type DropResult,
+  MoveItems,
+  NameField,
+  orderAfterDrop,
   useListDrag,
 } from "./board-parts";
 import { useCopyCardLink } from "./card-link";
@@ -78,15 +91,14 @@ export function shortDay(locale: string, date: string | null | undefined, now = 
   if (!day) return portalWhen(locale, date, now);
   const { y, date: at } = dayParts(day);
   if (y !== now.getFullYear()) return portalWhen(locale, date, now);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
+  return dateFormat(locale, { day: "numeric", month: "short" })
     .formatToParts(at)
     .filter((p) => p.type === "day" || p.type === "month")
     .map((p) => p.value.replace(/\.$/, ""))
     .join(" ");
 }
 
-const monthShort = (locale: string, at: Date) =>
-  new Intl.DateTimeFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
+const monthShort = (locale: string, at: Date) => dateFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
 
 /**
  * The days a schedule list covers, beside its name (the mock's "Semana 1 · 1–7 dez"): its own week
@@ -162,6 +174,7 @@ export function PlanBoard({
   const links = clientLinks ?? fallbackLinks;
   const toast = useToast();
   const helpId = useId();
+  const save = useSavePortalCard(org.id);
   const move = useMovePortalCard(org.id, plan.client);
   const across = useMovePortalCardAcross(org.id, plan.client);
   const lists = usePortalLists(org.id, plan.client);
@@ -177,6 +190,11 @@ export function PlanBoard({
       ? [{ id: PORTAL_NO_LIST, name: t("portal.plan.noList"), cards: plan.unlisted, list: false }]
       : []),
   ];
+  const tasks = usePortalTasks(
+    org.id,
+    columns.some((col) => col.cards.some((c) => c.task !== null)),
+  ).data;
+  const work = useMemo(() => portalTaskWork(tasks), [tasks]);
   const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
   const soonest = section === "plan" && !production ? soonestOf(columns.flatMap((c) => c.cards)) : null;
   const admin = can(org, "administrator");
@@ -199,7 +217,7 @@ export function PlanBoard({
   /** A day as the toasts say it: "24/11" (the person's order of day and month). */
   const dayMonth = (date: string) => {
     const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
-    return new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
+    return dateFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
       new Date(2000, Number(m) - 1, Number(d)),
     );
   };
@@ -253,9 +271,8 @@ export function PlanBoard({
           ),
       },
     );
-  const onDrop = ({ id, from, to, index, fromIndex }: CardMove): DropResult => {
-    const card = columns.flatMap((c) => c.cards).find((c) => c.id === id);
-    if (!changes || !card || (from === to && index === fromIndex)) return { changed: false };
+  const onDrop = ({ from, to, index, fromIndex }: CardMove, card: PlanCard): DropResult => {
+    if (!changes || (from === to && index === fromIndex)) return { changed: false };
     const away = awayOf(to);
     if (away === "plan" || away === "materials") {
       across.mutate(
@@ -282,17 +299,8 @@ export function PlanBoard({
   });
 
   const ids = plan.lists.map((l) => l.id);
-  const reorder = (next: string[]) => {
-    if (next.join() !== ids.join()) lists.order.mutate(next, { onError: failed });
-  };
-  const shift = (id: string, by: -1 | 1) => {
-    const i = ids.indexOf(id);
-    const j = i + by;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    const next = [...ids];
-    [next[i], next[j]] = [next[j] as string, id];
-    reorder(next);
-  };
+  const reorder = (id: string, position: number) =>
+    lists.order.mutate(orderAfterDrop(ids, id, position), { onError: failed });
   const listDrag = useListDrag({
     ids,
     enabled: changes,
@@ -339,7 +347,7 @@ export function PlanBoard({
                 headProps={movable ? { ...listDrag.head(col.id), "data-grab": "" } : undefined}
                 title={
                   renaming === col.id ? (
-                    <ListName
+                    <NameField
                       label={t("portal.plan.listName")}
                       start={col.name}
                       onDone={(name) => {
@@ -383,13 +391,13 @@ export function PlanBoard({
                           {t("portal.plan.week")}
                         </MenuItem>
                       )}
-                      <MenuItem icon="chevronLeft" disabled={i === 0} onSelect={() => shift(col.id, -1)}>
+                      <MenuItem icon="chevronLeft" disabled={i === 0} onSelect={() => reorder(col.id, i - 1)}>
                         {t("portal.plan.moveLeft")}
                       </MenuItem>
                       <MenuItem
                         icon="chevronRight"
                         disabled={i === plan.lists.length - 1}
-                        onSelect={() => shift(col.id, 1)}
+                        onSelect={() => reorder(col.id, i + 1)}
                       >
                         {t("portal.plan.moveRight")}
                       </MenuItem>
@@ -421,6 +429,7 @@ export function PlanBoard({
                   empty={t("portal.empty.column")}
                   render={(card, picked) => (
                     <PlanCardFace
+                      work={work.get(card.id)}
                       card={card}
                       labels={plan.labels}
                       soon={card.id === soonest}
@@ -434,31 +443,55 @@ export function PlanBoard({
                       onDelete={changes ? () => setDeletingCard(card) : undefined}
                       moves={
                         changes
-                          ? [
-                              ...columns
-                                .filter((c) => c.id !== col.id)
-                                .map((c) => ({ id: c.id, name: c.name, group: here, away: false, cards: c.cards })),
-                              ...elsewhere.map((c) => ({
+                          ? () => {
+                              const option = (c: { id: string; name: string; cards: PlanCard[] }, away: boolean) => ({
                                 id: c.id,
                                 name: c.name,
-                                group: there,
-                                away: true,
-                                cards: c.cards,
-                              })),
-                            ].map(({ cards, ...c }) => ({ ...c, go: () => moveTo(card, c.id, cards.length) }))
-                          : []
+                                group: away ? there : here,
+                                away,
+                                go: () => moveTo(card, c.id, c.cards.length),
+                              });
+                              return [
+                                ...columns.filter((c) => c.id !== col.id).map((c) => option(c, false)),
+                                ...elsewhere.map((c) => option(c, true)),
+                              ];
+                            }
+                          : undefined
                       }
                     />
                   )}
                 />
-                {changes && col.list && <AddCard client={plan.client} list={col.id} cards={col.cards} />}
+                {changes && col.list && (
+                  <BoardAdd
+                    action={t("portal.plan.addCard")}
+                    label={t("portal.plan.cardTitle")}
+                    maxLength={120}
+                    className="plan-col__add"
+                    block={false}
+                    onAdd={(title) =>
+                      void save
+                        .mutateAsync({
+                          client: plan.client,
+                          title,
+                          list: col.id,
+                          order: portalOrderAt(col.cards, col.cards.length),
+                        })
+                        .catch(failed)
+                    }
+                  />
+                )}
               </BoardColumn>
             </Fragment>
           );
         })}
         {changes && (
           <section className="plan-add" aria-label={t("portal.plan.addList")}>
-            <AddList onAdd={(name) => lists.create.mutate({ name, kind: section }, { onError: failed })} />
+            <BoardAdd
+              action={t("portal.plan.addList")}
+              label={t("portal.plan.listName")}
+              maxLength={80}
+              onAdd={(name) => lists.create.mutate({ name, kind: section }, { onError: failed })}
+            />
           </section>
         )}
       </BoardFrame>
@@ -498,134 +531,6 @@ export function PlanBoard({
   );
 }
 
-/** A list's name being typed: Enter or leaving the field keeps it, Esc gives it up. */
-function ListName({ label, start, onDone }: { label: string; start: string; onDone: (name: string | null) => void }) {
-  const [name, setName] = useState(start);
-  const gone = useRef(false);
-  const done = (value: string | null) => {
-    if (gone.current) return;
-    gone.current = true;
-    onDone(value);
-  };
-  return (
-    <Input
-      className="issues-col__rename"
-      aria-label={label}
-      value={name}
-      maxLength={80}
-      autoFocus
-      onChange={(e) => setName(e.target.value)}
-      onBlur={() => done(name.trim() || null)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") done(name.trim() || null);
-        if (e.key === "Escape") done(null);
-      }}
-    />
-  );
-}
-
-/** "Add a list" at the board's end: a name, Enter to add; it stays open for the next one. */
-function AddList({ onAdd }: { onAdd: (name: string) => void }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  if (!open) {
-    return (
-      <Button variant="ghost" icon="plus" block onClick={() => setOpen(true)}>
-        {t("portal.plan.addList")}
-      </Button>
-    );
-  }
-  return (
-    <form
-      className="plan-add__form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        onAdd(name.trim());
-        setName("");
-      }}
-    >
-      <Input
-        aria-label={t("portal.plan.listName")}
-        placeholder={t("portal.plan.listName")}
-        value={name}
-        maxLength={80}
-        autoFocus
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-      />
-      <span className="plan-add__acts">
-        <Button type="submit" size="sm" disabled={!name.trim()}>
-          {t("portal.plan.addList")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="close"
-          aria-label={t("common.close")}
-          onClick={() => setOpen(false)}
-        />
-      </span>
-    </form>
-  );
-}
-
-/** "Add a card" at a list's foot: a title, Enter to add at the list's end; it stays open for the next one. */
-function AddCard({ client, list, cards }: { client: string; list: string; cards: PlanCard[] }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const save = useSavePortalCard(org.id);
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  if (!open) {
-    return (
-      <Button size="sm" variant="ghost" icon="plus" className="plan-col__add" onClick={() => setOpen(true)}>
-        {t("portal.plan.addCard")}
-      </Button>
-    );
-  }
-  return (
-    <form
-      className="plan-add__form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        save.mutate(
-          { client, title: title.trim(), list, order: portalOrderAt(cards, cards.length) },
-          { onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error") },
-        );
-        setTitle("");
-      }}
-    >
-      <Input
-        aria-label={t("portal.plan.cardTitle")}
-        placeholder={t("portal.plan.cardTitle")}
-        value={title}
-        maxLength={120}
-        autoFocus
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-      />
-      <span className="plan-add__acts">
-        <Button type="submit" size="sm" disabled={!title.trim()}>
-          {t("portal.plan.addCard")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="close"
-          aria-label={t("common.close")}
-          onClick={() => setOpen(false)}
-        />
-      </span>
-    </form>
-  );
-}
-
 /**
  * A card of the schedule, in the board's own card: its title, then its type, its stage (the board's chip, with the
  * stage's colour the legend explains) and the team's labels as chips; then what it holds as a line of facts (the day
@@ -638,7 +543,8 @@ function AddCard({ client, list, cards }: { client: string; list: string; cards:
  * the team approved that hasn't gone up carries "Send for approval" (`onSend`, plated: green stays with the page's one
  * main action), so what is ready to go to the client is found on the schedule itself (ADR 9001, addendum 2026-11-18).
  */
-export function PlanCardFace({
+function PlanCardFace({
+  work,
   card,
   labels,
   soon = false,
@@ -646,12 +552,13 @@ export function PlanCardFace({
   stageless = false,
   picked = false,
   drag,
-  moves = [],
+  moves = () => [],
   clientLinks,
   onOpen,
   onSend,
   onDelete,
 }: {
+  work: PortalAgentWork | undefined;
   card: PlanCard;
   labels: PortalLabel[];
   /** The card whose post goes out first: its day in lime. */
@@ -662,7 +569,7 @@ export function PlanCardFace({
   stageless?: boolean;
   picked?: boolean;
   drag?: CardDrag;
-  moves?: CardMoveTo[];
+  moves?: () => CardMoveTo[];
   clientLinks?: Record<string, string>;
   onOpen: () => void;
   /** Who may change the board sends a card the team approved, from its face. */
@@ -672,24 +579,20 @@ export function PlanCardFace({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const fallbackLinks = usePortalClientLinks();
-  const links = clientLinks ?? fallbackLinks;
   const copyLink = useCopyCardLink();
-  // Shared with every card of the board: one read of the portal's tasks (react-query keeps one).
-  const work = portalTaskWork(usePortalTasks(org.id, card.task !== null).data).get(card.id);
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
   const readiness = portalCardApprovalReadiness(card);
   const inApproval = portalCardInApproval(card);
   const post = shortDay(i18n.language, card.postOn);
   const produce = shortDay(i18n.language, card.produceOn);
-  const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links });
+  const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links: clientLinks });
   const rightClick = contextMenuHandler(() => {
     const entries: MenuEntry[] = [
       { kind: "item", id: "link", label: t("portal.card.copyLink"), icon: "link", run: () => copyLink(card) },
     ];
     let group: string | null = null;
-    for (const m of moves) {
+    for (const m of moves()) {
       if (m.group !== group) {
         group = m.group;
         entries.push({ kind: "separator" }, { kind: "header", label: m.group });
@@ -704,65 +607,45 @@ export function PlanCardFace({
     }
     return entries;
   });
-  const facts: LineFact[] = [
-    ...(post
-      ? [
-          {
-            key: "post",
-            icon: "clock" as const,
-            text: post,
-            title: t("portal.plan.postOn", { when: portalWhen(i18n.language, card.postOn) }),
-          },
-        ]
-      : []),
-    ...(outside
-      ? [{ key: "outside", icon: "calendar" as const, text: t("portal.plan.outsideWeek"), tone: "attention" as const }]
-      : []),
-    ...(produce
-      ? [
-          {
-            key: "produce",
-            icon: "calendar" as const,
-            text: produce,
-            title: t("portal.plan.produceOn", { when: portalWhen(i18n.language, card.produceOn) }),
-          },
-        ]
-      : []),
-    ...(card.comments.length > 0
-      ? [
-          {
-            key: "comments",
-            icon: "message" as const,
-            text: card.comments.length,
-            title: t("portal.plan.comments", { count: card.comments.length }),
-          },
-        ]
-      : []),
-    ...(checks
-      ? [
-          {
-            key: "checks",
-            icon: "checks" as const,
-            text: `${checks.done}/${checks.total}`,
-            title: t("portal.plan.checks", checks),
-            ...(checks.done === checks.total ? { tone: "ok" as const } : {}),
-          },
-        ]
-      : []),
-    ...(card.files.length > 0
-      ? [
-          {
-            key: "files",
-            icon: "attach" as const,
-            text: card.files.length,
-            title: t("portal.files", { count: card.files.length }),
-          },
-        ]
-      : []),
-    ...(card.description
-      ? [{ key: "desc", icon: "document" as const, text: "", title: t("portal.plan.hasDescription") }]
-      : []),
-  ];
+  const facts: LineFact[] = [];
+  if (post)
+    facts.push({
+      key: "post",
+      icon: "clock",
+      text: post,
+      title: t("portal.plan.postOn", { when: portalWhen(i18n.language, card.postOn) }),
+    });
+  if (outside) facts.push({ key: "outside", icon: "calendar", text: t("portal.plan.outsideWeek"), tone: "attention" });
+  if (produce)
+    facts.push({
+      key: "produce",
+      icon: "calendar",
+      text: produce,
+      title: t("portal.plan.produceOn", { when: portalWhen(i18n.language, card.produceOn) }),
+    });
+  if (card.comments.length)
+    facts.push({
+      key: "comments",
+      icon: "message",
+      text: card.comments.length,
+      title: t("portal.plan.comments", { count: card.comments.length }),
+    });
+  if (checks)
+    facts.push({
+      key: "checks",
+      icon: "checks",
+      text: `${checks.done}/${checks.total}`,
+      title: t("portal.plan.checks", checks),
+      ...(checks.done === checks.total ? { tone: "ok" as const } : {}),
+    });
+  if (card.files.length)
+    facts.push({
+      key: "files",
+      icon: "attach",
+      text: card.files.length,
+      title: t("portal.files", { count: card.files.length }),
+    });
+  if (card.description) facts.push({ key: "desc", icon: "document", text: "", title: t("portal.plan.hasDescription") });
   return (
     <CardFace
       id={card.id}
@@ -809,12 +692,9 @@ export function PlanCardFace({
                 {t("portal.openAtPortal")}
               </MenuItem>
             )}
-            {moves.length > 0 && <MenuSeparator />}
-            {moves.map((m) => (
-              <MenuItem key={m.id} icon={m.away ? (card.material ? "calendar" : "archive") : "move"} onSelect={m.go}>
-                {t("portal.moveTo", { column: m.away ? `${m.name} · ${m.group}` : m.name })}
-              </MenuItem>
-            ))}
+            <MoveItems moves={moves} icon={(m) => (m.away ? (card.material ? "calendar" : "archive") : "move")}>
+              {(m) => t("portal.moveTo", { column: m.away ? `${m.name} · ${m.group}` : m.name })}
+            </MoveItems>
             {onDelete && (
               <>
                 <MenuSeparator />

@@ -3,11 +3,9 @@ import {
   type Approval,
   type ThreadInfo,
   useApi,
-  useApproval,
-  useApprovals,
-  useCardApprovals,
   useDecideApproval,
   useDecideApprovals,
+  useMessageApprovals,
 } from "@dougbot/client";
 import { choiceLetter, questionParts, questionWaitsOn } from "@dougbot/client/lib/agent-questions";
 import {
@@ -18,7 +16,6 @@ import {
   workTime,
 } from "@dougbot/client/lib/agent-work";
 import {
-  approvalCardItems,
   approvalLine,
   approvalRuns,
   approveAllScope,
@@ -46,6 +43,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
+import { threadFaces } from "@dougbot/client/lib/threads";
 import { unreadReplies } from "@dougbot/client/lib/unread-threads";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -94,7 +92,7 @@ import { useSheet } from "../shared/SheetHost";
 import { AnswerForm } from "../voice/AnswerForm";
 import { type AskAnswer, AskCard, AskFoot, AskResult, useAskStore, WHERE_MARK, WhereLine } from "./asks";
 import { calmCardSurface } from "./bubble-glass";
-import { markName, parseInline, threadFaces } from "./logic";
+import { markName, parseInline } from "./logic";
 import { Spans } from "./MessageSpans";
 import { WaitMark } from "./WaitMark";
 
@@ -112,19 +110,9 @@ import { WaitMark } from "./WaitMark";
  */
 export function ApprovalInline({ approvalId, messageId }: { approvalId: string; messageId: string }) {
   const orgId = useOrgId();
-  const approval = useApproval(orgId, approvalId);
-  const approvals = useApprovals(orgId);
-  // Older than the list reaches: its card's requests by the card (the list holds everything newer than the first).
-  const card = useCardApprovals(
-    orgId,
-    messageId,
-    approvals.isSuccess && !approvals.data.some((x) => x.id === approvalId),
-  );
-  const a = approval.data;
+  const { approval: a, items: raw } = useMessageApprovals(orgId, approvalId, messageId, true);
   if (!a) return null;
-  const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, a).map((x) =>
-    asOfNow(x),
-  );
+  const items = raw.map((x) => asOfNow(x));
   // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
   const drafts = postDraftsOf(items.length > 1 ? items : [a]);
   if (drafts) return <PostDraftsAsk items={drafts} />;
@@ -1169,7 +1157,7 @@ export function ThreadReplyingLink({
 }: {
   channelId: string;
   threadId: string;
-  agentIds: string[];
+  agentIds: readonly string[];
 }) {
   const { t } = useTranslation();
   const c = useColors();

@@ -20,7 +20,7 @@ import {
 } from "../src";
 import { planLimitSeenAt } from "../src/brains/select";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, LINUX_RUNNER as RUNNER } from "./machine-fixtures";
 
 /**
  * ADR doug-0003, addendum 2026-11-27: an AI account at its limit with agents stopped on it and nothing to stand in
@@ -34,15 +34,6 @@ afterEach(() => {
   f = undefined as unknown as Fixture;
   return fx?.close();
 });
-
-const RUNNER = {
-  hostname: "box",
-  os: "linux" as const,
-  arch: "x64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/home/agentes/agentes",
-};
 
 const statusOf = (machineId: string): MachineStatus => ({
   id: machineId,

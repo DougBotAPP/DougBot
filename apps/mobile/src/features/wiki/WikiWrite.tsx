@@ -1,6 +1,16 @@
-import { ApiError, keys, useApi, useWikiAction, useWikiPage, useWikiTree, type WikiPage } from "@dougbot/client";
+import {
+  ApiError,
+  keys,
+  useApi,
+  useWikiAction,
+  useWikiPage,
+  useWikiTree,
+  type WikiPage,
+  type WikiPageSummary,
+} from "@dougbot/client";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import { type AudienceChoice, EVERYONE } from "@dougbot/client/lib/who-sees";
-import { prefixLines, wikiQuery, wrapSelection } from "@dougbot/client/lib/wiki";
+import { completeWikiLink, wikiQuery, wikiTools } from "@dougbot/client/lib/wiki";
 import { diffLines } from "@dougbot/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePreventRemove } from "expo-router";
@@ -133,57 +143,18 @@ function Writer({
     setPending({ start: r.start, end: r.end });
     input.current?.focus();
   };
-  const tools: { key: string; label: string; icon?: IconName; text?: string; run: () => void }[] = [
-    {
-      key: "bold",
-      label: t("wiki.editor.bold"),
-      text: "B",
-      run: () => apply(wrapSelection(body, sel.start, sel.end, "**", "**", t("wiki.editor.boldText"))),
-    },
-    {
-      key: "italic",
-      label: t("wiki.editor.italic"),
-      text: "I",
-      run: () => apply(wrapSelection(body, sel.start, sel.end, "_", "_", t("wiki.editor.italicText"))),
-    },
-    {
-      key: "heading",
-      label: t("wiki.editor.heading"),
-      text: "H",
-      run: () => apply(prefixLines(body, sel.start, sel.end, "## ")),
-    },
-    {
-      key: "list",
-      label: t("wiki.editor.list"),
-      icon: "list",
-      run: () => apply(prefixLines(body, sel.start, sel.end, "- ")),
-    },
-    {
-      key: "task",
-      label: t("wiki.editor.task"),
-      icon: "checkc",
-      run: () => apply(prefixLines(body, sel.start, sel.end, "- [ ] ")),
-    },
-    {
-      key: "link",
-      label: t("wiki.editor.link"),
-      text: "[[ ]]",
-      run: () => apply(wrapSelection(body, sel.start, sel.end, "[[", "]]", "")),
-    },
-    {
-      key: "code",
-      label: t("wiki.editor.code"),
-      icon: "code",
-      run: () => apply(wrapSelection(body, sel.start, sel.end, "`", "`", t("wiki.editor.codeSample"))),
-    },
+  const edit = wikiTools(body, () => sel, apply, t);
+  const tools: { key: keyof typeof edit; label: string; icon?: IconName; text?: string }[] = [
+    { key: "bold", label: t("wiki.editor.bold"), text: "B" },
+    { key: "italic", label: t("wiki.editor.italic"), text: "I" },
+    { key: "heading", label: t("wiki.editor.heading"), text: "H" },
+    { key: "list", label: t("wiki.editor.list"), icon: "list" },
+    { key: "task", label: t("wiki.editor.task"), icon: "checkc" },
+    { key: "link", label: t("wiki.editor.link"), text: "[[ ]]" },
+    { key: "code", label: t("wiki.editor.code"), icon: "code" },
   ];
   const pick = (title: string) => {
-    if (!token) return;
-    const caret = token.start + 2 + token.query.length;
-    const rest = body.slice(caret).replace(/^\]\]/, "");
-    const inserted = `[[${title}]]`;
-    const at = token.start + inserted.length;
-    apply({ text: body.slice(0, token.start) + inserted + rest, start: at, end: at });
+    if (token) apply(completeWikiLink(body, token, title));
   };
 
   const done = (saved: WikiPage, created: boolean) => {
@@ -392,7 +363,7 @@ function Writer({
                   key={tool.key}
                   accessibilityRole="button"
                   accessibilityLabel={tool.label}
-                  onPress={tool.run}
+                  onPress={edit[tool.key]}
                   hitSlop={4}
                   style={({ pressed }) => [styles.tool, pressed && { backgroundColor: c.sunken }]}
                 >
@@ -427,6 +398,8 @@ function Writer({
   );
 }
 
+const pageByTitle = rowLookup<WikiPageSummary>((p) => p.title.toLowerCase(), "first");
+
 /**
  * "Nova página" (a short sheet over the wiki): the title, the folder with the folders in use as shortcuts, and
  * "Criar e escrever", which closes the sheet and opens the writing. Nothing is created until Salvar there.
@@ -449,7 +422,7 @@ export function WikiNewSheet({
   const seesLabel = useWhoSeesLabel();
   const [choosing, setChoosing] = useState(false);
   const folders = foldersIn(tree.data ?? []);
-  const existing = (tree.data ?? []).find((p) => p.title.toLowerCase() === title.trim().toLowerCase());
+  const existing = pageByTitle(tree.data, title.trim().toLowerCase());
   const go = () => {
     const name = title.trim();
     if (!name) {

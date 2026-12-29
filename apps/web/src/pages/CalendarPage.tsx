@@ -2,7 +2,6 @@ import type { CalendarEvent, CalendarRange, SeriesScope } from "@dougbot/client"
 import { useCalendar, useCalendarAction, useReminderAction, useRoutines } from "@dougbot/client";
 import {
   addDays,
-  addMinutes,
   type CalendarView,
   type CalItem,
   collapseRoutines,
@@ -10,9 +9,9 @@ import {
   isBarItem,
   itemOwners,
   myRsvp,
-  onDay,
   rangeLabel,
   sameDay,
+  shortDay,
   startOfDay,
   stepFocus,
   toItems,
@@ -21,10 +20,11 @@ import {
   viewRange,
 } from "@dougbot/client/lib/calendar";
 import { errorText } from "@dougbot/client/lib/errors";
-import { dateOnly, formatTime, toYmd } from "@dougbot/client/lib/format";
+import { dateOnly, toYmd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { runPixelStatus, runPixels } from "@dougbot/client/lib/routine-view";
 import { browserTimezone } from "@dougbot/client/lib/routines";
+import { calendarClock } from "@dougbot/client/lib/zone-clock";
 import {
   Button,
   FilterToggle,
@@ -33,7 +33,6 @@ import {
   Kbd,
   ListRow,
   OPEN_LAYER,
-  offsetMinutes,
   PageHeader,
   Popover,
   Segmented,
@@ -46,7 +45,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { AgendaTabs } from "@/components/agenda/AgendaTabs";
 import { AgendaView } from "@/components/calendar/AgendaView";
-import { dayLabel, ItemDetails } from "@/components/calendar/EventChip";
+import { ItemDetails } from "@/components/calendar/EventChip";
 import { EventDialog, type EventDraft, type EventSave } from "@/components/calendar/EventDialog";
 import { MiniMonth } from "@/components/calendar/MiniMonth";
 import { MonthView } from "@/components/calendar/MonthView";
@@ -107,8 +106,11 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const actors = useActors();
   const action = useCalendarAction(org.id);
   const reminders = useReminderAction(org.id);
-  const [today] = useState(() => todayProp ?? new Date());
   const [now, setNow] = useState(() => new Date());
+  // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
+  const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
+  const clock = useMemo(() => calendarClock(viewZone, browserTimezone()), [viewZone]);
+  const today = clock.day(todayProp ?? now);
   // A phone's width holds one day's column, not a week of seven unreadable ones.
   const [view, setView] = useState<CalendarView>(() => (matchesNow(PHONE_QUERY) ? "day" : "week"));
   // A link to an event (an invitation's email) says its day, so the view starts on its week.
@@ -130,51 +132,61 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     return () => clearInterval(timer);
   }, []);
 
-  const days = viewDays(view, focus, businessOnly);
-  const { from, to } = viewRange(view, focus);
-  const range = useCalendar(org.id, from.toISOString(), to.toISOString());
-  const soon = useCalendar(org.id, startOfDay(now).toISOString(), addDays(startOfDay(now), 14).toISOString());
-  // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
-  const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
-  const toView = (d: Date) => new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const fromView = (d: Date) => new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const shiftItems = (list: CalItem[]) =>
-    list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) }));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
-  const all = useMemo(() => shiftItems(toItems(range.data)), [range.data, viewZone]);
-  // A routine that runs often is one band, not a chip per run; its lane shows how the recent runs went.
+  const days = useMemo(() => viewDays(view, focus, businessOnly), [view, focus, businessOnly]);
+  const { from, to } = useMemo(() => viewRange(view, focus), [view, focus]);
+  const range = useCalendar(org.id, clock.dayStart(from).toISOString(), clock.dayStart(to).toISOString());
+  const soon = useCalendar(
+    org.id,
+    clock.dayStart(clock.day(now)).toISOString(),
+    clock.dayStart(clock.day(now), 14).toISOString(),
+  );
+  const all = useMemo(() => toItems(range.data, clock), [range.data, clock]);
+  const soonItems = useMemo(() => toItems(soon.data, clock), [soon.data, clock]);
   const routines = useRoutines(org.id);
-  const routineById = useMemo(() => new Map((routines.data ?? []).map((r) => [r.id, r])), [routines.data]);
-  const sourced = collapseRoutines(
-    all.filter((it) => filters[it.source]),
-    days,
+  const sourced = useMemo(
+    () =>
+      collapseRoutines(
+        all.filter((it) => filters[it.source]),
+        days,
+        clock,
+      ),
+    [all, filters, days, clock],
   );
-  // An item of several (a task due) shows while one of them does.
-  const ownerShown = (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o)));
-  const items = sourced.filter(ownerShown).map((it) => {
-    const r = it.routineId ? routineById.get(it.routineId) : undefined;
-    if (!r) return it;
-    if (!it.runs) {
-      // A single run: how it went when it already ran (a run within 5 minutes of it), and the routine's last result.
-      const recent = runPixels(r.recentRuns);
-      const own = recent.find((x) => Math.abs(toView(new Date(x.at)).getTime() - it.start.getTime()) < 5 * 60_000);
+  const ownerShown = useMemo(
+    () => (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o))),
+    [hidden],
+  );
+  const items = useMemo(() => {
+    const byId = new Map((routines.data ?? []).map((r) => [r.id, r]));
+    const history = new Map<string, NonNullable<CalItem["pastRuns"]>>();
+    return sourced.filter(ownerShown).map((it) => {
+      const r = it.routineId ? byId.get(it.routineId) : undefined;
+      if (!r) return it;
+      let pastRuns = history.get(r.id);
+      if (!pastRuns) {
+        pastRuns = runPixels(r.recentRuns).map((x) => ({ ...x, at: new Date(x.at) }));
+        history.set(r.id, pastRuns);
+      }
+      if (it.runs) return { ...it, pastRuns, running: r.state === "running" };
+      const start = it.start.getTime();
+      const own = pastRuns.find((x) => Math.abs(x.at.getTime() - start) < 5 * 60_000);
       const last = r.lastRun ? (runPixelStatus(r.lastRun.status) ?? undefined) : undefined;
-      return { ...it, result: own?.status, lastResult: recent[0]?.status ?? last };
-    }
-    const pastRuns = runPixels(r.recentRuns).map((x) => ({
-      at: toView(new Date(x.at)),
-      status: x.status,
-      weight: x.weight,
-    }));
-    return { ...it, pastRuns, running: r.state === "running" };
-  });
-  const counts = Object.fromEntries(
-    SOURCES.map(({ source }) => [source, all.filter((it) => it.source === source).length]),
-  );
+      return { ...it, result: own?.status, lastResult: pastRuns[0]?.status ?? last };
+    });
+  }, [sourced, ownerShown, routines.data]);
+  const counts = useMemo(() => {
+    const result = { person: 0, agent: 0, routine: 0, reminder: 0, deadline: 0 };
+    for (const it of all) result[it.source]++;
+    return result;
+  }, [all]);
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
-  const upcoming = upcomingItems(
-    shiftItems(toItems(soon.data)).filter((it) => filters[it.source] && ownerShown(it)),
-    now,
+  const upcoming = useMemo(
+    () =>
+      upcomingItems(
+        soonItems.filter((it) => filters[it.source] && ownerShown(it)),
+        now,
+      ),
+    [soonItems, filters, ownerShown, now],
   );
   // Once the linked event has loaded, its details open; closing them drops the link.
   const shownLink = useRef<string | null>(null);
@@ -182,7 +194,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     const item = linked && shownLink.current !== linked ? items.find((it) => it.eventId === linked) : undefined;
     if (!item || !linked) return;
     shownLink.current = linked;
-    setFocus(startOfDay(item.start));
+    setFocus(startOfDay(clock.day(item.start)));
     setOpenKey(item.key);
   });
   const onOpenKey = (key: string | null) => {
@@ -190,12 +202,11 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     if (!key && linked) setLinked(null);
   };
   const placeholders = useDelayed(range.isLoading);
-  const busy = useMemo(() => new Set(all.map((it) => toYmd(it.start))), [all]);
+  const busy = useMemo(() => new Set(all.map((it) => toYmd(clock.day(it.start)))), [all, clock]);
   const proposal = range.data?.proposals[0];
 
   const newAt = (day: Date) => {
-    const start = addMinutes(startOfDay(day), 9 * 60);
-    setDialog({ draft: { start, end: addMinutes(start, 30) }, event: null });
+    setDialog({ draft: { day, start: 540, end: 570 }, event: null });
   };
   // Keyboard: ←/→ (↑/↓ by week), N, T.
   useEffect(() => {
@@ -251,10 +262,14 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     }
     action.mutate({ type: "update", id, patch }, { onSuccess: done(t("calendar.saved")) });
   };
-  const move = (item: CalItem, r: { start: Date; end: Date }) => {
+  const move = (item: CalItem, r: { start: Date; end: Date } | null) => {
     const e = events.get(item.key);
     if (!e) return;
-    const patch = { start: fromView(r.start).toISOString(), end: fromView(r.end).toISOString() };
+    if (!r || r.end <= r.start) {
+      toast.show(t(!r ? "calendar.form.timeGap" : "calendar.form.timeInvalid"), "error");
+      return;
+    }
+    const patch = { start: r.start.toISOString(), end: r.end.toISOString() };
     const run = (scope?: SeriesScope) =>
       action.mutate(
         { type: "update", id: e.id, patch, ...(scope ? { series: seriesOf(e, scope) } : {}) },
@@ -302,6 +317,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   };
   const details = (item: CalItem) => (
     <ItemDetails
+      clock={clock}
       item={item}
       rsvp={rsvpOf(item)}
       onEdit={
@@ -316,7 +332,13 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
       onCancel={item.reminderId && item.canCancel ? () => cancelReminder(item.reminderId as string) : undefined}
     />
   );
-  const inGrid = items.filter((it) => days.some((d) => onDay(it, d)));
+  // Each view shows a contiguous range. A business week ends after Friday.
+  const visible = useMemo(() => {
+    const until = clock.dayStart(days[days.length - 1] ?? focus, 1).getTime();
+    const start = clock.dayStart(days[0] ?? focus).getTime();
+    return sourced.filter((it) => it.start.getTime() < until && it.end.getTime() > start);
+  }, [sourced, days, focus, clock]);
+  const empty = !visible.some(ownerShown);
   const posts = can(org, "post");
   const filtersOff = Object.values(filters).includes(false) || hidden.size > 0;
   const clearFilters = () => {
@@ -325,7 +347,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   };
   const owners = (
     <Owners
-      items={sourced.filter((it) => days.some((d) => onDay(it, d)))}
+      items={visible}
       hidden={hidden}
       onToggle={(key) =>
         setHidden((h) => {
@@ -338,7 +360,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   );
   // The last range stays on screen while the next one loads: its items say nothing about these days.
   const agendaWaits = range.isLoading || range.isPlaceholderData;
-  const agendaEmpty = view === "agenda" && range.isSuccess && !agendaWaits && inGrid.length === 0 && !filtersOff;
+  const agendaEmpty = view === "agenda" && range.isSuccess && !agendaWaits && empty && !filtersOff;
   const filterChips = (
     <Toolbar size="sm" label={t("calendar.filters")}>
       {SOURCES.map(({ source, icon }) => (
@@ -442,10 +464,11 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
           {range.isError && !range.data && <ErrorState error={range.error} onRetry={() => void range.refetch()} />}
           {(view === "day" || view === "week") && (
             <TimeGrid
+              clock={clock}
               days={days}
               items={items}
               today={today}
-              now={toView(now)}
+              now={now}
               loading={placeholders}
               focusDay={focus}
               openKey={openKey}
@@ -456,16 +479,17 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               }}
               onMove={move}
               onFocusDay={setFocus}
-              emptyHint={posts && range.isSuccess && inGrid.length === 0 ? t("calendar.emptyHint") : null}
+              emptyHint={posts && range.isSuccess && empty ? t("calendar.emptyHint") : null}
             />
           )}
           {view === "month" && (
             <MonthView
+              clock={clock}
               days={days}
               month={focus.getMonth()}
               items={items}
               today={today}
-              now={toView(now)}
+              now={now}
               focusDay={focus}
               openKey={openKey}
               onOpenKey={onOpenKey}
@@ -476,10 +500,11 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
           {view === "agenda" && agendaWaits && <LoadingList count={4} avatar={false} />}
           {view === "agenda" && range.data && !agendaWaits && (
             <AgendaView
+              clock={clock}
               days={days}
               items={items}
               today={today}
-              now={toView(now)}
+              now={now}
               openKey={openKey}
               onOpenKey={onOpenKey}
               details={details}
@@ -508,7 +533,8 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               ) : (
                 <ol className="cal-upcoming">
                   {upcoming.map((it) => {
-                    const day = sameDay(it.start, now) ? t("calendar.today") : dayLabel(i18n.language, it.start);
+                    const date = clock.day(it.start);
+                    const day = sameDay(date, clock.day(now)) ? t("calendar.today") : shortDay(i18n.language, date);
                     return (
                       <li key={it.key}>
                         <ListRow
@@ -521,15 +547,15 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
                           }
                           title={it.title}
                           meta={
-                            it.allDay || isBarItem(it)
+                            isBarItem(it, clock)
                               ? day
                               : t("calendar.upcomingMeta", {
                                   day,
-                                  time: formatTime(i18n.language, it.start.toISOString()),
+                                  time: clock.time(i18n.language, it.start),
                                 })
                           }
                           onClick={() => {
-                            setFocus(startOfDay(it.start));
+                            setFocus(startOfDay(clock.day(it.start)));
                             if (view === "agenda" || view === "month") setView("week");
                           }}
                         />

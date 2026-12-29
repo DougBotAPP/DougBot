@@ -1,5 +1,6 @@
-import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { artifacts } from "./storage";
 import { organizations } from "./tenancy";
 
@@ -11,15 +12,9 @@ import { organizations } from "./tenancy";
 export const blockActions = pgTable(
   "block_actions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    artifactId: cascadeUuid(() => artifacts.id),
     /** The button's `act`. */
     act: text().notNull(),
     /**
@@ -33,9 +28,9 @@ export const blockActions = pgTable(
     payload: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /** Only this person may press it (the card is theirs); null: anyone who reads its conversation. */
     forUserId: text().references(() => users.id, { onDelete: "cascade" }),
-    doneAt: timestamp({ withTimezone: true }),
+    doneAt: timestamptz(),
     doneByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("block_actions_act").on(t.artifactId, t.act),

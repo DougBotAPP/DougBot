@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { exhaust } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { Message } from "../src/api/types";
 import { createHttpApi } from "../src/index";
@@ -300,5 +301,21 @@ describe("a model's line in the picker (the Zim Studio's)", () => {
     };
     // An older catalog says neither: no mark, no words, still its price.
     expect(mediaModelFacts(image)).toEqual({ isNew: false, bestFor: null, price: 33, seconds: null });
+  });
+});
+
+test("d53330d16e: filter-only hits identify each medium and preserve visible words", () => {
+  exhaust(["gif", "sticker", "voice", undefined] as const, (mediaKind) => {
+    const fallback =
+      mediaKind === "voice"
+        ? "Mensagem de voz"
+        : mediaKind === "gif"
+          ? "GIF"
+          : mediaKind === "sticker"
+            ? "Figurinha"
+            : "";
+    for (const snippet of ["", " ", "\n\t", "**agenda**", "agenda"]) {
+      expect(hitText(t, { mediaKind, snippet })).toBe(snippet.trim() ? "agenda" : fallback);
+    }
   });
 });

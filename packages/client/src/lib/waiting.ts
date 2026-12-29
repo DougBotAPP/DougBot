@@ -1,3 +1,4 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { AppNotification, WaitingItem } from "../api/types";
 
 /**
@@ -10,7 +11,7 @@ export function waitingAway(
   items: readonly WaitingItem[] | undefined,
   channelId: string,
   threadId: string | null,
-  loaded: ReadonlySet<string>,
+  loaded: Pick<ReadonlySet<string>, "has">,
   since: string | null = null,
 ): WaitingItem[] {
   return (items ?? []).filter(
@@ -21,7 +22,7 @@ export function waitingAway(
       typeof i.source.messageId === "string" &&
       !loaded.has(i.source.messageId) &&
       (threadId === null || i.source.threadId === threadId) &&
-      (since === null || i.since >= since),
+      (since === null || compareUtc(i.since, since) >= 0),
   );
 }
 

@@ -20,6 +20,8 @@ import {
   setPortalNoticeNumber,
   upsertPortalClient,
 } from "../src";
+import { enableCaches } from "../src/cache";
+import { getMembership } from "../src/organizations";
 import { addMember, addUser, everyoneWithout, SECRET, setup } from "./fixtures";
 import { everywhere } from "./portals";
 
@@ -243,9 +245,8 @@ describe("a client's notices (ADR doug-0031 §7)", () => {
     expect(out).toMatchObject({ sent: 0, skipped: "link" });
   });
 
-  test("the number the notices go out as is the one the workspace chose, never one picked on its own", async () => {
-    const made = await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
-    void made;
+  test.each(["owner", "legacy"])("the portal only sends from its chosen number (%s choice)", async (source) => {
+    await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
     const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
     const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Cap" });
     const gateway = createFakeWhatsAppGateway();
@@ -261,7 +262,13 @@ describe("a client's notices (ADR doug-0031 §7)", () => {
     expect(unchosen.sent).toBe(0);
     expect(gateway.last("send")).toBeUndefined();
     // Chosen in Settings: a new post's notice goes from it.
-    await setPortalNoticeNumber(f.db, f.org.id, number?.id as string, { userId: f.owner.id, manages: true });
+    await setPortalNoticeNumber(f.db, f.org.id, number.id, { userId: f.owner.id, manages: true });
+    if (source === "legacy") {
+      await f.db
+        .update(schema.organizationSettings)
+        .set({ portalNoticeNumberBy: null })
+        .where(eq(schema.organizationSettings.orgId, f.org.id));
+    }
     const upload2 = await portal.upload("outro.mp4", new Uint8Array([2]));
     const job2 = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload2], caption: "Outro" });
     const chosen = await announcePortalPost(waDeps(), f.org.id, job2.item as string, 1);
@@ -475,28 +482,68 @@ describe("the number the portal's notices go out as is one the actor may use", (
     expect((await portalNoticeSettingsOf(f.db, f.org.id, manager)).number).toBe(other.id);
   });
 
-  test("a choice whose chooser may no longer use that number tells nothing", async () => {
-    const chooser = await addMember(f.db, f.org.id, "member", "dora");
-    const number = await connectedNumber(f, "Comercial", [chooser.id]);
-    const gateway = createFakeWhatsAppGateway();
-    await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
-    const waDeps = () => ({
-      db: f.db,
-      publicUrl: PUBLIC_URL,
-      secret: SECRET,
-      whatsapp: { gateway, keyWrappers: [f.keyWrapper], pubsub: f.pubsub, hookBase: "https://acme.example" },
-    });
-    await setPortalNoticeNumber(f.db, f.org.id, number.id, { userId: chooser.id, manages: false });
-    const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
-    const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Cap" });
-    expect((await announcePortalPost(waDeps(), f.org.id, job.item as string, 1)).sent).toBe(1);
-    // Taken off the number's people, the choice the chooser made no longer tells anyone (`chosenNumber`).
-    await f.db.update(schema.whatsappAccounts).set({ people: [] }).where(eq(schema.whatsappAccounts.id, number.id));
-    const other = await portal.upload("outro.mp4", new Uint8Array([2]));
-    const job2 = await portal.send({ client: "padaria-aurora", type: "reel", files: [other], caption: "Outro" });
-    const later = () => new Date(Date.now() + 2 * 3600_000);
-    const after = await announcePortalPost({ ...waDeps(), now: later }, f.org.id, job2.item as string, 1);
-    expect(after.sent).toBe(0);
+  test.each([
+    "access removed",
+    "member removed",
+    "account deleted",
+    "account blocked",
+    "deletion scheduled",
+    "number deleted",
+    "number disconnected",
+  ])("a portal choice stops sending after %s, even with cached membership", async (change) => {
+    enableCaches();
+    try {
+      const chooser = await addMember(f.db, f.org.id, "member", "dora");
+      const number = await connectedNumber(f, "Comercial", [chooser.id]);
+      const gateway = createFakeWhatsAppGateway();
+      await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
+      const waDeps = () => ({
+        db: f.db,
+        publicUrl: PUBLIC_URL,
+        secret: SECRET,
+        whatsapp: { gateway, keyWrappers: [f.keyWrapper], pubsub: f.pubsub, hookBase: "https://acme.example" },
+      });
+      await setPortalNoticeNumber(f.db, f.org.id, number.id, { userId: chooser.id, manages: false });
+      const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
+      const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Cap" });
+      expect((await announcePortalPost(waDeps(), f.org.id, job.item as string, 1)).sent).toBe(1);
+      expect(await getMembership(f.db, chooser.id, f.org.id)).not.toBeNull();
+      // Simulate a change committed on another process before its cache invalidation arrives.
+      const { whatsappAccounts, organizationMembers, users } = schema;
+      switch (change) {
+        case "access removed":
+          await f.db.update(whatsappAccounts).set({ people: [] }).where(eq(whatsappAccounts.id, number.id));
+          break;
+        case "member removed":
+          await f.db.delete(organizationMembers).where(eq(organizationMembers.userId, chooser.id));
+          break;
+        case "account deleted":
+          await f.db.delete(users).where(eq(users.id, chooser.id));
+          break;
+        case "account blocked":
+          await f.db.update(users).set({ blockedAt: new Date() }).where(eq(users.id, chooser.id));
+          break;
+        case "deletion scheduled":
+          await f.db
+            .update(users)
+            .set({ deletionDueAt: new Date(Date.now() + 86400000) })
+            .where(eq(users.id, chooser.id));
+          break;
+        case "number disconnected":
+          await f.db.update(whatsappAccounts).set({ status: "disconnected" }).where(eq(whatsappAccounts.id, number.id));
+          break;
+        case "number deleted":
+          await f.db.delete(whatsappAccounts).where(eq(whatsappAccounts.id, number.id));
+          break;
+      }
+      const other = await portal.upload("outro.mp4", new Uint8Array([2]));
+      const job2 = await portal.send({ client: "padaria-aurora", type: "reel", files: [other], caption: "Outro" });
+      const later = () => new Date(Date.now() + 2 * 3600_000);
+      const after = await announcePortalPost({ ...waDeps(), now: later }, f.org.id, job2.item as string, 1);
+      expect(after.sent).toBe(0);
+    } finally {
+      enableCaches(false);
+    }
   });
 });
 

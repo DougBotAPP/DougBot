@@ -1,5 +1,5 @@
 import type { ArtifactContent, ArtifactDiffFile } from "@dougbot/client";
-import { parsePatch, patchCounts, sideBySide, sortRows } from "@dougbot/client/lib/artifacts";
+import { readPatch, sideBySide, sortRows } from "@dougbot/client/lib/artifacts";
 import { Button, Icon, Input, Segmented } from "@dougbot/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -180,8 +180,7 @@ export function DiffView({ files }: { files: ArtifactDiffFile[] }) {
 
 function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "split" }) {
   const { t } = useTranslation();
-  const lines = useMemo(() => parsePatch(file.patch), [file.patch]);
-  const counts = patchCounts(file.patch);
+  const { lines, counts } = useMemo(() => readPatch(file.patch), [file.patch]);
   const hidden = (kind: string) =>
     kind === "add" || kind === "del" ? (
       <span className="ac-visually-hidden">{kind === "add" ? t("artifacts.added") : t("artifacts.removed")}</span>

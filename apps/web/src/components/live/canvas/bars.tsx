@@ -489,7 +489,7 @@ function MoreMenu({ shapes, onAction }: { shapes: readonly ShapeView[]; onAction
             {t("live.canvas.inspector.copy")}
           </MenuItem>
           <MenuItem icon="expand" onSelect={() => onAction({ kind: "open" })}>
-            {t("live.canvas.inspector.open")}
+            {t("common.open")}
           </MenuItem>
           <MenuSeparator />
         </>
@@ -627,7 +627,7 @@ export function SelectionBar({
         {single &&
           icon("replace", "swap", t("live.canvas.image.replace"), { onClick: () => onAction({ kind: "replace" }) })}
         {single &&
-          icon("download", "download", t("live.canvas.inspector.download"), {
+          icon("download", "download", t("common.download"), {
             disabled: !first.asset,
             onClick: () => onAction({ kind: "download" }),
           })}

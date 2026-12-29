@@ -6,10 +6,9 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   filterMapAgents,
   mapColumns,
-  mayReportTo,
   NO_SECTOR_FILTER,
+  reportingTargets,
   sharedSupervisor,
-  supervisorOf,
 } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -119,10 +118,19 @@ export function TeamMap({ team }: { team: Team }) {
   const columns = useMemo(() => mapColumns(filteredAgents, look.channelOrder), [filteredAgents, look.channelOrder]);
 
   // Supervisors for the visible agents (keeps a supervisor in the band when its report matches a filter).
-  const sups = useMemo(
-    () => nonLodi.filter((s) => filteredAgents.some((a) => a.id !== s.id && a.reportsToAgentId === s.id)),
-    [nonLodi, filteredAgents],
-  );
+  const byId = useMemo(() => new Map(team.agents.map((a) => [a.id, a])), [team.agents]);
+  const reports = useMemo(() => {
+    const bySupervisor = new Map<string, string[]>();
+    for (const a of filteredAgents) {
+      const id = a.reportsToAgentId;
+      if (!id || id === a.id) continue;
+      const rows = bySupervisor.get(id);
+      if (rows) rows.push(a.id);
+      else bySupervisor.set(id, [a.id]);
+    }
+    return bySupervisor;
+  }, [filteredAgents]);
+  const sups = useMemo(() => nonLodi.filter((a) => reports.has(a.id)), [nonLodi, reports]);
   const owners = useMemo(
     () =>
       [
@@ -141,11 +149,7 @@ export function TeamMap({ team }: { team: Team }) {
       }
     }
     const line: MapEdgeSpec["line"] = [];
-    for (const s of sups) {
-      for (const a of filteredAgents) {
-        if (a.reportsToAgentId === s.id) line.push({ supId: s.id, agentId: a.id });
-      }
-    }
+    for (const s of sups) for (const agentId of reports.get(s.id) ?? []) line.push({ supId: s.id, agentId });
     const ask: MapEdgeSpec["ask"] = [];
     const seenPairs = new Set<string>();
     for (const c of team.consultations) {
@@ -157,7 +161,7 @@ export function TeamMap({ team }: { team: Team }) {
       ask.push({ askerId: c.askerAgentId, targetId: c.targetAgentId });
     }
     return { owner, line, ask };
-  }, [owners, columns, sups, filteredAgents, filteredIds, team.consultations]);
+  }, [owners, columns, sups, reports, filteredIds, team.consultations]);
 
   const edgeCounts: Record<MapEdgeKind, number> = {
     owner: edgeSpecs.owner.length,
@@ -178,20 +182,16 @@ export function TeamMap({ team }: { team: Team }) {
   // Its line changes only for who manages the agent dragged (`setReportsTo`, ADR 0085 addendum of 2026-11-17). While
   // they drag it, the band also offers every agent it may report to: the first supervisor is made here too, not only
   // on the Organograma.
-  const links = !!dragging && managesAgent(team.agents.find((a) => a.id === dragging.agentId));
-  const band =
-    dragging && links
-      ? [
-          ...sups,
-          ...nonLodi.filter(
-            (a) =>
-              a.id !== dragging.agentId &&
-              !sups.includes(a) &&
-              a.canManage === true &&
-              mayReportTo(team.agents, dragging.agentId, a.id),
-          ),
-        ]
-      : sups;
+  const source = dragging?.agentId;
+  const dragged = source ? byId.get(source) : undefined;
+  const links = !!dragging && managesAgent(dragged);
+  const allows = useMemo(
+    () => (source && links ? reportingTargets(team.agents, source) : null),
+    [team.agents, source, links],
+  );
+  const band = allows
+    ? [...sups, ...nonLodi.filter((a) => !reports.has(a.id) && a.canManage === true && allows(a.id))]
+    : sups;
 
   // Escape clears any pinned focus selection.
   useEffect(() => {
@@ -317,11 +317,7 @@ export function TeamMap({ team }: { team: Team }) {
   /** A supervisor in the band takes an agent that may report to it, from who manages that agent (`links`). */
   const supZone = (supId: string) => {
     const takes = () =>
-      !!dragging &&
-      links &&
-      team.agents.find((a) => a.id === dragging.agentId)?.reportsToAgentId !== supId &&
-      team.agents.find((a) => a.id === supId)?.canManage === true &&
-      mayReportTo(team.agents, dragging.agentId, supId);
+      !!allows && dragged?.reportsToAgentId !== supId && byId.get(supId)?.canManage === true && allows(supId);
     const key = `sup:${supId}`;
     return {
       "data-drop": over === key || undefined,
@@ -366,7 +362,7 @@ export function TeamMap({ team }: { team: Team }) {
         onError: (e) => toast.show(errorText(t, e), "error"),
         onSuccess: (r) =>
           toast.show(t("team.map.proposed", { name: look.lodi?.name ?? "" }), "success", {
-            label: t("team.map.open"),
+            label: t("common.open"),
             run: () =>
               void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: r.rightHandId } }),
           }),
@@ -592,9 +588,9 @@ export function TeamMap({ team }: { team: Team }) {
                     <span className="team-node__text">
                       <b className="ac-captop">{s.name}</b>
                       <span className="muted">
-                        {sups.includes(s)
+                        {reports.has(s.id)
                           ? t("team.agents", {
-                              count: filteredAgents.filter((a) => a.reportsToAgentId === s.id).length,
+                              count: reports.get(s.id)?.length ?? 0,
                             })
                           : s.role}
                       </span>
@@ -668,7 +664,11 @@ export function TeamMap({ team }: { team: Team }) {
                           key={a.id}
                           agent={a}
                           summary={summary}
-                          reportsTo={supervisorOf(a, team.agents)?.name ?? null}
+                          reportsTo={
+                            a.reportsToAgentId && a.reportsToAgentId !== a.id
+                              ? (byId.get(a.reportsToAgentId)?.name ?? null)
+                              : null
+                          }
                           first={first}
                           routines={routinesIn(a, c.channelId, first)}
                           when={when}

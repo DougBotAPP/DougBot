@@ -244,10 +244,3 @@ html:not([data-pointer]) .agf-tile:focus-visible {
 .agf > .setup-cl[data-place="profile"] {
   margin: 0;
 }
-
-/* Simple mode (docs/adr/doug-0045-simple-mode.md): the four blocks, each a card, and Advanced under them. */
-.agf-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}

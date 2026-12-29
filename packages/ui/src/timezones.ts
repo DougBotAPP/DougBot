@@ -5,6 +5,7 @@
  */
 
 import { fold } from "./search";
+import { temporalFields } from "./zone-clock";
 
 /** When `Intl.supportedValuesOf` isn't there. */
 export const FALLBACK_ZONES = [
@@ -56,6 +57,8 @@ export function allZones(): string[] {
 
 /** Minutes east of UTC for `timeZone` at `at` (−180 for São Paulo). */
 export function offsetMinutes(timeZone: string, at = new Date()): number {
+  const local = temporalFields(at, timeZone);
+  if (local) return Math.trunc(local.offsetNanoseconds / 60_000_000_000);
   try {
     const part = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
       .formatToParts(at)
@@ -131,13 +134,8 @@ export function zoneOptions(
   at = new Date(),
   zones = allZones(),
 ): { suggested: ZoneOption[]; rest: ZoneOption[] } {
-  const seen = new Set<string>();
-  const top: ZoneOption[] = [];
-  for (const z of suggested) {
-    if (!z || seen.has(z)) continue;
-    seen.add(z);
-    top.push(zoneOption(z, nameOf, at));
-  }
+  const seen = new Set(suggested.filter(Boolean));
+  const top = Array.from(seen, (z) => zoneOption(z, nameOf, at));
   const rest = zones
     .filter((z) => !seen.has(z))
     .map((z) => zoneOption(z, nameOf, at))
@@ -159,12 +157,19 @@ export function parseOffsetQuery(q: string): number | null {
   return m[1] === "+" ? v : -v;
 }
 
-/** Matches by name, city, country words, IANA id or offset. */
-export function filterZones(list: ZoneOption[], query: string): ZoneOption[] {
-  const q = query.trim();
-  if (!q) return list;
-  const offset = parseOffsetQuery(q);
-  if (offset !== null) return list.filter((o) => o.offset === offset);
-  const words = fold(q).split(/\s+/).filter(Boolean);
-  return list.filter((o) => words.every((w) => o.haystack.includes(w)));
+/** Match a search once per query, including when a selector asks row by row. */
+function match(query: string) {
+  const offset = parseOffsetQuery(query);
+  if (offset !== null) return (zone: ZoneOption) => zone.offset === offset;
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return (zone: ZoneOption) => words.every((w) => zone.haystack.includes(w));
+}
+let last: { query: string; matches: ReturnType<typeof match> } | undefined;
+export function matchesZone(zone: ZoneOption, query: string) {
+  if (last?.query !== query) last = { query, matches: match(query) };
+  return last.matches(zone);
+}
+
+export function filterZones(list: ZoneOption[], query: string) {
+  return query.trim() ? list.filter(match(query)) : list;
 }

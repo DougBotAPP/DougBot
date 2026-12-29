@@ -26,6 +26,31 @@ import { clockAt, firstName } from "./format";
 
 export { formatUserCode, normalizeUserCode };
 
+type PlacedAgents = { agents?: readonly { id: string }[] };
+const placements = new WeakMap<readonly PlacedAgents[], Map<string, number> | null>();
+
+/** One probe scans directly. Repeated probes share the first machine for each agent
+ * in this immutable machines query, including during a move where two rows can name it. */
+export function machineForAgent<M extends PlacedAgents>(
+  machines: readonly M[] | undefined,
+  id: string | null | undefined,
+): M | undefined {
+  if (!machines?.length || id == null) return;
+  let positions = placements.get(machines);
+  if (positions === undefined) {
+    placements.set(machines, null);
+    return machines.find((m) => m.agents?.some((a) => a.id === id));
+  }
+  if (!positions) {
+    positions = new Map();
+    for (const [index, m] of machines.entries())
+      for (const { id } of m.agents ?? []) if (!positions.has(id)) positions.set(id, index);
+    placements.set(machines, positions);
+  }
+  const i = positions.get(id);
+  return i === undefined ? undefined : machines[i];
+}
+
 /** "Curitiba, PR, Brasil" from the server's best-effort location; null when there is nothing to say. */
 export function locationText(loc: DeviceLocation | null | undefined): string | null {
   if (!loc) return null;

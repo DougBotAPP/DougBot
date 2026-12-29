@@ -376,7 +376,7 @@ function AboutYouDialog({
  * The apps row: the apps the team just made would use (its roles' suggestions), plug-and-play ones only, each with Conectar
  * (the same connect dialog as Settings, whose last step says which agents use it: all of them, by default).
  */
-function AppsDialog({ team, onClose }: { team: Agent[]; onClose: () => void }) {
+function AppsDialog({ team, onClose }: { team: readonly Agent[]; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();

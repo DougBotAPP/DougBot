@@ -1,22 +1,20 @@
 import {
-  addMinutes,
   type CalItem,
-  dragRange,
+  dragMinutes,
   HOUR_PX,
   hourLabel,
   initialScrollMinutes,
   isRunMark,
   layoutBars,
   layoutDay,
-  minutesOfDay,
+  moveSlot,
   runStacks,
   SNAP_MIN,
   sameDay,
-  shiftDays,
   uses12h,
-  yToMinutes,
 } from "@dougbot/client/lib/calendar";
-import { toYmd } from "@dougbot/client/lib/format";
+import { dateFormat, toYmd } from "@dougbot/client/lib/format";
+import type { CalendarClock } from "@dougbot/client/lib/zone-clock";
 import { Icon, Skeleton } from "@dougbot/ui";
 import {
   type CSSProperties,
@@ -24,6 +22,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -74,7 +73,9 @@ export function TimeGrid({
   onMove,
   onFocusDay,
   emptyHint,
+  clock,
 }: {
+  clock: CalendarClock;
   days: Date[];
   items: CalItem[];
   today: Date;
@@ -84,8 +85,8 @@ export function TimeGrid({
   openKey: string | null;
   onOpenKey: (key: string | null) => void;
   details: (item: CalItem) => ReactNode;
-  onCreate: (range: { start: Date; end: Date }) => void;
-  onMove: (item: CalItem, range: { start: Date; end: Date }) => void;
+  onCreate: (range: { day: Date; start: number; end: number }) => void;
+  onMove: (item: CalItem, range: { start: Date; end: Date } | null) => void;
   onFocusDay: (d: Date) => void;
   emptyHint: string | null;
 }) {
@@ -96,20 +97,28 @@ export function TimeGrid({
   gestureRef.current = gesture;
   const suppressClick = useRef(false);
   // Routines that run often get their own band under the all-day bars.
-  const bars = layoutBars(
-    items.filter((it) => !it.runs),
-    days,
+  const bars = useMemo(
+    () =>
+      layoutBars(
+        items.filter((it) => !it.runs),
+        days,
+        clock,
+      ),
+    [items, days, clock],
   );
-  const bands = layoutBars(
-    items.filter((it) => it.runs),
-    days,
+  const bands = useMemo(
+    () =>
+      layoutBars(
+        items.filter((it) => it.runs),
+        days,
+        clock,
+      ).sort((a, b) => a.from - b.from || a.item.title.localeCompare(b.item.title)),
+    [items, days, clock],
   );
-  const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
-  const bandLanes = Math.max(0, ...bands.map((b) => b.lane + 1));
   const cols = days.length;
 
   // Opens scrolled to ~07:00 or a little before the first event (once per set of days).
-  const daysKey = days.map(toYmd).join(",");
+  const daysKey = [clock.zone, ...days.map(toYmd)].join(",");
   const scrolledFor = useRef("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll once per set of days, when items first arrive
   useLayoutEffect(() => {
@@ -117,7 +126,7 @@ export function TimeGrid({
     if (!el || loading || scrolledFor.current === daysKey) return;
     scrolledFor.current = daysKey;
     // 12 above that line: its hour is centered on it, and flush with the top only its lower half showed.
-    el.scrollTop = Math.max(0, (initialScrollMinutes(items, days) / 60) * HOUR_PX - 12);
+    el.scrollTop = Math.max(0, (initialScrollMinutes(items, days, clock) / 60) * HOUR_PX - 12);
   }, [daysKey, loading]);
 
   // How tall each block and stack of runs is drawn: a name that wraps reaches past its slot, and what starts under it
@@ -125,6 +134,10 @@ export function TimeGrid({
   // a meeting is narrow and short again, which would bring it back over the meeting: for the same items in the same
   // width the tallest it was drawn holds. A column's width changes with no render of ours, so it is watched.
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const columns = useMemo(() => {
+    const blocks = items.filter((it) => !isRunMark(it, clock));
+    return days.map((d) => layoutDay(blocks, d, runStacks(items, d, heights, clock), heights, clock));
+  }, [items, days, heights, clock]);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const el = scroller.current;
@@ -179,19 +192,12 @@ export function TimeGrid({
       const day = days[g.dayIndex];
       if (!day) return;
       if (g.kind === "create") {
-        onCreate(dragRange(day, g.colY0, g.moved ? g.colY1 : g.colY0));
+        onCreate({ day, ...dragMinutes(g.colY0, g.moved ? g.colY1 : g.colY0) });
         return;
       }
       if (!g.moved || !g.item) return;
       suppressClick.current = true;
-      const it = g.item;
-      if (g.kind === "move") {
-        const start = addMinutes(shiftDays(it.start, g.dDay), g.dMin);
-        onMove(it, { start, end: new Date(start.getTime() + (it.end.getTime() - it.start.getTime())) });
-      } else {
-        const end = addMinutes(it.end, g.dMin);
-        onMove(it, { start: it.start, end: end > it.start ? end : addMinutes(it.start, SNAP_MIN) });
-      }
+      onMove(g.item, moveSlot(g.item, clock, g.kind, g.dDay, g.dMin));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -236,7 +242,7 @@ export function TimeGrid({
     });
   };
 
-  const nowTop = (minutesOfDay(now) / 60) * HOUR_PX;
+  const nowTop = (clock.minute(now) / 60) * HOUR_PX;
   return (
     <section
       className="cal-week"
@@ -245,7 +251,6 @@ export function TimeGrid({
         {
           "--hour-px": `${HOUR_PX}px`,
           "--cols": cols,
-          "--lanes": lanes,
           // "12 PM" needs a little more room than "13:00".
           "--gutter": uses12h(i18n.language) ? "48px" : "44px",
         } as CSSProperties
@@ -267,7 +272,7 @@ export function TimeGrid({
                 onClick={() => onFocusDay(d)}
               >
                 <span className="cal-week__dow">
-                  {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
+                  {dateFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
                 </span>
                 <span className="cal-week__num tabular">{d.getDate()}</span>
               </button>
@@ -275,7 +280,7 @@ export function TimeGrid({
           );
         })}
       </div>
-      {lanes > 0 && (
+      {bars.length > 0 && (
         <div className="cal-week__bars">
           <div className="cal-week__gutter cal-week__gutter--lane muted" title={t("calendar.allDay")}>
             <Icon name="calendar" size={14} label={t("calendar.allDay")} />
@@ -283,6 +288,7 @@ export function TimeGrid({
           <div className="cal-week__barlane">
             {bars.map((b) => (
               <EventChip
+                clock={clock}
                 key={b.item.key}
                 item={b.item}
                 variant="bar"
@@ -299,27 +305,25 @@ export function TimeGrid({
           </div>
         </div>
       )}
-      {bandLanes > 0 && (
+      {bands.length > 0 && (
         <div className="cal-week__bars cal-week__bars--routines">
           <div className="cal-week__gutter cal-week__gutter--top muted" title={t("calendar.filter.routine")}>
             <Icon name="routines" size={14} label={t("calendar.filter.routine")} />
           </div>
           <div className="cal-week__barlane">
-            {[...bands]
-              .sort((a, b) => a.from - b.from || a.item.title.localeCompare(b.item.title))
-              .map((b, row) => (
-                <RoutineBand
-                  key={b.item.key}
-                  item={b.item}
-                  now={now}
-                  // One row per routine across the week (names line up on the left); the line covers its days.
-                  track={{ from: b.from, span: b.span, cols }}
-                  style={{ gridColumn: "1 / -1", gridRow: row + 1 }}
-                  open={openKey === b.item.key}
-                  onOpenChange={(o) => onOpenKey(o ? b.item.key : null)}
-                  details={details(b.item)}
-                />
-              ))}
+            {bands.map((b, row) => (
+              <RoutineBand
+                key={b.item.key}
+                item={b.item}
+                now={now}
+                // One row per routine across the week (names line up on the left); the line covers its days.
+                track={{ from: b.from, span: b.span, cols }}
+                style={{ gridColumn: "1 / -1", gridRow: row + 1 }}
+                open={openKey === b.item.key}
+                onOpenChange={(o) => onOpenKey(o ? b.item.key : null)}
+                details={details(b.item)}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -333,25 +337,26 @@ export function TimeGrid({
             ))}
           </div>
           {days.map((d, i) => {
-            // A stack of runs is one item beside the meetings it meets: a meeting at the same time sits beside it.
-            const stacks = runStacks(items, d, heights);
-            const placed = layoutDay(
-              items.filter((it) => !isRunMark(it)),
-              d,
-              stacks,
-              heights,
-            );
+            const placed = columns[i] ?? [];
             const isToday = sameDay(d, today);
             const ghost =
               gesture?.kind === "create" && gesture.dayIndex === i
-                ? dragRange(d, gesture.colY0, gesture.moved ? gesture.colY1 : gesture.colY0)
+                ? dragMinutes(gesture.colY0, gesture.moved ? gesture.colY1 : gesture.colY0)
                 : null;
             const opens = (key: string) => ({
               open: openKey === key && !gesture,
               onOpenChange: (o: boolean) => onOpenKey(o ? key : null),
             });
             const run = (it: CalItem) => (
-              <EventChip key={it.key} item={it} variant="run" now={now} details={details(it)} {...opens(it.key)} />
+              <EventChip
+                clock={clock}
+                key={it.key}
+                item={it}
+                variant="run"
+                now={now}
+                details={details(it)}
+                {...opens(it.key)}
+              />
             );
             return (
               <div
@@ -390,7 +395,7 @@ export function TimeGrid({
                         style={at}
                       >
                         {it.runs.slice(0, it.shown).map((r) => run(r.item))}
-                        {it.more > 0 && <RunsPopover runs={it.runs} more={it.more} {...opens(it.key)} />}
+                        {it.more > 0 && <RunsPopover clock={clock} runs={it.runs} more={it.more} {...opens(it.key)} />}
                       </div>
                     );
                   if (it.kind === "reminder")
@@ -404,6 +409,7 @@ export function TimeGrid({
                   const height = Math.max(SNAP_MIN, p.height + (g?.kind === "resize" ? g.dMin : 0));
                   return (
                     <EventChip
+                      clock={clock}
                       key={it.key}
                       item={it}
                       variant="block"
@@ -444,10 +450,8 @@ export function TimeGrid({
                   <div
                     className="cal-week__ghost"
                     style={{
-                      top: (minutesOfDay(ghost.start) / 60) * HOUR_PX,
-                      height:
-                        ((ghost.end.getTime() - ghost.start.getTime()) / 3_600_000) * HOUR_PX ||
-                        (yToMinutes(HOUR_PX / 2) / 60) * HOUR_PX,
+                      top: (ghost.start / 60) * HOUR_PX,
+                      height: ((ghost.end - ghost.start) / 60) * HOUR_PX,
                     }}
                     aria-hidden="true"
                   />

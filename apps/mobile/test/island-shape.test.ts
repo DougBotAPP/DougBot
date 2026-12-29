@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { exhaust } from "../../../packages/ui/testing/property";
 import { islandShape, topKindOf } from "../src/features/island/shape";
 
 // The phones' top safe insets, in points: what `useSafeAreaInsets().top` reads on each.
@@ -33,4 +34,20 @@ describe("the notice island on each phone", () => {
       }
     });
   }
+});
+
+test("23b4a3457d, 71f15f5583: no inset reserves the status bar for a waiting request", () => {
+  for (const os of ["ios", "android", "web"])
+    exhaust(
+      Array.from({ length: 257 }, (_, i) => i / 2),
+      (top) => {
+        const kind = topKindOf(os, top);
+        expect(kind).toBe("plain");
+        for (const branded of [true, false]) {
+          const lead = { kind, branded, lead: true, small: true };
+          expect(islandShape({ ...lead, open: false })).toBe(branded ? "brand" : "none");
+          expect(islandShape({ ...lead, open: true })).toBe("open");
+        }
+      },
+    );
 });

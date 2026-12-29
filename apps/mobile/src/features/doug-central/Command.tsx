@@ -1,15 +1,8 @@
-import { useDispatchDougCentral, useDougCentralRoute } from "@dougbot/client";
-import {
-  type DougCentralSendResult,
-  type DougCentralWorkspace,
-  routeSelection,
-} from "@dougbot/client/lib/doug-central";
-import {
-  type DougCentralTarget,
-  dougCentralClientId,
-  targetNeedsConfirm,
-  targetOrgIds,
-} from "@dougbot/client/lib/doug-central-view";
+import { type DispatchShown, useCentralCommand } from "@dougbot/client/lib/central-command";
+import type { DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
+
+export type { DispatchShown };
+
 import type { Href } from "expo-router";
 import { type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,14 +17,8 @@ import { chatHref } from "../links/logic";
 import { useErrorToast } from "../shared/hooks";
 import { DougFace } from "./DougMark";
 import { voiceOrg, workspaceHref } from "./logic";
-import { ConfirmSendSheet, MAX_DISPATCH, Notice, type PendingSend, TargetSheet } from "./Sheets";
+import { ConfirmSendSheet, Notice, TargetSheet } from "./Sheets";
 import { codeText, dougName } from "./words";
-
-/** What the last send reached: shown over the composer until closed. */
-export interface DispatchShown {
-  body: string;
-  results: DougCentralSendResult[];
-}
 
 /**
  * The global command (docs/adr/doug-0212-doug-central.md §4, addendum of the phone): one field at the foot for every
@@ -51,61 +38,23 @@ export function GlobalCommand({
   const toast = useToast();
   const failed = useErrorToast();
   const { orgId: here } = useOrg();
-  const [target, setTarget] = useState<DougCentralTarget>({ mode: "auto" });
-  const [pending, setPending] = useState<PendingSend | null>(null);
   const [picking, setPicking] = useState(false);
   const [prefill, setPrefill] = useState<{ text: string; at: number; replace: true } | null>(null);
-  const route = useDougCentralRoute();
-  const dispatch = useDispatchDougCentral();
-  const one = target.mode === "one" ? workspaces.find((w) => w.orgId === target.orgId) : undefined;
-  // A send that didn't go gives the words back to the field, never lost.
-  const giveBack = (body: string) => setPrefill({ text: body, at: Date.now(), replace: true });
-
-  const send = (orgIds: string[], body: string, clientId: string) =>
-    dispatch.mutate(
-      { orgIds, body, clientId },
-      {
-        onSuccess: (results) => {
-          haptics.success();
-          setPending(null);
-          onResults({ body, results });
-        },
-        onError: (error) => {
-          failed(error);
-          giveBack(body);
-        },
-      },
-    );
-
-  const onSend = (text: string) => {
-    const body = text.trim();
-    if (!body || dispatch.isPending || route.isPending) {
-      if (body) giveBack(text);
-      return;
-    }
-    haptics.light();
-    const clientId = dougCentralClientId();
-    if (!targetNeedsConfirm(target)) {
-      const ids = targetOrgIds(target, workspaces);
-      if (ids.length === 0) {
-        toast({ title: t("dougCentral.chat.cantTalk"), icon: "info" });
-        giveBack(text);
-        return;
-      }
-      send(ids, body, clientId);
-      return;
-    }
-    if (target.mode === "auto") {
-      route.mutate(body, {
-        onSuccess: (suggested) =>
-          setPending({ body, clientId, route: suggested, picked: routeSelection(suggested, workspaces) }),
-        onError: () => setPending({ body, clientId, route: null, picked: [] }),
-      });
-      return;
-    }
-    setPending({ body, clientId, route: null, picked: targetOrgIds(target, workspaces) });
-  };
-
+  const restore = (text: string) => setPrefill({ text, at: Date.now(), replace: true });
+  const { target, setTarget, one, chip, onSend, confirm } = useCentralCommand(t, workspaces, {
+    start: () => haptics.light(),
+    trim: true,
+    restore,
+    sent: (shown) => {
+      haptics.success();
+      onResults(shown);
+    },
+    failed: (error, body) => {
+      failed(error);
+      restore(body);
+    },
+    unavailable: () => toast({ title: t("dougCentral.chat.cantTalk"), icon: "info" }),
+  });
   // Live voice: in this workspace the call starts here; another's opens its Doug's conversation, where it starts.
   const hereVoice = useRef<(() => void) | null>(null);
   const hereDoug = workspaces.find((w) => w.orgId === here && w.doug?.dmChannelId);
@@ -126,16 +75,6 @@ export function GlobalCommand({
     else router.push(workspaceHref(w.orgId, chatHref(dm)) as Href);
   };
 
-  const chip =
-    target.mode === "auto"
-      ? t("dougCentral.composer.auto")
-      : target.mode === "all"
-        ? t("dougCentral.composer.all")
-        : target.mode === "one"
-          ? (one?.name ?? t("dougCentral.composer.auto"))
-          : target.orgIds.length > 0
-            ? t("dougCentral.composer.severalCount", { count: target.orgIds.length })
-            : t("dougCentral.composer.several");
   const look = glassLook(scheme, "plate");
   const banner = (
     <PressScale
@@ -187,23 +126,7 @@ export function GlobalCommand({
         onPick={setTarget}
         onClose={() => setPicking(false)}
       />
-      <ConfirmSendSheet
-        pending={pending}
-        workspaces={workspaces}
-        sending={dispatch.isPending}
-        onChange={(picked) => pending && setPending({ ...pending, picked })}
-        onCancel={() => {
-          if (pending) giveBack(pending.body);
-          setPending(null);
-        }}
-        onConfirm={() => {
-          if (!pending) return;
-          const ids = pending.picked.slice(0, MAX_DISPATCH);
-          if (ids.length === 0) return;
-          if (target.mode === "several") setTarget({ mode: "several", orgIds: ids });
-          send(ids, pending.body, pending.clientId);
-        }}
-      />
+      <ConfirmSendSheet {...confirm} />
     </>
   );
 }

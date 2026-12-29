@@ -10,16 +10,15 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { machineAccounts, machines } from "./machines";
 import type { AgentMarketplaceStamp } from "./marketplace-stamp";
 import { organizationMembers, organizations } from "./tenancy";
-import { whatsappAccounts } from "./whatsapp";
 
 /**
  * API keys of model providers, owned by the organization (BYOK). Never
@@ -94,9 +93,7 @@ export const providerCredentials = pgTable(
   "provider_credentials",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** Provider id from `PROVIDERS` in `@dougbot/providers` (text, so new providers need no migration). */
     provider: text().notNull(),
     label: text().notNull(),
@@ -122,14 +119,14 @@ export const providerCredentials = pgTable(
     /** Last 4 characters of the key, so people can tell keys apart. */
     keyHint: text().notNull(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    revokedAt: timestamptz(),
     /**
      * When the provider last said this key is not a key it knows (a 401: a wrong, expired or deleted key). Such a key
      * fails every call until someone changes it, so the agents on it read as having no AI and the "Connect an AI" card
      * keeps its button. Cleared by a new key, a passing test or a call that goes through.
      */
-    refusedAt: timestamp({ withTimezone: true }),
+    refusedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -147,9 +144,9 @@ export const agentTwins = pgTable("agent_twins", {
   base: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   fingerprint: text(),
   /** While in the future, one worker is syncing the copies. */
-  syncingUntil: timestamp({ withTimezone: true }),
-  syncedAt: timestamp({ withTimezone: true }),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  syncingUntil: timestamptz(),
+  syncedAt: timestamptz(),
+  createdAt: timestampNow(),
 });
 
 /**
@@ -161,9 +158,7 @@ export const agentGroups = pgTable(
   "agent_groups",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     /** Order among the workspace's groups. */
     position: integer().notNull().default(0),
@@ -177,7 +172,7 @@ export const agentGroups = pgTable(
     backupUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** Standing instructions shared by all agents in this group (docs/adr/doug-0086-common-agent-instructions.md). */
     instructions: text().notNull().default(""),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.position)],
 );
@@ -190,9 +185,7 @@ export const agents = pgTable(
   "agents",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     /** Lower-case handle used in @mentions, unique per organization. */
     handle: text().notNull(),
@@ -494,7 +487,7 @@ export const agents = pgTable(
      * Held by the people who run this server (operator API, ADR 0056): it starts nothing, the rest of the
      * workspace works (`standing.ts`). The reason is theirs: the workspace only reads that it is paused.
      */
-    operatorHoldAt: timestamp({ withTimezone: true }),
+    operatorHoldAt: timestamptz(),
     operatorHoldReason: text(),
     /** Its group in the sidebar (ADR 0083); null = none. Deleting the group sets it back to null. */
     groupId: uuid().references(() => agentGroups.id, { onDelete: "set null" }),
@@ -537,7 +530,7 @@ export const agents = pgTable(
     statusEmoji: text(),
     statusBusy: boolean().notNull().default(false),
     statusRunId: uuid(),
-    statusUntil: timestamp({ withTimezone: true }),
+    statusUntil: timestamptz(),
     /**
      * Who wrote the line: `self` (the agent's own words, `status_text`) or `auto` (picked for the run from what it
      * works on, `status_kind` + `status_subject`, worded by the apps). `status_at`: when it last changed.
@@ -545,7 +538,7 @@ export const agents = pgTable(
     statusSource: text().$type<"self" | "auto">(),
     statusKind: text(),
     statusSubject: text(),
-    statusAt: timestamp({ withTimezone: true }),
+    statusAt: timestamptz(),
     /**
      * Incremented when an agent's memories are cleared or reverted (docs/adr/doug-0096-memory-reviewer.md): an
      * in-flight background review whose snapshot came from an older epoch discards its writes. Created by `EXTRA_COLUMNS`.
@@ -556,15 +549,15 @@ export const agents = pgTable(
      * Never exposed directly on wire responses. Created by `EXTRA_COLUMNS`.
      */
     marketplaceSource: jsonb().$type<AgentMarketplaceStamp | null>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    archivedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    archivedAt: timestamptz(),
     /**
      * Deleted for good (ADR 0082): a tombstone, archived too, keeping only its name, role and look for what it
      * left behind (messages, usage, audit). Its handle becomes `deleted-<id>`, longer than any handle people
      * pick, so the old one is free again.
      */
-    deletedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamptz(),
   },
   (t) => [
     unique().on(t.orgId, t.handle),
@@ -634,7 +627,7 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The proxy's address and credentials, sealed (`sealSecret`): read only by this server, never sent to a client. */
   fixedIpProxy: jsonb().$type<{ ciphertext: string; wrappedDataKey: string; kekId: string }>(),
   /** When the wallet charges the next month. */
-  fixedIpRenewsAt: timestamp({ withTimezone: true }),
+  fixedIpRenewsAt: timestamptz(),
   /**
    * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `qwen` (Qwen Audio 3.1 Flash, the
    * house key, paid in the workspace's credits) or `gpt-live` (GPT-Live 1, on the calling service's key or paid in
@@ -740,13 +733,13 @@ export const organizationSettings = pgTable("organization_settings", {
    * doug-0031-embedded-approval-portal.md §7), one of `whatsapp_accounts`. Null: none, and the notices go by e-mail
    * alone: a client's number is never texted from a number the workspace didn't pick here.
    */
-  portalNoticeNumber: uuid().references(() => whatsappAccounts.id, { onDelete: "set null" }),
+  portalNoticeNumber: uuid(),
   /**
    * Who chose the number above: a choice whose author may no longer use that number (taken off its `people` list,
    * with no `manage_connectors` to see every number) tells nothing, and the portal goes by e-mail alone until someone
-   * picks one again (`chosenNumber`, portal-notices.ts).
+   * picks one again (`chosenNumber`, portal-notices.ts). Keep the id after deletion. Null identifies a legacy choice.
    */
-  portalNoticeNumberBy: text().references(() => users.id, { onDelete: "set null" }),
+  portalNoticeNumberBy: text(),
   /**
    * The Doug team made here (docs/adr/doug-0030-time-doug.md), null for none: its card, the agents it made by their
    * template's handle, and whether the right hand took the DOUG's role (its instructions in `rightHandPrompt`). A
@@ -854,7 +847,7 @@ export const organizationSettings = pgTable("organization_settings", {
    * (`packages/engine/src/data-catalog.ts`); `{}` = nothing cataloged. Created by `EXTRA_COLUMNS`.
    */
   dataCatalog: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
 });
 
 /**
@@ -884,9 +877,7 @@ export interface AgentSetup {
 export const rightHandBrains = pgTable(
   "right_hand_brains",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     userId: text().notNull(),
     /** A computer brain (`claude_code`, `codex`…): an API key is the workspace's, never a person's. */
     brain: text().notNull(),
@@ -895,7 +886,7 @@ export const rightHandBrains = pgTable(
     /** Someone else's plan, given with `use_others_plans`: who gave it (themselves); its owner may take it back. */
     brainAccountLentBy: text().references(() => users.id, { onDelete: "set null" }),
     brainEffort: text(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.userId] }),
@@ -922,12 +913,10 @@ export const rightHandSeats = pgTable(
   "right_hand_seats",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     userId: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    removedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    removedAt: timestamptz(),
   },
   (t) => [uniqueIndex("right_hand_seats_one_live").on(t.orgId, t.userId).where(sql`${t.removedAt} is null`)],
 );
@@ -941,9 +930,7 @@ export const agentAiFallbacks = pgTable(
   "agent_ai_fallbacks",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     position: integer().notNull(),
     kind: text().notNull(),
@@ -953,7 +940,7 @@ export const agentAiFallbacks = pgTable(
     machineAccountId: uuid(),
     model: text(),
     effort: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique().on(t.agentId, t.position),

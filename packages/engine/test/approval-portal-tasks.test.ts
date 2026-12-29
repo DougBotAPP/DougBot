@@ -33,12 +33,9 @@ import { runAuthority } from "../src/authority";
 import { buildRunContext } from "../src/context";
 import { isAgentOnlyNotice, PORTAL_WATCH_GUIDANCE } from "../src/notices";
 import { loadReplyPolicy, replyPolicyFor } from "../src/reply-policy";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** In whose name each message of a conversation is written, and whether people never see it. */
 const writtenAs = async (db: Database, channelId: string) =>
@@ -73,7 +70,7 @@ const item = (over: Partial<PortalItem> = {}): PortalItem => ({
 
 describe("the approval portal's cards as tasks", () => {
   test("a card gets a task in its client's project, once, with who has it and the production day", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard("acme", {
@@ -110,7 +107,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("what changes on the card goes to the task, and what changes on the task goes to the card", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ana = { type: "person" as const, userId: f.owner.id };
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
@@ -157,7 +154,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("the task's status follows the post at the portal, and each move is told once", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     // Just sent: the card below is the one it came from, tied to it a moment later.
     const post = item({ createdAt: new Date().toISOString() });
@@ -192,7 +189,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a card in the client's materials is nobody's work: its task is put aside, and opens again when it comes back", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const week = await portal.createList("acme", "Semana 1");
@@ -227,7 +224,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a deleted task isn't made again, a deleted card cancels its task, a posted card gets none", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ana = { type: "person" as const, userId: f.owner.id };
     const portal = createFakeApprovalPortal({ items: [item({ id: "old", status: "published" })] });
@@ -249,7 +246,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a stage that changed is said in the task's conversation and the client's group, by code", async () => {
-    f = await setup();
+    const f = await setup();
     const warned: unknown[] = [];
     const deps = { db: f.db, pubsub: f.pubsub, log: { warn: (...a: unknown[]) => void warned.push(a) } };
     await ensureRightHand(f.db, f.org.id);
@@ -293,7 +290,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a request from a card goes to one thread per card in the client's group, kept to open again", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard(f.general.name, { title: "Reel da semana" });
@@ -324,7 +321,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a change the client asks for reaches whoever has the post, and the assistant when nobody does", async () => {
-    f = await setup();
+    const f = await setup();
     const warned: unknown[] = [];
     const deps = { db: f.db, pubsub: f.pubsub, log: { warn: (...a: unknown[]) => void warned.push(a) } };
     await ensureRightHand(f.db, f.org.id);
@@ -405,7 +402,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a change on a post nobody has goes to whoever the portal names, and its new version is said with the link", async () => {
-    f = await setup();
+    const f = await setup();
     const warned: unknown[] = [];
     const deps = { db: f.db, pubsub: f.pubsub, log: { warn: (...a: unknown[]) => void warned.push(a) } };
     await ensureRightHand(f.db, f.org.id);
@@ -517,7 +514,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a post's day is said once on the day and once the day after, and the assistant sees the board", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     await ensureRightHand(f.db, f.org.id);
     const noon = new Date("2026-11-14T15:00:00Z");
@@ -555,7 +552,7 @@ describe("the approval portal's cards as tasks", () => {
   });
 
   test("a post that went up some other way gets a card and a task, and a finished card gets none", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     await ensureRightHand(f.db, f.org.id);
     const rightHand = (await rightHandId(f.db, f.org.id)) ?? "";
@@ -599,7 +596,7 @@ describe("the approval portal's cards as tasks", () => {
 
 describe("a pass with nothing changed writes nothing", () => {
   test("no task is written again, and who has the tasks is read once for the board", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const cards = 6;
@@ -638,7 +635,7 @@ describe("a pass with nothing changed writes nothing", () => {
 
 describe("the tick reads the portal's list only when a review needs it (review 3)", () => {
   test("no post under an editor's review: `items()` is never asked", async () => {
-    f = await setup();
+    const f = await setup();
     // A bridge's portal has no client row of its own, so the tick runs; its `items()` is counted here.
     let reads = 0;
     const portal = createFakeApprovalPortal({ items: [item({ id: "p1", status: "approved" })] });

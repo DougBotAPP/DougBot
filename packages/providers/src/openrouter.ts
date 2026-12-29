@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources/chat/completions";
 import {
-  isCustomModel,
+  higherPrices as higher,
   type ModelInfo,
   type ModelTier,
   modelInfo,
@@ -35,19 +35,6 @@ export const OPENROUTER_API = "https://openrouter.ai/api/v1";
 
 /** OpenRouter's app attribution: the product's name and site, never a self-hosted server's own address. */
 const ATTRIBUTION = { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" };
-
-/** An OpenRouter model id (`z-ai/glm-5.3`, `~z-ai/glm-latest`): the catalog's ids have a slash only on Command Code's. */
-export const isOpenRouterModel = (model: string) =>
-  model.includes("/") && !isCustomModel(model) && !model.startsWith("commandcode:");
-
-/**
- * A model's provider: a workspace endpoint's by its id, the catalog's or the list's, else OpenRouter's by the id's
- * shape (its list not read yet).
- */
-export const modelProvider = (model: string) =>
-  isCustomModel(model)
-    ? "custom"
-    : (modelInfo(model)?.provider ?? (isOpenRouterModel(model) ? "openrouter" : undefined));
 
 /**
  * The good picks, shown first: capable with tools and cheap. Each is a family's `~…-latest` alias, which follows the
@@ -111,12 +98,10 @@ function pricesOf(p: Raw): TokenPrices | undefined {
   };
 }
 
-const higher = (a: TokenPrices, b: TokenPrices): TokenPrices => ({
-  input: Math.max(a.input, b.input),
-  output: Math.max(a.output, b.output),
-  cacheRead: Math.max(a.cacheRead, b.cacheRead),
-  cacheWrite: Math.max(a.cacheWrite, b.cacheWrite),
-});
+function mergeLong(a: ModelInfo["longContext"], b: ModelInfo["longContext"]) {
+  if (!a || !b) return a ?? b;
+  return { aboveInputTokens: Math.min(a.aboveInputTokens, b.aboveInputTokens), prices: higher(a.prices, b.prices) };
+}
 
 /**
  * A model's prices, erring high: an override for long prompts becomes `longContext` (the lowest threshold, the
@@ -136,10 +121,7 @@ function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext"> | undefi
     const timed = "utc_days" in o || "utc_start" in o || "utc_end" in o;
     if (typeof from === "number" && Number.isInteger(from) && from > 0 && !timed) {
       // OpenRouter's override starts at `min_prompt_tokens`; ours applies above `aboveInputTokens`.
-      long = {
-        aboveInputTokens: Math.min(long?.aboveInputTokens ?? from - 1, from - 1),
-        prices: long ? higher(long.prices, at) : at,
-      };
+      long = mergeLong(long, { aboveInputTokens: from - 1, prices: at });
     } else prices = higher(prices, at);
   }
   return { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
@@ -173,7 +155,7 @@ export function parseOpenRouterModels(body: unknown): Record<string, ModelInfo> 
     const targetPricing = aimed && pricingOf(aimed);
     if (targetPricing) {
       const prices = higher(pricing.prices, targetPricing.prices);
-      const long = pricing.longContext ?? targetPricing.longContext;
+      const long = mergeLong(pricing.longContext, targetPricing.longContext);
       pricing = { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
     }
     const maxOut = obj(m.top_provider)?.max_completion_tokens;

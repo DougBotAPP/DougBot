@@ -27,23 +27,24 @@ export interface WhatsAppSendQueue {
 export function createWhatsAppSendQueue(gapMs: () => number = defaultGapMs): WhatsAppSendQueue {
   /** Each key's last turn: settles, never rejects, after that send and its pause. */
   const lanes = new Map<string, Promise<void>>();
-  let waiting: { key: string; turn: () => Promise<void> }[] = [];
-
-  function append(key: string, turn: () => Promise<void>): void {
-    const lane = (lanes.get(key) ?? Promise.resolve()).then(turn).then(() => {
-      // A later turn took the lane over: it is the one that closes it.
+  // Two stacks form a FIFO of distinct waiting keys. A repeat send joins its
+  // existing promise chain, even while that key is still waiting for a slot.
+  let incoming: (() => void)[] = [];
+  let ready: (() => void)[] = [];
+  function admit(key: string, turn: () => Promise<void>): void {
+    const previous =
+      lanes.get(key) ??
+      (lanes.size < MAX_KEYS ? Promise.resolve() : new Promise<void>((start) => incoming.push(start)));
+    const lane = previous.then(turn).then(() => {
       if (lanes.get(key) !== lane) return;
       lanes.delete(key);
-      const held = waiting;
-      waiting = [];
-      for (const one of held) admit(one.key, one.turn);
+      if (!ready.length && incoming.length) {
+        ready = incoming.reverse();
+        incoming = [];
+      }
+      ready.pop()?.();
     });
     lanes.set(key, lane);
-  }
-
-  function admit(key: string, turn: () => Promise<void>): void {
-    if (lanes.has(key) || lanes.size < MAX_KEYS) append(key, turn);
-    else waiting.push({ key, turn });
   }
 
   return {
@@ -66,7 +67,7 @@ export function createWhatsAppSendQueue(gapMs: () => number = defaultGapMs): Wha
       });
     },
     get size() {
-      return lanes.size;
+      return Math.min(lanes.size, MAX_KEYS);
     },
   };
 }

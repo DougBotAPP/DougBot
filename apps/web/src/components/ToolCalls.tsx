@@ -1,149 +1,88 @@
-import {
-  isScreenTool,
-  type LiveWork,
-  type Run,
-  type RunStep,
-  type ScreenKind,
-  useCatalog,
-  useRun,
-} from "@dougbot/client";
-import type { Activity, ActivityKind } from "@dougbot/client/lib/activity";
+import { type LiveWork, type Run, type RunStep, type ScreenKind, useCatalog, useRun } from "@dougbot/client";
+import type { Activity } from "@dougbot/client/lib/activity";
 import { type FailureCause, failureCause } from "@dougbot/client/lib/failure-cause";
-import { formatBytes } from "@dougbot/client/lib/files";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { useSavedToolBlock } from "@dougbot/client/lib/reply-details";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import {
   appKey,
   callLogo,
   formatDuration,
   formatLineTime,
-  oneCall,
-  quietLine,
   quietWork,
-  savedOneLine,
   showsActivity,
   type ToolItem,
   type ToolLine,
+  taskToolItems,
   toolApps,
   toolCalls,
+  toolHead,
+  toolIcons,
   toolItemsLive,
-  toolItemsSaved,
+  toolLineLabel,
   toolNow,
-  toolPhrase,
   toolWhy,
-  workApps,
-  workFromSteps,
-  workMeta,
-  workSteps,
 } from "@dougbot/client/lib/work";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import {
-  type AgentColor,
-  Icon,
-  type IconName,
-  PixelSpinner,
-  ToolBlock,
-  type ToolBlockItem,
-  type ToolBlockLine,
-} from "@dougbot/ui";
+import { type AgentColor, Icon, PixelSpinner, ToolBlock, type ToolBlockItem, type ToolBlockLine } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { CodePanel, OutputView } from "@/components/LiveCode";
 import { useOrg } from "@/components/org-context";
-
-/** Our own tools by what they do: their icon in the block (a connector's call shows its logo). */
-const KIND_ICON: Partial<Record<ActivityKind, IconName>> = {
-  readingDrive: "drive",
-  writingDrive: "drive",
-  exportingFile: "drive",
-  importingFile: "drive",
-  uploadingArtifact: "drive",
-  fetchingFile: "file",
-  creatingIssue: "issues",
-  updatingIssue: "issues",
-  readingIssues: "issues",
-  startingTask: "issues",
-  listingTasks: "issues",
-  checkingTask: "issues",
-  cancelingTask: "issues",
-  searchingMemory: "bulb",
-  updatingMemory: "bulb",
-  gettingContext: "bulb",
-  checkingCalendar: "calendar",
-  schedulingEvent: "calendar",
-  schedulingReminder: "bell",
-  cancelingReminder: "bell",
-  listingReminders: "bell",
-  followingUp: "clock",
-  cancelingFollowUp: "clock",
-  creatingRoutine: "routines",
-  updatingRoutine: "routines",
-  listingRoutines: "routines",
-  writingWiki: "book",
-  readingWiki: "book",
-  linkingWiki: "book",
-  askingQuestion: "question",
-  reacting: "smile",
-  sendingGif: "sticker",
-  sendingSticker: "sticker",
-  openingSkill: "layers",
-  consultingSkill: "layers",
-  runningSkillScript: "code",
-  runningSkillScriptAny: "code",
-  runningCode: "code",
-  browsing: "globe",
-  pcFiles: "file",
-  creatingImage: "image",
-  checkingComputer: "computer",
-  checkingUsage: "chart",
-  findingAgent: "search",
-  proposingMission: "flag",
-  messagingMission: "flag",
-  updatingPlan: "flag",
-  reportingProgress: "flag",
-  askingDecision: "flag",
-  requestingReview: "flag",
-  requestingApproval: "approve",
-  creatingChannel: "channel",
-  offeringConnectAi: "plug",
-  offeringConnectApp: "plug",
-  offeringInvites: "personAdd",
-  findingTools: "search",
-  runningCommand: "code",
-  runningCommandAny: "code",
-  usingScreen: "computer",
-  testingOnPhone: "phone",
-  waitingForDevice: "waiting",
-  cloningRepo: "repo",
-  openingPullRequest: "pullRequest",
-  handingOff: "routines",
-  recordingFindings: "flag",
-  deliveringMission: "flag",
-  requestingAccess: "key",
-  requestingSecret: "lock",
-  queryingDatabase: "database",
-};
 
 /**
  * A call's logo: its service's mark as the connectors screens draw it (`callLogo`), or the icon of one of our tools.
  * The task manager draws what a task uses now with the same logos.
  */
 export function useCallLogo() {
-  const catalog = useCatalog();
-  return (a: Activity) => {
-    const logo = callLogo(a, catalog.data?.connectors ?? []);
-    if (logo.kind === "service") return <ConnectorIcon def={logo.def} label={logo.label} image={logo.image} />;
-    return (
-      <span className="tool-logo" aria-hidden="true">
-        <Icon name={logo.kind === "mail" ? "mail" : (KIND_ICON[a.kind] ?? "plug")} size={14} />
-      </span>
-    );
-  };
+  const catalog = useCatalog().data?.connectors;
+  return useCallback(
+    (a: Activity) => {
+      const logo = callLogo(a, catalog ?? []);
+      if (logo.kind === "service") return <ConnectorIcon def={logo.def} label={logo.label} image={logo.image} />;
+      return (
+        <span className="tool-logo" aria-hidden="true">
+          <Icon name={logo.kind === "mail" ? "mail" : toolIcons(a.kind)[0]} size={14} />
+        </span>
+      );
+    },
+    [catalog],
+  );
 }
 
 const causeWords = (t: TFunction, cause: FailureCause | null) => (cause ? t(`approvals.cause.${cause}`) : null);
+
+/** Build the input and answer paragraphs only when the line opens. */
+function ToolAnswer({
+  t,
+  input,
+  answered,
+  failed,
+}: {
+  t: TFunction;
+  input: string | null;
+  answered: string | null;
+  failed: boolean;
+}) {
+  return (
+    <div className="ac-tools__io">
+      {input && (
+        <>
+          <b>{t("chat.work.gave")}</b>
+          <span>{input}</span>
+        </>
+      )}
+      {answered && (
+        <>
+          <b>{failed ? t("chat.work.error") : t("chat.work.answered")}</b>
+          <span>{answered}</span>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** A line of the block from the shared model: its phrase, time, open view (code, output, what it got and gave). */
 function blockLine(
@@ -158,19 +97,8 @@ function blockLine(
    */
   simple = false,
 ) {
-  const lines = l.code ? l.code.source.split("\n").length : 0;
   const output = l.output ?? [];
-  const label =
-    l.code && l.state === "done" && !simple
-      ? t("code.ranSummary", {
-          count: lines,
-          language: l.code.language,
-          size: formatBytes(
-            locale,
-            output.reduce((n, o) => n + new TextEncoder().encode(o.text).length, 0),
-          ),
-        })
-      : toolPhrase(t, l, locale, simple);
+  const label = toolLineLabel(t, locale, l, simple);
   const why = toolWhy(t, l, personal);
   // What the tool answered, its own words when it failed: only in the open view, never under the line.
   const answered = l.result ?? why ?? l.why;
@@ -179,20 +107,7 @@ function blockLine(
   ) : output.length > 0 ? (
     <OutputView output={output} live={l.state === "run"} />
   ) : l.input || answered ? (
-    <div className="ac-tools__io">
-      {l.input && (
-        <>
-          <b>{t("chat.work.gave")}</b>
-          <span>{l.input}</span>
-        </>
-      )}
-      {answered && (
-        <>
-          <b>{l.state === "fail" ? t("chat.work.error") : t("chat.work.answered")}</b>
-          <span>{answered}</span>
-        </>
-      )}
-    </div>
+    <ToolAnswer t={t} input={l.input} answered={answered} failed={l.state === "fail"} />
   ) : undefined;
   const line: ToolBlockLine = {
     key: l.key,
@@ -214,12 +129,16 @@ function useBlockItems(items: ToolItem[]): ToolBlockItem[] {
   const { org } = useOrg();
   const personal = isPersonal(org);
   const simple = simpleScreens(org);
-  return items.flatMap((item): ToolBlockItem[] =>
-    item.kind === "call"
-      ? [{ kind: "line", line: blockLine(t, i18n.language, item.line, logo(item.line), personal, simple) }]
-      : item.kind === "say"
-        ? [{ kind: "note", key: item.key, node: item.text }]
-        : [],
+  const locale = i18n.language;
+  return useMemo(
+    () =>
+      items.map(
+        (item): ToolBlockItem =>
+          item.kind === "call"
+            ? { kind: "line", line: blockLine(t, locale, item.line, logo(item.line), personal, simple) }
+            : { kind: "note", key: item.key, node: item.text },
+      ),
+    [items, t, locale, logo, personal, simple],
   );
 }
 
@@ -230,6 +149,7 @@ function useBlockItems(items: ToolItem[]): ToolBlockItem[] {
  */
 export function LiveTools({
   work,
+  kept,
   agentName,
   color,
   done,
@@ -237,32 +157,31 @@ export function LiveTools({
   open = false,
   inDetails = false,
 }: {
-  work: LiveWork[];
   agentName: string;
   color?: AgentColor;
-  /** The reply is done: "Usou 4 ferramentas". */
-  done?: boolean;
   /** Stopped by someone: the call running then shows as stopped. */
   stopped?: boolean;
   /** Opens on its steps (the working bar's popover, opened to see them). */
   open?: boolean;
   /** Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting. */
   inDetails?: boolean;
-}) {
+} & ({ work: LiveWork[]; kept?: never; done?: boolean } | { work?: never; kept: ToolItem[]; done: true })) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const items = toolItemsLive(work, stopped || done);
+  const over = Boolean(stopped || done);
+  const visible = !done || inDetails || showsActivity(org);
+  const items = useMemo(() => (visible ? (kept ?? toolItemsLive(work, over)) : []), [visible, kept, work, over]);
   const blockItems = useBlockItems(items);
   const logo = useCallLogo();
   const calls = toolCalls(items);
   // Done, its tools are the summary the person chose not to see (`showActivity`).
-  if (done && !inDetails && !showsActivity(org)) return null;
+  if (!visible) return null;
   // A lone quick read that only fed the answer: no card, as if it called nothing (once done, what it said on the way
   // is in its reply).
   const quiet = quietWork(items);
   const now = quiet ? null : toolNow(items);
-  const said = quiet && done ? [] : items.flatMap((i) => (i.kind === "say" ? [i] : []));
   if (!now) {
+    const said = quiet && done ? [] : items.filter((i) => i.kind === "say");
     // Nothing called yet: what it said, as lines.
     return said.length > 0 ? (
       <div className="live-work-notes">
@@ -274,19 +193,8 @@ export function LiveTools({
       </div>
     ) : null;
   }
-  const one = oneCall(items);
-  const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
-  const head = done
-    ? {
-        text: t("chat.work.used", { count: calls }),
-        time: total > 0 ? formatDuration(t, total) : undefined,
-      }
-    : {
-        text: blockLine(t, i18n.language, now, null, false, simpleScreens(org)).label,
-        textKey: `${now.key}-${now.state}`,
-        state: now.state,
-        count: t("chat.work.steps", { count: calls }),
-      };
+  const one = calls === 1;
+  const head = toolHead(t, i18n.language, items, calls, done ? null : now, simpleScreens(org));
   return (
     <ToolBlock
       defaultOpen={open || inDetails}
@@ -327,27 +235,11 @@ export function TaskStepsBlock({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const logo = useCallLogo();
-  const saved = toolItemsSaved(workFromSteps(steps, run));
-  const last = saved.findLastIndex((i) => i.kind === "call");
-  const items: ToolItem[] = saved.map((item, i) =>
-    working && i === last && item.kind === "call" && item.line.state === "stop"
-      ? { ...item, line: { ...item.line, state: "run" as const } }
-      : item,
-  );
+  const items = useMemo(() => taskToolItems(steps, run, working), [steps, run, working]);
   const blockItems = useBlockItems(items);
   const calls = toolCalls(items);
   if (calls === 0) return null;
-  const now = toolNow(items);
-  const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
-  const head =
-    working && now
-      ? {
-          text: blockLine(t, i18n.language, now, null, false, simpleScreens(org)).label,
-          textKey: `${now.key}-${now.state}`,
-          state: now.state,
-          count: t("chat.work.steps", { count: calls }),
-        }
-      : { text: t("chat.work.used", { count: calls }), time: total > 0 ? formatDuration(t, total) : undefined };
+  const head = toolHead(t, i18n.language, items, calls, working ? toolNow(items) : null, simpleScreens(org));
   return (
     <ToolBlock
       defaultOpen
@@ -387,31 +279,15 @@ export function SavedTools({
   const [open, setOpen] = useState(inDetails);
   const run = useRun(org.id, open ? runId : null);
   const logo = useCallLogo();
-  const compact = workMeta(meta);
-  const onCard = (name: unknown) => skipScreens.some((screen) => isScreenTool(String(name ?? ""), screen));
-  const work = run.data
-    ? workFromSteps(
-        run.data.steps.filter((s) => !(s.kind === "tool_call" && onCard(s.data.name))),
-        run.data.run,
-      )
-    : null;
-  const items = work ? toolItemsSaved(work) : [];
-  const blockItems = useBlockItems(items);
-  // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
-  // its own cards show (where it browsed).
-  // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
-  const shown = compact ? workSteps(compact, onCard) : null;
-  if (shown === 0 || !(inDetails || showsActivity(org))) return null;
-  const calls = work ? toolCalls(items) : (shown ?? 0);
-  const lone = savedOneLine(meta, onCard);
-  // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time
-  // unknown (saved before the server wrote it): kept, it may have failed.
-  if (lone && lone.ms !== null && quietLine(lone)) return null;
-  if (lone && (!work || oneCall(items) || !items.some((i) => i.kind === "call"))) {
+  const block = useSavedToolBlock(meta, run.data, skipScreens, "web", inDetails || showsActivity(org));
+  const blockItems = useBlockItems(block?.items ?? []);
+  if (!block) return null;
+  const { calls, lone, apps, durationMs } = block;
+  if (lone) {
     const line = blockLine(t, i18n.language, lone, logo(lone), isPersonal(org), simpleScreens(org));
     const wait = run.isError ? (
       t("chat.work.failed")
-    ) : !work ? (
+    ) : !run.data ? (
       <PixelSpinner size={14} color={color} label={t("common.loading")} />
     ) : undefined;
     return (
@@ -419,7 +295,7 @@ export function SavedTools({
         one
         logos={[]}
         head={{ text: line.label }}
-        items={work && oneCall(items) ? blockItems : [{ kind: "line", line: { ...line, detail: wait } }]}
+        items={run.data && calls === 1 ? blockItems : [{ kind: "line", line: { ...line, detail: wait } }]}
         color={color}
         label={t("chat.work.block", agentGrammar(agentName))}
         // Its steps stay once loaded: closing the line doesn't change what it says.
@@ -427,13 +303,9 @@ export function SavedTools({
       />
     );
   }
-  // Never a block that opens on nothing.
-  if (work && calls === 0) return null;
-  const durationMs = work?.durationMs ?? compact?.durationMs ?? null;
-  const apps = work ? toolApps(items) : workApps((compact?.calls ?? []).filter((c) => !onCard(c.name)));
   const status: ToolBlockItem[] = run.isError
     ? [{ kind: "note", key: "error", node: t("chat.work.failed") }]
-    : !work
+    : !run.data
       ? [
           {
             kind: "note",
@@ -449,7 +321,7 @@ export function SavedTools({
         text: calls > 0 ? t("chat.work.used", { count: calls }) : t("chat.work.block", agentGrammar(agentName)),
         time: durationMs !== null ? formatDuration(t, durationMs) : undefined,
       }}
-      items={[...status, ...blockItems]}
+      items={status.length ? [...status, ...blockItems] : blockItems}
       color={color}
       label={t("chat.work.block", agentGrammar(agentName))}
       defaultOpen={inDetails}

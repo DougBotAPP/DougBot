@@ -1,21 +1,12 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { storedFileOfArtifact } from "./artifacts";
 import { requireChannelAccess } from "./channels";
-import { line, submitEditorVideo } from "./editor-delivery";
+import { savePersonWork, submitEditorVideo } from "./editor-delivery";
 import { NotFoundError, ValidationError } from "./errors";
 import { openTaskConversation } from "./issues";
-import { syncTaskForReviewEvent } from "./portal-task-apply";
-import { answerRounds } from "./review-rounds";
-import {
-  cleanReviewText,
-  DESIGN_PAGES,
-  queueReviewLight,
-  reviewSummaries,
-  type VideoReviewDeps,
-  type VideoReviewSummary,
-} from "./video-reviews";
+import { cleanReviewText, DESIGN_PAGES, type VideoReviewDeps, type VideoReviewSummary } from "./video-reviews";
 
-const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
+const { artifacts, issues, videoReviews } = schema;
 
 /*
  * A person's work sent for review from Revisão itself (docs/adr/doug-0015-team-work-review.md): a video or a design
@@ -166,84 +157,31 @@ export async function sendPersonWork(
   const title = (input.title?.trim() || place.taskTitle || "").slice(0, 200);
   if (!existing && !title) throw new ValidationError("Give the work a title", "video_review.no_title");
   const note = cleanReviewText(input.note ?? "");
-  const version = {
-    artifactId: files[0] as string,
-    note,
-    pages: medium === "design" ? files.map((artifactId) => ({ artifactId })) : [],
-    editedBy: userId,
-  };
-  const stamp = new Date();
   // A Gestão task's work is on its card: shown there while in review, and saved on it once approved
   // (docs/adr/doug-0162-manual-client-approval-upload.md).
   const portal = !existing && place.taskId ? await portalOfTask(deps.db, orgId, place.taskId) : null;
-  let versionId: string | null = null;
-  const reviewId = await deps.db.transaction(async (tx) => {
-    if (existing) {
-      const [review] = await tx.select().from(videoReviews).where(eq(videoReviews.id, existing.id)).for("update");
-      if (!review) throw new NotFoundError("No such review");
-      const next = review.version + 1;
-      const [added] = await tx
-        .insert(videoReviewVersions)
-        .values({ orgId, reviewId: review.id, version: next, ...version })
-        .returning({ id: videoReviewVersions.id });
-      versionId = added?.id ?? null;
-      await tx
-        .update(videoReviews)
-        .set({
-          version: next,
-          status: "in_review",
-          archivedReason: null,
-          decidedBy: null,
-          decidedAt: null,
-          updatedAt: stamp,
-          ...(input.title?.trim() ? { title } : {}),
-        })
-        .where(eq(videoReviews.id, review.id));
-      return review.id;
-    }
-    const [row] = await tx
-      .insert(videoReviews)
-      .values({
-        orgId,
-        agentId: null,
-        senderUserId: userId,
-        medium,
-        taskId: place.taskId,
-        channelId: place.channelId,
-        threadId: place.threadId,
-        title,
-        ...(portal ? { portalClient: portal.client, portalCard: portal.card } : {}),
-      })
-      .returning({ id: videoReviews.id });
-    if (!row) throw new Error("review not inserted");
-    const [added] = await tx
-      .insert(videoReviewVersions)
-      .values({ orgId, reviewId: row.id, version: 1, ...version })
-      .returning({ id: videoReviewVersions.id });
-    versionId = added?.id ?? null;
-    return row.id;
-  });
-  if (versionId && medium === "video") await queueReviewLight(deps, orgId, versionId);
-  const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
-  if (review) {
-    // The changes asked of them are answered by this version: the round's log says when.
-    if (existing) await answerRounds(deps.db, reviewId, review.version);
-    const what = medium === "design" ? "a peça" : "o vídeo";
-    const body = `Enviei a V${review.version} de «${review.title}» (${what}) para revisão.${note ? `\n\n${note}` : ""}`;
-    await line(deps, review, { userId }, body, "sent");
-    await syncTaskForReviewEvent(
-      { db: deps.db, pubsub: deps.pubsub },
+  return savePersonWork(
+    deps,
+    userId,
+    orgId,
+    {
+      existing,
+      medium,
+      note,
+      artifactId: files[0] as string,
+      title,
+      pages: medium === "design" ? files.map((artifactId) => ({ artifactId })) : [],
+    },
+    async () => ({
       orgId,
-      review,
-      { kind: "team_review", reviewStatus: "in_review" },
-      {
-        actor: { type: "person", userId },
-        auditActor: { type: "person", id: userId },
-        details: { version: review.version, medium },
-      },
-    ).catch(() => {});
-  }
-  const [summary] = await reviewSummaries(deps.db, orgId, [reviewId]);
-  if (!summary) throw new Error("review not found after send");
-  return { review: summary, toClient: false };
+      agentId: null,
+      senderUserId: userId,
+      medium,
+      taskId: place.taskId,
+      channelId: place.channelId,
+      threadId: place.threadId,
+      title,
+      ...(portal ? { portalClient: portal.client, portalCard: portal.card } : {}),
+    }),
+  );
 }

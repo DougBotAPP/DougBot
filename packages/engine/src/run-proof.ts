@@ -1,5 +1,5 @@
 import { isUuid } from "@dougbot/adapters";
-import { and, asc, type Executor, eq, gt, inArray, isNull, or, schema } from "@dougbot/db";
+import { and, asc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { cutMarked, cutText } from "./format";
 import { shownTarget } from "./team-actions";
 import { HARNESS_PREFIX } from "./tools/directory";
@@ -112,7 +112,7 @@ export function proofOf(steps: ProofStep[], actions: ProofAction[] = [], max = P
       found.push({
         kind: shot ? "image" : "file",
         label: shot ? "" : cut(typeof artifact.title === "string" ? artifact.title : ""),
-        ref: artifact.id,
+        ref: isUuid(artifact.id) ? artifact.id.toLowerCase() : artifact.id,
       });
     }
     // Sessions opened in the person's browser (doug-0079, addendum 2026-12-11): each an action, its agent and its task.
@@ -154,8 +154,14 @@ type RunKey = { orgId: string; id: string };
 type Delivery = RunKey & { channelId: string };
 
 function toolSteps(db: Executor, run: RunKey, kind: "both" | "results", since?: ProofMark | null) {
+  // Only an external write can prove a link. The judge still reads complete calls and results.
+  const data =
+    kind === "both"
+      ? agentRunSteps.data
+      : sql`case when data @? '$ ? (@.external == true || exists(@.data.artifact) || exists(@.data.issue) || exists(@.data.sessionsOpened))'
+          then data else '{}'::jsonb end`.mapWith(agentRunSteps.data);
   return db
-    .select({ seq: agentRunSteps.seq, kind: agentRunSteps.kind, data: agentRunSteps.data })
+    .select({ seq: agentRunSteps.seq, kind: agentRunSteps.kind, data })
     .from(agentRunSteps)
     .where(
       and(

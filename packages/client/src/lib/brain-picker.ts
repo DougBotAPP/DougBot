@@ -1,3 +1,4 @@
+import { perLocale } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type {
   Agent,
@@ -31,13 +32,16 @@ import {
   brainModelChoices,
   type CodingPlan,
   modelLimitOf,
+  ownLimitsModel,
+  type PlanModel,
   type PlanModelNeed,
   planFreeHint,
   planModelValue,
   planOf,
 } from "./plans";
-import { AUTO, apiProviderOf, isAuto, type ModelChoice, offeredChoices, providerLabel } from "./providers";
+import { AUTO, apiProviderOf, isAuto, type ModelChoice, providerLabel } from "./providers";
 import { isRightHand } from "./right-hand";
+import { rowLookup } from "./row-lookup";
 
 /*
  * "Quem pensa" as one searchable list (web and phone): the new agent's step offers what the agent's page offers,
@@ -88,11 +92,13 @@ const claudeFamily = (model: Model) =>
   model.provider === "anthropic" ? CLAUDE_FAMILIES.find((f) => model.id.toLowerCase().includes(f)) : undefined;
 const freeModel = (model: Model) => model.inputUsdPerMTok === 0 && model.outputUsdPerMTok === 0;
 
+const modelPrice = perLocale((locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
+
 export function modelDescription(t: TFunction, locale: string, model: Model) {
   const family = claudeFamily(model);
   if (family) return t(`newAgent.modelDesc.${family}`);
   if (freeModel(model)) return t("newAgent.modelDesc.free");
-  const fmt = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+  const fmt = modelPrice(locale).format;
   return t("newAgent.modelDesc.other", { input: fmt(model.inputUsdPerMTok), output: fmt(model.outputUsdPerMTok) });
 }
 
@@ -276,7 +282,8 @@ export function brainPickOptions(
         }),
       ];
     };
-    const mine = ready.filter((a) => planOfAccount(a) === choice && on.some((m) => m.machineId === a.machineId));
+    const running = new Map(on.map((m) => [m.machineId, m]));
+    const mine = ready.filter((a) => planOfAccount(a) === choice && running.has(a.machineId));
     if (coding) {
       const keys = mine;
       if (keys.length === 0) {
@@ -344,7 +351,7 @@ export function brainPickOptions(
     const modelsOn = (machineId: string, provider?: string | null) =>
       brainModelChoices(
         undefined,
-        on.find((m) => m.machineId === machineId)?.options.find((o) => o.kind === kind)?.models ?? [],
+        running.get(machineId)?.options.find((o) => o.kind === kind)?.models ?? [],
         provider,
       );
     return [
@@ -461,10 +468,10 @@ export function modelRows(
   t: TFunction,
   view: Pick<AgentBrain, "brain" | "effectiveModel" | "options"> & Partial<Pick<AgentBrain, "account" | "accounts">>,
   plan: CodingPlan | undefined,
+  provider = view.accounts?.find((a) => a.id === view.account)?.provider,
 ): ModelRow[] {
   const option = view.options.find((o) => o.kind === view.brain);
   const chosen = brainModelChoice(view.brain, plan, view.effectiveModel ?? option?.defaultModel ?? "");
-  const provider = view.accounts?.find((a) => a.id === view.account)?.provider;
   const models = brainModelChoices(plan, option?.models ?? [], provider);
   const cursorSays = view.brain === "cursor" && models.some((m) => m.inPlan);
   const rows: Omit<ModelRow, "checked">[] = [
@@ -615,7 +622,13 @@ export interface PickerModel {
 }
 
 /** How full an account is: its tightest window's use, unknown as empty. */
-const usedOf = (u: PlanUsage | null) => Math.max(0, ...(u?.windows.map((w) => w.usedPercent) ?? []));
+function usedOf(u: PlanUsage | null) {
+  let used = 0;
+  if (u) for (const w of u.windows) used = Math.max(used, w.usedPercent);
+  return used;
+}
+
+export const planRow = rowLookup<PlanModel>(planModelValue, "first");
 
 /**
  * The picker's tiles (web and phone): the plans the agent's computer runs that it has an account for (its owner's, or
@@ -637,7 +650,11 @@ export function modelPickerTiles(
 ): PickerTile[] {
   const runs = (k: MachineAccountKind) => view.options.some((o) => o.kind === k && (o.available || view.brain === k));
   const byChoice = new Map<PlanChoice, PickerAccount[]>();
-  const add = (choice: PlanChoice, a: PickerAccount) => byChoice.set(choice, [...(byChoice.get(choice) ?? []), a]);
+  const add = (choice: PlanChoice, a: PickerAccount) => {
+    const group = byChoice.get(choice);
+    if (group) group.push(a);
+    else byChoice.set(choice, [a]);
+  };
   for (const a of view.accounts) {
     const theirs = a.mine || a.ownerId === ownerUserId || a.id === view.account;
     if (!theirs || !runs(a.kind) || (a.status !== "active" && a.id !== view.account)) continue;
@@ -647,6 +664,7 @@ export function modelPickerTiles(
       usage: a.usage,
       provider: a.provider,
       who: accountWho(t, a),
+      ...(a.status === "signed_out" ? { signedOut: true } : {}),
     });
   }
   for (const o of view.options) {
@@ -668,8 +686,9 @@ export function modelPickerTiles(
   const plans = PLAN_CHOICES.flatMap((choice): PickerTile[] => {
     const accounts = byChoice.get(choice);
     if (!accounts?.length) return [];
-    const inUse = (a: PickerAccount) => view.brain !== "model" && (a.id ?? null) === (view.account ?? null);
-    const sorted = [...accounts].sort(
+    const kind = kindOf(choice);
+    const inUse = (a: PickerAccount) => view.brain === kind && a.id === (view.account ?? null);
+    const sorted = accounts.sort(
       // A connected account before the computer's own sign-in: a pick takes the first (ADR doug-0009).
       (a, b) =>
         Number(inUse(b)) - Number(inUse(a)) ||
@@ -681,9 +700,9 @@ export function modelPickerTiles(
         key: choice,
         mark: planMark(choice),
         name: planLabel(t, choice),
-        kind: kindOf(choice),
+        kind,
         accounts: sorted,
-        current: sorted.some(inUse) && view.brain === kindOf(choice),
+        current: sorted.some(inUse),
       },
     ];
   });
@@ -724,9 +743,8 @@ export function modelPickerModels(
   now = Date.now(),
 ): PickerModel[] {
   if (tile.kind === "model") {
-    const list =
-      offeredChoices(api, view.lackedModels, tile.current ? apiModel : null).find(([p]) => p === tile.provider)?.[1] ??
-      [];
+    const list = api.find(([p]) => p === tile.provider)?.[1] ?? [];
+    const refused = new Set(view.lackedModels);
     return [
       {
         value: AUTO,
@@ -738,7 +756,7 @@ export function modelPickerModels(
         textOnly: false,
       },
       ...list
-        .filter((c) => c.available || (tile.current && c.model.id === apiModel))
+        .filter((c) => (c.available && !refused.has(c.model.id)) || (tile.current && c.model.id === apiModel))
         .map(({ model: m }) => ({
           value: m.id,
           label: m.label,
@@ -746,7 +764,7 @@ export function modelPickerModels(
           auto: false,
           checked: tile.current && m.id === apiModel,
           // Only the one it runs stays listed: it says why.
-          refused: view.lackedModels?.includes(m.id) === true,
+          refused: refused.has(m.id),
           textOnly: false,
         })),
     ];
@@ -764,11 +782,12 @@ export function modelPickerModels(
       accounts: view.accounts,
     },
     plan,
+    account?.provider,
   );
-  const planModels = plan?.claudeCode.models ?? [];
   return rows.map((r) => {
-    const m = planModels.find((x) => planModelValue(x) === r.value);
-    const limit = m ? modelLimitOf(account?.usage?.models, m.id, now) : null;
+    const m = planRow(plan?.claudeCode.models, r.value);
+    const id = account?.provider === "zen" ? ownLimitsModel("zen", r.value)?.id : m?.id;
+    const limit = modelLimitOf(account?.usage?.models, id, now);
     return {
       value: r.value,
       label: r.label,

@@ -38,7 +38,7 @@ import {
   updateIssue,
   withoutFinance,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 import { everywhere } from "./portals";
 
@@ -92,21 +92,7 @@ async function runCtx(
       : { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { agentId, channelId, status: "running", background });
   return {
     db: f.db,
     orgId: f.org.id,

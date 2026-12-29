@@ -13,14 +13,18 @@ import {
   whatsappMediaOf,
   whatsappWaveOf,
 } from "@dougbot/adapters";
-import { and, asc, desc, eq, inArray, isNotNull, lt, ne, or, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, or, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { z } from "zod";
 import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
+import { decodeCursor, encodeCursor, micros, olderThan } from "../cursor";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
 import { notifyWhatsAppHandoff, resolveWhatsAppMessages, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
 import { projectManagementOn } from "../project-management";
+import { UUID } from "../uuid";
 import {
   accountToken,
   gatewayForAccount,
@@ -36,8 +40,9 @@ import {
   whatsappMedia,
   whatsappQuoteOf,
 } from "./accounts";
-import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
+import { cleanWhatsAppDossier, whatsappAgentState } from "./agent";
 import { activeWhatsAppChat } from "./auto-reply";
+import { contactNames } from "./directory";
 import { sendWhatsAppArtifact } from "./files";
 import { resolveWhatsAppFollowUps } from "./funnel";
 import { enrichWhatsAppAudioFromPath, setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
@@ -91,131 +96,21 @@ const READ_BATCH = 50;
 type ChatRow = typeof schema.whatsappChats.$inferSelect;
 type MessageRow = typeof schema.whatsappMessages.$inferSelect;
 
-export interface WhatsAppChatView {
-  id: string;
-  /** The other person's digits; null for a group or a hidden number. */
-  phone: string | null;
-  /** Outside text; empty until WhatsApp tells one. */
-  name: string;
-  group: boolean;
-  ignored: boolean;
-  lastAt: string | null;
-  lastText: string;
-  lastKind: string;
-  lastFromMe: boolean;
-  /** While the latest message is ours: how far it got (the list's ticks); null for theirs. */
-  lastStatus: MessageRow["status"] | null;
-  unread: number;
-  /** Where the number's agent stands here (`whatsappAgentState`); null: no agent answers this conversation. */
-  agent: WhatsAppAgentState;
-  /** While `agent` is `quiet`: when it answers again. */
-  agentQuietUntil: string | null;
-  /** While `agent` is `person`: why it left, in its own words, or `limit` / `failed`. */
-  agentNote: string;
-  /** Its profile photo may be loaded (`whatsappChatPhoto`); false: it has none we know of, so draw its initials. */
-  photo: boolean;
-  /** Who the contact is (`whatsapp/contacts.ts`): a member of the workspace (their user id), or a portal client. */
-  member: string | null;
-  client: string | null;
-  /** Linked internal CRM contact id (doug-0088), if any. */
-  crmContactId: string | null;
-  /** What the number's people keep about it; the contact never sees any of it. */
-  tags: string[];
-  notes: string;
-  checklist: schema.WhatsAppChatChecklistItem[];
-  dossier: schema.WhatsAppChatDossier | null;
-  kanbanCardId: string | null;
-  /** Nothing answers on its own here until then. */
-  pausedUntil: string | null;
-  /** The latest message is the contact's. */
-  awaitingReply: boolean;
-  /** Waits for a person (the `needs_person` filter and count), whatever the agent's state is now. */
-  needsPerson: boolean;
-  /** Reply prepared by an agent inside the conversation for a person to review and click to send. */
-  suggestion: schema.WhatsAppChatSuggestion | null;
-  /** For a group on a shared Doug number: which workspace currently owns this group (`doug-0172`). */
-  workspaceOrgId?: string | null;
-  workspaceName?: string | null;
-}
+type Workspace = "workspaceOrgId" | "workspaceName";
+export type WhatsAppChatView = Required<Omit<AppApi.WhatsAppChat, Workspace>> & Pick<AppApi.WhatsAppChat, Workspace>;
 
-export interface WhatsAppPixView {
-  brCode: string;
-  amount: number;
-  description: string;
-  txid: string;
-  key: string;
-}
+export type WhatsAppPixView = AppApi.WhatsAppMessagePix;
 
 /** One person mentioned in a WhatsApp message, resolved for display in the bubble. */
-export interface WhatsAppMessageMentionView {
-  jid: string;
-  phone: string | null;
-  name: string;
-  isMe: boolean;
-}
+export type WhatsAppMessageMentionView = AppApi.WhatsAppMessageMention;
 
 /** An attachment that previously passed through any conversation on this number. */
-export interface WhatsAppAccountFileView {
-  messageId: string;
-  chatId: string;
-  chatName: string;
-  kind: "image" | "video" | "audio" | "document";
-  fileName: string | null;
-  mimeType: string;
-  caption: string;
-  at: string;
-}
+export type WhatsAppAccountFileView = AppApi.WhatsAppAccountFile;
 
-export interface WhatsAppMessageView {
-  id: string;
-  chatId: string;
-  fromMe: boolean;
-  /** In a group, who wrote it (outside text). */
-  senderName: string;
-  senderPhone: string | null;
-  kind: string;
-  /** Outside text. */
-  body: string;
-  /** The message this one answers, by this API's id; null when it isn't here. */
-  replyToId: string | null;
-  media: MessageRow["media"];
-  /** A voice message's bars as WhatsApp draws them, each 0 to 100 (`whatsappWaveOf`); null for anything else. */
-  wave: number[] | null;
-  /** Its file can be asked for (`whatsappMessageFile`): it arrived with one and we kept what fetches it. */
-  file: boolean;
-  status: MessageRow["status"];
-  /** While `failed`: why it didn't leave, as the provider told it. */
-  errorText?: string | null;
-  /** The rule that wrote it (`auto-reply.ts`). */
-  autoRule?: "keyword" | "away" | "welcome" | null;
-  /** The Pix charge it carries. */
-  pix?: WhatsAppPixView | null;
-  /** Who wrote it in our app. */
-  sentByUserId: string | null;
-  /** The agent that wrote it. */
-  sentByAgentId: string | null;
-  at: string;
-  /** The message it answers, as the bubble quotes it; null when it answers none, or one not kept here. */
-  quote: WhatsAppQuoteView | null;
-  /** Reactions on it, each emoji once with how many gave it and whether the number did (`mine`). */
-  reactions: { emoji: string; count: number; mine: boolean }[];
-  /** People mentioned with @ in this message, resolved with their known contact/profile names. */
-  mentions: WhatsAppMessageMentionView[];
-  /** A photo's or a video's size as WhatsApp told it, to draw its box before it loads; null: unknown. */
-  size: { width: number; height: number } | null;
-  /** A picture for it before it loads (`whatsappMessageThumb`): a video's first frame. */
-  thumb: boolean;
-}
+type Marks = "autoRule" | "errorText" | "pix";
+export type WhatsAppMessageView = Required<Omit<AppApi.WhatsAppMessage, Marks>> & Pick<AppApi.WhatsAppMessage, Marks>;
 
-export interface WhatsAppQuoteView {
-  id: string;
-  fromMe: boolean;
-  senderName: string;
-  senderPhone: string | null;
-  kind: string;
-  /** Outside text. */
-  body: string;
-}
+export type WhatsAppQuoteView = AppApi.WhatsAppQuote;
 
 /** Reactions as a bubble shows them: each emoji once, the most given first. */
 export function reactionsView(reactions: Record<string, string> | null): WhatsAppMessageView["reactions"] {
@@ -256,8 +151,19 @@ type AgentOf = Pick<
   "agentId" | "agentOn" | "agentMode" | "agentQuietMinutes" | "teamDoug"
 >;
 
+const {
+  orgId: _org,
+  accountId: _account,
+  lid: _lid,
+  deal: _deal,
+  dealDueAt: _due,
+  agentSessionUntil: _session,
+  createdAt: _created,
+  ...chatColumns
+} = getTableColumns(schema.whatsappChats);
+
 const chatView = (
-  row: ChatRow,
+  row: Pick<ChatRow, keyof typeof chatColumns>,
   account: AgentOf,
   now = new Date(),
   lastStatus: MessageRow["status"] | null = null,
@@ -429,10 +335,24 @@ function searched(q: string | undefined) {
   );
 }
 
-/**
- * A number's conversations, the latest first. `before`: the `lastAt` of the page before's last one. `q` finds words in
- * the contact, the tags or any message.
- */
+const time = z.iso.datetime().refine((value) => !value.startsWith("0000-"));
+const position = z.tuple([time, z.string().regex(UUID)]);
+
+/** Older clients also pass an ISO timestamp directly. A new cursor keeps the full ordering key. */
+function beforePage(before: string | undefined, at: unknown, id: unknown) {
+  if (before === undefined) return undefined;
+  if (time.safeParse(before).success) return sql`${at} < ${before}::timestamptz`;
+  const key = decodeCursor(before, position);
+  if (encodeCursor(key) !== before) throw new ValidationError("Invalid cursor", "invalid_cursor");
+  return olderThan(at, id, key);
+}
+
+function nextPage(rows: { id: string; exact: string }[], limit: number) {
+  const last = rows[limit - 1];
+  return last && rows.length > limit ? encodeCursor([last.exact, last.id]) : null;
+}
+
+/** A number's conversations, the latest first. Search matches contact names, tags and message bodies. */
 export async function listWhatsAppChats(
   deps: WhatsAppDeps,
   userId: string,
@@ -441,22 +361,28 @@ export async function listWhatsAppChats(
   page: { before?: string; limit?: number; q?: string; filter?: WhatsAppChatFilter } = {},
 ) {
   const { account, shared } = await requireWhatsAppAccountForOrg(deps.db, userId, orgId, accountId);
-  const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
+  const limit = Math.min(Math.max(1, page.limit ?? WHATSAPP_PAGE), WHATSAPP_PAGE_MAX);
   const chats = schema.whatsappChats;
   const routes = schema.whatsappSharedGroupRoutes;
   // On a shared Doug number, an adopted workspace ONLY sees the caller's own linked 1:1 DM and groups explicitly
   // bound to `orgId` — never the owning workspace's client chats or unshared groups (`doug-0172`).
+  const route = sql`r.chat_id = ${chats}.id and r.account_id = ${chats}.account_id`;
   const sharedScope = shared
     ? or(
         and(eq(chats.group, false), eq(chats.memberUserId, userId)),
-        and(
-          eq(chats.group, true),
-          sql`exists (select 1 from ${routes} where ${routes.chatId} = ${chats.id} and ${routes.orgId} = ${orgId})`,
-        ),
+        and(eq(chats.group, true), sql`exists(select 1 from ${routes} r where ${route} and r.org_id=${orgId})`),
       )
     : undefined;
   const rows = await deps.db
-    .select()
+    .select({
+      ...chatColumns,
+      exact: micros(chats.lastAt),
+      // Look up a workspace only for a group in the requested page.
+      workspace: sql<{ orgId: string; name: string } | null>`case when ${chats.group} then (
+        select json_build_object('orgId', o.id, 'name', o.name)
+        from ${routes} r join ${schema.organizations} o on o.id = r.org_id where ${route}
+      ) end`,
+    })
     .from(chats)
     .where(
       and(
@@ -464,7 +390,7 @@ export async function listWhatsAppChats(
         sql`${chats.lastAt} is not null`,
         sharedScope,
         eq(chats.ignored, page.filter === "ignored"),
-        page.before ? lt(chats.lastAt, new Date(page.before)) : undefined,
+        beforePage(page.before, chats.lastAt, chats.id),
         filtered(page.filter),
         searched(page.q),
       ),
@@ -472,29 +398,14 @@ export async function listWhatsAppChats(
     .orderBy(desc(chats.lastAt), desc(chats.id))
     .limit(limit + 1);
   const shown = rows.slice(0, limit);
-  const groupIds = shown.filter((row) => row.group).map((row) => row.id);
-  const [statuses, groupRoutes] = await Promise.all([
-    lastStatuses(
-      deps,
-      shown.filter((row) => row.lastFromMe).map((row) => row.id),
-    ),
-    groupIds.length > 0
-      ? deps.db
-          .select({
-            chatId: routes.chatId,
-            orgId: routes.orgId,
-            name: schema.organizations.name,
-          })
-          .from(routes)
-          .innerJoin(schema.organizations, eq(schema.organizations.id, routes.orgId))
-          .where(inArray(routes.chatId, groupIds))
-      : Promise.resolve([]),
-  ]);
-  const routeByChat = new Map(groupRoutes.map((r) => [r.chatId, { orgId: r.orgId, name: r.name }]));
+  const statuses = await lastStatuses(
+    deps,
+    shown.filter((c) => c.lastFromMe).map((c) => c.id),
+  );
   const now = new Date();
   return {
-    chats: shown.map((row) => chatView(row, account, now, statuses.get(row.id) ?? null, routeByChat.get(row.id))),
-    next: rows.length > limit ? (shown.at(-1)?.lastAt?.toISOString() ?? null) : null,
+    chats: shown.map((row) => chatView(row, account, now, statuses.get(row.id) ?? null, row.workspace)),
+    next: nextPage(rows, limit),
   };
 }
 
@@ -509,7 +420,7 @@ async function lastStatuses(deps: WhatsAppDeps, chatIds: string[]) {
       from unnest(${`{${chatIds.join(",")}}`}::uuid[]) as c(chat_id)
       cross join lateral (
         select m.status from whatsapp_messages m where m.chat_id = c.chat_id
-        order by m.at desc, m.created_at desc limit 1
+        order by m.at desc, m.created_at desc, m.id desc limit 1
       ) l`),
   );
   for (const row of rows) found.set(row.chatId, row.status);
@@ -543,28 +454,35 @@ async function requireReadableChat(
   return { account, chat, shared };
 }
 
-type MessageViewRow = Pick<
-  MessageRow,
-  | "id"
-  | "chatId"
-  | "fromMe"
-  | "senderJid"
-  | "senderName"
-  | "kind"
-  | "body"
-  | "replyToWaId"
-  | "media"
-  | "raw"
-  | "status"
-  | "errorText"
-  | "sentByUserId"
-  | "sentByAgentId"
-  | "reactions"
-  | "mentions"
-  | "at"
->;
+// Both the gallery and the conversation omit the recognition transcript and inline thumbnails.
+const { whatsappMessages: message } = schema;
+const lightRaw = sql<unknown>`case
+  when ${message.raw} is null then null
+  when ${message.media} is null and ${message.kind} not in ('image','video','audio')
+    then jsonb_build_object('_autoRule', ${message.raw}->'_autoRule','_pix', ${message.raw}->'_pix')
+  else ${message.raw} #- '{imageMessage,JPEGThumbnail}' #- '{imageMessage,jpegThumbnail}' #- '{videoMessage,JPEGThumbnail}' #- '{videoMessage,jpegThumbnail}' end`;
+const messageColumns = {
+  id: message.id,
+  chatId: message.chatId,
+  fromMe: message.fromMe,
+  senderJid: message.senderJid,
+  senderName: message.senderName,
+  kind: message.kind,
+  body: message.body,
+  replyToWaId: message.replyToWaId,
+  media: message.media,
+  raw: lightRaw,
+  status: message.status,
+  errorText: message.errorText,
+  sentByUserId: message.sentByUserId,
+  sentByAgentId: message.sentByAgentId,
+  reactions: message.reactions,
+  mentions: message.mentions,
+  at: message.at,
+};
+type MessageViewRow = Pick<MessageRow, keyof typeof messageColumns>;
 
-/** A conversation's messages, the latest first. `before`: the `at` of the page before's last one. */
+/** A conversation's messages, newest first. */
 export async function listWhatsAppMessages(
   deps: WhatsAppDeps,
   userId: string,
@@ -577,33 +495,13 @@ export async function listWhatsAppMessages(
   const authStart = performance.now();
   const { account, chat } = await requireReadableChat(deps, userId, orgId, accountId, chatId);
   if (options.timings) options.timings.authMs = performance.now() - authStart;
-  const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
+  const limit = Math.min(Math.max(1, page.limit ?? WHATSAPP_PAGE), WHATSAPP_PAGE_MAX);
   const messages = schema.whatsappMessages;
   const queryStart = performance.now();
-  // Skip unused large columns (`seen`) and inline base64 thumbnails inside `raw` that `messageViews` never reads.
-  const lightRaw = sql<unknown>`${messages.raw} #- '{imageMessage,JPEGThumbnail}' #- '{imageMessage,jpegThumbnail}' #- '{videoMessage,JPEGThumbnail}' #- '{videoMessage,jpegThumbnail}'`;
   const rows = await deps.db
-    .select({
-      id: messages.id,
-      chatId: messages.chatId,
-      fromMe: messages.fromMe,
-      senderJid: messages.senderJid,
-      senderName: messages.senderName,
-      kind: messages.kind,
-      body: messages.body,
-      replyToWaId: messages.replyToWaId,
-      media: messages.media,
-      raw: lightRaw,
-      status: messages.status,
-      errorText: messages.errorText,
-      sentByUserId: messages.sentByUserId,
-      sentByAgentId: messages.sentByAgentId,
-      reactions: messages.reactions,
-      mentions: messages.mentions,
-      at: messages.at,
-    })
+    .select({ ...messageColumns, exact: micros(messages.at) })
     .from(messages)
-    .where(and(eq(messages.chatId, chatId), page.before ? lt(messages.at, new Date(page.before)) : undefined))
+    .where(and(eq(messages.chatId, chatId), beforePage(page.before, messages.at, messages.id)))
     .orderBy(desc(messages.at), desc(messages.id))
     .limit(limit + 1);
   if (options.timings) options.timings.queryMs = performance.now() - queryStart;
@@ -614,7 +512,7 @@ export async function listWhatsAppMessages(
   return {
     chat: chatView(chat, account),
     messages: views,
-    next: rows.length > limit ? (shown.at(-1)?.at.toISOString() ?? null) : null,
+    next: nextPage(rows, limit),
   };
 }
 
@@ -640,6 +538,7 @@ async function messageViews(
         .select({
           id: messages.id,
           waId: messages.waId,
+          chatId: messages.chatId,
           fromMe: messages.fromMe,
           senderName: messages.senderName,
           senderJid: messages.senderJid,
@@ -647,11 +546,17 @@ async function messageViews(
           body: messages.body,
         })
         .from(messages)
-        .where(and(eq(messages.accountId, account.id), inArray(messages.waId, replies)))
+        .where(
+          and(
+            eq(messages.accountId, account.id),
+            inArray(messages.chatId, [...new Set(shown.map((r) => r.chatId))]),
+            inArray(messages.waId, replies),
+          ),
+        )
     : [];
   const quoteOf = new Map(
     answered.map((row): [string, WhatsAppQuoteView] => [
-      row.waId,
+      `${row.chatId}:${row.waId}`,
       {
         id: row.id,
         fromMe: row.fromMe,
@@ -662,61 +567,13 @@ async function messageViews(
       },
     ]),
   );
-  const mentionJids = [...new Set(shown.flatMap((row) => (row.mentions ?? []).map(bareJid)).filter(Boolean))];
-  const mentionNameByJid = new Map<string, string>();
   const ownJids = new Set([account.jid, account.lid].filter((j): j is string => !!j).map(bareJid));
-  if (mentionJids.length > 0) {
-    const [chatRows, senderRows] = await Promise.all([
-      deps.db
-        .select({
-          jid: schema.whatsappChats.jid,
-          lid: schema.whatsappChats.lid,
-          name: schema.whatsappChats.name,
-          memberUserId: schema.whatsappChats.memberUserId,
-        })
-        .from(schema.whatsappChats)
-        .where(
-          and(
-            eq(schema.whatsappChats.accountId, account.id),
-            eq(schema.whatsappChats.group, false),
-            or(inArray(schema.whatsappChats.jid, mentionJids), inArray(schema.whatsappChats.lid, mentionJids)),
-          ),
-        ),
-      deps.db
-        .select({ senderJid: messages.senderJid, senderName: messages.senderName })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.accountId, account.id),
-            ne(messages.senderName, ""),
-            inArray(messages.senderJid, mentionJids),
-          ),
-        )
-        .orderBy(desc(messages.at))
-        .limit(300),
-    ]);
-    const memberIds = [...new Set(chatRows.map((c) => c.memberUserId).filter((u): u is string => !!u))];
-    const userNames = memberIds.length
-      ? new Map(
-          (
-            await deps.db
-              .select({ id: schema.users.id, name: schema.users.name })
-              .from(schema.users)
-              .where(inArray(schema.users.id, memberIds))
-          ).map((u) => [u.id, u.name]),
-        )
-      : new Map<string, string>();
-    for (const c of chatRows) {
-      const resolved = (c.memberUserId ? userNames.get(c.memberUserId) : "") || c.name;
-      if (!resolved) continue;
-      if (c.jid) mentionNameByJid.set(bareJid(c.jid), resolved);
-      if (c.lid) mentionNameByJid.set(bareJid(c.lid), resolved);
-    }
-    for (const s of senderRows) {
-      const key = bareJid(s.senderJid);
-      if (key && s.senderName && !mentionNameByJid.has(key)) mentionNameByJid.set(key, s.senderName);
-    }
-  }
+  const mentionNameByJid = await contactNames(
+    deps.db,
+    account.id,
+    shown.flatMap((r) => (r.mentions ?? []).map((jid) => ({ jid }))),
+    true,
+  );
   const resolveMentions = (list: string[] | null): WhatsAppMessageMentionView[] => {
     if (!list?.length) return [];
     const seen = new Set<string>();
@@ -740,7 +597,7 @@ async function messageViews(
       senderPhone: phoneOf(row.senderJid),
       kind: row.kind,
       body: row.body,
-      replyToId: row.replyToWaId ? (quoteOf.get(row.replyToWaId)?.id ?? null) : null,
+      replyToId: row.replyToWaId ? (quoteOf.get(`${row.chatId}:${row.replyToWaId}`)?.id ?? null) : null,
       media: row.media ? fileMedia(row.media, row.raw) : null,
       wave: row.kind === "audio" ? whatsappWaveOf(row.raw) : null,
       file: row.media !== null && whatsappFileMessage(row.raw) !== null,
@@ -750,7 +607,7 @@ async function messageViews(
       sentByUserId: row.sentByUserId,
       sentByAgentId: row.sentByAgentId,
       at: row.at.toISOString(),
-      quote: row.replyToWaId ? (quoteOf.get(row.replyToWaId) ?? null) : null,
+      quote: row.replyToWaId ? (quoteOf.get(`${row.chatId}:${row.replyToWaId}`) ?? null) : null,
       reactions: reactionsView(row.reactions),
       mentions: resolveMentions(row.mentions),
       size: row.kind === "image" || row.kind === "video" ? whatsappMediaSize(row.raw) : null,
@@ -869,15 +726,7 @@ export async function sendWhatsAppText(
   const chat = input.chatId ? await chatOf(deps, accountId, input.chatId) : null;
   const to = chat ? chat.jid : input.phone ? whatsappJidOf(input.phone) : null;
   if (!to) throw new ValidationError("Say which conversation");
-  let replyTo: string | null = null;
-  if (input.replyToId) {
-    const [answered] = await deps.db
-      .select({ waId: schema.whatsappMessages.waId })
-      .from(schema.whatsappMessages)
-      .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.id, input.replyToId)));
-    if (!answered) throw new ValidationError("That message isn't in this number's conversations");
-    replyTo = answered.waId;
-  }
+  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId, chat?.id, to) : null;
   const mentions = isGroupJid(to) ? cleanWhatsAppMentions(input.mentions) : [];
   if (options.timings) options.timings.authMs = performance.now() - authStart;
   let delivered: Awaited<ReturnType<typeof deliverWhatsAppText>>;
@@ -1077,7 +926,7 @@ export async function sendWhatsAppFile(
   const maxBytes = account.provider === "meta" ? META_DOCUMENT_MAX_BYTES : WHATSAPP_SEND_FILE_MAX_BYTES;
   if (size > maxBytes) throw new ValidationError("The file is too large to send");
   const chat = await chatOf(deps, accountId, input.chatId);
-  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId) : null;
+  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId, chat.id, chat.jid) : null;
   const tools = whatsappMedia(deps);
   const mimeType = bareType(input.mimeType) || "application/octet-stream";
   const plan = planWhatsAppSend({
@@ -1176,13 +1025,27 @@ export async function sendWhatsAppFile(
   }
 }
 
-/** WhatsApp's id of one of this number's messages (by this API's id), for a reply; refused when it isn't here. */
-async function waIdOf(deps: WhatsAppDeps, accountId: string, messageId: string) {
+/** A reply, unlike a forward, stays in one conversation. */
+async function waIdOf(
+  deps: WhatsAppDeps,
+  accountId: string,
+  messageId: string,
+  chatId: string | undefined,
+  to: string,
+) {
+  const { whatsappMessages: m, whatsappChats: c } = schema;
   const [row] = await deps.db
-    .select({ waId: schema.whatsappMessages.waId })
-    .from(schema.whatsappMessages)
-    .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.id, messageId)));
-  if (!row) throw new ValidationError("That message isn't in this number's conversations");
+    .select({ waId: m.waId })
+    .from(m)
+    .innerJoin(c, eq(m.chatId, c.id))
+    .where(
+      and(
+        eq(m.accountId, accountId),
+        eq(m.id, messageId),
+        chatId ? eq(m.chatId, chatId) : or(eq(c.jid, to), eq(c.lid, to)),
+      ),
+    );
+  if (!row) throw new ValidationError("That message isn't in this conversation");
   return row.waId;
 }
 
@@ -2000,7 +1863,7 @@ export async function listWhatsAppChatMedia(
         ? eq(messages.kind, "document")
         : sql`${messages.body} ~* ${LINK}`;
   const rows = await deps.db
-    .select()
+    .select(messageColumns)
     .from(messages)
     .where(and(eq(messages.chatId, chatId), of))
     .orderBy(desc(messages.at), desc(messages.id))
@@ -2049,7 +1912,7 @@ export async function sendWhatsAppDriveFile(
   input: { chatId: string; artifactId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
 ) {
   const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
-  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId) : null;
+  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId, chat.id, chat.jid) : null;
   const mentions = isGroupJid(chat.jid) ? cleanWhatsAppMentions(input.mentions) : [];
   const sent = await sendWhatsAppArtifact(
     deps,

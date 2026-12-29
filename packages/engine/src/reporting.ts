@@ -1,7 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { managesAgent } from "./audience";
-import { recordAudit } from "./audit";
+import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { MAX_LINE_DEPTH, reportingLines } from "@dougbot/tokens/reporting";
+import { managesAgent, REACH_COLUMNS } from "./audience";
+import { recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -18,7 +19,7 @@ const { agents } = schema;
  */
 
 /** Agents in one line, top to bottom: Lodi, then this many, then a specialist fit `MAX_CONSULTATION_CHAIN`. */
-export const MAX_LINE_DEPTH = 3;
+export { MAX_LINE_DEPTH };
 
 export interface ReportsToChange {
   agentId: string;
@@ -35,7 +36,12 @@ interface LineRow {
  * Why `agentId` can't report to `to` given the lines in `rows` (null: it can). Refused: itself, Lodi at either end, an
  * agent not here, a loop, or a line deeper than `MAX_LINE_DEPTH` agents.
  */
-export function lineRefusal(rows: ReadonlyMap<string, LineRow>, agentId: string, to: string | null): string | null {
+export function lineRefusal(
+  rows: ReadonlyMap<string, LineRow>,
+  agentId: string,
+  to: string | null,
+  lines = reportingLines(rows.values()),
+): string | null {
   const agent = rows.get(agentId);
   if (!agent) return "That agent isn't in this workspace.";
   if (agent.builtin) return "The right hand reports to nobody: it works with each person directly.";
@@ -44,29 +50,19 @@ export function lineRefusal(rows: ReadonlyMap<string, LineRow>, agentId: string,
   const sup = rows.get(to);
   if (!sup) return "That supervisor isn't an agent of this workspace.";
   if (sup.builtin) return "Nobody reports to the right hand: it already reaches everyone each person reaches.";
-  const above: string[] = [];
-  for (let at: string | null = to; at; at = rows.get(at)?.reportsToAgentId ?? null) {
-    if (at === agentId) return "That would make a loop: the supervisor already reports to this agent.";
-    if (above.includes(at)) break;
-    above.push(at);
-  }
-  const below = (id: string, seen: Set<string>): number => {
-    let deepest = 0;
-    for (const r of rows.values())
-      if (r.reportsToAgentId === id && !seen.has(r.id))
-        deepest = Math.max(deepest, below(r.id, new Set([...seen, r.id])));
-    return deepest + 1;
-  };
-  if (above.length + below(agentId, new Set([agentId])) > MAX_LINE_DEPTH)
-    return `A line holds at most ${MAX_LINE_DEPTH} agents, top to bottom.`;
+  const reason = lines.check(agentId)(to);
+  if (reason === "loop") return "That would make a loop: the supervisor already reports to this agent.";
+  if (reason === "depth") return `A line holds at most ${MAX_LINE_DEPTH} agents, top to bottom.`;
   return null;
 }
 
-async function lineRows(db: Executor, orgId: string) {
-  const rows = await db
-    .select({ id: agents.id, builtin: agents.builtin, reportsToAgentId: agents.reportsToAgentId })
+async function lineRows(db: Executor, orgId: string, lock = false) {
+  const query = db
+    .select({ id: agents.id, ...REACH_COLUMNS, builtin: agents.builtin, reportsToAgentId: agents.reportsToAgentId })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+  // Lock in a consistent order before checking edges. Concurrent batches must see each other’s changes.
+  const rows = await (lock ? query.orderBy(agents.id).for("no key update") : query);
   return new Map(rows.map((r) => [r.id, r]));
 }
 
@@ -89,51 +85,52 @@ export async function setReportsTo(
 ): Promise<{ previous: ReportsToChange[] }> {
   const membership = await requirePermission(deps.db, actorId, orgId, "manage_agents");
   if (changes.length === 0) return { previous: [] };
-  // Each agent whose line changes must be one this person manages (ADR 0085 addendum of 2026-11-17): the key alone
-  // doesn't reach someone's private agent. Its new supervisor too, below: a line changes that agent as well.
-  const ids = [...new Set(changes.map((c) => c.agentId))];
-  const supervisorIds = changes.flatMap((c) => (c.reportsToAgentId ? [c.reportsToAgentId] : []));
-  const reached = await deps.db
-    .select()
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...new Set([...ids, ...supervisorIds])])));
-  for (const id of ids) {
-    const agent = reached.find((a) => a.id === id);
-    if (!agent) throw new NotFoundError("Agent not found");
-    if (!managesAgent(agent, actorId, membership))
-      throw new ForbiddenError("Only who manages the agent changes its line");
-  }
   const previous = await deps.db.transaction(async (tx) => {
-    const rows = await lineRows(tx, orgId);
-    const before: ReportsToChange[] = [];
-    for (const c of changes) {
-      const row = rows.get(c.agentId);
+    const rows = await lineRows(tx, orgId, true);
+    const lines = reportingLines(rows.values());
+    const before = new Map<string, string | null>();
+    const steps: { agentId: string; from: string | null; to: string | null }[] = [];
+    for (const { agentId, reportsToAgentId: to } of changes) {
+      const row = rows.get(agentId);
       if (!row) throw new NotFoundError("Agent not found");
-      const why = lineRefusal(rows, c.agentId, c.reportsToAgentId);
+      if (!managesAgent(row, actorId, membership))
+        throw new ForbiddenError("Only who manages the agent changes its line");
+      const why = lineRefusal(rows, agentId, to, lines);
       if (why) throw new ValidationError(why, "agent.reports_to");
-      if (row.reportsToAgentId === c.reportsToAgentId) continue;
-      // Putting an agent under another changes that one too: its brakes no longer keep it from calling its new report
-      // (`inLine`), its "# Your line" tells it to hand them work and it gets team_status. So only who manages the
-      // supervisor puts others under it (ADR 0085 addendum of 2026-11-17); one that isn't here was refused just above.
-      const supervisor = c.reportsToAgentId ? reached.find((a) => a.id === c.reportsToAgentId) : undefined;
-      if (c.reportsToAgentId && !(supervisor && managesAgent(supervisor, actorId, membership)))
+      const from = row.reportsToAgentId;
+      if (from === to) continue;
+      // The supervisor gains calls to its new report and team_status (ADR 0085).
+      const supervisor = to && rows.get(to);
+      if (supervisor && !managesAgent(supervisor, actorId, membership))
         throw new ForbiddenError("Only who manages an agent puts others under it");
-      if (!before.some((b) => b.agentId === c.agentId))
-        before.push({ agentId: c.agentId, reportsToAgentId: row.reportsToAgentId });
-      rows.set(c.agentId, { ...row, reportsToAgentId: c.reportsToAgentId });
-      await tx
-        .update(agents)
-        .set({ reportsToAgentId: c.reportsToAgentId, updatedAt: new Date() })
-        .where(and(eq(agents.orgId, orgId), eq(agents.id, c.agentId)));
-      await recordAudit(tx, {
-        orgId,
+      if (!before.has(agentId)) before.set(agentId, from);
+      steps.push({ agentId, from, to });
+      row.reportsToAgentId = to;
+      lines.move(agentId, to);
+    }
+    if (!steps.length) return [];
+    // A row may move more than once. Write each final edge once and audit every transition in order.
+    const values = Array.from(before.keys(), (id) => sql`(${id}::uuid, ${rows.get(id)?.reportsToAgentId}::uuid)`);
+    await tx.execute(sql`update ${agents} as a set reports_to_agent_id = line.supervisor, updated_at = now()
+      from (values ${sql.join(values, sql`,`)}) as line(id,supervisor) where a.org_id = ${orgId}::uuid and a.id = line.id`);
+    await recordAuditBatch(
+      tx,
+      orgId,
+      steps.map(({ agentId, from, to }) => ({
         ...actingFor(actorId),
         action: "agent.reports_to_changed",
-        target: { type: "agent", id: c.agentId },
-        details: { from: row.reportsToAgentId, to: c.reportsToAgentId },
-      });
+        target: { type: "agent", id: agentId },
+        details: { from, to },
+      })),
+    );
+    // Keep first-touch order where possible. If it creates a temporary loop or excessive depth,
+    // undo the individual moves backwards, retracing only states that already passed validation.
+    for (const [id, to] of before) {
+      if (to && lines.check(id)(to))
+        return steps.reverse().map(({ agentId, from }) => ({ agentId, reportsToAgentId: from }));
+      lines.move(id, to);
     }
-    return before;
+    return Array.from(before, ([agentId, reportsToAgentId]) => ({ agentId, reportsToAgentId }));
   });
   if (previous.length > 0) {
     forgetTeam(orgId);

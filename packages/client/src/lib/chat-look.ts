@@ -1,79 +1,24 @@
-import type { DougColor } from "@dougbot/ui/brand/doug-colors";
+import type { ChatOpenAt, ChatPrefs, ChatStyle, ChatTextSize, ChatTone } from "@dougbot/ui/chat-prefs";
+import { isQuietNotice, isSilentAutoWork } from "@dougbot/ui/message-notices";
 import type { Message, ThreadInfo } from "../api/types";
+import { MEDIA_AFTER_KEY } from "./media";
 import { landedAfter } from "./timeline";
 
-/**
- * The conversation layouts the code still knows (`chatPrefs` on their membership, on every device). `comfortable` is
- * the original layout (mine in a gray bubble on the right), `left` is one row for everyone, `bubbles` is a chat app's,
- * `compact` puts the time, a small face, the name and the text on one line. Since ADR doug-0046's addendum of 2026-12-04
- * every conversation shows `bubbles` (`chatLookOf`); the others stay readable from stored rows. Mirrored in
- * packages/engine/src/chat-prefs.ts.
- */
-export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
-export type ChatStyle = (typeof CHAT_STYLES)[number];
-/** My bubbles in `bubbles`: a light tint of the color, or the solid color. */
-export const CHAT_TONES = ["light", "strong"] as const;
-export type ChatTone = (typeof CHAT_TONES)[number];
-export const CHAT_OPEN_AT = ["latest", "read"] as const;
-export type ChatOpenAt = (typeof CHAT_OPEN_AT)[number];
-/**
- * Tamanho do texto, smallest first: the words of every message and the name over them, in every look and conversation.
- * The web's sizes are `--msg-text` and its lines in packages/ui's components.css, the phone's `CHAT_TEXT` in
- * apps/mobile/src/features/chat/look.ts (the system's own text size still applies there).
- */
-export const CHAT_TEXT_SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
-export type ChatTextSize = (typeof CHAT_TEXT_SIZES)[number];
-
-/** Início's sections a person can hide. Mirrored in packages/engine/src/chat-prefs.ts. */
-export const HOME_SECTIONS = ["team", "tasks", "board", "since", "routines"] as const;
-export type HomeSection = (typeof HOME_SECTIONS)[number];
-
-/**
- * The widgets of the home's swipeable row (docs/adr/doug-0055-redesign-vidro.md): what the app shows as a widget, two
- * to a page. Mirrored in packages/engine/src/chat-prefs.ts; the defaults and words in lib/home-widgets.ts.
- */
-export const HOME_WIDGETS = [
-  "decisions",
-  "changes",
-  "working",
-  "agenda",
-  "portal",
-  "review",
-  "deliveries",
-  "aiUsage",
-  "whatsapp",
-  "tasks",
-  "routines",
-] as const;
-export type HomeWidget = (typeof HOME_WIDGETS)[number];
-
-/** Only what the person chose: a key not here follows the defaults below, so they can change for everyone else. */
-export interface ChatPrefs {
-  channelStyle?: ChatStyle;
-  dmStyle?: ChatStyle;
-  channelTone?: ChatTone;
-  dmTone?: ChatTone;
-  openAt?: ChatOpenAt;
-  textSize?: ChatTextSize;
-  /** Show every message in full, without folding it behind See more. */
-  fullMessages?: boolean;
-  /** Quieter surfaces and routine reports with the details folded. Independent of Dev mode. */
-  simpleMode?: boolean;
-  accent?: import("./appearance").Accent;
-  palette?: import("./appearance").Palette;
-  /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
-  feedbackAuto?: boolean;
-  /** Início's sections I hid ("Personalizar"). */
-  homeHidden?: HomeSection[];
-  /** The home's widgets in my order ("Segure para editar"); absent: the defaults (`DEFAULT_HOME_WIDGETS`). */
-  homeWidgets?: HomeWidget[];
-  /** "Mostrar opções avançadas" (`showsAdvanced` in simple-mode.ts); absent: simple mode. */
-  advanced?: boolean;
-  /** What this person calls the sidebar's groups; unset or empty, the app's own word. */
-  groupsName?: string;
-  /** This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); unset, its default. */
-  dougColor?: DougColor;
-}
+export {
+  CHAT_OPEN_AT,
+  CHAT_STYLES,
+  CHAT_TEXT_SIZES,
+  CHAT_TONES,
+  type ChatOpenAt,
+  type ChatPrefs,
+  type ChatStyle,
+  type ChatTextSize,
+  type ChatTone,
+  HOME_SECTIONS,
+  HOME_WIDGETS,
+  type HomeSection,
+  type HomeWidget,
+} from "@dougbot/ui/chat-prefs";
 
 export const DEFAULT_CHAT_TONE: ChatTone = "light";
 /** Owner's decision: smaller words than before the setting existed, which `lg` comes close to. */
@@ -134,18 +79,37 @@ export const facesShown = (style: ChatStyle, dm: boolean) => !(dm && mineOnRight
 export const opensAtLastRead = (prefs: ChatPrefs | undefined, unread: number) =>
   openAtOf(prefs) === "read" && unread > 0;
 
-/**
- * The first message that landed after `lastReadAt` and isn't mine: where the "Novas" line goes. Null: none in what's
- * loaded.
- */
+type UnreadMessage = Pick<Message, "id" | "author" | "createdAt" | "meta">;
+
+function unreadAfter(lastReadAt: string | null | undefined, meId: string | null) {
+  const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
+  return (m: UnreadMessage) =>
+    !(m.author.type === "person" && m.author.id === meId) &&
+    m.meta?.[MEDIA_AFTER_KEY] == null &&
+    !isQuietNotice(m.meta) &&
+    !isSilentAutoWork(m.meta) &&
+    landedAfter(m, after);
+}
+
+/** First unread in the loaded messages, used when deciding whether to open a thread instead. */
 export function firstUnreadId(
-  messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
+  messages: readonly UnreadMessage[],
   lastReadAt: string | null | undefined,
   meId: string | null,
-): string | null {
-  const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
-  const first = messages.find((m) => landedAfter(m, after) && !(m.author.type === "person" && m.author.id === meId));
-  return first?.id ?? null;
+) {
+  return messages.find(unreadAfter(lastReadAt, meId))?.id ?? null;
+}
+
+/** The divider belongs to a rendered message. Folded rows and drafts cannot claim it. */
+export function firstUnreadRow(
+  rows: readonly { kind: string; key: string; message?: UnreadMessage }[],
+  lastReadAt: string | null | undefined,
+  meId: string | null,
+) {
+  const unread = unreadAfter(lastReadAt, meId);
+  for (const row of rows)
+    if (row.kind === "message" && row.message && unread(row.message)) return { id: row.message.id, key: row.key };
+  return null;
 }
 
 /**
@@ -155,7 +119,7 @@ export function firstUnreadId(
  * itself (`messages`, its own, no replies), or no thread has a reply since.
  */
 export function unreadThreadRootId(
-  messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
+  messages: readonly UnreadMessage[],
   threads: readonly Pick<ThreadInfo, "id" | "lastMessage">[],
   lastReadAt: string | null | undefined,
   meId: string | null,

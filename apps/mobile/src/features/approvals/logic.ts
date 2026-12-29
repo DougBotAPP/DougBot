@@ -51,10 +51,25 @@ export function approveAlwaysToast(
 }
 
 /** Waiting on you: pending ones you may decide, in the order the agents asked (the web's `approvalCards` order). */
-export function waitingApprovals(list: Approval[], now = Date.now()): Approval[] {
+function waitingCards(list: Approval[], now: number) {
   return approvalCards(
     list.filter((a) => a.status === "pending" && a.canDecide && new Date(a.expiresAt).getTime() > now),
-  ).flat();
+  );
+}
+
+export function waitingApprovals(list: Approval[], now = Date.now()) {
+  return waitingCards(list, now).flat();
+}
+
+/** One grouping for the whole inbox. A card counts only the requests still waiting on this viewer. */
+export function decisionApprovals(list: Approval[] | undefined, now: number) {
+  const index = new Map<string, { request: Approval; onCard: number }>();
+  for (const card of waitingCards(list ?? [], now)) {
+    for (const request of card) {
+      if (!index.has(request.id)) index.set(request.id, { request, onCard: request.messageId ? card.length : 0 });
+    }
+  }
+  return index;
 }
 
 /**

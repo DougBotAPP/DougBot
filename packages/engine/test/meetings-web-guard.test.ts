@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   answerTabCall,
   asksForMeetingInBrowser,
@@ -27,16 +28,11 @@ import {
   triedCalls,
 } from "../src/continuation";
 import { WHATSAPP_PAGE_FIRST } from "../src/whatsapp/web-first";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { runContext } from "./mail-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const stubTool = (name: string): ToolDefinition => ({
   name,
@@ -48,23 +44,32 @@ const stubTool = (name: string): ToolDefinition => ({
 
 describe("live meeting browser guard (doug-0126)", () => {
   test("matches live Google Meet, Microsoft Teams call, and Zoom call URLs without blocking non-call pages", () => {
-    expect(isMeetingCallUrl("https://meet.google.com/abc-defg-hij")).toBe(true);
-    expect(isMeetingCallUrl("https://meet.google.com/")).toBe(true);
-    expect(isMeetingCallUrl("https://g.co/meet/standup")).toBe(true);
-    expect(isMeetingCallUrl("https://teams.live.com/meet/9392232431496?p=Secret123")).toBe(true);
-    expect(isMeetingCallUrl("https://teams.live.com/light-meetings/launch")).toBe(true);
-    expect(isMeetingCallUrl("https://teams.microsoft.com/l/meetup-join/19%3ameeting_123456789/0")).toBe(true);
-    expect(isMeetingCallUrl("https://teams.microsoft.com/meet/9392232431496")).toBe(true);
-    expect(isMeetingCallUrl("https://us02web.zoom.us/j/1234567890")).toBe(true);
-    expect(isMeetingCallUrl("https://zoom.us/wc/join/1234567890")).toBe(true);
-    expect(isMeetingCallUrl("https://acme.zoom.us/my/founders")).toBe(true);
-
-    // Non-meeting pages stay open.
-    expect(isMeetingCallUrl("https://calendar.google.com/calendar/u/0/r")).toBe(false);
-    expect(isMeetingCallUrl("https://teams.microsoft.com/v2/")).toBe(false);
-    expect(isMeetingCallUrl("https://zoom.us/pricing")).toBe(false);
-    expect(isMeetingCallUrl("https://developers.zoom.us/docs")).toBe(false);
-    expect(isMeetingCallUrl("https://meet.google.com.evil.example/abc-defg-hij")).toBe(false);
+    // 00f7b5973c: the call classification is independent of ordinary query and fragment suffixes.
+    const calls = [
+      "meet.google.com/abc-defg-hij",
+      "meet.google.com/",
+      "g.co/meet/standup",
+      "teams.live.com/meet/9392232431496?p=Secret123",
+      "teams.live.com/light-meetings/launch",
+      "teams.microsoft.com/l/meetup-join/19%3ameeting_123456789/0",
+      "teams.microsoft.com/meet/9392232431496",
+      "us02web.zoom.us/j/1234567890",
+      "zoom.us/wc/join/1234567890",
+      "acme.zoom.us/my/founders",
+    ];
+    const pages = [
+      "calendar.google.com/calendar/u/0/r",
+      "teams.microsoft.com/v2/",
+      "zoom.us/pricing",
+      "developers.zoom.us/docs",
+      "meet.google.com.evil.example/abc-defg-hij",
+    ];
+    exhaust(product([...calls, ...pages], ["", "#details", "?lang=en"]), ([path, suffix]) => {
+      const url = new URL(`https://${path}`);
+      if (suffix.startsWith("?")) url.searchParams.set("lang", "en");
+      else url.hash = suffix;
+      expect(isMeetingCallUrl(url.href)).toBe(calls.includes(path));
+    });
     expect(isMeetingCallUrl("not a url")).toBe(false);
 
     // Free text detection catches full and bare meeting addresses.
@@ -92,7 +97,7 @@ describe("live meeting browser guard (doug-0126)", () => {
       "person_browser_open_sessions",
       "person_browser_hand_over",
     ];
-    f = await setup({ toolSources: [{ name: "browsers", tools: async () => names.map(stubTool) }] });
+    const f = await setup({ toolSources: [{ name: "browsers", tools: async () => names.map(stubTool) }] });
     const ctx = await runContext(f);
     const invoke = async (name: string, input: Record<string, unknown>) => {
       const res = await f.tools?.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name, input });
@@ -137,7 +142,7 @@ describe("live meeting browser guard (doug-0126)", () => {
   });
 
   test("browser_do stops mid-plan and navigates back if clicking a Calendar link lands on Google Meet", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Seat" });
     await f.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, f.agent.id));
@@ -218,7 +223,7 @@ describe("live meeting browser guard (doug-0126)", () => {
   });
 
   test("web_task aborts when navigator plans opening a Meet URL inside the loop", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const openedUrls: string[] = [];
 
@@ -289,7 +294,7 @@ describe("live meeting browser guard (doug-0126)", () => {
   });
 
   test("browser_ask_person refuses both Meet instructions and a browser parked on Google Meet", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Seat" });
     await f.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, f.agent.id));
@@ -332,7 +337,7 @@ describe("live meeting browser guard (doug-0126)", () => {
   });
 
   test("person_browser_do and person_browser_hand_over refuse opening or clicking inside live meetings", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runContext(f);
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
     await setTabLink(f.db, {
@@ -446,7 +451,7 @@ describe("live meeting browser guard (doug-0126)", () => {
   });
 
   test("end-to-end DB steps: gateway refusal -> audit log -> triedCalls -> continuationVerdict stays done", async () => {
-    f = await setup({ toolSources: [{ name: "browsers", tools: async () => [stubTool("browser_open")] }] });
+    const f = await setup({ toolSources: [{ name: "browsers", tools: async () => [stubTool("browser_open")] }] });
     const ctx = await runContext(f);
 
     const invoked = await f.tools?.invoke(ctx, {

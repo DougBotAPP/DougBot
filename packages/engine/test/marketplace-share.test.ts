@@ -18,20 +18,15 @@ import {
   shareMarketplaceSource,
   unshareMarketplaceListing,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, setupEach } from "./fixtures";
 
 /** A bot's or a skill's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const mpDeps = () => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub });
+const mpDeps = (f: Fixture) => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub });
 
-async function botWithSkill() {
+async function botWithSkill(f: Fixture) {
   const agent = await createAgent(
     f.db,
     f.owner.id,
@@ -39,7 +34,7 @@ async function botWithSkill() {
     { name: "Garimpo", handle: "garimpo", role: "Finds pain points", instructions: "Read the comments and report." },
     { model: "claude-sonnet-5-5" },
   );
-  const skill = await saveSkill(mpDeps(), f.owner.id, f.org.id, {
+  const skill = await saveSkill(mpDeps(f), f.owner.id, f.org.id, {
     name: "ler-comentarios",
     description: "Reads the top comments of a video.",
     body: "# Comments\n\nRead the top 50.",
@@ -51,7 +46,7 @@ async function botWithSkill() {
 }
 
 /** Someone outside the workspace, with a workspace of their own. */
-async function stranger() {
+async function stranger(f: Fixture) {
   const user = await addUser(f.db, "rita");
   const { organization } = await createOrganization(f.db, user.id, { name: "Rita's" });
   return { user, org: organization };
@@ -59,8 +54,8 @@ async function stranger() {
 
 describe("marketplace share links", () => {
   test("a bot shared by link shows to anyone and is added to another workspace", async () => {
-    f = await setup();
-    const { agent } = await botWithSkill();
+    const f = await setup();
+    const { agent } = await botWithSkill(f);
 
     const share = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id });
     expect(share.kind).toBe("bot");
@@ -79,15 +74,15 @@ describe("marketplace share links", () => {
     expect(JSON.stringify(page)).not.toContain(f.owner.id);
 
     // The listing stays inside its workspace's Marketplace: another workspace's catalog doesn't list it.
-    const other = await stranger();
+    const other = await stranger(f);
     const catalog = await listMarketplaceCatalog(f.db, other.user.id, other.org.id);
     expect(catalog.bots.some((b) => b.id === `listing-${share.listingId}`)).toBe(false);
     // Its id alone imports nothing: only the link does.
     await expect(
-      importMarketplaceBot(mpDeps(), other.user.id, other.org.id, `listing-${share.listingId}`),
+      importMarketplaceBot(mpDeps(f), other.user.id, other.org.id, `listing-${share.listingId}`),
     ).rejects.toBeInstanceOf(NotFoundError);
 
-    const added = await importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, share.shareId);
+    const added = await importSharedMarketplaceItem(mpDeps(f), other.user.id, other.org.id, share.shareId);
     expect(added.kind).toBe("bot");
     if (added.kind !== "bot") throw new Error("unreachable");
     expect(added.result.agent.orgId).toBe(other.org.id);
@@ -101,11 +96,11 @@ describe("marketplace share links", () => {
   });
 
   test("a changed bot is published again before its link is handed out, and updates follow the link", async () => {
-    f = await setup();
-    const { agent } = await botWithSkill();
+    const f = await setup();
+    const { agent } = await botWithSkill(f);
     const first = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id });
-    const other = await stranger();
-    const added = await importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, first.shareId);
+    const other = await stranger(f);
+    const added = await importSharedMarketplaceItem(mpDeps(f), other.user.id, other.org.id, first.shareId);
     if (added.kind !== "bot") throw new Error("unreachable");
 
     await f.db
@@ -119,14 +114,14 @@ describe("marketplace share links", () => {
     expect(page?.bot?.instructions).toBe("Read the comments, then the replies.");
 
     // The new version reaches the copy added through the link, though the listing is the workspace's own (`org`).
-    await runMarketplaceListingSync(mpDeps(), first.listingId);
+    await runMarketplaceListingSync(mpDeps(f), first.listingId);
     const [copy] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, added.result.agent.id));
     expect(copy?.instructions).toBe("Read the comments, then the replies.");
   });
 
   test("a revoked link stops answering, and only the publisher or a manager shares", async () => {
-    f = await setup();
-    const { agent } = await botWithSkill();
+    const f = await setup();
+    const { agent } = await botWithSkill(f);
     const listing = await publishBotToMarketplace(f.db, f.owner.id, f.org.id, { agentId: agent.id });
     const member = await addMember(f.db, f.org.id, "member", "joao");
     await expect(shareMarketplaceListing({ db: f.db }, member.id, f.org.id, listing.id)).rejects.toBeInstanceOf(
@@ -136,9 +131,9 @@ describe("marketplace share links", () => {
     const share = await shareMarketplaceListing({ db: f.db }, f.owner.id, f.org.id, listing.id);
     await unshareMarketplaceListing({ db: f.db }, f.owner.id, f.org.id, listing.id);
     expect(await sharedMarketplaceItem({ db: f.db }, share.shareId)).toBeNull();
-    const other = await stranger();
+    const other = await stranger(f);
     await expect(
-      importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, share.shareId),
+      importSharedMarketplaceItem(mpDeps(f), other.user.id, other.org.id, share.shareId),
     ).rejects.toBeInstanceOf(NotFoundError);
 
     // A new link is a new address: the old one never comes back.
@@ -152,14 +147,14 @@ describe("marketplace share links", () => {
   });
 
   test("a skill shared by link goes to the agents the person picks", async () => {
-    f = await setup();
-    const { skill } = await botWithSkill();
+    const f = await setup();
+    const { skill } = await botWithSkill(f);
     const share = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { skillId: skill.id });
     expect((await sharedMarketplaceItem({ db: f.db }, share.shareId))?.skill?.body).toBe(
       "# Comments\n\nRead the top 50.",
     );
 
-    const other = await stranger();
+    const other = await stranger(f);
     const theirs = await createAgent(
       f.db,
       other.user.id,
@@ -167,7 +162,7 @@ describe("marketplace share links", () => {
       { name: "Bia", handle: "bia", role: "Research" },
       { model: "claude-sonnet-5-5" },
     );
-    const added = await importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, share.shareId, {
+    const added = await importSharedMarketplaceItem(mpDeps(f), other.user.id, other.org.id, share.shareId, {
       agentIds: [theirs.id],
     });
     if (added.kind !== "skill") throw new Error("unreachable");

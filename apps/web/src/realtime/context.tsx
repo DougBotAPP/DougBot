@@ -3,112 +3,79 @@ import type {
   Agent,
   AgentQuestion,
   ApiClient,
-  BlockState,
   BudgetEvent,
   ChannelEvent,
   DirectMessage,
-  IssueColumn,
-  MachineTask,
   MeetingSessionItem,
   Message,
   NotificationCount,
   SecretRequest,
-  ThreadInfo,
   VoiceDroppedEvent,
 } from "@dougbot/client";
 import {
   ApiError,
-  applyBrowserHandoff,
   applyChannelEvent,
-  applyComputerEvent,
   applyConsultEvent,
-  applyConversationEvent,
-  applyDashboardEvent,
-  applyIssueEvent,
-  applyLiveEvent,
-  applyMachineEvent,
-  applyMembershipEvent,
-  applyNotificationEvent,
-  applyReactions,
-  applyReceiptEvent,
+  applyNotificationRemovals,
+  applyReplyEvent,
   applyTypingEvent,
-  applyUnreadEvent,
-  applyWhatsAppEvent,
-  applyWorkspaceEvent,
+  applyUserEvent,
   type BrowserFrame,
   type BrowserInputEvent,
   type BrowserLiveStatus,
   type BrowserLiveUnavailable,
   type CountedPointer,
-  cacheActionCard,
-  cacheAgentProposal,
   cacheApproval,
-  cacheCardDelegate,
-  cacheDmRead,
-  cacheMessage,
-  cacheMessageActions,
-  cacheMessageComment,
-  cacheMessageMeta,
-  cacheMessageWork,
-  cachePinned,
+  cacheChannelEvent,
   cacheReceipts,
-  cacheTask,
-  cacheTeamCard,
-  callKeys,
   catchUpChannel,
   catchUpWorkspace,
   consultSeeds,
   createBrowserLiveConnection,
-  DEV_PARTS,
   desktopPointerOf,
   dismissRun,
   dropLocalVoice,
-  dropProvisional,
   emptyStreams,
-  expectReply,
-  guessedFrom,
-  guessReceipt,
+  expectReplies,
+  expireReplies,
   hasCachedActiveWork,
+  invalidate,
   isActiveStatus,
   isNotificationEvent,
   keys,
   markStopping,
   nextPointer,
   type OpenConsult,
+  onlyChangedRun,
   openConversation,
+  PROVISIONAL_TTL_MS,
+  pendingPicks,
   RealtimeConnection,
   type ReceiptsState,
   realtimeUrl,
   reconcileChannelWorks,
   reconcileConsults,
   reconcileRuns,
-  refreshMission,
-  refreshProposals,
-  refreshRepliedThread,
-  repliedThread,
   retargetProvisional,
   runsInChannel,
   type SocketFactory,
   type StreamsState,
-  seedReceipt,
+  seedReceipts,
   sessionKeys,
-  staleProvisional,
-  startThreadCache,
   type TypingKind,
   touchRun,
   typingFrames,
+  type UserEvent,
+  unavailableReplies,
   unmarkStopping,
   useIssueLive,
   useSendWaiting,
 } from "@dougbot/client";
 import { type AgentUnavailableEvent, canTalk, isAgentUnavailable } from "@dougbot/client/lib/audience";
-import { newerBlockState } from "@dougbot/client/lib/blocks";
-import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
 import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { settledBy } from "@dougbot/client/lib/island";
-import { isReturnLine } from "@dougbot/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@dougbot/client/lib/plan-usage";
 import { dmActivityAt } from "@dougbot/client/lib/recent";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -128,13 +95,15 @@ import { feedIsland, island, onScreenHere } from "@/lib/island";
 import { notificationsAreMine } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
-import { settleShownPushes } from "@/lib/web-push";
+import { clearShownPushes, settleShownPushes } from "@/lib/web-push";
 import {
+  keyedListeners,
   type LiveMemoryCard,
   type LiveNotice,
   type LiveSlice,
   type LiveState,
   RealtimeContext,
+  threadSlice,
   useConnectionStatus,
   useLive,
   useLiveRun,
@@ -148,6 +117,7 @@ import {
 import { SocketFactoryContext } from "./socket-factory";
 
 export {
+  keyedListeners,
   type LiveMemoryCard,
   type LiveNotice,
   type LiveSlice,
@@ -172,8 +142,7 @@ interface RunContinuedEvent {
   messageId: string;
 }
 
-/** A small external store; components subscribe to slices of it (`useLive`). */
-export const PROVISIONAL_TTL_MS = 20_000;
+export { PROVISIONAL_TTL_MS };
 
 /**
  * The agent's message carries its memory cards (`meta.memoryUpdates`): drop the live ones it shows. From the event
@@ -182,24 +151,47 @@ export const PROVISIONAL_TTL_MS = 20_000;
  */
 function dropMemoryCards(
   memory: LiveState["memory"],
-  channelId: string,
-  message: Pick<Message, "agentRunId" | "meta">,
+  messages: readonly Message[],
+  channelId?: string,
 ): LiveState["memory"] {
-  const list = memory[channelId];
-  const updates = message.meta?.memoryUpdates;
-  if (!list || !message.agentRunId || !Array.isArray(updates)) return memory;
-  const shown = new Set(updates.map((u) => `${message.agentRunId}:${(u as { itemId?: unknown }).itemId}`));
-  const kept = list.filter((c) => !shown.has(c.key));
-  return kept.length === list.length ? memory : { ...memory, [channelId]: kept };
+  // A catch-up may bring many cards of the same channel. Filter its live list just once.
+  const shown = new Map<string, Set<string>>();
+  for (const m of messages) {
+    const id = channelId ?? m.channelId;
+    if (!memory[id]?.length || !m.agentRunId) continue;
+    const updates = m.meta?.memoryUpdates;
+    if (!Array.isArray(updates) || !updates.length) continue;
+    let keys = shown.get(id);
+    if (!keys) {
+      keys = new Set();
+      shown.set(id, keys);
+    }
+    for (const update of updates) keys.add(`${m.agentRunId}:${update.itemId}`);
+  }
+  let next = memory;
+  for (const [id, keys] of shown) {
+    const list = memory[id] ?? [];
+    const kept = list.filter((card) => !keys.has(card.key));
+    if (list.length === kept.length) continue;
+    if (next === memory) next = { ...memory };
+    next[id] = kept;
+  }
+  return next;
 }
 
+type Run = StreamsState["runs"][string];
+const threadChanged = (a: Run, b: Run) =>
+  a.agentId !== b.agentId ||
+  a.channelId !== b.channelId ||
+  a.threadId !== b.threadId ||
+  a.provisional !== b.provisional ||
+  a.replyInThread !== b.replyInThread ||
+  (a.status === "failed") !== (b.status === "failed");
+
 /** Whether a run changed in any structural field (not merely streaming draft/reasoning/output/cards/lastEventAt). */
-function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState["runs"][string]): boolean {
+function otherStructureChanged(a: Run, b: Run): boolean {
   return (
     a.status !== b.status ||
-    a.agentId !== b.agentId ||
-    a.channelId !== b.channelId ||
-    a.threadId !== b.threadId ||
     a.tool !== b.tool ||
     a.connector !== b.connector ||
     a.service !== b.service ||
@@ -212,7 +204,6 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.browserWait !== b.browserWait ||
     a.error !== b.error ||
     a.errorCode !== b.errorCode ||
-    a.provisional !== b.provisional ||
     a.triggerMessageId !== b.triggerMessageId ||
     a.steerNow !== b.steerNow ||
     a.mediaAsked !== b.mediaAsked
@@ -248,8 +239,8 @@ export function createStreamsStore(
     consults: {},
   };
   const listeners = new Set<() => void>();
-  const sliceListeners = new Map<LiveSlice, Set<() => void>>();
-  const runListeners = new Map<string, Set<() => void>>();
+  const sliceListeners = keyedListeners<LiveSlice>();
+  const runListeners = keyedListeners<string>();
   const pendingSlices = new Set<LiveSlice>();
   const pendingRuns = new Set<string>();
   let pendingGlobal = false;
@@ -262,18 +253,12 @@ export function createStreamsStore(
     if (pendingSlices.size > 0) {
       const slices = [...pendingSlices];
       pendingSlices.clear();
-      for (const slice of slices) {
-        const set = sliceListeners.get(slice);
-        if (set) for (const l of set) l();
-      }
+      for (const slice of slices) sliceListeners.notify(slice);
     }
     if (pendingRuns.size > 0) {
       const runs = [...pendingRuns];
       pendingRuns.clear();
-      for (const runId of runs) {
-        const set = runListeners.get(runId);
-        if (set) for (const l of set) l();
-      }
+      for (const id of runs) runListeners.notify(id);
     }
   };
   // Streaming deltas arrive many times a frame: their notifications wait for the next frame (one render
@@ -284,7 +269,13 @@ export function createStreamsStore(
     frame = null;
     notify();
   };
-  const set = (next: LiveState, batched = false) => {
+  // A move touches both the old and new roots. Tool steps and text never change a thread's faces.
+  const touchThread = (run?: Run) => {
+    if (!run?.threadId || run.status === "failed") return;
+    pendingSlices.add(threadSlice(run.channelId, run.threadId));
+    pendingSlices.add(threadSlice(run.channelId));
+  };
+  const set = (next: LiveState, batched = false, event?: ChannelEvent) => {
     let anyChanged = false;
     for (const k of SLICE_KEYS) {
       if (next[k] !== state[k]) {
@@ -298,19 +289,22 @@ export function createStreamsStore(
       const nextRuns = next.streams.runs;
       let structural =
         next.streams.finished !== state.streams.finished || next.streams.landing !== state.streams.landing;
-      for (const id in nextRuns) {
-        const nr = nextRuns[id];
+      const changed = (id: string) => {
         const pr = prevRuns[id];
-        if (nr !== pr) {
-          pendingRuns.add(id);
-          if (!pr || !nr || runChangedStructurally(pr, nr)) structural = true;
-        }
-      }
-      for (const id in prevRuns) {
-        if (!(id in nextRuns)) {
-          pendingRuns.add(id);
+        const nr = nextRuns[id];
+        if (nr === pr) return;
+        pendingRuns.add(id);
+        if (!pr || !nr || threadChanged(pr, nr)) {
+          touchThread(pr);
+          touchThread(nr);
           structural = true;
-        }
+        } else if (otherStructureChanged(pr, nr)) structural = true;
+      };
+      const only = event && onlyChangedRun(state.streams, event);
+      if (only) changed(only);
+      else if (prevRuns !== nextRuns) {
+        for (const id in nextRuns) changed(id);
+        for (const id in prevRuns) if (!(id in nextRuns)) changed(id);
       }
       if (structural) pendingSlices.add("streamsStructural");
     }
@@ -336,7 +330,7 @@ export function createStreamsStore(
       if (pureStreaming) {
         // Streaming text/reasoning/tool-output deltas only touch `streams`: skip typing, consults, and receipts reducers.
         const streams = applyChannelEvent(state.streams, event, ts);
-        if (streams !== state.streams) set({ ...state, streams }, true);
+        if (streams !== state.streams) set({ ...state, streams }, true, event);
         return;
       }
       const typing = applyTypingEvent(state.typing, event, ts);
@@ -357,7 +351,7 @@ export function createStreamsStore(
               ],
             }
           : event.type === "message.created" && event.message
-            ? dropMemoryCards(state.memory, event.channelId, event.message)
+            ? dropMemoryCards(state.memory, [event.message], event.channelId)
             : state.memory;
       const questions =
         event.type === "question.asked" || event.type === "question.answered"
@@ -374,15 +368,6 @@ export function createStreamsStore(
               [(event as unknown as RunContinuedEvent).runId]: (event as unknown as RunContinuedEvent).newRunId,
             }
           : state.continued;
-      let streams = applyChannelEvent(state.streams, event, ts);
-      // Tentar de novo: a new run took a message whose run failed (the server deleted that one), so its failed row goes
-      // and only the new run's shows.
-      if (event.type === "message.claimed" || eventType === "agent.run.steered") {
-        const taken = event as { messageId: string; agentId?: string; runId?: string };
-        const before = taken.agentId ? state.receipts[taken.messageId]?.runOf?.[taken.agentId] : undefined;
-        if (before && before !== taken.runId && streams.runs[before]?.status === "failed")
-          streams = dismissRun(streams, before);
-      }
       set(
         {
           ...state,
@@ -390,17 +375,12 @@ export function createStreamsStore(
           questions,
           secrets,
           memory,
-          streams,
+          ...applyReplyEvent(state, event, ts),
           consults: applyConsultEvent(state.consults, event, ts),
-          receipts: applyReceiptEvent(
-            event.type === "message.created" && event.message
-              ? seedReceipt(state.receipts, event.message)
-              : state.receipts,
-            event,
-          ),
           typing,
         },
         streaming,
+        event,
       );
     },
     /**
@@ -409,31 +389,30 @@ export function createStreamsStore(
      * read as it is.
      */
     seed: (messages: Message[], before?: ReceiptsState) => {
-      let receipts = state.receipts;
-      let memory = state.memory;
-      for (const m of messages) {
-        receipts = seedReceipt(receipts, m, before !== undefined && receipts[m.id] === before[m.id]);
-        memory = dropMemoryCards(memory, m.channelId, m);
-      }
+      const receipts = seedReceipts(state.receipts, messages, before);
+      const memory = dropMemoryCards(state.memory, messages);
       set({ ...state, receipts, memory });
     },
-    /** Right after sending: provisional "pensando…" rows and receipts for the agents we mentioned. */
     expect: (channelId: string, messageId: string, agentIds: string[], threadId = messageId) => {
-      let streams = state.streams;
-      let receipts = state.receipts;
-      for (const agentId of agentIds)
-        streams = expectReply(streams, { channelId, threadId, agentId, messageId }, now());
-      receipts = guessReceipt(receipts, messageId, agentIds);
-      set({ ...state, streams, receipts });
+      set({
+        ...state,
+        ...expectReplies(state, { channelId, messageId, threadId, agentIds }, now(), state.notices[channelId]),
+      });
     },
     /** The optimistic message got its server id: move its "pensando…" rows and receipts there. */
     retarget: (fromId: string, toId: string) => {
-      const { [fromId]: moving, ...receipts } = state.receipts;
-      set({
-        ...state,
-        streams: retargetProvisional(state.streams, fromId, toId),
-        receipts: moving && !receipts[toId] ? { ...receipts, [toId]: moving } : receipts,
-      });
+      const target = state.receipts[toId];
+      let streams = retargetProvisional(state.streams, fromId, toId, pendingPicks(target));
+      const moving = state.receipts[fromId];
+      let receipts = state.receipts;
+      if (moving && fromId !== toId) {
+        receipts = { ...receipts };
+        delete receipts[fromId];
+        if (!target) receipts[toId] = moving;
+        for (const [channelId, notices] of Object.entries(state.notices))
+          ({ streams, receipts } = unavailableReplies({ streams, receipts }, channelId, notices, toId));
+      }
+      set({ ...state, streams, receipts });
     },
     /**
      * Safety net: a "pensando…" the server never confirmed (no event for
@@ -441,14 +420,10 @@ export function createStreamsStore(
      * the channels to resync over HTTP.
      */
     sweep: (at = now()): string[] => {
-      const stale = staleProvisional(state.streams, at, provisionalTtlMs);
-      if (stale.length === 0) return [];
-      const asked = new Set(stale.map(guessedFrom));
-      const receipts = Object.fromEntries(
-        Object.entries(state.receipts).filter(([id, r]) => !(asked.has(id) && !r.confirmed)),
-      );
-      set({ ...state, streams: dropProvisional(state.streams, new Set(stale.map((r) => r.threadId))), receipts });
-      return [...new Set(stale.map((r) => r.channelId))];
+      const swept = expireReplies(state, at, provisionalTtlMs);
+      if (!swept) return [];
+      set({ ...state, streams: swept.streams, receipts: swept.receipts });
+      return swept.channels;
     },
     /** The agent won't answer me: show the notice and drop its "pensando…" on that message. */
     unavailable: (e: AgentUnavailableEvent) => {
@@ -464,7 +439,7 @@ export function createStreamsStore(
       };
       set({
         ...state,
-        streams: dismissRun(state.streams, `pending:${e.agentId}:${e.threadId ?? e.messageId}`),
+        ...unavailableReplies(state, e.channelId, [e]),
         notices: { ...state.notices, [e.channelId]: [...list, notice] },
       });
     },
@@ -495,34 +470,8 @@ export function createStreamsStore(
         listeners.delete(listener);
       };
     },
-    subscribeSlice: (slice: LiveSlice, listener: () => void) => {
-      let set = sliceListeners.get(slice);
-      if (!set) {
-        set = new Set();
-        sliceListeners.set(slice, set);
-      }
-      set.add(listener);
-      return () => {
-        const cur = sliceListeners.get(slice);
-        if (!cur) return;
-        cur.delete(listener);
-        if (cur.size === 0) sliceListeners.delete(slice);
-      };
-    },
-    subscribeRun: (runId: string, listener: () => void) => {
-      let set = runListeners.get(runId);
-      if (!set) {
-        set = new Set();
-        runListeners.set(runId, set);
-      }
-      set.add(listener);
-      return () => {
-        const cur = runListeners.get(runId);
-        if (!cur) return;
-        cur.delete(listener);
-        if (cur.size === 0) runListeners.delete(runId);
-      };
-    },
+    subscribeSlice: sliceListeners.subscribe,
+    subscribeRun: runListeners.subscribe,
   };
 }
 export type StreamsStore = ReturnType<typeof createStreamsStore>;
@@ -557,7 +506,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
   useEffect(() => {
     // In the browser extension's side panel the socket opens with a ticket (docs/adr/doug-0078-browser-extension.md).
     const conn = new RealtimeConnection({
-      url: realtimeUrl(window.location, orgId),
+      url: realtimeUrl(window.location, orgId, { batchRemovals: true }),
       createSocket: inExtension() ? ticketedSocket(createSocket) : createSocket,
     });
     // Catch up over HTTP after a reconnect: events sent while offline are gone.
@@ -585,24 +534,14 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
     });
     // Approvals I can decide arrive here even when I'm not in that channel (sidebar badge, Aprovações).
-    const offUser = conn.onUserEvent((event) => {
+    const receive = (event: UserEvent) => {
       if ((event.type === "approval.created" || event.type === "approval.decided") && "approval" in event) {
         cacheApproval(qc, orgId, event.approval);
         void qc.invalidateQueries({ queryKey: keys.approvals(orgId), exact: true });
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
       if (isAgentUnavailable(event)) streams.unavailable(event);
-      // A change I asked the right hand for was decided by someone else (ADR 0137): "Aplicado por …" on my card.
-      if (event.type === "proposal.decided") {
-        void refreshProposals(qc, orgId);
-        void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      }
-      // A proposal I may decide: the sidebar's count and Aprovações' tab.
-      if (event.type === "proposal.created") void refreshProposals(qc, orgId);
-      // Unread marks: a message where I am, and my reads and mutes from any device.
-      applyUnreadEvent(qc, orgId, event);
-      // My inbox: new or merged items, auto-resolved ones, and the badge's numbers.
-      if (isNotificationEvent(event)) applyNotificationEvent(qc, orgId, event);
+      applyUserEvent(qc, orgId, event);
       // The island at the top (ADR 0071 §9): what reaches me while I'm here, and what I settled elsewhere leaves.
       if (isNotificationEvent(event)) feedIsland(event);
       if (isNotificationEvent(event) && inDesktopApp() && desktopPlatform() === "mac") {
@@ -655,41 +594,6 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
             )
             .catch(() => {});
       }
-      // A mission waits for me (a decision, a review, an approval): the lists and the sidebar's count.
-      if (event.type.startsWith("mission.") && "missionId" in event && typeof event.missionId === "string") {
-        refreshMission(qc, orgId, event.missionId);
-      }
-      // Someone arranged the sidebar's channel categories (ADR 0080): channels and categories refetch.
-      if (event.type === "channels.layout") {
-        void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-        void qc.invalidateQueries({ queryKey: keys.channelCategories(orgId) });
-      }
-      // A channel's exceptions changed (ADR 0134): what I may do there (`can`) and its open permissions page.
-      if (event.type === "channel.permissions" && "channelId" in event && typeof event.channelId === "string") {
-        void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-        void qc.invalidateQueries({ queryKey: keys.channelPermissions(orgId, event.channelId) });
-      }
-      // A WhatsApp number of mine or one of its conversations changed (a user event): scoped to what changed.
-      applyWhatsAppEvent(qc, orgId, event);
-      // The Vault changed (ADR 0144, org broadcast): what this person may see of it refetches. Never a value.
-      if (event.type === "vault.changed") void qc.invalidateQueries({ queryKey: keys.vault(orgId) });
-      // The board's columns changed (org broadcast): set them; a deleted column moved its tasks.
-      if (event.type === "issue.columns" && "columns" in event && Array.isArray(event.columns)) {
-        qc.setQueryData(keys.issueColumns(orgId), event.columns as IssueColumn[]);
-        void qc.invalidateQueries({ queryKey: keys.issues(orgId), predicate: (q) => q.queryKey[3] === "list" });
-      }
-      // A project was made, renamed, recoloured, archived or deleted: the menu and every card that names it.
-      if (event.type === "issue.projects") void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
-      applyIssueEvent(qc, orgId, event);
-      // An agent switched computers, or its computer was removed: the cached view takes the new target.
-      applyComputerEvent(qc, orgId, event);
-      // Connected computers: online/offline, paired, renamed, removed.
-      applyMachineEvent(qc, orgId, event);
-      // The workspace's own computer on its way, its standing (the hold banner, the suspended screen), the groups of
-      // agents (the sidebar's sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
-      applyWorkspaceEvent(qc, orgId, event);
-      // Boards and widgets (ADR 0135): only ids come; the boards on screen refetch.
-      applyDashboardEvent(qc, orgId, event);
       // A recording that won't become a message: its bubble goes, and the person hears why (ADR 0100).
       if (event.type === "voice.dropped" && "clientId" in event) {
         const dropped = event as VoiceDroppedEvent;
@@ -703,11 +607,15 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, budgetEvent.agentId) });
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
-      if (event.type === "phone.caller_id") {
-        void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
-        void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
-        void qc.invalidateQueries({ queryKey: callKeys.myNumber });
+    };
+    const offUser = conn.onUserEvent(receive, (ids) => {
+      applyNotificationRemovals(qc, orgId, ids);
+      const mac = inDesktopApp() && desktopPlatform() === "mac";
+      for (const id of ids) {
+        island.settle(id);
+        if (mac) void thisMac.islandRead(orgId, id).catch(() => {});
       }
+      void clearShownPushes(ids);
     });
     // Taken out of the workspace: `me` without it shows "Você não faz mais parte" (routes/org.$orgId.tsx) at once.
     const offError = conn.onError((code) => {
@@ -1020,20 +928,21 @@ export async function reconcileChannelRuns(
   runIds?: string[],
   qc?: ReturnType<typeof useQueryClient>,
 ): Promise<boolean> {
+  const selected = runIds && new Set(runIds);
   const live = runsInChannel(store.get().streams, channelId).filter(
-    (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
+    (r) => !r.provisional && r.status !== "failed" && (!selected || selected.has(r.runId)),
   );
   const askedAt = Date.now();
   const active = await api.agents.activeRuns(orgId, channelId).catch(() => undefined);
   if (active === undefined) return false;
   if (active) {
+    const known = new Set(active.map((a) => a.runId));
     if (runIds) {
-      const known = new Set(active.map((a) => a.runId));
       for (const r of live) if (!known.has(r.runId)) store.dismiss(r.runId);
       for (const r of live) if (known.has(r.runId)) store.touch(r.runId);
     } else store.reconcile(channelId, active, askedAt);
     const worksClosed = qc ? await reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt) : false;
-    return live.some((r) => !active.some((a) => a.runId === r.runId)) || worksClosed;
+    return live.some((r) => !known.has(r.runId)) || worksClosed;
   }
   // No endpoint yet: ask about each live run.
   let dropped = false;
@@ -1057,81 +966,28 @@ export async function reconcileChannelRuns(
   return dropped;
 }
 
-/**
- * `thread.updated` (ADR 0029): the thread's view (keeping my own `canManage`,
- * which the event never carries), every thread list, and the conversation
- * when messages left it or came back (moved, returned, a new marker, undo).
- */
-export function applyThreadEvent(
-  qc: ReturnType<typeof useQueryClient>,
-  orgId: string,
-  event: Extract<ChannelEvent, { type: "thread.updated" }>,
-) {
-  const one = keys.threadInfo(orgId, event.threadId);
-  if (event.change === "deleted") qc.removeQueries({ queryKey: one });
-  else if (event.thread) {
-    const fresh = event.thread;
-    // The event leaves out what is only mine: my `canManage`, following it, its unread and its task for me stay.
-    qc.setQueryData<ThreadInfo>(one, (old) =>
-      old
-        ? { ...fresh, canManage: old.canManage, following: old.following, unread: old.unread, task: old.task }
-        : undefined,
-    );
-    if (!qc.getQueryData(one)) void qc.invalidateQueries({ queryKey: one });
-  } else void qc.invalidateQueries({ queryKey: one });
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
-  if (["created", "context", "moved", "returned", "deleted"].includes(event.change)) {
-    void qc.invalidateQueries({ queryKey: keys.messages(orgId, event.channelId) });
-    void qc.invalidateQueries({ queryKey: keys.thread(orgId, event.channelId, event.threadId) });
-  }
-}
-
-/**
- * `mission.updated`: the mission and the reads its `change` touches (a
- * decision, a review, the plan, the files, who takes part). Messages it posts
- * arrive on their own (`message.created`).
- */
-export function applyMissionEvent(
-  qc: ReturnType<typeof useQueryClient>,
-  orgId: string,
-  event: Extract<ChannelEvent, { type: "mission.updated" }>,
-) {
-  const parts: Record<string, string[]> = {
-    decision: ["decisions", "files"],
-    review: ["reviews"],
-    plan: ["plan", "files"],
-    file_edited: ["files"],
-    files: ["files"],
-    participants: ["participants", "joinRequests"],
-    owner: ["participants"],
-    join_requests: ["joinRequests"],
-    suggestion: [],
-    // A session that ran or ended moved the folder the DEV area shows (doug-0217); `pull`: its branch on GitHub did.
-    task: [DEV_PARTS.changes],
-    code: [DEV_PARTS.changes, DEV_PARTS.diff],
-    pull: [DEV_PARTS.pull],
-    command: ["commands"],
-    delivery: ["deliveries"],
-    status: ["deliveries"],
-  };
-  refreshMission(qc, orgId, event.missionId, parts[event.change] ?? undefined);
-  void qc.invalidateQueries({ queryKey: keys.threadMission(orgId, event.threadId) });
-  if (event.change === "suggestion" || event.change === "closed" || event.change === "done") {
-    void qc.invalidateQueries({ queryKey: keys.thread(orgId, event.channelId, event.threadId) });
-  }
-}
-
-/** `machine.task`: the thread's session rows; a mission's counts (running tasks) follow. */
-export function applyTaskEvent(qc: ReturnType<typeof useQueryClient>, orgId: string, task: MachineTask) {
-  cacheTask(qc, orgId, task);
-  if (task.missionId) {
-    void qc.invalidateQueries({ queryKey: keys.mission(orgId, task.missionId) });
-    if (task.threadId) void qc.invalidateQueries({ queryKey: keys.threadMission(orgId, task.threadId) });
-  }
-}
-
 /** A tab away at least this long reads its open conversation again when it comes back (a quick switch doesn't). */
 export const RESYNC_AFTER_HIDDEN_MS = 10_000;
+
+export function watchTabReturn(
+  refresh: () => void,
+  tab: EventTarget & { visibilityState: DocumentVisibilityState } = document,
+  now = () => Date.now(),
+) {
+  let hiddenAt: number | null = null;
+  const changed = () => {
+    if (tab.visibilityState === "hidden") {
+      hiddenAt ??= now();
+      return;
+    }
+    const since = hiddenAt;
+    hiddenAt = null;
+    if (since !== null && now() - since >= RESYNC_AFTER_HIDDEN_MS) refresh();
+  };
+  changed();
+  tab.addEventListener("visibilitychange", changed);
+  return () => tab.removeEventListener("visibilitychange", changed);
+}
 
 /**
  * Events already applied. A thread open beside its channel is a second view of that channel, and every listener gets
@@ -1184,104 +1040,38 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
-    let hiddenAt: number | null = null;
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAt ??= Date.now();
-        return;
-      }
-      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
-      hiddenAt = null;
-      if (away < RESYNC_AFTER_HIDDEN_MS) return;
+    const offVisibility = watchTabReturn(() => {
       resync();
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
-    };
-    document.addEventListener("visibilitychange", onVisibility);
+    });
     return () => {
       offStatus();
       offReconnect();
       offSubscribed();
-      document.removeEventListener("visibilitychange", onVisibility);
+      offVisibility();
     };
   }, [connection, enabled, orgId, channelId, qc, streams, api]);
   useEffect(() => {
     if (!connection || !enabled) return;
     const close = openConversation(qc, orgId, channelId);
+    const effects = {
+      onAgentReaction: playAgentReaction,
+      onMissingMessage: () => catchUpLists(api, qc, streams, orgId, channelId),
+    };
     const off = connection.subscribe(channelId, (event) => {
       if (handledEvents.has(event)) return;
       handledEvents.add(event);
       streams.apply(event);
-      applyMembershipEvent(qc, orgId, event);
-      if (event.type === "approval.created" || event.type === "approval.decided") {
-        cacheApproval(qc, orgId, event.approval);
-      }
-      // A file's cards and viewer, an agent's memory list.
-      applyConversationEvent(qc, orgId, event);
-      // Who is in one of the conversation's live files changed (ADR 0196 §5): its cards ask again.
-      applyLiveEvent(qc, orgId, event);
-      if (event.type === "poll.updated") qc.setQueryData(keys.poll(orgId, event.poll.id), event.poll);
-      if (event.type === "block.state") {
-        const { block } = event;
-        qc.setQueryData<BlockState>(keys.blockState(orgId, block.id, block.version), (old) =>
-          newerBlockState(old, block),
-        );
-      }
-      if (event.type === "choices.updated") qc.setQueryData(keys.choices(orgId, event.choices.id), event.choices);
-      if (event.type === "thread.updated") applyThreadEvent(qc, orgId, event);
-      // An agent's browser request changed (ADR 0040): its card, the live view, the agent's open request.
-      if (event.type === "browser.handoff.updated")
-        applyBrowserHandoff(qc, orgId, event.handoff, { channelId: event.channelId, threadId: event.threadId });
-      // Missions (ADR 0029): the pinned card, the cards in the thread, the lists; a task's row.
-      if (event.type === "mission.updated") applyMissionEvent(qc, orgId, event);
-      if (event.type === "machine.task") applyTaskEvent(qc, orgId, event.task);
-      // An agent's proposal of a new agent was created or denied (by anyone): its card.
-      if (event.type === "agent.proposal.updated") cacheAgentProposal(qc, orgId, event, event);
-      // The right hand's team card changed (created, failed, adjusted, dismissed, undone): the whole card.
-      if (event.type === "team.proposal.updated") cacheTeamCard(qc, orgId, event, event.card);
-      // An agent's event proposal was confirmed or dismissed: its card says so.
-      if (event.type === "calendar.proposal.updated")
-        cacheMessageMeta(qc, orgId, event.channelId, event.messageId, () => ({ calendarProposal: event.proposal }));
-      if (event.type === "card.delegate") cacheCardDelegate(qc, orgId, event, event.delegate);
-      // A right hand's card of a workspace change was applied, dismissed or sent on: the whole card.
-      if (event.type === "action_card.updated") cacheActionCard(qc, orgId, event, event.card);
-      // A report an agent offered was sent or put away (on another device of the person's): its row follows.
-      if (event.type === "feedback_offer.updated") {
-        cacheMessageMeta(qc, orgId, event.channelId, event.messageId, () => ({ feedbackOffer: event.offer }));
-        if (event.threadId)
-          void qc.invalidateQueries({ queryKey: keys.thread(orgId, event.channelId, event.threadId) });
-      }
-      // An agent's wait for a device ended (or changed): its card flips to how it ended, without a reload.
-      const deviceWait = deviceWaitEventOf(event);
-      if (deviceWait) {
-        cacheMessageMeta(qc, orgId, deviceWait.channelId, deviceWait.messageId, () => ({
-          deviceWait: deviceWait.deviceWait,
-        }));
-        if (deviceWait.threadId)
-          void qc.invalidateQueries({ queryKey: keys.thread(orgId, deviceWait.channelId, deviceWait.threadId) });
-      }
-      // A DM between people: the other one read it ("Visto" moves).
-      if (event.type === "channel.read") cacheDmRead(qc, orgId, event);
-      // Someone reacted: the pills under that message change for everyone.
-      if (event.type === "message.reactions")
-        applyReactions(qc, orgId, event.messageId, event.reactions, playAgentReaction);
-      // A comment on a live file was carried out or opened again (doug-0152): its mark, here and on the file.
-      if (event.type === "message.comment")
-        cacheMessageComment(qc, orgId, event.channelId, event.messageId, event.comment);
+      cacheChannelEvent(qc, orgId, channelId, event, effects);
+      if (event.type === "feedback_offer.updated" && event.threadId)
+        invalidate(qc, keys.thread(orgId, event.channelId, event.threadId));
       // "Nova sessão" here (docs/adr/doug-0056-conversation-sessions.md): everyone's screen moves to the new session, and
       // "Sessões anteriores" gets the summary of the one it closed once written.
       if (event.type === "conversation.session")
         void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, event.channelId) });
-      // Someone pinned or unpinned a message: its "Fixar" / "Desafixar" and the pins list follow.
-      if (event.type === "message.pinned" || event.type === "message.unpinned") {
-        cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
-        void qc.invalidateQueries({ queryKey: keys.pins(orgId, channelId) });
-      }
       if (event.type === "run.finished" || (event.type === "conversation.session" && event.change === "started")) {
         void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] });
         void qc.invalidateQueries({ queryKey: ["org", orgId, "usage-conversation", channelId] });
-      }
-      if (event.type === "phone.call") {
-        qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);
       }
       if (event.type === "meeting.updated") {
         qc.setQueryData<MeetingSessionItem>(["meeting", orgId, event.session.id], (prev) =>
@@ -1295,34 +1085,6 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
           if (list.some((s) => s.seq === event.segment.seq)) return prev;
           return { ...prev, recentSegments: [...list, event.segment].slice(-40) };
         });
-      }
-      // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
-      // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.
-      if (event.type === "agent.work") {
-        cacheMessageWork(qc, orgId, event.channelId, event.work);
-        if (event.work.issue) void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
-      }
-      if (event.type === "message.actions") {
-        cacheMessageActions(qc, orgId, event.channelId, event.messageId, event.actions);
-        // A channel an agent created (or its undo archived): the sidebar lists it now, not at the next refetch.
-        if (event.actions.some((a) => a.kind === "channel.created"))
-          void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      }
-      if (event.type === "message.created") {
-        if (event.message) cacheMessage(qc, orgId, event.message);
-        // A return set, canceled or come: the bar's list reads again.
-        if (event.message && isReturnLine(event.message.meta))
-          void qc.invalidateQueries({ queryKey: keys.followUps(orgId, channelId) });
-        if (!event.message) {
-          // Too big for its event: the open lists read it (its live block holds until it lands); a closed one, when
-          // it opens again.
-          void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId], refetchType: "none" });
-          catchUpLists(api, qc, streams, orgId, channelId);
-        }
-        // A new top-level message may get agent replies in its thread: start watching it.
-        if (event.message) startThreadCache(qc, orgId, event.message);
-        const threadId = repliedThread(event);
-        if (threadId) refreshRepliedThread(qc, orgId, threadId);
       }
     });
     return () => {

@@ -16,7 +16,7 @@ import {
   saveOnboarding,
 } from "../src";
 import { dougSkills } from "../src/doug-team";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /*
  * What the right hand knows and does in every workspace by default (docs/adr/doug-0041-doug-defaults.md): its
@@ -24,12 +24,7 @@ import { type Fixture, setup } from "./fixtures";
  * instructions or knowledge.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const lodiOf = async (fx: Fixture) => {
   const [lodi] = await fx.db
@@ -56,7 +51,7 @@ const onboarding = (fx: Fixture) =>
 
 describe("a new workspace's right hand", () => {
   test("ends its onboarding with its house skills, its lanes on, its ronda and the ask for a first task", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     // A workspace with no context and no instructions of its own: the defaults don't hang on either.
     await f.db.update(schema.organizations).set({ context: "" }).where(eq(schema.organizations.id, f.org.id));
@@ -88,7 +83,7 @@ describe("a new workspace's right hand", () => {
   });
 
   test("its prompt resolves the same way in any workspace, and its ronda follows its own work", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     await f.db.update(schema.organizations).set({ context: "" }).where(eq(schema.organizations.id, f.org.id));
     for (const inDm of [true, false]) {
@@ -111,7 +106,7 @@ describe("a new workspace's right hand", () => {
 
 describe("the house skills of the right hands made before", () => {
   test("are given once; one the workspace deleted is never given again", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     expect(await skillsOf(f, lodi.id)).toEqual([]);
     expect(await ensureRightHandSkills(f.db)).toBe(1);
@@ -129,7 +124,7 @@ describe("the house skills of the right hands made before", () => {
   });
 
   test("a team skill of the same name the workspace wrote itself is kept as it is, and not given", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     await f.db.insert(schema.skills).values({
       orgId: f.org.id,

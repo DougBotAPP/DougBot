@@ -2,7 +2,7 @@ import { useAgentGroups, useCommonInstructions, useOpenProposals } from "@dougbo
 import { groupOf } from "@dougbot/client/lib/agent-groups";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Button, Card, diffLines, Icon, InfoHint, Switch, Textarea } from "@dougbot/ui";
+import { Button, Card, Icon, InfoHint, Switch, Textarea } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InstructionTips } from "@/components/AgentFields";
@@ -159,7 +159,8 @@ export function InstructionsTab() {
                     {showDiff && (
                       <ProseDiff
                         label={t("agentPage.instructions.diff")}
-                        lines={diffLines(saved.instructions.split("\n"), draft.instructions.split("\n"))}
+                        before={saved.instructions}
+                        after={draft.instructions}
                       />
                     )}
                   </div>

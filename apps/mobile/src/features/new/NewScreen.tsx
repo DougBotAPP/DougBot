@@ -40,7 +40,7 @@ import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { goBack } from "../shared/parts";
-import { useConversations, useWorkingNow } from "../shared/queries";
+import { useConversations } from "../shared/queries";
 import { newWikiPage } from "../wiki/WikiScreen";
 import { askTargets, type CreateItem, chatMatches, createItems } from "./logic";
 import { useOpenDm } from "./useOpenDm";
@@ -68,7 +68,7 @@ export function NewScreen() {
   const meId = useMeId();
   const dir = useDirectory();
   const list = useConversations();
-  const busy = busyAgents(useWorkingNow());
+  const busy = busyAgents(list.work);
   const openDm = useOpenDm();
   const field = useRef<TextInputInstance>(null);
   const [q, setQ] = useState("");

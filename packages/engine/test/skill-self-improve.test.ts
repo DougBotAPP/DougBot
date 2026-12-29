@@ -23,7 +23,7 @@ import {
   undoAgentAction,
   undoSkillUpdate,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -58,20 +58,7 @@ async function personRun(fx: Fixture, userId = fx.owner.id) {
     author: { type: "person", userId },
     body: "@dev deploy it",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(fx, msg.id, { status: "done" });
   return run;
 }
 

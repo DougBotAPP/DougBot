@@ -1,37 +1,49 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  schema,
+  sql,
+  type Transaction,
+} from "@dougbot/db";
+import { issuePlacement } from "@dougbot/ui/issue-rank";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import type { IssueStatus } from "./issues";
 import { can, requireActiveMembership } from "./organizations";
+import { arrange, placeAt, writePositions } from "./positions";
 
-const { issueColumns, issues, issueActivity } = schema;
+const { issueColumns, issues } = schema;
 
 /** The stages a board column can sit in, in board order (canceled stays out of the board). */
 export const BOARD_STAGES: readonly IssueStatus[] = ["todo", "in_progress", "in_review", "done", "canceled"];
 
 /** A board column. `name` null: the stage's own name, in the reader's language. */
-export interface IssueColumnView {
-  id: string;
-  stage: IssueStatus;
-  name: string | null;
-  position: number;
-}
+export type IssueColumnView = Pick<ColumnRow, "id" | "stage" | "name" | "position">;
 
 type ColumnRow = typeof issueColumns.$inferSelect;
 
 const view = (c: ColumnRow): IssueColumnView => ({ id: c.id, stage: c.stage, name: c.name, position: c.position });
 const stageOrder = (s: IssueStatus) => BOARD_STAGES.indexOf(s);
 const sortColumns = (rows: ColumnRow[]) =>
-  [...rows].sort((a, b) => stageOrder(a.stage) - stageOrder(b.stage) || a.position - b.position);
+  [...rows].sort(
+    (a, b) => stageOrder(a.stage) - stageOrder(b.stage) || a.position - b.position || a.id.localeCompare(b.id),
+  );
 
 /** The org's columns, board order; the first use creates one per stage. */
 export async function boardColumns(db: Database, orgId: string): Promise<ColumnRow[]> {
   const rows = await db.select().from(issueColumns).where(eq(issueColumns.orgId, orgId));
   if (rows.length > 0) return sortColumns(rows);
   // Two first readers at once must not both seed: the lock serializes them.
-  const seeded = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`issue_columns:${orgId}`}))`);
+  const seeded = await arrange(db, orgId, "issue_columns", async (tx) => {
     const again = await tx.select().from(issueColumns).where(eq(issueColumns.orgId, orgId));
     if (again.length > 0) return again;
     return tx
@@ -61,10 +73,25 @@ async function requirePoster(db: Database, userId: string, orgId: string) {
   if (!can(membership, "post")) throw new ForbiddenError();
 }
 
-async function announce(deps: ColumnDeps, orgId: string) {
+export async function announceIssueColumns(deps: ColumnDeps, orgId: string) {
   const columns = (await boardColumns(deps.db, orgId)).map(view);
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "issue.columns", columns } });
   return columns;
+}
+
+/** Check limits and act on the same board snapshot, including the first concurrent edits. */
+async function editColumns(
+  deps: ColumnDeps,
+  userId: string,
+  orgId: string,
+  edit: (tx: Transaction, columns: ColumnRow[]) => Promise<void>,
+) {
+  await requirePoster(deps.db, userId, orgId);
+  await arrange(deps.db, orgId, "issue_columns", async (tx) => {
+    const columns = await boardColumns(tx, orgId);
+    await edit(tx, columns);
+  });
+  return announceIssueColumns(deps, orgId);
 }
 
 const cleanName = (name: string) => {
@@ -88,21 +115,31 @@ export async function createIssueColumn(
   orgId: string,
   input: { name: string; stage: IssueStatus; afterId?: string | null },
 ): Promise<IssueColumnView[]> {
-  await requirePoster(deps.db, userId, orgId);
-  if (!BOARD_STAGES.includes(input.stage)) throw new ValidationError("invalid stage");
-  const name = cleanName(input.name);
-  const inStage = (await boardColumns(deps.db, orgId)).filter((c) => c.stage === input.stage);
-  if (inStage.length >= STAGE_COLUMNS_MAX) {
-    throw new ValidationError(`A stage holds at most ${STAGE_COLUMNS_MAX} columns`, "issue_column.stage_full", {
-      max: STAGE_COLUMNS_MAX,
-    });
-  }
-  const at = input.afterId ? inStage.findIndex((c) => c.id === input.afterId) : -1;
-  const before = at >= 0 ? inStage[at] : inStage.at(-1);
-  const next = at >= 0 ? inStage[at + 1] : undefined;
-  const position = !before ? 0 : next ? (before.position + next.position) / 2 : before.position + 1;
-  await deps.db.insert(issueColumns).values({ orgId, stage: input.stage, name, position });
-  return announce(deps, orgId);
+  return editColumns(deps, userId, orgId, async (tx, columns) => {
+    if (!BOARD_STAGES.includes(input.stage)) throw new ValidationError("invalid stage");
+    const name = cleanName(input.name);
+    const stage = columns.filter((c) => c.stage === input.stage);
+    if (stage.length >= STAGE_COLUMNS_MAX)
+      throw new ValidationError(`A stage holds at most ${STAGE_COLUMNS_MAX} columns`, "issue_column.stage_full", {
+        max: STAGE_COLUMNS_MAX,
+      });
+    const at = stage.findIndex((c) => c.id === input.afterId);
+    const [added] = await tx
+      .insert(issueColumns)
+      .values({ orgId, stage: input.stage, name, position: (stage.at(-1)?.position ?? -1) + 1 })
+      .returning({ id: issueColumns.id });
+    if (added && at >= 0 && at < stage.length - 1)
+      await writePositions(
+        tx,
+        issueColumns,
+        orgId,
+        placeAt(
+          stage.map((c) => c.id),
+          added.id,
+          at + 1,
+        ),
+      );
+  });
 }
 
 /** Renames a column, or moves it inside its stage (`index`: its place among the stage's columns). */
@@ -113,27 +150,20 @@ export async function updateIssueColumn(
   columnId: string,
   patch: { name?: string; index?: number },
 ): Promise<IssueColumnView[]> {
-  await requirePoster(deps.db, userId, orgId);
-  const columns = await boardColumns(deps.db, orgId);
-  const column = columns.find((c) => c.id === columnId);
-  if (!column) throw new NotFoundError("Column not found");
-  if (patch.name !== undefined) {
-    await deps.db
-      .update(issueColumns)
-      .set({ name: cleanName(patch.name) })
-      .where(eq(issueColumns.id, column.id));
-  }
-  if (patch.index !== undefined) {
-    const others = columns.filter((c) => c.stage === column.stage && c.id !== column.id);
-    const at = Math.max(0, Math.min(others.length, Math.trunc(patch.index)));
-    const order = [...others.slice(0, at), column, ...others.slice(at)];
-    await deps.db.transaction(async (tx) => {
-      for (const [i, c] of order.entries()) {
-        if (c.position !== i) await tx.update(issueColumns).set({ position: i }).where(eq(issueColumns.id, c.id));
-      }
-    });
-  }
-  return announce(deps, orgId);
+  return editColumns(deps, userId, orgId, async (tx, columns) => {
+    const column = columns.find((c) => c.id === columnId);
+    if (!column) throw new NotFoundError("Column not found");
+    if (patch.name !== undefined) {
+      await tx
+        .update(issueColumns)
+        .set({ name: cleanName(patch.name) })
+        .where(eq(issueColumns.id, column.id));
+    }
+    if (patch.index !== undefined) {
+      const stage = columns.filter((c) => c.stage === column.stage).map((c) => c.id);
+      await writePositions(tx, issueColumns, orgId, placeAt(stage, column.id, patch.index));
+    }
+  });
 }
 
 /**
@@ -147,58 +177,80 @@ export async function deleteIssueColumn(
   columnId: string,
   moveTo: string,
 ): Promise<IssueColumnView[]> {
-  await requirePoster(deps.db, userId, orgId);
-  const columns = await boardColumns(deps.db, orgId);
-  const column = columns.find((c) => c.id === columnId);
-  const target = columns.find((c) => c.id === moveTo);
-  if (!column) throw new NotFoundError("Column not found");
-  if (!target || target.id === column.id) throw new ValidationError("Choose another column for its tasks");
-  if (!columns.some((c) => c.stage === column.stage && c.id !== column.id)) {
-    throw new ValidationError("Each stage keeps at least one column");
-  }
-  // Issues with no column sit in the stage's first column: when that is the one going away, they move too.
-  const firstOfStage = columns.find((c) => c.stage === column.stage)?.id === column.id;
-  await deps.db.transaction(async (tx) => {
-    const moving = await tx
-      .select({ id: issues.id, status: issues.status })
-      .from(issues)
-      .where(
-        and(
-          eq(issues.orgId, orgId),
-          firstOfStage
-            ? sql`(${issues.columnId} = ${column.id} or (${issues.columnId} is null and ${issues.status} = ${column.stage}))`
-            : eq(issues.columnId, column.id),
-        ),
-      );
-    for (const m of moving) {
-      await tx
-        .update(issues)
-        .set({ columnId: target.id, status: target.stage, updatedAt: new Date() })
-        .where(eq(issues.id, m.id));
-      if (m.status !== target.stage) {
-        await tx.insert(issueActivity).values({
-          orgId,
-          issueId: m.id,
-          kind: "event",
-          authorType: "person",
-          authorId: userId,
-          text: `moved to ${target.name ?? target.stage} (its column was deleted)`,
-          event: "status_changed",
-          data: { from: m.status, to: target.stage },
-        });
-      }
-    }
+  return editColumns(deps, userId, orgId, async (tx, columns) => {
+    const column = columns.find((c) => c.id === columnId);
+    const target = columns.find((c) => c.id === moveTo);
+    if (!column) throw new NotFoundError("Column not found");
+    if (!target || target.id === column.id) throw new ValidationError("Choose another column for its tasks");
+    const stage = columns.filter((c) => c.stage === column.stage);
+    if (stage.length === 1) throw new ValidationError("Each stage keeps at least one column");
+    // Serialize against moves into the retiring column before selecting its tasks.
+    await columnForMove(tx, orgId, column.id, "update");
+    const implicit = stage[0]?.id === column.id;
+    const text = `moved to ${target.name ?? target.stage} (its column was deleted)`;
+    await tx.execute(sql`
+      with moving as (
+        select id,org_id,status from issues where org_id=${orgId} and
+          (column_id=${column.id} or (${implicit} and column_id is null and status=${column.stage}))
+        order by id for update
+      ), moved as (
+        update issues i set column_id=${target.id},status=${target.stage},updated_at=now()
+        from moving m where i.id=m.id and i.org_id=m.org_id
+        returning i.id,m.status as previous,i.status
+      )
+      insert into issue_activity (id,org_id,issue_id,kind,author_type,author_id,text,event,data)
+      select gen_random_uuid(),${orgId},id,'event','person',${userId},${text},'status_changed',
+        jsonb_build_object('from',previous,'to',status) from moved where previous<>status
+    `);
     await tx.delete(issueColumns).where(eq(issueColumns.id, column.id));
   });
-  return announce(deps, orgId);
 }
 
 /** Validates a column of the org for an issue move. */
-export async function columnForMove(db: Database, orgId: string, columnId: string) {
-  const [column] = await db
+export async function columnForMove(db: Database, orgId: string, columnId: string, lock?: "update" | "key share") {
+  const query = db
     .select()
     .from(issueColumns)
     .where(and(eq(issueColumns.id, columnId), eq(issueColumns.orgId, orgId)));
+  const [column] = await (lock ? query.for(lock) : query);
   if (!column) throw new ValidationError("That column does not exist");
   return column;
+}
+
+/** On an exhausted gap, resolve the visible anchor again under the column lock. Never trust ranks for other cards from a client. */
+export async function placeBefore(
+  tx: Transaction,
+  column: ColumnRow,
+  issueId: string,
+  beforeId: string | null,
+  seen: SQL | undefined,
+) {
+  const { orgId, stage } = column;
+  const siblings = (await boardColumns(tx, orgId)).filter((c) => c.stage === stage);
+  const scope =
+    siblings[0]?.id === column.id
+      ? or(
+          isNull(issues.columnId),
+          notInArray(
+            issues.columnId,
+            siblings.slice(1).map((c) => c.id),
+          ),
+        )
+      : eq(issues.columnId, column.id);
+  const others = await tx
+    .select({ id: issues.id, boardRank: issues.boardRank })
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), eq(issues.status, stage), ne(issues.id, issueId), scope, seen))
+    .orderBy(asc(issues.boardRank), desc(issues.number))
+    .for("update");
+  const index = beforeId === null ? others.length : others.findIndex((r) => r.id === beforeId.toLowerCase());
+  if (index < 0) throw new ValidationError("The destination task is no longer in this column");
+  const placement = issuePlacement(others, index);
+  if (placement.changes?.size)
+    await tx.execute(sql`
+    update issues i set board_rank = r.rank
+    from jsonb_to_recordset(${JSON.stringify([...placement.changes].map(([id, rank]) => ({ id, rank })))}::jsonb) r(id uuid,rank double precision)
+    where i.org_id=${orgId} and i.id=r.id
+  `);
+  return placement.boardRank;
 }

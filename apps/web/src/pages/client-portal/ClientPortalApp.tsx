@@ -1,4 +1,5 @@
 import { postAspect, tallPost } from "@dougbot/client/lib/instagram-post";
+import { formatDate } from "@dougbot/i18n/format";
 import {
   Button,
   Card,
@@ -13,6 +14,7 @@ import {
   useVoiceRecorder,
   type VoiceTake,
 } from "@dougbot/ui";
+import { ymd } from "@dougbot/ui/calendar-days";
 import {
   type Dispatch,
   type ReactNode,
@@ -26,6 +28,7 @@ import {
 import { IG, IgActions, IgAvatar, IgCaption, IgGlyph, IgHead } from "@/components/instagram/InstagramPost";
 import { PortalRequestError } from "./api";
 import { portalColors } from "./brand";
+import { calendarDays, calendarPosts, noticeDays } from "./days";
 import type {
   ClientPortalData,
   ClientPost,
@@ -67,7 +70,6 @@ export type ClientView =
 const WAITING: PostStatus[] = ["sent", "seen", "adjusted"];
 const IN_ADJUST: PostStatus[] = ["adjust_requested", "adjusting"];
 const TYPES: PostType[] = ["carousel", "reel", "story", "image"];
-const DAY = 86_400_000;
 
 interface Ctx {
   data: ClientPortalData;
@@ -1601,24 +1603,16 @@ function GeneralSheet({
 function CalendarScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => void }) {
   const { w, data, locale, compact, files } = ctx;
   const [offset, setOffset] = useState(0);
-  const when = (p: ClientPost) => p.publishedAt ?? p.scheduledFor;
-  const dated = data.posts
-    .filter((p) => when(p) && ["approved", "scheduled", "published"].includes(p.status))
-    .sort((a, b) => Date.parse(when(a) ?? "") - Date.parse(when(b) ?? ""));
   const today = dayKey(ctx.now);
-  const monday = useMemo(() => {
-    const d = new Date(`${today}T12:00:00`);
-    const dow = (d.getDay() + 6) % 7;
-    return d.getTime() - (dow + 7) * DAY + offset * 28 * DAY;
-  }, [today, offset]);
-  const days = Array.from({ length: 35 }, (_, i) => dayKey(monday + i * DAY));
-  const byDay = (key: string) => dated.filter((p) => dayKey(when(p) ?? "") === key);
+  const days = calendarDays(ctx.now, offset);
+  const posts = calendarPosts(data.posts);
+  const byDay = (key: string) => posts.get(key) ?? [];
   const fmt = (key: string, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale, options).format(new Date(`${key}T12:00:00`)).replace(".", "");
+    formatDate(locale, `${key}T12:00:00`, options).replace(".", "");
   const first = days[0] ?? today;
   const last = days[34] ?? today;
   const range = `${fmt(first, { day: "numeric", month: "short" })} – ${fmt(last, { day: "numeric", month: "short", year: "numeric" })}`;
-  const agendaDays = days.filter((d) => d === today || byDay(d).length > 0);
+  const agendaDays = days.filter((d) => d === today || posts.has(d));
   return (
     <div className="cp-page">
       <header className="cp-head">
@@ -1655,12 +1649,12 @@ function CalendarScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => voi
                 <p className="cp-quiet">{w.nothingScheduled}</p>
               ) : (
                 <ul className="cp-rows">
-                  {byDay(d).map((p) => {
+                  {byDay(d).map(({ post: p, at }) => {
                     const cover = coverOf(p, files);
                     return (
                       <li key={p.id}>
                         <button type="button" className="cp-row" onClick={() => onOpen(p.id)}>
-                          <span className="cp-row__time">{hourOf(locale, when(p) ?? "")}</span>
+                          <span className="cp-row__time">{hourOf(locale, at)}</span>
                           <span className="cp-thumb">{cover && <img src={cover} alt="" />}</span>
                           <span className="cp-row__words">
                             <strong>{p.title}</strong>
@@ -1691,7 +1685,7 @@ function CalendarScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => voi
               data-past={d < today || undefined}
             >
               <span className="cp-month__num">{Number(d.slice(8))}</span>
-              {byDay(d).map((p) => (
+              {byDay(d).map(({ post: p, at }) => (
                 <button
                   key={p.id}
                   type="button"
@@ -1699,7 +1693,7 @@ function CalendarScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => voi
                   data-status={p.status}
                   onClick={() => onOpen(p.id)}
                 >
-                  <span className="cp-event__time">{hourOf(locale, when(p) ?? "")}</span>
+                  <span className="cp-event__time">{hourOf(locale, at)}</span>
                   <span className="cp-event__title">{p.title}</span>
                 </button>
               ))}
@@ -1762,11 +1756,11 @@ function PostedScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => void 
     const d = new Date(ctx.now);
     return new Date(d.getFullYear(), d.getMonth() + offset, 1);
   }, [ctx.now, offset]);
-  const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+  const key = ymd(month).slice(0, 7);
   const posted = data.posts
     .filter((p) => p.status === "published" && p.publishedAt && dayKey(p.publishedAt).startsWith(key))
     .sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
-  const label = capitalize(new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month));
+  const label = capitalize(formatDate(locale, month, { month: "long", year: "numeric" }));
   return (
     <div className="cp-page">
       <header className="cp-head">
@@ -1869,16 +1863,8 @@ function Notices({
   const { w, data, now, locale } = ctx;
   const [only, setOnly] = useState<"all" | "unread">("all");
   const unread = data.notices.filter((n) => !n.read).length;
-  const groups = useMemo(() => {
-    const out = new Map<string, ClientPortalData["notices"]>();
-    for (const n of data.notices.filter((one) => only === "all" || !one.read)) {
-      const key = dayKey(n.at);
-      const label =
-        key === dayKey(now) ? w.today : key === dayKey(now - DAY) ? w.yesterday : capitalize(longDay(locale, n.at));
-      out.set(label, [...(out.get(label) ?? []), n]);
-    }
-    return [...out.entries()];
-  }, [data.notices, only, now, locale, w]);
+  const groups = noticeDays(data.notices, only, now, locale, w);
+  const posts = useMemo(() => new Map(data.posts.map((p) => [p.id, p])), [data.posts]);
   return (
     <Sheet title={w.notices} close={w.close} onClose={onClose} side>
       <div className="cp-notice__bar">
@@ -1900,12 +1886,12 @@ function Notices({
       </div>
       <div className="cp-sheet__body">
         {groups.length === 0 && <p className="cp-quiet">{w.noNotices}</p>}
-        {groups.map(([label, list]) => (
-          <section key={label} className="cp-notice__group">
+        {groups.map(({ key, label, list }) => (
+          <section key={key} className="cp-notice__group">
             <h3>{label}</h3>
             <ul className="cp-list">
               {list.map((n) => {
-                const post = data.posts.find((p) => p.id === n.postId);
+                const post = posts.get(n.postId);
                 const cover = post ? coverOf(post, ctx.files) : null;
                 return (
                   <li key={n.id}>

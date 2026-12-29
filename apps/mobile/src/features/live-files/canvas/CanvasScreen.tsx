@@ -1,5 +1,5 @@
-import { type ArtifactDetail, isLiveFileKind, type LiveSelection, nextFrame, useArtifact } from "@dougbot/client";
-import { type LiveRoom, useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
+import { type LiveSelection, nextFrame } from "@dougbot/client";
+import { useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { PeerUser } from "@dougbot/live/awareness";
 import {
@@ -42,16 +42,15 @@ import { router } from "@/ui/navigation";
 import { Face } from "../../shared/Face";
 import { pickOne, showActionSheet } from "../../shared/PickerSheet";
 import { errorHaptic } from "../../shared/parts";
-import { liveClosed, liveRoute } from "../logic";
-import { setFollowing, useFollowing } from "../shared/follow";
-import { LiveBar, LiveUnavailable } from "../shared/LiveBar";
+import { useFollowedPeer } from "../shared/follow";
+import { LiveBar } from "../shared/LiveBar";
 import { NOTE_TINTS } from "../shared/LiveCover";
+import { type EditorProps, LiveFileScreen } from "../shared/LiveFileScreen";
 import { usePeerLook } from "../shared/peers";
-import { type LiveDoc, useLiveDoc } from "../shared/useLiveDoc";
 import { HereIsland } from "../slides/Island";
 import { usePhotoPick } from "../slides/photos";
 import { textRoute } from "../slides/routes";
-import { useAskAgent, useOpenFileTalk, useRevealHere, useTalkFocus, useTalkPins } from "../talk/hooks";
+import { useAskAgent, useOpenFileTalk, useRevealHere, useTalkPins } from "../talk/hooks";
 import { FileTalkLine, useTalkLineRoom } from "../talk/TalkLine";
 import { CanvasPlane, type PlaneHandle, type PlaneTool } from "./CanvasPlane";
 import { CropOverlay } from "./CropOverlay";
@@ -86,37 +85,11 @@ import {
  * (from the faces' list) moves the view with theirs. `focusId`: a message of the conversation to open at.
  */
 export function CanvasScreen({ id, focusId = null }: { id: string; focusId?: string | null }) {
-  const live = useLiveDoc(id, { kind: "canvas" });
-  const query = useArtifact(live.orgId, id);
-  const detail = query.data;
-  const title = detail?.title ?? "";
-  const closed = liveClosed(live);
-  useTalkFocus(detail, focusId);
-
-  // A link that named the wrong screen (or a file that isn't a canvas) gives way to the right one.
-  const docKind = live.room && live.loaded ? live.room.kind : null;
-  const kind = detail?.kind ?? docKind;
-  useEffect(() => {
-    if (!kind || kind === "canvas") return;
-    if (isLiveFileKind(kind)) router.replace(liveRoute(kind, id));
-    else router.replace({ pathname: "/file/[id]", params: { id } });
-  }, [kind, id]);
-
-  if (closed)
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={undefined} />
-        <LiveUnavailable reason={closed} />
-      </>
-    );
-  if (!live.room || !live.loaded || docKind !== "canvas")
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={detail} />
-        <CanvasBones />
-      </>
-    );
-  return <LiveCanvas live={live} room={live.room} fileId={id} title={title} detail={detail} />;
+  return (
+    <LiveFileScreen id={id} kind="canvas" focusId={focusId} bones={<CanvasBones />}>
+      {(props) => <LiveCanvas {...props} />}
+    </LiveFileScreen>
+  );
 }
 
 /** The shapes' menu, in the web's order: the five forms, then a line. */
@@ -134,19 +107,7 @@ const shapeSize = (kind: CanvasShapeKind) => (kind === "rect" ? { w: 240, h: 160
 /** How long a new line is (world units). */
 const LINE_W = 240;
 
-function LiveCanvas({
-  live,
-  room,
-  fileId,
-  title,
-  detail,
-}: {
-  live: LiveDoc;
-  room: LiveRoom;
-  fileId: string;
-  title: string;
-  detail: ArtifactDetail | undefined;
-}) {
+function LiveCanvas({ live, room, fileId, title, detail }: EditorProps) {
   const { t } = useTranslation();
   const { colors: c, shadows } = useTheme();
   const toast = useToast();
@@ -199,16 +160,8 @@ function LiveCanvas({
   // ── Following someone ──────────────────────────────────────────────────────────────────────────────────────────
   const peers = useLivePeers(room);
   const look = usePeerLook();
-  const followId = useFollowing(fileId);
-  const followed = followId === null ? null : (peers.find((p) => p.clientId === followId && !p.self) ?? null);
-  const gone = followId !== null && followed === null && live.status === "live";
-  useEffect(() => {
-    if (gone) setFollowing(fileId, null);
-  }, [gone, fileId]);
+  const { followed, stopFollowing } = useFollowedPeer(fileId, peers, live.status === "live");
   const theirView = (followed?.state.view as PeerView | undefined) ?? null;
-  const stopFollowing = useCallback(() => {
-    if (followId !== null) setFollowing(fileId, null);
-  }, [followId, fileId]);
 
   // ── The file's conversation (ADR 0199) ─────────────────────────────────────────────────────────────────────────
   const asking = useAskAgent(detail);

@@ -1,3 +1,5 @@
+import { diffBounds, diffLines } from "@dougbot/ui/diff";
+
 /*
  * Working on an agent's written delivery in the conversation: copying only the delivery (the caption, the e-mail, the
  * message) without the agent's words around it, putting the start of one caption option together with the end of
@@ -193,7 +195,7 @@ export interface RevisionHunk {
 }
 
 const tokensOf = (text: string) => text.match(/\s+|[^\s]+/gu) ?? [];
-/** A detail's comparison table stays under this many cells; past it the whole middle is one detail. */
+/** Keep the existing cutoff for showing the entire middle as one detail. */
 const MAX_CELLS = 400_000;
 
 /** Every detail that changed from `before` to `now`, word by word, in the order they appear. */
@@ -201,65 +203,41 @@ export function revisionHunks(before: string, now: string): RevisionHunk[] {
   if (before === now) return [];
   const a = tokensOf(before);
   const b = tokensOf(now);
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const midA = a.slice(head, a.length - tail);
-  const midB = b.slice(head, b.length - tail);
-  const offset = b.slice(0, head).join("").length;
-  if (midA.length * midB.length > MAX_CELLS) return [{ before: midA.join(""), now: midB.join(""), at: offset }];
-  // Longest common subsequence of the middles, then the runs between its matches.
-  const n = midA.length;
-  const m = midB.length;
-  const table = new Uint32Array((n + 1) * (m + 1));
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      table[i * (m + 1) + j] =
-        midA[i] === midB[j]
-          ? (table[(i + 1) * (m + 1) + j + 1] ?? 0) + 1
-          : Math.max(table[(i + 1) * (m + 1) + j] ?? 0, table[i * (m + 1) + j + 1] ?? 0);
-  const hunks: RevisionHunk[] = [];
-  let i = 0;
-  let j = 0;
-  let pos = offset;
-  let open: RevisionHunk | null = null;
-  // Two changes with only a space between them read as one detail ("R$ 10" → "R$ 12").
-  let gap: string | null = null;
-  const close = () => {
-    if (open) hunks.push(open);
-    open = null;
-    gap = null;
-  };
-  while (i < n || j < m) {
-    if (i < n && j < m && midA[i] === midB[j]) {
-      const token = midA[i] ?? "";
-      if (open && gap === null && /^\s+$/u.test(token) && (i + 1 < n || j + 1 < m) && midA[i + 1] !== midB[j + 1]) {
-        gap = token;
-      } else close();
-      pos += token.length;
-      i++;
-      j++;
-      continue;
-    }
-    const current: RevisionHunk = open ?? { before: "", now: "", at: pos };
-    if (gap !== null) {
-      current.before += gap;
-      current.now += gap;
-      gap = null;
-    }
-    open = current;
-    if (j < m && (i >= n || (table[i * (m + 1) + j + 1] ?? 0) >= (table[(i + 1) * (m + 1) + j] ?? 0))) {
-      current.now += midB[j] ?? "";
-      pos += (midB[j] ?? "").length;
-      j++;
-    } else {
-      current.before += midA[i] ?? "";
-      i++;
-    }
+  const { start, endA, endB } = diffBounds(a, b);
+  let pos = 0;
+  for (let i = 0; i < start; i++) pos += (b[i] as string).length;
+  const midA = a.slice(start, endA);
+  const midB = b.slice(start, endB);
+  // An empty side or a short, disjoint replacement has no anchors. Avoid a script for every word.
+  const [short, long] = midA.length <= midB.length ? [midA, midB] : [midB, midA];
+  const coarse = midA.length * midB.length > MAX_CELLS;
+  if (coarse || (short.length <= 2 && !short.some((word) => long.includes(word)))) {
+    const hunk = { before: midA.join(""), now: midB.join(""), at: pos };
+    return [coarse ? hunk : trimHunk(hunk)];
   }
-  close();
-  return hunks.map((h) => trimHunk(h));
+
+  // A revision prefers an insertion on ties. Reverse the inputs so the shared deletion wins that tie.
+  const edits = diffLines(midB, midA);
+  const hunks: RevisionHunk[] = [];
+  let open: RevisionHunk | undefined;
+  for (const [i, { kind, text }] of edits.entries()) {
+    if (kind === "same") {
+      // A single shared whitespace token between changes joins them into one detail.
+      if (open && /^\s+$/u.test(text) && i + 1 < edits.length && edits[i + 1]?.kind !== "same") {
+        open.before += text;
+        open.now += text;
+      } else open = undefined;
+    } else {
+      if (!open) {
+        open = { before: "", now: "", at: pos };
+        hunks.push(open);
+      }
+      if (kind === "del") open.now += text;
+      else open.before += text;
+    }
+    if (kind !== "add") pos += text.length;
+  }
+  return hunks.map(trimHunk);
 }
 
 /** A detail without the spaces both sides share at its edges. */

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, forAll, pick } from "@dougbot/ui/testing/property";
 import { type RoutineReportParts, reportWords, routineReportLayout, routineReportOf } from "../src/lib/routines";
 
 describe("routineReportOf", () => {
@@ -104,4 +105,47 @@ describe("reportWords", () => {
     const table = `| Dia | Vendas |\n| --- | --- |\n| 1 | 2 |\n\n${more}`.trim();
     expect(reportWords(table)).toEqual({ opening: table, rest: "" });
   });
+});
+
+test("983864240c: the chat always shows the announced opening and the card preserves every remaining line", () => {
+  const line = pick([
+    "",
+    "  ",
+    "**",
+    "# Title",
+    "| Dia |",
+    "~~~code",
+    "```ts",
+    "- item",
+    "• item",
+    "2) next",
+    "🙂".repeat(45),
+    "a".repeat(79),
+    "z".repeat(80),
+    "#".repeat(280),
+    "a".repeat(119),
+    "b".repeat(120),
+    "  Oi!  ",
+  ]);
+  forAll(
+    array(line, { max: 32 }),
+    (parts) => {
+      const text = parts.join("\n").trim();
+      const spoken = (s: string) => s.replace(/[*_#>`~]/g, "").trim().length;
+      const lines = text.split("\n");
+      let length = 0;
+      const cut = lines.findIndex((row) => {
+        if (/^\s*(?:```|~~~|\|)/.test(row)) return true;
+        if (length >= 80 && (!row.trim() || /^\s*(?:[-*+•]|\d+[.)])\s/.test(row))) return true;
+        length += spoken(row);
+        return false;
+      });
+      const first = lines.slice(0, cut).join("\n").trim(),
+        rest = lines.slice(cut).join("\n").trim();
+      const expected =
+        cut <= 0 || !first || spoken(rest) < 120 ? { opening: text, rest: "" } : { opening: first, rest };
+      expect(reportWords(text)).toEqual(expected);
+    },
+    { runs: 700 },
+  );
 });

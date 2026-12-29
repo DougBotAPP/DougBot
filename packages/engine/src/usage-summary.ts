@@ -1,9 +1,10 @@
 import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { listChannels, requireChannelAccess } from "./channels";
+import { listChannelSummaries, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { dayClock, zonedParts } from "./cron";
+import { groupBy } from "./groups";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
 import { agentModelUsage, canViewCost } from "./usage";
@@ -22,19 +23,7 @@ const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } 
  */
 export type UsageModelView = AppApi.UsageModelShare;
 
-export interface UsageSummary {
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** Null: no money for this viewer, no model had a price, or some model had none (the apps show tokens only). */
-  costUsd: number | null;
-  /** The amount is list price, not a charge (a plan paid for the tokens). */
-  estimated: boolean;
-  calls: number;
-  models: UsageModelView[];
-}
+export type UsageSummary = AppApi.UsageSummary;
 
 /** No calls: what the apps read as "nothing to show". */
 export const EMPTY_USAGE: UsageSummary = {
@@ -157,21 +146,6 @@ function summarize(rows: ModelRow[], money: boolean, keepEmptyCalls = false): Us
   return summary;
 }
 
-function groupUsage<Row extends ModelRow, Key extends string | null>(
-  rows: Row[],
-  keyOf: (row: Row) => Key | undefined,
-) {
-  const groups = new Map<Key, ModelRow[]>();
-  for (const row of rows) {
-    const key = keyOf(row);
-    if (key === undefined) continue;
-    const list = groups.get(key);
-    if (list) list.push(row);
-    else groups.set(key, [row]);
-  }
-  return groups;
-}
-
 /** The aggregate for these runs, as one map entry each; no money unless `money`. */
 export async function usageForRuns(
   db: Database,
@@ -189,7 +163,7 @@ export async function usageForRuns(
     .from(usageRecords)
     .where(and(eq(usageRecords.orgId, orgId), agentModelUsage(), inArray(usageRecords.runId, [...runIds])))
     .groupBy(usageRecords.runId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  for (const [runId, list] of groupUsage(rows, (row) => row.runId || undefined)) {
+  for (const [runId, list] of groupBy(rows, (row) => row.runId || undefined)) {
     out.set(runId, summarize(list, money, true));
   }
   return out;
@@ -284,13 +258,13 @@ export async function sectionsUsage(
   orgId: string,
   now = new Date(),
 ): Promise<{ from: string; sections: { categoryId: string | null; usage: UsageSummary }[] }> {
-  const channels = await listChannels(db, actorId, orgId);
+  const channels = await listChannelSummaries(db, actorId, orgId);
   const from = await orgDayStart(db, orgId, now);
   const byId = new Map(channels.map((c) => [c.id, c.categoryId ?? null]));
   if (byId.size === 0) return { from: from.toISOString(), sections: [] };
   const money = await canViewCost(db, actorId, orgId);
   const rows = await channelUsageRows(db, orgId, from, [...byId.keys()]);
-  const grouped = groupUsage(rows, (row) => byId.get(row.channelId));
+  const grouped = groupBy(rows, (row) => byId.get(row.channelId));
   const sections = [...grouped].map(([categoryId, list]) => ({ categoryId, usage: summarize(list, money) }));
   return { from: from.toISOString(), sections };
 }
@@ -307,7 +281,7 @@ export async function sidebarUsage(
   sections: { key: string; channelIds: string[] }[],
   now = new Date(),
 ): Promise<{ from: string; sections: { key: string; usage: UsageSummary }[] }> {
-  const visible = new Set((await listChannels(db, actorId, orgId)).map((c) => c.id));
+  const visible = new Set((await listChannelSummaries(db, actorId, orgId)).map((c) => c.id));
   const requested = new Map<string, string[]>();
   const all = new Set<string>();
   for (const section of sections) {
@@ -324,7 +298,7 @@ export async function sidebarUsage(
   }
   const money = await canViewCost(db, actorId, orgId);
   const rows = await channelUsageRows(db, orgId, from, [...all]);
-  const byChannel = groupUsage(rows, (row) => row.channelId);
+  const byChannel = groupBy(rows, (row) => row.channelId);
   return {
     from: from.toISOString(),
     sections: [...requested].map(([key, ids]) => {
@@ -378,7 +352,7 @@ export async function botsUsage(
       ),
     )
     .groupBy(usageRecords.agentId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const grouped = groupUsage(rows, (row) => row.agentId || undefined);
+  const grouped = groupBy(rows, (row) => row.agentId || undefined);
   const bots = [...grouped].map(([agentId, list]) => ({
     agentId,
     name: names.get(agentId) ?? "",

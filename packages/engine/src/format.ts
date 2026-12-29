@@ -3,6 +3,19 @@ import { cutText, pgSafeText } from "@dougbot/tokens/text";
 
 export { cutText, pgSafeText };
 
+/** The email and push templates are immutable. Replacing a translation starts a fresh lookup. */
+export function translatedWords<T extends object, V>(translations: Record<AppLocale, T>, merge: (source: T) => V) {
+  const bySource = new WeakMap<T, V>();
+  return (locale: AppLocale): V => {
+    const source = Object.hasOwn(translations, locale) ? translations[locale] : translations.en;
+    const cached = bySource.get(source);
+    if (cached !== undefined) return cached;
+    const value = merge(source);
+    bySource.set(source, value);
+    return value;
+  };
+}
+
 /** A complete format instruction after a question. Additional work must keep its tools. */
 export function singleValueFormat(text: string) {
   return /^(?:responda (?:apenas|somente|s[oó]) com (?:o|a) (?:n[uú]mero|valor|nome|c[oó]digo)|(?:return|give(?: me)?|answer with) (?:only|just) the (?:number|value|name|code))\.?$/i.test(
@@ -160,18 +173,44 @@ export function getOrMake<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   return made;
 }
 
-/** Levenshtein distance: the fewest one-character insertions, deletions or substitutions from `a` to `b`. */
-export function editDistance(a: string, b: string): number {
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const sub = (prev[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1);
-      row.push(Math.min((prev[j] as number) + 1, (row[j - 1] as number) + 1, sub));
-    }
-    prev = row;
+/** Levenshtein distance in UTF-16 code units. For a nonnegative integer limit, return at most limit + 1. */
+export function editDistance(a: string, b: string, limit = Math.max(a.length, b.length)): number {
+  if (a.length < b.length) return editDistance(b, a, limit);
+  const miss = limit + 1;
+  if (a.length - b.length > limit) return miss;
+  let start = 0,
+    n = a.length,
+    m = b.length;
+  while (start < m && a.charCodeAt(start) === b.charCodeAt(start)) start++;
+  while (m > start && a.charCodeAt(n - 1) === b.charCodeAt(m - 1)) {
+    n--;
+    m--;
   }
-  return prev[b.length] as number;
+  n -= start;
+  m -= start;
+  if (!m) return Math.min(n, miss);
+  // A path costing at most limit cannot stray farther than that from the diagonal.
+  const row = new Uint32Array(m + 1);
+  for (let j = 1; j <= Math.min(m, miss); j++) row[j] = j;
+  for (let i = 1; i <= n; i++) {
+    const lo = Math.max(1, i - limit),
+      hi = Math.min(m, i + limit);
+    let diagonal = row[lo - 1] as number;
+    let left = lo === 1 ? i : miss;
+    row[lo - 1] = left;
+    let best = left;
+    for (let j = lo; j <= hi; j++) {
+      const above = row[j] as number;
+      const sub = diagonal + Number(a.charCodeAt(start + i - 1) !== b.charCodeAt(start + j - 1));
+      left = Math.min(above + 1, left + 1, sub);
+      row[j] = left;
+      best = Math.min(best, left);
+      diagonal = above;
+    }
+    if (best > limit) return miss;
+    if (hi < m) row[hi + 1] = miss;
+  }
+  return Math.min(miss, row[m] as number);
 }
 
 /**

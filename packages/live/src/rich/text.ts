@@ -1,5 +1,9 @@
+import { closeAt, escapeText, openingAt, pairMarks } from "./inline";
+import { canonicalRuns, clipRuns, marksOf } from "./runs";
 import { RICH_MAX_LEVEL } from "./schema";
 import type { RichDoc, RichParagraph, RichRun } from "./types";
+
+export { isRichColor, isRichHref } from "./runs";
 
 /**
  * Rich text as plain data (ADR 0196 §2): its canonical form, plain text, and the light Markdown agents and people
@@ -8,49 +12,11 @@ import type { RichDoc, RichParagraph, RichRun } from "./types";
 
 type Marks = Omit<RichRun, "text">;
 
-const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-const SAFE_HREF = /^(?:https?:\/\/|mailto:)[^\s<>"'`]+$/i;
 const TYPED_HREF = /^(?:https:\/\/|mailto:)[^\s<>"'`]+$/i;
-
-/** A color a run may carry: "#rgb" or "#rrggbb". */
-export function isRichColor(value: unknown): value is string {
-  return typeof value === "string" && HEX.test(value);
-}
-
-/** A link a run may carry: https, http or mailto, nothing that runs or embeds. */
-export function isRichHref(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 2048 && SAFE_HREF.test(value);
-}
-
-function sameMarks(a: Marks, b: Marks): boolean {
-  return (
-    a.bold === b.bold &&
-    a.italic === b.italic &&
-    a.underline === b.underline &&
-    a.strike === b.strike &&
-    a.color === b.color &&
-    a.link === b.link
-  );
-}
 
 /** A run's marks, checked (its text left out). */
 export function runMarks(run: Partial<RichRun>): Omit<RichRun, "text"> {
-  return marksOf(run);
-}
-
-function marksOf(run: Partial<RichRun>): Marks {
-  const marks: Marks = {};
-  if (run.bold === true) marks.bold = true;
-  if (run.italic === true) marks.italic = true;
-  if (run.underline === true) marks.underline = true;
-  if (run.strike === true) marks.strike = true;
-  if (isRichColor(run.color)) marks.color = run.color;
-  if (isRichHref(run.link)) marks.link = run.link;
-  return marks;
-}
-
-function hasMarks(marks: Marks): boolean {
-  return Object.keys(marks).length > 0;
+  return marksOf(run, false);
 }
 
 /** A paragraph's attributes, checked: align and list from their words, level an integer 0..4. */
@@ -77,26 +43,7 @@ export function normalizeRich(rich: readonly RichParagraph[]): RichDoc {
   const out: RichDoc = [];
   for (const paragraph of rich) {
     if (!paragraph || typeof paragraph !== "object") continue;
-    const runs: RichRun[] = [];
-    const push = (text: string, marks: Marks) => {
-      if (!text) return;
-      const last = runs[runs.length - 1];
-      if (last && sameMarks(marksOf(last), marks)) last.text += text;
-      else runs.push({ text, ...marks });
-    };
-    for (const run of Array.isArray(paragraph.runs) ? paragraph.runs : []) {
-      if (!run || typeof run.text !== "string") continue;
-      const marks = marksOf(run);
-      const text = run.text.replace(/\r\n?/g, "\n");
-      if (!hasMarks(marks)) {
-        push(text, marks);
-        continue;
-      }
-      text.split("\n").forEach((part, i) => {
-        if (i > 0) push("\n", {});
-        push(part, marks);
-      });
-    }
+    const runs = canonicalRuns(paragraph.runs, false);
     out.push({ ...paragraphAttrs(paragraph), runs });
   }
   return out;
@@ -119,15 +66,11 @@ export function clipRich(rich: readonly RichParagraph[], max: number): RichDoc {
   const out: RichDoc = [];
   let left = Math.max(0, max);
   for (const p of rich) {
-    if (left <= 0 && out.length) break;
-    const runs: RichRun[] = [];
-    for (const r of p.runs) {
-      if (left <= 0) break;
-      const text = r.text.slice(0, left);
-      left -= text.length;
-      runs.push({ ...r, text });
-    }
+    // A separator exactly fills the budget when the next paragraph is empty in the preview.
+    if (left < 0) break;
+    const runs = clipRuns(p.runs, left);
     out.push({ ...p, runs });
+    for (const run of runs) left -= run.text.length;
     left--;
   }
   return out;
@@ -194,27 +137,6 @@ function levelOf(indent: string): number {
 
 const ESCAPABLE = "\\*_~[]()#`";
 
-function isSpace(ch: string | undefined): boolean {
-  return ch === undefined || /\s/.test(ch);
-}
-
-/** Where an underscore may open or close a mark: next to a space, punctuation or the edge (never inside snake_case). */
-function isWordEdge(ch: string | undefined): boolean {
-  return ch === undefined || /[\s.,;:!?()[\]{}"'“”‘’-]/.test(ch);
-}
-
-function pairAt(src: string, i: number): string {
-  for (const delim of ["**", "__", "~~"]) if (src.startsWith(delim, i)) return delim;
-  const ch = src[i];
-  return ch === "*" || ch === "_" ? ch : "";
-}
-
-function pairMarks(pair: string, marks: Marks): Marks {
-  if (pair === "**" || pair === "__") return { ...marks, bold: true };
-  if (pair === "~~") return { ...marks, strike: true };
-  return { ...marks, italic: true };
-}
-
 /** Where the delimiter `delim` that opens at `from` closes (with something between), or -1. */
 function closing(src: string, from: number, delim: string): number {
   for (let j = from + delim.length + 1; j <= src.length - delim.length; j++) {
@@ -225,16 +147,19 @@ function closing(src: string, from: number, delim: string): number {
       j = inner > 0 ? inner + 1 : j + 1;
       continue;
     }
-    if (!src.startsWith(delim, j) || isSpace(src[j - 1])) continue;
-    // "***both***": the bold closes on the last two stars, leaving the italic's inside it.
-    if (delim === "**" && src[j + 2] === "*") return j + 1;
-    if (delim.startsWith("_") && !isWordEdge(src[j + delim.length])) continue;
-    return j;
+    const end = closeAt(src, j, delim);
+    if (end >= 0) return end;
   }
   return -1;
 }
 
 function parseInline(src: string, marks: Marks, out: RichRun[]): void {
+  if (!/[\\*_~[]/.test(src)) {
+    if (src) out.push({ text: src, ...marks });
+    return;
+  }
+  let labels: Map<number, number> | undefined;
+  let missed: Set<string> | undefined;
   let buffer = "";
   const flush = () => {
     if (buffer) out.push({ text: buffer, ...marks });
@@ -249,8 +174,8 @@ function parseInline(src: string, marks: Marks, out: RichRun[]): void {
       i += 2;
       continue;
     }
-    const pair = pairAt(src, i);
-    if (pair && !isSpace(src[i + pair.length]) && (!pair.startsWith("_") || isWordEdge(src[i - 1]))) {
+    const pair = openingAt(src, i);
+    if (pair && !missed?.has(pair)) {
       const end = closing(src, i, pair);
       if (end > i + pair.length) {
         flush();
@@ -258,9 +183,16 @@ function parseInline(src: string, marks: Marks, out: RichRun[]): void {
         i = end + pair.length;
         continue;
       }
+      // Every later search for this delimiter starts in the suffix just ruled out.
+      // An italic search can jump over a bold span, so its skipped positions are still candidates.
+      if (pair !== "*" || !src.includes("**", i)) {
+        missed ??= new Set();
+        missed.add(pair);
+      }
     }
     if (ch === "[") {
-      const link = linkAt(src, i);
+      labels ??= linkEnds(src);
+      const link = linkAt(src, i, labels);
       if (link) {
         flush();
         parseInline(link.label, { ...marks, link: link.href }, out);
@@ -274,30 +206,29 @@ function parseInline(src: string, marks: Marks, out: RichRun[]): void {
   flush();
 }
 
-function linkAt(src: string, at: number): { label: string; href: string; end: number } | null {
-  let depth = 0;
-  for (let j = at + 1; j < src.length; j++) {
-    const ch = src[j];
-    if (ch === "\\") {
-      j++;
-      continue;
-    }
-    if (ch === "[") depth++;
-    else if (ch === "]") {
-      if (depth > 0) {
-        depth--;
-        continue;
-      }
-      if (src[j + 1] !== "(") return null;
-      const close = src.indexOf(")", j + 2);
-      if (close < 0) return null;
-      const href = src.slice(j + 2, close).trim();
-      const label = src.slice(at + 1, j);
-      if (!label || !TYPED_HREF.test(href)) return null;
-      return { label, href, end: close + 1 };
+/** Pair nested brackets once per inline fragment, including labels inside unclosed brackets. */
+function linkEnds(src: string): Map<number, number> {
+  const ends = new Map<number, number>();
+  if (!src.includes("](")) return ends;
+  const stack: number[] = [];
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === "\\") i++;
+    else if (src[i] === "[") stack.push(i);
+    else if (src[i] === "]") {
+      const start = stack.pop();
+      if (start !== undefined && src[i + 1] === "(") ends.set(start, i);
     }
   }
-  return null;
+  return ends;
+}
+
+function linkAt(src: string, at: number, labels: Map<number, number>) {
+  const j = labels.get(at);
+  if (j === undefined || j === at + 1) return null;
+  const close = src.indexOf(")", j + 2);
+  if (close < 0) return null;
+  const href = src.slice(j + 2, close).trim();
+  return TYPED_HREF.test(href) ? { label: src.slice(at + 1, j), href, end: close + 1 } : null;
 }
 
 /**
@@ -323,17 +254,6 @@ export function richToMarkdown(rich: readonly RichParagraph[]): string {
   return lines.join("\n");
 }
 
-function escapeMarkdown(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i] ?? "";
-    if (ch === "\\" || ch === "*" || ch === "~" || ch === "[" || ch === "]") out += `\\${ch}`;
-    else if (ch === "_" && (isWordEdge(text[i - 1]) || isWordEdge(text[i + 1]))) out += "\\_";
-    else out += ch;
-  }
-  return out;
-}
-
 function runMarkdown(run: RichRun): string {
   const text = run.text;
   if (!text.trim()) return text;
@@ -341,7 +261,7 @@ function runMarkdown(run: RichRun): string {
   // Sliced by trim, not by an end-anchored pattern (which is quadratic on a long run of spaces).
   const lead = text.slice(0, text.length - text.trimStart().length);
   const trail = text.slice(text.trimEnd().length);
-  let core = escapeMarkdown(text.slice(lead.length, text.length - trail.length));
+  let core = escapeText(text.slice(lead.length, text.length - trail.length), false);
   if (run.strike) core = `~~${core}~~`;
   if (run.italic) core = `*${core}*`;
   if (run.bold) core = `**${core}**`;

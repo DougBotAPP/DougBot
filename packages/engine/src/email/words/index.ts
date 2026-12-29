@@ -1,5 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { deepMerge } from "@dougbot/i18n/tree";
+import { translatedWords } from "../../format";
 import { words as de } from "./de";
 import { en, type Words } from "./en";
 import { words as es } from "./es";
@@ -40,4 +41,4 @@ export const WORDS: Record<AppLocale, EmailWords> = {
 };
 
 /** The emails' words in `locale`, English where it has none. */
-export const wordsFor = (locale: AppLocale): Words => (locale === "en" ? en : deepMerge(en, WORDS[locale]));
+export const wordsFor = translatedWords(WORDS, (source): Words => (source === en ? en : deepMerge(en, source)));

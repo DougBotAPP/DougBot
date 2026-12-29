@@ -564,7 +564,10 @@ function ComputerPage({ machineId }: { machineId: string }) {
             {d.phones.map((p) => (
               <DeviceRowView
                 key={p.id}
-                row={{ kind: "phone", device: p, host: d, nested: false }}
+                kind="phone"
+                device={p}
+                host={d}
+                nested={false}
                 onHostPage
                 onFix={(phone) => setConnect({ step: phone.platform === "ios" ? "iphone" : "android", hostId: d.id })}
                 onRename={setRenaming}

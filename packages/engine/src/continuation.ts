@@ -4,7 +4,6 @@ import type { ModelMessage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthority } from "./authority";
 import { endsAsking } from "./brakes";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import { canceledBy } from "./cancel";
 import { getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
@@ -17,6 +16,7 @@ import type { LooseEnd } from "./loose-ends";
 import { MEETING_BROWSER_REFUSED } from "./meetings-web-guard";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
+import { mayHaveRows } from "./org-rows";
 import { ANSWER_NUDGE, NO_REPLY } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { readRunTools } from "./run-proof";
@@ -1364,17 +1364,7 @@ export async function reportRunFailure(
 }
 
 const handedOffRun = async (db: Database, run: AgentRun) => {
-  if (cachesEnabled()) {
-    const hasAny = await hasOrgResource(run.orgId, "consultations", async () => {
-      const [row] = await db
-        .select({ id: schema.agentConsultations.id })
-        .from(schema.agentConsultations)
-        .where(eq(schema.agentConsultations.orgId, run.orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasAny) return false;
-  }
+  if (!(await mayHaveRows(db, run.orgId, "consultations"))) return false;
   return (
     (
       await db

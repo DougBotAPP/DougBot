@@ -1,3 +1,4 @@
+import type { SendLocale } from "@dougbot/client/lib/locale-sync";
 import { type AppLocale, isAppLocale } from "@dougbot/i18n/locale";
 import { Select } from "@dougbot/ui";
 import { useState } from "react";
@@ -7,17 +8,17 @@ import { chooseLocale, detectedLocale, locales, readLocaleState } from "@/i18n";
 /**
  * The language picker: each language by its own name, the one in use chosen. Someone who never picked sees the
  * language on screen chosen (the landing's cookie can differ from the browser's) and keeps following it (ADR 0122); a pick applies at once and stays on this browser;
- * `onPick` tells the server when signed in.
+ * `send` tells the server when signed in.
  */
 export function LanguageSelect({
   signedIn,
-  onPick,
+  send,
   id,
   size = "sm",
   align,
 }: {
   signedIn: boolean;
-  onPick?: (choice: AppLocale) => void;
+  send?: SendLocale;
   id?: string;
   size?: "sm" | "md";
   align?: "start" | "end";
@@ -36,8 +37,7 @@ export function LanguageSelect({
       value={choice}
       onValueChange={(v) => {
         setChoice(v);
-        chooseLocale(v, i18n, signedIn);
-        onPick?.(v);
+        chooseLocale(v, i18n, signedIn, send);
       }}
       options={locales.map((l) => ({ value: l.code, label: l.label }))}
     />

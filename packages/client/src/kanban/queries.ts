@@ -1,16 +1,16 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiQuery, useFormChange } from "../api/api-hooks";
 import { useApi } from "../api/context";
 import { crmKeys } from "../crm/queries";
-import { moveCardIn, moveListIn, patchCardIn } from "./lib";
+import { deleteCardIn, insertCardIn, moveListIn, patchCardIn } from "./lib";
 import type {
   CreateKanbanBoardInput,
   CreateKanbanCardInput,
+  CreateKanbanListInput,
   KanbanBoard,
   KanbanCard,
   KanbanCardPatch,
-  KanbanStageKind,
+  KanbanListPatch,
   SearchKanbanCardsQuery,
   UpdateKanbanBoardInput,
 } from "./types";
@@ -95,14 +95,13 @@ function useBoardChange<V>(
 }
 
 export function useCreateKanbanBoard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: CreateKanbanBoardInput) => api.kanban.create(orgId, input),
-    onSuccess: (board) => {
+  return useFormChange(
+    (api, input: CreateKanbanBoardInput) => api.kanban.create(orgId, input),
+    (qc, board) => {
       qc.setQueryData(kanbanKeys.board(orgId, board.id), board);
       void qc.invalidateQueries({ queryKey: kanbanKeys.list(orgId) });
     },
-  }));
+  );
 }
 
 export function useUpdateKanbanBoard(orgId: string, boardId: string) {
@@ -122,25 +121,18 @@ export function useUpdateKanbanBoard(orgId: string, boardId: string) {
 }
 
 export function useDeleteKanbanBoard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (boardId: string) => api.kanban.remove(orgId, boardId),
-    onSuccess: (_r, boardId) => {
+  return useFormChange(
+    (api, boardId: string) => api.kanban.remove(orgId, boardId),
+    (qc, _r, boardId) => {
       qc.removeQueries({ queryKey: kanbanKeys.board(orgId, boardId) });
       void qc.invalidateQueries({ queryKey: kanbanKeys.list(orgId) });
     },
-  }));
+  );
 }
 
 export function useCreateKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{
-    name: string;
-    position?: number;
-    stageKind?: KanbanStageKind | null;
-    wipLimit?: number | null;
-    staleAfterHours?: number | null;
-  }>(
+  return useBoardChange<CreateKanbanListInput>(
     orgId,
     boardId,
     (input) => api.kanban.createList(orgId, boardId, input),
@@ -161,14 +153,7 @@ export function useCreateKanbanList(orgId: string, boardId: string) {
 
 export function useUpdateKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{
-    listId: string;
-    name?: string;
-    position?: number;
-    stageKind?: KanbanStageKind | null;
-    wipLimit?: number | null;
-    staleAfterHours?: number | null;
-  }>(
+  return useBoardChange<KanbanListPatch & { listId: string }>(
     orgId,
     boardId,
     ({ listId, ...patch }) => api.kanban.updateList(orgId, listId, patch),
@@ -240,8 +225,7 @@ export function useCreateKanbanCard(orgId: string, boardId: string) {
         createdAt: now,
         updatedAt: now,
       };
-      const lists = b.lists.map((l) => (l.id === list.id ? { ...l, cards: [...l.cards, card] } : l));
-      return moveCardIn({ ...b, lists }, card.id, list.id, input.position);
+      return { ...b, lists: b.lists.map((l) => (l === list ? insertCardIn(list, card, input.position) : l)) };
     },
   );
 }
@@ -259,12 +243,7 @@ export function useUpdateKanbanCard(orgId: string, boardId: string) {
 
 export function useDeleteKanbanCard(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<string>(
-    orgId,
-    boardId,
-    (cardId) => api.kanban.removeCard(orgId, cardId),
-    (b, cardId) => ({ ...b, lists: b.lists.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) })) }),
-  );
+  return useBoardChange<string>(orgId, boardId, (cardId) => api.kanban.removeCard(orgId, cardId), deleteCardIn);
 }
 
 export function useKanbanComment(orgId: string, boardId: string) {
@@ -293,12 +272,11 @@ export function useRemoveKanbanComment(orgId: string, boardId: string) {
 }
 
 export function useImportKanbanCsv(orgId: string, boardId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: { csv: string; listId?: string; mapping?: Record<string, string> }) =>
+  return useFormChange(
+    (api, input: { csv: string; listId?: string; mapping?: Record<string, string> }) =>
       api.kanban.importCsv(orgId, boardId, input),
-    onSuccess: () => {
+    (qc) => {
       void qc.invalidateQueries({ queryKey: kanbanKeys.all(orgId) });
     },
-  }));
+  );
 }

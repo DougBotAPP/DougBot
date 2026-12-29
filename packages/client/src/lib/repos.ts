@@ -27,7 +27,10 @@ export const sameRepoChoice = (a: RepoChoice, b: RepoChoice) =>
   a.mode === b.mode && (a.mode === "all" || a.list.join("\n") === b.list.join("\n"));
 
 export const isAccount = (entry: string) => entry.endsWith("/*");
-export const ownerOf = (entry: string) => entry.split("/")[0] ?? "";
+export function ownerOf(entry: string) {
+  const slash = entry.indexOf("/");
+  return slash < 0 ? entry : entry.slice(0, slash);
+}
 
 /** "acme/loja", or "Toda a conta acme". */
 export const repoName = (t: TFunction, entry: string) =>
@@ -43,29 +46,44 @@ export function reposText(t: TFunction, c: RepoChoice) {
   );
 }
 
-/**
- * Whether an entry still exists in what the organization's GitHub reaches.
- * Unknown (listing not loaded, or GitHub not connected): true.
- */
-export function repoExists(listing: GitHubRepositories | undefined, entry: string) {
-  if (!listing?.connected) return true;
-  const owner = ownerOf(entry).toLowerCase();
-  const account = listing.accounts.find((a) => a.login.toLowerCase() === owner);
-  if (!account) return false;
-  return isAccount(entry) || account.repositories.some((r) => r.fullName.toLowerCase() === entry.toLowerCase());
+/** One snapshot for all rows. Unknown (not loaded or disconnected) still counts as present. */
+export function repoLookup(listing: GitHubRepositories | undefined) {
+  if (!listing?.connected) return () => true;
+  const accounts = new Map<string, Set<string>>();
+  for (const account of listing.accounts) {
+    const owner = account.login.toLowerCase();
+    if (!accounts.has(owner)) accounts.set(owner, new Set(account.repositories.map((r) => r.fullName.toLowerCase())));
+  }
+  return (entry: string) => {
+    const repos = accounts.get(ownerOf(entry).toLowerCase());
+    return !!repos && (isAccount(entry) || repos.has(entry.toLowerCase()));
+  };
 }
 
-/** What "merge without asking" picks from: the repositories GitHub reaches that the agent may use (`reach`, empty: all). */
-export const mergeChoices = (listing: GitHubRepositories | undefined, reach: string[]) =>
-  (listing?.accounts ?? [])
-    .flatMap((a) => a.repositories.map((r) => r.fullName))
-    .filter((name) => reach.length === 0 || covers(reach, name));
+export const repoExists = (listing: GitHubRepositories | undefined, entry: string) => repoLookup(listing)(entry);
 
-/** Whether the list covers a repository (itself, or its whole account). */
-export const covers = (list: string[], fullName: string) => {
-  const f = fullName.toLowerCase();
-  return list.some((e) => e.toLowerCase() === f || e.toLowerCase() === `${ownerOf(f)}/*`);
-};
+const folded = (entries: string[]) => new Set(entries.map((name) => name.toLowerCase()));
+
+/** An empty pick checks no rows. A saved empty reach, on the other hand, allows all repositories. */
+export function repoCoverage(list: string[]) {
+  const picked = folded(list);
+  if (!list.some(isAccount)) return (name: string) => picked.has(name.toLowerCase());
+  return (name: string) => {
+    const full = name.toLowerCase();
+    return picked.has(full) || picked.has(`${ownerOf(full)}/*`);
+  };
+}
+
+export const covers = (list: string[], fullName: string) => repoCoverage(list)(fullName);
+
+/** The repositories GitHub reaches that the agent may use, in listing order. */
+export function mergeChoices(listing: GitHubRepositories | undefined, reach: string[]) {
+  const allowed = reach.length ? repoCoverage(reach) : null;
+  const choices: string[] = [];
+  for (const account of listing?.accounts ?? [])
+    for (const { fullName } of account.repositories) if (!allowed || allowed(fullName)) choices.push(fullName);
+  return choices;
+}
 
 /** The picker's list after checking or unchecking one entry (a whole account takes its repositories' place). */
 export function toggleRepo(list: string[], entry: string, on: boolean): string[] {
@@ -85,12 +103,13 @@ export function toggleRepo(list: string[], entry: string, on: boolean): string[]
  */
 export function applyPick(old: string[], picked: RepoChoice, exists: (entry: string) => boolean): RepoChoice {
   if (picked.mode === "all") return ALL_REPOS;
-  const coveredByAccount = (e: string) =>
-    !isAccount(e) && picked.list.some((p) => isAccount(p) && ownerOf(p).toLowerCase() === ownerOf(e).toLowerCase());
+  const selected = folded(picked.list);
+  const accounts = folded(picked.list.filter(isAccount).map(ownerOf));
   const kept = old.filter(
-    (e) => (picked.list.some((p) => p.toLowerCase() === e.toLowerCase()) || !exists(e)) && !coveredByAccount(e),
+    (e) => (selected.has(e.toLowerCase()) || !exists(e)) && (isAccount(e) || !accounts.has(ownerOf(e).toLowerCase())),
   );
-  const added = picked.list.filter((p) => !kept.some((e) => e.toLowerCase() === p.toLowerCase()));
+  const retained = folded(kept);
+  const added = picked.list.filter((p) => !retained.has(p.toLowerCase()));
   return { mode: "some", list: [...kept, ...added] };
 }
 

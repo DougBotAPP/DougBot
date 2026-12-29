@@ -1,17 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { mostTalkedAgents, openDm } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 test("the agents I write to most: my own messages in their DM or naming them, the last 30 days, mine alone", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner } = f;
   const bia = await addMember(db, org.id, "member", "bia");
   const [other, third] = await db

@@ -23,41 +23,41 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
-  createAppRouter,
   errors,
-  json,
   OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 
 const tags = ["Agent browser"];
 
 export const BrowserHandoff = z
   .object({
-    id: z.uuid(),
-    agentId: z.uuid(),
-    runId: z.uuid().nullable(),
-    machineId: z.uuid(),
+    id: scalar.uuid,
+    agentId: scalar.uuid,
+    runId: scalar.nullableUuid,
+    machineId: scalar.uuid,
     screen: z.enum(SCREEN_KINDS).openapi({ description: "Which of the agent's screens: one open handoff per screen." }),
     kind: z.enum(["ask", "takeover"]),
-    instructions: z.string(),
+    instructions: scalar.text,
     status: z.enum(["pending", "active", "done", "failed", "expired", "cancelled", "withdrawn"]),
-    requestedForUserId: z.string().nullable(),
-    controllerUserId: z.string().nullable(),
+    requestedForUserId: scalar.nullableText,
+    controllerUserId: scalar.nullableText,
     seat: z.literal(SHARED_SEAT).optional().openapi({
       description: "On the workspace's built-in agent: the handoff is of its shared place, not of a person's own.",
     }),
-    note: z.string().nullable(),
-    expiresAt: z.string().nullable(),
-    createdAt: z.string(),
-    resolvedAt: z.string().nullable(),
+    note: scalar.nullableText,
+    expiresAt: scalar.nullableText,
+    createdAt: scalar.text,
+    resolvedAt: scalar.nullableText,
   })
   .openapi("BrowserHandoff");
 
-const HandoffParams = OrgParams.extend({ handoffId: z.uuid() });
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+const HandoffParams = OrgParams.extend({ handoffId: scalar.uuid });
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
 
 /** `?seat=shared`: on the right hand, its shared seat (ADR 0175) instead of the asker's own. */
 export const SeatQuery = z.object({ seat: z.literal(SHARED_SEAT).optional() });
@@ -82,21 +82,16 @@ export const pageTarget = (b: z.infer<typeof PageTarget>) => ("go" in b ? { go: 
 export function browserRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const handoffDeps: HandoffDeps = deps.extras?.browserLive?.handoffDeps ?? { db, pubsub: adapters.pubsub };
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/browser/handoffs/{handoffId}",
+  workspace.get(
+    "/browser/handoffs/{handoffId}",
     {
       summary: "A person's turn in an agent's browser",
-      request: { params: HandoffParams },
-      responses: { 200: json(BrowserHandoff), ...errors },
+      params: HandoffParams,
+      responses: returns.ok(BrowserHandoff),
     },
-    async (c) => {
-      const { orgId, handoffId } = c.req.valid("param");
-      return c.json(await getHandoff(db, c.get("user").id, orgId, handoffId), 200);
-    },
+    async (c, { orgId, handoffId }, userId) => c.json(await getHandoff(db, userId, orgId, handoffId), 200),
   );
 
   for (const screen of SCREEN_KINDS) {
@@ -109,7 +104,7 @@ export function browserRoutes(deps: AppDeps) {
         summary: `The open handoff of an agent's ${screen} (who is in control), if any`,
         description: SEAT_NOTE,
         request: { params: AgentParams, query: SeatQuery },
-        responses: { 200: json(z.object({ handoff: BrowserHandoff.nullable() })), ...errors },
+        responses: returns.object({ handoff: BrowserHandoff.nullable() }),
       }),
       async (c) => {
         const { orgId, agentId } = c.req.valid("param");
@@ -131,7 +126,7 @@ export function browserRoutes(deps: AppDeps) {
         summary: `Whether this person may drive the agent's ${screen} (take over, open, type); watching needs less`,
         description: SEAT_NOTE,
         request: { params: AgentParams, query: SeatQuery },
-        responses: { 200: json(z.object({ canControl: z.boolean() })), ...errors },
+        responses: returns.object({ canControl: scalar.boolean }),
       }),
       async (c) => {
         const { orgId, agentId } = c.req.valid("param");
@@ -157,9 +152,9 @@ export function browserRoutes(deps: AppDeps) {
           "`runId`: the agent's run whose card it was taken from; the take over is bound to it (its card stays in that conversation). `seat: \"shared\"`: on the workspace's built-in agent, its shared place instead of this person's own.",
         request: {
           params: AgentParams,
-          body: body(z.object({ runId: z.uuid().optional(), seat: z.literal(SHARED_SEAT).optional() })),
+          body: objectBody({ runId: scalar.optionalUuid, seat: z.literal(SHARED_SEAT).optional() }),
         },
-        responses: { 200: json(BrowserHandoff), ...errors },
+        responses: returns.ok(BrowserHandoff),
       }),
       async (c) => {
         const { orgId, agentId } = c.req.valid("param");
@@ -172,191 +167,168 @@ export function browserRoutes(deps: AppDeps) {
   }
 
   // Only the browser stops: the agent's screen stays on (ADR 0058 §1).
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/browser/stop",
+  workspace.post(
+    "/agents/{agentId}/browser/stop",
     {
       summary: "Close the agent's browser now (its logins stay); its next browser call opens a fresh one",
       description: SEAT_NOTE,
-      request: { params: AgentParams, query: SeatQuery },
+      params: AgentParams,
+      query: SeatQuery,
       responses: { 204: { description: "Stopped" }, ...errors },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const hub = deps.extras?.sandbox?.machines?.hub;
       const shared = c.req.valid("query").seat === SHARED_SEAT;
-      await stopAgentBrowser(db, hub, c.get("user").id, orgId, agentId, adapters.pubsub, shared);
+      await stopAgentBrowser(db, hub, userId, orgId, agentId, adapters.pubsub, shared);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/browser/restart",
+  workspace.post(
+    "/agents/{agentId}/browser/restart",
     {
       summary: "Restart the agent's browser on the page it showed (its logins stay); every live view gets it again",
       description:
         "Try again on a view whose page never came. Only who may drive the agent's browser (403 otherwise): someone who only watches watches again instead. Answers once the browser closed; it opens again in the background.",
-      request: { params: AgentParams },
+      params: AgentParams,
       responses: { 204: { description: "Closed, opening again" }, ...errors },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const live = deps.extras?.browserLive;
       if (!live) throw new ValidationError("Connected computers are not available on this server");
-      await live.restart(c.get("user").id, orgId, agentId);
+      await live.restart(userId, orgId, agentId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/browser/handoffs/{handoffId}/control",
+  workspace.post(
+    "/browser/handoffs/{handoffId}/control",
     {
       summary: "Take control of an agent's request (one person at a time)",
-      request: { params: HandoffParams },
-      responses: { 200: json(BrowserHandoff), ...errors },
+      params: HandoffParams,
+      responses: returns.ok(BrowserHandoff),
     },
-    async (c) => {
-      const { orgId, handoffId } = c.req.valid("param");
-      return c.json(await claimHandoff(handoffDeps, c.get("user").id, orgId, handoffId), 200);
-    },
+    async (c, { orgId, handoffId }, userId) => c.json(await claimHandoff(handoffDeps, userId, orgId, handoffId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/browser/handoffs/{handoffId}/done",
+  workspace.post(
+    "/browser/handoffs/{handoffId}/done",
     {
       summary: "Done (or hand back a take over): the agent reads the page again and goes on",
       description: "`note`: what the person wants the agent to know; it reads it as their own words.",
-      request: { params: HandoffParams, body: body(z.object({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() })) },
-      responses: { 200: json(BrowserHandoff), ...errors },
+      params: HandoffParams,
+      body: objectBody({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() }),
+      responses: returns.ok(BrowserHandoff),
     },
-    async (c) => {
-      const { orgId, handoffId } = c.req.valid("param");
+    async (c, { orgId, handoffId }, userId) => {
       const { note } = c.req.valid("json");
-      return c.json(
-        await finishHandoff(handoffDeps, c.get("user").id, orgId, handoffId, { result: "done", note }),
-        200,
-      );
+      return c.json(await finishHandoff(handoffDeps, userId, orgId, handoffId, { result: "done", note }), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/browser/handoffs/{handoffId}/failed",
+  workspace.post(
+    "/browser/handoffs/{handoffId}/failed",
     {
       summary: "Couldn't do it, with an optional note the agent reads",
-      request: { params: HandoffParams, body: body(z.object({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() })) },
-      responses: { 200: json(BrowserHandoff), ...errors },
+      params: HandoffParams,
+      body: objectBody({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() }),
+      responses: returns.ok(BrowserHandoff),
     },
-    async (c) => {
-      const { orgId, handoffId } = c.req.valid("param");
+    async (c, { orgId, handoffId }, userId) => {
       const { note } = c.req.valid("json");
-      return c.json(
-        await finishHandoff(handoffDeps, c.get("user").id, orgId, handoffId, { result: "failed", note }),
-        200,
-      );
+      return c.json(await finishHandoff(handoffDeps, userId, orgId, handoffId, { result: "failed", note }), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/browser/handoffs/{handoffId}/cancel",
+  workspace.post(
+    "/browser/handoffs/{handoffId}/cancel",
     {
       summary: "Cancel an agent's request; it goes on without it",
-      request: { params: HandoffParams },
-      responses: { 200: json(BrowserHandoff), ...errors },
+      params: HandoffParams,
+      responses: returns.ok(BrowserHandoff),
     },
-    async (c) => {
-      const { orgId, handoffId } = c.req.valid("param");
-      return c.json(await cancelHandoff(handoffDeps, c.get("user").id, orgId, handoffId), 200);
-    },
+    async (c, { orgId, handoffId }, userId) => c.json(await cancelHandoff(handoffDeps, userId, orgId, handoffId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/browser/open",
+  workspace.post(
+    "/agents/{agentId}/browser/open",
     {
       summary:
         "Open a site in the agent's browser (the person in control), or go back, forward or reload; a closed browser opens",
       description:
         "Only the person in control (409 `browser.not_in_control` otherwise), and only while the agent may use its browser (`browser:use`) and its computer serves it (403 otherwise). `url`: http(s), a bare host gets https (anything else is 400 `browser.bad_address`); or `go`: the address bar's arrows and reload. A site outside the agent's list is 403 `browser.not_allowed`; a page that fails to load is 400 `browser.open_failed`.",
-      request: { params: AgentParams, body: body(PageTarget) },
+      params: AgentParams,
+      body: body(PageTarget),
       responses: { 204: { description: "Opened" }, ...errors },
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const to = pageTarget(c.req.valid("json"));
-      await openPageInControl(handoffDeps, deps.extras?.sandbox?.machines?.hub, c.get("user").id, orgId, agentId, to);
+      await openPageInControl(handoffDeps, deps.extras?.sandbox?.machines?.hub, userId, orgId, agentId, to);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/agents/{agentId}/browser/inspect",
+  workspace.post(
+    "/agents/{agentId}/browser/inspect",
     {
       summary: "Inspect the DOM element at viewport coordinates (x, y) in the agent's browser for visual annotation",
       description:
         "Read-only CDP inspection outside the daemon lock (docs/adr/doug-0087-browser-annotation-mode.md). Refuses while another person holds private control (`browser.hidden`). Never returns password or sensitive input values.",
-      request: {
-        params: AgentParams,
-        query: SeatQuery,
-        body: body(
-          z.object({
-            x: z.number().finite().min(0).max(100_000),
-            y: z.number().finite().min(0).max(100_000),
-          }),
-        ),
-      },
-      responses: {
-        200: json(
-          z.object({
-            found: z.boolean(),
-            url: z.string().optional(),
-            title: z.string().optional(),
-            viewport: z
+      params: AgentParams,
+      query: SeatQuery,
+      body: objectBody({
+        x: z.number().finite().min(0).max(100_000),
+        y: z.number().finite().min(0).max(100_000),
+      }),
+      responses: returns.object({
+        found: scalar.boolean,
+        url: scalar.optionalText,
+        title: scalar.optionalText,
+        viewport: z
+          .object({
+            width: scalar.number,
+            height: scalar.number,
+            dpr: scalar.optionalNumber,
+          })
+          .optional(),
+        element: z
+          .object({
+            tag: scalar.text,
+            id: scalar.optionalText,
+            classes: z.array(scalar.text).optional(),
+            role: scalar.optionalText,
+            accessibleName: scalar.optionalText,
+            dataTestId: scalar.optionalText,
+            selector: scalar.text,
+            ancestorChain: z.array(scalar.text).optional(),
+            text: scalar.optionalText,
+            outerHtmlSnippet: scalar.optionalText,
+            rect: z.object({ x: scalar.number, y: scalar.number, width: scalar.number, height: scalar.number }),
+            styles: z.record(scalar.text, scalar.text).optional(),
+            framework: z
               .object({
-                width: z.number(),
-                height: z.number(),
-                dpr: z.number().optional(),
-              })
-              .optional(),
-            element: z
-              .object({
-                tag: z.string(),
-                id: z.string().optional(),
-                classes: z.array(z.string()).optional(),
-                role: z.string().optional(),
-                accessibleName: z.string().optional(),
-                dataTestId: z.string().optional(),
-                selector: z.string(),
-                ancestorChain: z.array(z.string()).optional(),
-                text: z.string().optional(),
-                outerHtmlSnippet: z.string().optional(),
-                rect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
-                styles: z.record(z.string(), z.string()).optional(),
-                framework: z
+                kind: z.enum(ANNOTATION_FRAMEWORKS).optional(),
+                component: scalar.optionalText,
+                ancestors: z.array(scalar.text).optional(),
+                source: z
                   .object({
-                    kind: z.enum(ANNOTATION_FRAMEWORKS).optional(),
-                    component: z.string().optional(),
-                    ancestors: z.array(z.string()).optional(),
-                    source: z
-                      .object({
-                        file: z.string(),
-                        line: z.number().optional(),
-                        col: z.number().optional(),
-                      })
-                      .optional(),
+                    file: scalar.text,
+                    line: scalar.optionalNumber,
+                    col: scalar.optionalNumber,
                   })
                   .optional(),
               })
               .optional(),
-          }),
-        ),
-        ...errors,
-      },
+          })
+          .optional(),
+      }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const { x, y } = c.req.valid("json");
       const shared = c.req.valid("query").seat === SHARED_SEAT;
       const live = deps.extras?.browserLive;
       if (!live) throw new ValidationError("Connected computers are not available on this server");
-      const result = await live.inspect(c.get("user").id, orgId, agentId, { x, y }, shared);
+      const result = await live.inspect(userId, orgId, agentId, { x, y }, shared);
       return c.json(result, 200);
     },
   );

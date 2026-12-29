@@ -1,6 +1,7 @@
 import * as Y from "yjs";
+import { inlineNodes, inlineRuns, inTransaction, plainOf, textRuns } from "../rich/xml";
 import { normalizeBlock, normalizeRuns } from "./blocks";
-import type { DocBlock, DocCell, DocParagraph, DocRun } from "./types";
+import type { DocBlock, DocCell, DocParagraph } from "./types";
 
 /**
  * Documents in a `Y.XmlFragment` in y-prosemirror's encoding (ADR 0200), read and written without ProseMirror so the
@@ -17,75 +18,6 @@ import type { DocBlock, DocCell, DocParagraph, DocRun } from "./types";
 
 type Attrs = Record<string, unknown>;
 
-/** y-prosemirror names a mark that may overlap itself `name--<hash>`; ours never do, but read both. */
-const HASHED_MARK = /^(.*)--[a-zA-Z0-9+/=]{8}$/;
-
-const markName = (attribute: string) => HASHED_MARK.exec(attribute)?.[1] ?? attribute;
-
-function runOf(text: string, attributes: Attrs | undefined): DocRun {
-  const run: DocRun = { text };
-  if (!attributes) return run;
-  for (const [attribute, value] of Object.entries(attributes)) {
-    if (value === null || value === undefined) continue;
-    switch (markName(attribute)) {
-      case "bold":
-        run.bold = true;
-        break;
-      case "italic":
-        run.italic = true;
-        break;
-      case "underline":
-        run.underline = true;
-        break;
-      case "strike":
-        run.strike = true;
-        break;
-      case "code":
-        run.code = true;
-        break;
-      case "color": {
-        const color = (value as { color?: unknown }).color;
-        if (typeof color === "string") run.color = color;
-        break;
-      }
-      case "link": {
-        const href = (value as { href?: unknown }).href;
-        if (typeof href === "string") run.link = href;
-        break;
-      }
-    }
-  }
-  return run;
-}
-
-function textRuns(text: Y.XmlText): DocRun[] {
-  const runs: DocRun[] = [];
-  for (const op of text.toDelta() as { insert?: unknown; attributes?: Attrs }[]) {
-    if (typeof op.insert === "string" && op.insert) runs.push(runOf(op.insert, op.attributes));
-  }
-  return runs;
-}
-
-/** An element's inline content as runs: texts, line breaks, and the words of anything else inside. */
-function inlineRuns(node: Y.XmlElement | Y.XmlFragment): DocRun[] {
-  const runs: DocRun[] = [];
-  for (const child of node.toArray()) {
-    if (child instanceof Y.XmlText) runs.push(...textRuns(child));
-    else if (child instanceof Y.XmlElement) {
-      if (child.nodeName === "hard_break") runs.push({ text: "\n" });
-      else runs.push(...inlineRuns(child));
-    }
-  }
-  return runs;
-}
-
-/** The plain text of a node, texts only (a code block's lines). */
-function plainOf(node: Y.XmlElement): string {
-  return inlineRuns(node)
-    .map((r) => r.text)
-    .join("");
-}
-
 const children = (node: Y.XmlElement | Y.XmlFragment) =>
   node.toArray().filter((c): c is Y.XmlElement | Y.XmlText => c instanceof Y.XmlElement || c instanceof Y.XmlText);
 
@@ -95,17 +27,10 @@ function cellOf(cell: Y.XmlElement | Y.XmlText): DocCell {
   for (const child of children(cell)) {
     const block = rawBlock(child, false);
     if (block?.type === "paragraph") blocks.push(block);
-    else if (block) blocks.push({ type: "paragraph", runs: [{ text: wordsOf(child) }] });
+    else if (block) blocks.push({ type: "paragraph", runs: [{ text: plainOf(child) }] });
   }
   return { blocks };
 }
-
-const wordsOf = (node: Y.XmlElement | Y.XmlText) =>
-  node instanceof Y.XmlText
-    ? textRuns(node)
-        .map((r) => r.text)
-        .join("")
-    : plainOf(node);
 
 /** A node as it is stored, before `normalizeBlock` checks it. */
 function rawBlock(node: Y.XmlElement | Y.XmlText, top: boolean): DocBlock | null {
@@ -165,42 +90,6 @@ export function readBlocks(fragment: Y.XmlFragment): DocBlock[] {
   return out;
 }
 
-function markAttributes(run: DocRun): Attrs {
-  const attributes: Attrs = {};
-  if (run.bold) attributes.bold = {};
-  if (run.italic) attributes.italic = {};
-  if (run.underline) attributes.underline = {};
-  if (run.strike) attributes.strike = {};
-  if (run.code) attributes.code = {};
-  if (run.color) attributes.color = { color: run.color };
-  if (run.link) attributes.link = { href: run.link };
-  return attributes;
-}
-
-/** Inline content: texts and line breaks, as y-prosemirror lays them out. */
-function inlineNodes(runs: readonly DocRun[]): (Y.XmlText | Y.XmlElement)[] {
-  const nodes: (Y.XmlText | Y.XmlElement)[] = [];
-  let pending: { insert: string; attributes: Attrs }[] = [];
-  const flush = () => {
-    if (!pending.length) return;
-    const text = new Y.XmlText();
-    text.applyDelta(pending);
-    nodes.push(text);
-    pending = [];
-  };
-  for (const run of normalizeRuns(runs)) {
-    run.text.split("\n").forEach((part, i) => {
-      if (i > 0) {
-        flush();
-        nodes.push(new Y.XmlElement("hard_break"));
-      }
-      if (part) pending.push({ insert: part, attributes: markAttributes(run) });
-    });
-  }
-  flush();
-  return nodes;
-}
-
 function element(name: string, attrs: Attrs, content: (Y.XmlText | Y.XmlElement)[] = []): Y.XmlElement {
   const node = new Y.XmlElement<Record<string, string>>(name);
   for (const [key, value] of Object.entries(attrs)) {
@@ -214,7 +103,7 @@ function paragraphElement(block: DocParagraph): Y.XmlElement {
   return element(
     "paragraph",
     { id: block.id, align: block.align, level: block.level ?? 0, list: block.list },
-    inlineNodes(block.runs),
+    inlineNodes(normalizeRuns(block.runs)),
   );
 }
 
@@ -227,7 +116,11 @@ export function blockElement(block: DocBlock): Y.XmlElement {
     case "paragraph":
       return paragraphElement(block);
     case "heading":
-      return element("heading", { id: block.id, align: block.align, level: block.level }, inlineNodes(block.runs));
+      return element(
+        "heading",
+        { id: block.id, align: block.align, level: block.level },
+        inlineNodes(normalizeRuns(block.runs)),
+      );
     case "blockquote":
       return element("blockquote", { id: block.id }, block.blocks.map(blockElement));
     case "code_block": {
@@ -256,12 +149,6 @@ export function blockElement(block: DocBlock): Y.XmlElement {
         ),
       );
   }
-}
-
-function inTransaction(fragment: Y.XmlFragment, origin: unknown, fn: () => void): void {
-  const doc = fragment.doc;
-  if (doc) doc.transact(fn, origin);
-  else fn();
 }
 
 /**

@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { resources } from "@dougbot/i18n";
 import { LOCALES } from "@dougbot/i18n/locale";
+import { AGENT_ONLY_NOTICES as agentOnly, isQuietNotice, QUIET_NOTICES } from "@dougbot/ui/message-notices";
 import i18next, { type TFunction } from "i18next";
 import type { Message } from "../src/index";
 import { latestText, previewBody } from "../src/lib/message-body";
@@ -276,11 +275,6 @@ describe("what people read of a notice", () => {
     url: "https://github.com/acme/app/pull/12#issuecomment-1",
   };
   const AGENT_TEXT = "Check run 42 via github_actions_list and tell #releases";
-  const engineKinds = [
-    ...(readFileSync(join(import.meta.dir, "../../engine/src/notices.ts"), "utf8")
-      .match(/export type NoticeKind =([^;]+);/)?.[1]
-      ?.matchAll(/"(\w+)"/g) ?? []),
-  ].map((m) => m[1]);
   const leaf = (code: string, key: string) =>
     key
       .split(".")
@@ -289,8 +283,15 @@ describe("what people read of a notice", () => {
         resources[code as keyof typeof resources]?.translation,
       );
 
-  test("the apps know every kind the server writes", () => {
-    expect([...NOTICE_KINDS].sort() as string[]).toEqual(engineKinds.sort() as string[]);
+  test("every engine notice has a single audience and SQL and client classifications agree", () => {
+    expect([...AGENT_ONLY_NOTICES]).toEqual([...agentOnly]);
+    for (const kind of [...NOTICE_KINDS, "unknown", "__proto__", "constructor"]) {
+      const privateRow = agentOnly.some((k) => k === kind);
+      const quiet = QUIET_NOTICES.some((k) => k === kind);
+      expect(privateRow && quiet).toBe(false);
+      expect(isAgentOnlyNotice({ notice: { kind } })).toBe(privateRow);
+      expect(isQuietNotice({ notice: { kind } })).toBe(privateRow || quiet);
+    }
   });
 
   test("every kind people see has its own words in every language, and never the text written for the agent", () => {

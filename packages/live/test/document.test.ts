@@ -33,36 +33,13 @@ import { DOC_SCHEMA_SPEC } from "../src/document/schema";
 import { LiveEditError } from "../src/errors";
 import { initLiveDoc } from "../src/kinds";
 import { LOCAL, SYSTEM } from "../src/origins";
+import { corpusRandom, dump, fragments, inlineJson, type PMJson } from "./prosemirror";
 
 /** The web's schema: the shared spec as a ProseMirror schema (the web only adds how things look). */
 const schema = new Schema({
   nodes: DOC_SCHEMA_SPEC.nodes as unknown as Record<string, never>,
   marks: DOC_SCHEMA_SPEC.marks,
 });
-
-type PMJson = { type: string; attrs?: Record<string, unknown>; content?: PMJson[]; text?: string; marks?: unknown[] };
-
-function marksJson(run: DocRun): { type: string; attrs?: Record<string, unknown> }[] {
-  const marks: { type: string; attrs?: Record<string, unknown> }[] = [];
-  if (run.bold) marks.push({ type: "bold" });
-  if (run.italic) marks.push({ type: "italic" });
-  if (run.underline) marks.push({ type: "underline" });
-  if (run.strike) marks.push({ type: "strike" });
-  if (run.code) marks.push({ type: "code" });
-  if (run.color) marks.push({ type: "color", attrs: { color: run.color } });
-  if (run.link) marks.push({ type: "link", attrs: { href: run.link } });
-  return marks;
-}
-
-const inlineJson = (runs: readonly DocRun[]): PMJson[] =>
-  runs.flatMap((run) =>
-    run.text
-      .split("\n")
-      .flatMap((part, i): PMJson[] => [
-        ...(i > 0 ? [{ type: "hard_break" }] : []),
-        ...(part ? [{ type: "text", text: part, marks: marksJson(run) }] : []),
-      ]),
-  );
 
 const paragraphJson = (p: DocParagraph): PMJson => ({
   type: "paragraph",
@@ -113,18 +90,6 @@ const docJson = (blocks: readonly DocBlock[]): PMJson => ({
   type: "doc",
   content: (blocks.length ? blocks : [{ type: "paragraph", runs: [] } as DocBlock]).map(blockJson),
 });
-
-/** A fragment's structure, exactly: names, attributes, and each text's inserts with their attributes. */
-function dump(node: Y.XmlFragment | Y.XmlElement | Y.XmlText): unknown {
-  if (node instanceof Y.XmlText) return { delta: node.toDelta() };
-  const children = node.toArray().map((child) => dump(child as Y.XmlElement | Y.XmlText));
-  return node instanceof Y.XmlElement ? { name: node.nodeName, attrs: node.getAttributes(), children } : children;
-}
-
-function fragments(): { ours: Y.XmlFragment; theirs: Y.XmlFragment } {
-  const doc = new Y.Doc();
-  return { ours: doc.getXmlFragment("ours"), theirs: doc.getXmlFragment("theirs") };
-}
 
 /** Writes with our writer and with y-prosemirror, and checks all four directions agree. */
 function expectSameEncoding(input: DocBlock[]): void {
@@ -226,12 +191,7 @@ describe("our encoding is y-prosemirror's", () => {
   test.each(CORPUS)("%s", (_name, blocks) => expectSameEncoding(blocks));
 
   test("random documents", () => {
-    let seed = 4242;
-    const rand = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
-    const pick = <T>(items: readonly T[]): T => items[Math.floor(rand() * items.length)] as T;
+    const { rand, pick } = corpusRandom(4242);
     const words = ["alpha", "beta ", " gamma", "δ", "🙂", "x\ny", "\n", "  ", "z"];
     const runs = (): DocRun[] => {
       const out: DocRun[] = [];
@@ -476,12 +436,7 @@ describe("Markdown", () => {
   });
 
   test("random documents settle after one pass", () => {
-    let seed = 99;
-    const rand = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
-    const pick = <T>(items: readonly T[]): T => items[Math.floor(rand() * items.length)] as T;
+    const { rand, pick } = corpusRandom(99);
     const words = ["alpha", "beta gamma", "x*y", "a_b", "[c]", "#h", "1. n", "- d", "`t`", "|", "ç", "~", "<b>", "\\"];
     for (let n = 0; n < 200; n++) {
       const blocks: DocBlock[] = [];

@@ -3,6 +3,8 @@ export type Theme = "light" | "dark";
 /** On <html> while the theme changes: tokens.css turns every transition off under it. */
 export const THEME_SWITCHING_ATTR = "data-theme-switching";
 
+const switching = new WeakMap<HTMLElement, () => void>();
+
 /**
  * Sets `data-theme` on <html> in one frame. Every control eases its color, background and shadow on hover at its own
  * speed, so a theme change under live transitions left buttons and rows fading for ~180 ms while the page around them
@@ -12,7 +14,12 @@ export function switchTheme(theme: Theme, root: HTMLElement = document.documentE
   if (root.dataset.theme === theme) return;
   root.setAttribute(THEME_SWITCHING_ATTR, "");
   root.dataset.theme = theme;
-  const release = () => root.removeAttribute(THEME_SWITCHING_ATTR);
+  const release = () => {
+    if (switching.get(root) !== release) return;
+    switching.delete(root);
+    root.removeAttribute(THEME_SWITCHING_ATTR);
+  };
+  switching.set(root, release);
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(release));
   else setTimeout(release, 0);
 }

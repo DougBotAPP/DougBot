@@ -1614,7 +1614,7 @@ export const connectorGrantValidator = async (
 ): Promise<string | null> => {
   if (!grant.connectionId) return null;
   const [c] = await db
-    .select()
+    .select({ id: connectorConnections.id, connector: connectorConnections.connector })
     .from(connectorConnections)
     .where(
       and(
@@ -1623,19 +1623,24 @@ export const connectorGrantValidator = async (
         isNull(connectorConnections.revokedAt),
       ),
     );
+  return connectorScopeProblem(c, grant.scope);
+};
+
+/** A save already has this workspace's active connections. Validate the entire scope against that same list. */
+export function connectorScopeProblem(c: Pick<ConnectorConnection, "id" | "connector"> | undefined, scope: string) {
   if (!c) return "connectionId is not an active connection of this organization";
   if (c.connector.startsWith("custom:")) {
-    return grant.scope === `custom:${c.id}:read` || grant.scope === `custom:${c.id}:write`
+    return scope === `custom:${c.id}:read` || scope === `custom:${c.id}:write`
       ? null
-      : `Unknown scope ${grant.scope} for this server`;
+      : `Unknown scope ${scope} for this server`;
   }
-  const def = CONNECTOR_CATALOG[c.connector];
-  const [prefix, scope] = grant.scope.split(":");
-  if (!def || prefix !== c.connector || !scope || !Object.hasOwn(def.scopes, scope)) {
-    return `Unknown scope ${grant.scope} for ${c.connector}`;
+  const def = Object.hasOwn(CONNECTOR_CATALOG, c.connector) ? CONNECTOR_CATALOG[c.connector] : undefined;
+  const prefix = `${c.connector}:`;
+  if (!def || !scope.startsWith(prefix) || !Object.hasOwn(def.scopes, scope.slice(prefix.length))) {
+    return `Unknown scope ${scope} for ${c.connector}`;
   }
   return null;
-};
+}
 
 /** The PKCE verifier an authorization was started with (a Composio sign-in has none). */
 async function stateVerifier(deps: ConnectorDeps, row: typeof oauthStates.$inferSelect) {

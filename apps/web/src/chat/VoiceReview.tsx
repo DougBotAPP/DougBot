@@ -1,15 +1,12 @@
 import { useApi } from "@dougbot/client";
+import { useVoiceReview, type VoiceReviewOutcome } from "@dougbot/client/lib/use-voice-review";
 import {
   resetVoiceReview,
   setVoiceReviewValue,
   type VoiceReviewDraft,
-  type VoiceReviewResult,
-  type VoiceReviewSend,
   voiceFactKey,
-  voiceReviewDraft,
   voiceReviewFieldState,
   voiceReviewParts,
-  voiceReviewResult,
 } from "@dougbot/client/lib/voice-review";
 import {
   Button,
@@ -22,15 +19,12 @@ import {
   VoicePlayer,
   type VoiceTake,
 } from "@dougbot/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import "./voice-review.css";
 
 /** What the dialog hands back when the person sends. */
-export type VoiceReviewOutcome =
-  | { send: "audio"; result: VoiceReviewResult }
-  | { send: "text"; result: VoiceReviewResult }
-  | { send: "asRecorded" };
+export type { VoiceReviewOutcome };
 
 /**
  * The voice eraser (ADR 0100, addendum 2026-12-15): a take read back before it goes. Its words (`voice.dictate`, the
@@ -58,41 +52,19 @@ export function VoiceReview({
 }) {
   const { t } = useTranslation();
   const api = useApi();
-  const [state, setState] = useState<"reading" | "failed" | "ready">("reading");
-  const [draft, setDraft] = useState<VoiceReviewDraft | null>(null);
-  const [send, setSend] = useState<VoiceReviewSend>("audio");
-  const [attempt, setAttempt] = useState(0);
   const url = useMemo(() => URL.createObjectURL(take.blob), [take.blob]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per take and per "Tentar de novo" (`attempt`)
-  useEffect(() => {
-    let live = true;
-    setState("reading");
-    const dictate = api.voice.dictate;
-    if (!dictate) {
-      setState("failed");
-      return;
-    }
-    dictate(orgId, channelId, { blob: take.blob, durationMs: take.durationMs, language })
-      .then(({ text }) => {
-        if (!live) return;
-        setDraft(voiceReviewDraft(text, names));
-        setState("ready");
-      })
-      .catch(() => {
-        if (live) setState("failed");
-      });
-    return () => {
-      live = false;
-    };
-  }, [take, attempt]);
-
-  const outcome = draft ? voiceReviewResult(draft) : null;
-  const ok = outcome?.ok ? outcome.result : null;
-  const nothing = state === "ready" && draft !== null && !draft.said;
-  const changes = ok?.changes ?? [];
-  const canSend = state === "ready" && Boolean(ok);
+  const { state, draft, setDraft, send, setSend, retry, ok, nothing, changes } = useVoiceReview(
+    take,
+    async () => {
+      const dictate = api.voice.dictate;
+      if (!dictate) throw new Error("Dictation unavailable");
+      return (await dictate(orgId, channelId, { blob: take.blob, durationMs: take.durationMs, language })).text;
+    },
+    names,
+  );
+  const canSend = !!ok;
 
   const go = () => {
     if (ok) onDone({ send, result: ok });
@@ -144,7 +116,7 @@ export function VoiceReview({
         {state === "failed" && (
           <div className="voice-review__state voice-review__state--failed" role="alert">
             <span>{t("voiceReview.failed")}</span>
-            <Button variant="default" size="sm" icon="refresh" onClick={() => setAttempt((n) => n + 1)}>
+            <Button variant="default" size="sm" icon="refresh" onClick={retry}>
               {t("voiceReview.retry")}
             </Button>
           </div>

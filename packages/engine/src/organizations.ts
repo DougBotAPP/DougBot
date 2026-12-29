@@ -13,9 +13,9 @@ import {
   ne,
   not,
   or,
-  rowsOf,
   schema,
   sql,
+  textArray,
 } from "@dougbot/db";
 import { type AppLocale, appLocale, isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import type * as AppApi from "@dougbot/ui/app-api";
@@ -25,7 +25,7 @@ import { dropAgentRules } from "./approval-rules";
 import { revokeMemberApps } from "./apps/revoke";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches, cachesEnabled } from "./cache";
+import { cached, caches, cachesEnabled, preparedFor } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
@@ -50,9 +50,11 @@ import { ConflictError, ForbiddenError, UnauthorizedError, ValidationError } fro
 import { publishOrgEvent } from "./events";
 import { deleteGifKey } from "./gif-key";
 import { deleteGitHubAppSettings } from "./git/github-app-settings";
+import { forgetHandleCaches, freeHandle, HANDLE_PATTERN, takenHandles, withHandleLock } from "./handles";
 import {
   invitableAgentIds,
   invitableChannelIds,
+  invitationTeam,
   inviteLinkFull,
   joinChannels,
   startWith,
@@ -70,7 +72,14 @@ import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } fro
 import { settlePlansOfOwners } from "./plan-access";
 import { ensureRightHand, followOwner } from "./right-hand";
 import { queueWelcome } from "./right-hand-welcome";
-import { addMemberRolesInTx, createDefaultRoles, givableRoleIds, rolesStillThere, stillGivableRoleIds } from "./roles";
+import {
+  addMemberRolesInTx,
+  createDefaultRoles,
+  givableRoleIds,
+  rolesStillThere,
+  stillGivableRoleIds,
+  stillGivableRoles,
+} from "./roles";
 import { hiddenToolsOf, type WorkspaceTool } from "./sidebar-items";
 import {
   accountClosed,
@@ -104,7 +113,6 @@ const {
   accounts,
   agents,
   instanceTelemetry,
-  orgRoles,
 } = schema;
 
 /** Whether a person owns the workspace (ADR 0085); what a member may do comes from their roles (`roles.ts`). */
@@ -177,10 +185,8 @@ const withPermissions = ({ keys, ...row }: MembershipRow): Membership => ({
 });
 
 /** A member's roles (`org_roles` ids), not `everyone`. */
-export const MEMBER_ROLE_IDS = sql<
-  string[]
->`coalesce((select array_agg(mr.role_id::text) from organization_member_roles mr
-    where mr.org_id = ${organizationMembers.orgId} and mr.user_id = ${organizationMembers.userId}), '{}'::text[])`;
+export const MEMBER_ROLE_IDS = sql<string[]>`array(select mr.role_id::text from organization_member_roles mr
+    where mr.org_id = ${organizationMembers.orgId} and mr.user_id = ${organizationMembers.userId})`;
 
 const ROLE_COLUMNS = {
   keys: memberKeysSql({ orgId: organizationMembers.orgId, userId: organizationMembers.userId }),
@@ -246,6 +252,7 @@ export async function getMembership(
   orgId: string,
   options: { includeBlocked?: boolean } = {},
 ): Promise<Membership | null> {
+  orgId = orgId.toLowerCase();
   const load = async () => {
     const [row] = await db
       .select({
@@ -268,8 +275,7 @@ export async function getMembership(
     return row ? withPermissions(row) : null;
   };
   // `includeBlocked` reads come before acting on the person, and a transaction's read may never commit: both fresh.
-  if (options.includeBlocked || "rollback" in db) return load();
-  return (await caches.membership.getOrLoad(`${orgId}:${userId}`, load, (m) => m !== null)) as Membership | null;
+  return options.includeBlocked ? load() : cached(db, caches.membership, `${orgId}:${userId}`, load, (m) => m !== null);
 }
 
 /**
@@ -547,14 +553,10 @@ export async function updateOrganization(
 }
 
 export async function getOrganization(db: Database, orgId: string) {
-  if ("rollback" in db) {
+  return cached(db, caches.orgs, `${orgId}:`, async () => {
     const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
     return row ?? null;
-  }
-  return (await caches.orgs.getOrLoad(`${orgId}:`, async () => {
-    const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
-    return row ?? null;
-  })) as typeof organizations.$inferSelect | null;
+  });
 }
 
 // ── Sign-up policy (ADR 0006) ────────────────────────────────────────────────
@@ -596,8 +598,7 @@ export async function pinnedOwner(db: Database): Promise<string | null> {
       .returning({ owner: instanceTelemetry.ownerUserId });
     return pinned?.owner ?? first;
   };
-  if ("rollback" in db) return load();
-  return (await caches.pinnedOwner.getOrLoad("owner", load, (v) => v !== null)) as string | null;
+  return cached(db, caches.pinnedOwner, "owner", load, (v) => v !== null);
 }
 
 /** Who may create an account (ADR 0006): see `isSignupAllowed`. */
@@ -722,12 +723,8 @@ export async function signInOptions(
   now = new Date(),
 ) {
   const stored = email.trim().toLowerCase();
-  const rows = await db
-    .select({ providerId: accounts.providerId })
-    .from(users)
-    .leftJoin(accounts, eq(accounts.userId, users.id))
-    .where(eq(users.email, stored));
-  if (rows.length === 0) {
+  const { exists: account, password, providers } = await signInMethods(db, stored);
+  if (!account) {
     const canSignUp = (await signupAdmission(db, email, policy, { access, now })) !== null;
     const link = canSignUp ? null : await earlyAccessLink(db, access);
     return {
@@ -738,13 +735,7 @@ export async function signInOptions(
       ...(link && link.email === stored && link.expiresAt <= now ? { accessExpired: true as const } : {}),
     };
   }
-  const ids = rows.map((r) => r.providerId).filter((id): id is string => id !== null);
-  return {
-    account: true,
-    password: ids.includes("credential"),
-    providers: [...new Set(ids.filter((id) => SIGN_IN_PROVIDERS.has(id)))] as SignInProvider[],
-    canSignUp: false,
-  };
+  return { account, password, providers, canSignUp: false };
 }
 
 /** Whether the account signs in with a password (its credential row has one). */
@@ -780,48 +771,117 @@ export async function onUserCreated(db: Database, userId: string) {
 
 // ── Members ──────────────────────────────────────────────────────────────────
 
-/** Members with their handle and time zone (the org's when they didn't pick one). */
-export async function listMembers(db: Database, orgId: string) {
-  const query = () =>
-    db
-      .select({
-        userId: users.id,
-        name: users.name,
-        email: users.email,
-        image: users.image,
-        role: organizationMembers.role,
-        /** Their roles (`org_roles`), not `everyone`; ordered by the apps. */
-        roleIds: MEMBER_ROLE_IDS,
-        joinedAt: organizationMembers.createdAt,
-        lastSeenAt: organizationMembers.lastSeenAt,
-        handle: organizationMembers.handle,
-        availability: organizationMembers.availability,
-        statusText: organizationMembers.statusText,
-        statusEmoji: organizationMembers.statusEmoji,
-        statusUntil: organizationMembers.statusUntil,
-        ownTimezone: organizationMembers.timezone,
-        orgTimezone: schema.organizationSettings.timezone,
-      })
-      .from(organizationMembers)
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizationMembers.orgId))
-      .where(and(eq(organizationMembers.orgId, orgId), isNull(users.deletionDueAt)))
-      .orderBy(asc(organizationMembers.createdAt));
-  let rows = await query();
-  if (rows.some((r) => !r.handle)) {
-    for (const r of rows) if (!r.handle) await assignHandle(db, orgId, r.userId);
-    rows = await query();
-  }
-  return rows.map(({ ownTimezone, orgTimezone, handle, ...r }) => ({
-    ...r,
-    /** The photo uploaded here (`PUT …/me/avatar`); `image` may also be a sign-in provider's. */
-    avatarUrl: r.image?.startsWith("/api/app/avatars/") ? r.image : null,
-    handle: handle ?? "",
-    timezone: ownTimezone ?? orgTimezone ?? "UTC",
-  }));
+const missingHandle = or(isNull(organizationMembers.handle), eq(organizationMembers.handle, ""));
+
+function prepareMembers(db: Database, profile: boolean) {
+  const orgId = sql.placeholder("orgId");
+  return db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      image: users.image,
+      role: organizationMembers.role,
+      /** Their roles (`org_roles`), not `everyone`; ordered by the apps. */
+      roleIds: MEMBER_ROLE_IDS,
+      joinedAt: organizationMembers.createdAt,
+      lastSeenAt: organizationMembers.lastSeenAt,
+      handle: sql<string>`coalesce(${organizationMembers.handle}, '')`,
+      availability: organizationMembers.availability,
+      statusText: organizationMembers.statusText,
+      statusEmoji: organizationMembers.statusEmoji,
+      statusUntil: organizationMembers.statusUntil,
+      avatarUrl: sql<string | null>`case when starts_with(${users.image}, '/api/app/avatars/') then ${users.image} end`,
+      timezone: sql<string>`coalesce(${organizationMembers.timezone},
+        (select timezone from ${schema.organizationSettings} where org_id = ${orgId}::uuid), 'UTC')`,
+    })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(
+      and(
+        eq(organizationMembers.orgId, orgId),
+        // A bare IS NULL with no statistics estimates just one visible user. A cached plan then
+        // scans every account per member as the workspace grows. CASE keeps the indexed join.
+        sql`case when ${users.deletionDueAt} is null then true else false end`,
+        // Profile saves assign any outstanding handles in join order, including earlier members'.
+        profile ? or(eq(organizationMembers.userId, sql.placeholder("userId")), missingHandle) : undefined,
+      ),
+    )
+    .orderBy(asc(organizationMembers.createdAt))
+    .prepare(profile ? "member_profile" : "member_list");
 }
 
-export const PERSON_HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
+const rosters = preparedFor((db) => prepareMembers(db, false));
+const profiles = preparedFor((db) => prepareMembers(db, true));
+
+async function memberRows(db: Database, orgId: string, userId?: string) {
+  const statement = userId === undefined ? rosters(db) : profiles(db);
+  return withHandles(db, orgId, () => statement.execute({ orgId, userId }));
+}
+
+async function withHandles<T extends { handle: string | null }>(
+  db: Database,
+  orgId: string,
+  query: () => Promise<T[]>,
+) {
+  const rows = await query();
+  if (rows.every((r) => r.handle)) return rows;
+  await fillHandles(db, orgId);
+  return query();
+}
+
+/** Names for tool results and resolving people. Skip profile, presence and role fields. */
+export async function memberNames(db: Database, orgId: string, filter: { ids?: string[]; names?: Set<string> } = {}) {
+  const { ids, names } = filter;
+  if (ids?.length === 0 || names?.size === 0) return [];
+  // ASCII folds identically in JS and the C locale. Retain all non-ASCII candidates for JS
+  // (even K lowercases to ASCII), and any missing handles that need assigning before the match.
+  const possible =
+    names &&
+    or(
+      missingHandle,
+      ...[organizationMembers.handle, users.name, users.email].map(
+        (field) =>
+          sql`(octet_length(${field})<>length(${field}) or lower(${field} collate "C")=any(${textArray([...names])}))`,
+      ),
+    );
+  return withHandles(db, orgId, () =>
+    db
+      .select({ userId: users.id, name: users.name, email: users.email, handle: organizationMembers.handle })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(
+        and(
+          eq(organizationMembers.orgId, orgId),
+          isNull(users.deletionDueAt),
+          possible,
+          ids ? inArray(organizationMembers.userId, ids) : undefined,
+        ),
+      )
+      .orderBy(...(names || ids ? [] : [asc(organizationMembers.createdAt)])),
+  );
+}
+
+export function workspaceNames(db: Database, orgId: string) {
+  return Promise.all([
+    memberNames(db, orgId),
+    db
+      .select({ id: agents.id, name: agents.name, handle: agents.handle })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt))),
+  ]);
+}
+
+/** Members with their handle and time zone (the org's when they didn't pick one). */
+export function listMembers(db: Database, orgId: string) {
+  return memberRows(db, orgId);
+}
+
+export async function memberProfile(db: Database, orgId: string, userId: string) {
+  return (await memberRows(db, orgId, userId)).find((r) => r.userId === userId);
+}
+
+export const PERSON_HANDLE_PATTERN = HANDLE_PATTERN;
 
 /** "Ana Souza" → "ana"; "João" → "joao"; falls back to the email's local part. */
 export function handleBase(name: string, email: string) {
@@ -839,31 +899,51 @@ export function handleBase(name: string, email: string) {
 
 /** Gives a member a handle unique in the org (`ana`, `ana-2`…), unless they have one. */
 export async function assignHandle(db: Executor, orgId: string, userId: string) {
-  const [row] = await db
-    .select({ handle: organizationMembers.handle, name: users.name, email: users.email })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  if (!row || row.handle) return row?.handle ?? null;
-  const base = handleBase(row.name, row.email);
-  const like = `${base}%`;
-  // Agents' handles too, the ones they had before a rename included: those still reach the agent.
-  const taken = new Set(
-    rowsOf<{ handle: string }>(
-      await db.execute(sql`select handle from ${organizationMembers}
-          where org_id = ${orgId}::uuid and handle like ${like}
-        union select handle from ${agents} where org_id = ${orgId}::uuid and handle like ${like}
-        union select h from ${agents} cross join unnest(previous_handles) as u(h)
-          where org_id = ${orgId}::uuid and h like ${like}`),
-    ).map((r) => r.handle),
-  );
-  let handle = base;
-  for (let n = 2; taken.has(handle); n++) handle = `${base}-${n}`;
-  await db
-    .update(organizationMembers)
-    .set({ handle })
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  return handle;
+  return fillHandles(db, orgId, userId);
+}
+
+async function fillHandles(db: Executor, orgId: string, userId?: string) {
+  let changed = false;
+  const result = await withHandleLock(db, orgId, async (tx) => {
+    // Recheck after the lock. A concurrent profile edit or directory read may have filled the gaps.
+    const person = tx
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(users)
+      .where(
+        and(eq(users.id, organizationMembers.userId), userId === undefined ? isNull(users.deletionDueAt) : undefined),
+      )
+      .limit(1)
+      .as("person");
+    const rows = await tx
+      .select({ id: person.id, handle: organizationMembers.handle, name: person.name, email: person.email })
+      .from(organizationMembers)
+      .innerJoinLateral(person, sql`true`)
+      .where(
+        and(
+          eq(organizationMembers.orgId, orgId),
+          userId === undefined ? missingHandle : eq(organizationMembers.userId, userId),
+        ),
+      )
+      .orderBy(asc(organizationMembers.createdAt), asc(organizationMembers.userId));
+    const first = rows[0];
+    if (!first || first.handle) return first?.handle ?? null;
+    const bases = rows.map((r) => handleBase(r.name, r.email));
+    const taken = await takenHandles(tx, orgId, undefined, rows.length === 1 ? bases[0] : undefined);
+    // Each base is alphanumeric. Once a suffix is occupied it stays occupied for this batch.
+    const next = new Map<string, number>();
+    const handles = bases.map((base) => {
+      const handle = taken.has(base) ? freeHandle(base, taken, next) : base;
+      taken.add(handle);
+      return handle;
+    });
+    await tx.execute(sql`update ${organizationMembers} m set handle = h.handle
+      from unnest(${textArray(rows.map((r) => r.id))}, ${textArray(handles)}) as h(id,handle)
+      where m.org_id = ${orgId}::uuid and m.user_id=h.id and (m.handle is null or m.handle='')`);
+    changed = true;
+    return handles[0] ?? null;
+  });
+  if (changed) forgetHandleCaches(orgId);
+  return result;
 }
 
 /** A person changes their own handle (unique in the org, not an agent's) or time zone (null = the org's). */
@@ -874,52 +954,59 @@ export async function updateMyProfile(
   input: { handle?: string; timezone?: string | null },
 ) {
   await requirePermission(db, userId, orgId, "read");
-  const set: { handle?: string; timezone?: string | null } = {};
-  if (input.handle !== undefined) {
-    const handle = input.handle.trim().replace(/^@/, "").toLowerCase();
-    if (!PERSON_HANDLE_PATTERN.test(handle)) {
-      throw new ValidationError("handle: 2 to 32 lowercase letters, numbers, - or _", "handle.invalid", {
-        min: 2,
-        max: 32,
-      });
-    }
-    // An agent's handle, or one it had before a rename: that one still names it.
-    const [agent] = await db
-      .select({ id: schema.agents.id })
-      .from(schema.agents)
-      .where(
-        and(
-          eq(schema.agents.orgId, orgId),
-          or(eq(schema.agents.handle, handle), arrayContains(schema.agents.previousHandles, [handle])),
-          isNull(schema.agents.archivedAt),
-        ),
-      );
-    if (agent) throw new ConflictError(`@${handle} belongs to an agent`, "handle.taken_by_agent", { handle });
-    const [other] = await db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.handle, handle)));
-    if (other && other.userId !== userId) throw new ConflictError(`@${handle} is taken`, "handle.taken", { handle });
-    set.handle = handle;
-  }
-  if (input.timezone !== undefined) {
-    if (input.timezone !== null) {
-      try {
-        new Intl.DateTimeFormat("en-US", { timeZone: input.timezone });
-      } catch {
-        throw new ValidationError("timezone must be an IANA time zone");
+  const save = async (db: Executor) => {
+    const set: { handle?: string; timezone?: string | null } = {};
+    if (input.handle !== undefined) {
+      const handle = input.handle.trim().replace(/^@/, "").toLowerCase();
+      if (!PERSON_HANDLE_PATTERN.test(handle)) {
+        throw new ValidationError("handle: 2 to 32 lowercase letters, numbers, - or _", "handle.invalid", {
+          min: 2,
+          max: 32,
+        });
       }
+      // An agent's handle, or one it had before a rename: that one still names it.
+      const [agent] = await db
+        .select({ id: schema.agents.id })
+        .from(schema.agents)
+        .where(
+          and(
+            eq(schema.agents.orgId, orgId),
+            or(eq(schema.agents.handle, handle), arrayContains(schema.agents.previousHandles, [handle])),
+            isNull(schema.agents.archivedAt),
+          ),
+        );
+      if (agent) throw new ConflictError(`@${handle} belongs to an agent`, "handle.taken_by_agent", { handle });
+      const [other] = await db
+        .select({ userId: organizationMembers.userId })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.handle, handle)));
+      if (other && other.userId !== userId) throw new ConflictError(`@${handle} is taken`, "handle.taken", { handle });
+      set.handle = handle;
     }
-    set.timezone = input.timezone;
+    if (input.timezone !== undefined) {
+      if (input.timezone !== null) {
+        try {
+          new Intl.DateTimeFormat("en-US", { timeZone: input.timezone });
+        } catch {
+          throw new ValidationError("timezone must be an IANA time zone");
+        }
+      }
+      set.timezone = input.timezone;
+    }
+    if (Object.keys(set).length > 0) {
+      await db
+        .update(organizationMembers)
+        .set(set)
+        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
+      caches.zones.delete(`${orgId}:${userId}`);
+    }
+  };
+  if (input.handle === undefined) await save(db);
+  else {
+    await withHandleLock(db, orgId, save);
+    forgetHandleCaches(orgId);
   }
-  if (Object.keys(set).length > 0) {
-    await db
-      .update(organizationMembers)
-      .set(set)
-      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-    caches.zones.delete(`${orgId}:${userId}`);
-  }
-  const me = (await listMembers(db, orgId)).find((m) => m.userId === userId);
+  const me = await memberProfile(db, orgId, userId);
   if (!me) throw new ForbiddenError("You are not a member of this organization");
   return me;
 }
@@ -982,7 +1069,7 @@ export async function setAgentStyle(db: Database, userId: string, orgId: string,
 /** How conversations look to the person in this workspace, on every device. Only the keys in `patch` change. */
 export async function setChatPrefs(db: Database, userId: string, orgId: string, patch: ChatPrefs) {
   await requirePermission(db, userId, orgId, "read");
-  return (await saveChatPrefs(db, orgId, userId, chatPrefsOf(patch))) ?? {};
+  return (await saveChatPrefs(db, orgId, userId, patch)) ?? {};
 }
 
 /** The languages of the app (`users.locale`): emails and pushes are written in it. */
@@ -1089,7 +1176,7 @@ async function ownerCount(db: Pick<Database, "select">, orgId: string) {
  * restore and purge take it, so each sees the others' commits.
  */
 export const lockOrgMembers = (tx: Executor, orgId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-members:${orgId}`}))`);
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-members:${orgId.toLowerCase()}`}))`);
 
 /**
  * The lock on what workspaces a person has: creating one, restoring one and deleting their account take it first, so
@@ -1159,12 +1246,13 @@ export async function changeMemberRole(
   /** `via`: the people card it was applied from (the audit's "via", `memberCardVia`). */
   options: { pubsub?: PubSub; via?: string } = {},
 ) {
-  await requirePermission(db, actorId, orgId, "manage_owners");
-  const target = await getMembership(db, targetUserId, orgId, { includeBlocked: true });
-  const via = await memberCardVia(db, orgId, options.via, targetUserId);
-  if (!target) throw new ConflictError("That user is not a member");
+  orgId = orgId.toLowerCase();
   await db.transaction(async (tx) => {
     await lockOrgMembers(tx, orgId);
+    await requirePermission(tx, actorId, orgId, "manage_owners");
+    const target = await getMembership(tx, targetUserId, orgId, { includeBlocked: true });
+    const via = await memberCardVia(tx, orgId, options.via, targetUserId);
+    if (!target) throw new ConflictError("That user is not a member");
     if (target.role === "owner" && role !== "owner" && (await ownerCount(tx, orgId)) <= 1) {
       throw new ConflictError("An organization needs at least one owner");
     }
@@ -1298,9 +1386,7 @@ export async function removeMember(
   /** `via`: the people card it was applied from (the audit's "via", `memberCardVia`). */
   options: { pubsub?: PubSub; via?: string } = {},
 ) {
-  const target = await removableMember(db, actorId, orgId, targetUserId);
-  if (!target) return;
-  const via = await memberCardVia(db, orgId, options.via, targetUserId);
+  orgId = orgId.toLowerCase();
   // Loaded here: these modules build on this one.
   const { announceReleasedAccounts, forgetAgents, releaseMemberAccounts } = await import("./machine-accounts");
   const { announceRemovedMachine, detachMachine, personalMachines, publishMachineAgentsChanged } = await import(
@@ -1314,147 +1400,147 @@ export async function removeMember(
   const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { dropMemberDashboards } = await import("./dashboards/service");
-  const { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks } = await db.transaction(
-    async (tx) => {
-      await lockOrgMembers(tx, orgId);
-      if (target.role === "owner" && (await ownerCount(tx, orgId)) <= 1) {
-        throw new ConflictError("An organization needs at least one owner. Transfer ownership first.");
-      }
-      await tx
-        .delete(organizationMembers)
-        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, targetUserId)));
-      // Leaving the organization also leaves its channels.
-      await tx
-        .delete(channelMembers)
-        .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.userId, targetUserId)));
-      // And their inbox here, snippets included: invited back later, nothing from before returns.
-      await tx
-        .delete(schema.notifications)
-        .where(and(eq(schema.notifications.orgId, orgId), eq(schema.notifications.userId, targetUserId)));
-      // And the wiki pages and folders they were named on: rejoining later doesn't give a restricted page back.
-      await tx
-        .update(schema.wikiPages)
-        .set({
-          audienceUserIds: sql`array_remove(${schema.wikiPages.audienceUserIds}, ${targetUserId})`,
-          editorUserIds: sql`array_remove(${schema.wikiPages.editorUserIds}, ${targetUserId})`,
-        })
-        .where(
-          and(
-            eq(schema.wikiPages.orgId, orgId),
-            sql`${targetUserId} = any(${schema.wikiPages.audienceUserIds} || ${schema.wikiPages.editorUserIds})`,
-          ),
-        );
-      await tx
-        .update(schema.wikiFolderAudiences)
-        .set({
-          audienceUserIds: sql`array_remove(${schema.wikiFolderAudiences.audienceUserIds}, ${targetUserId})`,
-          editorUserIds: sql`array_remove(${schema.wikiFolderAudiences.editorUserIds}, ${targetUserId})`,
-        })
-        .where(
-          and(
-            eq(schema.wikiFolderAudiences.orgId, orgId),
-            sql`${targetUserId} = any(${schema.wikiFolderAudiences.audienceUserIds} || ${schema.wikiFolderAudiences.editorUserIds})`,
-          ),
-        );
-      // And the agents' "only some people" and "Quem pode editar" lists, for the same reason.
-      const unlisted = await tx
-        .update(schema.agents)
-        .set({
-          audienceUserIds: sql`array_remove(${schema.agents.audienceUserIds}, ${targetUserId})`,
-          editorUserIds: sql`array_remove(${schema.agents.editorUserIds}, ${targetUserId})`,
-        })
-        .where(
-          and(
-            eq(schema.agents.orgId, orgId),
-            sql`${targetUserId} = any(${schema.agents.audienceUserIds} || ${schema.agents.editorUserIds})`,
-          ),
-        )
-        .returning({ id: schema.agents.id });
-      for (const a of unlisted) caches.agents.delete(`${orgId}:${a.id}`);
-      if (unlisted.length > 0) caches.agents.delete(`${orgId}:team`);
-      // Their AI apps and personal tokens here stop now (ADR 0119).
-      await revokeMemberApps(tx, orgId, targetUserId);
-      // Their personal Vault goes with them, and they leave the team items' audiences (ADR 0144 §2). A personal
-      // connection's items cascade with it.
-      await tx
-        .delete(schema.vaultConnections)
-        .where(and(eq(schema.vaultConnections.orgId, orgId), eq(schema.vaultConnections.ownerUserId, targetUserId)));
-      await tx
-        .delete(schema.vaultItems)
-        .where(and(eq(schema.vaultItems.orgId, orgId), eq(schema.vaultItems.ownerUserId, targetUserId)));
-      await tx
-        .update(schema.vaultItems)
-        .set({ audienceUserIds: sql`array_remove(${schema.vaultItems.audienceUserIds}, ${targetUserId})` })
-        .where(
-          and(eq(schema.vaultItems.orgId, orgId), sql`${targetUserId} = any(${schema.vaultItems.audienceUserIds})`),
-        );
-      await tx
-        .update(schema.vaultConnections)
-        .set({ audienceUserIds: sql`array_remove(${schema.vaultConnections.audienceUserIds}, ${targetUserId})` })
-        .where(
-          and(
-            eq(schema.vaultConnections.orgId, orgId),
-            sql`${targetUserId} = any(${schema.vaultConnections.audienceUserIds})`,
-          ),
-        );
-      // Their home and private dashboards go, with their widgets' routines (ADR 0135).
-      await dropMemberDashboards(tx, orgId, targetUserId);
-      // They leave every task they were on (ADR 0188): a task is never assigned to someone who can't open it.
-      const tasks = await dropAssignee(tx, orgId, { type: "person", id: targetUserId });
-      // The secrets agents are waiting on from them won't come.
-      const secrets = await cancelSecretRequestsFor(tx, orgId, targetUserId);
-      // Their agents keep someone answering for them (approvals, budget alerts), before their plans are released: an
-      // agent on a computer of theirs then goes back to the API too (`releaseAgents`).
-      const heir = await heirOf(tx, actorId, orgId, targetUserId);
-      const handed = heir
-        ? await tx
-            .update(agents)
-            // The heir now always edits them: off their "Quem pode editar" (ADR 0085 addendum of 2026-11-17).
-            .set({
-              ownerUserId: heir,
-              editorUserIds: sql`array_remove(${schema.agents.editorUserIds}, ${heir}::text)`,
-              updatedAt: new Date(),
-            })
-            .where(and(eq(agents.orgId, orgId), eq(agents.ownerUserId, targetUserId)))
-            .returning()
-        : [];
-      await dropAgentRules(
-        tx,
-        orgId,
-        handed.map((a) => a.id),
-        { type: "person", id: actorId },
+  const result = await db.transaction(async (tx) => {
+    await lockOrgMembers(tx, orgId);
+    const target = await removableMember(tx, actorId, orgId, targetUserId);
+    if (!target) return;
+    const via = await memberCardVia(tx, orgId, options.via, targetUserId);
+    if (target.role === "owner" && (await ownerCount(tx, orgId)) <= 1) {
+      throw new ConflictError("An organization needs at least one owner. Transfer ownership first.");
+    }
+    await tx
+      .delete(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, targetUserId)));
+    // Leaving the organization also leaves its channels.
+    await tx
+      .delete(channelMembers)
+      .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.userId, targetUserId)));
+    // And their inbox here, snippets included: invited back later, nothing from before returns.
+    await tx
+      .delete(schema.notifications)
+      .where(and(eq(schema.notifications.orgId, orgId), eq(schema.notifications.userId, targetUserId)));
+    // And the wiki pages and folders they were named on: rejoining later doesn't give a restricted page back.
+    await tx
+      .update(schema.wikiPages)
+      .set({
+        audienceUserIds: sql`array_remove(${schema.wikiPages.audienceUserIds}, ${targetUserId})`,
+        editorUserIds: sql`array_remove(${schema.wikiPages.editorUserIds}, ${targetUserId})`,
+      })
+      .where(
+        and(
+          eq(schema.wikiPages.orgId, orgId),
+          sql`${targetUserId} = any(${schema.wikiPages.audienceUserIds} || ${schema.wikiPages.editorUserIds})`,
+        ),
       );
-      const action = actorId === targetUserId ? "member.left" : "member.removed";
-      await auditMember(tx, orgId, actorId, action, targetUserId, {
-        role: target.role,
-        ...(handed.length ? { agentsTo: heir, agents: handed.map((a) => a.id) } : {}),
-        ...(via ? { via } : {}),
-      });
-      // No agent goes on reading or sending in their name: their mailboxes leave every agent, and what waits to run there doesn't.
-      await dropMailOfOwner(tx, orgId, targetUserId, actorId);
-      // Their personal connections go with them (ADR 0099 addendum).
-      await dropPersonalConnections(tx, orgId, targetUserId, actorId);
-      // Their place on the workspace's computer for the right hand goes too (ADR 0175): coming back starts a new one.
-      await removeSeat(tx, orgId, targetUserId);
-      const mailActions = await cancelMailboxApprovals(tx, orgId, targetUserId, actorId);
-      // Their AI accounts on the organization's computers are signed out and removed (ADR 0059 §1).
-      const released = await releaseMemberAccounts(tx, targetUserId, orgId);
-      const removed = [];
-      for (const computer of await personalMachines(tx, targetUserId, [orgId])) {
-        removed.push({ computer, freed: await detachMachine(tx, computer) });
-      }
-      await releaseLeaverDevices(tx, orgId, targetUserId);
-      const touched = [...new Set([...handed.map((a) => a.id), ...removed.flatMap((r) => r.freed)])];
-      const toApi = await settlePlansOfOwners(tx, orgId, touched, actorId);
-      const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
-      await followOwner(tx, orgId);
-      return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks };
-    },
-  );
+    await tx
+      .update(schema.wikiFolderAudiences)
+      .set({
+        audienceUserIds: sql`array_remove(${schema.wikiFolderAudiences.audienceUserIds}, ${targetUserId})`,
+        editorUserIds: sql`array_remove(${schema.wikiFolderAudiences.editorUserIds}, ${targetUserId})`,
+      })
+      .where(
+        and(
+          eq(schema.wikiFolderAudiences.orgId, orgId),
+          sql`${targetUserId} = any(${schema.wikiFolderAudiences.audienceUserIds} || ${schema.wikiFolderAudiences.editorUserIds})`,
+        ),
+      );
+    // And the agents' "only some people" and "Quem pode editar" lists, for the same reason.
+    const unlisted = await tx
+      .update(schema.agents)
+      .set({
+        audienceUserIds: sql`array_remove(${schema.agents.audienceUserIds}, ${targetUserId})`,
+        editorUserIds: sql`array_remove(${schema.agents.editorUserIds}, ${targetUserId})`,
+      })
+      .where(
+        and(
+          eq(schema.agents.orgId, orgId),
+          sql`${targetUserId} = any(${schema.agents.audienceUserIds} || ${schema.agents.editorUserIds})`,
+        ),
+      )
+      .returning({ id: schema.agents.id });
+    for (const a of unlisted) caches.agents.delete(`${orgId}:${a.id}`);
+    if (unlisted.length > 0) caches.agents.delete(`${orgId}:team`);
+    // Their AI apps and personal tokens here stop now (ADR 0119).
+    await revokeMemberApps(tx, orgId, targetUserId);
+    // Their personal Vault goes with them, and they leave the team items' audiences (ADR 0144 §2). A personal
+    // connection's items cascade with it.
+    await tx
+      .delete(schema.vaultConnections)
+      .where(and(eq(schema.vaultConnections.orgId, orgId), eq(schema.vaultConnections.ownerUserId, targetUserId)));
+    await tx
+      .delete(schema.vaultItems)
+      .where(and(eq(schema.vaultItems.orgId, orgId), eq(schema.vaultItems.ownerUserId, targetUserId)));
+    await tx
+      .update(schema.vaultItems)
+      .set({ audienceUserIds: sql`array_remove(${schema.vaultItems.audienceUserIds}, ${targetUserId})` })
+      .where(and(eq(schema.vaultItems.orgId, orgId), sql`${targetUserId} = any(${schema.vaultItems.audienceUserIds})`));
+    await tx
+      .update(schema.vaultConnections)
+      .set({ audienceUserIds: sql`array_remove(${schema.vaultConnections.audienceUserIds}, ${targetUserId})` })
+      .where(
+        and(
+          eq(schema.vaultConnections.orgId, orgId),
+          sql`${targetUserId} = any(${schema.vaultConnections.audienceUserIds})`,
+        ),
+      );
+    // Their home and private dashboards go, with their widgets' routines (ADR 0135).
+    await dropMemberDashboards(tx, orgId, targetUserId);
+    // They leave every task they were on (ADR 0188): a task is never assigned to someone who can't open it.
+    const tasks = await dropAssignee(tx, orgId, { type: "person", id: targetUserId });
+    // The secrets agents are waiting on from them won't come.
+    const secrets = await cancelSecretRequestsFor(tx, orgId, targetUserId);
+    // Their agents keep someone answering for them (approvals, budget alerts), before their plans are released: an
+    // agent on a computer of theirs then goes back to the API too (`releaseAgents`).
+    const heir = await heirOf(tx, actorId, orgId, targetUserId);
+    const handed = heir
+      ? await tx
+          .update(agents)
+          // The heir now always edits them: off their "Quem pode editar" (ADR 0085 addendum of 2026-11-17).
+          .set({
+            ownerUserId: heir,
+            editorUserIds: sql`array_remove(${schema.agents.editorUserIds}, ${heir}::text)`,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(agents.orgId, orgId), eq(agents.ownerUserId, targetUserId)))
+          .returning()
+      : [];
+    await dropAgentRules(
+      tx,
+      orgId,
+      handed.map((a) => a.id),
+      { type: "person", id: actorId },
+    );
+    const action = actorId === targetUserId ? "member.left" : "member.removed";
+    await auditMember(tx, orgId, actorId, action, targetUserId, {
+      role: target.role,
+      ...(handed.length ? { agentsTo: heir, agents: handed.map((a) => a.id) } : {}),
+      ...(via ? { via } : {}),
+    });
+    // No agent goes on reading or sending in their name: their mailboxes leave every agent, and what waits to run there doesn't.
+    await dropMailOfOwner(tx, orgId, targetUserId, actorId);
+    // Their personal connections go with them (ADR 0099 addendum).
+    await dropPersonalConnections(tx, orgId, targetUserId, actorId);
+    // Their place on the workspace's computer for the right hand goes too (ADR 0175): coming back starts a new one.
+    await removeSeat(tx, orgId, targetUserId);
+    const mailActions = await cancelMailboxApprovals(tx, orgId, targetUserId, actorId);
+    // Their AI accounts on the organization's computers are signed out and removed (ADR 0059 §1).
+    const released = await releaseMemberAccounts(tx, targetUserId, orgId);
+    const removed = [];
+    for (const computer of await personalMachines(tx, targetUserId, [orgId])) {
+      removed.push({ computer, freed: await detachMachine(tx, computer) });
+    }
+    await releaseLeaverDevices(tx, orgId, targetUserId);
+    const touched = [...new Set([...handed.map((a) => a.id), ...removed.flatMap((r) => r.freed)])];
+    const toApi = await settlePlansOfOwners(tx, orgId, touched, actorId);
+    const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
+    await followOwner(tx, orgId);
+    return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks };
+  });
+  if (!result) return;
+  const { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks } = result;
   caches.membership.delete(`${orgId}:${targetUserId}`);
-  caches.orgResources.delete(`${orgId}:noticePrefs:${targetUserId}`);
   caches.orgResources.delete(`${orgId}:agentStyle:${targetUserId}`);
-  caches.channelMembers.deletePrefix(`${orgId}:`);
+  forgetHandleCaches(orgId);
   forgetConnectionCaches(orgId);
   if (tasks.length > 0) {
     const { unassignGone } = await import("./issues");
@@ -1652,9 +1738,8 @@ export async function deleteAccount(
   caches.userLocales.delete(userId);
   for (const org of [...plan.closes, ...plan.leaves]) {
     caches.membership.delete(`${org.id}:${userId}`);
-    caches.orgResources.delete(`${org.id}:noticePrefs:${userId}`);
     caches.orgResources.delete(`${org.id}:agentStyle:${userId}`);
-    caches.channelMembers.deletePrefix(`${org.id}:`);
+    forgetHandleCaches(org.id);
   }
   for (const org of [...plan.leaves, ...plan.closes]) forgetConnectionCaches(org.id);
   for (const row of mailActions) await publishApproval({ db, pubsub: options.pubsub }, row, "approval.decided");
@@ -2073,26 +2158,13 @@ export const inviteLinkOpen = (
   now = new Date(),
 ) => !found.link.revokedAt && found.link.expiresAt > now && found.open;
 
-/** How many of the organization's agents an invitation names ("Theo, Ada, Lia e Atlas já trabalham lá"). */
-const INVITE_AGENTS = 4;
-
-/**
- * The organization's first agents (not archived), for an invitation page: name and look only, and how many more
- * work there (`moreAgents`, when some do), so the page never reads as if those were all of them. The invitation's own
- * agents (`first`, ADR 0184) come first, and `yours` says how many of them lead the list: the page's host is the first.
- */
+/** An invitation page exposes only name, look and id, never a teammate's role or handle. */
 async function inviteAgents(db: Database, orgId: string, first: readonly string[] = []) {
-  const rows = await db
-    .select({ id: agents.id, name: agents.name, appearance: agents.appearance })
-    .from(agents)
-    // Every workspace has its right hand (ADR 0137): the page names the team's own agents.
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
-    .orderBy(asc(agents.createdAt));
-  const theirs = first.flatMap((id) => rows.filter((r) => r.id === id));
-  const shown = [...theirs, ...rows.filter((r) => !first.includes(r.id))].slice(0, INVITE_AGENTS);
-  const more = rows.length - shown.length;
-  const yours = Math.min(theirs.length, shown.length);
-  return { agents: shown, ...(more > 0 ? { moreAgents: more } : {}), ...(yours > 0 ? { yours } : {}) };
+  const rows = await invitationTeam(db, orgId, first, true);
+  const agents = rows.map(({ id, name, appearance }) => ({ id, name, appearance }));
+  const moreAgents = (rows[0]?.total ?? 0) - agents.length;
+  const yours = rows.filter((r) => r.chosen).length;
+  return { agents, ...(moreAgents ? { moreAgents } : {}), ...(yours ? { yours } : {}) };
 }
 
 /**
@@ -2105,10 +2177,9 @@ const inviteLogo = (token: string, logo: string | null) => {
 };
 
 /**
- * How the invited address signs in (ADR 0090), for the invite page to ask only what is missing: whether it has an
- * account, a password, and which social sign-ins. Only for the holder of an invitation to that address.
+ * Shared by the rate-limited sign-in screen and the invitation for this address (ADR 0090).
  */
-async function invitedAccount(db: Database, email: string) {
+async function signInMethods(db: Database, email: string) {
   const rows = await db
     .select({ providerId: accounts.providerId })
     .from(users)
@@ -2223,7 +2294,7 @@ export async function previewInvitation(db: Database, token: string, now = new D
   }
   // What accepting would give now, and who sent it only while they're still here.
   const { inviter, role } = await invitedAs(db, row);
-  const roleIds = await stillGivableRoleIds(db, inviter, row.orgId, row.roleIds);
+  const roles = await stillGivableRoles(db, inviter, row.orgId, row.roleIds);
   return {
     orgName: row.orgName,
     email: row.email,
@@ -2232,23 +2303,13 @@ export async function previewInvitation(db: Database, token: string, now = new D
     invitedBy: inviter ? (row.invitedBy ?? null) : null,
     mode: await workspaceMode(db, row.orgId),
     expiresAt: row.expiresAt.toISOString(),
-    account: await invitedAccount(db, row.email),
+    account: await signInMethods(db, row.email),
     ...((await seatsFull(db, row.orgId)) ? { full: true as const } : {}),
-    roles: await roleLooks(db, row.orgId, roleIds),
+    roles: roles.map(({ name, color, icon }) => ({ name, color, icon })),
     // Only while it can be accepted, as `invitedOrgId` serves it.
     ...inviteLogo(token, row.orgLogo),
     ...(await inviteAgents(db, row.orgId, row.agentIds)),
   };
-}
-
-/** The cargos an invitation gives, by name, color and icon, in its own order (ADR 0184). */
-async function roleLooks(db: Executor, orgId: string, ids: readonly string[]) {
-  if (ids.length === 0) return [];
-  const rows = await db
-    .select({ id: orgRoles.id, name: orgRoles.name, color: orgRoles.color, icon: orgRoles.icon })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), inArray(orgRoles.id, [...ids])));
-  return ids.flatMap((id) => rows.filter((r) => r.id === id).map(({ id: _, ...look }) => look));
 }
 
 /**

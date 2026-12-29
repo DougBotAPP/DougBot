@@ -6,6 +6,7 @@ import {
   desc,
   type Executor,
   eq,
+  getTableColumns,
   gte,
   inArray,
   isNull,
@@ -14,8 +15,10 @@ import {
   rowsOf,
   schema,
   sql,
+  textArray,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { diffLines as compareLines, diffBounds } from "@dougbot/ui/diff";
 import { plainLine } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
@@ -27,18 +30,22 @@ import { memoryFocus } from "./context/memory-focus";
 import { redactForReview } from "./context/memory-review-prompt";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { cutText } from "./format";
+import { cutText, cutTextEnd } from "./format";
+import { groupBy } from "./groups";
 import { getMessage } from "./messages";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
-import { enqueueIndex, type SearchDeps, searchVisible } from "./search";
-import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
+import { enqueueIndex, enqueueIndexes, type SearchDeps, searchVisible } from "./search";
+import { registerTable } from "./search-sources";
 import { type Audience, adminChannelSql, taskSeenSql } from "./task-access";
 import {
+  insertWikiLinks,
+  linkSlugs,
   pagesBySlug,
   parseWikiLinks,
   syncWikiLinks,
   visibleWikiPageIds,
+  wikiLinkRows,
   wikiPageRunVisibleSql,
   wikiPageVisibleSql,
   wikiSlug,
@@ -79,64 +86,12 @@ export interface WikiDeps {
   search?: SearchDeps;
 }
 
-export interface WikiAuthor {
-  type: "person" | "agent";
-  id: string;
-  /** For agents: the person who asked. */
-  onBehalfOf: string | null;
-}
-
-/** A restricted page's audience: the roles and the people who see it (administrators always do). */
-export interface WikiAudience {
-  roleIds: string[];
-  userIds: string[];
-}
-
-/** Who edits, among those who see: `editors` null = all of them, `agentEditorIds` null = every agent that reads. */
-export interface WikiEditors {
-  editors: WikiAudience | null;
-  agentEditorIds: string[] | null;
-}
-
-/** A folder's audience: `audience` null = every member, `agentIds` null = every agent. */
-export interface WikiFolderAudience extends WikiEditors {
-  folder: string;
-  audience: WikiAudience | null;
-  agentIds: string[] | null;
-}
-
-export interface WikiPageSummary {
-  id: string;
-  slug: string;
-  title: string;
-  folder: string;
-  tags: string[];
-  version: number;
-  locked: boolean;
-  /** "Fixadas": at the top of the wiki for everyone. */
-  pinned: boolean;
-  /** "Sempre no contexto dos agentes": in every run of an agent that reads it (at most `WIKI_CONTEXT_MAX`). */
-  agentContext: boolean;
-  /** Who sees it besides administrators; null = every member. */
-  audience: WikiAudience | null;
-  /** The agents that read it; null = every agent. */
-  agentIds: string[] | null;
-  /** The people who edit it, among those who see it and hold `edit_wiki`; null = all of them. */
-  editors: WikiAudience | null;
-  /** The agents that edit it, among those that read it; null = all of them. */
-  agentEditorIds: string[] | null;
-  /** The folder whose audience it follows; null = its own, or open. */
-  audienceFolder: string | null;
-  /** The start of the text, plain (no markdown), for cards. */
-  excerpt: string;
-  /** Where it came from: `obsidian` for an imported page, `message` for "Save to wiki". */
-  sourceType: string | null;
-  /** An imported page: the vault's name, and the import that brought it (null for imports made before ids). */
-  sourceName: string | null;
-  importId: string | null;
-  updatedAt: string;
-  /** In the trash since then; null for a live page. */
-  deletedAt: string | null;
+// Older clients can omit optional fields. The engine always supplies the complete summary.
+export type WikiAuthor = Required<AppApi.WikiAuthor>;
+export type WikiAudience = AppApi.WikiAudience;
+export type WikiEditors = Pick<AppApi.WikiFolderAudience, "editors" | "agentEditorIds">;
+export type WikiFolderAudience = AppApi.WikiFolderAudience;
+export interface WikiPageSummary extends Required<AppApi.WikiPageSummary> {
   updatedBy: WikiAuthor;
 }
 
@@ -149,19 +104,7 @@ function dmOther(dmKey: string | null, viewer: string): { type: "agent" | "perso
   return other ? { type: "person", id: other.slice(2) } : null;
 }
 
-export type WikiBacklink =
-  | { kind: "page"; slug: string; title: string; excerpt: string }
-  | {
-      kind: "message";
-      channelId: string;
-      messageId: string;
-      channelName: string;
-      /** In a direct conversation: who it is with, for the reader (a DM's name is an internal key). */
-      dm: { type: "agent" | "person"; id: string } | null;
-      excerpt: string;
-      at: string;
-    }
-  | { kind: "issue"; number: number; title: string };
+export type WikiBacklink = Required<AppApi.WikiBacklink>;
 
 export interface WikiPageView extends WikiPageSummary {
   body: string;
@@ -179,27 +122,18 @@ export interface WikiPageView extends WikiPageSummary {
   folderAudience: WikiFolderAudience | null;
   /** Whether the editors' list lets this reader edit it (a locked page or a missing `edit_wiki` still stops them). */
   canEdit: boolean;
-  deletedAt: string | null;
 }
 
 /** Where a page came from. An import keeps its attachments: file name → Drive artifact id. */
 export type WikiSource = { type: string; id: string; channelId?: string; attachments?: Record<string, string> };
 
-export interface WikiPageReads {
-  total: number;
-  agents: { agentId: string; count: number }[];
+export interface WikiPageReads extends AppApi.WikiAgentReads {
   /** The latest use; the channel only when it is a public channel. */
   last: { agentId: string; channelId: string | null; channelName: string | null; at: string } | null;
 }
 
-export interface WikiVersionView {
-  version: number;
-  at: string;
+export interface WikiVersionView extends AppApi.WikiVersion {
   author: WikiAuthor;
-  note: string | null;
-  /** A note the server wrote ("created the page"): its code and params, for the app's `wiki.note.*`. */
-  noteCode?: string;
-  noteParams?: Record<string, string>;
   title: string;
 }
 
@@ -224,7 +158,7 @@ export class WikiVersionConflictError extends ConflictError {
 const keepSlashes = (title: string) => title.replace(/\//g, "\u2215");
 
 function cleanTitle(title: string) {
-  const t = title.replace(/\s+/g, " ").trim().slice(0, WIKI_LIMITS.title);
+  const t = cutText(title.replace(/\s+/g, " ").trim(), WIKI_LIMITS.title);
   if (!t) throw new ValidationError("A title is required", "wiki.title_required");
   if (/[[\]|#]/.test(t)) throw new ValidationError("The title can't contain [ ] | or #", "wiki.title_characters");
   return t;
@@ -235,15 +169,15 @@ export function cleanFolder(folder: string | undefined | null) {
   if (!folder) return "";
   const parts = folder
     .split("/")
-    .map((p) => p.replace(/\s+/g, " ").trim().slice(0, 80))
+    .map((p) => cutText(p.replace(/\s+/g, " ").trim(), 80))
     .filter(Boolean);
   if (parts.length > 8) throw new ValidationError("At most 8 folder levels", "wiki.folder_depth", { max: 8 });
-  return parts.join("/").slice(0, WIKI_LIMITS.folder);
+  return cutText(parts.join("/"), WIKI_LIMITS.folder);
 }
 
 function cleanTags(tags: string[] | undefined) {
   if (!tags) return undefined;
-  return [...new Set(tags.map((t) => t.trim().replace(/^#/, "").toLowerCase().slice(0, 40)).filter(Boolean))].slice(
+  return [...new Set(tags.map((t) => cutText(t.trim().replace(/^#/, "").toLowerCase(), 40)).filter(Boolean))].slice(
     0,
     WIKI_LIMITS.tags,
   );
@@ -403,7 +337,7 @@ const OPEN: AudienceCols = {
   agentEditorIds: [],
 };
 
-const colsOf = (a: AudienceCols): AudienceCols => ({
+const colsOf = <T extends Record<keyof AudienceCols, unknown>>(a: T): Pick<T, keyof AudienceCols> => ({
   restricted: a.restricted,
   audienceRoleIds: a.audienceRoleIds,
   audienceUserIds: a.audienceUserIds,
@@ -416,7 +350,14 @@ const colsOf = (a: AudienceCols): AudienceCols => ({
   agentEditorIds: a.agentEditorIds,
 });
 
-const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+// Both lists have unique ids. Large audiences arrive in different database orders.
+function sameSet(a: string[], b: string[]) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  if (a.length < 24) return a.every((id) => b.includes(id));
+  const ids = new Set(b);
+  return a.every((id) => ids.has(id));
+}
 
 const sameAudience = (a: AudienceCols, b: AudienceCols) =>
   a.restricted === b.restricted &&
@@ -436,13 +377,19 @@ function folderChain(folder: string) {
   return [...parts.map((_, i) => parts.slice(0, parts.length - i).join("/")), ""];
 }
 
-const closestRule = (rules: FolderRule[], folder: string) => {
-  for (const path of folderChain(folder)) {
-    const rule = rules.find((r) => r.folder === path);
-    if (rule) return rule;
-  }
-  return null;
-};
+const parentFolder = (folder: string) => folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
+
+// A transaction may visit thousands of pages. Reuse its rules by path, keeping
+// references so narrowing a parent is visible at the next level.
+function folderRules(rows: FolderRule[]) {
+  const byPath = new Map(rows.map((r) => [r.folder, r]));
+  return (folder: string): FolderRule | null => {
+    for (let path = folder; ; path = parentFolder(path)) {
+      const match = byPath.get(path);
+      if (match || !path) return match ?? null;
+    }
+  };
+}
 
 async function ruleFor(db: Executor, orgId: string, folder: string) {
   const chain = folderChain(folder);
@@ -450,7 +397,7 @@ async function ruleFor(db: Executor, orgId: string, folder: string) {
     .select()
     .from(wikiFolderAudiences)
     .where(and(eq(wikiFolderAudiences.orgId, orgId), inArray(wikiFolderAudiences.folder, chain)));
-  return closestRule(rules, folder);
+  return folderRules(rules)(folder);
 }
 
 /** The people holding any of these roles. */
@@ -472,65 +419,49 @@ async function heldOf(db: Executor, orgId: string, rule: AudienceCols) {
   return { audience, editors };
 }
 
-type People = { limited: boolean; roleIds: string[]; userIds: string[] };
+function commonIds(ids: string[], allowed: string[], held?: Set<string>) {
+  if (!ids.length) return ids;
+  const keep = new Set(allowed);
+  return ids.filter((id) => keep.has(id) || held?.has(id));
+}
 
-/** What `rule` leaves open stays as it was, what `a` leaves open takes the rule's list, two lists keep what they share. */
-function clampPeople(a: People, rule: People, held: Set<string>): People {
-  if (!rule.limited) return a;
-  if (!a.limited) return rule;
+/** The folder limits each of the four lists independently. A named person
+ * can also belong through one of the folder's roles. */
+function clampTo(
+  a: AudienceCols,
+  rule: AudienceCols,
+  held: { audience: Set<string>; editors: Set<string> },
+): AudienceCols {
+  const keep = (limited: boolean, capped: boolean, ids: string[], allowed: string[], members?: Set<string>) =>
+    !capped ? ids : !limited ? allowed : commonIds(ids, allowed, members);
   return {
-    limited: true,
-    roleIds: a.roleIds.filter((id) => rule.roleIds.includes(id)),
-    userIds: a.userIds.filter((id) => rule.userIds.includes(id) || held.has(id)),
+    restricted: a.restricted || rule.restricted,
+    audienceRoleIds: keep(a.restricted, rule.restricted, a.audienceRoleIds, rule.audienceRoleIds),
+    audienceUserIds: keep(a.restricted, rule.restricted, a.audienceUserIds, rule.audienceUserIds, held.audience),
+    agentsLimited: a.agentsLimited || rule.agentsLimited,
+    audienceAgentIds: keep(a.agentsLimited, rule.agentsLimited, a.audienceAgentIds, rule.audienceAgentIds),
+    editorsLimited: a.editorsLimited || rule.editorsLimited,
+    editorRoleIds: keep(a.editorsLimited, rule.editorsLimited, a.editorRoleIds, rule.editorRoleIds),
+    editorUserIds: keep(a.editorsLimited, rule.editorsLimited, a.editorUserIds, rule.editorUserIds, held.editors),
+    agentEditorsLimited: a.agentEditorsLimited || rule.agentEditorsLimited,
+    agentEditorIds: keep(a.agentEditorsLimited, rule.agentEditorsLimited, a.agentEditorIds, rule.agentEditorIds),
   };
 }
 
-function clampAgents(a: { limited: boolean; ids: string[] }, rule: { limited: boolean; ids: string[] }) {
-  if (!rule.limited) return a;
-  if (!a.limited) return rule;
-  return { limited: true, ids: a.ids.filter((id) => rule.ids.includes(id)) };
-}
-
-/** `a` kept inside `rule`, seeing and editing alike, so a page or a subfolder is never wider than its folder. */
-function clampTo(a: AudienceCols, rule: AudienceCols, held: { audience: Set<string>; editors: Set<string> }) {
-  const sees = clampPeople(
-    { limited: a.restricted, roleIds: a.audienceRoleIds, userIds: a.audienceUserIds },
-    { limited: rule.restricted, roleIds: rule.audienceRoleIds, userIds: rule.audienceUserIds },
-    held.audience,
-  );
-  const reads = clampAgents(
-    { limited: a.agentsLimited, ids: a.audienceAgentIds },
-    { limited: rule.agentsLimited, ids: rule.audienceAgentIds },
-  );
-  const writes = clampPeople(
-    { limited: a.editorsLimited, roleIds: a.editorRoleIds, userIds: a.editorUserIds },
-    { limited: rule.editorsLimited, roleIds: rule.editorRoleIds, userIds: rule.editorUserIds },
-    held.editors,
-  );
-  const agentWrites = clampAgents(
-    { limited: a.agentEditorsLimited, ids: a.agentEditorIds },
-    { limited: rule.agentEditorsLimited, ids: rule.agentEditorIds },
-  );
-  return {
-    restricted: sees.limited,
-    audienceRoleIds: sees.roleIds,
-    audienceUserIds: sees.userIds,
-    agentsLimited: reads.limited,
-    audienceAgentIds: reads.ids,
-    editorsLimited: writes.limited,
-    editorRoleIds: writes.roleIds,
-    editorUserIds: writes.userIds,
-    agentEditorsLimited: agentWrites.limited,
-    agentEditorIds: agentWrites.ids,
-  } satisfies AudienceCols;
-}
+const isLimited = (a: AudienceCols) => a.restricted || a.agentsLimited || a.editorsLimited || a.agentEditorsLimited;
+const independent = (a: AudienceCols & { audienceFolder?: string | null }) => a.audienceFolder == null && isLimited(a);
 
 /** The audience of a page landing in `folder`: what it had, kept inside the closest limited folder. */
-async function placement(tx: Executor, orgId: string, folder: string, current: AudienceCols = OPEN) {
+async function placement(
+  tx: Executor,
+  orgId: string,
+  folder: string,
+  current: AudienceCols & { audienceFolder?: string | null } = OPEN,
+) {
   const rule = await ruleFor(tx, orgId, folder);
   if (!rule) return { ...colsOf(current), audienceFolder: null };
   const kept = clampTo(current, rule, await heldOf(tx, orgId, rule));
-  return { ...kept, audienceFolder: sameAudience(kept, rule) ? rule.folder : null };
+  return { ...kept, audienceFolder: !independent(current) && sameAudience(kept, rule) ? rule.folder : null };
 }
 
 /** What a new page in a limited folder takes. */
@@ -544,14 +475,15 @@ async function requireStaysVisible(tx: Executor, actor: WikiActor, page: PageRow
   await requireEditor(tx, actor, page);
 }
 
+const accessOf = (r: AudienceCols) => ({
+  audience: r.restricted ? { roleIds: r.audienceRoleIds, userIds: r.audienceUserIds } : null,
+  agentIds: r.agentsLimited ? r.audienceAgentIds : null,
+  editors: r.editorsLimited ? { roleIds: r.editorRoleIds, userIds: r.editorUserIds } : null,
+  agentEditorIds: r.agentEditorsLimited ? r.agentEditorIds : null,
+});
+
 const folderAudienceOf = (rule: FolderRule | null): WikiFolderAudience | null =>
-  rule && {
-    folder: rule.folder,
-    audience: rule.restricted ? { roleIds: rule.audienceRoleIds, userIds: rule.audienceUserIds } : null,
-    agentIds: rule.agentsLimited ? rule.audienceAgentIds : null,
-    editors: rule.editorsLimited ? { roleIds: rule.editorRoleIds, userIds: rule.editorUserIds } : null,
-    agentEditorIds: rule.agentEditorsLimited ? rule.agentEditorIds : null,
-  };
+  rule && { folder: rule.folder, ...accessOf(rule) };
 
 async function findAnyPage(db: Executor, orgId: string, ref: string, options: { deleted?: boolean } = {}) {
   const key = ref.trim();
@@ -585,20 +517,28 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
 
 async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary[]> {
   if (rows.length === 0) return [];
-  const latest = await db
-    .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
-    .from(wikiPageVersions)
-    .where(
-      and(
-        inArray(
-          wikiPageVersions.pageId,
-          rows.map((r) => r.id),
-        ),
-        sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
-      ),
-    );
+  const byAgents = rows.filter((r) => r.updatedByType === "agent").map((r) => r.id);
+  const latest = byAgents.length
+    ? await db
+        .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
+        .from(wikiPageVersions)
+        .where(
+          and(
+            inArray(wikiPageVersions.pageId, byAgents),
+            sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
+          ),
+        )
+    : [];
   const behalf = new Map(latest.map((l) => [l.pageId, l.requestedBy]));
-  return rows.map((r) => ({
+  return rows.map((r) => summary(r, behalf.get(r.id)));
+}
+
+function wikiAuthor(type: string, id: string, requestedBy?: string | null): WikiAuthor {
+  return { type: type as WikiAuthor["type"], id, onBehalfOf: type === "agent" ? (requestedBy ?? null) : null };
+}
+
+function summary(r: PageRow, requestedBy?: string | null): WikiPageSummary {
+  return {
     id: r.id,
     slug: r.slug,
     title: r.title,
@@ -607,10 +547,7 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
     version: r.version,
     locked: r.locked,
     pinned: r.pinned,
-    audience: r.restricted ? { roleIds: r.audienceRoleIds, userIds: r.audienceUserIds } : null,
-    agentIds: r.agentsLimited ? r.audienceAgentIds : null,
-    editors: r.editorsLimited ? { roleIds: r.editorRoleIds, userIds: r.editorUserIds } : null,
-    agentEditorIds: r.agentEditorsLimited ? r.agentEditorIds : null,
+    ...accessOf(r),
     audienceFolder: r.audienceFolder,
     excerpt: plainExcerpt(r.body, r.title),
     sourceType: r.source?.type ?? null,
@@ -619,30 +556,29 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
     agentContext: r.agentContext,
     updatedAt: r.updatedAt.toISOString(),
     deletedAt: r.deletedAt?.toISOString() ?? null,
-    updatedBy: {
-      type: r.updatedByType as WikiAuthor["type"],
-      id: r.updatedById,
-      onBehalfOf: r.updatedByType === "agent" ? (behalf.get(r.id) ?? null) : null,
-    },
-  }));
+    updatedBy: wikiAuthor(r.updatedByType, r.updatedById, requestedBy),
+  };
 }
 
 /** About 220 characters of plain text from the start of a page (a leading `# Title` is skipped). */
 export function plainExcerpt(body: string, title = "", max = 220) {
-  const text = body
-    .replace(/^---\n[\s\S]*?\n---\n?/, "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(new RegExp(`^#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"), "")
-    .replace(/!\[\[[^\]\n]*\]\]/g, " ")
-    .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, "$2")
-    .replace(/\[\[([^\]\n]+)\]\]/g, (_, t: string) => t.split("#")[0]?.split("/").pop() ?? t)
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+  let text = body.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```[\s\S]*?```/g, " ");
+  if (text.includes("#"))
+    text = text.replace(new RegExp(`^#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"), "");
+  // With no closing delimiter the link patterns would retry every unmatched opening bracket.
+  if (text.includes("]]"))
+    text = text
+      .replace(/!\[\[[^\]\n]*\]\]/g, " ")
+      .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, "$2")
+      .replace(/\[\[([^\]\n]+)\]\]/g, (_, t: string) => t.split("#")[0]?.split("/").pop() ?? t);
+  if (text.includes("](") && text.includes(")")) text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  text = text
     .replace(/^\s*>\s*\[![\w-]+\][+-]?\s*/gm, "")
     .replace(/^\s*(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s*/gm, "")
     .replace(/[*_`~|]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
+  return text.length > max ? `${cutText(text, max).replace(/\s+\S*$/, "")}…` : text;
 }
 
 async function summaryOf(db: Executor, row: PageRow) {
@@ -733,13 +669,13 @@ function excerpt(body: string, page: Pick<PageRow, "slug" | "aliases">) {
   const ref = parseWikiLinks(body).find((r) => slugs.has(r.slug));
   const at = ref ? body.indexOf(`[[${ref.target}`) : -1;
   const start = Math.max(0, at - 60);
-  const text = plainLine(body.slice(start, start + 160));
+  const end = cutText(body, start + 160);
+  const text = plainLine(cutTextEnd(end, end.length - start));
   return `${start > 0 ? "…" : ""}${text}${start + 160 < body.length ? "…" : ""}`;
 }
 
 async function detail(db: Database, actor: WikiActor, row: PageRow): Promise<WikiPageView> {
-  const [summary, versions, backlinks, links, reads, rule, canEdit] = await Promise.all([
-    summaryOf(db, row),
+  const [versions, backlinks, links, reads, rule, canEdit] = await Promise.all([
     db
       .select({
         type: wikiPageVersions.authorType,
@@ -763,22 +699,14 @@ async function detail(db: Database, actor: WikiActor, row: PageRow): Promise<Wik
     const key = `${v.type}:${v.id}:${v.requestedBy ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    authors.push({
-      type: v.type as WikiAuthor["type"],
-      id: v.id,
-      onBehalfOf: v.type === "agent" ? v.requestedBy : null,
-    });
+    authors.push(wikiAuthor(v.type, v.id, v.requestedBy));
   }
   const first = versions.at(-1);
   return {
-    ...summary,
+    ...summary(row, versions.find((v) => v.version === row.version)?.requestedBy),
     body: row.body,
     createdAt: row.createdAt.toISOString(),
-    createdBy: {
-      type: row.createdByType as WikiAuthor["type"],
-      id: row.createdById,
-      onBehalfOf: row.createdByType === "agent" && first?.version === 1 ? first.requestedBy : null,
-    },
+    createdBy: wikiAuthor(row.createdByType, row.createdById, first?.version === 1 ? first.requestedBy : null),
     authors,
     backlinks,
     folderAudience: folderAudienceOf(rule),
@@ -786,7 +714,6 @@ async function detail(db: Database, actor: WikiActor, row: PageRow): Promise<Wik
     links,
     source: row.source ?? null,
     reads,
-    deletedAt: row.deletedAt?.toISOString() ?? null,
   };
 }
 
@@ -944,35 +871,27 @@ async function resolveOwnLinks(db: Executor, actor: WikiActor, row: PageRow) {
 
 // ── Writes ───────────────────────────────────────────────────────────────────
 
-async function addVersion(tx: Executor, page: PageRow, actor: WikiActor, note: string) {
+async function addVersion(tx: Executor, rows: PageRow | PageRow[], actor: WikiActor, note: string) {
   const author = authorCols(actor);
-  await tx.insert(wikiPageVersions).values({
-    orgId: page.orgId,
-    pageId: page.id,
-    version: page.version,
-    title: page.title,
-    body: page.body,
-    folder: page.folder,
-    tags: page.tags,
-    authorType: author.type,
-    authorId: author.id,
-    requestedByUserId: author.requestedBy,
-    note: note.slice(0, 500),
-  });
+  const pages = Array.isArray(rows) ? rows : [rows];
+  // The caller has just inserted or updated these rows in this transaction.
+  await tx.execute(sql`insert into wiki_page_versions
+    (org_id,page_id,version,title,body,folder,tags,author_type,author_id,requested_by_user_id,note)
+    select org_id,id,version,title,body,folder,tags,${author.type},${author.id},${author.requestedBy},${cutText(note, 500)}
+    from ${wikiPages} where ${inArray(
+      wikiPages.id,
+      pages.map((p) => p.id),
+    )}`);
 }
 
-/** Links that waited for this page (by its slug or earlier ones) now point to it. */
-async function claimLinks(tx: Executor, page: Pick<PageRow, "id" | "orgId" | "slug" | "aliases">) {
-  await tx
-    .update(wikiLinks)
-    .set({ toPageId: page.id })
-    .where(
-      and(
-        eq(wikiLinks.orgId, page.orgId),
-        isNull(wikiLinks.toPageId),
-        inArray(wikiLinks.toSlug, [page.slug, ...page.aliases]),
-      ),
-    );
+/** Of the new pages naming an unresolved target, the first one gets it. Existing links stay put. */
+async function claimLinks(tx: Executor, input: PageRow | PageRow[]) {
+  const rows = Array.isArray(input) ? input : [input];
+  const claims = new Map<string, string>();
+  for (const p of rows) for (const key of [p.slug, ...p.aliases]) if (!claims.has(key)) claims.set(key, p.id);
+  await tx.execute(sql`update ${wikiLinks} l set to_page_id=c.value::uuid
+   from jsonb_each_text(${JSON.stringify(Object.fromEntries(claims))}::jsonb) c
+   where l.org_id=${rows[0]?.orgId} and l.to_page_id is null and l.to_slug=c.key`);
 }
 
 async function announce(
@@ -1005,19 +924,42 @@ async function announce(
   });
 }
 
-/** A free slug for a new page: `deploy`, `deploy-2`… */
-async function freeSlug(tx: Executor, orgId: string, wanted: string) {
-  const base = wanted || "pagina";
-  for (let n = 1; n < 200; n++) {
-    const slug = n === 1 ? base : `${base.slice(0, 76)}-${n}`;
-    const [taken] = await tx
-      .select({ id: wikiPages.id })
-      .from(wikiPages)
-      .where(and(eq(wikiPages.orgId, orgId), eq(wikiPages.slug, slug), isNull(wikiPages.deletedAt)));
-    if (!taken) return slug;
-  }
-  throw new ConflictError("No free address for this page", "wiki.no_free_slug");
+/** A live address wins over an alias. Numbered addresses share their first 76
+ * characters. Load their families together, only if a name actually collides. */
+function slugPicker(tx: Executor, orgId: string, bases: string[], taken: Set<string>) {
+  let loaded = false;
+  const next = new Map<string, number>();
+  return async (wanted: string) => {
+    const base = wanted || "pagina";
+    if (taken.has(base) && !loaded) {
+      const prefixes = textArray([...new Set(bases.map((b) => b.slice(0, 76)))]);
+      const rows = rowsOf<{ slug: string }>(
+        await tx.execute(sql`select slug from ${wikiPages}
+        where org_id=${orgId} and deleted_at is null
+        and regexp_replace(slug, '-[0-9]{1,3}$', '') = any(${prefixes})`),
+      );
+      for (const r of rows) taken.add(r.slug);
+      loaded = true;
+    }
+    if (!taken.has(base)) {
+      taken.add(base);
+      return base;
+    }
+    const prefix = base.slice(0, 76);
+    for (let n = next.get(prefix) ?? 2; n < 200; n++) {
+      const slug = `${prefix}-${n}`;
+      if (!taken.has(slug)) {
+        next.set(prefix, n + 1);
+        taken.add(slug);
+        return slug;
+      }
+    }
+    throw new ConflictError("No free address for this page", "wiki.no_free_slug");
+  };
 }
+
+const freeSlug = (tx: Executor, orgId: string, wanted: string) =>
+  slugPicker(tx, orgId, [wanted], new Set([wanted]))(wanted);
 
 export interface WikiPageInput {
   title: string;
@@ -1115,42 +1057,28 @@ export async function createWikiPage(
   return view;
 }
 
-export interface WikiImportNote {
-  /** The note's name (the file name without `.md`). */
-  title: string;
-  /** Its folder in the vault (`Clientes/Varejo`). */
-  folder?: string;
-  body: string;
-  tags?: string[];
-  /** Frontmatter aliases: `[[Alias]]` links reach the page. */
-  aliases?: string[];
-  /** Attachments it embeds (`![[file.png]]`), already in the Drive: file name → artifact id. */
-  attachments?: Record<string, string>;
-}
+export type WikiImportNote = AppApi.WikiImportNote;
 
 /** Where an import's notes came from: an Obsidian vault, a GitHub link, or Markdown files. */
-export const WIKI_IMPORT_SOURCES = ["obsidian", "github", "files"] as const;
+export const WIKI_IMPORT_SOURCES = [
+  "obsidian",
+  "github",
+  "files",
+] as const satisfies readonly AppApi.WikiImportSource[];
 
-export interface WikiImportInput {
-  source: { type: (typeof WIKI_IMPORT_SOURCES)[number]; name: string };
-  notes: WikiImportNote[];
-  /** Put everything under this folder (empty = merge with the wiki's own folders). */
-  folder?: string;
-  /** A note named like a live page: a second page "Title (vault)", or leave it out. */
-  onConflict: "keep_both" | "skip";
-  /** The same for every batch and retry of one import: its pages keep it, so the import can be deleted as one. */
-  importId?: string;
-}
+export type WikiImportInput = AppApi.WikiImportInput;
 
 export const WIKI_IMPORT_MAX_NOTES = 500;
 
 /** Obsidian allows `#`, `[`, `]` and `|` in some file names; our titles don't. */
 const importTitle = (name: string) =>
-  name
-    .replace(/[[\]|#^]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, WIKI_LIMITS.title);
+  cutText(
+    name
+      .replace(/[[\]|#^]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    WIKI_LIMITS.title,
+  );
 
 /** An import without a name of its own. */
 const SOURCE_NAME: Record<WikiImportInput["source"]["type"], string> = {
@@ -1186,40 +1114,50 @@ export async function importWikiPages(
       max: WIKI_IMPORT_MAX_NOTES,
     });
   }
-  const sourceName = input.source.name.replace(/\s+/g, " ").trim().slice(0, 80) || SOURCE_NAME[input.source.type];
+  const sourceName = cutText(input.source.name.replace(/\s+/g, " ").trim(), 80) || SOURCE_NAME[input.source.type];
   const base = cleanFolder(input.folder);
   const skipped: string[] = [];
   const failed: { title: string; reason: "title" | "too_long" }[] = [];
   const note = `imported from "${sourceName}"`;
   const rows = await db.transaction(async (tx) => {
-    const made: PageRow[] = [];
-    // A batch sent again (its answer was lost, or "Tentar de novo") finds its notes already in: they count as in, once.
-    const mine = input.importId
-      ? await tx
-          .select()
-          .from(wikiPages)
-          .where(
-            and(
-              eq(wikiPages.orgId, orgId),
-              isNull(wikiPages.deletedAt),
-              eq(wikiPages.createdById, userId),
-              sql`${wikiPages.source}->>'importId' = ${input.importId}`,
-            ),
-          )
-      : [];
-    const already = new Map(mine.map((p) => [`${p.folder}\n${p.title}`, p]));
-    const again: PageRow[] = [];
-    const rules = await tx.select().from(wikiFolderAudiences).where(eq(wikiFolderAudiences.orgId, orgId));
-    for (const n of input.notes) {
+    // Concurrent retries must observe the first commit before choosing addresses.
+    if (input.importId)
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`wiki-import:${orgId.toLowerCase()}:${userId}:${input.importId}`},0))`,
+      );
+    const notes = input.notes.map((n) => {
       const raw = importTitle(n.title);
-      const wanted = wikiSlug(raw);
+      return { n, raw, wanted: wikiSlug(raw), alternative: importTitle(`${raw} (${sourceName})`) };
+    });
+    // A batch sent again (its answer was lost, or "Tentar de novo") finds its notes already in: they count as in, once.
+    const mine =
+      input.importId && notes.length
+        ? await tx
+            .select()
+            .from(wikiPages)
+            .where(
+              and(
+                eq(wikiPages.orgId, orgId),
+                isNull(wikiPages.deletedAt),
+                eq(wikiPages.createdById, userId),
+                inArray(
+                  wikiPages.title,
+                  notes.flatMap((o) => [o.raw, o.alternative]),
+                ),
+                sql`${wikiPages.source}->>'importId' = ${input.importId}`,
+              ),
+            )
+        : [];
+    const already = groupBy(mine, (p) => `${p.folder}\n${p.title}`);
+    const again = new Set<PageRow>();
+    const pending = notes.flatMap(({ n, raw, wanted, alternative }) => {
       if (!raw || !wanted) {
         failed.push({ title: n.title, reason: "title" });
-        continue;
+        return [];
       }
       if (n.body.length > WIKI_LIMITS.body) {
         failed.push({ title: raw, reason: "too_long" });
-        continue;
+        return [];
       }
       let folder: string;
       try {
@@ -1227,36 +1165,57 @@ export async function importWikiPages(
       } catch {
         folder = base;
       }
-      const sent =
-        already.get(`${folder}\n${raw}`) ?? already.get(`${folder}\n${importTitle(`${raw} (${sourceName})`)}`);
+      const sent = already.get(`${folder}\n${raw}`) ?? already.get(`${folder}\n${alternative}`);
       if (sent) {
-        if (!again.includes(sent)) again.push(sent);
-        continue;
+        // File names can normalize to the same title. Match their contents before falling back to the title.
+        const same = sent.filter((p) => p.body === n.body);
+        const candidates = same.length ? same : sent;
+        const match = candidates.find((p) => !again.has(p)) ?? candidates[0];
+        if (match) again.add(match);
+        return [];
       }
-      const taken = (await pagesBySlug(tx, orgId, [wanted])).get(wanted);
-      const before = taken && !made.some((m) => m.id === taken.id);
-      if (before && input.onConflict === "skip") {
-        skipped.push(raw);
-        continue;
-      }
-      // A clash with a page that was there before: "Glossário (Acme Vault)". Within the vault, `-2`.
-      const title = before ? importTitle(`${raw} (${sourceName})`) : raw;
-      const slugWanted = wikiSlug(title);
-      const slug = (await pagesBySlug(tx, orgId, [slugWanted])).has(slugWanted)
-        ? await freeSlug(tx, orgId, slugWanted)
-        : slugWanted;
-      const aliases = [...new Set((n.aliases ?? []).map((a) => wikiSlug(a)).filter((a) => a && a !== slug))].slice(
-        0,
-        20,
+      return [{ n, raw, wanted, alternative, folder, links: linkSlugs(n.body) }];
+    });
+    const made: PageRow[] = [];
+    if (pending.length) {
+      const closest = folderRules(
+        await tx.select().from(wikiFolderAudiences).where(eq(wikiFolderAudiences.orgId, orgId)),
       );
-      const attachments = Object.fromEntries(
-        Object.entries(n.attachments ?? {})
-          .filter(([name]) => name.length <= 300)
-          .slice(0, 200),
-      );
-      const [page] = await tx
-        .insert(wikiPages)
-        .values({
+      const names = pending.flatMap((o) => [o.wanted, wikiSlug(o.alternative)]);
+      const known = await pagesBySlug(tx, orgId, names.concat(pending.flatMap((o) => o.links)));
+      const reserve = slugPicker(tx, orgId, names, new Set([...known.values()].map((p) => p.slug)));
+      const staged = new Map<string, string[]>();
+      const batch: (typeof wikiPages.$inferInsert)[] = [];
+      let size = 0;
+      const flush = async () => {
+        if (!batch.length) return;
+        const rows = await tx.insert(wikiPages).values(batch).returning();
+        const bySlug = new Map(rows.map((p) => [p.slug, p]));
+        for (const entry of batch) {
+          const page = bySlug.get(entry.slug);
+          if (!page) throw new Error("wiki insert returned nothing");
+          if (page.restricted || page.editorsLimited) await requireStaysVisible(tx, actor, page);
+          made.push(page);
+        }
+        batch.length = 0;
+        size = 0;
+      };
+      for (const { n, raw, wanted, alternative, folder, links } of pending) {
+        const before = known.has(wanted) && !staged.has(wanted);
+        if (before && input.onConflict === "skip") {
+          skipped.push(raw);
+          continue;
+        }
+        const title = before ? alternative : raw;
+        const slug = await reserve(wikiSlug(title));
+        staged.set(slug, links);
+        const aliases = [...new Set((n.aliases ?? []).map(wikiSlug).filter((a) => a && a !== slug))].slice(0, 20);
+        const attachments = Object.fromEntries(
+          Object.entries(n.attachments ?? {})
+            .filter(([name]) => name.length <= 300)
+            .slice(0, 200),
+        );
+        batch.push({
           orgId,
           slug,
           aliases,
@@ -1264,7 +1223,7 @@ export async function importWikiPages(
           body: n.body,
           folder,
           tags: cleanTags(n.tags) ?? [],
-          ...inherited(closestRule(rules, folder)),
+          ...inherited(closest(folder)),
           source: {
             type: input.source.type,
             id: sourceName,
@@ -1275,15 +1234,30 @@ export async function importWikiPages(
           createdById: userId,
           updatedByType: "person",
           updatedById: userId,
-        })
-        .returning();
-      if (!page) throw new Error("wiki insert returned nothing");
-      if (page.restricted || page.editorsLimited) await requireStaysVisible(tx, actor, page);
-      await addVersion(tx, page, actor, note);
-      await syncWikiLinks(tx, orgId, { type: "page", id: page.id }, page.body);
-      await claimLinks(tx, page);
-      await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: page.id });
-      made.push(page);
+        });
+        size += n.body.length;
+        if (size >= 2_000_000) await flush();
+      }
+      await flush();
+      if (made.length) {
+        await addVersion(tx, made, actor, note);
+        // Link each note against the pages known at its position, including itself.
+        // A later canonical slug cannot redirect an earlier link to an alias.
+        const links: (typeof wikiLinks.$inferInsert)[] = [];
+        for (const p of made) {
+          known.set(p.slug, p);
+          for (const a of p.aliases) if (!known.has(a)) known.set(a, p);
+          links.push(...wikiLinkRows(orgId, { type: "page", id: p.id }, staged.get(p.slug) ?? [], known));
+        }
+        await insertWikiLinks(tx, links);
+        await claimLinks(tx, made);
+        await enqueueIndexes(
+          tx,
+          orgId,
+          "wiki",
+          made.map((p) => p.id),
+        );
+      }
     }
     await recordAudit(tx, {
       orgId,
@@ -1295,7 +1269,7 @@ export async function importWikiPages(
         name: sourceName,
         importId: input.importId ?? null,
         created: made.length,
-        alreadyIn: again.length,
+        alreadyIn: again.size,
         skipped: skipped.length,
         failed: failed.length,
       },
@@ -1343,14 +1317,8 @@ export function wikiNoteDetail(note: string): { noteCode: string; noteParams: Re
   return null;
 }
 
-export interface WikiPagePatch {
-  /** The version being edited; a newer one on the server is a conflict. */
-  baseVersion: number;
-  title?: string;
+export interface WikiPagePatch extends Omit<AppApi.WikiUpdateInput, "body"> {
   body?: string;
-  folder?: string;
-  tags?: string[];
-  note?: string;
 }
 
 /** Saves an edit as a new version, if nobody saved since `baseVersion`. A new title doesn't change the slug (see rename). */
@@ -1778,7 +1746,7 @@ export async function deleteWikiPages(deps: WikiDeps, userId: string, orgId: str
       .set({ deletedAt: now, updatedAt: now, agentContext: false })
       .where(inArray(wikiPages.id, ids));
     await tx.update(wikiLinks).set({ toPageId: null }).where(inArray(wikiLinks.toPageId, ids));
-    for (const id of ids) await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: id });
+    await enqueueIndexes(tx, orgId, "wiki", ids);
     await recordAudit(tx, {
       orgId,
       ...actingFor(userId),
@@ -1973,38 +1941,39 @@ export async function setWikiPageLock(deps: WikiDeps, userId: string, orgId: str
   const { db } = deps;
   const membership = await requireActiveMembership(db, userId, orgId);
   if (!can(membership, "configure")) throw new ForbiddenError("Only admins lock pages", "wiki.lock_admins_only");
-  const page = await findPage(db, { type: "person", userId }, orgId, ref);
-  const [row] = await db.update(wikiPages).set({ locked }).where(eq(wikiPages.id, page.id)).returning();
-  if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(userId),
-    action: locked ? "wiki.page_locked" : "wiki.page_unlocked",
-    target: { type: "wiki_page", id: page.id },
-    details: { slug: page.slug },
-  });
-  const view = await detail(db, { type: "person", userId }, row);
-  await announce(deps, orgId, view, locked ? "locked" : "unlocked");
-  return view;
+  return setWikiFlag(deps, userId, orgId, ref, locked ? "locked" : "unlocked");
 }
 
 /** Pins a page to the top of the wiki (or unpins it). Members who write can do it. */
 export async function setWikiPagePinned(deps: WikiDeps, userId: string, orgId: string, ref: string, pinned: boolean) {
   const { db } = deps;
+  await requireWriter(db, { type: "person", userId }, orgId);
+  return setWikiFlag(deps, userId, orgId, ref, pinned ? "pinned" : "unpinned");
+}
+
+async function setWikiFlag(
+  deps: WikiDeps,
+  userId: string,
+  orgId: string,
+  ref: string,
+  action: "locked" | "unlocked" | "pinned" | "unpinned",
+) {
+  const { db } = deps;
   const actor: WikiActor = { type: "person", userId };
-  await requireWriter(db, actor, orgId);
   const page = await findPage(db, actor, orgId, ref);
-  const [row] = await db.update(wikiPages).set({ pinned }).where(eq(wikiPages.id, page.id)).returning();
+  const patch =
+    action === "locked" || action === "unlocked" ? { locked: action === "locked" } : { pinned: action === "pinned" };
+  const [row] = await db.update(wikiPages).set(patch).where(eq(wikiPages.id, page.id)).returning();
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
   await recordAudit(db, {
     orgId,
     ...actingFor(userId),
-    action: pinned ? "wiki.page_pinned" : "wiki.page_unpinned",
+    action: `wiki.page_${action}`,
     target: { type: "wiki_page", id: page.id },
     details: { slug: page.slug },
   });
   const view = await detail(db, actor, row);
-  await announce(deps, orgId, view, pinned ? "pinned" : "unpinned");
+  await announce(deps, orgId, view, action);
   return view;
 }
 
@@ -2151,7 +2120,6 @@ export async function setWikiPageAudience(
       : await requireAudienceChooser(db, userId, orgId);
   const page = await findPage(db, actor, orgId, ref);
   await requireWriter(db, actor, orgId, page);
-  await requireEditor(db, actor, page);
   const cols = await audienceCols(
     db,
     orgId,
@@ -2163,9 +2131,11 @@ export async function setWikiPageAudience(
   );
   const rule = await ruleFor(db, orgId, page.folder);
   await requireInsideFolder(db, orgId, cols, rule);
+  // Saving the same choices must not turn a page's own limits into inheritance.
+  const keepOwn = independent(page) && sameAudience(cols, page);
   const [row] = await db
     .update(wikiPages)
-    .set({ ...cols, audienceFolder: rule && sameAudience(cols, rule) ? rule.folder : null })
+    .set({ ...cols, audienceFolder: rule && !keepOwn && sameAudience(cols, rule) ? rule.folder : null })
     .where(eq(wikiPages.id, page.id))
     .returning();
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
@@ -2196,19 +2166,13 @@ export async function getWikiFolderAudience(db: Database, userId: string, orgId:
     .select()
     .from(wikiFolderAudiences)
     .where(and(eq(wikiFolderAudiences.orgId, orgId), inArray(wikiFolderAudiences.folder, folderChain(path))));
-  await requireInsideRule(db, { userId, admin: can(membership, "administrator") }, orgId, closestRule(rules, path));
+  const closest = folderRules(rules);
+  await requireInsideRule(db, { userId, admin: can(membership, "administrator") }, orgId, closest(path));
   return {
     own: folderAudienceOf(rules.find((r) => r.folder === path) ?? null),
-    above: folderAudienceOf(ruleAbove(rules, path)),
+    above: folderAudienceOf(path ? closest(parentFolder(path)) : null),
   };
 }
-
-const parentFolder = (folder: string) => folder.split("/").slice(0, -1).join("/");
-
-/** The closest rule above `folder`: the root ("") has none. */
-const ruleAbove = (rules: FolderRule[], folder: string) => (folder ? closestRule(rules, parentFolder(folder)) : null);
-
-const isLimited = (a: AudienceCols) => a.restricted || a.agentsLimited || a.editorsLimited || a.agentEditorsLimited;
 
 /** A limited folder is only for people who see it, and changing it for those who edit it (and administrators). */
 async function requireInsideRule(
@@ -2298,6 +2262,7 @@ async function reapplyFolder(tx: Executor, orgId: string, path: string) {
     ? sql`(${wikiPages.folder} = ${path} or starts_with(${wikiPages.folder}, ${`${path}/`}))`
     : sql`true`;
   const rules = await tx.select().from(wikiFolderAudiences).where(eq(wikiFolderAudiences.orgId, orgId));
+  const closest = folderRules(rules);
   const holders = new Map<string, { audience: Set<string>; editors: Set<string> }>();
   const heldBy = async (rule: FolderRule) => {
     const known = holders.get(rule.id);
@@ -2311,7 +2276,7 @@ async function reapplyFolder(tx: Executor, orgId: string, path: string) {
     .filter((r) => (path ? r.folder.startsWith(`${path}/`) : r.folder !== ""))
     .sort((a, b) => a.folder.split("/").length - b.folder.split("/").length);
   for (const rule of nested) {
-    const above = ruleAbove(rules, rule.folder);
+    const above = closest(parentFolder(rule.folder));
     if (!above) continue;
     const kept = clampTo(rule, above, await heldBy(above));
     if (sameAudience(kept, rule)) continue;
@@ -2323,32 +2288,35 @@ async function reapplyFolder(tx: Executor, orgId: string, path: string) {
       id: wikiPages.id,
       folder: wikiPages.folder,
       audienceFolder: wikiPages.audienceFolder,
-      restricted: wikiPages.restricted,
-      audienceRoleIds: wikiPages.audienceRoleIds,
-      audienceUserIds: wikiPages.audienceUserIds,
-      agentsLimited: wikiPages.agentsLimited,
-      audienceAgentIds: wikiPages.audienceAgentIds,
-      editorsLimited: wikiPages.editorsLimited,
-      editorRoleIds: wikiPages.editorRoleIds,
-      editorUserIds: wikiPages.editorUserIds,
-      agentEditorsLimited: wikiPages.agentEditorsLimited,
-      agentEditorIds: wikiPages.agentEditorIds,
+      ...colsOf(wikiPages),
     })
     .from(wikiPages)
-    .where(and(eq(wikiPages.orgId, orgId), under));
+    .where(and(eq(wikiPages.orgId, orgId), under))
+    .for("update");
+  const groups = new Map<FolderRule | null, string[]>();
   let changed = 0;
   for (const page of pages) {
-    const rule = closestRule(rules, page.folder);
-    // A page that followed a folder has no audience of its own: it takes the closest one left, or opens.
-    const base = page.audienceFolder !== null ? OPEN : page;
-    const cols = rule ? clampTo(base, rule, await heldBy(rule)) : page.audienceFolder !== null ? OPEN : colsOf(page);
-    const audienceFolder = rule && sameAudience(cols, rule) ? rule.folder : null;
-    if (sameAudience(cols, page) && audienceFolder === page.audienceFolder) continue;
+    const rule = closest(page.folder);
+    // Equality after a change of folder policy does not transfer ownership.
+    // Reopening the folder must leave a page's own limits intact (ADR 0023).
+    if (independent(page)) {
+      if (!rule) continue;
+      const kept = clampTo(page, rule, await heldBy(rule));
+      if (sameAudience(kept, page)) continue;
+      await tx.update(wikiPages).set(kept).where(eq(wikiPages.id, page.id));
+    } else {
+      if (page.audienceFolder === (rule?.folder ?? null) && sameAudience(rule ?? OPEN, page)) continue;
+      const group = groups.get(rule);
+      if (group) group.push(page.id);
+      else groups.set(rule, [page.id]);
+    }
+    changed++;
+  }
+  for (const [rule, ids] of groups) {
     await tx
       .update(wikiPages)
-      .set({ ...colsOf(cols), audienceFolder })
-      .where(eq(wikiPages.id, page.id));
-    changed++;
+      .set({ ...colsOf(rule ?? OPEN), audienceFolder: rule?.folder ?? null })
+      .where(and(eq(wikiPages.orgId, orgId), inArray(wikiPages.id, ids)));
   }
   return changed;
 }
@@ -2439,54 +2407,49 @@ export async function suggestWikiPages(db: Database, actor: WikiActor, orgId: st
   return summaries(db, rows);
 }
 
+// The list shows up to 500 versions. Reading their bodies here can transfer 100 million characters.
+const { body: _body, folder: _folder, tags: _tags, ...versionFields } = getTableColumns(wikiPageVersions);
+function versionInfo(v: Omit<typeof wikiPageVersions.$inferSelect, "body" | "folder" | "tags">): WikiVersionView {
+  return {
+    version: v.version,
+    title: v.title,
+    at: v.createdAt.toISOString(),
+    author: wikiAuthor(v.authorType, v.authorId, v.requestedByUserId),
+    note: v.note || null,
+    ...(v.note ? wikiNoteDetail(v.note) : null),
+  };
+}
+
 export async function listWikiVersions(db: Database, actor: WikiActor, orgId: string, ref: string) {
+  await requireReader(db, actor, orgId);
+  const page = await findPage(db, actor, orgId, ref);
+  const rows = await db
+    .select(versionFields)
+    .from(wikiPageVersions)
+    .where(eq(wikiPageVersions.pageId, page.id))
+    .orderBy(desc(wikiPageVersions.version))
+    .limit(500);
+  return rows.map(versionInfo);
+}
+
+async function versionsOf(db: Database, actor: WikiActor, orgId: string, ref: string, numbers: number[]) {
   await requireReader(db, actor, orgId);
   const page = await findPage(db, actor, orgId, ref);
   const rows = await db
     .select()
     .from(wikiPageVersions)
-    .where(eq(wikiPageVersions.pageId, page.id))
-    .orderBy(desc(wikiPageVersions.version))
-    .limit(500);
-  return rows.map(
-    (v): WikiVersionView => ({
-      version: v.version,
-      at: v.createdAt.toISOString(),
-      author: {
-        type: v.authorType as WikiAuthor["type"],
-        id: v.authorId,
-        onBehalfOf: v.authorType === "agent" ? v.requestedByUserId : null,
-      },
-      note: v.note || null,
-      ...(v.note ? wikiNoteDetail(v.note) : null),
-      title: v.title,
-    }),
-  );
+    .where(and(eq(wikiPageVersions.pageId, page.id), inArray(wikiPageVersions.version, numbers)));
+  return (version: number) => {
+    const v = rows.find((r) => r.version === version);
+    if (!v) throw new NotFoundError("Version not found", "wiki.version_not_found");
+    return v;
+  };
 }
 
 export async function getWikiVersion(db: Database, actor: WikiActor, orgId: string, ref: string, version: number) {
-  await requireReader(db, actor, orgId);
-  const page = await findPage(db, actor, orgId, ref);
-  const [v] = await db
-    .select()
-    .from(wikiPageVersions)
-    .where(and(eq(wikiPageVersions.pageId, page.id), eq(wikiPageVersions.version, version)));
-  if (!v) throw new NotFoundError("Version not found", "wiki.version_not_found");
-  return {
-    version: v.version,
-    title: v.title,
-    body: v.body,
-    folder: v.folder,
-    tags: v.tags,
-    at: v.createdAt.toISOString(),
-    author: {
-      type: v.authorType as WikiAuthor["type"],
-      id: v.authorId,
-      onBehalfOf: v.authorType === "agent" ? v.requestedByUserId : null,
-    },
-    note: v.note || null,
-    ...(v.note ? wikiNoteDetail(v.note) : null),
-  };
+  const at = await versionsOf(db, actor, orgId, ref, [version]);
+  const v = at(version);
+  return { ...versionInfo(v), body: v.body, folder: v.folder, tags: v.tags };
 }
 
 /** What changed between two versions: lines and a unified patch. */
@@ -2498,10 +2461,9 @@ export async function diffWikiVersions(
   from: number,
   to: number,
 ) {
-  const [a, b] = await Promise.all([
-    getWikiVersion(db, actor, orgId, ref, from),
-    getWikiVersion(db, actor, orgId, ref, to),
-  ]);
+  const at = await versionsOf(db, actor, orgId, ref, [from, to]);
+  const a = at(from),
+    b = at(to);
   const lines = diffLines(a.body, b.body);
   return {
     from,
@@ -2520,50 +2482,15 @@ export type DiffLine = { type: "same" | "add" | "del"; text: string };
 export function diffLines(before: string, after: string): DiffLine[] {
   const a = before.split("\n");
   const b = after.split("\n");
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
+  const { start, endA, endB } = diffBounds(a, b);
   const head = a.slice(0, start).map((text): DiffLine => ({ type: "same", text }));
   const tail = a.slice(endA).map((text): DiffLine => ({ type: "same", text }));
   const x = a.slice(start, endA);
   const y = b.slice(start, endB);
-  let middle: DiffLine[];
-  if (x.length * y.length > 4_000_000) {
-    middle = [
-      ...x.map((text): DiffLine => ({ type: "del", text })),
-      ...y.map((text): DiffLine => ({ type: "add", text })),
-    ];
-  } else {
-    const w = y.length + 1;
-    const lcs = new Uint32Array((x.length + 1) * w);
-    for (let i = x.length - 1; i >= 0; i--)
-      for (let j = y.length - 1; j >= 0; j--)
-        lcs[i * w + j] =
-          x[i] === y[j]
-            ? (lcs[(i + 1) * w + j + 1] as number) + 1
-            : Math.max(lcs[(i + 1) * w + j] as number, lcs[i * w + j + 1] as number);
-    middle = [];
-    let i = 0;
-    let j = 0;
-    while (i < x.length && j < y.length) {
-      if (x[i] === y[j]) {
-        middle.push({ type: "same", text: x[i] as string });
-        i++;
-        j++;
-      } else if ((lcs[(i + 1) * w + j] as number) >= (lcs[i * w + j + 1] as number)) {
-        middle.push({ type: "del", text: x[i++] as string });
-      } else {
-        middle.push({ type: "add", text: y[j++] as string });
-      }
-    }
-    while (i < x.length) middle.push({ type: "del", text: x[i++] as string });
-    while (j < y.length) middle.push({ type: "add", text: y[j++] as string });
-  }
+  const middle: DiffLine[] =
+    x.length * y.length > 4_000_000
+      ? [...x.map((text): DiffLine => ({ type: "del", text })), ...y.map((text): DiffLine => ({ type: "add", text }))]
+      : compareLines(x, y).map(({ kind, text }) => ({ type: kind, text }));
   return [...head, ...middle, ...tail];
 }
 
@@ -2572,7 +2499,10 @@ export function unifiedPatch(lines: DiffLine[], fromName: string, toName: string
   const changed = lines.map((l, i) => (l.type !== "same" ? i : -1)).filter((i) => i >= 0);
   if (changed.length === 0) return "";
   const out = [`--- ${fromName}`, `+++ ${toName}`];
-  let k = 0;
+  let k = 0,
+    cursor = 0,
+    aLine = 1,
+    bLine = 1;
   while (k < changed.length) {
     const first = changed[k] as number;
     let last = first;
@@ -2580,11 +2510,10 @@ export function unifiedPatch(lines: DiffLine[], fromName: string, toName: string
     k++;
     const from = Math.max(0, first - 3);
     const to = Math.min(lines.length, last + 4);
-    let aLine = 1;
-    let bLine = 1;
-    for (let i = 0; i < from; i++) {
-      if (lines[i]?.type !== "add") aLine++;
-      if (lines[i]?.type !== "del") bLine++;
+    while (cursor < from) {
+      const line = lines[cursor++];
+      if (line?.type !== "add") aLine++;
+      if (line?.type !== "del") bLine++;
     }
     const hunk = lines.slice(from, to);
     const aCount = hunk.filter((l) => l.type !== "add").length;
@@ -2942,29 +2871,13 @@ const WIKI_INDEX_CHARS = 200;
 
 // ── Search index ─────────────────────────────────────────────────────────────
 
-registerDocumentBuilder("wiki", async (db, orgId, id) => {
-  const [p] = await db
-    .select()
-    .from(wikiPages)
-    .where(and(eq(wikiPages.id, id), eq(wikiPages.orgId, orgId)));
-  if (!p || p.deletedAt) return null;
-  return {
-    orgId,
-    kind: "wiki",
-    sourceId: p.id,
-    // The whole org reads the wiki.
+registerTable(
+  "wiki",
+  wikiPages,
+  (p) => ({
     channelIds: [],
     title: `${p.folder ? `${p.folder}/` : ""}${p.title}`,
     body: [p.tags.length ? `#${p.tags.join(" #")}` : "", p.body].filter(Boolean).join("\n").slice(0, 20_000),
-    createdAt: p.createdAt,
-  };
-});
-
-registerReindexSource("wiki", async (db, orgId) =>
-  (
-    await db
-      .select({ id: wikiPages.id })
-      .from(wikiPages)
-      .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt)))
-  ).map((r) => r.id),
+  }),
+  isNull(wikiPages.deletedAt),
 );

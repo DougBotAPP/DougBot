@@ -1,6 +1,7 @@
 import type { InviteLinkTtl } from "@dougbot/client";
 import { INVITE_LINK_TTL, type InviteStart } from "@dougbot/client/lib/invite-start";
 import { INVITE_NOTE_MAX } from "@dougbot/client/lib/join-requests";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { InviteAddress } from "./logic";
 
@@ -46,12 +47,12 @@ export const EMPTY_INVITE: InviteDraft = {
  * writes to the draft its route names and goes back.
  */
 const drafts = new Map<string, InviteDraft>();
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 export function setInviteDraft(key: string, next: InviteDraft | null) {
   if (next) drafts.set(key, next);
   else drafts.delete(key);
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 /** A change to an open form; nothing once it closed. */
@@ -61,15 +62,7 @@ export function updateInviteDraft(key: string, change: (draft: InviteDraft) => I
 }
 
 export function useInviteDraft(key: string): InviteDraft | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => drafts.get(key) ?? null,
-  );
+  return useSyncExternalStore(listeners.subscribe, () => drafts.get(key) ?? null);
 }
 
 /**

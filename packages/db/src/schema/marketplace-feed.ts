@@ -1,16 +1,6 @@
 import { sql } from "drizzle-orm";
-import {
-  boolean,
-  check,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import type { MarketplaceBotPayload, MarketplaceSkillPayload } from "./marketplace";
 
 /**
@@ -38,9 +28,7 @@ export interface MarketplaceFeedContent {
 export const marketplaceFeedSubmissions = pgTable(
   "marketplace_feed_submissions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** SHA-256 of the publisher's key: the same key sends the item's later versions, and only it. */
     keyHash: text().notNull(),
     /** The live item this submission would update; null for a new one. */
@@ -68,8 +56,8 @@ export const marketplaceFeedSubmissions = pgTable(
     state: text().$type<"pending" | "approved" | "rejected" | "superseded">().notNull().default("pending"),
     /** What the reviewer told the publisher. */
     note: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    reviewedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    reviewedAt: timestamptz(),
   },
   (t) => [
     index("marketplace_feed_submissions_state_idx").on(t.state, t.createdAt),
@@ -82,9 +70,7 @@ export const marketplaceFeedSubmissions = pgTable(
 export const marketplaceFeedItems = pgTable(
   "marketplace_feed_items",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     keyHash: text().notNull(),
     kind: text().$type<"bot" | "skill">().notNull(),
     slug: text().notNull(),
@@ -110,9 +96,9 @@ export const marketplaceFeedItems = pgTable(
     unlisted: boolean().notNull().default(false),
     /** How many times people reported it from its page, for the operator's review. */
     reportCount: integer().notNull().default(0),
-    reportedAt: timestamp({ withTimezone: true }),
-    publishedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    reportedAt: timestamptz(),
+    publishedAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("marketplace_feed_items_key").on(t.keyHash),
@@ -137,8 +123,8 @@ export const marketplaceFeedRemote = pgTable("marketplace_feed_remote", {
   payload: jsonb().$type<MarketplaceBotPayload | MarketplaceSkillPayload>().notNull(),
   version: integer().notNull(),
   releaseHash: text().notNull(),
-  publishedAt: timestamp({ withTimezone: true }).notNull(),
-  fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamptz().notNull(),
+  fetchedAt: timestampNow(),
   /**
    * Read through its link, not the feed (addendum 2026-12-10): out of the catalog, kept by the feed's reads and read
    * again on its own (`refreshSharedFeedItems`).
@@ -155,9 +141,9 @@ export const instanceMarketplaceFeed = pgTable(
     /** The feed's own revision (a hash of its items): unchanged, nothing is written. */
     revision: text(),
     /** When the feed last read was signed: an older one is refused, so nobody replays a feed from before. */
-    issuedAt: timestamp({ withTimezone: true }),
-    fetchedAt: timestamp({ withTimezone: true }),
-    dueAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    issuedAt: timestamptz(),
+    fetchedAt: timestamptz(),
+    dueAt: timestampNow(),
     /** Why the last read failed, as a word (`unreachable`, `bad_signature`, `stale`, `invalid`), null when it worked. */
     lastError: text(),
   },

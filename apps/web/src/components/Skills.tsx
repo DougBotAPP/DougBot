@@ -1,13 +1,10 @@
 import type {
   Skill,
   SkillAgentChange,
-  SkillChoice,
   SkillComputer,
   SkillDetail,
   SkillFile,
-  SkillSkipped,
   SkillSourceUpdate,
-  SkillVia,
 } from "@dougbot/client";
 import {
   useAgents,
@@ -23,18 +20,17 @@ import {
 } from "@dougbot/client";
 import { cardInstallAgent, cardInstallOf } from "@dougbot/client/lib/action-cards";
 import { fromConnection } from "@dougbot/client/lib/connected";
-import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes, SKILL_ASSET_MB, SKILL_TEXT_MB, SKILL_ZIP_BYTES, SKILL_ZIP_MB } from "@dougbot/client/lib/files";
-import { formatPercent, relativeTime } from "@dougbot/client/lib/format";
+import { relativeTime } from "@dougbot/client/lib/format";
 import { ownerTabOf } from "@dougbot/client/lib/owner-split";
 import { can } from "@dougbot/client/lib/permissions";
+import { useSkillInstall } from "@dougbot/client/lib/skill-install";
 import {
   changedByText,
   changesSinceLink,
   computerSkillProblemText,
   computerStateText,
   githubRepoLink,
-  hiddenRepoOf,
   hiddenRepoText,
   newComputerSkills,
   pickSkills,
@@ -44,14 +40,15 @@ import {
   type SkillPendingView,
   type SkillText,
   searchRepos,
+  searchSkills,
   skillPendingViews,
-  skillPickOf,
   skillRefusalText,
   skillRemovalText,
   skillScopes,
   skillSourceKey,
   skillSourceViaText,
   skillsSplit,
+  skillsToGive,
   skillUpdateErrorText,
   skillUpdateWords,
   skillViaText,
@@ -100,7 +97,7 @@ import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { HouseLine } from "@/components/HouseTexts";
-import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
+import { LoadingLine, LoadingList } from "@/components/Loading";
 import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useCopyShareLink } from "@/components/marketplace/ShareLink";
@@ -124,12 +121,7 @@ const SOURCE_ICON: Record<Skill["source"], IconName> = {
   manual: "edit",
 };
 
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-export function searchSkills(skills: Skill[], query: string, { nameOnly = false } = {}) {
-  const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(nameOnly ? s.name : `${s.name} ${s.description}`).includes(q)) : skills;
-}
+export { searchSkills };
 
 /** A .zip as base64 (writes are JSON only). */
 export async function fileToBase64(file: Blob): Promise<string> {
@@ -239,6 +231,7 @@ export function SkillsSection({
   const split = skillsSplit(dir.members.length, everything);
   const scope: SkillScope = ownerTabOf(split, picked, admin, { team: scopes.team.length, mine: scopes.mine.length });
   const list = scope === "team" ? scopes.team : scopes.mine;
+  const matches = all ? searchSkills(list, q) : list;
   const usage = useSkillUsage(org.id, admin && everything.length > 0);
   const settings = useSkillSettings(org.id, admin);
   const action = useSkillAction(org.id);
@@ -352,10 +345,10 @@ export function SkillsSection({
           onQueryChange={setQ}
           searchLabel={t("skills.search")}
           searchPlaceholder={t("skills.search")}
-          isEmpty={searchSkills(list, q).length === 0}
+          isEmpty={matches.length === 0}
           emptyText={t("skills.noResults", { q })}
         >
-          {searchSkills(list, q).map((s) => (
+          {matches.map((s) => (
             <SkillRow
               key={s.id}
               skill={s}
@@ -501,7 +494,7 @@ export function SkillPicker({
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const [q, setQ] = useState("");
-  const offered = skills.filter((s) => !s.ownerUserId || s.ownerUserId === me.user.id || selected.has(s.id));
+  const offered = skillsToGive(skills, me.user.id, selected);
   const searchable = offered.length > INLINE;
   const shown = searchable ? searchSkills(offered, q, { nameOnly: true }) : offered;
   const toggle = (id: string, on: boolean) => {
@@ -622,24 +615,6 @@ export function InstallSkillDialog({
   const dir = useDirectory(org.id);
   // Only a live agent the server would turn it on for: not one archived or gone since its card.
   const forName = forAgentId ? dir.agentById.get(forAgentId)?.name : undefined;
-  /** "Fica ligada para Ada": on by default, shown (and sent) only while the link is the card's own. */
-  const [turnOn, setTurnOn] = useState(true);
-  /** A .zip on its way: the share of it sent, from the moment it's read for sending until the server answers. */
-  const [sending, setSending] = useState<number | null>(null);
-  /** Stops the .zip on its way: Cancel, or the dialog closing. */
-  const stop = useRef<AbortController | null>(null);
-  const busy = action.isPending || sending !== null;
-  const timerStep = useStepText(action.isPending && sending === null, [
-    t("skills.installStep.fetching"),
-    t("skills.installStep.reading"),
-    t("skills.installStep.saving"),
-  ]);
-  const installStep =
-    sending === null
-      ? timerStep
-      : sending < 1
-        ? t("skills.zipSending", { percent: formatPercent(i18n.language, sending * 100) })
-        : t("skills.installStep.saving");
   const [tab, setTab] = useState<InstallTab>("github");
   /** A tab the person chose: the computer's skills arriving no longer move the dialog to theirs. */
   const tabChosen = useRef(false);
@@ -652,7 +627,6 @@ export function InstallSkillDialog({
   const [folders, setFolders] = useState<Set<string>>(new Set());
   /** The computer whose new skills were checked, once per opening and computer. */
   const seeded = useRef<string | null>(null);
-  const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   /** The card's file, until another is picked or dropped. */
   const [chatFile, setChatFile] = useState(initialFile ?? null);
@@ -664,65 +638,32 @@ export function InstallSkillDialog({
   const tooBig = file !== null && file.size > SKILL_ZIP_BYTES;
   const [form, setForm] = useState({ name: "", description: "", body: "" });
   const unsaved = useEdited(open, form);
-  const [error, setError] = useState<string | null>(null);
-  /** A link the workspace's GitHub couldn't read either, and whether GitHub is connected. */
-  const [hidden, setHidden] = useState<ReturnType<typeof hiddenRepoOf>>(null);
-  /** The skills a link holds when it holds several, those that can't be installed, and the ones picked. */
-  const [choices, setChoices] = useState<SkillChoice[] | null>(null);
-  const [skipped, setSkipped] = useState<SkillSkipped[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [via, setVia] = useState<SkillVia | null>(null);
   /** The connected GitHub's repositories in place of the tabs, to read one. */
   const [browsing, setBrowsing] = useState(false);
   /** Connecting GitHub, over the dialog. */
   const [flow, setFlow] = useState<FlowState | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const github = catalog.data?.connectors.find((c) => c.id === "github");
-  const githubOk = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
-  const writeOk = form.name.trim() && form.description.trim() && form.body.trim();
   const done = (skill: unknown) => {
     const s = skill as SkillDetail;
     toast.show(t("skills.installed", { name: s.name }));
     onOpenChange(false);
     onInstalled(s.id);
   };
-  const pick = (paths: string[], on: boolean) => setPicked(pickSkills(picked, paths, on));
-  const cardLink = forAgentId && forName ? initialUrl?.trim() : undefined;
-  const forCard = cardLink !== undefined && url.trim() === cardLink;
-  /** The card's file is what installs, and the card's agent is live: its box shows. */
+  const install = useSkillInstall(action, t, i18n.language, {
+    personal,
+    initialUrl,
+    agentId: forName ? forAgentId : undefined,
+    done,
+    many(count) {
+      toast.show(t("skills.installedMany", { count }));
+      onOpenChange(false);
+    },
+  });
+  const { choices, skipped = [], via } = install.selection ?? {};
+  const { onError, pick, setHidden } = install;
+  const { turnOn, setTurnOn, forCard, url, setUrl, busy, error, setError, hidden, picked, read } = install;
   const forFile = Boolean(forAgentId && forName && chatFile && !file);
-  /** The agent what installs from `link` goes on for, when the box shows it and is checked. */
-  const sendFor = (link: string) =>
-    turnOn && cardLink !== undefined && link.trim() === cardLink ? forAgentId : undefined;
-  /** Reads a GitHub link: one skill installs at once, unless `list`; several (or `list`) are listed to pick. */
-  const read = (link: string, list = false) => {
-    setError(null);
-    setHidden(null);
-    const forAgent = sendFor(link);
-    action.mutate(
-      {
-        type: "import",
-        input: list
-          ? { url: link, list, ...mine }
-          : { url: link, ...(forAgent ? { forAgentId: forAgent } : {}), ...mine },
-      },
-      {
-        onSuccess: (result) => {
-          const found = skillPickOf(result);
-          if (!found) return done(result);
-          setChoices(found.choices);
-          setSkipped(found.skipped);
-          setVia(found.via);
-          setPicked(new Set());
-        },
-        onError: (e) => {
-          const missing = hiddenRepoOf(e);
-          if (missing) setHidden(missing);
-          else setError(errorText(t, e));
-        },
-      },
-    );
-  };
   // Opening starts afresh, on the link it couldn't read when back from connecting GitHub on its site, read once more
   // to pick (once per opening: development runs effects twice).
   const readAgain = useRef<string | undefined>(undefined);
@@ -730,7 +671,7 @@ export function InstallSkillDialog({
   useEffect(() => {
     if (!open) {
       readAgain.current = undefined;
-      stop.current?.abort();
+      install.cancel();
       return;
     }
     setUrl(initialUrl ?? "");
@@ -743,11 +684,8 @@ export function InstallSkillDialog({
     seeded.current = null;
     setComputerId(null);
     setFolders(new Set());
-    setSending(null);
     setForm({ name: "", description: "", body: "" });
     setError(null);
-    setHidden(null);
-    setChoices(null);
     setBrowsing(false);
     setTurnOn(true);
     setScope(startScope ?? "team");
@@ -756,7 +694,6 @@ export function InstallSkillDialog({
       read(initialUrl, true);
     }
   }, [open]);
-  useEffect(() => () => stop.current?.abort(), []);
   // The computer's new skills come checked, and its tab opens when it has some, unless the person chose a tab.
   useEffect(() => {
     if (!open || !computer || computer.state !== "ready" || seeded.current === computer.id) return;
@@ -775,9 +712,9 @@ export function InstallSkillDialog({
     const item = fromConnection(connection, catalog.data.connectors);
     setFlow({ step: "done", item });
   }, [open, connected, connections.data, catalog.data, org]);
-  const submit = async () => {
+  const submit = () => {
+    if (busy) return;
     setError(null);
-    const onError = (e: Error) => setError(errorText(t, e));
     if (tab === "computer") {
       if (computer?.state !== "ready") return;
       const picked = computer.skills.filter((k) => folders.has(k.folder)).map((k) => k.folder);
@@ -785,39 +722,13 @@ export function InstallSkillDialog({
       return action.mutate(
         { type: "importComputer", machineId: computer.id, folders: picked, ...mine },
         {
-          onSuccess: (installed) => {
-            const list = installed as SkillDetail[];
-            if (list.length === 1) return done(list[0]);
-            toast.show(t("skills.installedMany", { count: list.length }));
-            onOpenChange(false);
-          },
+          onSuccess: install.installed,
           onError,
         },
       );
     }
-    if (tab === "github") {
-      if (!githubOk) return setError(t("skills.githubInvalid"));
-      if (!choices) return read(url.trim());
-      if (picked.size === 0) return setError(t("skills.pickMissing"));
-      action.mutate(
-        {
-          type: "importPicked",
-          url: url.trim(),
-          paths: choices.map((c) => c.path).filter((p) => picked.has(p)),
-          forAgentId: sendFor(url),
-          ...mine,
-        },
-        {
-          onSuccess: (installed) => {
-            const list = installed as SkillDetail[];
-            if (list.length === 1) return done(list[0]);
-            toast.show(t("skills.installedMany", { count: list.length }));
-            onOpenChange(false);
-          },
-          onError,
-        },
-      );
-    } else if (tab === "zip") {
+    if (tab === "github") return install.github();
+    if (tab === "zip") {
       if (!file && chatFile) {
         const forAgent = turnOn && forFile ? forAgentId : undefined;
         return action.mutate(
@@ -828,39 +739,9 @@ export function InstallSkillDialog({
           { onSuccess: done, onError },
         );
       }
-      if (!file) return setError(t("skills.zipMissing"));
-      if (tooBig) return;
-      const stopper = new AbortController();
-      stop.current = stopper;
-      setSending(0);
-      let zipBase64: string;
-      try {
-        zipBase64 = await fileToBase64(file);
-      } catch {
-        setSending(null);
-        return setError(t("common.unknownError"));
-      }
-      if (stopper.signal.aborted) return setSending(null);
-      action.mutate(
-        { type: "import", input: { zipBase64, ...mine }, upload: { signal: stopper.signal, onProgress: setSending } },
-        {
-          onSuccess: done,
-          onError: (e) => {
-            if (!stopper.signal.aborted) setError(errorText(t, e, i18n.language, { maxMb: SKILL_ZIP_MB }));
-          },
-          onSettled: () => setSending(null),
-        },
-      );
-    } else {
-      if (!writeOk) return setError(t("skills.writeMissing"));
-      action.mutate(
-        {
-          type: "create",
-          input: { name: form.name.trim(), description: form.description.trim(), body: form.body, ...mine },
-        },
-        { onSuccess: done, onError },
-      );
+      return install.zip(file?.size, file ? () => fileToBase64(file) : undefined);
     }
+    install.write(form);
   };
   /** A .zip picked or dropped: in place of the card's file. Anything else is refused as it lands. */
   const takeFile = (f: File | undefined) => {
@@ -899,7 +780,6 @@ export function InstallSkillDialog({
             const link = githubRepoLink(fullName);
             setBrowsing(false);
             setUrl(link);
-            setChoices(null);
             read(link, true);
           }}
         />
@@ -978,11 +858,7 @@ export function InstallSkillDialog({
                   >
                     <Input
                       value={url}
-                      onChange={(e) => {
-                        setUrl(e.target.value);
-                        setChoices(null);
-                        setHidden(null);
-                      }}
+                      onChange={(e) => setUrl(e.target.value)}
                       placeholder="https://github.com/…"
                       inputMode="url"
                     />
@@ -1167,14 +1043,14 @@ export function InstallSkillDialog({
                   note={t("skills.personal.teamLocked")}
                   onValueChange={(next) => {
                     setScope(next);
-                    setChoices(null);
+                    install.clear();
                   }}
                 />
               )}
               {error && <Alert>{error}</Alert>}
             </DialogBody>
           </Locked>
-          <DialogFooter note={installStep}>
+          <DialogFooter note={install.step}>
             <Button type="button" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
@@ -1191,7 +1067,7 @@ export function InstallSkillDialog({
       )}
       <ConnectFlow
         flow={flow}
-        returnTo={returnTo?.(url.trim()) ?? returnHere(org.id, url.trim(), sendFor(url))}
+        returnTo={returnTo?.(url.trim()) ?? returnHere(org.id, url.trim(), turnOn && forCard ? forAgentId : undefined)}
         onChange={(next) => {
           // Connected without leaving the page (a token): the link again, to pick, behind the steps that follow.
           if (flow?.step === 0) read(url.trim(), true);

@@ -1,12 +1,12 @@
 import { type ArtifactRef, keys, type Message } from "@dougbot/client";
-import { upsertMessage } from "@dougbot/client/lib/timeline";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { QueryClient } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
 import { authedFetch } from "@/lib/auth";
 import { placeKey } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
-import { localVoiceMessage, retryDelayMs, uploadVerdict, voiceFields } from "./logic";
+import { showBubbles, voiceLanes } from "./bubbles";
+import { retryDelayMs, uploadVerdict, voiceFields } from "./logic";
 
 /**
  * Recordings on their way to the server. A recording lands in the app's documents the moment it is sent and stays
@@ -85,10 +85,7 @@ const listKeys = (item: Pick<VoiceSend, "orgId" | "channelId" | "threadId">) => 
 ];
 
 export function showBubble(qc: QueryClient, item: VoiceSend) {
-  const local = localVoiceMessage(item);
-  for (const key of listKeys(item)) {
-    qc.setQueryData<Message[]>(key, (list) => (list ? upsertMessage(list, local) : list));
-  }
+  showBubbles(qc, item.orgId, [item], placeKey());
 }
 
 export function removeBubble(qc: QueryClient, item: Pick<VoiceSend, "orgId" | "channelId" | "threadId" | "clientId">) {
@@ -169,9 +166,6 @@ export async function dictateRecording(
   return typeof body.text === "string" ? body.text : "";
 }
 
-/** Where an item's order matters: its conversation on its server (two conversations never wait on each other). */
-const laneOf = (item: VoiceSend) => `${item.server ?? ""}|${item.orgId}|${item.channelId}|${item.threadId ?? ""}`;
-
 /**
  * Sends what waits. Each conversation on each server is its own lane, sent oldest first and side by side with the
  * others: one that can't go now holds back only the ones after it in its lane, which must keep their order. (A
@@ -188,11 +182,7 @@ export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
   bubbles = qc;
   if (timer) clearTimeout(timer);
   timer = null;
-  const lanes = new Map<string, VoiceSend[]>();
-  for (const item of read()) {
-    const lane = laneOf(item);
-    lanes.set(lane, [...(lanes.get(lane) ?? []), item]);
-  }
+  const lanes = voiceLanes(read());
   let held = false;
   try {
     await Promise.all(
@@ -211,7 +201,7 @@ export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
             showBubble(qc, { ...item, accepted: true, lastError: undefined, tries: 0 });
             continue;
           }
-          removeBubble(qc, item);
+          if (item.server === undefined || item.server === placeKey()) removeBubble(qc, item);
           onRefused(verdict === "limit" ? "limit" : "refused", item);
         }
       }),
@@ -261,5 +251,5 @@ export function queueVoice(
 
 /** What was still waiting when the app last closed: its bubbles back in the lists. */
 export function restoreVoice(qc: QueryClient, orgId: string) {
-  for (const item of read()) if (item.orgId === orgId) showBubble(qc, item);
+  showBubbles(qc, orgId, read(), placeKey());
 }

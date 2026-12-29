@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, real, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /** One question's answer as kept: numbers and a listed option, never text (docs/adr/doug-0135-jev-outcomes.md). */
@@ -27,9 +28,7 @@ export const jevJudgments = pgTable(
   "jev_judgments",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The judgment's stable name (`JudgeRequest.kind`). */
     kind: text().notNull(),
     /** Who was asked: `jev` or `llm`. */
@@ -47,10 +46,10 @@ export const jevJudgments = pgTable(
      * whether its `true` criterion held. Null until labeled (`labelJudgmentTruths`).
      */
     truth: jsonb().$type<Record<string, boolean>>(),
-    truthAt: timestamp({ withTimezone: true }),
+    truthAt: timestamptz(),
     /** Keys seen used after the judgment (`noteJudgmentEvidence`): the tool groups a run used. */
     evidence: text().array().notNull().default(sql`'{}'::text[]`),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.createdAt), index().on(t.orgId, t.kind, t.createdAt)],
 );
@@ -70,5 +69,5 @@ export const jevThresholds = pgTable("jev_thresholds", {
   suggested: real().notNull(),
   /** Labeled judgments the suggestion came from. */
   labeled: integer().notNull(),
-  tunedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  tunedAt: timestampNow(),
 });

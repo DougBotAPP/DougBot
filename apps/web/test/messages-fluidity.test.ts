@@ -5,9 +5,10 @@ import { errorText } from "@dougbot/client/lib/errors";
 import type { TimelineItem } from "@dougbot/client/lib/timeline";
 import type { TFunction } from "i18next";
 import { failedOffline } from "@/chat/offline";
+import { timelineIndex } from "@/chat/run-slots";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
-import { createI18n } from "@/i18n";
 import { createStreamsStore } from "@/realtime/context";
+import { createI18n } from "./i18n";
 
 const i18n = createI18n("pt-BR");
 const t = i18n.t.bind(i18n) as TFunction;
@@ -32,7 +33,7 @@ const marina = { type: "person" as const, id: "u-marina" };
 const ada = { type: "agent" as const, id: "ada" };
 
 describe("the round button's count and the 'Novas' divider", () => {
-  const items = [msg("a", me), msg("b", marina), msg("c", ada), msg("d", me), msg("e", marina)];
+  const items = timelineIndex([msg("a", me), msg("b", marina), msg("c", ada), msg("d", me), msg("e", marina)]);
 
   test("the divider goes before the first row after the one that was last", () => {
     expect(firstNewKey(items, "b")).toBe("c");
@@ -47,9 +48,9 @@ describe("the round button's count and the 'Novas' divider", () => {
 
   test("a new message by someone else that @mentions me turns the count red; my own never does", () => {
     const said = [msg("a", marina), msg("b", me, "@Helena olha"), msg("c", ada, "pronto @helena")];
-    expect(unseenOf(said, "b", "u-me", "helena").mentionsMe).toBe(true);
-    expect(unseenOf(said.slice(0, 2), "b", "u-me", "helena").mentionsMe).toBe(false);
-    expect(unseenOf(said, "b", "u-me").mentionsMe).toBe(false);
+    expect(unseenOf(timelineIndex(said), "b", "u-me", "helena").mentionsMe).toBe(true);
+    expect(unseenOf(timelineIndex(said.slice(0, 2)), "b", "u-me", "helena").mentionsMe).toBe(false);
+    expect(unseenOf(timelineIndex(said), "b", "u-me").mentionsMe).toBe(false);
   });
 
   test("'2 novas · Marina e Ada · Theo escrevendo'; more than two names", () => {
@@ -63,12 +64,16 @@ describe("the round button's count and the 'Novas' divider", () => {
   test("a reply that took its block's place above newer rows is where the divider goes; its run's older message isn't", () => {
     const shown = new Set(["a", "card", "b"]);
     const items = [msg("a", marina), msg("card", ada), msg("reply", ada), msg("b", marina)];
-    expect(landedKey(items, new Map([["r1", "reply"]]), new Set(["r1"]), shown)).toBe("reply");
-    expect(earlierKey(items, "b", "reply")).toBe("reply");
-    expect(earlierKey(items, null, "reply")).toBe("reply");
+    expect(landedKey({ ...timelineIndex(items), lastByRun: new Map([["r1", "reply"]]) }, new Set(["r1"]), shown)).toBe(
+      "reply",
+    );
+    expect(earlierKey(timelineIndex(items), "b", "reply")).toBe("reply");
+    expect(earlierKey(timelineIndex(items), null, "reply")).toBe("reply");
     // Its run ended with nothing more to say: its last message is the card it posted before, read already.
     const ended = [msg("a", marina), msg("card", ada), msg("b", marina)];
-    expect(landedKey(ended, new Map([["r1", "card"]]), new Set(["r1"]), shown)).toBeNull();
+    expect(
+      landedKey({ ...timelineIndex(ended), lastByRun: new Map([["r1", "card"]]) }, new Set(["r1"]), shown),
+    ).toBeNull();
   });
 
   test("the pill lands on the divider only when it is more than 1.2 screens from the end", () => {

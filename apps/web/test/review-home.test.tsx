@@ -4,7 +4,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, VideoReview } from "@dougbot/client";
+import { array, bool, forAll, pick, tuple } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { shownNotes } from "../src/pages/ReviewPreview";
 import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { onScreen, renderApp, screen, settle } from "./render";
 
@@ -235,4 +237,18 @@ test("the queue opens a comparison over the preview and returns to the same deci
   await click(within(pair).getByRole("button", { name: "Fechar" }));
   expect(screen().getByRole("dialog", { name: "Vista Mar" })).toBeTruthy();
   expect(calls).toEqual([]);
+});
+
+test("12ae69b2a3 preview retains only sent previous notes and orders ties by round then input order", () => {
+  forAll(array(tuple(pick([1, 2, 3, 4]), bool, pick([null, 0, 500, 700]))), (rows) => {
+    const notes = rows.map(([version, sent, atMs], i) => note({ id: String(i), version, sent, atMs }));
+    const shown = shownNotes(review({ notes }));
+    const expected = [0, 500, 700, null].flatMap((t) =>
+      [3, 2].flatMap((version) =>
+        notes.filter((n) => n.atMs === t && n.version === version && (version === 3 || n.sent)),
+      ),
+    );
+    expect(shown.length).toBe(expected.length);
+    expect(shown.every((n, i) => n === expected[i])).toBe(true);
+  });
 });

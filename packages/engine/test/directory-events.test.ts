@@ -35,13 +35,10 @@ import {
   updateAgent,
   updateChannel,
 } from "../src";
-import { addMember, type Fixture, setup, withAgentGoal } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach, withAgentGoal } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** What the org's sockets are told, in order, with each transaction's commit in between. */
 function watch(fx: Fixture, channelIds: string[] = []) {
@@ -97,29 +94,7 @@ async function devRun(fx: Fixture, body: string): Promise<ToolContext> {
   const trigger = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body,
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { status: "done" });
 }
 
 const gatewayOf = (fx: Fixture) => createToolGateway({ sources: [createSetupToolSource({ pubsub: fx.pubsub })] });
@@ -151,7 +126,7 @@ async function teamCard(fx: Fixture, agents: Record<string, unknown>[]) {
 
 describe("what Doug creates reaches every open app, after its transaction commits", () => {
   test("Criar o time: the agents and the channels are announced once, and nothing goes out before the commit", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const id = await teamCard(f, [IARA, CAIO, ADA]);
     const log = watch(f, [f.general.id]);
     const made = await createTeam({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, id);
@@ -167,7 +142,7 @@ describe("what Doug creates reaches every open app, after its transaction commit
   });
 
   test("a team that fails is undone whole: nobody hears of what never was", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const id = await teamCard(f, [ADA, IARA]);
     await f.db.insert(schema.agents).values({
       orgId: f.org.id,
@@ -185,7 +160,7 @@ describe("what Doug creates reaches every open app, after its transaction commit
   });
 
   test("Desfazer: the agents and channels leave every list, once its transaction is done", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const id = await teamCard(f, [IARA]);
     await createTeam({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, id);
     const log = watch(f);
@@ -196,7 +171,7 @@ describe("what Doug creates reaches every open app, after its transaction commit
   });
 
   test("create_channel: announced after the run's transaction, with its agents in it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, "cria o #vendas com o @dev");
     const log = watch(f);
     const out = await call(f, ctx, "create_channel", { name: "vendas", agents: ["@dev"] });
@@ -208,7 +183,7 @@ describe("what Doug creates reaches every open app, after its transaction commit
 
 describe("what runs cached while a transaction was open goes with its commit", () => {
   test("add_agent_to_channel: a run reading between the write and the commit doesn't keep the old members", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const channel = await createChannel(f.db, f.owner.id, f.org.id, { name: "vendas" });
     const ctx = await devRun(f, "põe o dev no vendas");
     const key = `${f.org.id}:${channel.id}`;
@@ -241,7 +216,7 @@ describe("every path that changes the agents or the channels tells the workspace
   const defaults = { model: "auto" };
 
   test("agents: made, renamed, a new look, archived, back, deleted", async () => {
-    f = await setup();
+    const f = await setup();
     const log = watch(f);
     const { db, pubsub, org, owner } = f;
     const agent = await createAgent(db, owner.id, org.id, input, defaults, { pubsub });
@@ -259,7 +234,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("channels: made, renamed, archived, back, deleted", async () => {
-    f = await setup();
+    const f = await setup();
     const log = watch(f);
     const { db, pubsub, org, owner } = f;
     const channel = await createChannel(db, owner.id, org.id, { name: "vendas" }, { pubsub });
@@ -281,7 +256,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("members: added, taken out, joining, an agent's channels set from its page", async () => {
-    f = await setup();
+    const f = await setup();
     const log = watch(f);
     const { db, pubsub, org, owner, agent } = f;
     const channel = await createChannel(db, owner.id, org.id, { name: "vendas" });
@@ -299,7 +274,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("Desfazer of a change to who it answers or to its AI, which have no editor of their own to announce them", async () => {
-    f = await setup();
+    const f = await setup();
     const log = watch(f);
     const { db, pubsub, org, owner, agent } = f;
     const everyone = { mode: "everyone", userIds: [], roleIds: [] };
@@ -315,7 +290,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("a proposed agent, on one click: read again once it has its AI, which moves who may talk to it", async () => {
-    f = await setup();
+    const f = await setup();
     const { db, pubsub, org, owner, gateway } = f;
     const ctx = await devRun(f, "cria um agente de cobrança");
     const { machineId } = await pairMachine({ db, pubsub }, owner.id, org.id, { name: "MacBook", exec: true });
@@ -359,7 +334,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("a new DM reaches the other devices of who opened it, and the other person with its first message", async () => {
-    f = await setup();
+    const f = await setup();
     const { db, pubsub, org, owner, agent } = f;
     const bia = await addMember(db, org.id, "member", "bia");
     const heard: string[] = [];
@@ -411,7 +386,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("a DM with an agent is listed even with no message, and opening it reads nothing (the right hand's wave)", async () => {
-    f = await setup();
+    const f = await setup();
     const { db, pubsub, org, owner, agent } = f;
     const made = await openPersonAgentDm(db, org.id, owner.id, agent.id);
     await openDm(db, owner.id, org.id, { agentId: agent.id }, { pubsub });
@@ -419,7 +394,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("a DM with no message sorts by when it began, so the one just opened is first", async () => {
-    f = await setup();
+    const f = await setup();
     const { db, pubsub, org, owner, agent } = f;
     const bia = await addMember(db, org.id, "member", "bia");
     const talked = await openDm(db, owner.id, org.id, { agentId: agent.id }, { pubsub });
@@ -429,7 +404,7 @@ describe("every path that changes the agents or the channels tells the workspace
   });
 
   test("an archived agent stays a member, but leaves what a channel lists until it is back", async () => {
-    f = await setup();
+    const f = await setup();
     const { db, pubsub, org, owner, agent, general } = f;
     const ids = async () => (await listChannelMembers(db, owner.id, org.id, general.id)).map((m) => m.id);
     const named = async () => (await channelMembersDetail(db, org.id, general.id)).map((m) => m.agentId);

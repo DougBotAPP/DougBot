@@ -12,11 +12,10 @@ import {
   anyLimits,
   assertUsageCapAllowed,
   blockingCap,
-  evaluateUsageCaps,
   orgUsageCaps,
-  orgUsageCapTotals,
   type UsageCapLog,
   type UsageCapState,
+  usageCapStates,
 } from "./usage-caps";
 
 const { usageCapHolds } = schema;
@@ -123,12 +122,7 @@ function take(
       .from(usageCapHolds)
       .where(and(eq(usageCapHolds.orgId, orgId), gt(usageCapHolds.expiresAt, at)))
       .groupBy(usageCapHolds.agentId);
-    const states = evaluateUsageCaps(
-      await orgUsageCaps(tx, orgId),
-      await orgUsageCapTotals(tx, orgId, at),
-      at,
-      agentId,
-    );
+    const states = await usageCapStates(tx, orgId, await orgUsageCaps(tx, orgId), at, agentId);
     if (blockingCap(states)) return { reached: true };
     const full = states.find((state) => {
       // Sum integer billing units before converting to dollars. 0.1 + 0.7 would admit another call at 0.8.

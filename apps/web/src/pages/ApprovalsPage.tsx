@@ -2,6 +2,7 @@ import type { Agent, Approval } from "@dougbot/client";
 import { sendHelpers, useApprovals, useApprovalsDeciding, useChannels, usePostMessage, useRun } from "@dougbot/client";
 import {
   approvalCards,
+  approvalIndex,
   approvalLines,
   approvalRuns,
   approveAlwaysAlso,
@@ -29,6 +30,7 @@ import {
   approvalWaitsFor,
   requesterDecidesLine,
 } from "@dougbot/client/lib/approval-words";
+import { channelById } from "@dougbot/client/lib/channel-refs";
 import { failureCause } from "@dougbot/client/lib/failure-cause";
 import {
   daysBetween,
@@ -111,36 +113,18 @@ import {
   ApproveAll,
   ApproveButton,
   approveAllPartial,
-  ConnectorLine,
-  ConnectorMark,
   ExactAction,
-  HoldToApprove,
   RefuseBox,
   useApprovalVia,
   useApprovalVias,
   ViaGlyph,
 } from "./approvals-helpers";
 
-export {
-  type ApprovalVia,
-  ApproveAll,
-  ApproveButton,
-  approveAllPartial,
-  ConnectorLine,
-  ConnectorMark,
-  ExactAction,
-  HoldToApprove,
-  RefuseBox,
-  useApprovalVia,
-  useApprovalVias,
-};
-
-import { APPROVAL_FILTERS, type ApprovalFilter, type ApprovalsSearchState } from "./approvals-search";
-
-export { APPROVAL_FILTERS, type ApprovalFilter, type ApprovalsSearchState };
-
-type Filter = ApprovalFilter;
-const FILTERS = APPROVAL_FILTERS;
+import {
+  type ApprovalsSearchState,
+  APPROVAL_FILTERS as FILTERS,
+  type ApprovalFilter as Filter,
+} from "./approvals-search";
 
 /**
  * Where an approval goes on this screen. `queued`: approved, its turn not come yet (a request the agent asked before
@@ -184,18 +168,37 @@ const titleOnCard = (t: TFunction, b: Approval, place: Pick<LinePlace, "position
     : approvalTitle(t, b);
 const usePhase = (a: Approval) => approvalPhase(a, Date.now(), useLinePlace(a));
 
-const bucketOf = (p: ApprovalPhase): Exclude<Filter, "all"> =>
-  p === "waiting"
-    ? "pending"
-    : p === "queued" || p === "running" || p === "done" || p === "failed" || p === "scheduled" || p === "notRun"
-      ? "approved"
-      : p === "refused"
-        ? "refused"
-        : "expired";
+// Every execution phase of an approved request stays in the approved filter.
+const bucketOf = (a: Approval) => (a.status === "canceled" ? "expired" : a.status);
 
-/** In the order the agents asked (each card's requests together at its first, `approvalCards`). */
-export function sortOpen(list: Approval[]) {
-  return [...list].sort(byAsked);
+export function approvalView(all: readonly Approval[], filter: Filter, matches: (a: Approval) => boolean) {
+  const counts = { pending: 0, approved: 0, refused: 0, expired: 0, all: all.length };
+  const pending: Approval[] = [],
+    shownDecided: Approval[] = [],
+    mine: Approval[] = [];
+  for (const a of all) {
+    const bucket = bucketOf(a);
+    counts[bucket]++;
+    if (bucket === "pending" && a.canDecide) mine.push(a);
+    if ((filter === "all" || bucket === filter) && matches(a)) (bucket === "pending" ? pending : shownDecided).push(a);
+  }
+  const waiters = filter === "pending" ? [...new Set(mine.sort(byAsked).map((a) => a.agentId))] : [];
+  const shownCards = approvalCards(pending);
+  shownDecided.sort((a, b) => decidedAt(b).localeCompare(decidedAt(a)));
+  const order = [...shownCards.flat(), ...shownDecided];
+  const byId = new Map<string, Approval>();
+  for (const a of order) byId.set(a.id, a);
+  return { counts, waiting: mine.length, waiters, shownCards, shownDecided, order, byId };
+}
+
+/** Walk the order before the decision moved the row. Permissions and visibility come from the new list. */
+export function nextApproval(order: Approval[], selected: Approval, visible: ReadonlyMap<string, Approval>) {
+  const start = order.indexOf(selected);
+  if (start < 0) return;
+  for (let i = 1; i < order.length; i++) {
+    const next = visible.get(order[(start + i) % order.length]?.id ?? "");
+    if (next?.status === "pending" && next.canDecide) return next.id;
+  }
 }
 
 /**
@@ -262,48 +265,43 @@ export function ApprovalsPage({
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set());
   const all = useMemo(() => approvals.data ?? [], [approvals.data]);
   const lines = useMemo(() => approvalLines(all), [all]);
-  const phaseOf = (a: Approval) => approvalPhase(a, Date.now(), lines.get(a.id));
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  const channelName = (id: string) => channelById(channels.data, id)?.name ?? "";
   const query = q.trim().toLowerCase();
   const look = useRightHandLook();
-  const matches = (a: Approval) =>
-    !query ||
-    [
-      approvalTitle(t, a),
-      dir.agentById.get(a.agentId)?.name ?? "",
-      channelName(a.channelId),
-      ...scalars(a.params).map(([, v]) => String(v)),
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(query);
-  const open = sortOpen(all.filter((a) => bucketOf(phaseOf(a)) === "pending"));
-  const decided = all
-    .filter((a) => bucketOf(phaseOf(a)) !== "pending")
-    .sort((a, b) => decidedAt(b).localeCompare(decidedAt(a)));
-  const waiting = open.filter((a) => a.status === "pending");
-  const mine = waiting.filter((a) => a.canDecide);
-  const shownOpen = filter === "pending" || filter === "all" ? open.filter(matches) : [];
-  const shownDecided = decided.filter((a) => matches(a) && (filter === "all" || bucketOf(phaseOf(a)) === filter));
-  // The rows in the order shown (each card's requests together): what J/K walk, and the first opens beside the list.
-  const shownCards = approvalCards(shownOpen);
-  const order = [...shownCards.flat(), ...shownDecided].map((a) => a.id);
+  const { counts, waiting, waiters, shownCards, shownDecided, order, byId } = useMemo(
+    () =>
+      approvalView(
+        all,
+        filter,
+        (a) =>
+          !query ||
+          [
+            approvalTitle(t, a),
+            dir.agentById.get(a.agentId)?.name ?? "",
+            channelById(channels.data, a.channelId)?.name ?? "",
+            ...scalars(a.params).map(([, v]) => String(v)),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query),
+      ),
+    [all, filter, query, dir.agentById, channels.data, t],
+  );
+  const viaOf = useApprovalVias(order);
   // A link to a request already decided (a notice, a routine's run) opens it: its filter isn't the waiting one, so the
   // list moves to "all" once for that link. One decided while open here is not a link: it leaves the list.
   const linked = useRef<string | null>(null);
   useEffect(() => {
     if (!openId || linked.current === openId || !approvals.data) return;
     linked.current = openId;
-    const target = approvals.data.find((a) => a.id === openId);
-    // Its phase read here, not from the render's `phaseOf`: that one is made anew each render and would re-run this.
-    if (target && filter !== "all" && bucketOf(approvalPhase(target, Date.now(), lines.get(target.id))) !== filter) {
+    const target = approvalIndex(approvals.data).get(openId);
+    if (target && filter !== "all" && bucketOf(target) !== filter) {
       setFilterState("all");
       onSearchChange?.({ filter: "all" });
     }
-  }, [openId, approvals.data, filter, lines, onSearchChange]);
-  const selectedId = openId && order.includes(openId) ? openId : (order[0] ?? null);
-  const selected = all.find((a) => a.id === selectedId) ?? null;
-  const cardOf = new Map(shownCards.flatMap((items) => items.map((a) => [a.id, items] as const)));
+  }, [openId, approvals.data, filter, onSearchChange]);
+  const selected = (openId ? byId.get(openId) : undefined) ?? order[0];
+  const selectedId = selected?.id;
   // A newly opened request starts at its top, not where the last one was scrolled to: in its own column on a wide
   // window, in the page under the list on a narrow one (whether scrolled above or sitting below the fold).
   useEffect(() => {
@@ -316,33 +314,48 @@ export function ApprovalsPage({
     const rect = pane.getBoundingClientRect();
     if (rect.top < 0 || rect.top > window.innerHeight * 0.7) pane.scrollIntoView?.({ block: "start" });
   }, [selectedId, openId]);
-  const selectedCard = selected ? cardOf.get(selected.id) : undefined;
+  const selectedCard = useMemo(
+    () => (selected?.status === "pending" ? shownCards.find((card) => card.includes(selected)) : undefined),
+    [selected, shownCards],
+  );
   const select = (id: string) => {
     if (id !== selectedId) setRefusing(null);
     setOpenId(id);
   };
-  // Decided while open: the next request waiting on you, in the order shown, opens in its place.
-  const decidedHere = useRef<{ id: string; status: Approval["status"] } | null>(null);
-  const nextUp = (() => {
-    const at = selectedId ? order.indexOf(selectedId) : -1;
-    const ids = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))];
-    return ids.find((id) => mine.some((a) => a.id === id));
-  })();
+  const row = (a: Approval) => (
+    <ReqRow key={a.id} approval={a} viaOf={viaOf} selected={selectedId === a.id} onOpen={() => select(a.id)} />
+  );
+  const last = useRef<{
+    orgId: string;
+    openId: string | null;
+    selected: Approval;
+    order: Approval[];
+    filter: Filter;
+    query: string;
+  } | null>(null);
   useEffect(() => {
-    const before = decidedHere.current;
-    decidedHere.current = selected ? { id: selected.id, status: selected.status } : null;
-    if (!selected || before?.id !== selected.id || before.status !== "pending" || selected.status === "pending") return;
-    if (nextUp) {
-      setRefusing(null);
-      setOpenId(nextUp);
-    }
-  }, [selected, nextUp, setOpenId]);
+    const before = last.current;
+    last.current = selected?.status === "pending" ? { orgId: org.id, openId, selected, order, filter, query } : null;
+    if (
+      !before ||
+      before.orgId !== org.id ||
+      before.openId !== openId ||
+      before.filter !== filter ||
+      before.query !== query
+    )
+      return;
+    const updated = approvalIndex(all).get(before.selected.id);
+    if (!updated || updated.status === "pending") return;
+    const next = nextApproval(before.order, before.selected, byId);
+    setRefusing(null);
+    if (next) setOpenId(next);
+  }, [org.id, openId, filter, query, selected, order, byId, all, setOpenId]);
   // Missions you own or decide in: the executor's commands and what waits on you (decisions, reviews).
   const { missions } = useMissionsWaitingYou();
   const commands = pendingCommandCount(missions);
   const missionWaiting = missionsWaiting(missions).length > 0;
   const missionsBelow = filter === "pending" && (commands > 0 || missionWaiting);
-  const waitingYou = mine.length + commands;
+  const waitingYou = waiting + commands;
 
   // J/K (and ↑/↓ inside the list) walk the requests, A approves the open one (high risk: focuses the hold), R
   // refuses it, / searches, Escape backs out of refusing. A dialog over the page keeps its own keys.
@@ -363,8 +376,8 @@ export function ApprovalsPage({
         document.querySelector<HTMLInputElement>(".ap-tools__search input")?.focus();
       } else if (step !== 0) {
         e.preventDefault();
-        const i = selectedId ? order.indexOf(selectedId) : -1;
-        const next = order[Math.max(0, Math.min(order.length - 1, i + step))];
+        const i = selected ? order.indexOf(selected) : -1;
+        const next = order[Math.max(0, Math.min(order.length - 1, i + step))]?.id;
         if (next && next !== selectedId) {
           setRefusing(null);
           setOpenId(next);
@@ -381,9 +394,7 @@ export function ApprovalsPage({
     return () => window.removeEventListener("keydown", onKey);
   }, [order, selected, selectedId, refusing, setOpenId]);
 
-  const countOf = (f: Filter) =>
-    f === "all" ? all.length : all.filter((a) => bucketOf(phaseOf(a)) === f).length + (f === "pending" ? commands : 0);
-  const waiters = [...new Set(mine.map((a) => a.agentId))];
+  const countOf = (f: Filter) => counts[f] + (f === "pending" ? commands : 0);
 
   return (
     <LinesContext.Provider value={lines}>
@@ -451,22 +462,21 @@ export function ApprovalsPage({
           )}
           {approvals.isSuccess &&
             filter === "pending" &&
-            shownOpen.length === 0 &&
             !query &&
             commands === 0 &&
             !missionWaiting &&
-            shownDecided.length === 0 && (
+            !order.length && (
               <EmptyState size="page" agent={look} mood="deal" title={t("approvals.emptyTitle")}>
                 <HelpLink slug="approvals">{t("approvals.how")}</HelpLink>
               </EmptyState>
             )}
-          {approvals.isSuccess && query && shownOpen.length === 0 && shownDecided.length === 0 && (
+          {approvals.isSuccess && query && !order.length && (
             <EmptyState size="panel" actions={<Button onClick={() => setQ("")}>{t("filters.clearSearch")}</Button>}>
               {t("approvals.noResults")}
             </EmptyState>
           )}
 
-          {(shownOpen.length > 0 || shownDecided.length > 0) && (
+          {order.length > 0 && (
             // A split ends its page (over-pages.css): with the missions listed under it, the page scrolls as one.
             <div className={cx("ap-split", !missionsBelow && "page-split")}>
               <nav
@@ -474,121 +484,83 @@ export function ApprovalsPage({
                 data-scroll-restoration-id="approvals-list"
                 aria-label={t("approvals.review.list")}
               >
-                {shownOpen.length > 0 &&
-                  shownCards.map((items) => {
-                    const always = approveAlwaysOn(items);
-                    const row = (a: Approval) => (
-                      <ReqRow key={a.id} approval={a} selected={selectedId === a.id} onOpen={() => select(a.id)} />
-                    );
-                    // Waiting requests of one kind in a row: one row that unfolds into them.
-                    // Keyed by `runKeys`: an unfolded run stays open while its requests are decided one by one.
-                    const runs = approvalRuns(items);
-                    const keys = runKeys(runs).map((key) => `${items[0]?.messageId ?? ""}:${key}`);
-                    const rows = runs.map((run, i) =>
-                      run.length > 1 && run[0] ? (
-                        <RunRow
-                          key={keys[i]}
-                          open={openRuns.has(keys[i] ?? "")}
-                          onToggle={() =>
-                            setOpenRuns((o) => {
-                              const next = new Set(o);
-                              if (!next.delete(keys[i] ?? "")) next.add(keys[i] ?? "");
-                              return next;
-                            })
-                          }
-                          run={run}
-                          items={items}
-                          always={always}
-                          agent={dir.agentById.get(run[0].agentId)}
-                        >
-                          {run.map(row)}
-                        </RunRow>
-                      ) : (
-                        run[0] && row(run[0])
-                      ),
-                    );
-                    const first = items[0];
-                    if (!first || runs.length < 2) return rows;
-                    // Requests sharing one card in the conversation: together, with "Aprovar tudo".
-                    const agent = dir.agentById.get(first.agentId);
-                    // Edits of one Google Doc come together whoever asked: the document heads them, each row its agent.
-                    const round = roundTitle(items, t as unknown as Words);
-                    const partial = approveAllPartial(
-                      t,
+                {shownCards.map((items) => {
+                  const always = approveAlwaysOn(items);
+                  // Waiting requests of one kind in a row: one row that unfolds into them.
+                  // Keyed by `runKeys`: an unfolded run stays open while its requests are decided one by one.
+                  const runs = approvalRuns(items);
+                  const keys = runKeys(runs).map((key) => `${items[0]?.messageId ?? ""}:${key}`);
+                  const rows = runs.map((run, i) =>
+                    run.length > 1 && run[0] ? (
+                      <RunRow
+                        key={keys[i]}
+                        open={openRuns.has(keys[i] ?? "")}
+                        onToggle={() =>
+                          setOpenRuns((o) => {
+                            const next = new Set(o);
+                            if (!next.delete(keys[i] ?? "")) next.add(keys[i] ?? "");
+                            return next;
+                          })
+                        }
+                        run={run}
+                        items={items}
+                        always={always}
+                        agent={dir.agentById.get(run[0].agentId)}
+                      >
+                        {run.map(row)}
+                      </RunRow>
+                    ) : (
+                      run[0] && row(run[0])
+                    ),
+                  );
+                  const first = items[0];
+                  if (!first || runs.length < 2) return rows;
+                  // Requests sharing one card in the conversation: together, with "Aprovar tudo".
+                  const agent = dir.agentById.get(first.agentId);
+                  // Edits of one Google Doc come together whoever asked: the document heads them, each row its agent.
+                  const round = roundTitle(items, t as unknown as Words);
+                  const partial = approveAllPartial(
+                    t,
+                    items,
+                    approvalGroupWaitsFor(
                       items,
-                      approvalGroupWaitsFor(
-                        items,
-                        dir.memberById.get(first.ownerUserId ?? agent?.ownerUserId ?? "")?.name,
-                      ),
-                    );
-                    return (
-                      <section key={first.messageId ?? first.id} className="ap-group" aria-label={round ?? agent?.name}>
-                        <div className="ap-group__head">
-                          <span className="ap-group__who">
-                            {round ? (
-                              <b>{round}</b>
-                            ) : (
-                              <Trans
-                                t={t}
-                                i18nKey="approvals.groupHead"
-                                count={items.length}
-                                values={{ name: agent?.name ?? t("channel.unknownAgent") }}
-                                components={{
-                                  b: (
-                                    <AgentWho agentId={first.agentId} name={agent?.name ?? t("channel.unknownAgent")} />
-                                  ),
-                                }}
-                                {...TYPED_VALUES}
-                              />
-                            )}
-                          </span>
-                          <span className="ap-group__acts">
-                            <ApproveAll items={items} />
-                          </span>
-                        </div>
-                        {partial && <p className="ap-group__note">{partial}</p>}
-                        {rows}
-                      </section>
-                    );
-                  })}
-                {filter === "pending"
-                  ? shownDecided.length > 0 && (
-                      <section className="ap-list__section">
-                        <GroupHeading
-                          title={t("approvals.recent")}
-                          aside={
-                            <button type="button" className="ac-link ac-link--muted" onClick={() => setFilter("all")}>
-                              {t("approvals.seeHistory")}
-                            </button>
-                          }
-                        />
-                        <div className="ap-list__rows">
-                          {shownDecided.slice(0, 3).map((a) => (
-                            <ReqRow
-                              key={a.id}
-                              approval={a}
-                              selected={selectedId === a.id}
-                              onOpen={() => select(a.id)}
+                      dir.memberById.get(first.ownerUserId ?? agent?.ownerUserId ?? "")?.name,
+                    ),
+                  );
+                  return (
+                    <section key={first.messageId ?? first.id} className="ap-group" aria-label={round ?? agent?.name}>
+                      <div className="ap-group__head">
+                        <span className="ap-group__who">
+                          {round ? (
+                            <b>{round}</b>
+                          ) : (
+                            <Trans
+                              t={t}
+                              i18nKey="approvals.groupHead"
+                              count={items.length}
+                              values={{ name: agent?.name ?? t("channel.unknownAgent") }}
+                              components={{
+                                b: <AgentWho agentId={first.agentId} name={agent?.name ?? t("channel.unknownAgent")} />,
+                              }}
+                              {...TYPED_VALUES}
                             />
-                          ))}
-                        </div>
-                      </section>
-                    )
-                  : groups(shownDecided).map(([key, list]) => (
-                      <section key={key} className="ap-list__section">
-                        <GroupHeading title={t(`approvals.groups.${key}`)} count={list.length} />
-                        <div className="ap-list__rows">
-                          {list.map((a) => (
-                            <ReqRow
-                              key={a.id}
-                              approval={a}
-                              selected={selectedId === a.id}
-                              onOpen={() => select(a.id)}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    ))}
+                          )}
+                        </span>
+                        <span className="ap-group__acts">
+                          <ApproveAll items={items} />
+                        </span>
+                      </div>
+                      {partial && <p className="ap-group__note">{partial}</p>}
+                      {rows}
+                    </section>
+                  );
+                })}
+                {groups(shownDecided).map(([key, list]) => (
+                  <section key={key} className="ap-list__section">
+                    <GroupHeading title={t(`approvals.groups.${key}`)} count={list.length} />
+                    <div className="ap-list__rows">{list.map(row)}</div>
+                  </section>
+                ))}
               </nav>
               {selected && (
                 <section
@@ -626,7 +598,7 @@ export function ApprovalsPage({
               <MissionsWaitingList missions={missions} query={query} />
             </div>
           )}
-          {approvals.isSuccess && filter !== "pending" && !query && shownOpen.length + shownDecided.length === 0 && (
+          {approvals.isSuccess && filter !== "pending" && !query && !order.length && (
             <EmptyState
               size="panel"
               actions={<Button onClick={() => setFilter("pending")}>{t("filters.clearAll")}</Button>}
@@ -646,8 +618,9 @@ function groups(list: Approval[]): ["today" | "yesterday" | "earlier", Approval[
     ["yesterday", []],
     ["earlier", []],
   ];
+  const now = new Date();
   for (const a of list) {
-    const d = daysBetween(decidedAt(a), new Date());
+    const d = daysBetween(decidedAt(a), now);
     out[d <= 0 ? 0 : d === 1 ? 1 : 2]?.[1].push(a);
   }
   return out.filter(([, l]) => l.length > 0);
@@ -657,7 +630,17 @@ function groups(list: Approval[]): ["today" | "yesterday" | "earlier", Approval[
  * Where a list row of a request goes: its agent, what it wants in one line, where and when it was asked, and who it
  * waits for when that isn't the viewer. Nothing counts down on it (ADR 0273).
  */
-function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selected: boolean; onOpen: () => void }) {
+function ReqRow({
+  approval: a,
+  viaOf,
+  selected,
+  onOpen,
+}: {
+  approval: Approval;
+  viaOf: (a: Approval) => ApprovalVia;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -665,7 +648,7 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
   const name = agent?.name ?? t("channel.unknownAgent");
   const p = usePhase(a);
   const place = useLinePlace(a);
-  const via = useApprovalVia(a);
+  const via = viaOf(a);
   const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
   // A Google Doc's or presentation's edit: what it changes, so that "Aprovar tudo" is never pressed on rows that all read the same.
   const changes =
@@ -1365,7 +1348,7 @@ export function ApprovalDetailsDialog({ approvalId, onClose }: { approvalId: str
   const [refusing, setRefusing] = useState(false);
   const all = useMemo(() => approvals.data ?? [], [approvals.data]);
   const lines = useMemo(() => approvalLines(all), [all]);
-  const approval = all.find((a) => a.id === approvalId);
+  const approval = approvalIndex(all).get(approvalId);
   useEffect(() => {
     if (approvals.isSuccess && !approval) onClose();
   }, [approvals.isSuccess, approval, onClose]);
@@ -1374,7 +1357,7 @@ export function ApprovalDetailsDialog({ approvalId, onClose }: { approvalId: str
     <LinesContext.Provider value={lines}>
       <ApprovalDetails
         approval={approval}
-        channel={channels.data?.find((c) => c.id === approval.channelId)?.name ?? ""}
+        channel={channelById(channels.data, approval.channelId)?.name ?? ""}
         refusing={refusing}
         onRefuse={() => setRefusing(true)}
         onCancelRefuse={() => setRefusing(false)}
@@ -1465,7 +1448,8 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
   const g = agentGrammar(name);
   const p = usePhase(a);
   // Kept from running: the request asked before it whose refusal or expiry did that.
-  const earlier = useApprovals(org.id).data?.find((x) => x.id === a.result?.notRunAfter);
+  const list = useApprovals(org.id);
+  const earlier = a.result?.notRunAfter ? approvalIndex(list.data).get(a.result.notRunAfter) : undefined;
   const earlierPlace = useContext(LinesContext).get(earlier?.id ?? "");
   const simple = simpleScreens(org);
   const cause = p === "failed" ? failureCause(a.result?.text) : null;

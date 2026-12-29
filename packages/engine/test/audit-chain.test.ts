@@ -26,10 +26,9 @@ import {
   verifyAuditChain,
   withAuditOperation,
 } from "../src";
-import { type Fixture, SECRET, setup } from "./fixtures";
+import { type Fixture, SECRET, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 /** The 2026-11-17 cleanup's bulk operation, in the twin loop's test. */
 const CLEANUP_OP = "0193a1b2-0000-7000-8000-000000000001";
@@ -51,7 +50,7 @@ const rowsOf = (fx: Fixture) =>
 
 describe("the chain", () => {
   test("every row takes the next place and the hash of the one before", async () => {
-    f = await setup();
+    const f = await setup();
     for (let i = 0; i < 5; i++) await change(f, "test.change", { i, at: new Date(0), skip: undefined });
     const rows = await rowsOf(f);
     expect(rows.map((r) => r.seq)).toEqual(rows.map((_, i) => i + 1));
@@ -61,14 +60,14 @@ describe("the chain", () => {
   });
 
   test("rows written at once in one workspace never fork the chain", async () => {
-    f = await setup();
+    const f = await setup();
     await Promise.all(Array.from({ length: 20 }, (_, i) => change(f, "test.parallel", { i })));
     const integrity = await verifyAuditChain(f.db, f.org.id);
     expect(integrity.ok).toBe(true);
   });
 
   test("the database refuses to change or delete a row", async () => {
-    f = await setup();
+    const f = await setup();
     await change(f, "test.kept");
     const forge = async () =>
       await f.db.update(schema.auditLog).set({ action: "test.forged" }).where(eq(schema.auditLog.orgId, f.org.id));
@@ -78,7 +77,7 @@ describe("the chain", () => {
   });
 
   test("a row changed under the trigger (a purge) breaks verification at its place", async () => {
-    f = await setup();
+    const f = await setup();
     for (let i = 0; i < 4; i++) await change(f, "test.change", { i });
     const [third] = await f.db
       .select()
@@ -95,7 +94,7 @@ describe("the chain", () => {
   });
 
   test("a deleted row leaves a gap", async () => {
-    f = await setup();
+    const f = await setup();
     for (let i = 0; i < 4; i++) await change(f, "test.change", { i });
     await f.db.transaction(async (tx) => {
       await allowAuditPurge(tx, "test");
@@ -105,7 +104,7 @@ describe("the chain", () => {
   });
 
   test("rows written before the chain are chained once, in id order, then said so", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.transaction(async (tx) => {
       await allowAuditPurge(tx, "test");
       await tx.delete(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
@@ -131,7 +130,7 @@ describe("the chain", () => {
 
 describe("the boot's chaining behind the server", () => {
   test("rows written while older ones wait still make one chain, the older after them", async () => {
-    f = await setup();
+    const f = await setup();
     // Older rows, written before the chain (as a server upgraded mid-trail has), and newer ones chained meanwhile.
     await f.db.insert(schema.auditLog).values(
       [1, 2, 3].map((i) => ({
@@ -159,7 +158,7 @@ describe("the boot's chaining behind the server", () => {
   });
 
   test("a check walks the latest rows unless the whole chain is asked for", async () => {
-    f = await setup();
+    const f = await setup();
     for (let i = 0; i < 6; i++) await change(f, "test.change", { i });
     const all = await verifyAuditChain(f.db, f.org.id);
     const recent = await verifyAuditChain(f.db, f.org.id, { recent: 3 });
@@ -176,7 +175,7 @@ describe("the boot's chaining behind the server", () => {
 
 describe("checkpoints", () => {
   test("the head is signed with the server's key and checked against the chain", async () => {
-    f = await setup();
+    const f = await setup();
     await change(f, "test.change");
     const sent: unknown[] = [];
     const signed = await signCheckpoints(f.db, { keys, sink: { send: async (c) => void sent.push(c) } });
@@ -199,7 +198,7 @@ describe("checkpoints", () => {
   });
 
   test("each workspace's own head is signed once, read without sorting the whole log", async () => {
-    f = await setup();
+    const f = await setup();
     const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Beta" });
     const { organization: silent } = await createOrganization(f.db, f.owner.id, { name: "Gamma" });
     await f.db.transaction(async (tx) => {
@@ -263,7 +262,7 @@ describe("checkpoints", () => {
   });
 
   test("the key is made once", async () => {
-    f = await setup();
+    const f = await setup();
     const [a, b] = await Promise.all([auditSigningKey(f.db, keys), auditSigningKey(f.db, keys)]);
     expect((await auditSigningKey(f.db, keys)).keyId).toBe(a.keyId);
     expect([a.keyId, b.keyId]).toContain((await auditSigningKey(f.db, keys)).keyId);
@@ -272,7 +271,7 @@ describe("checkpoints", () => {
 
 describe("who acted", () => {
   test("inside automatic work a person can't be the actor; actingFor names the system on their behalf", async () => {
-    f = await setup();
+    const f = await setup();
     const work = { cause: { type: "job" as const, id: "job-1" } };
     await expect(runAutomatically(work, () => change(f, "test.bad"))).rejects.toThrow(/actingFor/);
     await runAutomatically(work, () =>
@@ -293,8 +292,7 @@ describe("who acted", () => {
     expect(actingFor(f.owner.id)).toEqual({ actor: { type: "person", id: f.owner.id } });
   });
 
-  test("a routine's work names the routine", async () => {
-    f = await setup();
+  test("a routine's work names the routine", () => {
     const work = { cause: { type: "routine" as const, id: "r1" }, actor: { type: "routine" as const, id: "r1" } };
     expect(runAutomatically(work, () => actingFor("u1"))).toEqual({
       actor: { type: "routine", id: "r1" },
@@ -322,7 +320,7 @@ describe("who acted", () => {
   });
 
   test("an account's deletion job cancels its approvals as the system on the person's behalf", async () => {
-    f = await setup();
+    const f = await setup();
     const [conn] = await f.db
       .insert(schema.connectorConnections)
       .values({
@@ -359,7 +357,7 @@ describe("who acted", () => {
 });
 
 test("a run's rows name its agent, a routine's run its routine, on the person's behalf", async () => {
-  f = await setup();
+  const f = await setup();
   const run = async () => {
     const [row] = await f.db
       .insert(schema.agentRuns)
@@ -410,7 +408,7 @@ test("a run's rows name its agent, a routine's run its routine, on the person's 
 
 describe("operations and annotations", () => {
   test("rows inside an operation carry its id and one row says what it was", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.transaction((tx) =>
       withAuditOperation(
         tx,
@@ -437,7 +435,7 @@ describe("operations and annotations", () => {
   });
 
   test("a workspace's approvals level for every agent is one operation, a row on each agent", async () => {
-    f = await setup();
+    const f = await setup();
     await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "always", { everyAgent: true });
     const rows = await f.db
       .select()
@@ -455,7 +453,7 @@ describe("operations and annotations", () => {
   });
 
   test("an annotation covers its rows and is written once per key", async () => {
-    f = await setup();
+    const f = await setup();
     await change(f, "test.a");
     const [a] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "test.a"));
     const input = {
@@ -471,7 +469,7 @@ describe("operations and annotations", () => {
   });
 
   test("the 2026-11-17 twin loop: annotated once, filed as an incident", async () => {
-    f = await setup();
+    const f = await setup();
     const at = (iso: string) => new Date(iso);
     await f.db.insert(schema.auditLog).values([
       {

@@ -1,11 +1,7 @@
-import type { SidebarFolder } from "@dougbot/client";
 import {
-  byFolder,
-  byKind,
   bySector,
-  type ConversationKind,
+  type ConversationPart,
   folderPart,
-  inPartOrder,
   LIST_GROUPINGS,
   type ListGrouping,
   type Sector,
@@ -26,37 +22,7 @@ export { folderPart, sectorPart };
  * or closed, and what a closed part says. Pure, so it is unit-tested.
  */
 
-/** A team with more agents than this starts with its parts closed, as the web's. */
-export const PARTS_OPEN_UP_TO = 12;
-
-/** The part that holds every conversation in no sector ("Outras conversas"). */
-export const REST_PART = "lab:rest";
-
-/** Whether a part is open by default: open while the team is small. */
-export const partsOpenByDefault = (agents: number) => agents <= PARTS_OPEN_UP_TO;
-
-/**
- * Whether a part is open, from what the person did (`stored`, `STORED.sectorParts`): closed by them (`<id>`), opened
- * by them where it starts closed (`+<id>`), else `byDefault`. The web's rule (`useSidebarSections`).
- */
-export function partOpen(stored: readonly string[], id: string, byDefault: boolean): boolean {
-  if (stored.includes(id)) return false;
-  return stored.includes(`+${id}`) || byDefault;
-}
-
-/** A part opened or closed by a tap. */
-export function togglePart(stored: readonly string[], id: string, byDefault: boolean): string[] {
-  const open = partOpen(stored, id, byDefault);
-  const rest = stored.filter((k) => k !== id && k !== `+${id}`);
-  if (open) return [...rest, id];
-  return byDefault ? rest : [...rest, `+${id}`];
-}
-
-/** "Recolher todos" (`open` false) or "Expandir todos" (true): every part said, whatever its default. */
-export function setAllParts(stored: readonly string[], ids: readonly string[], open: boolean): string[] {
-  const rest = stored.filter((k) => !ids.some((id) => k === id || k === `+${id}`));
-  return [...rest, ...ids.map((id) => (open ? `+${id}` : id))];
-}
+export { partOpen, setAllParts, togglePart } from "@dougbot/client/lib/lab-list";
 
 /**
  * The sectors with an agent the list shows, in the workspace's order: a sector of nobody the person sees has no chip
@@ -65,7 +31,7 @@ export function setAllParts(stored: readonly string[], ids: readonly string[], o
 export function sectorsShown<S extends Sector>(sectors: readonly S[], rows: readonly ConversationRow[]): S[] {
   const keys = rows.flatMap((r) => {
     const key = labKeyOf(r);
-    return key ? [{ key, name: "", at: null }] : [];
+    return key ? [{ key }] : [];
   });
   return sectorsWith(sectors, keys);
 }
@@ -111,52 +77,16 @@ export function partSummary(
  * phone (`STORED.listGrouping`).
  */
 
-/** The pinned conversations' part. */
-export const PINNED_PART = "lab:pinned";
-
-/** A kind's part, as the web names it. */
-export const kindPart = (kind: ConversationKind) => `lab:kind:${kind}`;
-
 /** A saved grouping read back; anything else (nothing saved, an older value) is "category", the default. */
 export const groupingOf = (saved: string | null): ListGrouping =>
   LIST_GROUPINGS.includes(saved as ListGrouping) ? (saved as ListGrouping) : "category";
 
-/** One part of Todas: what it holds and where its rows came from. */
-export type TodasPart<S extends Sector> =
-  | { id: string; kind: "pinned"; rows: LabRow[] }
-  | { id: string; kind: "folder"; folder: SidebarFolder; rows: LabRow[] }
-  | { id: string; kind: "sector"; sector: S; rows: LabRow[] }
-  | { id: string; kind: "kind"; of: ConversationKind; rows: LabRow[] }
-  | { id: string; kind: "rest"; rows: LabRow[] };
-
-/**
- * Todas in parts, in the order they show, each with rows (a part with none is left out): "Fixadas" (`pinned`), then by
- * category the person's categories and the sectors (in the person's own `order`, else in that one) and the rest,
- * or by kind its three. Null where Todas stays one list: `grouping` "none", or nothing but the rest to show.
- */
-export function todasParts<S extends Sector>(
-  pinned: readonly LabRow[],
-  rest: readonly LabRow[],
-  grouping: ListGrouping,
-  folders: readonly SidebarFolder[],
-  sectors: readonly S[],
-  order: readonly string[] = [],
-): TodasPart<S>[] | null {
-  if (grouping === "none") return null;
-  let parts: TodasPart<S>[] = [];
-  if (grouping === "category") {
-    const filed = byFolder(rest, folders);
-    const grouped = bySector(filed.rest, sectors);
-    for (const { folder, rows } of filed.folders)
-      parts.push({ id: folderPart(folder.id), kind: "folder", folder, rows });
-    for (const { sector, rows } of grouped.sectors)
-      parts.push({ id: sectorPart(sector.id), kind: "sector", sector, rows });
-    parts = inPartOrder(parts, (p) => p.id, order);
-    if (parts.length > 0 || pinned.length > 0) parts.push({ id: REST_PART, kind: "rest", rows: grouped.rest });
-  } else {
-    for (const { kind, rows } of byKind(rest)) parts.push({ id: kindPart(kind), kind: "kind", of: kind, rows });
-  }
-  if (pinned.length > 0 && parts.length > 0) parts.unshift({ id: PINNED_PART, kind: "pinned", rows: [...pinned] });
-  const shown = parts.filter((p) => p.rows.length > 0);
-  return shown.length > 0 ? shown : null;
-}
+export type TodasPart<S extends Sector> = ConversationPart<S, LabRow>;
+export {
+  conversationParts as todasParts,
+  kindPart,
+  PARTS_OPEN_UP_TO,
+  PINNED_PART,
+  partsOpenByDefault,
+  REST_PART,
+} from "@dougbot/client/lib/lab-list";

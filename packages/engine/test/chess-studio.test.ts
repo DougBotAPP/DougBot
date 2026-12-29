@@ -21,14 +21,9 @@ import {
   replyToBlock,
   setBlockState,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as never;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const last = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
 
@@ -43,7 +38,7 @@ describe("CHESS creative studio engine integration (ADR doug-0138)", () => {
   });
 
   test("buildRunContext injects CHESS_STUDIO_PLAYBOOK in system[2] for interactive CHESS runs without changing system[0] or system[1]", async () => {
-    f = await setup();
+    const f = await setup();
     const chess = await createAgent(
       f.db,
       f.owner.id,
@@ -147,7 +142,7 @@ describe("CHESS creative studio engine integration (ADR doug-0138)", () => {
 
   test("end-to-end show_block studio carousel + shared hook switch & slide edits reach next turn", async () => {
     const seenToolResults: string[] = [];
-    f = await setup({
+    const f = await setup({
       blockTools: true,
       reply: (req) => {
         const text = last(req);

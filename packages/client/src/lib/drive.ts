@@ -18,10 +18,11 @@ export { DRIVE_GROUPS, DRIVE_SORTS, type DriveGroup, type DriveSort, type DriveV
 const newest = (a: Artifact, b: Artifact) => b.updatedAt.localeCompare(a.updatedAt);
 
 export function sortArtifacts(list: Artifact[], sort: DriveSort, locale: string): Artifact[] {
+  const compare = sort === "name" ? new Intl.Collator(locale, { sensitivity: "base" }).compare : null;
   const kindOrder = (k: ArtifactKind) => ARTIFACT_KINDS.indexOf(k);
   return [...list].sort(
-    sort === "name"
-      ? (a, b) => a.title.localeCompare(b.title, locale, { sensitivity: "base" }) || newest(a, b)
+    compare
+      ? (a, b) => compare(a.title, b.title) || newest(a, b)
       : sort === "kind"
         ? (a, b) => kindOrder(a.kind) - kindOrder(b.kind) || newest(a, b)
         : newest,
@@ -103,12 +104,10 @@ export function toggledSharing(
 
 /** `groupArtifacts` over the files the team can see, then the private ones in a section of their own, last. */
 export function driveSections(list: Artifact[], group: DriveGroup, now = new Date()): DriveSection[] {
-  const own = list.filter(isPrivateArtifact);
-  const sections = groupArtifacts(
-    list.filter((a) => !isPrivateArtifact(a)),
-    group,
-    now,
-  );
+  const own: Artifact[] = [];
+  const team: Artifact[] = [];
+  for (const file of list) (isPrivateArtifact(file) ? own : team).push(file);
+  const sections = groupArtifacts(team, group, now);
   return own.length ? [...sections, { key: PRIVATE_SECTION, items: own }] : sections;
 }
 
@@ -118,13 +117,12 @@ export function driveSections(list: Artifact[], group: DriveGroup, now = new Dat
  * gone (missing, an archived agent, a person who left).
  */
 export function artifactPlace(a: Pick<Artifact, "channelId" | "threadId" | "audience">): OpenTarget | null {
-  if (!a.channelId) return null;
-  const aud = a.audience;
-  if ((aud.kind === "channel" && aud.outside) || (aud.kind === "dm" && aud.between)) return null;
+  const { audience: aud, channelId } = a;
+  if (!channelId || aud.kind === "workspace") return null;
+  const other = aud.kind === "dm" ? aud.with : null;
+  if (aud.kind === "channel" ? aud.outside : aud.between || aud.gone || !other) return null;
   if (a.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: a.threadId } };
-  if (a.audience.kind !== "dm") return { to: "/org/$orgId/c/$channelId", params: { channelId: a.channelId } };
-  const other = a.audience.with;
-  if (!other || a.audience.gone) return null;
+  if (!other) return { to: "/org/$orgId/c/$channelId", params: { channelId } };
   return other.type === "agent"
     ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: other.id } }
     : { to: "/org/$orgId/dm/person/$userId", params: { userId: other.id } };

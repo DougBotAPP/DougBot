@@ -202,6 +202,18 @@ jobs:
         run: |
           bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts
           bun run check:invariants
+      - name: Check formal models
+        if: (success() || failure()) && matrix.task == 'lint'
+        run: |
+          if ! python3 -c 'import sys, ctypes.util; sys.exit(not ctypes.util.find_library("z3"))'; then
+            if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
+              echo "::warning::Skipping formal models on a runner without libz3"
+              exit 0
+            fi
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends libz3-4
+          fi
+          bun run check:proofs
       - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
         if: (success() || failure()) && matrix.task == 'lint'
         run: |
@@ -375,15 +387,56 @@ jobs:
       # Migrations, the schema, the job queue, the audit chain, budgets, seats, runs, routines, approvals, tasks.
       PATHS: >-
         packages/db packages/adapters/test/pubsub-postgres.test.ts packages/engine/test/postgres-concurrency.test.ts
-        packages/engine/test/audit-chain.test.ts packages/engine/test/outbox.test.ts
+        packages/engine/test/audit-chain.test.ts packages/engine/test/outbox.test.ts packages/engine/test/outbox-claims-properties.test.ts
         packages/engine/test/live-voice-stage.test.ts packages/engine/test/usage-cap-race.test.ts
         packages/engine/test/gateway.test.ts packages/engine/test/limits.test.ts packages/engine/test/runs.test.ts
         packages/engine/test/dispatch.test.ts packages/engine/test/routine-firing.test.ts
         packages/engine/test/routine-events.test.ts packages/engine/test/approve-always.test.ts
         packages/engine/test/issues.test.ts packages/engine/test/kanban.test.ts packages/engine/test/standing.test.ts
+        packages/engine/test/issue-edit-properties.test.ts
+        packages/engine/test/agenda-properties.test.ts packages/engine/test/wiki-import-properties.test.ts
+        packages/engine/test/run-work-properties.test.ts packages/engine/test/run-proof-properties.test.ts
+        packages/engine/test/plan-names-properties.test.ts packages/engine/test/portal-week-properties.test.ts
+        packages/engine/test/portal-card-properties.test.ts packages/engine/test/whatsapp-history-properties.test.ts
+        packages/engine/test/conversation-name-properties.test.ts
+        packages/engine/test/approval-digest-properties.test.ts
+        packages/engine/test/watch-recovery-properties.test.ts
+        packages/engine/test/watch-reminder-properties.test.ts
+        packages/engine/test/routine-alert-properties.test.ts
+        packages/engine/test/usage-line-properties.test.ts
+        packages/engine/test/context-origin-properties.test.ts
+        packages/engine/test/work-queue-properties.test.ts
+        packages/engine/test/reply-draft-properties.test.ts
+        packages/engine/test/approval-event-properties.test.ts
+        packages/engine/test/approval-portal-review.test.ts
+        packages/engine/test/push-registration-properties.test.ts
         packages/engine/test/artifact-audit-properties.test.ts
+        packages/engine/test/drive-batch-properties.test.ts
+        packages/engine/test/reindex-properties.test.ts
+        packages/engine/test/contact-properties.test.ts
+        packages/engine/test/crm-properties.test.ts
+        packages/engine/test/question-properties.test.ts
         packages/engine/test/consultation-lifecycle-properties.test.ts
+        packages/engine/test/consultation-chain-properties.test.ts packages/engine/test/session-context-properties.test.ts
+        packages/engine/test/invitation-selection-properties.test.ts
+        packages/engine/test/stretch-properties.test.ts
+        packages/engine/test/costly-proposal-properties.test.ts
+        packages/engine/test/wake-capacity-properties.test.ts
+        packages/engine/test/dm-receipt-properties.test.ts
         packages/engine/test/interrupt-ownership-properties.test.ts
+        packages/engine/test/member-handle-properties.test.ts
+        packages/engine/test/resource-presence-properties.test.ts
+        packages/engine/test/plan-usage-properties.test.ts
+        packages/engine/test/notification-fanout-properties.test.ts
+        packages/engine/test/notification-group-properties.test.ts
+        packages/engine/test/notification-delivery-properties.test.ts
+        packages/engine/test/operator-feed-properties.test.ts
+        packages/engine/test/reporting-properties.test.ts
+        packages/engine/test/live-room-properties.test.ts
+        packages/engine/test/steering-properties.test.ts
+        packages/engine/test/team-roster-properties.test.ts
+        packages/engine/test/sidebar-properties.test.ts
+        packages/engine/test/workspace-order-properties.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun

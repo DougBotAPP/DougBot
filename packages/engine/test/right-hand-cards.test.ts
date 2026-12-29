@@ -24,12 +24,9 @@ import {
   undoAgentAction,
   WORKSPACE_ACTION_TOOL,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const lodiOf = async (fx: Fixture) => {
   const [lodi] = await fx.db
@@ -112,7 +109,7 @@ async function pendingApproval(fx: Fixture, title: string) {
 }
 
 test("only the right hand has them, and its prompt offers them instead of refusing", async () => {
-  f = await setup({ rightHand: true });
+  const f = await setup({ rightHand: true });
   const lodi = await lodiOf(f);
   const names = (await gatewayOf(f).granted(await lodiRun(f, f.owner.id, "oi"))).map((t) => t.name);
   for (const tool of [OFFER_APPROVALS_TOOL, PROPOSE_MEMBER_CHANGES_TOOL, OFFER_OPEN_PAGE_TOOL, WORKSPACE_ACTION_TOOL])
@@ -147,7 +144,7 @@ test("only the right hand has them, and its prompt offers them instead of refusi
 
 describe("offer_approvals", () => {
   test("lists what waits for this person; their click decides it, and the audit says via the right hand", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const merge = await pendingApproval(f, "Merge PR #42");
     const deploy = await pendingApproval(f, "Run deploy");
@@ -179,7 +176,7 @@ describe("offer_approvals", () => {
   });
 
   test("a card that doesn't list the approval adds no via; nothing waiting posts no card", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const nina = await addMember(f.db, f.org.id, "member", "Nina");
     const merge = await pendingApproval(f, "Merge PR #42");
@@ -207,7 +204,7 @@ describe("offer_approvals", () => {
 
 describe("propose_member_changes", () => {
   test("a row per change, applied by whoever may with the members' own rules, via the right hand", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const nina = await addMember(f.db, f.org.id, "member", "Nina");
     const caio = await addMember(f.db, f.org.id, "member", "Caio");
@@ -249,7 +246,7 @@ describe("propose_member_changes", () => {
   });
 
   test("roles the person may give, in their own words, apply at once with Undo; ownership stays on the card", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const nina = await addMember(f.db, f.org.id, "member", "Nina");
     const sales = await createRole(f.db, f.owner.id, f.org.id, { name: "Vendas" });
     const ctx = await lodiRun(f, f.owner.id, "Nina entra em Vendas e vira dona");
@@ -278,7 +275,7 @@ describe("propose_member_changes", () => {
   });
 
   test("an unknown person or role posts nothing and says why", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "tira o Zé");
     const nobody = await call(f, ctx, PROPOSE_MEMBER_CHANGES_TOOL, {
       changes: [{ person: "Zé", remove: true }],
@@ -297,7 +294,7 @@ describe("propose_member_changes", () => {
 
 describe("offer_open_page", () => {
   test("billing, deleting the workspace, an agent's page: a card that opens the screen, which asks what it always asks", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const nina = await addMember(f.db, f.org.id, "member", "Nina");
     const ctx = await lodiRun(f, f.owner.id, "quero apagar o workspace");
     const del = await call(f, ctx, OFFER_OPEN_PAGE_TOOL, { page: "delete_workspace", why: "Apagar o workspace." });
@@ -324,7 +321,7 @@ describe("offer_open_page", () => {
   });
 
   test("the right hand's card cap holds across every kind", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "abre tudo");
     for (let i = 0; i < MAX_CARDS_PER_RUN_RIGHT_HAND; i++)
       expect((await call(f, ctx, OFFER_OPEN_PAGE_TOOL, { page: "usage", why: "x" })).isError).toBeFalsy();

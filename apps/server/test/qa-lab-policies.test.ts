@@ -18,13 +18,12 @@ import {
 } from "@dougbot/engine";
 import { systemText } from "@dougbot/providers";
 import { storeAudience } from "../../../packages/engine/test/store-audience";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("Scenario 5 (Channel lead #156): doug_default routes multi-agent to Doug, @mention stays explicit, private skips Doug, member without approve_actions downgraded to risky", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     reply: (req) => {
       const sys = typeof req.system === "string" ? req.system : req.system.map((b) => b.text).join("\n");
       if (sys.includes("You are Doug (@doug)")) return { chunks: ["Doug coordenando o pedido."] };
@@ -125,7 +124,7 @@ test("Scenario 5 (Channel lead #156): doug_default routes multi-agent to Doug, @
 
 test("Scenario 6 (Memory reviewer #157): correction saved with right kind, userControlled untouched, cleanup propose -> apply -> byte-for-byte revert", async () => {
   let mode: "review" | "cleanup" = "review";
-  t = await createTestServer({
+  const t = await createTestServer({
     reply: (req) => {
       if (mode === "review") {
         // Return review JSON referencing the userControlled item as forbidden forget, plus a new rule.
@@ -263,7 +262,7 @@ test("Scenario 6 (Memory reviewer #157): correction saved with right kind, userC
 });
 
 test("Scenario 7 (Defaults OFF): fresh workspace leaves channel lead & memory reviewer disabled", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId, agentId } = await seedOrg(owner);
@@ -319,7 +318,7 @@ test("Scenario 7 (Defaults OFF): fresh workspace leaves channel lead & memory re
 
 test("Scenario 8 (Conduct #159): system[0] stays within size ceiling after all 9 merges; secret guard still runs with CONDUCT_JUDGES=off", async () => {
   let replyCall = 0;
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { CONDUCT_JUDGES: "off" },
     judge: (kind, _id, state) => {
       if (kind === "follow_through") {
@@ -376,7 +375,7 @@ test("Scenario 8 (Conduct #159): system[0] stays within size ceiling after all 9
 
 test("Scenario 9 (Blocker a — Memory reviewer auth #157): ordinary member gets 403 on save/dismiss of another agent's skill suggestion while owner succeeds", async () => {
   let modelCalls = 0;
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { ALLOW_SIGNUP: "true" },
     reply: () => {
       modelCalls++;
@@ -457,7 +456,7 @@ test("Scenario 9 (Blocker a — Memory reviewer auth #157): ordinary member gets
 
 test("Scenario 10 (Blocker b — Doug personal rules #156): rule taught to Doug in DM applies when the same person calls Doug in #general", async () => {
   const seenInGeneral: string[] = [];
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { ALLOW_SIGNUP: "true" },
     reply: (req) => {
       const sys = typeof req.system === "string" ? req.system : req.system.map((b) => b.text).join("\n");

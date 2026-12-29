@@ -19,14 +19,9 @@ import {
   refreshCustomServer,
   refreshServerIcon,
 } from "../src";
-import { addUser, type Fixture, setup } from "./fixtures";
+import { addUser, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const SERVER = "https://tickets.example.com/mcp";
 /** A 1×1 PNG. */
@@ -104,7 +99,7 @@ function iconMcp(icons: McpIcon[]) {
 
 describe("a custom server's own icon", () => {
   test("concurrent refreshes that fetch different icons leave no orphan blob", async () => {
-    f = await setup();
+    const f = await setup();
     const blobs = createPostgresBlobStore(f.db);
     const images: Record<string, Uint8Array> = {
       "https://tickets.example.com/o.png": pngSized(64, 64),
@@ -159,7 +154,7 @@ describe("a custom server's own icon", () => {
   });
 
   test("kept on connect, served to members only, replaced, and dropped when the server stops listing one", async () => {
-    f = await setup();
+    const f = await setup();
     // Postgres: the store a self-hosted server without a bucket or a files folder uses (it refuses unknown keys).
     const blobs = createPostgresBlobStore(f.db);
     const fetched: { url: string; init?: RequestInit }[] = [];

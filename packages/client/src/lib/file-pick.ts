@@ -1,10 +1,10 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { Message } from "../api/types";
 
 /*
  * An agent's options among the files its reply offers (three covers, two versions): which one it would use
  * (`meta.pick`, written by the engine's `suggest_file`, packages/engine/src/file-pick.ts), whether the offer is still
- * open, and how many of them its proof of delivery says were saved (docs/adr/doug-0040-proof-on-delivery.md). The
- * phone has its own copy of these rules (apps/mobile/src/features/chat/logic.ts); the web reads them here.
+ * open, and how many of them its proof of delivery says were saved (docs/adr/doug-0040-proof-on-delivery.md).
  */
 
 /**
@@ -13,10 +13,17 @@ import type { Message } from "../api/types";
  * contact sheet), never a choice: reading every reply with two files as one put "Usar a 1ª" under deliveries.
  */
 export function offersOptions(meta: Message["meta"] | null | undefined): boolean {
-  const m = meta as { artifacts?: unknown; pick?: { artifactId?: unknown } } | null | undefined;
-  const files = Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : [];
-  const pick = m?.pick?.artifactId;
-  return files.length >= 2 && typeof pick === "string" && files.some((f) => f?.id === pick);
+  const files = meta?.artifacts;
+  const pick = pickOf(meta);
+  if (!pick || !Array.isArray(files) || files.length < 2) return false;
+  let marked = false,
+    other = false;
+  for (const file of files) {
+    if (file?.id === pick) marked = true;
+    else if (typeof file?.id === "string" && file.id) other = true;
+    if (marked && other) return true;
+  }
+  return false;
 }
 
 /**
@@ -24,13 +31,14 @@ export function offersOptions(meta: Message["meta"] | null | undefined): boolean
  * it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
 export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const m = sorted[i] as (typeof sorted)[number];
-    if (m.author.type === "person") return null;
-    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
+  // A later position wins equal timestamps, matching the stable sort used by the timeline.
+  let best: (typeof messages)[number] | undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as (typeof messages)[number];
+    if (best && compareUtc(m.createdAt, best.createdAt) <= 0) continue;
+    if (m.author.type === "person" || (m.author.type === "agent" && offersOptions(m.meta))) best = m;
   }
-  return null;
+  return best?.author.type === "agent" ? best.id : null;
 }
 
 /** The file an agent marked among its options (`meta.pick`); null: the apps take the first one. */
@@ -41,14 +49,12 @@ export function pickOf(meta: Message["meta"] | null | undefined): string | null 
 
 /** How many of a message's own files its proof says were saved in the Drive: "Salvei as 3 em Arquivos". */
 export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
-  const m = meta as { artifacts?: unknown; proof?: unknown } | null | undefined;
-  const files = new Set(
-    (Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
-      typeof a?.id === "string" ? [a.id] : [],
-    ),
-  );
-  const proof = Array.isArray(m?.proof) ? (m.proof as { kind?: unknown; ref?: unknown }[]) : [];
-  return new Set(
-    proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
-  ).size;
+  const files = meta?.artifacts,
+    proof = meta?.proof;
+  if (!Array.isArray(files) || !Array.isArray(proof)) return 0;
+  const saved = new Set<string>();
+  for (const p of proof) if (p?.kind === "file" && typeof p.ref === "string" && p.ref) saved.add(p.ref);
+  let count = 0;
+  for (const f of files) if (saved.delete(f?.id)) count++;
+  return count;
 }

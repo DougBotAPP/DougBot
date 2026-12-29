@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { asc, countQueries, eq, schema } from "@dougbot/db";
 import {
   createIssueToolSource,
@@ -16,7 +16,9 @@ import {
 } from "../src";
 import { pgSafeJson } from "../src/format";
 import { directoryQueries, EVERY_TOOL, presentTools, resolveCall } from "../src/tools/directory";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
+
+const setup = setupEach(afterEach);
 
 const prefixes = ["", "default_api:", "mcp__agentes__"];
 const keys = ["tool", "name", "tool_name"];
@@ -126,50 +128,40 @@ async function context(f: Fixture) {
 }
 test("e2197b2f49: every spelling of a known read honors fresh grants and records the real tool and arguments", async () => {
   const f = await setup();
-  try {
-    const { db, org, agent, owner } = f;
-    const ctx = await context(f);
-    const gateway = createToolGateway({ sources: [createIssueToolSource(f.artifactDeps)] });
-    const expected: string[] = [];
-    for (const allowed of [true, false]) {
-      await setAgentScopes(
-        db,
-        owner.id,
-        org.id,
-        agent.id,
-        allowed ? [{ scope: "issues:read", connectionId: null }] : [],
-      );
-      for (const loadedGroups of [[], ["issues"], [EVERY_TOOL]]) {
-        const scope = { ...ctx, loadedGroups };
-        for (const prefix of prefixes) {
-          const name = `${prefix}list_issues`;
-          const args = { query: "🧭\0" };
-          for (const call of [
-            { name, input: args },
-            { name: "use_tool", input: { tool: name, arguments: args } },
-          ]) {
-            const toolUseId = crypto.randomUUID();
-            const out = await gateway.invoke(scope, { toolUseId, ...call });
-            expect(out).toMatchObject({
-              type: "result",
-              output: allowed ? { content: "No issues." } : { isError: true, data: { refusal: "noAccess" } },
-            });
-            expected.push(toolUseId);
-          }
+  const { db, org, agent, owner } = f;
+  const ctx = await context(f);
+  const gateway = createToolGateway({ sources: [createIssueToolSource(f.artifactDeps)] });
+  const expected: string[] = [];
+  for (const allowed of [true, false]) {
+    await setAgentScopes(db, owner.id, org.id, agent.id, allowed ? [{ scope: "issues:read", connectionId: null }] : []);
+    for (const loadedGroups of [[], ["issues"], [EVERY_TOOL]]) {
+      const scope = { ...ctx, loadedGroups };
+      for (const prefix of prefixes) {
+        const name = `${prefix}list_issues`;
+        const args = { query: "🧭\0" };
+        for (const call of [
+          { name, input: args },
+          { name: "use_tool", input: { tool: name, arguments: args } },
+        ]) {
+          const toolUseId = crypto.randomUUID();
+          const out = await gateway.invoke(scope, { toolUseId, ...call });
+          expect(out).toMatchObject({
+            type: "result",
+            output: allowed ? { content: "No issues." } : { isError: true, data: { refusal: "noAccess" } },
+          });
+          expected.push(toolUseId);
         }
       }
     }
-    const steps = await db
-      .select()
-      .from(schema.agentRunSteps)
-      .where(eq(schema.agentRunSteps.runId, ctx.runId))
-      .orderBy(asc(schema.agentRunSteps.seq));
-    const calls = steps.filter((s) => s.kind === "tool_call");
-    expect(calls.map((s) => s.data.toolUseId)).toEqual(expected);
-    for (const step of calls) expect(step.data).toMatchObject({ name: "list_issues", input: { query: "🧭" } });
-  } finally {
-    await f.close();
   }
+  const steps = await db
+    .select()
+    .from(schema.agentRunSteps)
+    .where(eq(schema.agentRunSteps.runId, ctx.runId))
+    .orderBy(asc(schema.agentRunSteps.seq));
+  const calls = steps.filter((s) => s.kind === "tool_call");
+  expect(calls.map((s) => s.data.toolUseId)).toEqual(expected);
+  for (const step of calls) expect(step.data).toMatchObject({ name: "list_issues", input: { query: "🧭" } });
 });
 
 test("the same five distinct names reach discovery and recovery even when the first query is repeated", () => {
@@ -186,102 +178,94 @@ test("the same five distinct names reach discovery and recovery even when the fi
 
 test("only direct built-in reads skip other sources, with identical denials and validation errors", async () => {
   const f = await setup();
-  try {
-    const ctx = { ...(await context(f)), loadedGroups: [] };
-    const web = createWebToolSource();
-    const issues = createIssueToolSource(f.artifactDeps);
-    let lists = 0;
-    const counted: ToolSource = {
-      ...issues,
-      tools: (ctx, listing) => {
-        lists++;
-        return issues.tools(ctx, listing);
-      },
-    };
-    const shortcut = createToolGateway({ sources: [web, counted] });
-    const full = createToolGateway({ sources: [counted, web] });
-    const names = ["web_fetch", "web_search"];
-    for (const denied of [false, true]) {
-      if (denied)
-        await grantScopes(
-          f.db,
-          ctx.orgId,
-          ctx.agentId,
-          names.map((name) => ({ connectionId: null, scope: `deny:${name}` })),
-        );
-      for (const name of names) {
-        const args = denied ? (name === "web_fetch" ? { url: "https://go.dev/ref/spec" } : { query: "go" }) : {};
-        const direct = { name, input: args, toolUseId: crypto.randomUUID() };
+  const ctx = { ...(await context(f)), loadedGroups: [] };
+  const web = createWebToolSource();
+  const issues = createIssueToolSource(f.artifactDeps);
+  let lists = 0;
+  const counted: ToolSource = {
+    ...issues,
+    tools: (ctx, listing) => {
+      lists++;
+      return issues.tools(ctx, listing);
+    },
+  };
+  const shortcut = createToolGateway({ sources: [web, counted] });
+  const full = createToolGateway({ sources: [counted, web] });
+  const names = ["web_fetch", "web_search"];
+  for (const denied of [false, true]) {
+    if (denied)
+      await grantScopes(
+        f.db,
+        ctx.orgId,
+        ctx.agentId,
+        names.map((name) => ({ connectionId: null, scope: `deny:${name}` })),
+      );
+    for (const name of names) {
+      const args = denied ? (name === "web_fetch" ? { url: "https://go.dev/ref/spec" } : { query: "go" }) : {};
+      const direct = { name, input: args, toolUseId: crypto.randomUUID() };
+      lists = 0;
+      const expected = await full.invoke(ctx, direct);
+      expect(lists).toBe(1);
+      expect(expected).toMatchObject({
+        type: "result",
+        output: { isError: true, data: denied ? { refusal: "noAccess" } : { code: "tool.invalid_input" } },
+      });
+      for (const call of [
+        direct,
+        { name: `default_api:${name}`, input: args },
+        { name: "use_tool", input: { tool: name, arguments: args } },
+      ]) {
         lists = 0;
-        const expected = await full.invoke(ctx, direct);
-        expect(lists).toBe(1);
-        expect(expected).toMatchObject({
-          type: "result",
-          output: { isError: true, data: denied ? { refusal: "noAccess" } : { code: "tool.invalid_input" } },
-        });
-        for (const call of [
-          direct,
-          { name: `default_api:${name}`, input: args },
-          { name: "use_tool", input: { tool: name, arguments: args } },
-        ]) {
-          lists = 0;
-          const result = await shortcut.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
-          expect(result).toEqual(expected);
-          expect(lists).toBe(call === direct ? 0 : 1);
-        }
+        const result = await shortcut.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
+        expect(result).toEqual(expected);
+        expect(lists).toBe(call === direct ? 0 : 1);
       }
     }
-  } finally {
-    await f.close();
   }
 });
 
 test("an indirect web read retains real directory names and checks dynamic sources on every call", async () => {
   const f = await setup();
-  try {
-    const ctx = { ...(await context(f)), loadedGroups: [] };
-    const web = createWebToolSource();
-    const issues = createIssueToolSource(f.artifactDeps);
-    let lists = 0;
-    const counted: ToolSource = {
-      ...issues,
-      tools: (ctx, listing) => {
-        lists++;
-        return issues.tools(ctx, listing);
-      },
-    };
-    const exact = await webTools();
-    let collision = "";
-    let seen = 0;
-    // Refuse malformed input before any external read. Change the exposed names between calls.
-    const extra: ToolSource = {
-      name: "extension",
-      tools: async () => {
-        seen++;
-        return collision ? [{ ...exact, name: collision }] : [];
-      },
-    };
-    const sources = [web, counted, extra];
-    const fast = createToolGateway({ sources, fixedNames: new Set([counted]) });
-    const full = createToolGateway({ sources });
-    for (const name of ["", "find_tools", "use_tool", ""]) {
-      collision = name;
-      for (const tool of ["web_search", "web_fetch"]) {
-        for (const prefix of prefixes) {
-          const call = { name: "use_tool", input: { tool: prefix + tool, arguments: {} } };
-          const reference = await full.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
-          expect(reference).toMatchObject({ type: "result", output: { isError: true } });
-          lists = 0;
-          seen = 0;
-          const result = await fast.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
-          expect(result).toEqual(reference);
-          expect(lists).toBe(name ? 1 : 0);
-          expect(seen).toBeGreaterThan(0);
-        }
+  const ctx = { ...(await context(f)), loadedGroups: [] };
+  const web = createWebToolSource();
+  const issues = createIssueToolSource(f.artifactDeps);
+  let lists = 0;
+  const counted: ToolSource = {
+    ...issues,
+    tools: (ctx, listing) => {
+      lists++;
+      return issues.tools(ctx, listing);
+    },
+  };
+  const exact = await webTools();
+  let collision = "";
+  let seen = 0;
+  // Refuse malformed input before any external read. Change the exposed names between calls.
+  const extra: ToolSource = {
+    name: "extension",
+    tools: async () => {
+      seen++;
+      return collision ? [{ ...exact, name: collision }] : [];
+    },
+  };
+  const sources = [web, counted, extra];
+  const fast = createToolGateway({ sources, fixedNames: new Set([counted]) });
+  const full = createToolGateway({ sources });
+  for (const name of ["", "find_tools", "use_tool", ""]) {
+    collision = name;
+    for (const tool of ["web_search", "web_fetch"]) {
+      for (const prefix of prefixes) {
+        const call = { name: "use_tool", input: { tool: prefix + tool, arguments: {} } };
+        const reference = await full.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
+        expect(reference).toMatchObject({ type: "result", output: { isError: true } });
+        lists = 0;
+        seen = 0;
+        const result = await fast.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
+        expect(result).toEqual(reference);
+        expect(lists).toBe(name ? 1 : 0);
+        expect(seen).toBeGreaterThan(0);
       }
     }
-  } finally {
-    await f.close();
   }
 });
 
@@ -329,6 +313,5 @@ test("f9b9ef2d24 e2197b2f49: parallel calls keep individual denials and audit ro
       expect(steps.filter((s) => s.data.toolUseId === id).map((s) => s.kind)).toEqual(["tool_call", "tool_result"]);
   } finally {
     enableCaches(false);
-    await f.close();
   }
 });

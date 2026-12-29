@@ -12,8 +12,8 @@ import { I18nextProvider } from "react-i18next";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { MailIcon, mailChoices } from "@/components/MailConnect";
-import { createI18n } from "@/i18n";
 import { MAIL_PROVIDERS } from "./fakes/mail";
+import { createI18n } from "./i18n";
 
 afterEach(() => cleanup());
 

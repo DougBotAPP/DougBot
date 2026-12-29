@@ -5,6 +5,7 @@ import { cx } from "../cx";
 import { movesByKeys, trackInput } from "../device";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
+import { optionGroups, separatesAction, useListOpen } from "./ComboboxList";
 import { useFieldControl } from "./Field";
 import { SearchSelect } from "./SearchSelect";
 import { SelectSearchContext } from "./SelectSearchContext";
@@ -58,14 +59,14 @@ export interface SelectProps<V extends string = string> {
  * placeholder, so the trigger of a select set to that option would show an empty box.
  */
 const EMPTY_VALUE = "\u0000";
-const toRadix = (v: string) => (v === "" ? EMPTY_VALUE : v);
+// Escape the sentinel itself as well. A real value may start with it.
+export const toRadix = (v: string) => (!v || v.startsWith(EMPTY_VALUE) ? EMPTY_VALUE + v : v);
+export const fromRadix = (v: string) => (v.startsWith(EMPTY_VALUE) ? v.slice(1) : v);
 
-/** The options, a line before the first of a run of action rows that follows choices. */
-function renderItems<V extends string>(items: SelectOption<V>[], all: typeof items) {
-  return items.map((o) => {
-    const item = <SelectItem key={o.value || EMPTY_VALUE} option={o} />;
-    const before = all[all.indexOf(o) - 1];
-    if (!o.action || !before || before.action) return item;
+function renderItems<V extends string>(items: SelectOption<V>[], all: typeof items, start: number) {
+  return items.map((o, offset) => {
+    const item = <SelectItem key={o.value} option={o} />;
+    if (!separatesAction(all, start + offset)) return item;
     return [<RSelect.Separator key={`${o.value}-sep`} className="ac-menu__separator" />, item];
   });
 }
@@ -158,17 +159,6 @@ export function ChosenValue<V extends string>({ option }: { option: SelectOption
   );
 }
 
-/** Runs of consecutive options by `group` (ungrouped ones keep their place). */
-function groupOptions<V extends string>(options: SelectOption<V>[]) {
-  const out: [string | undefined, SelectOption<V>[]][] = [];
-  for (const o of options) {
-    const last = out[out.length - 1];
-    if (last && last[0] === o.group) last[1].push(o);
-    else out.push([o.group, [o]]);
-  }
-  return out;
-}
-
 /** From this many options on, a list is searched rather than read. */
 export const SEARCH_FROM = 10;
 
@@ -209,6 +199,7 @@ function ShortSelect<V extends string = string>({
   ...rest
 }: SelectProps<V>) {
   const wiring = useFieldControl({ id });
+  const { open, setOpen, off } = useListOpen(disabled);
   const chosen = options.find((o) => o.value === value);
   return (
     <div className={cx("ac-select", size === "sm" && "ac-select--sm", className)}>
@@ -216,8 +207,12 @@ function ShortSelect<V extends string = string>({
         // A value none of the options has (a list still loading, an option gone) is nothing chosen to Radix ("", its
         // placeholder): passed as it is, Radix shows that value with no item to draw it, an empty box.
         value={chosen ? toRadix(chosen.value) : value === undefined ? undefined : ""}
-        onValueChange={(v) => onValueChange((v === EMPTY_VALUE ? "" : v) as V)}
-        disabled={disabled}
+        onValueChange={(v) => {
+          if (!off) onValueChange(fromRadix(v) as V);
+        }}
+        disabled={off}
+        open={open}
+        onOpenChange={setOpen}
       >
         <RSelect.Trigger
           className="ac-select__trigger"
@@ -252,14 +247,14 @@ function ShortSelect<V extends string = string>({
             onCloseAutoFocus={onCloseAutoFocus}
           >
             <RSelect.Viewport>
-              {groupOptions(options).map(([group, items]) =>
+              {optionGroups(options).map(({ key, group, items, start }) =>
                 group ? (
-                  <RSelect.Group key={group}>
+                  <RSelect.Group key={key}>
                     <RSelect.Label className="ac-menu__heading">{group}</RSelect.Label>
-                    {renderItems(items, options)}
+                    {renderItems(items, options, start)}
                   </RSelect.Group>
                 ) : (
-                  renderItems(items, options)
+                  renderItems(items, options, start)
                 ),
               )}
             </RSelect.Viewport>

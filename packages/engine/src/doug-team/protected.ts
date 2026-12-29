@@ -13,6 +13,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { caches, cachesEnabled } from "../cache";
+import { groupBy } from "../groups";
 import { DOUG_RIGHT_HAND, dougAgent, dougAgents, dougSkills } from "./index";
 import { dougSkillHere, dougTeamAwaySince, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
 
@@ -396,12 +397,7 @@ export async function syncHouseAgentSkills(
     );
   if (agentRows.length === 0) return { created: 0, linked: 0, descriptions: 0 };
 
-  const byOrg = new Map<string, typeof agentRows>();
-  for (const row of agentRows) {
-    const list = byOrg.get(row.orgId) ?? [];
-    list.push(row);
-    byOrg.set(row.orgId, list);
-  }
+  const byOrg = groupBy(agentRows, (r) => r.orgId);
 
   let created = 0;
   let linked = 0;

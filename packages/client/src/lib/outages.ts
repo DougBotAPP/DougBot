@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ComputerBrain, MachineOutage, MachineOutages, OutageAgent, OutageTarget } from "../api/types";
+import type { ComputerBrain, Edition, MachineOutage, MachineOutages, OutageAgent, OutageTarget } from "../api/types";
 import { joinNames } from "./format";
 
 /**
@@ -7,21 +7,22 @@ import { joinNames } from "./format";
  * they could move, and the agent's waiting note in the chat. Platform-neutral (web and phone).
  */
 
+/** A Cloud workspace has only one computer. Wait until the edition is known. */
+export const editionAllowsSwitch = (edition: Edition | null) => edition === "selfhost";
+
 /** The brain's product name (never translated). */
+export const BRAIN_NAME: Record<ComputerBrain, string> = {
+  claude_code: "Claude Code",
+  codex: "Codex",
+  cursor: "Cursor",
+  opencode: "OpenCode",
+  grok: "Grok Build",
+  antigravity: "Antigravity CLI",
+  devin: "Devin CLI",
+};
+
 export const brainName = (brain: string | null | undefined) =>
-  brain === "codex"
-    ? "Codex"
-    : brain === "cursor"
-      ? "Cursor"
-      : brain === "opencode"
-        ? "OpenCode"
-        : brain === "grok"
-          ? "Grok Build"
-          : brain === "antigravity"
-            ? "Antigravity CLI"
-            : brain === "devin"
-              ? "Devin CLI"
-              : "Claude Code";
+  brain && Object.hasOwn(BRAIN_NAME, brain) ? BRAIN_NAME[brain as ComputerBrain] : BRAIN_NAME.claude_code;
 
 /** `meta.brainUnavailable` of an agent's notice ("the computer brain can't answer; I'll answer when it's back"). */
 export interface BrainUnavailable {

@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next";
 import type { AgentMailbox, BrainKind, Model, Routine, RoutineHookOutcome, ScopeGrant } from "../api/types";
-import { clockHour } from "./format";
+import { clockHour, dateFormat } from "./format";
 import { planLabel } from "./no-ai";
-import { apiModelName } from "./providers";
+import { apiModelName, modelById } from "./providers";
 
 const compactModelName = (name: string) =>
   name
@@ -127,19 +127,23 @@ const spokenLength = (text: string) => text.replace(/[*_#>`~]/g, "").trim().leng
  */
 export function reportWords(body: string): { opening: string; rest: string } {
   const text = body.trim();
-  const lines = text.split("\n");
-  let end = 0;
-  let said = 0;
-  while (end < lines.length) {
-    const line = lines[end] as string;
-    if (/^\s*(?:```|~~~|\|)/.test(line)) break;
-    if (said >= OPENING_MIN && (!line.trim() || LIST_ITEM.test(line))) break;
-    said += spokenLength(line);
-    end++;
+  let cut = 0,
+    said = 0;
+  while (cut < text.length) {
+    const newline = text.indexOf("\n", cut);
+    const line = text.slice(cut, newline < 0 ? text.length : newline);
+    if (/^\s*(?:```|~~~|\|)/.test(line) || (said >= OPENING_MIN && (!line.trim() || LIST_ITEM.test(line)))) break;
+    if (newline < 0) return { opening: text, rest: "" };
+    if (said < OPENING_MIN) said += spokenLength(line);
+    cut = newline + 1;
   }
-  const opening = lines.slice(0, end).join("\n").trim();
-  const rest = lines.slice(end).join("\n").trim();
-  return !opening || spokenLength(rest) < REST_MIN ? { opening: text, rest: "" } : { opening, rest };
+  if (!cut) return { opening: text, rest: "" };
+  const rest = text.slice(cut).trim();
+  // Appending text cannot shorten the spoken prefix. Only strip all markup when the prefix is inconclusive.
+  const enough =
+    spokenLength(rest.slice(0, 2 * REST_MIN)) >= REST_MIN ||
+    (rest.length > 2 * REST_MIN && spokenLength(rest) >= REST_MIN);
+  return enough ? { opening: text.slice(0, cut).trimEnd(), rest } : { opening: text, rest: "" };
 }
 
 /** A routine report's three lists, in the order they show, each with its own label and mark. */
@@ -330,40 +334,26 @@ export function platformZoneName(timeZone: string, locale?: string): string | un
 
 /** A one-off's moment in its own zone: { weekday: "qui", date: "16/10", time: "09:00", zone: "horário de Brasília" }. */
 export function onceParts(locale: string, at: string, timeZone: string) {
-  let parts: Intl.DateTimeFormatPart[];
-  try {
-    parts = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone,
-    }).formatToParts(new Date(at));
-  } catch {
-    parts = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date(at));
-  }
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-  // Day/month order and 12h/24h follow the locale.
-  const fmt = (opts: Intl.DateTimeFormatOptions) => {
+  const instant = new Date(at);
+  const fmt = (options: Intl.DateTimeFormatOptions) => {
     try {
-      return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(new Date(at));
+      return dateFormat(locale, { ...options, timeZone });
     } catch {
-      return new Intl.DateTimeFormat(locale, opts).format(new Date(at));
+      return dateFormat(locale, options);
     }
   };
+  const parts = fmt({
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
   return {
-    weekday: get("weekday").replace(/\.$/, ""),
-    date: fmt({ day: "2-digit", month: "2-digit" }),
-    time: fmt({ hour: clockHour(locale), minute: "2-digit" }),
+    weekday: parts.find((p) => p.type === "weekday")?.value.replace(/\.$/, "") ?? "",
+    date: fmt({ day: "2-digit", month: "2-digit" }).format(instant),
+    time: fmt({ hour: clockHour(locale), minute: "2-digit" }).format(instant),
     zone: timezoneName(timeZone, locale),
   };
 }
@@ -386,18 +376,30 @@ export function triggerChoices<T extends { id: string }>(
   picked: string,
 ): { options: T[]; cantRead: boolean } {
   if (!reads) return { options: items, cantRead: false };
-  const current = items.find((i) => i.id === picked && !reads(i.id));
-  const readable = items.filter((i) => reads(i.id));
-  return { options: current ? [current, ...readable] : readable, cantRead: Boolean(current) || readable.length === 0 };
+  const options: T[] = [];
+  let current: T | undefined;
+  for (const item of items) {
+    if (reads(item.id)) options.push(item);
+    else if (item.id === picked) current ??= item;
+  }
+  if (current) options.unshift(current);
+  return { options, cantRead: !!current || options.length === 0 };
 }
 
 /** Whether the agent reads a mailbox, from its levels (`GET …/agents/{id}/mail`). */
-export const mailboxReader = (levels: AgentMailbox[]) => (accountId: string) =>
-  levels.some((m) => m.accountId === accountId && m.level !== "none");
+export function mailboxReader(levels: readonly AgentMailbox[]) {
+  const ids = new Set<string>();
+  for (const m of levels) if (m.level !== "none") ids.add(m.accountId);
+  return (id: string) => ids.has(id);
+}
 
 /** Whether the agent reads a connection's tools, from its grants (a custom connection's `custom:<id>:read`). */
-export const connectionReader = (grants: ScopeGrant[]) => (connectionId: string) =>
-  grants.some((g) => g.connectionId === connectionId && g.scope === `custom:${connectionId}:read`);
+export function connectionReader(grants: readonly ScopeGrant[]) {
+  const ids = new Set<string>();
+  for (const g of grants)
+    if (g.connectionId !== null && g.scope === `custom:${g.connectionId}:read`) ids.add(g.connectionId);
+  return (id: string) => ids.has(id);
+}
 
 function planChoiceOfKind(kind: BrainKind) {
   switch (kind) {
@@ -436,7 +438,7 @@ export function routineBrainSummary(
   if (options.onlyOwn && !own) return null;
   if (brain.kind === "model") {
     const modelId = brain.model ?? "auto";
-    const found = models.find((m) => m.id === modelId);
+    const found = modelById(models, modelId);
     const label = compactModelName(apiModelName(t, modelId, found?.label, undefined));
     return { own, label, kind: "model" };
   }
@@ -465,7 +467,3 @@ export const isOnceTask = (r: Pick<Routine, "trigger" | "target">) =>
   r.trigger.type === "once" &&
   !(r.target.type === "conversation" && r.target.reminder === true) &&
   r.target.type !== "widget";
-
-/** Whether a routine shows under a kind filter. */
-export const matchesRoutineKind = (r: Pick<Routine, "trigger">, kind: RoutineKindFilter) =>
-  kind === "all" || routineKindOf(r) === kind;

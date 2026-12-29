@@ -9,7 +9,6 @@ import type {
   CreateKanbanBoardListInput,
   KanbanAuthor,
   KanbanBoard,
-  KanbanBoardAggregations,
   KanbanBoardAudience,
   KanbanBoardKind,
   KanbanBoardSummary,
@@ -18,11 +17,11 @@ import type {
   KanbanCardPatch,
   KanbanFieldDef,
   KanbanList,
-  KanbanListAggregation,
   KanbanStageKind,
   KanbanViewDef,
 } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
+import { computeBoardAggregations, isCardStale, kanbanFieldMatch, kanbanOrder, kanbanPage } from "@dougbot/ui/kanban";
 import { clone, mockId } from "./context";
 
 export interface FakeKanban {
@@ -121,92 +120,13 @@ export function createFakeKanban(
     });
     activities.set(cardId, list);
   };
-  const isStaleCard = (card: KanbanCard, list: KanbanList): boolean => {
-    if (
-      card.done ||
-      card.archivedAt ||
-      !list.staleAfterHours ||
-      list.stageKind === "won" ||
-      list.stageKind === "lost"
-    ) {
-      return false;
-    }
-    const since = Date.parse(card.stageEnteredAt ?? card.updatedAt);
-    return Number.isFinite(since) && now().getTime() - since > list.staleAfterHours * 3_600_000;
-  };
-  const computeAggregations = (board: KanbanBoard): KanbanBoardAggregations => {
-    const numericFields = (board.fields ?? []).filter((f) => f.type === "currency" || f.type === "number");
-    const byList: Record<string, KanbanListAggregation> = {};
-    const byStageKind: KanbanBoardAggregations["byStageKind"] = {
-      open: { count: 0, fields: {} },
-      won: { count: 0, fields: {} },
-      lost: { count: 0, fields: {} },
-    };
-    const totals: Record<string, { sum: number; count: number }> = {};
-    for (const f of numericFields) totals[f.id] = { sum: 0, count: 0 };
-    let totalCards = 0;
-    let archivedCount = 0;
-    let staleCount = 0;
-    for (const list of board.lists) {
-      const active = list.cards.filter((c) => !c.archivedAt);
-      archivedCount += list.cards.length - active.length;
-      totalCards += active.length;
-      const listFields: Record<string, { sum: number; avg: number | null; count: number }> = {};
-      for (const f of numericFields) listFields[f.id] = { sum: 0, avg: null, count: 0 };
-      let doneCount = 0;
-      let listStale = 0;
-      const stage = list.stageKind ?? "open";
-      byStageKind[stage].count += active.length;
-      for (const c of active) {
-        if (c.done) doneCount++;
-        if (isStaleCard(c, list)) {
-          staleCount++;
-          listStale++;
-        }
-        for (const f of numericFields) {
-          const val = c.values?.[f.id];
-          if (typeof val === "number" && Number.isFinite(val)) {
-            listFields[f.id]!.sum += val;
-            listFields[f.id]!.count += 1;
-            totals[f.id]!.sum += val;
-            totals[f.id]!.count += 1;
-            byStageKind[stage].fields[f.id] = (byStageKind[stage].fields[f.id] ?? 0) + val;
-          }
-        }
-      }
-      for (const f of numericFields) {
-        const entry = listFields[f.id]!;
-        entry.avg = entry.count > 0 ? entry.sum / entry.count : null;
-      }
-      byList[list.id] = {
-        listId: list.id,
-        count: active.length,
-        doneCount,
-        staleCount: listStale,
-        wipExceeded: list.wipLimit != null && active.length > list.wipLimit,
-        fields: listFields,
-      };
-    }
-    return {
-      totalCards,
-      archivedCount,
-      staleCount,
-      byList,
-      byStageKind,
-      fields: numericFields.map((f) => {
-        const t = totals[f.id]!;
-        return {
-          fieldId: f.id,
-          fieldName: f.name,
-          type: f.type as "currency" | "number",
-          ...(f.currency ? { currency: f.currency } : {}),
-          sum: t.sum,
-          avg: t.count > 0 ? t.sum / t.count : null,
-          count: t.count,
-        };
-      }),
-    };
-  };
+  const computeAggregations = (board: KanbanBoard) =>
+    computeBoardAggregations(
+      board.fields ?? [],
+      board.lists,
+      board.lists.flatMap((l) => l.cards),
+      now().getTime(),
+    );
   const boardOf = (id: string) => {
     const board = boards.find((b) => b.id === id);
     if (!board) throw notFound();
@@ -238,10 +158,9 @@ export function createFakeKanban(
   const boardView = (b: KanbanBoard, includeArchived = false): KanbanBoard => {
     const out = clone(b);
     out.aggregations = computeAggregations(b);
-    if (!includeArchived) {
-      for (const l of out.lists) {
-        l.cards = l.cards.filter((c) => !c.archivedAt);
-      }
+    for (const l of out.lists) {
+      l.cardCount = l.cards.length;
+      if (!includeArchived) l.cards = l.cards.filter((c) => !c.archivedAt);
     }
     return out;
   };
@@ -545,53 +464,27 @@ export function createFakeKanban(
       searchCards: async (_orgId, boardId, query = {}) => {
         const board = boardOf(boardId);
         const q = query.q?.trim().toLowerCase() ?? "";
-        const pairs = board.lists.flatMap((l) => l.cards.map((c) => ({ list: l, card: c })));
-        let filtered = pairs.filter(({ list, card }) => {
-          if (
-            query.archived === true
-              ? !card.archivedAt
-              : query.archived === false || query.archived === undefined
-                ? Boolean(card.archivedAt)
-                : false
-          ) {
-            return false;
-          }
-          if (query.listId && card.listId !== query.listId) return false;
-          if (query.label && !card.labels.includes(query.label)) return false;
-          if (query.memberId && !card.members.some((m) => m.id === query.memberId)) return false;
-          if (query.done !== undefined && card.done !== query.done) return false;
-          if (query.staleOnly && !isStaleCard(card, list)) return false;
-          if (query.contactId && card.contactId !== query.contactId) return false;
-          if (query.companyId && card.companyId !== query.companyId) return false;
-          if (q && !card.title.toLowerCase().includes(q) && !card.description.toLowerCase().includes(q)) return false;
-          if (query.fieldFilters) {
-            for (const [fid, want] of Object.entries(query.fieldFilters)) {
-              const raw = card.values?.[fid];
-              if (Array.isArray(raw)) {
-                if (!raw.includes(want)) return false;
-              } else if (String(raw ?? "") !== want) {
+        const filters = Object.entries(query.fieldFilters ?? {});
+        const at = now().getTime();
+        const filtered = board.lists
+          .flatMap((list) =>
+            list.cards.filter((card) => {
+              if (Boolean(card.archivedAt) !== Boolean(query.archived)) return false;
+              if (query.listId && card.listId !== query.listId) return false;
+              if (query.label && !card.labels.includes(query.label)) return false;
+              if (query.memberId && !card.members.some((m) => m.id === query.memberId)) return false;
+              if (query.done !== undefined && card.done !== query.done) return false;
+              if (query.staleOnly && !isCardStale(card, list, at)) return false;
+              if (query.contactId && card.contactId !== query.contactId) return false;
+              if (query.companyId && card.companyId !== query.companyId) return false;
+              if (q && !card.title.toLowerCase().includes(q) && !card.description.toLowerCase().includes(q))
                 return false;
-              }
-            }
-          }
-          return true;
-        });
-        const dir = query.sortDir === "desc" ? -1 : 1;
-        if (query.sortBy) {
-          filtered = filtered.toSorted((a, b) => {
-            const key = query.sortBy!;
-            const av = key.startsWith("field:")
-              ? a.card.values?.[key.slice(6)]
-              : (a.card as unknown as Record<string, unknown>)[key];
-            const bv = key.startsWith("field:")
-              ? b.card.values?.[key.slice(6)]
-              : (b.card as unknown as Record<string, unknown>)[key];
-            return String(av ?? "").localeCompare(String(bv ?? "")) * dir;
-          });
-        }
-        const offset = query.offset ?? 0;
-        const limit = query.limit ?? 100;
-        const slice = filtered.slice(offset, offset + limit).map((x) => clone(x.card));
+              return kanbanFieldMatch(card.values, filters);
+            }),
+          )
+          .sort(kanbanOrder(board.lists, query));
+        const { offset, limit } = kanbanPage(query);
+        const slice = clone(filtered.slice(offset, offset + limit));
         return { cards: slice, total: filtered.length, hasMore: offset + slice.length < filtered.length };
       },
       cardActivity: async (_orgId, cardId, query = {}) => {

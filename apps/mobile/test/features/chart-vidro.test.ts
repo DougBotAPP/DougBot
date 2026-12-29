@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { areaFillPath, chartGlassSlices, chartGlassTones, donutArcPaths } from "../../src/features/chat/chart-look";
+import { botColor } from "../../src/features/shared/bot-color";
+import { agentLook } from "../../src/features/shared/logic";
 
 const mobileFile = (rel: string) => readFileSync(join(import.meta.dir, "../..", rel), "utf8");
 
@@ -98,7 +100,13 @@ describe("mobile charts, formSheets, and clean tab surfaces invariants", () => {
 
   test("MessageRow and SpecBlock forward the agent's real bot color to ChartCard and ChartView", () => {
     const row = mobileFile("src/features/chat/MessageRow.tsx");
-    expect(row).toContain("const accent = agent ? botColor(agentLook(agent)) : undefined;");
+    expect(row).toContain("const face = agentLook(agent);");
+    expect(row).toContain("accent: agent ? botColor(face) : undefined");
+    expect(row).toMatch(/<MessageText\s+body=\{body\}[^>]*accent=\{accent\}/);
+    for (const color of ["sky", "rose", "amber", "#456789"]) {
+      const accent = botColor(agentLook({ name: "Ada", appearance: { color } }));
+      expect(chartGlassTones(accent, true).fill).toBe(accent);
+    }
 
     const block = mobileFile("src/features/blocks/SpecBlock.tsx");
     expect(block).toContain("<ChartView spec={spec} accent={copy.accent || accent} still />");

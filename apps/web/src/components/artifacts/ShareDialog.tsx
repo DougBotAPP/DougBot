@@ -116,7 +116,7 @@ export function ShareDialog({ artifact, onClose }: { artifact: Artifact; onClose
                 : t("share.savedOnlyMaker", { name: makerName })
               : t(savedMode === "everyone" ? modeKey(org, SAVED.everyone) : SAVED[savedMode]);
           toast.show(words, "success", {
-            label: t("share.undo"),
+            label: t("common.undo"),
             // Through the API itself: the dialog may be closed by then (and shows it if it's still open).
             run: () =>
               void api.artifacts

@@ -14,6 +14,7 @@ import {
 } from "@dougbot/client";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { can } from "@dougbot/client/lib/permissions";
 import { memoryLine } from "@dougbot/client/lib/proposals";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -71,23 +72,15 @@ const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
 
 /** The zone picked on Fuso (a screen pushed over Geral) goes back to Geral, which saves it. */
 let zonePick: string | null = null;
-const zoneListeners = new Set<() => void>();
+const zoneListeners = createSignal();
 
 function pickZone(zone: string | null) {
   zonePick = zone;
-  for (const listener of zoneListeners) listener();
+  zoneListeners.notify();
 }
 
 function useZonePick(): string | null {
-  return useSyncExternalStore(
-    (listener) => {
-      zoneListeners.add(listener);
-      return () => {
-        zoneListeners.delete(listener);
-      };
-    },
-    () => zonePick,
-  );
+  return useSyncExternalStore(zoneListeners.subscribe, () => zonePick);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { and, arrayContained, asc, type Database, desc, eq, inArray, isNull, ne, or, schema } from "@dougbot/db";
-import { managesAgent } from "./audience";
+import { managesAgent, REACH_COLUMNS } from "./audience";
+import { addToGroup } from "./groups";
 import { type BundleRoutine, type BundleRule, IMPORT_LIMITS, type MigrationBundle, NOTE_KINDS } from "./imports";
 import { requirePermission } from "./organizations";
 import type { RoutineTarget } from "./routines";
@@ -56,13 +57,29 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
   const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
   const [allAgents, skillRows, channelRows] = await Promise.all([
     db
-      .select()
+      .select({
+        ...REACH_COLUMNS,
+        id: agents.id,
+        name: agents.name,
+        handle: agents.handle,
+        role: agents.role,
+        instructions: agents.instructions,
+        model: agents.model,
+        appearance: agents.appearance,
+      })
       .from(agents)
       // The right hand is the product's, not the team's (ADR 0137): never exported, so never imported elsewhere.
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
       .orderBy(asc(agents.createdAt)),
     db
-      .select()
+      .select({
+        id: skills.id,
+        name: skills.name,
+        version: skills.version,
+        description: skills.description,
+        metadata: skills.metadata,
+        body: skills.body,
+      })
       .from(skills)
       // Personal skills are their people's: they stay, as private channels do.
       .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt), isNull(skills.ownerUserId)))
@@ -169,11 +186,16 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
     // A paused or finished one-off has no moment left to bring.
     else if (r.triggerType !== "once") leftOut.push({ kind: "routine", label: r.name });
   }
-  const versionOf = new Map(skillRows.map((s) => [s.id, s.version]));
-  const nameOf = new Map(skillRows.map((s) => [s.id, s.name]));
+  const skillById = new Map(skillRows.map((s) => [s.id, s]));
   for (const f of files) {
-    if (versionOf.get(f.skillId) === f.version)
-      leftOut.push({ kind: "file", label: `${nameOf.get(f.skillId)}/${f.path}`.slice(0, 500) });
+    const skill = skillById.get(f.skillId);
+    if (skill?.version === f.version) leftOut.push({ kind: "file", label: `${skill.name}/${f.path}`.slice(0, 500) });
+  }
+  const skillsByAgent = new Map<string, string[]>();
+  const agentsByChannel = new Map<string, MigrationBundle["channels"][number]["agents"]>();
+  for (const row of skillsOn) addToGroup(skillsByAgent, row.agentId, row.skillId);
+  for (const m of members) {
+    if (m.agentId !== null) addToGroup(agentsByChannel, m.channelId, { key: m.agentId, autoReply: m.autoReply });
   }
   return {
     format: "agenteschat.bundle",
@@ -189,16 +211,14 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
       instructions: a.instructions,
       model: a.model,
       appearance: a.appearance ?? {},
-      skills: skillsOn.filter((s) => s.agentId === a.id).map((s) => s.skillId),
+      skills: skillsByAgent.get(a.id) ?? [],
     })),
     skills: skillRows.map((s) => ({ key: s.id, markdown: skillMarkdown(s) })),
     channels: channelRows.map((c) => ({
       key: c.id,
       name: c.name,
       topic: c.topic,
-      agents: members
-        .filter((m) => m.channelId === c.id && m.agentId !== null)
-        .map((m) => ({ key: m.agentId as string, autoReply: m.autoReply })),
+      agents: agentsByChannel.get(c.id) ?? [],
     })),
     routines: bundleRoutines,
     notes: noteRows.map((n) => ({

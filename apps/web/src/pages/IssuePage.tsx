@@ -75,12 +75,11 @@ import { useWikiLinkRenderer } from "@/components/WikiLinks";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import {
+  columnChoices,
   columnIdOf,
-  columnsOf,
   isCustomBoard,
   PRIORITIES,
   STATUS_ICON,
-  STATUSES,
   useAssigneeColor,
   useColumnTitle,
   useStageName,
@@ -219,7 +218,7 @@ export function IssueDialog({
         }
         open
         onOpenChange={(o) => !o && onClose()}
-        closeLabel={t("issues.close")}
+        closeLabel={t("common.close")}
         size="lg"
         fill
         titleHidden
@@ -945,8 +944,8 @@ function useIssueFields(i: Issue) {
       value: columnIdOf(i, columns) ?? undefined,
       // Every column (also the keyboard way to move a card), under its stage's name only on a customized board: on
       // the plain one each column is its stage, and the name over it said it twice.
-      options: STATUSES.flatMap((s) =>
-        columnsOf(columns, s).map((c) => ({
+      options: columnChoices(columns).flatMap(({ stage: s, columns: cols }) =>
+        cols.map((c) => ({
           value: c.id,
           label: title(c),
           ...(custom ? { group: stageName(s) } : {}),

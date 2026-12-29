@@ -3,6 +3,7 @@
  * groups, what a server's row says, and the "Adicionar servidor" form read before it goes to the computer. Pure: no
  * request, no words (each returns an i18n key under `cliMcps.`).
  */
+import { groupBy } from "@dougbot/ui/groups";
 import type {
   AddCliMcpInput,
   CliMcpDivergenceView,
@@ -59,12 +60,7 @@ export function groupClaudeMcps(servers: readonly CliMcpServerView[]): ClaudeMcp
   const byName = (a: CliMcpServerView, b: CliMcpServerView) => a.name.localeCompare(b.name);
   const claudeAi = servers.filter((s) => s.source === "claude_ai").sort(byName);
   const own = servers.filter((s) => s.source === "user" || s.source === "project").sort(byName);
-  const plugins = new Map<string, CliMcpServerView[]>();
-  for (const s of servers) {
-    if (s.source !== "plugin") continue;
-    const key = s.plugin ?? s.name;
-    plugins.set(key, [...(plugins.get(key) ?? []), s]);
-  }
+  const plugins = groupBy(servers, (s) => (s.source === "plugin" ? (s.plugin ?? s.name) : undefined));
   return {
     claudeAi,
     own,

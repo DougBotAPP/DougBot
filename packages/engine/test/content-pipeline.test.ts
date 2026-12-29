@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { createMemoryBlobStore } from "@dougbot/adapters";
+import { createFakeApprovalPortal, createMemoryBlobStore } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import type { BlockPart, BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
@@ -1545,5 +1545,52 @@ describe("a block on the embedded board", () => {
       expect(await portal.cards(client)).toEqual([card]);
       expect(await portal.items()).toHaveLength(0);
     });
+  }
+});
+
+test("a15174ba65: stable suggestions never confirm a link and counting all lists costs one pass", async () => {
+  const s = await studio({ judge: "none" });
+  const { t } = s;
+  const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Carrossel do café", CAROUSEL);
+  const own = "cafe-aurora";
+  const portal = createFakeApprovalPortal();
+  const seed = await portal.createCard(own, { title: "Original" });
+  const lists = await Promise.all(Array.from({ length: 64 }, (_, i) => portal.createList(own, String(i))));
+  const deps = { ...s.deps, portal };
+  const read = () => orchestrateBlockNextStep(deps, t.owner.id, t.org.id, block.id, { refresh: true });
+  const title = (await read()).cardPreview.title;
+  for (const preferred of [0, 1, 39, 40, 41, 1000]) {
+    let reads = 0;
+    const cards = Array.from({ length: preferred + 80 }, (_, i) => {
+      const client = i < preferred || i === preferred + 1 ? own : "padaria-sol";
+      return {
+        ...seed,
+        client,
+        id: `c-${i.toString(16).padStart(12, "0")}`,
+        title,
+        updatedAt: i % 5,
+        done: i === preferred + 1,
+        get list() {
+          reads++;
+          return client === own ? (lists[i % lists.length]?.id ?? null) : null;
+        },
+      };
+    });
+    portal.cards = async () => cards;
+    const plan = await read();
+    expect(plan.linkedCard).toBeNull();
+    expect(plan.recommendation.cardId).toBeNull();
+    expect(reads).toBeLessThanOrEqual(cards.length + 240);
+    const first = cards.slice(0, Math.min(preferred, 40));
+    const others = cards
+      .slice(preferred)
+      .filter((c) => !c.done)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    expect(plan.options.existingCards.map((c) => c.id)).toEqual(
+      [...first, ...others.slice(0, 60 - first.length)].map((c) => c.id),
+    );
+    const options = plan.options.listsByClient[own] ?? [];
+    expect(options).toHaveLength(lists.length);
+    for (const list of options) expect(list.cardCount).toBe(cards.filter((c) => c.list === list.id).length);
   }
 });

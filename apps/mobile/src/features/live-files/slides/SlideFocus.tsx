@@ -1,5 +1,5 @@
 import type { ArtifactDetail, LivePresent } from "@dougbot/client";
-import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
+import type { LiveRoom } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
 import { richText } from "@dougbot/live/rich";
@@ -7,14 +7,10 @@ import {
   addElement,
   arrange,
   deleteElements,
-  deleteSlides,
-  duplicateSlide,
   type ElementView,
-  moveSlide,
   SLIDE_H,
   SLIDE_W,
   type SlideView as SlideData,
-  setHidden,
   setNotes,
   slideNotes,
   type ThemeId,
@@ -41,7 +37,6 @@ import { usePane } from "@/ui/pane";
 import { Face } from "../../shared/Face";
 import { errorHaptic } from "../../shared/parts";
 import { TextArea } from "../../shared/TextArea";
-import { setFollowing, useFollowing } from "../shared/follow";
 import { PresentFaces } from "../shared/HereFaces";
 import { LiveBar } from "../shared/LiveBar";
 import { Pager, type PagerHandle, type PageSelected } from "../shared/Pager";
@@ -49,20 +44,10 @@ import { usePeerLook } from "../shared/peers";
 import type { LiveDoc } from "../shared/useLiveDoc";
 import { useAskAgent } from "../talk/hooks";
 import { FileTalkLine } from "../talk/TalkLine";
-import { HereIsland } from "./Island";
-import {
-  elementFrame,
-  holdsText,
-  moveTarget,
-  partOf,
-  peerSelections,
-  peersBySlide,
-  presenterOf,
-  slideHeight,
-  slideScale,
-  touchSlop,
-} from "./logic";
-import { chooseSlideAction, confirmDelete } from "./menus";
+import { slideEditActions } from "./edit-actions";
+import { useSlidePresence } from "./Island";
+import { elementFrame, holdsText, partOf, peerSelections, slideHeight, slideScale, touchSlop } from "./logic";
+import { chooseSlideAction, confirmDelete, useSlideAttempt } from "./menus";
 import { usePhotoPick } from "./photos";
 import { useFilePictures } from "./pictures";
 import { slideLayoutRoute, slideShowRoute, textRoute } from "./routes";
@@ -133,20 +118,12 @@ export function SlideFocus({
       sel: picked ? { slide: [picked] } : undefined,
     });
   }, [room, shownId, picked]);
-  const peers = useLivePeers(room);
-  const bySlide = useMemo(() => peersBySlide(peers), [peers]);
-  const presenter = presenterOf(peers);
-  const look = usePeerLook();
-
-  // Following someone: the pager goes to their slide, until the person swipes themselves.
-  const followId = useFollowing(fileId);
-  const followed = followId === null ? null : (peers.find((p) => p.clientId === followId && !p.self) ?? null);
-  const gone = followId !== null && followed === null && live.status === "live";
-  useEffect(() => {
-    if (gone) setFollowing(fileId, null);
-  }, [gone, fileId]);
-  const theirSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide ?? null;
-  const theirIndex = theirSlide ? deck.slides.findIndex((s) => s.id === theirSlide) : -1;
+  const { peers, bySlide, theirIndex, stopFollowing, island } = useSlidePresence(
+    fileId,
+    room,
+    live.status === "live",
+    deck.slides,
+  );
   const following = useRef(false);
   useEffect(() => {
     if (theirIndex < 0 || theirIndex === shownPage.current) return;
@@ -155,22 +132,7 @@ export function SlideFocus({
     if (reduced) pager.current?.setPageWithoutAnimation(theirIndex);
     else pager.current?.setPage(theirIndex);
   }, [theirIndex, reduced]);
-  const stopFollowing = useCallback(() => {
-    if (followId !== null) setFollowing(fileId, null);
-  }, [followId, fileId]);
-
-  // ── Edits ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const attempt = useCallback(
-    (run: () => void) => {
-      try {
-        run();
-      } catch {
-        errorHaptic();
-        toast({ title: t("live.slides.errors.invalid"), icon: "x" });
-      }
-    },
-    [toast, t],
-  );
+  const attempt = useSlideAttempt();
   const photos = usePhotoPick(room.orgId, fileId);
   /** A photo onto the slide: into its empty picture slot when it has one, else a new picture in its middle. */
   const addPhoto = async (slide: SlideData, into?: ElementView) => {
@@ -270,54 +232,7 @@ export function SlideFocus({
           },
         ]
       : [];
-  const edits: HeaderMenuItem[] =
-    edit && current
-      ? [
-          {
-            icon: "copy",
-            sf: "plus.square.on.square",
-            label: t("live.slides.rail.duplicate"),
-            onPress: () =>
-              attempt(() => {
-                const copy = duplicateSlide(doc, current.id, LOCAL);
-                setCurrentId(copy);
-              }),
-          },
-          ...(moveTarget(index, count, -1) !== null
-            ? [
-                {
-                  icon: "up" as const,
-                  sf: "arrow.up" as const,
-                  label: t("live.slides.rail.moveUp"),
-                  onPress: () => attempt(() => moveSlide(doc, current.id, index - 1, LOCAL)),
-                },
-              ]
-            : []),
-          ...(moveTarget(index, count, 1) !== null
-            ? [
-                {
-                  icon: "down" as const,
-                  sf: "arrow.down" as const,
-                  label: t("live.slides.rail.moveDown"),
-                  onPress: () => attempt(() => moveSlide(doc, current.id, index + 1, LOCAL)),
-                },
-              ]
-            : []),
-          {
-            icon: current.hidden ? "eye" : "eyeoff",
-            sf: current.hidden ? "eye" : "eye.slash",
-            label: current.hidden ? t("live.slides.rail.show") : t("live.slides.rail.hide"),
-            onPress: () => attempt(() => setHidden(doc, current.id, !current.hidden, LOCAL)),
-          },
-          {
-            icon: "trash",
-            sf: "trash",
-            label: t("live.slides.rail.delete"),
-            destructive: true,
-            onPress: () => confirmDelete(t, index + 1, () => attempt(() => deleteSlides(doc, [current.id], LOCAL))),
-          },
-        ]
-      : [];
+  const edits = edit && current ? slideEditActions(t, doc, current, count, attempt, confirmDelete, setCurrentId) : [];
   const menu: HeaderMenuItem[] = [...ask, ...edits];
 
   return (
@@ -360,21 +275,7 @@ export function SlideFocus({
             </View>
           ))}
         </Pager>
-        {followed ? (
-          <HereIsland
-            who={followed.user}
-            words={t("mobile.live.here.followingName", { name: look(followed.user).name })}
-            action={t("mobile.live.here.stop")}
-            onAction={stopFollowing}
-          />
-        ) : presenter ? (
-          <HereIsland
-            who={presenter.user}
-            words={t("live.slides.presenting.who", { name: look(presenter.user).name })}
-            action={t("live.slides.presenting.follow")}
-            onAction={() => router.push(slideShowRoute(fileId, { follow: presenter.clientId }))}
-          />
-        ) : null}
+        {island}
       </View>
       {current ? (
         <View style={[styles.tools, { borderTopColor: c.line2, backgroundColor: c.bg }]}>

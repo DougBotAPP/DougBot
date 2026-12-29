@@ -27,19 +27,14 @@ import {
   toTurns,
   updateOrgSettings,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 /**
  * GIFs and stickers in chat (ADR 0091), the engine's side: what a message stores, what agents read of it, what a
  * person's push says, and the workspace's switches.
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const msg = (over: Partial<Message>): Message =>
   ({ authorUserId: null, authorAgentId: null, body: "", ...over }) as Message;
@@ -134,7 +129,7 @@ test("a quote of a GIF or a sticker with no text says what it was, never the GIF
 });
 
 test("a person's GIF and sticker reach the agent's run as lines it reads, the GIF's title and size the provider's", async () => {
-  f = await setup();
+  const f = await setup();
   const post = poster(f);
   const sticker = await post({ body: "", media: { kind: "sticker", agentId: f.agent.id, mood: "celebrate" } });
   expect(sticker.body).toBe("");
@@ -160,7 +155,7 @@ test("a person's GIF and sticker reach the agent's run as lines it reads, the GI
 });
 
 test("a GIF or a sticker alone: nothing to index or route; an agent's silent one notifies nobody, nor assesses its thread", async () => {
-  f = await setup();
+  const f = await setup();
   const fx = f;
   const jobsOf = async (id: string) =>
     (await fx.db.select().from(schema.outbox))
@@ -210,7 +205,7 @@ test("a GIF or a sticker alone: nothing to index or route; an agent's silent one
 });
 
 test("a GIF or a sticker alone answers no agent's question; words do", async () => {
-  f = await setup();
+  const f = await setup();
   const post = poster(f);
   const ask = await post({ body: "@dev qual ambiente?" });
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, ask.id));
@@ -254,7 +249,7 @@ test("a GIF or a sticker alone answers no agent's question; words do", async () 
 });
 
 test("a GIF or a sticker alone is like a reaction: routed to nobody, no run, not handed to a run at work; with words it is a message", async () => {
-  f = await setup();
+  const f = await setup();
   const fx = f;
   const gifs = createFakeGifs();
   const routingOf = async (id: string) =>
@@ -294,7 +289,7 @@ test("a GIF or a sticker alone is like a reaction: routed to nobody, no run, not
 });
 
 test("a thread: an agent's silent sticker after its reply is no reply, no activity and not its last message", async () => {
-  f = await setup();
+  const f = await setup();
   const root = await poster(f)({ body: "como está o deploy?" });
   const inThread = { orgId: f.org.id, channelId: f.general.id, threadId: root.id };
   const author = { type: "agent" as const, agentId: f.agent.id, runId: null, hop: 1, stretchId: null };
@@ -310,7 +305,7 @@ test("a thread: an agent's silent sticker after its reply is no reply, no activi
 });
 
 test("refused: GIFs or stickers off, no provider or one that doesn't answer, a GIF above the rating, no such agent", async () => {
-  f = await setup();
+  const f = await setup();
   const post = poster(f);
   const gif = (id: string) => ({ body: "", media: { kind: "gif" as const, id } });
   const sticker = (agentId: string) => ({
@@ -345,7 +340,7 @@ test("refused: GIFs or stickers off, no provider or one that doesn't answer, a G
 });
 
 test("the workspace's switches: defaults, admins change them, values out of their lists refused", async () => {
-  f = await setup();
+  const f = await setup();
   expect(await mediaSettings(f.db, f.org.id)).toEqual(DEFAULT_MEDIA_SETTINGS);
   const changed = { gifs: false, gifRating: "pg" as const, agentStickers: false, agentMedia: "often" as const };
   expect(await updateOrgSettings(f.db, f.owner.id, f.org.id, changed)).toMatchObject(changed);
@@ -385,7 +380,7 @@ test("a last message's preview carries its GIF or sticker; a malformed one is no
 });
 
 test("lists: a GIF or sticker alone previews as its kind; an agent's silent one after its reply is neither the preview nor unread", async () => {
-  f = await setup();
+  const f = await setup();
   const fx = f;
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });

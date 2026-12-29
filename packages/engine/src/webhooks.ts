@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, type Database, desc, eq, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
@@ -16,7 +17,7 @@ import { fireRoutineEvent, type RoutineEvent } from "./routines";
 
 const { webhookEndpoints } = schema;
 
-export type WebhookProvider = "github" | "sentry" | "frameio";
+export type WebhookProvider = AppApi.WebhookProvider;
 export const WEBHOOK_PROVIDERS: readonly WebhookProvider[] = ["github", "sentry", "frameio"];
 
 export interface WebhookDeps {
@@ -82,24 +83,7 @@ const webhookUrl = (publicUrl: string, provider: string, id: string) =>
   `${publicUrl.replace(/\/$/, "")}/api/webhooks/${provider}/${id}`;
 
 /** What the routine form shows of a service's webhook: whether it works, and for who sets it up, where and with what. */
-export interface WebhookSetup {
-  provider: WebhookProvider;
-  /** None made yet. */
-  id: string | null;
-  /** Only for who sets webhooks up (`manage_connectors`). */
-  url: string | null;
-  /** GitHub's secret, to paste there (who sets webhooks up). Sentry's is its own, never shown. */
-  secret: string | null;
-  /** The last call with a valid signature: it works. */
-  receivedAt: string | null;
-  /** The last call whose signature didn't match (a different secret where it was set up). */
-  refusedAt: string | null;
-  /** Sentry: its integration's Client Secret was pasted here; Frame.io: its webhook's signing secret. */
-  secretSet: boolean;
-  canManage: boolean;
-  /** GitHub: a token of the workspace (our app, or its GitHub connection) may add the webhook to a repository. */
-  oneClick: boolean;
-}
+export type WebhookSetup = AppApi.WebhookSetup;
 
 /** The webhook of a service people set up now: the newest one still live. */
 async function liveEndpoint(db: Database, orgId: string, provider: WebhookProvider) {

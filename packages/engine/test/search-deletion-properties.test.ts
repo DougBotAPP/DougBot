@@ -68,7 +68,7 @@ for (const job of ["search.index", "search.reindex"] as const) {
   });
 }
 
-test("8cc71a1a50: new and restarted backfills are claimable at the time the worker reads from the queue", async () => {
+test("491d561bb9, 8cc71a1a50: new and restarted backfills are claimable at the time the worker reads from the queue", async () => {
   fixture = await setup();
   const { db, org, owner, pubsub, general, context } = fixture;
   const message = await postPersonMessage({ db, pubsub }, owner.id, org.id, general.id, {
@@ -78,7 +78,9 @@ test("8cc71a1a50: new and restarted backfills are claimable at the time the work
   const jobs = schema.outbox;
   for (const model of ["v1", "v2", "v3"]) {
     for (const phase of ["initial", "retry"]) {
-      expect(await queueEmbeddingBackfill(db, { model, kinds: ["message"] })).toBe(1);
+      const kinds = phase === "initial" ? (["message", "wiki", "message"] as const) : (["wiki", "message"] as const);
+      expect(await queueEmbeddingBackfill(db, { model, kinds })).toBe(1);
+      expect(await queueEmbeddingBackfill(db, { model, kinds: [...kinds].reverse() })).toBe(0);
       const [job] = await db
         .select()
         .from(jobs)

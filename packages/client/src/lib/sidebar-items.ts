@@ -1,22 +1,23 @@
-import type { SidebarItem, SidebarItems, SidebarPlace, SidebarSection } from "../api/types";
+import {
+  PERSONAL_SIDEBAR_ITEMS,
+  PERSONAL_SIDEBAR_SECTIONS,
+  SIDEBAR_ITEMS,
+  SIDEBAR_SECTIONS,
+  type SidebarItem,
+  type SidebarItems,
+  type SidebarPlace,
+  sidebarToolOrderOf,
+  WORKSPACE_TOOLS as tools,
+} from "@dougbot/tokens/sidebar";
 
-/** The tools at the top of the sidebar, in their order (mirrors `SIDEBAR_ITEMS`, packages/engine/src/sidebar-items.ts). */
-export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
-  "waiting",
-  "portal",
-  "media",
-  "approvals",
-  "proposals",
-  "threads",
-  "issues",
-  "kanban",
-  "wiki",
-  "drive",
-  "routines",
-  "calendar",
-  "team",
-  "taskManager",
-];
+export {
+  PERSONAL_SIDEBAR_ITEMS,
+  PERSONAL_SIDEBAR_SECTIONS,
+  SIDEBAR_COUNTED,
+  SIDEBAR_ITEMS,
+  SIDEBAR_SECTIONS,
+  type WorkspaceTool,
+} from "@dougbot/tokens/sidebar";
 
 /** Where each tool goes for someone who never moved it. */
 export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
@@ -41,69 +42,19 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   taskManager: "more",
 };
 
-/**
- * The same in a personal workspace (ADR 0159): the sidebar is the person's conversations, so every tool starts in More
- * and only what waits on the person comes into sight, while something does. Only what is in sight changes: every tool is still one
- * click away, and a choice the person made still wins. Portal (ADR 9001) is the one tool in sight from the start, beside
- * "Waiting on you": a server gets an approval portal because its people work in it.
- */
+/** Personal workspaces keep media in sight and start the team's task tools in More (ADR 0159). */
 export const PERSONAL_SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
-  waiting: "auto",
-  // Listed only where the server has an approval portal (ADR 9001): the apps leave it out elsewhere.
-  portal: "always",
-  // Listed only where the server generates media (ADR doug-0011).
+  ...SIDEBAR_DEFAULTS,
   media: "always",
-  approvals: "auto",
-  proposals: "more",
-  threads: "more",
   issues: "more",
   kanban: "more",
-  wiki: "more",
-  drive: "more",
-  routines: "more",
-  calendar: "more",
-  team: "more",
-  taskManager: "more",
 };
 
 /** Where each tool goes by default in a workspace of this mode (`personal`: ADR 0159). */
 export const sidebarDefaults = (personal = false) => (personal ? PERSONAL_SIDEBAR_DEFAULTS : SIDEBAR_DEFAULTS);
 
-/**
- * The tools' default order in a personal workspace (mirrors `PERSONAL_SIDEBAR_ITEMS`, packages/engine/src/
- * sidebar-items.ts): what waits for the person first, as in a team's, then Routines and Drive, the ones they use most.
- */
-export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
-  "waiting",
-  "portal",
-  "media",
-  "approvals",
-  "proposals",
-  "routines",
-  "drive",
-  "calendar",
-  "issues",
-  "kanban",
-  "threads",
-  "team",
-  "wiki",
-  "taskManager",
-];
-
-/**
- * What an admin may take out of a workspace's sidebar for everyone (Settings › General, `hiddenTools`): the tools, plus
- * WhatsApp and video review, which the dock shows on its own. Mirrors `WORKSPACE_TOOLS` in
- * packages/engine/src/sidebar-items.ts. Aprovações is a tab of "Esperando você", so it has no switch of its own.
- */
-export const WORKSPACE_TOOLS = [
-  ...SIDEBAR_ITEMS.filter((id) => id !== "approvals"),
-  "whatsapp",
-  "review",
-  "marketplace",
-  "localApps",
-  "widgets",
-] as const;
-export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps" | "widgets";
+/** Approvals shares the Waiting tab, so it has no separate visibility switch. */
+export const WORKSPACE_TOOLS = tools.filter((id) => id !== "approvals");
 
 type ToolsOf = { hiddenTools?: string[]; portal?: boolean; portalEmbedded?: boolean; projectManagement?: boolean };
 
@@ -132,14 +83,6 @@ export const portalEmbeddedHere = (org: ToolsOf | null | undefined, serverKeepsI
 /** The tools' default order in a workspace of this mode: the list's and More's. */
 export const sidebarItemOrder = (personal = false) => (personal ? PERSONAL_SIDEBAR_ITEMS : SIDEBAR_ITEMS);
 
-/** The tools with a count in the sidebar: only these can wait in More until there is something (`auto`). */
-export const SIDEBAR_COUNTED: readonly SidebarItem[] = ["waiting", "approvals", "proposals", "threads"];
-
-/** The sidebar's sections in their default order (mirrors `SIDEBAR_SECTIONS`, packages/engine/src/sidebar-items.ts). */
-export const SIDEBAR_SECTIONS: readonly SidebarSection[] = ["tools", "channels", "agents", "people"];
-/** The same in a personal workspace (ADR 0159): the agents before the group conversations. */
-export const PERSONAL_SIDEBAR_SECTIONS: readonly SidebarSection[] = ["tools", "agents", "channels", "people"];
-
 /** The sections' default order in a workspace of this mode. */
 export const sidebarSections = (personal = false) => (personal ? PERSONAL_SIDEBAR_SECTIONS : SIDEBAR_SECTIONS);
 
@@ -158,11 +101,11 @@ export function moveSection<T extends string>(order: readonly T[], section: T, b
  * order). A tab left open across a deploy reads a newer server's tools, and a tool it has no page for would break the
  * sidebar.
  */
-export const knownToolOrder = (saved: readonly SidebarItem[], personal = false): SidebarItem[] => [
-  ...new Set([...saved.filter((id) => SIDEBAR_ITEMS.includes(id)), ...sidebarItemOrder(personal)]),
-];
+export const knownToolOrder = (saved: readonly SidebarItem[], personal = false) =>
+  sidebarToolOrderOf(saved, sidebarItemOrder(personal));
 
-export const sameOrder = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
+export const sameOrder = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** `order` with `item` put just before or after `target`; the same order when either isn't in it or they're one. */
 export function placeTool(
@@ -187,7 +130,8 @@ export function moveShownTool(
   item: SidebarItem,
   by: -1 | 1,
 ): SidebarItem[] {
-  const target = shown[shown.indexOf(item) + by];
+  const index = shown.indexOf(item);
+  const target = index < 0 ? undefined : shown[index + by];
   return target ? placeTool(order, item, target, by < 0 ? "before" : "after") : [...order];
 }
 

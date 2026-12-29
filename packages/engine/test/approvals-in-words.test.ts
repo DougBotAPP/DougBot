@@ -13,7 +13,7 @@ import {
   type ToolSource,
 } from "../src";
 import { approvalsLine } from "../src/context";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 /** docs/adr/doug-0162-approvals-in-words.md */
 
@@ -68,19 +68,7 @@ async function runOn(
     body,
     ...(opts.meta ? { meta: opts.meta } : {}),
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { channelId });
   const ctx: ToolContext = {
     db: f.db,
     orgId: f.org.id,

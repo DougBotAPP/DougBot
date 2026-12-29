@@ -5,6 +5,7 @@
  *   GEOMETRY_OUT=<states dir> bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui
  *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4]
  *   bun run check:geometry <states dir> --list  # the selected filenames, for CI's archive
+ *   bun run check:geometry <states dir> --current-sidebar --list  # only current workspace previews
  *
  * `--update` rewrites the baseline: after fixing offenders, or to accept one the rules got wrong. `--text-size` lays a
  * screen with messages out again at those steps of Tamanho do texto (`html[data-text-size]`), the only screens it
@@ -88,11 +89,18 @@ export function edgesOf(html: string) {
  * ponytail: a pair seen once counts as covered, so the same row under a longer title isn't laid out again. Measure every
  * screen if a wrap that needs a particular word count ever slips through.
  */
-export function coverage(names: string[], read: (name: string) => string) {
+export function coverage(names: string[], read: (name: string) => string, currentSidebar = false) {
   const known = new Set<string>();
   return [...names].sort().filter((name) => {
+    const body = read(name);
+    // Filter before deduplication. A legacy screen may share most of its controls with the current one.
+    if (
+      currentSidebar &&
+      (!body.includes('class="shell" data-shape="lab"') || !/<nav class="sidebar lab-side[ "]/.test(body))
+    )
+      return false;
     const before = known.size;
-    for (const edge of edgesOf(read(name))) known.add(edge);
+    for (const edge of edgesOf(body)) known.add(edge);
     return known.size > before;
   });
 }
@@ -387,6 +395,27 @@ async function orderFindings(tab: Tab, reverse: Tab): Promise<Finding[]> {
  * sound twin (`good-…`), and what opens from another layer is the topmost thing at its center (`geometry.layers`).
  */
 async function selfTest(tab: Tab, reverse: Tab) {
+  // Every transition between the current workspace and a pre-preferences server, in a reused frame.
+  await tab.run(`(async () => {
+    for (const lab of [false, false, true, true, false]) {
+      await geometry.load(lab ? '<div class="shell" data-shape="lab"></div>' : '<div class="shell"></div>');
+      if (document.documentElement.dataset.shape !== (lab ? "lab" : undefined))
+        throw new Error("Geometry replay lost the workspace shape or kept it from the previous screen");
+    }
+    const classic = '<div class="shell"><nav class="sidebar"></nav></div>';
+    const current = '<div class="shell" data-shape="lab"><nav class="sidebar lab-side"></nav></div>';
+    for (const html of [classic, classic + current, current + classic]) {
+      await geometry.load(current);
+      await geometry.load(html).then(
+        () => { throw new Error("Preview accepted a classic sidebar"); },
+        (error) => { if (!error.message.includes("current workspace sidebar")) throw error; }
+      );
+      if (document.body.childElementCount || document.documentElement.dataset.shape)
+        throw new Error("Rejected preview left a screenshot behind");
+      await geometry.load(html, "base");
+      if (!document.querySelector("nav.sidebar")) throw new Error("Missing compatibility coverage");
+    }
+  })()`);
   const fixture = readFileSync(join(HERE, "fixture.html"), "utf8");
   for (const t of [tab, reverse]) await t.run(`geometry.load(${JSON.stringify(fixture)})`);
   const twins = [...new Set(fixture.match(/\b(?:bad|good)-[a-z]+(?:--[a-z]+)?\b/g))];
@@ -477,7 +506,9 @@ async function main() {
   const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
   if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
   const read = (name: string) => readFileSync(join(dir, name), "utf8");
-  const selected = coverage(captured, read);
+  const currentSidebar = flag("--current-sidebar");
+  if (currentSidebar && flag("--update")) throw new Error("Sidebar previews cannot replace the full geometry baseline");
+  const selected = coverage(captured, read, currentSidebar);
   if (!selected.length) throw new Error("No layouts to measure");
   if (flag("--list")) {
     console.log(selected.join("\n"));
@@ -509,7 +540,9 @@ async function main() {
           const raw = read(name);
           const cut = raw.indexOf("-->");
           const { screen } = JSON.parse(raw.slice(4, cut)) as { screen: string };
-          const load = `geometry.load(${JSON.stringify(raw.slice(cut + 4))})`;
+          // The historical baseline measures the base sheets without the workspace override.
+          const mode = currentSidebar ? "current-sidebar" : "base";
+          const load = `geometry.load(${JSON.stringify(raw.slice(cut + 4))}, "${mode}")`;
           await Promise.all([tab.run(load), reverse.run(load)]);
           for (const width of WIDTHS) {
             for (const size of ["", ...(raw.includes("ac-msg") ? textSizes : [])]) {
@@ -543,9 +576,9 @@ async function main() {
     if (report) writeReport(report, hits, measured, fresh);
     console.log(
       `${captured.length} screens captured, ${measured} laid out, ${found.size} offenders, ${fresh.length} new` +
-        (partial ? "" : `, ${gone.length} gone from the baseline`),
+        (partial || currentSidebar ? "" : `, ${gone.length} gone from the baseline`),
     );
-    if (!partial) for (const key of gone) console.log(`  fixed, drop with --update: ${key}`);
+    if (!partial && !currentSidebar) for (const key of gone) console.log(`  fixed, drop with --update: ${key}`);
     for (const key of fresh) {
       const h = hits.find((x) => keyOf(x.finding, x.width) === key) as Hit;
       console.error(`NEW ${key}\n    on "${h.screen}": ${JSON.stringify(h.finding)}`);

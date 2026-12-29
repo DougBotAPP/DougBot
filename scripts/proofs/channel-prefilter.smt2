@@ -1,0 +1,13 @@
+; Prefix and suffix include any surrounding names and separators.
+(set-logic QF_SLIA)
+(declare-const prefix String)
+(declare-const suffix String)
+(declare-const name String)
+(declare-const query String)
+(define-fun names () String (str.++ prefix name suffix))
+(echo "a substring of any individual name cannot be absent from the combined names")
+(push)
+(assert (str.contains name query))
+(assert (not (str.contains names query)))
+(check-sat)
+(pop)

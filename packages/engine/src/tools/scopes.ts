@@ -288,7 +288,7 @@ export const toolDenyScope = (name: string) => `deny:${name}`;
  */
 export const isPrivateConnectorScope = (scope: string) => scope.startsWith("google-workspace:gmail.");
 
-export type AccessState = "granted" | "inherited" | "denied" | "off";
+export type AccessState = AppApi.AccessState;
 
 /**
  * Effective access of an agent to one tool: deny > tool allow > connector
@@ -301,28 +301,37 @@ export function toolAccess(
   tool: { name: string; scope: string; connectionId?: string | null; sharedName?: string },
 ): AccessState {
   const conn = tool.connectionId ?? null;
-  const names = tool.sharedName ? [tool.name, tool.sharedName] : [tool.name];
-  if (names.some((name) => granted.has(grantKey(conn, toolDenyScope(name))))) return "denied";
-  if (names.some((name) => granted.has(grantKey(conn, toolAllowScope(name))))) return "granted";
-  if (tool.scope === "" && !conn) return "inherited";
-  const privateScope = isPrivateConnectorScope(tool.scope);
-  if (conn && !privateScope && granted.has(grantKey(conn, CONNECTOR_ALL))) return "inherited";
-  if (granted.has(grantKey(conn, tool.scope))) return "granted";
-  // Write implies read for built-ins (`issues:write` ⇒ `list_issues`, `drive:write` ⇒ `read_artifact`…).
-  const writeScope = impliedByWrite(tool.scope);
-  if (!conn && writeScope && granted.has(grantKey(null, writeScope))) return "inherited";
-  // "All tools" never includes running code (ADR 0021), the agent's screens (ADR 0040), anyone's mailbox (ADR 0038)
-  // nor a database (ADR 0039):
-  // always separate, explicit grants.
+  const { name, sharedName } = tool;
   if (
-    granted.has(grantKey(null, ALL_TOOLS)) &&
-    !NOT_IN_ALL.has(tool.scope) &&
-    !tool.scope.startsWith("mail:") &&
-    !tool.scope.startsWith("database:") &&
-    !privateScope
+    granted.has(grantKey(conn, toolDenyScope(name))) ||
+    (sharedName && granted.has(grantKey(conn, toolDenyScope(sharedName))))
   )
-    return "inherited";
-  return "off";
+    return "denied";
+  if (
+    granted.has(grantKey(conn, toolAllowScope(name))) ||
+    (sharedName && granted.has(grantKey(conn, toolAllowScope(sharedName))))
+  )
+    return "granted";
+  if (tool.scope === "" && !conn) return "inherited";
+  return scopeAccess(granted, conn, tool.scope, true);
+}
+
+/** A wildcard makes a tool inherited even if its parent scope is also held explicitly. */
+export function scopeAccess(granted: Set<string>, conn: string | null, scope: string, forTool = false): AccessState {
+  const wildcard = conn && !isPrivateConnectorScope(scope) && granted.has(grantKey(conn, CONNECTOR_ALL));
+  if (forTool && wildcard) return "inherited";
+  if (granted.has(grantKey(conn, scope))) return "granted";
+  if (wildcard) return "inherited";
+  if (isPrivateConnectorScope(scope)) return "off";
+  const writeScope = !conn && impliedByWrite(scope);
+  if (writeScope && granted.has(grantKey(null, writeScope))) return "inherited";
+  // Computers (ADRs 0021, 0040, 0058), mailboxes (0038) and databases (0039) need separate grants.
+  return granted.has(grantKey(null, ALL_TOOLS)) &&
+    !NOT_IN_ALL.has(scope) &&
+    !scope.startsWith("mail:") &&
+    !scope.startsWith("database:")
+    ? "inherited"
+    : "off";
 }
 
 /** `drive:read` → `drive:write` for built-in scopes that have both; otherwise null. */
@@ -347,10 +356,24 @@ export function accessWithNeeds(
     : { state: own, of: tool };
 }
 
-/** Whether the agent holds some access to a connection (a scope, a tool, all of it), denials aside. */
-export const holdsConnection = (granted: Set<string>, connectionId: string | null | undefined) =>
-  !!connectionId &&
-  [...granted].some((k) => k.startsWith(grantKey(connectionId, "")) && !k.startsWith(grantKey(connectionId, "deny:")));
+/** Connection ids are UUIDs. Split once per grant, since the scope itself can contain a pipe. */
+export function heldConnections(granted: ReadonlySet<string>) {
+  const ids = new Set<string>();
+  for (const key of granted) {
+    const sep = key.indexOf("|");
+    if (sep <= 0 || key.startsWith("builtin|") || key.startsWith("deny:", sep + 1)) continue;
+    ids.add(key.slice(0, sep));
+  }
+  return ids;
+}
+
+/** One check on a refused call. Listings use heldConnections once for the whole batch. */
+export function holdsConnection(granted: Set<string>, connectionId: string | null | undefined) {
+  if (!connectionId) return false;
+  const prefix = grantKey(connectionId, "");
+  for (const key of granted) if (key.startsWith(prefix) && !key.startsWith("deny:", prefix.length)) return true;
+  return false;
+}
 
 const currentGrants = batchById(loadScopeKeys);
 
@@ -465,8 +488,9 @@ export async function setAgentScopes(
         ),
       );
     const held = await freshGrantedKeys(db, orgId, agentId);
+    const personal = new Set(theirs.map((c) => c.id));
     for (const g of grants)
-      if (theirs.some((t) => t.id === g.connectionId) && !held.has(grantKey(g.connectionId, g.scope)))
+      if (g.connectionId && personal.has(g.connectionId) && !held.has(grantKey(g.connectionId, g.scope)))
         throw new ForbiddenError("Only its person gives a personal connection to an agent");
   }
   caches.scopes.delete(`${orgId}:${agentId}`);

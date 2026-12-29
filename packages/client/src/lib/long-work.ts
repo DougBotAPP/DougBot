@@ -1,5 +1,9 @@
+import { addToGroup } from "@dougbot/ui/groups";
+import { isSilentAutoWork } from "@dougbot/ui/message-notices";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { TFunction } from "i18next";
 import type { AgentStatusLine, Message, WorkView } from "../api/types";
+import { managesAgent } from "./audience";
 import { reasonAsRest, runErrorText } from "./errors";
 import { formatTime, lowerFirst } from "./format";
 import { plainLines } from "./markdown";
@@ -173,15 +177,27 @@ export const workWaitsOnPerson = (w: Pick<WorkView, "state">) =>
   w.state === "waiting_input" || w.state === "waiting_approval";
 
 /** A work that ended (done, failed or stopped): its anchor is dimmed and keeps no promise. */
-export const workIsOver = (w: Pick<WorkView, "status">) =>
+export const workIsOver = (w: { status: string }): w is { status: "done" | "failed" | "canceled" } =>
   w.status === "done" || w.status === "failed" || w.status === "canceled";
 
-/**
- * A safety-net background anchor marked silent because the run already spoke to the person in this conversation
- * (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-10).
- */
-export function isSilentAutoWork(meta: Record<string, unknown> | null | undefined): boolean {
-  return (meta?.longWork as { silent?: unknown } | undefined)?.silent === true;
+export { isSilentAutoWork };
+
+export const workFocus = (w: WorkView) => w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+const waitingFor = (w: WorkView) =>
+  (w.state === "waiting_input" ? w.question?.requestedForUserId : null) ?? w.requestedByUserId;
+export function canStopWork(
+  w: WorkView,
+  agent: { canManage?: boolean; ownerUserId: string | null } | undefined,
+  meId: string | null,
+) {
+  return managesAgent(agent) || (!!meId && (agent?.ownerUserId === meId || w.requestedByUserId === meId));
+}
+
+/** Waiting on me first, then on others, then working and queued. Ties keep conversation order. */
+export function stripWorks(works: readonly WorkView[], meId: string | null) {
+  const priority = (w: WorkView) =>
+    workWaitsOnPerson(w) ? (meId && waitingFor(w) === meId ? 0 : 1) : w.state === "working" ? 2 : 3;
+  return works.filter((w) => !workIsOver(w)).sort((a, b) => priority(a) - priority(b));
 }
 
 /**
@@ -315,15 +331,19 @@ export function workStatusText(t: TFunction, line: AgentStatusLine, now = new Da
     : say("work.status.manyUntitled", { count });
 }
 
+function withActivity(say: Say, head: string, params: Record<string, unknown>) {
+  const kind = typeof params.kind === "string" ? params.kind : null;
+  if (!kind) return head;
+  const now = say(`presence.agent.${kind}`, { subject: typeof params.subject === "string" ? params.subject : "" });
+  return `${head} ${say("work.autoUpdateNow", { now: lowerFirst(now) })}`;
+}
+
 /** The server's own update of a silent work ("Ainda trabalhando nisso (22 min). Agora: rodando os testes."). */
 export function autoUpdateText(t: TFunction, params: Record<string, unknown>): string {
   const say = loose(t);
   const minutes = Number(params.minutes ?? 0);
   const head = say("work.autoUpdate", { duration: workDuration(t, minutes * 60_000) });
-  const kind = typeof params.kind === "string" ? params.kind : null;
-  if (!kind) return head;
-  const now = say(`presence.agent.${kind}`, { subject: typeof params.subject === "string" ? params.subject : "" });
-  return `${head} ${say("work.autoUpdateNow", { now: lowerFirst(now) })}`;
+  return withActivity(say, head, params);
 }
 
 /**
@@ -346,10 +366,7 @@ export function talkerStatusText(t: TFunction, params: Record<string, unknown>, 
   const head = say(params.reads === "turn" ? "work.statusReplyTurn" : "work.statusReply", {
     duration: workDuration(t, minutes * 60_000),
   });
-  const kind = typeof params.kind === "string" ? params.kind : null;
-  if (!kind) return head;
-  const now = say(`presence.agent.${kind}`, { subject: typeof params.subject === "string" ? params.subject : "" });
-  return `${head} ${say("work.autoUpdateNow", { now: lowerFirst(now) })}`;
+  return withActivity(say, head, params);
 }
 
 /** A card's blocked badge (background work stopped on something, ADR 0121 §4): in its stage, not a column. */
@@ -446,7 +463,7 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
       }
     : null;
   const doingStep = w.plan.find((p) => p.state === "doing")?.text ?? null;
-  const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+  const jumpMessageId = workFocus(w);
 
   let text = line.text;
   let meta: string | null = null;
@@ -467,7 +484,7 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
     }
     strip = doingStep ?? w.lastUpdate?.text ?? (w.title.trim() || say("work.card.working"));
   } else if (w.state === "waiting_approval" || w.state === "waiting_input") {
-    const targetId = (w.state === "waiting_input" ? w.question?.requestedForUserId : null) ?? w.requestedByUserId;
+    const targetId = waitingFor(w);
     const mine = Boolean(c.meId && targetId === c.meId);
     const targetName = !mine && targetId ? (c.nameOf?.(targetId) ?? null) : null;
     text = mine
@@ -508,7 +525,7 @@ function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
   if (w.status !== "failed") return null;
   const say = loose(t);
   const text = say("work.line.failed");
-  const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+  const jumpMessageId = workFocus(w);
   return {
     tone: "failed",
     text,
@@ -555,7 +572,7 @@ export function reconcileWorkWithEnd(work: WorkView, endMessage: Message): WorkV
   if (!end || end.id !== work.id || end.continuedRunId) return work;
   const endRunId = endMessage.agentRunId ?? null;
   if (work.runId && endRunId && work.runId !== endRunId) return work;
-  if ((!work.runId || !endRunId) && endMessage.createdAt < work.startedAt) return work;
+  if ((!work.runId || !endRunId) && compareUtc(endMessage.createdAt, work.startedAt) < 0) return work;
   return {
     ...work,
     status: end.status,
@@ -571,17 +588,31 @@ export function reconcileWorkWithEnd(work: WorkView, endMessage: Message): WorkV
 
 export const workKeepsBusy = (w: WorkView) => w.status === "live" && w.state === "working";
 
-export function conversationWorks(messages: readonly Message[], threadId: string | null) {
-  const works = new Map<string, WorkView>();
+/** An end belongs to one work. Several successive runs of that work can have separate ends. */
+export function workEndsOf(messages: readonly Message[]) {
   const ends = new Map<string, Message[]>();
   for (const message of messages) {
     if (message.author.type !== "agent" || message.local) continue;
     const end = workEndOf(message.meta);
-    if (end && !end.continuedRunId) {
-      const list = ends.get(end.id);
-      if (list) list.push(message);
-      else ends.set(end.id, [message]);
-    }
+    if (!end || end.continuedRunId) continue;
+    addToGroup(ends, end.id, message);
+  }
+  return ends;
+}
+
+export function resolveWork(work: WorkView, ends: Map<string, Message[]>) {
+  for (const message of ends.get(work.id) ?? []) {
+    const next = reconcileWorkWithEnd(work, message);
+    if (next !== work) return next;
+  }
+  return work;
+}
+
+export function conversationWorks(messages: readonly Message[], threadId: string | null) {
+  const works = new Map<string, WorkView>();
+  const ends = workEndsOf(messages);
+  for (const message of messages) {
+    if (message.author.type !== "agent" || message.local) continue;
     const work = message.longWork;
     if (work && (work.homeThreadId === threadId || (threadId !== null && work.threadId === threadId))) {
       // Later copies of the same anchor (e.g. fresh latest page after a stale `older` copy) win, including terminal ones.
@@ -589,18 +620,7 @@ export function conversationWorks(messages: readonly Message[], threadId: string
       else works.set(work.id, work);
     }
   }
-  const active: WorkView[] = [];
-  for (const work of works.values()) {
-    const matched = ends.get(work.id);
-    let resolved = work;
-    if (matched) {
-      for (const endMessage of matched) {
-        resolved = reconcileWorkWithEnd(resolved, endMessage);
-        if (workIsOver(resolved)) break;
-      }
-    }
-    if (!workIsOver(resolved)) active.push(resolved);
-  }
+  const active = [...works.values()].filter((work) => !workIsOver(resolveWork(work, ends)));
   return { active, runIds: new Set(active.flatMap((work) => (work.runId ? [work.runId] : []))) };
 }
 

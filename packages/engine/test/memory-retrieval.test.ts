@@ -10,7 +10,7 @@ import {
   retrieveForRun,
   searchVisible,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -115,19 +115,7 @@ describe("the memory budget goes to what matches (ADR 0167)", () => {
     });
     const deploy = await add({ content: "Deploy Northwind with scripts/blue.sh." });
     const memory = await memoryFor("deploy northwind");
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: crypto.randomUUID(),
-        triggerMessageId: crypto.randomUUID(),
-        trigger: "mention",
-        hop: 1,
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, crypto.randomUUID(), { threadRootId: crypto.randomUUID() });
     await recordContextUse(f.db, f.org.id, run.id, memory.itemIds, memory.matchedIds);
     const rows = new Map((await f.db.select().from(schema.contextItems)).map((i) => [i.id, i]));
     expect([rows.get(pref.id)?.useCount, rows.get(pref.id)?.lastUsedAt !== null]).toEqual([0, true]);

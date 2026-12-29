@@ -37,14 +37,9 @@ import {
   type ToolSource,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("what an action named by its slug does", () => {
   test("reads only when the verb after the app reads and nothing else acts; sensitive on any sensitive word; else a write", () => {
@@ -276,29 +271,7 @@ async function runOf(fx: Fixture, agentId = fx.agent.id, routine?: RoutineBrief)
     body: "@dev olha os PRs da acme/app",
     meta: routine ? { routineBrief: routine, background: true } : {},
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background: Boolean(routine),
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id, { agentId, background: Boolean(routine) });
 }
 
 const exec = (...slugs: string[]) => ({
@@ -333,7 +306,7 @@ const decide = (fx: Fixture, actorId: string, approvalId: string, input: Paramet
 
 describe("reads through Composio's executor", () => {
   test("all reads run as the server's reads: no approval and no why needed, audited as reads", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway } = await world(f);
     const ctx = await runOf(f);
     const read = await invoke(gateway, ctx, EXEC, {
@@ -355,7 +328,7 @@ describe("reads through Composio's executor", () => {
   });
 
   test("an agent that may only write to the server, a write, a merge or an unknown shape asks as before", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const ctx = await runOf(f);
     const write = asked(await invoke(gateway, ctx, EXEC, { ...exec("GITHUB_CREATE_AN_ISSUE_COMMENT"), why: WHY }));
@@ -393,7 +366,7 @@ describe("reads through Composio's executor", () => {
   });
 
   test("a routine's reads run; its writes ask, and a kind approved for good runs on its runs too", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const brief: RoutineBrief = {
       routineId: crypto.randomUUID(),
@@ -424,7 +397,7 @@ describe("reads through Composio's executor", () => {
 
 describe("Aprovar sempre", () => {
   test("asks once, then not for the same kind with any values; asks for another action, tool, agent or server", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const other = await createAgent(
       f.db,
@@ -487,7 +460,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("merge, deploy, workflows, sends, GraphQL and SQL are offered like any action, and the rule then holds", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const ctx = await runOf(f);
     const slugs = [
@@ -525,7 +498,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("the workbench and the proxy ask even set to write, and are offered like any tool", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, deps, serverId } = await world(f);
     await saveCustomTools(deps, f.owner.id, f.org.id, serverId, {
       label: "Composio",
@@ -547,7 +520,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("the executor a plain server only warns about stays locked: it can never be set to run unasked", async () => {
-    f = await setup();
+    const f = await setup();
     const { deps, serverId } = await connectServer(f, composioMcp(), "Tools", "https://tools.example.com/mcp");
     const executor = async () => {
       const [row] = await f.db
@@ -568,7 +541,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("a plain tool of the server is one action: approved for good, that agent runs it with any values", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const ctx = await runOf(f);
     const ask = asked(await invoke(gateway, ctx, "composio_close_ticket", { id: 1, why: WHY }));
@@ -591,7 +564,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("a custom server's tool that asks is offered, a deploy, a delete and a code runner too", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = imageMcp();
     const server = await connectServer(f, mcp, "Higgsfield", "https://mcp.higgsfield.example/mcp");
     const gateway = createToolGateway({ sources: [createConnectorToolSource(server.deps)] });
@@ -614,7 +587,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("a rule is kept by the server's own tool name: it outlives a renamed connection", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, deps, serverId } = await world(f);
     const ctx = await runOf(f);
     const ask = asked(await invoke(gateway, ctx, EXEC, { ...exec("GITHUB_CREATE_AN_ISSUE_COMMENT"), why: WHY }));
@@ -629,7 +602,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("a run nobody is behind asks as a person's run would, and a rule approved for good covers it too", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway } = await world(f);
     // An agent's own line woke it: nobody is behind the run, and it works as the agent itself.
     const line = await insertMessage(f.db, {
@@ -669,7 +642,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("only who decides the agent's approvals approves for good, and only where it's offered", async () => {
-    f = await setup();
+    const f = await setup();
     const { gateway } = await world(f);
     const member = await addMember(f.db, f.org.id, "member", "bia");
     const ctx = await runOf(f);
@@ -689,7 +662,7 @@ describe("Aprovar sempre", () => {
   });
 
   test("removed, it asks again at once; without the scope it does nothing; it goes with the server or the agent", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const ctx = await runOf(f);
     const always = async () => {
@@ -808,7 +781,7 @@ describe("Aprovar sempre leituras", () => {
   });
 
   test("SQL proven read-only offers that project's reads, which then run; anything else asks and offers the tool", async () => {
-    f = await setup();
+    const f = await setup();
     const { mcp, gateway, serverId, name } = await sqlWorld(f);
     const ctx = await runOf(f);
     const write = asked(await invoke(gateway, ctx, name, sql("delete from orders")));
@@ -841,7 +814,7 @@ describe("Aprovar sempre leituras", () => {
   });
 
   test("only who decides makes or removes it; a new owner is asked again", async () => {
-    f = await setup();
+    const f = await setup();
     const { gateway, name } = await sqlWorld(f);
     const member = await addMember(f.db, f.org.id, "member", "bia");
     const ctx = await runOf(f);
@@ -867,7 +840,7 @@ describe("Aprovar sempre leituras", () => {
     expect((await invoke(gateway, ctx, name, sql(READ))).type).toBe("approval");
   });
   test("after the agent changed hands its old owner no longer decides, and the new one may approve for good", async () => {
-    f = await setup();
+    const f = await setup();
     const { gateway, name } = await sqlWorld(f);
     const ana = await addMember(f.db, f.org.id, "member", "ana");
     const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -913,7 +886,7 @@ describe("Aprovar sempre for a command on the agent's computer", () => {
   const bash = (code: string, why?: string) => ({ language: "bash", code, ...(why ? { why } : {}) });
 
   test("keeps the command's kind for the agent: the same kind with other arguments runs, any other command asks", async () => {
-    f = await setup();
+    const f = await setup();
     ran.length = 0;
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "sandbox:run" }]);
     const gateway = createToolGateway({ sources: [computer] });

@@ -1,4 +1,5 @@
-import { boolean, integer, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, uuid } from "drizzle-orm/pg-core";
+import { timestampNow } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -15,5 +16,5 @@ export const orgSandboxSettings = pgTable("org_sandbox_settings", {
   execTimeoutSeconds: integer().notNull().default(60),
   /** Every `run_code` / `run_skill_script` waits for a person's approval. */
   requireApproval: boolean().notNull().default(false),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
 });

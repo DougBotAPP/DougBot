@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import { useApiMutation, useApiQuery, useFormChange } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -142,14 +142,13 @@ export function usePinnableBlocks(orgId: string, enabled = true) {
  * holds the choice, so it changes there at once.
  */
 export function useSetHomeDashboard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (dashboardId: string | null) => api.dashboards.setHome(orgId, dashboardId),
-    onSuccess: ({ homeDashboardId }) => {
+  return useFormChange(
+    (api, dashboardId: string | null) => api.dashboards.setHome(orgId, dashboardId),
+    (qc, { homeDashboardId }) => {
       qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) => (list ? { ...list, homeDashboardId } : list));
       void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
     },
-  }));
+  );
 }
 
 /**
@@ -176,40 +175,36 @@ export function useHomeBoard(orgId: string, enabled = true) {
 }
 
 export function useCreateDashboard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: CreateDashboardInput) => api.dashboards.create(orgId, input),
-    onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  }));
+  return useFormChange(
+    (api, input: CreateDashboardInput) => api.dashboards.create(orgId, input),
+    (qc, board) => cacheDashboard(qc, orgId, board),
+  );
 }
 
 export function useUpdateDashboard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, ...patch }: UpdateDashboardInput & { dashboardId: string }) =>
+  return useFormChange(
+    (api, { dashboardId, ...patch }: UpdateDashboardInput & { dashboardId: string }) =>
       api.dashboards.update(orgId, dashboardId, patch),
-    onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  }));
+    (qc, board) => cacheDashboard(qc, orgId, board),
+  );
 }
 
 export function useShareDashboard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, ...input }: ShareDashboardInput & { dashboardId: string }) =>
+  return useFormChange(
+    (api, { dashboardId, ...input }: ShareDashboardInput & { dashboardId: string }) =>
       api.dashboards.share(orgId, dashboardId, input),
-    onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  }));
+    (qc, board) => cacheDashboard(qc, orgId, board),
+  );
 }
 
 export function useDeleteDashboard(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (dashboardId: string) => api.dashboards.remove(orgId, dashboardId),
-    onSuccess: (_, dashboardId) => {
+  return useFormChange(
+    (api, dashboardId: string) => api.dashboards.remove(orgId, dashboardId),
+    (qc, _, dashboardId) => {
       qc.removeQueries({ queryKey: keys.dashboard(orgId, dashboardId) });
       void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
     },
-  }));
+  );
 }
 
 /**
@@ -246,12 +241,11 @@ export function useSaveLayout(orgId: string) {
 
 /** Publish or Keep only for me, on an agent's request. */
 export function useDecideDashboardProposal(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, decision }: { dashboardId: string; decision: DashboardProposalDecision }) =>
+  return useFormChange(
+    (api, { dashboardId, decision }: { dashboardId: string; decision: DashboardProposalDecision }) =>
       api.dashboards.decideProposal(orgId, dashboardId, decision),
-    onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  }));
+    (qc, board) => cacheDashboard(qc, orgId, board),
+  );
 }
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
@@ -261,63 +255,57 @@ export function useDecideDashboardProposal(orgId: string) {
  * no board, so only its own query is seeded; drop it with `useRemoveWidget` when the dialog closes or tests again.
  */
 export function useTestWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, ...input }: CreateWidgetInput & { dashboardId: string }) =>
+  return useFormChange(
+    (api, { dashboardId, ...input }: CreateWidgetInput & { dashboardId: string }) =>
       api.dashboards.testWidget(orgId, dashboardId, input),
-    onSuccess: (draft) => {
+    (qc, draft) => {
       void qc.invalidateQueries({ queryKey: keys.widget(orgId, draft.id) });
     },
-  }));
+  );
 }
 
 /** "Create widget" after a test that worked (`{ widgetId, ...ConfirmWidgetInput }`): it goes first on that board. */
 export function useConfirmWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ widgetId, ...input }: ConfirmWidgetInput & { widgetId: string }) =>
+  return useFormChange(
+    (api, { widgetId, ...input }: ConfirmWidgetInput & { widgetId: string }) =>
       api.dashboards.confirmWidget(orgId, widgetId, input),
-    onSuccess: (widget) => {
+    (qc, widget) => {
       cacheWidget(qc, orgId, widget);
       void qc.invalidateQueries({ queryKey: keys.dashboard(orgId, widget.dashboardId) });
       void qc.invalidateQueries({ queryKey: keys.dashboardHome(orgId) });
     },
-  }));
+  );
 }
 
 export function usePinWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, ...input }: PinWidgetInput & { dashboardId: string }) =>
+  return useFormChange(
+    (api, { dashboardId, ...input }: PinWidgetInput & { dashboardId: string }) =>
       api.dashboards.pinWidget(orgId, dashboardId, input),
-    onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  }));
+    (qc, widget) => cacheWidget(qc, orgId, widget),
+  );
 }
 
 export function useUpdateWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ widgetId, ...patch }: UpdateWidgetInput & { widgetId: string }) =>
+  return useFormChange(
+    (api, { widgetId, ...patch }: UpdateWidgetInput & { widgetId: string }) =>
       api.dashboards.updateWidget(orgId, widgetId, patch),
-    onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  }));
+    (qc, widget) => cacheWidget(qc, orgId, widget),
+  );
 }
 
 export function useRemoveWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (widgetId: string) => api.dashboards.removeWidget(orgId, widgetId),
-    onSuccess: (_, widgetId) => dropWidget(qc, orgId, widgetId),
-  }));
+  return useFormChange(
+    (api, widgetId: string) => api.dashboards.removeWidget(orgId, widgetId),
+    (qc, _, widgetId) => dropWidget(qc, orgId, widgetId),
+  );
 }
 
 /** "Update now" and "Resolve". */
 export function useRefreshWidget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (widgetId: string) => api.dashboards.refreshWidget(orgId, widgetId),
-    onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  }));
+  return useFormChange(
+    (api, widgetId: string) => api.dashboards.refreshWidget(orgId, widgetId),
+    (qc, widget) => cacheWidget(qc, orgId, widget),
+  );
 }
 
 /** Widgets this app started once their agent had an AI: each only once, so a status the server disagrees with can't loop. */
@@ -359,13 +347,12 @@ export function useWidgetLacksAi(orgId: string, widget: Widget | null | undefine
 
 /** "Ask for a change" (the widget panel's composer). */
 export function useAskWidgetChange(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ widgetId, text }: { widgetId: string; text: string }) =>
+  return useFormChange(
+    (api, { widgetId, text }: { widgetId: string; text: string }) =>
       api.dashboards.askWidgetChange(orgId, widgetId, text),
-    onSuccess: (widget) => {
+    (qc, widget) => {
       cacheWidget(qc, orgId, widget);
       void qc.invalidateQueries({ queryKey: keys.widget(orgId, widget.id) });
     },
-  }));
+  );
 }

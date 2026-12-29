@@ -4,6 +4,14 @@
     "tabTitle": "DougBot · Twój zespół i twoi agenci w jednej rozmowie"
   },
   "common": {
+    "open": "Otwórz",
+    "undo": "Cofnij",
+    "edit": "Edytuj",
+    "send": "Wyślij",
+    "connect": "Połącz",
+    "copyLink": "Kopiuj link",
+    "download": "Pobierz",
+    "selectAll": "Zaznacz wszystko",
     "close": "Zamknij",
     "joinSentences": "{{a}} {{b}}",
     "cantUndo": "Tego nie da się cofnąć.",
@@ -690,7 +698,6 @@
       "writing": "pisze"
     },
     "more": "Więcej akcji wiadomości",
-    "copyLink": "Kopiuj link",
     "linkCopied": "Skopiowano link.",
     "reply": "Odpowiedz",
     "quoteOf": "Odpowiedź do {{name}}: {{excerpt}}. Zobacz wiadomość",
@@ -710,7 +717,6 @@
       "annotatingTitle": "Tryb adnotacji wizualnych",
       "annotating": "Oznaczanie strony ({{count}}/{{max}})",
       "finishAnnotate": "Gotowe",
-      "cancelAnnotate": "Anuluj",
       "clickToPin": "Kliknij elementy na stronie, aby je przypiąć (Esc, aby wyjść).",
       "annotationsList": "Oznaczone elementy",
       "annotationsCount_one": "{{count}} adnotacja",
@@ -928,11 +934,7 @@
       "channels": "Kanał"
     },
     "ask": {
-      "title": "Poproś agenta",
-      "placeholder": "Poproś o coś: {{name}}",
-      "label": "Wiadomość do: {{name}}",
-      "agent": "Agent",
-      "send": "Wyślij"
+      "label": "Wiadomość do: {{name}}"
     },
     "waiting": {
       "title": "Czeka na ciebie"
@@ -980,10 +982,6 @@
       "nextWeek": "Następny tydzień",
       "noneDay": "Nic na ten dzień.",
       "noneWeek": "Nic na ten tydzień.",
-      "now": "Teraz",
-      "late": "Zaległe",
-      "today": "Dziś · {{day}}",
-      "tomorrow": "Jutro · {{day}}",
       "wasDue": "Termin był {{when}}",
       "due": "Termin {{when}}",
       "by": "Termin: {{when}}",
@@ -1085,7 +1083,6 @@
     "aiUsageCreditsOf": "{{name}}: {{credits}} kredytów",
     "apps": "Aplikacje",
     "help": "Pomoc",
-    "edit": "Edytuj",
     "clear": "Wyczyść",
     "memoryNew": "Nowa notatka",
     "memorySearch": "Szukaj w notatkach",
@@ -2823,7 +2820,6 @@
       "url": "Adres usługi",
       "token": "Token usługi",
       "sealed": "Jest sprawdzany w usłudze i przechowywany w zapieczętowanej postaci. Nikt go już nie zobaczy.",
-      "save": "Połącz",
       "footer": "Linia należy do Ciebie, nie do tego workspace: działa w każdym Twoim workspace. Każde połączenie rozlicza Twoja usługa.",
       "removeTitle": "Odłączyć Twoją linię telefoniczną?",
       "removeText": "Doug w Twoich workspace przestanie przez nią dzwonić.",
@@ -3534,7 +3530,6 @@
       "footer": "Zmiany od razu obowiązują w tej misji",
       "savedNow": "Zapisano przed chwilą",
       "saved": "Zapisano",
-      "undo": "Cofnij",
       "readOnly": "Te ustawienia zmieniają tylko osoby prowadzące misję.",
       "autonomy": {
         "sub": "Kiedy misja się zatrzymuje i cię pyta.",
@@ -4685,8 +4680,7 @@
       "move": "Przechodź między powiadomieniami",
       "done": "Oznacz jako załatwione",
       "unread": "Oznacz jako przeczytane lub nieprzeczytane",
-      "reply": "Odpowiedz",
-      "open": "Otwórz"
+      "reply": "Odpowiedz"
     },
     "day": {
       "today": "Dzisiaj",
@@ -4704,34 +4698,16 @@
     "speaker": "{{name}}:",
     "wait": {
       "title": "Czeka na ciebie",
-      "stuckF": "{{names}} czeka, aż odpowiesz.",
-      "stuckM": "{{names}} czeka, aż odpowiesz.",
-      "stuckMany": "{{names}} czekają, aż odpowiesz.",
-      "asks": "pyta",
       "stoppedForF": "Zatrzymana od {{time}}",
       "stoppedForM": "Zatrzymany od {{time}}",
       "openThread": "Otwórz rozmowę",
-      "approval": "prosi o zatwierdzenie",
-      "decide": "Zdecyduj w Zatwierdzeniach",
       "wants": "<b>{{name}}</b> chce <b>{{action}}</b>",
-      "why": "Dlaczego?",
-      "hideWhy": "Ukryj uzasadnienie",
-      "openApprovals": "Otwórz w Zatwierdzeniach",
       "joinRequest_one": "{{name}} prosi o dołączenie",
       "joinRequest_few": "{{name}} i inni proszą o dołączenie",
       "joinRequest_many": "{{name}} i inni proszą o dołączenie",
       "joinRequest_other": "{{name}} i inni proszą o dołączenie",
       "joinRequestNames": "{{names}} proszą o dołączenie",
       "joinSuggestion": "{{by}} proponuje: {{name}}",
-      "doing": {
-        "merge": "zrobić merge",
-        "deploy": "wdrożyć",
-        "rollback": "wycofać zmiany",
-        "publish": "opublikować",
-        "delete": "usunąć dane",
-        "send": "wysłać wiadomość na zewnątrz",
-        "draft": "zapisać wersję roboczą"
-      },
       "resolved": "{{name}} ma twoją odpowiedź i wraca do pracy"
     },
     "what": {
@@ -4906,7 +4882,6 @@
     "restoreTip": "Przywróć · E",
     "snooze": "Przypomnij mi później",
     "snoozeShort": "Przypomnij",
-    "open": "Otwórz",
     "openTip": "Otwórz · ↵",
     "composer": {
       "replyTo": "Odpowiedz: {{name}}",
@@ -4917,9 +4892,7 @@
       "reply": "Odpowiedz",
       "sends": "wysyła",
       "closes": "zamyka",
-      "escKey": "esc",
-      "cancel": "Anuluj",
-      "send": "Wyślij"
+      "escKey": "esc"
     },
     "snoozeMenu": {
       "heading": "Przypomnij mi ponownie",
@@ -4937,7 +4910,6 @@
       "doneQuestion": "{{name}} nadal czeka. Pytanie zostaje w rozmowie.",
       "doneApproval": "Prośba zostaje w Zatwierdzeniach.",
       "restored": "Z powrotem w Odebranych",
-      "undo": "Cofnij",
       "readAll_one": "Oznaczono {{count}} jako przeczytane",
       "readAll_few": "Oznaczono {{count}} jako przeczytane",
       "readAll_many": "Oznaczono {{count}} jako przeczytane",
@@ -6633,7 +6605,6 @@
       "submit_few": "Przenieś {{count}} agentów",
       "submit_many": "Przenieś {{count}} agentów",
       "submit_other": "Przenieś {{count}} agentów",
-      "close": "Zamknij",
       "none": "Żaden inny komputer nie może teraz uruchomić tych agentów. Podłącz inny komputer albo poczekaj, aż ten wróci.",
       "on": "Na",
       "has": "Ma {{brains}}",
@@ -6711,7 +6682,6 @@
     "deleted_many": "Usunięto {{name}}. {{count}} kanałów trafiło na górę.",
     "deleted_other": "Usunięto {{name}}. {{count}} kanału trafiło na górę.",
     "deletedEmpty": "Usunięto {{name}}.",
-    "undo": "Cofnij",
     "collapseAll": "Zwiń wszystkie",
     "expandAll": "Rozwiń wszystkie",
     "newChannelHere": "Nowy kanał tutaj",
@@ -7138,16 +7108,11 @@
     "base": "Podstawa",
     "everyoneName": "Wszyscy",
     "orderHint": "Kto jest wyżej, zarządza rolami i osobami poniżej. Kolor imienia każdej osoby pochodzi z jej najwyższej roli. Przeciągnij, żeby zmienić kolejność.",
-    "reorder": "Zmień kolejność",
-    "reorderDone": "Gotowe",
-    "moveUp": "Przesuń {{name}} wyżej",
-    "moveDown": "Przesuń {{name}} niżej",
     "back": "Role",
     "people_one": "{{count}} osoba",
     "people_few": "{{count}} osoby",
     "people_many": "{{count}} osób",
     "people_other": "{{count}} osoby",
-    "canDo": "Co może rola {{name}}",
     "administrator": "Administrator",
     "administratorDesc": "Może wszystko poza tym, co należy tylko do właściciela.",
     "levels": {
@@ -7157,31 +7122,8 @@
       "manage": "Zarządzanie",
       "custom": "Niestandardowo"
     },
-    "levelsOf": "Poziom: {{area}}",
-    "adjust": "Dostosuj {{area}} punkt po punkcie",
-    "areaFoot": "W każdym obszarze to, co dochodzi do uprawnień roli Wszyscy. „Dostosuj” pokazuje każdy punkt.",
-    "areaFootBase": "Jeden poziom w każdym obszarze. „Dostosuj” pokazuje każdy punkt.",
-    "fromEveryone": "Z roli Wszyscy",
-    "fromAdmin": "Z roli Administrator",
-    "viaAdmin": "Wszystko, jako Administrator",
-    "nothing": "Nic",
     "computer": {
       "title": "Komputery agentów",
-      "levels": {
-        "none": "Brak",
-        "browser": "Tylko przeglądarka",
-        "full": "Cały komputer"
-      },
-      "every": {
-        "none": "Tylko to, co Wszyscy już mogą",
-        "browser": "Przeglądarka każdego agenta i prośby o zalogowanie, nigdy cały ekran ani terminal",
-        "full": "Cały ekran, sterowanie i terminal każdego agenta"
-      },
-      "own": {
-        "none": "Nikt nie widzi ani nie używa komputerów i przeglądarek agentów, także próśb o zalogowanie",
-        "browser": "Przeglądarka własnych agentów i prośby o zalogowanie skierowane do tej osoby, nigdy cały ekran",
-        "full": "Cały ekran i terminal własnych agentów oraz komputerów podłączonych przez tę osobę"
-      },
       "steps": {
         "off": "Brak dostępu",
         "ownBrowser": "Przeglądarka własnych agentów",
@@ -7228,15 +7170,10 @@
       "foot": "Każda przestrzeń robocza ma co najmniej jednego właściciela."
     },
     "peopleTitle": "Osoby",
-    "peopleSub_one": "{{count}} osoba z rolą {{name}}",
-    "peopleSub_few": "{{count}} osoby z rolą {{name}}",
-    "peopleSub_many": "{{count}} osób z rolą {{name}}",
-    "peopleSub_other": "{{count}} osoby z rolą {{name}}",
     "addPeople": "Dodaj osoby",
     "remove": "Usuń",
     "removeOf": "Usuń {{person}} z roli {{name}}",
     "nobody": "Nikt jeszcze nie ma roli {{name}}.",
-    "everyonePeople": "Każda osoba w przestrzeni roboczej ma rolę Wszyscy.",
     "soleOwner": "Jedyny właściciel nie może opuścić tej roli: najpierw nadaj komuś innemu rolę właściciela.",
     "lookTitle": "Nazwa, kolor i ikona",
     "name": "Nazwa",
@@ -7263,7 +7200,6 @@
       "everyone": "Rola Wszyscy zawsze zachowuje tę nazwę i ikonę."
     },
     "newTitle": "Utwórz rolę",
-    "newSub": "Wszystko możesz później zmienić.",
     "namePlaceholder": "Np. Wsparcie",
     "startFrom": "Zacznij od",
     "templates": {
@@ -7290,7 +7226,6 @@
     "added_few": "{{count}} osoby z rolą {{name}}",
     "added_many": "{{count}} osób z rolą {{name}}",
     "added_other": "{{count}} osoby z rolą {{name}}",
-    "rolesOf": "Role: {{name}}",
     "rolesCta": "Role",
     "aboveYou": "Wyżej niż twoja rola",
     "search": "Szukaj roli",
@@ -7398,7 +7333,6 @@
     "holders": {
       "agent": "{{name}} to agent. Agenci nie mają roli.",
       "removed": "{{person}} nie ma już {{name}}",
-      "undo": "Cofnij",
       "selfTitle": "Usunąć siebie z {{name}}?",
       "selfText": "Tracisz to, co daje tylko {{name}}. Odda to tylko ktoś wyżej od ciebie.",
       "noMatch": "Nikt nie pasuje do „{{q}}”."
@@ -8053,18 +7987,9 @@
     }
   },
   "invite": {
-    "invitedYou": "{{name}} zaprasza cię do {{org}}",
-    "invitedYouNoName": "Masz zaproszenie do {{org}}",
-    "joinAs": "Dołączasz jako <b>{{role}}</b>.",
     "getApp": "Pobierz aplikację na telefon",
     "emailHelp": "Zaproszenie jest ważne tylko dla tego adresu e-mail.",
     "createPassword": "Utwórz hasło",
-    "accept": "Zaakceptuj i dołącz do {{org}}",
-    "haveAccountWithEmail": "Masz już konto z tym adresem e-mail?",
-    "signedInAs": "Logujesz się jako {{email}}.",
-    "wrongAccount": "To zaproszenie zostało wysłane na {{email}}. Wyloguj się i zaloguj tym adresem, żeby je przyjąć.",
-    "expiredTitle": "To zaproszenie wygasło",
-    "expiredText": "Zaproszenia są ważne 7 dni.",
     "askNew": "Poproś o nowe zaproszenie",
     "askedNew": "Prośba wysłana",
     "askNewFailed": "Nie udało się wysłać prośby stąd: ten link mógł zostać zastąpiony nowszym zaproszeniem albo anulowany. Poszukaj najnowszego e-maila z zaproszeniem albo zapytaj osobę, która cię zaprosiła.",
@@ -8262,34 +8187,8 @@
       "customer": "Napisz odpowiedź do klienta",
       "competition": "Zbadaj moją konkurencję"
     },
-    "stepsLabel": "Pierwsze kroki",
     "deleteLink": "Usuń tę przestrzeń roboczą",
-    "optionalTag": "opcjonalnie",
     "stepDone": "(gotowe)",
-    "stepNames": {
-      "workspace": "Przestrzeń robocza",
-      "context": "Kontekst",
-      "import": "Przenieś swoich agentów",
-      "agents": "Agenci",
-      "brand": "Twoja marka",
-      "computer": "Komputer",
-      "ai": "AI",
-      "team": "Zespół",
-      "done": "Gotowe"
-    },
-    "hosts": {
-      "ada": "Cześć, jestem Ada. Skonfiguruję wszystko razem z tobą.",
-      "lia": "Cześć, jestem Lia. Zajmuję się researchem.",
-      "theo": "Miło mi, jestem Theo. Porządkuję zadania zespołu.",
-      "atlas": "Hej, tu Atlas. Opiekuję się komputerami."
-    },
-    "progress": {
-      "left_one": "Został {{count}} krok",
-      "left_few": "Zostały {{count}} kroki",
-      "left_many": "Zostało {{count}} kroków",
-      "left_other": "Zostało {{count}} kroku",
-      "done": "Wszystko gotowe"
-    },
     "company": {
       "title": "Opowiedz nam o swojej firmie",
       "lead": "Nazwa, czym się zajmuje i gdzie można ją znaleźć. Zespół czyta to przed każdą pracą.",
@@ -8306,62 +8205,12 @@
     },
     "flow": {
       "steps": {
-        "name": "Twoja firma",
-        "business": "Czym się zajmujecie",
-        "you": "O tobie",
-        "team": "Twój zespół",
-        "who": "Kto dołącza",
-        "brand": "Twoja marka",
         "plan": "Włącz zespół",
-        "ai": "AI",
-        "people": "Zaproś ludzi",
-        "namePersonal": "Do czego",
-        "teamPersonal": "Twoi agenci",
-        "whoPersonal": "Kto dołącza",
-        "brandPersonal": "Twoja marka",
-        "planPersonal": "Włącz agentów",
-        "aiPersonal": "Połącz AI"
+        "planPersonal": "Włącz agentów"
       },
       "stepOf": "Krok {{n}} z {{total}}",
       "lodi": {
-        "name": "Cześć, {{first}}. Jestem {{name}}. Złożę z tobą zespół w jakieś dwie minuty.",
-        "business": "Dzięki temu wiem, kogo zaprosić do zespołu.",
-        "team": "Taki zespół bym złożył. Wszystko możesz potem zmienić.",
-        "teamMade": "Zespół jest już gotowy. Ruszamy dalej, kiedy chcesz.",
-        "teamMadePersonal": "Twoi agenci już tu są. Ruszamy dalej, kiedy chcesz.",
-        "who": "Zespół Doug zna już fach. Wybierz, kto dołączy teraz, reszta może przyjść później.",
-        "brand": "Zanim wezmą się do pracy: naucz ich swojej marki. ROSA i SONY czytają ją przed każdym materiałem.",
-        "plan": "Po planie zostaje tylko podłączyć AI. Pokażę ci, gdzie.",
-        "planThen": "Gdy plan będzie włączony, na następnym ekranie połączysz swoją AI.",
-        "you": "Zanim zajmiemy się zespołem, trochę o tobie.",
-        "youPersonal": "Zanim zajmiemy się agentami, trochę o tobie.",
-        "ask": "Masz już zespół gdzie indziej? Przeniosę go tu w całości.",
-        "start": "Mam zespół gotowy do tego, czym się zajmujecie. Albo zaczynamy we dwoje.",
-        "askPersonal": "Używasz już agentów gdzie indziej? Przeniosę ich tu wszystkich.",
-        "bring": "Skopiuj prośbę, wklej ją w {{app}} i przynieś odpowiedź. Resztą zajmę się ja.",
-        "bringFiles": "Upuść tutaj to, co wyeksportowała aplikacja. Resztą zajmę się ja.",
-        "bringMcp": "Wykonaj kroki w aplikacji, a sama utworzy tu agentów. Będę wypatrywać ich przybycia.",
-        "found": "Znalazłem twój zespół. Sprawdź, czy wszyscy są.",
-        "foundPersonal": "Znalazłem twoich agentów. Sprawdź, czy wszyscy są.",
-        "ai": "Ostatni krok. Wybierz AI, której już używasz, a zespół się obudzi.",
-        "aiPersonal": "Ostatni krok. Wybierz AI, której już używasz, a ja się obudzę.",
-        "aiThen": "Wybierz AI, której już używasz, a zespół się obudzi. Potem zostaje tylko zaprosić ludzi.",
-        "aiThenAlone": "Wybierz AI, której już używasz, a ja się obudzę. Potem zostaje tylko zaprosić ludzi.",
-        "connected": "No i gotowe. Zawołaj mnie w przestrzeni roboczej, a pokażę ci resztę.",
-        "connectedThen": "No i gotowe. Zostaje tylko zaprosić osoby, z którymi pracujesz.",
-        "people": "Teraz ludzie. Podaj mi ich adresy e-mail, a wyślę zaproszenia.",
-        "peopleLink": "Teraz ludzie. Wyślij im link, a pokażę ci każdą prośbę."
-      },
-      "you": {
-        "title": "Teraz o tobie",
-        "lead": "Twoje imię i zdjęcie widzą zespół i agenci.",
-        "leadPersonal": "Twoje imię i zdjęcie widzą twoi agenci.",
-        "photo": "Twoje zdjęcie",
-        "build": "Stwórz awatar",
-        "edit": "Edytuj awatar",
-        "upload": "Prześlij zdjęcie",
-        "area": "Czym się zajmujesz?",
-        "areaHint": "Opcjonalnie. Tylko po to, żebyśmy wiedzieli, kto używa DougBot."
+        "plan": "Po planie zostaje tylko podłączyć AI. Pokażę ci, gdzie."
       },
       "area": {
         "options": {
@@ -8374,138 +8223,8 @@
           "other": "Coś innego"
         }
       },
-      "preview": {
-        "label": "Twoja przestrzeń robocza, gdy odpowiadasz",
-        "name": "Twoja przestrzeń robocza",
-        "ghost": "Tu pojawi się twój zespół",
-        "ghostPersonal": "Tu pojawią się twoi agenci"
-      },
-      "team": {
-        "title": "Twój zespół",
-        "madeLead": "Są już w przestrzeni roboczej. Każdego możesz później dopasować.",
-        "start": {
-          "title": "Jak chcesz zacząć zespół?",
-          "lead": "Wszystko możesz potem zmienić, nic nie przepadnie.",
-          "template": "Zacznij od gotowego zespołu",
-          "templateText_one": "{{count}} agent z szablonu {{template}}, na własnym kanale, z gotową rutyną.",
-          "templateText_few": "{{count}} agentów z szablonu {{template}}, każdy na własnym kanale, z gotowymi rutynami.",
-          "templateText_many": "{{count}} agentów z szablonu {{template}}, każdy na własnym kanale, z gotowymi rutynami.",
-          "templateText_other": "{{count}} agenta z szablonu {{template}}, każdy na własnym kanale, z gotowymi rutynami.",
-          "scratch": "Zacznij od zera",
-          "scratchText": "Tylko {{name}}, twoja prawa ręka. Każdego agenta utworzysz później, po swojemu.",
-          "scratchWho": "{{name}} i ci, których utworzysz",
-          "see": "Zobacz gotowy zespół",
-          "scratchGo": "Dalej tylko z agentem {{name}}",
-          "doug": "Zacznij z zespołem Doug",
-          "dougBadge": "Polecane",
-          "dougText": "Zespół, który prowadzi operację Doug: design, wideo, reklama, strategia, social media, kod i finanse. Przychodzą bez żadnej pamięci, gotowi uczyć się twojej firmy.",
-          "dougWho_one": "{{count}} agent w zespole",
-          "dougWho_few": "{{count}} agentów w zespole",
-          "dougWho_many": "{{count}} agentów w zespole",
-          "dougWho_other": "{{count}} agenta w zespole",
-          "dougGo": "Wybierz, kto dołącza"
-        },
-        "ask": {
-          "title": "Masz już agentów w innej aplikacji?",
-          "lead": "Jeśli tak, przeniosę cały zespół: instrukcje, umiejętności i rutyny.",
-          "leadPersonal": "Jeśli tak, przeniosę ich wszystkich: instrukcje, umiejętności i rutyny.",
-          "none": "Jeszcze żadnych nie używam",
-          "noneText": "Złożę zespół dla {{org}} na podstawie tego, czym się zajmujecie.",
-          "noneTextPersonal": "Zaczynamy we dwoje. Agenci mogą dojść później, kiedy zechcesz.",
-          "from": "Przenieś z {{app}}",
-          "fresh": "Złóż nowy zespół",
-          "freshPersonal": "Kontynuuj bez agentów",
-          "skip": "Pomiń ten krok",
-          "skipText": "Agentów możesz utworzyć później, jednego po drugim."
-        },
-        "bring": {
-          "title": "Przenieś swój zespół z {{app}}",
-          "titlePersonal": "Przenieś swoich agentów z {{app}}",
-          "titleOther": "Przenieś swój zespół z innej aplikacji",
-          "titleOtherPersonal": "Przenieś swoich agentów z innej aplikacji",
-          "lead": "To zajmie minutę. Tam nic się nie zmieni.",
-          "ask": "Poproś {{app}} o eksport",
-          "paste": "Wklej ją w rozmowie z {{app}}.",
-          "reply": "Odpowie w formacie JSON: skopiuj całą odpowiedź i wklej ją w pole poniżej.",
-          "field": "Wklej tutaj odpowiedź z {{app}}",
-          "placeholder": "JSON z odpowiedzi",
-          "read": "Odczytaj odpowiedź",
-          "fresh": "Wolę złożyć nowy zespół"
-        },
-        "found": {
-          "title_one": "Znalazłem {{count}} agenta w {{app}}",
-          "title_few": "Znalazłem {{count}} agentów w {{app}}",
-          "title_many": "Znalazłem {{count}} agentów w {{app}}",
-          "title_other": "Znalazłem {{count}} agenta w {{app}}",
-          "lead": "Przychodzą z instrukcjami, umiejętnościami i rutynami, które już mają. Później możesz wszystko zmienić.",
-          "bring": "Przenieś zespół",
-          "bringPersonal": "Przenieś agentów"
-        }
-      },
-      "who": {
-        "title": "Kto dołącza do twojego zespołu?",
-        "lead": "Odznacz tych, których teraz nie potrzebujesz. Każdego możesz wezwać później, w Zespół › Nowy agent.",
-        "fixed": "Zostaje",
-        "teamOf_one": "{{count}} w jego zespole",
-        "teamOf_few": "{{count}} w jego zespole",
-        "teamOf_many": "{{count}} w jego zespole",
-        "teamOf_other": "{{count}} w jego zespole",
-        "countAgents_one": "agent w zespole",
-        "countAgents_few": "agentów w zespole",
-        "countAgents_many": "agentów w zespole",
-        "countAgents_other": "agenta w zespole",
-        "countSkills_one": "umiejętność fachu",
-        "countSkills_few": "umiejętności fachu",
-        "countSkills_many": "umiejętności fachu",
-        "countSkills_other": "umiejętności fachu",
-        "countRoutines_one": "gotowa rutyna, wstrzymana, dopóki jej nie włączysz",
-        "countRoutines_few": "gotowe rutyny, wstrzymane, dopóki ich nie włączysz",
-        "countRoutines_many": "gotowych rutyn, wstrzymanych, dopóki ich nie włączysz",
-        "countRoutines_other": "gotowej rutyny, wstrzymanej, dopóki jej nie włączysz",
-        "skillsCount_one": "{{count}} umiejętność fachu",
-        "skillsCount_few": "{{count}} umiejętności fachu",
-        "skillsCount_many": "{{count}} umiejętności fachu",
-        "skillsCount_other": "{{count}} umiejętności fachu",
-        "note": "Nikt nie przychodzi z pamięcią, klientem ani plikiem innej firmy.",
-        "qg": "w {{channel}}",
-        "needsComputer": "wymaga podłączonego komputera",
-        "connectComputer": "Użyj komputera",
-        "computerPending": "Brakuje podłączonego komputera: {{names}}.",
-        "create": "Utwórz zespół",
-        "required": "Wymagane"
-      },
-      "brand": {
-        "title": "Naucz zespół swojej marki",
-        "lead": "Stąd ROSA bierze tożsamość, SONY styl wideo, a Social Media ton. Wszystko zostaje tylko w twojej przestrzeni roboczej.",
-        "company": "Nazwa firmy",
-        "companyPlaceholder": "Piekarnia Aurora",
-        "site": "Strona internetowa",
-        "instagram": "Instagram",
-        "instagramPlaceholder": "@firma",
-        "audience": "Odbiorcy",
-        "audiencePlaceholder": "Kto u ciebie kupuje?",
-        "tone": "Ton głosu",
-        "toneOwn": "Napisz własny",
-        "tonePlaceholder": "Twoimi słowami: jak mówi marka",
-        "manual": "Księga marki, logo, czcionki i kolory",
-        "manualText": "PDF, Figma, obrazy albo link. Staje się umiejętnością „Marka {{company}}” całego zespołu.",
-        "manualPick": "Wybierz pliki",
-        "manualLink": "Wklej link",
-        "manualLinkPlaceholder": "https://drive.google.com/…",
-        "manualAdd": "Dodaj",
-        "required": "Wymagane",
-        "saved": "Wysłano",
-        "failed": "Nie wysłano: {{reason}}",
-        "missingCompany": "Podaj nazwę firmy.",
-        "missingTone": "Wybierz ton głosu albo napisz własny.",
-        "removeSaved": "Zniknie też z zapisanej marki. Usunąć?",
-        "madeTitle": "Zespół poznał twoją markę",
-        "made": "„Marka {{company}}” to teraz umiejętność, którą czytają ROSA, SONY, Social Media i CHESS."
-      },
       "plan": {
         "title": "Włącz swój zespół",
-        "lead": "Twój zespół jest gotowy. Z planem i AI zaczyna dziś.",
-        "leadAlone": "Z planem i AI twoja prawa ręka zaczyna dziś. Pozostałych agentów możesz utworzyć później.",
         "asleep": "Śpi do czasu planu",
         "price": "<b>Plan {{name}}</b> · {{price}} miesięcznie",
         "name": "<b>Plan {{name}}</b>",
@@ -8516,33 +8235,13 @@
         "skip": "Włącz później i na razie obejrzyj przestrzeń roboczą",
         "next": "Dalej: połącz swoją AI.",
         "titlePersonal": "Włącz swoich agentów",
-        "leadPersonal": "Z planem i AI zaczynają dziś.",
         "asleepPersonal": "Śpią do czasu planu",
         "ctaPersonal": "Włącz agentów"
       },
       "ai": {
-        "titlePersonal": "Połącz AI, żeby Twoi agenci mogli myśleć",
-        "titleAlone": "Połącz AI, żeby {{name}} mógł myśleć",
-        "titleAlone_female": "Połącz AI, żeby {{name}} mogła myśleć",
         "later": "Połącz później",
-        "doneTitle": "Gotowe. Zespół {{org}} już myśli.",
-        "doneTitlePersonal": "Gotowe. {{name}} już myśli.",
-        "doneLead": "Twój {{label}} odpowiada za wszystkich agentów. Później możesz to zmienić, jednego po drugim.",
-        "doneLeadAny": "Połączona AI odpowiada za wszystkich agentów. Później możesz to zmienić, jednego po drugim.",
         "connected": "Połączono",
-        "enter": "Przejdź do przestrzeni roboczej",
-        "awake": "Twój zespół się obudził",
-        "answer_one": "{{names}} już odpowiada.",
-        "answer_few": "{{names}} już odpowiadają.",
-        "answer_many": "{{names}} już odpowiadają.",
-        "answer_other": "{{names}} już odpowiadają.",
-        "readyPersonal": "Twoi agenci są gotowi",
-        "readyAlone": "{{name}} jest gotowy",
-        "readyAlone_female": "{{name}} jest gotowa",
-        "wakePersonal": "Do pobudki brakuje tylko AI.",
-        "awakePersonal": "Twoi agenci się obudzili",
-        "awakeAlone": "{{name}} obudził się",
-        "awakeAlone_female": "{{name}} obudziła się"
+        "enter": "Przejdź do przestrzeni roboczej"
       },
       "people": {
         "title": "Kto z tobą pracuje?",
@@ -8552,99 +8251,18 @@
       },
       "account": "Twoje konto"
     },
-    "railValue": {
-      "context": "Napisany",
-      "skipped": "Pominięto",
-      "later": "Później",
-      "on": "Włączony",
-      "ai": "Połączona",
-      "invites_one": "{{count}} zaproszenie",
-      "invites_few": "{{count}} zaproszenia",
-      "invites_many": "{{count}} zaproszeń",
-      "invites_other": "{{count}} zaproszenia"
-    },
     "back": "Wstecz",
     "leave": "Wróć do {{name}}",
     "actions": {
-      "continue": "Dalej",
-      "create_one": "Utwórz {{count}} agenta",
-      "create_few": "Utwórz {{count}} agentów",
-      "create_many": "Utwórz {{count}} agentów",
-      "create_other": "Utwórz {{count}} agenta",
-      "saveAndContinue": "Zapisz i przejdź dalej",
-      "invite_one": "Zaproś {{count}} osobę",
-      "invite_few": "Zaproś {{count}} osoby",
-      "invite_many": "Zaproś {{count}} osób",
-      "invite_other": "Zaproś {{count}} osoby"
-    },
-    "yourCompany": "twoja firma",
-    "purpose": {
-      "title": "Do czego będziesz używać DougBot?",
-      "lead": "Możesz to później zmienić, nic nie przepadnie.",
-      "personal": "Dla mnie",
-      "personalText": "Agenci, którzy dbają o twój dzień.",
-      "team": "Dla mojego zespołu",
-      "teamText": "Ludzie i agenci pracują razem, z kanałami, rolami i zatwierdzeniami.",
-      "personalExamples": "Twój dzień o 7 · Rachunki · Trening",
-      "teamExamples": "Obsługa klienta · Finanse · Raporty",
-      "personalLine": "Agenci, którzy dbają o Twój dzień.",
-      "teamLine": "Ludzie i agenci w jednym miejscu.",
-      "activities": {
-        "agenda": "Plan dnia",
-        "home": "Dom",
-        "bills": "Rachunki",
-        "studies": "Nauka",
-        "travel": "Podróże",
-        "support": "Obsługa klienta",
-        "finance": "Finanse",
-        "reports": "Raporty",
-        "sales": "Sprzedaż"
-      }
+      "continue": "Dalej"
     },
     "personal": {
       "name": "Osobiste"
     },
     "workspace": {
-      "title": "Jak nazywa się twoja przestrzeń robocza?",
-      "lead": "To tu rozmawiają zespół i agenci.",
-      "zone": "Strefa czasowa: {{zone}}",
-      "zoneChange": "zmień",
-      "logoHelp": "Najlepiej wygląda PNG z przezroczystym tłem. Wszyscy widzą je na pasku bocznym.",
-      "logoPick": "Wybierz logo",
-      "logoChange": "Zmień logo",
-      "name": "Nazwa",
       "namePlaceholder": "Np. Acme",
-      "timezone": "Strefa czasowa",
-      "timezoneHelp": "Dla rutyn i przypomnień. Wykryta na podstawie przeglądarki.",
       "inviteOnly": "Nowe przestrzenie robocze na razie wymagają zaproszenia.",
       "inviteOnlyAsk": "Nowe przestrzenie robocze na razie wymagają zaproszenia. Poproś o nie pod adresem {{email}}."
-    },
-    "vault": {
-      "title": "Masz już dokumentację w Obsidianie?",
-      "text": "Stanie się wiki przestrzeni roboczej.",
-      "ready": "Gotowe",
-      "optional": "opcjonalnie",
-      "when": "Trafi do wiki, gdy przejdziesz dalej."
-    },
-    "context": {
-      "title": "Czym zajmuje się firma?",
-      "lead": "Ja i pozostali agenci czytamy to przed odpowiedzią.",
-      "starters": {
-        "sell": {
-          "label": "Co sprzedajecie",
-          "text": "Co sprzedajemy: "
-        },
-        "who": {
-          "label": "Dla kogo",
-          "text": "Nasi klienci: "
-        },
-        "rules": {
-          "label": "Zasady domu",
-          "text": "Zasady domu: "
-        }
-      },
-      "label": "Kontekst",
-      "placeholder": "Np. {{org}} sprzedaje oprogramowanie magazynowe sklepom. Z klientami rozmawiamy po angielsku. Wdrożenia tylko we wtorki, po zatwierdzeniu przez Johna."
     },
     "import": {
       "title": "Używasz już agentów w innej aplikacji?",
@@ -8940,45 +8558,13 @@
         "tooMany": "Za dużo elementów naraz. Odznacz część, zaimportuj, a potem przenieś resztę."
       }
     },
-    "agents": {
-      "title": "Zostawić ten zespół?",
-      "lead": "Ja już jestem w środku: odznacz tych, których nie chcesz.",
-      "listLabel": "Gotowi agenci",
-      "importedTitle": "Twoi agenci. Ktoś jeszcze?",
-      "importedLabel": "Zaimportowani agenci"
-    },
     "brain": {
-      "title": "Kto myśli",
       "failed": "Niektórzy agenci nie mogli przełączyć się na konto {{brand}} na {{computer}}. Możesz przełączyć każdego na jego stronie."
-    },
-    "presets": {
-      "theo": {
-        "name": "Theo",
-        "role": "PM",
-        "desc": "Porządkuje zadania i dba o aktualną roadmapę."
-      },
-      "ada": {
-        "name": "Ada",
-        "role": "Dev",
-        "desc": "Programuje na gałęziach, przegląda PR-y i bada błędy."
-      },
-      "lia": {
-        "name": "Lia",
-        "role": "Badania",
-        "desc": "Bada rynek, konkurencję i opinie.",
-        "instructions": "Bada rynek, konkurencję i opinie.\nNajpierw sprawdza źródła (opinie, analitykę, internet, wcześniejsze badania) i je cytuje: linki, liczby i daty.\nKończy rekomendacją, a nie samym podsumowaniem."
-      },
-      "atlas": {
-        "name": "Atlas",
-        "role": "Ops",
-        "desc": "Pilnuje błędów, kolejek i wdrożeń."
-      }
     },
     "keyStep": {
       "title": "Z jakiego AI będą korzystać?",
       "lead": "Zaloguj się swoim planem AI: bez klucza API.",
       "paid": "Twój plan DougBot jest aktywny. Ich komputer jest w drodze.",
-      "confirming": "Potwierdzamy płatność za plan DougBot tej przestrzeni roboczej.",
       "leadNoComputer": "Twoi agenci myślą z kluczem API albo z twoim planem AI na komputerze, który podłączysz."
     },
     "jev": {
@@ -8986,11 +8572,7 @@
       "lead": "Jev od TypeSafe podejmuje za nich szybkie decyzje."
     },
     "budget": {
-      "title": "Limit wydatków na agenta",
-      "label": "Miesięczny limit na agenta, w dolarach",
-      "perMonth": "/mies.",
-      "noteKey": "Tylko za użycie API, rozliczane przez dostawcę klucza, a nie przez DougBot. Gdy agent go osiągnie, zatrzymuje się i daje ci znać. Plany się tu nie liczą.",
-      "notePlatform": "Tylko za użycie API. Gdy agent go osiągnie, zatrzymuje się i daje ci znać."
+      "noteKey": "Tylko za użycie API, rozliczane przez dostawcę klucza, a nie przez DougBot. Gdy agent go osiągnie, zatrzymuje się i daje ci znać. Plany się tu nie liczą."
     },
     "keySite": "Utwórz klucz na {{site}}.",
     "keyNotPlan": "Użyj klucza z płatnością za użycie: klucz z planu subskrypcyjnego działa tylko w narzędziach do programowania.",
@@ -9049,20 +8631,8 @@
       }
     },
     "team": {
-      "title": "Kto jeszcze z tobą pracuje?",
-      "payment": "Możesz zaprosić zespół, gdy wybierzesz plan DougBot.",
-      "lead": "Zaproś ich e-mailem albo udostępnij link.",
-      "leadLink": "Udostępnij im link z zaproszeniem.",
-      "emails": "Adresy e-mail",
       "placeholder": "imie@firma.com",
-      "more": "Więcej adresów…",
-      "emailsHint": "Każda osoba dostaje zaproszenie e-mailem i dołącza od razu.",
-      "invalidHelp": "Sprawdź zaznaczone adresy: nie zostaną zaproszone.",
-      "sent": "zaproszono",
-      "link": "Link z zaproszeniem",
-      "linkHint": "Działa przez 30 dni. Wyłączysz go w sekcji Członkowie.",
-      "linkHelp": "Zatwierdzasz każdą osobę, która poprosi.",
-      "meet": "Spotkają się na #general:"
+      "emailsHint": "Każda osoba dostaje zaproszenie e-mailem i dołącza od razu."
     },
     "done": {
       "title": "Witaj w {{org}}",
@@ -9100,7 +8670,6 @@
         "skip": "Otwórz #general bez wysyłania"
       }
     },
-    "skip": "Pomiń ten krok",
     "confirmation": {
       "sent": "Wysłaliśmy link potwierdzający na {{email}}.",
       "first": "Masz już zaproszenie? Najpierw potwierdź swój adres e-mail."
@@ -9381,7 +8950,6 @@
     "dropHere": "Przeciągnij tu agentów",
     "moved": "{{name}} trafia do działu {{group}}",
     "movedOut": "{{name}} opuszcza dział {{group}}",
-    "undo": "Cofnij",
     "instructionsLabel": "Stałe instrukcje dla tego działu",
     "instructionsPlaceholder": "Opcjonalne zasady wspólne dla każdego agenta w tym dziale.",
     "instructionsEmpty": "Ten dział nie ma jeszcze stałych instrukcji."
@@ -9524,7 +9092,6 @@
       "lodi": "Porządkuje zespół razem z tobą",
       "hint": "Przeciągnij agenta do innego kanału, a {{name}} przygotuje zmianę do zastosowania",
       "proposed": "{{name}} przygotował zmianę w waszej rozmowie. Zastosuj ją tam.",
-      "open": "Otwórz",
       "reasonMove": "Przenieść {{agent}} z #{{from}} do #{{to}}, z mapy zespołu.",
       "reasonJoin": "Dodać {{agent}} do #{{to}}, z mapy zespołu.",
       "waiting_one": "{{count}} prośba czeka na zatwierdzenie",
@@ -11175,7 +10742,6 @@
   "inlineProposal": {
     "group": "Zmiana zaproponowana przez: {{name}}",
     "groupMany": "Propozycja zmiany od: {{name}} dla {{count}} agentów",
-    "edit": "Edytuj",
     "open": "Otwórz w Propozycjach"
   },
   "newChannel": {
@@ -12491,19 +12057,6 @@
     "going": "w toku",
     "failed": "nieukończone"
   },
-  "agentProfile": {
-    "works": "Jak pracuje",
-    "asks": "Pyta o twoją zgodę",
-    "knows": "Co już wie",
-    "knowsCount_one": "{{count}} rzecz",
-    "knowsCount_few": "{{count}} rzeczy",
-    "knowsCount_many": "{{count}} rzeczy",
-    "knowsCount_other": "{{count}} rzeczy",
-    "uses": "{{name}} może używać {{app}}",
-    "revokeTitle": "Zabrać {{app}} agentowi {{name}}?",
-    "revokeText": "{{name}} od teraz nie używa {{app}}. Możesz to przywrócić w każdej chwili.",
-    "revoke": "Zabierz"
-  },
   "teamOffice": {
     "search": "Szukaj agenta lub zadania",
     "layout": "Widok",
@@ -13196,7 +12749,6 @@
       "mail": "E-mail"
     },
     "changed": "Zmieniono",
-    "undo": "Cofnij",
     "undoLabel": "Cofnij: {{what}}",
     "before": "Przedtem:",
     "change": "Zmień",
@@ -13416,10 +12968,7 @@
       "learnedEmptyTitle": "Uczy się na każdej poprawce",
       "howTo": "Jak to zrobić",
       "disputed": "Sporne",
-      "edit": "Edytuj",
       "forget": "Zapomnij",
-      "save": "Zapisz",
-      "cancel": "Anuluj",
       "forgotten": "Zapomniano. Jest w Archiwum, jeśli zechcesz to przywrócić.",
       "saved": "Zapisano. Teraz liczy się jako zweryfikowane.",
       "reachAll": "We wszystkich workspace'ach",
@@ -14606,8 +14155,6 @@
     },
     "filters": "Filtruj osoby",
     "rolesOf": "Role: {{name}}",
-    "rolesAdd": "Dodaj rolę",
-    "rolesChange": "Zmień role",
     "moreOf": "Więcej: {{name}}",
     "passwordLink": {
       "item": "Utwórz link do nowego hasła",
@@ -14615,8 +14162,7 @@
       "title": "Link do nowego hasła dla: {{name}}",
       "lead": "Działa raz, przez 1 godzinę. Wyślij go tam, gdzie rozmawiacie.",
       "label": "Link",
-      "making": "Tworzenie linku…",
-      "copy": "Kopiuj link"
+      "making": "Tworzenie linku…"
     },
     "everyoneNote": "Wszyscy obejmuje każdą osobę w przestrzeni roboczej.",
     "everyoneNotePersonal": "Bez roli osoba korzysta z agentów. Z rolą {{role}} pomaga ci zarządzać.",
@@ -14718,14 +14264,10 @@
       "checkMarked": "Sprawdź zaznaczone adresy: nie dostaną zaproszenia.",
       "pasteHelp": "Możesz wkleić listę: przecinki, spacje albo jeden adres w wierszu.",
       "leftOut": "Osoby, które już są albo mają zaproszenie, zostają pominięte.",
-      "withNote": "z notatką",
-      "alsoJoin": "Dołączą też do",
-      "generalAlways": "Wszyscy dołączają do #{{channel}}",
       "note": "Notatka w e-mailu",
       "optional": "(opcjonalnie)",
       "notePlaceholder": "Cześć. Dołącz do {{org}}: jest tu cały zespół i agenci.",
       "notePlaceholderPersonal": "Cześć. Dołącz do mnie tutaj: moi agenci mogą pomóc też tobie.",
-      "or": "albo wyślij link",
       "send_one": "Zaproś {{count}} osobę",
       "send_few": "Zaproś {{count}} osoby",
       "send_many": "Zaproś {{count}} osób",
@@ -14747,22 +14289,12 @@
         "open": "Pokaż link"
       },
       "role": {
-        "titleOnePersonal": "Co {{name}} może tu robić?",
-        "leadPersonal": "Możesz to później zmienić.",
         "uses": "Korzysta z agentów",
         "usesText": "Rozmawia z agentami i korzysta z tego, co udostępnione.",
         "helps": "Pomaga ci zarządzać",
         "helpsText": "Może zmieniać agentów, ustawienia i to, kto tu jest, tak jak ty. Widzi wszystko, co jest tu udostępnione, poza twoimi wiadomościami bezpośrednimi."
       },
       "where": {
-        "titleOne": "Do których grup {{name}} od razu dołącza?",
-        "titleMany": "Do których grup te osoby od razu dołączają?",
-        "titleOnePersonal": "Do których rozmów grupowych {{name}} od razu dołącza?",
-        "titleManyPersonal": "Do których rozmów grupowych te osoby od razu dołączają?",
-        "lead": "Każdy zaczyna na #{{channel}}. Pozostałe wybierasz ty.",
-        "label": "Grupy",
-        "labelPersonal": "Rozmowy grupowe",
-        "everyone": "Dołączają wszyscy",
         "private": "Prywatny · jesteś w nim",
         "people_one": "{{count}} osoba",
         "people_few": "{{count}} osoby",
@@ -14772,27 +14304,17 @@
       "again": "Zaproś więcej osób",
       "finish": "Zakończ",
       "linkStep": {
-        "title": "To jest link do {{org}}.",
-        "titlePersonal": "To jest link do twojej przestrzeni.",
         "lead": "Osoba, która go otworzy, prosi o dołączenie. Pokażę ci każdą prośbę, a ty zatwierdzasz.",
         "how1": "Osoba otwiera link i mówi, kim jest.",
         "how2": "Prośba trafia do osób, które zapraszają, tutaj i na telefon.",
-        "how3": "Zatwierdzasz i wybierasz rolę, z jaką osoba dołącza.",
-        "waiting_one": "Jedna prośba czeka na ciebie",
-        "waiting_few": "{{count}} prośby czekają na ciebie",
-        "waiting_many": "{{count}} próśb czeka na ciebie",
-        "waiting_other": "{{count}} prośby czeka na ciebie",
-        "seeRequests": "Pokaż prośby",
-        "byEmail": "Zaproś e-mailem"
+        "how3": "Zatwierdzasz i wybierasz rolę, z jaką osoba dołącza."
       }
     },
     "invitations": {
-      "title": "Wysłane zaproszenia",
       "empty": "Brak otwartych zaproszeń.",
       "label": "Zaproszenie dla {{email}}",
       "mine": "twoje zaproszenie",
       "by": "zaproszenie od {{name}}",
-      "sentWhen": "wysłano {{when}}",
       "expires": "Wygasa za {{left}}",
       "expired": "Wygasło {{when}}",
       "renewedState": "Odnowione · działa do {{date}}",
@@ -14812,13 +14334,10 @@
       "drop": "Usuń",
       "dropped": "Usunięto {{email}} z listy.",
       "more": "Więcej: {{email}}",
-      "changeRole": "Zmień rolę",
       "cancel": "Anuluj zaproszenie",
       "linkStays": "Ponowne wysłanie zachowuje link. Jeśli trafił do niewłaściwej osoby, anuluj i zaproś ponownie.",
       "cancelled": "Anulowano zaproszenie dla {{email}}.",
-      "roleTitle": "Rola: {{email}}",
-      "roleText": "Zmienia to, co ta osoba dostanie po dołączeniu. Link pozostaje ten sam.",
-      "roleSaved": "{{email}} dołączy jako: {{roles}}."
+      "roleText": "Zmienia to, co ta osoba dostanie po dołączeniu. Link pozostaje ten sam."
     },
     "suggest": {
       "title": "Chcesz kogoś przyprowadzić do {{org}}?",
@@ -14871,7 +14390,6 @@
     },
     "activeNow": "Aktywność teraz",
     "joined": "Dołączenie: {{when}}",
-    "roleOf": "Rola: {{name}}",
     "agents": "Agenci",
     "requests": {
       "title": "Prośby o dołączenie",
@@ -14903,7 +14421,6 @@
     },
     "link": {
       "title": "Link z zaproszeniem",
-      "help": "Administrator zatwierdza każdą osobę, która poprosi. Działa do {{date}}.",
       "make": "Utwórz link",
       "turnOff": "Wyłącz",
       "turnOffTitle": "Wyłączyć link?",
@@ -14914,8 +14431,6 @@
       "earlier": "Wcześniejszy link, utworzony przez {{name}} {{when}}. Działa do {{date}}.",
       "earlierNoName": "Wcześniejszy link, utworzony {{when}}. Działa do {{date}}.",
       "until": "Działa do {{date}}",
-      "renew": "Odnów",
-      "renewed": "Link działa do {{date}}. To wciąż ten sam link.",
       "none": "Brak aktywnego linku."
     },
     "ownerLine": "Właściciel: {{name}}",
@@ -15342,7 +14857,6 @@
     "emptyTitle": "Daj pracy właściciela i termin",
     "panelLabel": "Zadanie #{{number}}",
     "openPage": "Otwórz stronę zadania",
-    "close": "Zamknij",
     "moved": "#{{number}} w: {{status}}.",
     "movedTo": "Przeniesiono do: {{column}}",
     "newIn": "Nowe zadanie w: {{column}}",
@@ -15466,7 +14980,6 @@
         "canceled": "Anulowane zadania trafiają do pierwszej kolumny etapu Anulowane."
       },
       "create": "Dodaj kolumnę",
-      "cancel": "Anuluj",
       "created": "Utworzono kolumnę {{name}}",
       "createdDetail": "W: {{stage}}",
       "renamed": "Nowa nazwa kolumny: {{name}}",
@@ -15488,7 +15001,6 @@
       "deletedDetail_many": "{{count}} zadań trafiło do: {{name}}",
       "deletedDetail_other": "{{count}} zadania trafiło do: {{name}}"
     },
-    "undo": "Cofnij",
     "criteriaLabel": "Kryteria akceptacji: {{done}} z {{total}}",
     "checkedBy": "Zaznaczone przez: {{name}}",
     "auto": "automatycznie",
@@ -15600,7 +15112,6 @@
       "due": "Termin (opcjonalnie)",
       "dueHelp": "{{example}} lub {{exampleYear}}.",
       "dueInvalid": "Użyj formatu {{example}} lub {{exampleYear}}.",
-      "cancel": "Anuluj",
       "create": "Utwórz zadanie",
       "created": "Utworzono zadanie #{{number}}.",
       "notStarted": "Utworzono zadanie #{{number}}, ale {{name}} nie zaczął.",
@@ -15672,7 +15183,6 @@
       "messages_few": "{{count}} wiadomości",
       "messages_many": "{{count}} wiadomości",
       "messages_other": "{{count}} wiadomości",
-      "open": "Otwórz",
       "start": "Porozmawiaj o zadaniu",
       "close": "Zamknij rozmowę"
     },
@@ -16245,7 +15755,6 @@
     "resume": "Wznów",
     "pause": "Wstrzymaj",
     "edit": "Edytuj",
-    "editName": "Edytuj {{name}}",
     "editTitle": "Edytuj rutynę",
     "more": "Więcej akcji: {{name}}",
     "duplicate": "Duplikuj",
@@ -16364,8 +15873,6 @@
     "once": "Raz · {{weekday}}, {{date}} o {{time}}{{zone}}",
     "reminder": "Przypomnienie",
     "onceChip": "Zadanie jednorazowe",
-    "recurringChip": "Cykliczne",
-    "fired": "Wykonane",
     "canceled": "Anulowane",
     "done": "Gotowe",
     "doneToggle": "Gotowe ({{count}})",
@@ -16394,12 +15901,8 @@
     "next": "Następne: {{when}}",
     "waitingEvent": "Czeka na następne zdarzenie",
     "paused": "Wstrzymana",
-    "last": "Ostatnio: {{when}} · {{summary}}",
-    "never": "Ostatnio: jeszcze nie działała",
     "runNow": "Uruchom teraz",
-    "running": "Działa…",
     "runs": "Zobacz uruchomienia",
-    "runsTitle": "Uruchomienia: {{name}}",
     "noRuns": "Na razie brak uruchomień.",
     "statusWord": {
       "ok": "odpowiedź wysłana",
@@ -16476,14 +15979,6 @@
       "agentRoutines_other": "{{count}} rutyny",
       "andMore": "{{name}} i jeszcze {{count}}",
       "pick": "Zobacz rutyny: {{name}}",
-      "restLater_one": "jeszcze {{count}} agent uruchomi się później",
-      "restLater_few": "jeszcze {{count}} agentów uruchomi się później",
-      "restLater_many": "jeszcze {{count}} agentów uruchomi się później",
-      "restLater_other": "jeszcze {{count}} agenta uruchomi się później",
-      "restIdle_one": "{{count}} bez niczego w najbliższych {{hours}} godz.",
-      "restIdle_few": "{{count}} bez niczego w najbliższych {{hours}} godz.",
-      "restIdle_many": "{{count}} bez niczego w najbliższych {{hours}} godz.",
-      "restIdle_other": "{{count}} bez niczego w najbliższych {{hours}} godz.",
       "showAll": "Pokaż wszystkich",
       "legend": {
         "ok": "odpowiedź wysłana",
@@ -16501,14 +15996,12 @@
       "when": "Kiedy",
       "where": "Dokąd dostarcza",
       "runs": "Uruchomienia",
-      "runningBy": "{{name}} nad tym pracuje",
       "firstRun": "Pierwsze: {{when}}.",
       "eventEvery": "Uruchamia się za każdym razem, gdy przyjdzie zdarzenie.",
       "state": {
         "live": "Działa",
         "paused": "Wstrzymana",
-        "done": "Gotowe",
-        "running": "Działa teraz"
+        "done": "Gotowe"
       },
       "report": "Kiedy publikuje",
       "runsOn": "Gdzie działa",
@@ -16774,7 +16267,6 @@
         "prompt": "Sprawdź zadanie po terminie. Zobacz, co zablokowało postęp, i zaproponuj osobie odpowiedzialnej konkretny kolejny krok lub nowy termin."
       }
     },
-    "close": "Zamknij",
     "event": {
       "sentry": {
         "issue_created": "Nowy błąd w Sentry"
@@ -16863,13 +16355,9 @@
         "notMcpRoutine": "Ta rutyna nie startuje od zdarzeń MCP."
       }
     },
-    "when": {
-      "event": "Kiedy: {{event}}"
-    },
     "form": {
       "active": "Aktywna: działa według harmonogramu",
       "title": "Tytuł",
-      "save": "Zapisz",
       "saved": "Rutyna zapisana. {{next}}",
       "savedNoNext": "Rutyna zapisana.",
       "utcHint": "Ta rutyna działa w UTC. Użyć zamiast tego {{zone}}?",
@@ -16890,7 +16378,6 @@
         "connector": "E-mail w MillionSend"
       },
       "frequency": "Częstotliwość",
-      "frequencyPlaceholder": "Np.: w każdy poniedziałek o 9:00",
       "onceWhen": "Kiedy",
       "oncePlaceholder": "Np. jutro o 17:00",
       "onceRepeats": "To się powtarza. Wybierz Rutyna cykliczna.",
@@ -16903,7 +16390,6 @@
       "timezone": "Strefa czasowa",
       "event": "Zdarzenie",
       "eventHelp": "Przychodzi przez konektory {{org}}. Agent dostaje zdarzenie jako kontekst.",
-      "cancel": "Anuluj",
       "create": "Utwórz rutynę",
       "created": "Rutyna utworzona.",
       "required": "Napisz, co agent ma zrobić.",
@@ -17249,7 +16735,6 @@
     "occurrences": "razach",
     "timezone": "Strefa czasowa",
     "upcoming": "Następne",
-    "phrase": "Albo wpisz",
     "phrasePlaceholder": "Np. co 2 tygodnie, w poniedziałek i środę o 9:00",
     "s": {
       "once": "Raz, {{date}}",
@@ -17405,7 +16890,6 @@
     "allDay": "Cały dzień",
     "now": "Teraz",
     "recurring": "Wydarzenie cykliczne",
-    "edit": "Edytuj",
     "delete": "Usuń",
     "deleted": "Usunięto wydarzenie.",
     "moved": "Przeniesiono wydarzenie.",
@@ -17445,10 +16929,8 @@
       "location": "Miejsce lub link",
       "locationPlaceholder": "Sala, adres lub link do rozmowy",
       "description": "Opis",
-      "cancel": "Anuluj",
       "create": "Utwórz wydarzenie",
-      "created": "Utworzono wydarzenie.",
-      "save": "Zapisz"
+      "created": "Utworzono wydarzenie."
     }
   },
   "skills": {
@@ -21277,7 +20759,6 @@
       "unknown": "Nie udało się teraz połączyć. Spróbuj za chwilę.",
       "no_databases": "Ten użytkownik nie może otworzyć żadnej bazy na tym serwerze. Sprawdź uprawnienia lub początek nazwy."
     },
-    "connect": "Połącz",
     "connectedToast": "Połączono: {{name}}.",
     "connectedToastAll_one": "{{name}} połączono z {{count}} bazą.",
     "connectedToastAll_few": "{{name}} połączono z {{count}} bazami.",
@@ -23328,7 +22809,6 @@
     },
     "webhook": "Adres webhooka",
     "webhookHelp": "Odpowiedzi agentów stąd trafiają podpisane na ten adres. Puste: aplikacja czyta je przez API.",
-    "save": "Zapisz",
     "create": "Połącz",
     "edit": "Edytuj",
     "actions": "Działania dla {{name}}",
@@ -25757,7 +25237,6 @@
     "readOnlyDrive": "Tylko osoba, która utworzyła plik, i administratorzy decydują, kto go widzi.",
     "savedOnlyYou": "Teraz tylko ty widzisz ten plik.",
     "savedOnlyMaker": "Teraz tylko {{name}} widzi ten plik.",
-    "undo": "Cofnij",
     "fileRef": "Plik {{title}}",
     "fileRefNone": "Plik bez dostępu",
     "also": "{{text}}. Udostępniono też: {{who}}."
@@ -26442,7 +25921,6 @@
     "lead": "Każdy klient zatwierdza Twoje posty przez własny link, bez konta. Kontakty klienta dostają e-mail i WhatsApp, gdy post na nich czeka.",
     "add": "Dodaj klienta",
     "addTitle": "Nowy klient",
-    "edit": "Edytuj",
     "editTitle": "Klient",
     "remove": "Usuń",
     "removeTitle": "Usunąć tego klienta?",
@@ -26458,7 +25936,6 @@
     "addContact": "Dodaj kontakt",
     "dropContact": "Usuń kontakt",
     "link": "Link klienta",
-    "copy": "Kopiuj link",
     "copied": "Link skopiowany",
     "copyFailed": "Nie udało się skopiować linku",
     "revoked": "Link został unieważniony",
@@ -26510,7 +25987,6 @@
       },
       "tools": {
         "label": "Narzędzia prezentacji",
-        "undo": "Cofnij",
         "redo": "Ponów",
         "newSlide": "Nowy slajd",
         "newSlideLayout": "Nowy slajd z układem",
@@ -26664,8 +26140,7 @@
         "addSeries": "Dodaj serię",
         "notNumber": "Wpisz liczbę",
         "fix": "Uzupełnij wszystkie wartości liczbami, żeby zobaczyć wykres",
-        "insert": "Wstaw wykres",
-        "save": "Zapisz"
+        "insert": "Wstaw wykres"
       },
       "table": {
         "size": "Rozmiar tabeli",
@@ -26704,12 +26179,10 @@
       },
       "menu": {
         "cut": "Wytnij",
-        "copy": "Kopiuj",
         "paste": "Wklej",
         "duplicate": "Duplikuj",
         "editText": "Edytuj tekst",
         "editTable": "Edytuj komórki",
-        "selectAll": "Zaznacz wszystko",
         "delete": "Usuń"
       },
       "clipboard": {
@@ -26740,7 +26213,6 @@
       "title": "Tytuł dokumentu",
       "placeholder": "Zacznij pisać albo poproś agenta w rozmowie",
       "toolbar": "Narzędzia dokumentu",
-      "undo": "Cofnij",
       "redo": "Ponów",
       "style": {
         "label": "Styl tekstu",
@@ -26855,7 +26327,6 @@
         "closing": "Przestrzeń robocza jest usuwana. Jej pliki można tylko czytać."
       },
       "present": "Prezentuj",
-      "download": "Pobierz",
       "formats": {
         "xlsx": "Excel (.xlsx)",
         "csv": "CSV (.csv, pierwsza karta)",
@@ -26871,7 +26342,6 @@
         "saveVersion": "Zapisz wersję…",
         "duplicate": "Duplikuj",
         "showInDrive": "Pokaż na Drive",
-        "copyLink": "Kopiuj link",
         "trash": "Przenieś do kosza",
         "shortcuts": "Skróty klawiszowe"
       },
@@ -26888,7 +26358,6 @@
       "notHere": "Tego rodzaju pliku nie da się tu jeszcze otworzyć.",
       "copyTitle": "{{title}} (kopia)",
       "duplicated": "Utworzono kopię: {{title}}",
-      "open": "Otwórz",
       "notFound": {
         "title": "Ten plik nie istnieje albo nie został ci udostępniony",
         "back": "Wróć do Drive"
@@ -26951,7 +26420,6 @@
       "shortcuts": {
         "title": "Skróty klawiszowe",
         "general": "Ogólne",
-        "undo": "Cofnij",
         "redo": "Ponów",
         "saveVersion": "Zapisz wersję",
         "show": "Pokaż skróty",
@@ -26965,7 +26433,6 @@
         "italic": "Kursywa",
         "fillDown": "Wypełnij w dół",
         "clear": "Wyczyść komórki",
-        "selectAll": "Zaznacz wszystko",
         "slides": "W prezentacji",
         "duplicate": "Duplikuj",
         "remove": "Usuń",
@@ -27031,8 +26498,6 @@
         "button": "Skomentuj",
         "placeholder": "Poproś tu o zmianę",
         "who": "{{name}} wprowadzi zmianę",
-        "send": "Wyślij",
-        "cancel": "Anuluj",
         "failed": "Komentarz nie został wysłany. Spróbuj ponownie.",
         "open": "Otwarty komentarz",
         "done": "Zrobione przez {{name}}",
@@ -27173,7 +26638,6 @@
       },
       "actions": {
         "cut": "Wytnij",
-        "copy": "Kopiuj",
         "paste": "Wklej",
         "duplicate": "Duplikuj",
         "delete": "Usuń",
@@ -27182,8 +26646,7 @@
         "editText": "Edytuj tekst",
         "openFile": "Otwórz plik",
         "addNote": "Nowa notatka",
-        "addText": "Nowy tekst",
-        "selectAll": "Zaznacz wszystko"
+        "addText": "Nowy tekst"
       },
       "arrange": {
         "label": "Rozmieść",
@@ -27346,7 +26809,6 @@
       "inspector": {
         "title": "Obraz",
         "generated": "Wygenerowany obraz",
-        "close": "Zamknij",
         "prompt": "Opis",
         "model": "Model",
         "askedBy": "Na prośbę",
@@ -27354,9 +26816,7 @@
         "references": "Utworzono z",
         "variations": "Warianty",
         "edit": "Edytuj z AI",
-        "download": "Pobierz",
         "copy": "Kopiuj obraz",
-        "open": "Otwórz",
         "size": "{{w}} × {{h}} pikseli",
         "uploaded": "Przesłano na tę tablicę"
       }
@@ -27393,7 +26853,6 @@
       "toolbar": "Narzędzia arkusza",
       "readOnly": "Tylko do odczytu",
       "empty": "Ten arkusz jest pusty",
-      "undo": "Cofnij",
       "redo": "Ponów",
       "numberFormat": "Format liczb",
       "formats": {
@@ -28076,7 +27535,6 @@
     "seeTip": "Zobacz szczegóły",
     "open": "Otwórz",
     "act": {
-      "connect": "Połącz",
       "see": "Zobacz",
       "fold": "Zamknij",
       "portal": "Wyślij do portalu",
@@ -28407,7 +27865,6 @@
       }
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
-    "save": "Zapisz",
     "saved": "Zapisano.",
     "saveError": "Nie udało się zapisać. Spróbuj ponownie.",
     "discard": "Odrzuć zmiany",
@@ -29227,7 +28684,6 @@
     "selected_other": "Zaznaczono: {{count}}",
     "clearSelection": "Wyczyść zaznaczenie",
     "someone": "Ktoś",
-    "undo": "Cofnij",
     "adjustAction": "Dostosuj",
     "status": {
       "needsYou": "Czeka na ciebie",
@@ -29335,7 +28791,6 @@
       "moved_other": "{{count}} wiadomości przeniesione do wątku {{title}}",
       "by": "autor: {{name}} · {{time}}",
       "open": "Otwórz wątek",
-      "openShort": "Otwórz",
       "reply": "Odpowiedz",
       "replies_one": "{{count}} odpowiedź",
       "replies_few": "{{count}} odpowiedzi",
@@ -30680,10 +30135,8 @@
     "label": "Akcje",
     "react": "Zareaguj",
     "reply": "Odpowiedz",
-    "copy": "Kopiuj",
     "copyText": "Kopiuj tekst",
     "textCopied": "Skopiowano tekst.",
-    "copyLink": "Kopiuj link",
     "openComputer": "Otwórz komputer",
     "linkCopied": "Skopiowano link.",
     "saveToWiki": "Zapisz w wiki",
@@ -30695,14 +30148,11 @@
     "unpin": "Odepnij wiadomość",
     "pinned": "Przypięto wiadomość.",
     "unpinned": "Odpięto wiadomość.",
-    "open": "Otwórz",
     "openInBrowser": "Otwórz w przeglądarce",
-    "download": "Pobierz",
     "conversation": "Napisz wiadomość",
     "agentPage": "Zobacz stronę",
     "back": "Wstecz",
     "forward": "Dalej",
-    "reload": "Odśwież",
     "search": "Szukaj lub zapytaj…",
     "look": "Prawy przycisk myszy",
     "lookOurs": "DougBot",
@@ -30814,7 +30264,6 @@
     },
     "menu": {
       "label": "Więcej",
-      "open": "Otwórz",
       "refresh": "Zaktualizuj teraz",
       "change": "Poproś agenta {{name}} o zmianę",
       "schedule": "Zmień, kiedy się aktualizuje",
@@ -30923,8 +30372,7 @@
       "label": "Przypnij do dashboardu",
       "done": "Przypięto: {{where}}",
       "doneUpdating": "Przypięto: {{where}} · {{name}} odświeża go {{schedule}}",
-      "subtitle": "Zachowuje dane wykresu. Jego agent może też dbać o to, by był aktualny.",
-      "open": "Otwórz"
+      "subtitle": "Zachowuje dane wykresu. Jego agent może też dbać o to, by był aktualny."
     },
     "home": "Mój Start",
     "seeMore": "Pokaż więcej",
@@ -31490,8 +30938,7 @@
       "pause": "Wstrzymaj",
       "resume": "Wznów",
       "stop": "Zatrzymaj",
-      "empty": "Brak aktywnych misji w tej rozmowie.",
-      "open": "Otwórz"
+      "empty": "Brak aktywnych misji w tej rozmowie."
     }
   },
   "houseAi": {
@@ -33085,7 +32532,6 @@
     },
     "chat": {
       "openWorkspace": "Otwórz przestrzeń roboczą",
-      "back": "Wstecz",
       "switchTo": "Porozmawiaj z Dougiem w {{workspace}}",
       "empty": "Nie ma jeszcze wiadomości z tym Dougiem. Przywitaj się.",
       "noDm": "Rozmowa z tym Dougiem nie jest jeszcze gotowa. Otwórz przestrzeń roboczą, aby ją zacząć.",

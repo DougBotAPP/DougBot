@@ -2,22 +2,17 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { MODEL_CATALOG } from "@dougbot/providers";
 import { updateAgent } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /**
  * The model picker in place: an agent's owner changes its API model, among the keys the workspace connected, as they
  * choose its plan's. Everything else on the agent (its name, its budget) stays admins'.
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 test("its owner changes its API model, not its name or budget; another member changes nothing", async () => {
-  f = await setup();
-  const fx = f;
+  const fx = await setup();
   const lia = await addMember(fx.db, fx.org.id, "member", "lia");
   const bob = await addMember(fx.db, fx.org.id, "member", "bob");
   await fx.db.update(schema.agents).set({ ownerUserId: lia.id }).where(eq(schema.agents.id, fx.agent.id));
@@ -33,8 +28,7 @@ test("its owner changes its API model, not its name or budget; another member ch
 });
 
 test("a model of another provider than its key's leaves that key for the workspace's default one", async () => {
-  f = await setup();
-  const fx = f;
+  const fx = await setup();
   const openai = Object.entries(MODEL_CATALOG).find(([, m]) => m.provider === "openai")?.[0];
   if (!openai) throw new Error("no OpenAI model in the catalog");
   const same = await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { model: "claude-sonnet-5-5" });

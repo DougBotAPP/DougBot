@@ -8,13 +8,9 @@ import {
   resolveParticipants,
 } from "./calendar";
 import { agentSearchChannels } from "./search";
-import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { str, withToolErrors } from "./tools/output";
+import type { ToolDefinition, ToolSource } from "./tools/types";
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 const handles = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
 /** The org's time zone, read as the org itself (no person involved). */
@@ -41,24 +37,20 @@ export function createCalendarToolSource(deps: CalendarDeps): ToolSource {
         properties: { days: { type: "integer", minimum: 1, maximum: 60 } },
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const days = typeof input.days === "number" ? input.days : 7;
-          const from = new Date();
-          const to = new Date(from.getTime() + days * 86_400_000);
-          const channels = await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId);
-          const events = await agentEvents(ctx.db, ctx.orgId, ctx.agentId, channels, from, to);
-          if (events.length === 0) return { content: "No events." };
-          return {
-            content: events
-              .sort((a, b) => a.start.localeCompare(b.start))
-              .map((e) => `${e.start} → ${e.end} ${e.title} (${e.participants.length} participants) id=${e.id}`)
-              .join("\n"),
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        const days = typeof input.days === "number" ? input.days : 7;
+        const from = new Date();
+        const to = new Date(from.getTime() + days * 86_400_000);
+        const channels = await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId);
+        const events = await agentEvents(ctx.db, ctx.orgId, ctx.agentId, channels, from, to);
+        if (events.length === 0) return { content: "No events." };
+        return {
+          content: events
+            .sort((a, b) => a.start.localeCompare(b.start))
+            .map((e) => `${e.start} → ${e.end} ${e.title} (${e.participants.length} participants) id=${e.id}`)
+            .join("\n"),
+        };
+      }),
     },
     {
       name: "find_free_time",
@@ -81,24 +73,20 @@ export function createCalendarToolSource(deps: CalendarDeps): ToolSource {
         required: ["participants", "duration_minutes"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const who = await resolveParticipants(ctx.db, ctx.orgId, handles(input.participants));
-          const timezone = await orgTimezone(deps, ctx.orgId);
-          const slots = await findFreeTime(ctx.db, ctx.orgId, who, {
-            durationMinutes: Number(input.duration_minutes),
-            from: new Date(),
-            days: typeof input.days === "number" ? input.days : 7,
-            timezone,
-          });
-          if (slots.length === 0) return { content: "No common free slot in that period." };
-          return {
-            content: `Free for everyone (${timezone}):\n${slots.map((s) => `${s.start} → ${s.end}`).join("\n")}`,
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        const who = await resolveParticipants(ctx.db, ctx.orgId, handles(input.participants));
+        const timezone = await orgTimezone(deps, ctx.orgId);
+        const slots = await findFreeTime(ctx.db, ctx.orgId, who, {
+          durationMinutes: Number(input.duration_minutes),
+          from: new Date(),
+          days: typeof input.days === "number" ? input.days : 7,
+          timezone,
+        });
+        if (slots.length === 0) return { content: "No common free slot in that period." };
+        return {
+          content: `Free for everyone (${timezone}):\n${slots.map((s) => `${s.start} → ${s.end}`).join("\n")}`,
+        };
+      }),
     },
     {
       name: "propose_event",
@@ -135,26 +123,22 @@ export function createCalendarToolSource(deps: CalendarDeps): ToolSource {
         required: ["title", "start", "end"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const participants = await resolveParticipants(ctx.db, ctx.orgId, handles(input.participants));
-          const p = await proposeCalendarEvent(deps, ctx, {
-            title: str(input.title),
-            description: str(input.description),
-            start: str(input.start),
-            end: str(input.end),
-            participants,
-            note: str(input.note) || undefined,
-            recurrence: (input.recurrence as EventRule | undefined) ?? null,
-          });
-          return {
-            content: `Proposed "${p.title}" (${p.start} → ${p.end}). It waits for the person's confirmation.`,
-            data: { calendarProposal: { id: p.id } },
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        const participants = await resolveParticipants(ctx.db, ctx.orgId, handles(input.participants));
+        const p = await proposeCalendarEvent(deps, ctx, {
+          title: str(input.title),
+          description: str(input.description),
+          start: str(input.start),
+          end: str(input.end),
+          participants,
+          note: str(input.note) || undefined,
+          recurrence: (input.recurrence as EventRule | undefined) ?? null,
+        });
+        return {
+          content: `Proposed "${p.title}" (${p.start} → ${p.end}). It waits for the person's confirmation.`,
+          data: { calendarProposal: { id: p.id } },
+        };
+      }),
     },
   ];
   return { name: "calendar", tools: async () => tools };

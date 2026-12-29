@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { asc, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
+import { createTestDatabase, waitForCommitHorizon } from "@dougbot/db/testing";
 import {
   ACCOUNT_FAILURE_EVERY_MS,
   adoptRestoredOperatorEvents,
@@ -264,6 +264,7 @@ test("the feed serves rows in commit order and never skips one still being writt
   await recordOperatorEvent(db, event(1));
   await recordOperatorEvent(db, event(2));
 
+  await waitForCommitHorizon(db);
   const atFirstRead = await horizon();
   const first = await listOperatorEvents(db, { limit: 100 });
   expect(first.events.map((e) => e.data.n)).toEqual([1, 2]);
@@ -281,6 +282,7 @@ test("the feed serves rows in commit order and never skips one still being writt
     .set({ xactId: String(atFirstRead) })
     .where(eq(schema.operatorEvents.id, pending));
   await recordOperatorEvent(db, event(3));
+  await waitForCommitHorizon(db);
   const later = await listOperatorEvents(db, { after: first.next ?? undefined, limit: 100 });
   expect(later.events.map((e) => e.data.n)).toEqual([0, 3]);
 
@@ -314,6 +316,7 @@ test("after a restore from a dump: a cursor from before is refused, and the rows
   await db.insert(schema.operatorEvents).values({ id: restored, type: "user.deleted", xactId: theirs });
   await recordOperatorEvent(db, { type: "agent.created", data: { n: 1 } });
 
+  await waitForCommitHorizon(db);
   // The caller's cursor from before the restore would never see a new event: refused, not left waiting.
   const before = Buffer.from(JSON.stringify([theirs, restored])).toString("base64url");
   await expect(listOperatorEvents(db, { after: before, limit: 10 })).rejects.toMatchObject({ code: "stale_cursor" });

@@ -8,28 +8,16 @@
  */
 
 import { backstageVerdict, badActorCode, type CommandScope, secretRead } from "@dougbot/adapters";
+import type * as AppApi from "@dougbot/ui/app-api";
 
-export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
-export type DlpScope = "outbound" | "all_tools";
-export type CodeExecApprovalScope = "all" | "host_and_risky";
-export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
-export type DomainPolicyMode = "off" | "denylist" | "allowlist";
-export type MandatoryApprovalCategory =
-  | "external_send"
-  | "delete"
-  | "deploy"
-  | "code_exec"
-  | "browser_act"
-  | "financial";
+export type DlpMode = AppApi.DlpMode;
+export type DlpScope = AppApi.DlpScope;
+export type CodeExecApprovalScope = AppApi.CodeExecApprovalScope;
+export type DlpDetectorId = AppApi.DlpDetectorId;
+export type DomainPolicyMode = AppApi.DomainPolicyMode;
+export type MandatoryApprovalCategory = AppApi.MandatoryApprovalCategory;
 
-export interface DlpDetectorsConfig {
-  cpf: boolean;
-  cnpj: boolean;
-  creditCard: boolean;
-  email: boolean;
-  phoneBr: boolean;
-  pixKey: boolean;
-}
+export type DlpDetectorsConfig = AppApi.DlpDetectorsConfig;
 
 export interface DlpConfig {
   mode: DlpMode;
@@ -38,18 +26,9 @@ export interface DlpConfig {
   scope: DlpScope;
 }
 
-export interface DlpFinding {
-  detector: DlpDetectorId;
-  count: number;
-  /** At most `DLP_SAMPLES_PER_DETECTOR` distinct samples, each masked by `maskDlpSample`: never the raw value. */
-  samplesMasked: string[];
-}
+export type DlpFinding = AppApi.DlpFinding;
 
-export interface DlpScanResult {
-  matched: boolean;
-  findings: DlpFinding[];
-  redacted: string;
-}
+export type DlpScanResult = AppApi.DlpTestResult;
 
 export interface DlpInputScanResult {
   matched: boolean;

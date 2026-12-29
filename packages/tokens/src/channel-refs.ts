@@ -1,3 +1,5 @@
+import { insertSuggestion } from "./composer";
+
 /**
  * The `#channel` reference rules shared by the server (`parseChannelNames`), the apps' renderer
  * (`@dougbot/client/lib/channel-refs`) and both composers, so what one suggests the others recognise.
@@ -11,7 +13,7 @@ export const CHANNEL_REF = /(^|[^\w#&/])#(?=[\w-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-
 
 /** "#que" right before the caret (start of text or after a space or bracket); null when not typing one. */
 export function channelQuery(text: string, caret: number): { start: number; query: string } | null {
-  const m = text.slice(0, caret).match(/(^|[\s(])#([a-zA-Z0-9_-]{0,80})$/);
+  const m = text.slice(Math.max(0, caret - 82), caret).match(/(^|[\s(])#([a-zA-Z0-9_-]{0,80})$/);
   if (!m) return null;
   const query = m[2] ?? "";
   return { start: caret - query.length - 1, query };
@@ -23,10 +25,5 @@ export function insertChannelRef(
   token: { start: number; query: string },
   name: string,
 ): { text: string; caret: number } {
-  const end = token.start + 1 + token.query.length;
-  const inserted = `#${name} `;
-  return {
-    text: text.slice(0, token.start) + inserted + text.slice(end).replace(/^ /, ""),
-    caret: token.start + inserted.length,
-  };
+  return insertSuggestion(text, token, "#", name);
 }

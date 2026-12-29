@@ -1,10 +1,11 @@
 import { canTalk } from "@dougbot/client/lib/audience";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { useMemo } from "react";
 import { useOrg } from "@/providers/org";
 import { useDirectory, useMeId } from "../shared/hooks";
-import { useConversations, useHiddenAgents } from "../shared/queries";
-import { agentStarters, type ConversationRow, withoutQuietGeneral, withRightHand } from "./logic";
+import { useConversations } from "../shared/queries";
+import { agentStarters, withoutQuietGeneral, withRightHand } from "./logic";
 
 /**
  * Whether the lists leave a quiet #general out (ADR 0159): in a personal workspace while its person is the only member
@@ -23,17 +24,23 @@ export function useHidesQuietGeneral(): boolean {
  * quiet #general left out, then a row to start one with each agent that has none yet. Conversas and the screen that
  * chooses a category's conversations read the same list, so a category offers exactly what the list shows.
  */
-export function useLabSource(): ConversationRow[] {
+export function useLabSource() {
   const dir = useDirectory();
   const list = useConversations();
-  const { hidden } = useHiddenAgents();
+  const { hidden } = list;
   const hideGeneral = useHidesQuietGeneral();
   const rightHand = rightHandOf(dir.agents);
-  const rows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
-  return [
-    ...withoutQuietGeneral(rows, hideGeneral).filter(
-      (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
-    ),
-    ...agentStarters(dir.agents, hidden),
-  ];
+  const pinned = rightHand && canTalk(rightHand) ? rightHand : undefined;
+  const allRows = useMemo(() => withRightHand(list.rows, pinned), [list.rows, pinned]);
+  const starters = useMemo(() => agentStarters(dir.agents, hidden), [dir.agents, hidden]);
+  const source = useMemo(
+    () => [
+      ...withoutQuietGeneral(allRows, hideGeneral).filter(
+        (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
+      ),
+      ...starters,
+    ],
+    [allRows, hideGeneral, hidden, starters],
+  );
+  return { dir, list, hideGeneral, pinnedId: pinned?.id, allRows, starters, source };
 }

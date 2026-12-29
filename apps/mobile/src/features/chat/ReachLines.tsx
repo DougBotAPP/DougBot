@@ -1,4 +1,4 @@
-import { type Message, useAddChannelMember, useChannels } from "@dougbot/client";
+import { type Message, useAddChannelMember, useChannels, useReachConsultation } from "@dougbot/client";
 import { type AgentUnavailableEvent, unavailableNotice } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -12,7 +12,7 @@ import { LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { boldRuns } from "./actions";
-import { ConsultPairRow, useConsultById } from "./ConsultGroup";
+import { ConsultPairRow } from "./ConsultGroup";
 import { useCardTop } from "./look";
 
 const LIST_GAP = 8;
@@ -34,13 +34,15 @@ export function ReachLines({ message: m }: { message: Message }) {
   return (
     <View style={[styles.list, cardTop]}>
       {list.map((e) => (
-        <Row key={e.agentId} entry={e} channelId={m.channelId} authorId={m.author.id ?? ""} />
+        <Row key={e.agentId} entry={e} message={m} />
       ))}
     </View>
   );
 }
 
-function Row({ entry: e, channelId, authorId }: { entry: ReachEntry; channelId: string; authorId: string }) {
+function Row({ entry: e, message }: { entry: ReachEntry; message: Message }) {
+  const channelId = message.channelId;
+  const authorId = message.author.id ?? "";
   const { t } = useTranslation();
   const { colors } = useTheme();
   const orgId = useOrgId();
@@ -52,7 +54,7 @@ function Row({ entry: e, channelId, authorId }: { entry: ReachEntry; channelId: 
   const agent = dir.agentById.get(e.agentId);
   const g = agentGrammar(agent?.name ?? `@${e.handle}`);
   const handed = Boolean(e.consultationId);
-  const talk = useConsultById(channelId, reachOpens(e) ? e.consultationId : undefined);
+  const talk = useReachConsultation(orgId, message, reachOpens(e) ? e.consultationId : undefined);
   // Who manages channels may add it here, as on the web: one handed over by direct message for not being in the
   // channel, or one a private conversation kept out. A DM has no members to add.
   const addable =

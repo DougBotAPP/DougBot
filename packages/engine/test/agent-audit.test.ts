@@ -22,10 +22,9 @@ import {
   type ToolSource,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe("what the audit keeps of a call", () => {
   test("secrets masked, keys under secret names dropped, long text cut", () => {
@@ -71,27 +70,7 @@ describe("agents' tool calls in the audit log", () => {
     const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "abre a tarefa e manda o resumo",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId: fx.agent.id,
-        channelId: fx.general.id,
-        threadRootId: msg.id,
-        triggerMessageId: msg.id,
-        trigger: "mention",
-        hop: 1,
-      })
-      .returning();
-    return {
-      db: fx.db,
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      runId: run?.id ?? "",
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-    };
+    return mentionContext(fx, msg.id);
   }
 
   /** Fake tools: an internal write, one that throws, one that needs approval, a workspace read, a connector read. */
@@ -151,7 +130,7 @@ describe("agents' tool calls in the audit log", () => {
     fx.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "tool.call")).orderBy(schema.auditLog.id);
 
   test("what went through, failed, was refused or waits; with the run, the channel and the person behind it", async () => {
-    f = await setup();
+    const f = await setup();
     const tools = await team(f);
     const ctx = await runIn(f);
     const call = (name: string, input: Record<string, unknown> = {}) =>
@@ -225,7 +204,7 @@ describe("agents' tool calls in the audit log", () => {
   });
 
   test("admins read it, newest first, with names, filters and pages; members can't", async () => {
-    f = await setup();
+    const f = await setup();
     const tools = await team(f);
     const ctx = await runIn(f);
     for (const name of ["create_issue", "drive_delete", "create_issue"]) {
@@ -259,7 +238,7 @@ describe("agents' tool calls in the audit log", () => {
   });
 
   test("one action is one row; what a change kept leaves cleaned", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runIn(f);
     await recordToolCall(f.db, {
       orgId: f.org.id,
@@ -303,7 +282,7 @@ describe("agents' tool calls in the audit log", () => {
   });
 
   test("a call waiting for a secret follows the request", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runIn(f);
     const [request] = await f.db
       .insert(schema.secretRequests)
@@ -351,7 +330,7 @@ describe("agents' tool calls in the audit log", () => {
 
 describe("people's changes in the audit log", () => {
   test("members, invitations, agents, connectors and AI keys; a key never kept", async () => {
-    f = await setup();
+    const f = await setup();
     const changes = async () =>
       (await listAudit(f.db, f.owner.id, f.org.id, { kind: "change", actorType: "person" })).rows;
     // Setting up the workspace: its key and its agent.

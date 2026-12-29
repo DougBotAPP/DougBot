@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { eq, schema, sql } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   addChannelMember,
@@ -14,11 +14,15 @@ import {
   getThread,
   insertMessage,
   listMessages,
+  listThreadContext,
   listThreads,
   moveContextIntoThread,
   openDm,
   postPersonMessage,
+  readConversationHistory,
+  removeChannelMember,
   reopenThread,
+  resolveConversationScope,
   returnContextToChannel,
   THREAD_ASSESS_DELAY_MS,
   unarchiveThread,
@@ -177,6 +181,10 @@ test("a range is top-level messages of one channel; from another channel, everyo
   // A plain thread has no owner: its creator, the root's author or an admin manage it.
   await expect(closeThread(deps(), bia.id, f.org.id, cross.id)).rejects.toMatchObject({ code: "thread.not_allowed" });
   expect((await getThread(f.db, bia.id, f.org.id, cross.id)).canManage).toBe(false);
+  const read = (id: string) => listThreadContext(f.db, bia.id, f.org.id, id);
+  for (const t of [cross, here]) expect(ids(await read(t.id))).toEqual([secret.id]);
+  await removeChannelMember(f.db, f.owner.id, f.org.id, board.id, { userId: bia.id });
+  for (const t of [cross, here]) await expect(read(t.id)).rejects.toMatchObject({ code: "forbidden" });
 });
 
 test("moving takes the range out of the channel (the root is the stub); returning puts those back", async () => {
@@ -356,11 +364,25 @@ test("filters: working, agent, mine, words, needs you; pages by cursor", async (
 });
 
 test("the run's context reads the thread's range (minus exclusions), not the channel before the root", async () => {
-  await post(f.owner.id, f.general.id, "unrelated old talk");
+  const left = await post(f.owner.id, f.general.id, "unrelated old talk");
   const a = await post(f.owner.id, f.general.id, "Onboarding: step 3 confuses people");
   const x = await post(f.owner.id, f.general.id, "anyone for lunch?");
   const b = await post(f.owner.id, f.general.id, "Let's merge steps 2 and 3");
-  await post(f.owner.id, f.general.id, "something later in the channel");
+  const right = await post(f.owner.id, f.general.id, "something later in the channel");
+  // Both ends have neighbors at the very same instant, all in one JS millisecond.
+  const base = new Date(Date.now() - 1000).toISOString();
+  for (const [m, micro] of [
+    [left, 1],
+    [a, 1],
+    [x, 500],
+    [b, 999],
+    [right, 999],
+  ] as const) {
+    await f.db
+      .update(schema.messages)
+      .set({ createdAt: sql`${base}::timestamptz + ${micro}::int * interval '1 microsecond'` })
+      .where(eq(schema.messages.id, m.id));
+  }
   const thread = await createThreadFromRange(deps(), f.owner.id, {
     orgId: f.org.id,
     channelId: f.general.id,
@@ -374,6 +396,11 @@ test("the run's context reads the thread's range (minus exclusions), not the cha
     const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, ask.id));
     if (!run) throw new Error("no run");
     await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
+    const scope = await resolveConversationScope(f.db, { ...run, runId: run.id });
+    const history = await readConversationHistory(f.db, scope, { limit: 20 });
+    const candidates = new Set(ids([left, a, x, b, right]));
+    expect(ids(history.messages).filter((id) => candidates.has(id))).toEqual([b.id, a.id]);
+    expect(ids(await listThreadContext(f.db, f.owner.id, f.org.id, thread.id))).toEqual([a.id, b.id]);
     const ctx = await buildRunContext(f.db, run, f.agent, { maxMessages: 30 });
     return { text: JSON.stringify(ctx.messages), system: systemText(ctx.system) };
   };

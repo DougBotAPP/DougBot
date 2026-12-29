@@ -1,29 +1,27 @@
 import {
-  ApiError,
   type Issue,
-  keys,
   type Message,
-  refreshWorkAnchor,
-  useApi,
-  useApprovals,
-  useChannels,
+  threadHasWorkUpdate,
+  useShareIssueWork,
+  useStopWork,
+  useWorkApproval,
   type WorkView,
 } from "@dougbot/client";
-import { approvalCardItems, approvalCardSettled, workApproval } from "@dougbot/client/lib/approval-card";
-import { managesAgent } from "@dougbot/client/lib/audience";
-import { heldBack } from "@dougbot/client/lib/issues";
 import {
   blockedText,
+  canStopWork,
   compactWork,
+  stripWorks,
   type WorkTone,
   workChatLine,
+  workFocus,
   workIsOver,
   workLine,
   workPlanProgress,
 } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,29 +60,12 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
-  const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
-  const live = work.status === "live" || work.status === "queued";
+  const live = !workIsOver(work);
   const now = useNow(live);
   const agent = dir.agentById.get(work.agentId);
   const org = useOrgMaybe()?.org;
-  const stop = useMutation({
-    mutationFn: async (runId: string) => {
-      try {
-        await api.agents.cancelRun(orgId, runId);
-      } catch (err) {
-        // 409 `run_finished`: the work already ended on the server; settle silently and refresh its anchor.
-        if (err instanceof ApiError && err.status === 409) return;
-        throw err;
-      }
-    },
-    onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
-    onSettled: () => {
-      void refreshWorkAnchor(api, qc, orgId, work);
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] });
-    },
-  });
+  const stop = useStopWork(orgId, work, () => toast({ title: t("work.stopFailed"), icon: "info" }));
   const ctx = {
     locale: i18n.language || "pt-BR",
     now,
@@ -92,7 +73,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentName: agent?.name ?? "",
     nameOf: (id: string) => dir.memberById.get(id)?.name ?? null,
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
-    canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
+    canStop: canStopWork(work, agent, meId),
     inUpdatesThread,
     // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no line but a failure.
     calm: calmChat(org),
@@ -101,8 +82,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
 }
 
 /** Where a work was asked (`homeThreadId` or main timeline), on its open question, report, or anchor. */
-const originHref = (work: WorkView) =>
-  chatHref(work.channelId, work.homeThreadId, work.question?.messageId ?? work.resultMessageId ?? work.anchorMessageId);
+const originHref = (work: WorkView) => chatHref(work.channelId, work.homeThreadId, workFocus(work));
 
 /** Legacy thread href when a work still has human replies inside its anchor thread. */
 const threadHref = (work: WorkView) =>
@@ -279,13 +259,7 @@ export function MessageWorkLine({
   if (!work) return null;
   const threadId = work.threadId ?? work.anchorMessageId;
   const inside = thread === threadId;
-  const hasUpdateReplies =
-    inside &&
-    Boolean(
-      qc
-        .getQueryData<Message[]>(keys.thread(orgId, work.channelId, threadId))
-        ?.some((x) => (x.meta?.workUpdate as { id?: unknown } | undefined)?.id === work.id),
-    );
+  const hasUpdateReplies = inside && threadHasWorkUpdate(qc, orgId, work);
   return (
     <>
       <AnchorWorkLine
@@ -447,25 +421,9 @@ function AnchorWorkLine({
 function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
   const orgId = useOrgId();
   const { org } = useOrg();
-  const approvals = useApprovals(orgId);
-  const [shownId, setShownId] = useState<string | null>(null);
-  const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
-  if (approval && approval.id !== shownId) setShownId(approval.id);
+  const approval = useWorkApproval(orgId, work.runId, calmChat(org), excludeMessageIds)?.approval;
   if (!approval?.messageId) return null;
-  // Settled, it leaves as the conversation's own cards do.
-  if (calmChat(org) && approvalCardSettled(approvalCardItems(approvals.data, approval.messageId, approval)))
-    return null;
   return <ApprovalInline approvalId={approval.id} messageId={approval.messageId} />;
-}
-
-function stripPriority(work: WorkView, meId: string | null): number {
-  if (work.state === "waiting_approval" || work.state === "waiting_input") {
-    const target =
-      (work.state === "waiting_input" ? work.question?.requestedForUserId : null) ?? work.requestedByUserId;
-    return meId && target === meId ? 0 : 1;
-  }
-  if (work.state === "working") return 2;
-  return 3;
 }
 
 /** Compact strip above the mobile composer while agents work on long tasks in this conversation (ADR doug-0101). */
@@ -478,7 +436,7 @@ export function ActiveWorkStrip({
 }) {
   const meId = useMeId();
   const [expanded, setExpanded] = useState(false);
-  const active = works.filter((w) => !workIsOver(w)).sort((a, b) => stripPriority(a, meId) - stripPriority(b, meId));
+  const active = stripWorks(works, meId);
   if (active.length === 0) return null;
   const shown = expanded ? active : active.slice(0, 1);
   return (
@@ -681,25 +639,11 @@ export function useShareWork(issue: Issue): { share: () => void; pending: boolea
   const orgId = useOrgId();
   const meId = useMeId();
   const admin = can(useOrg().org, "manage_agents");
-  const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
-  const channels = useChannels(orgId);
-  const share = useMutation({
-    mutationFn: () => api.issues.share(orgId, issue.id),
-    onSuccess: () => {
-      toast({ title: t("work.shared"), icon: "check" });
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "issues"] });
-    },
-    onError: () => toast({ title: t("work.shareFailed"), icon: "info" }),
-  });
-  const work = issue.backgroundWork;
-  const mayShare =
-    !work ||
-    work.requestedByUserId === meId ||
-    (issue.createdBy.type === "person" && issue.createdBy.id === meId) ||
-    admin;
-  if (!heldBack(issue, channels.data) || !mayShare) return null;
+  const share = useShareIssueWork(orgId, issue, meId, admin, (key) =>
+    toast({ title: t(key), icon: key === "work.shared" ? "check" : "info" }),
+  );
+  if (!share) return null;
   return {
     share: () => {
       tapHaptic();

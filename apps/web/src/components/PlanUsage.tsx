@@ -1,5 +1,5 @@
 import type { AiAccounts, PlanAccountInfo, PlanAccountUsage, PlanServes, PlanUseKind } from "@dougbot/client";
-import { keys, useAiAccounts, useApi, useModels, usePlanUsage } from "@dougbot/client";
+import { keys, useApi, useModels, usePlanUsage } from "@dougbot/client";
 import { breakableEmail, removableLogins } from "@dougbot/client/lib/ai-accounts";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -7,6 +7,7 @@ import { formatPercent, formatTokensShort, formatUsd, joinNames } from "@dougbot
 import { accountKinds, kindFacts } from "@dougbot/client/lib/plan-usage";
 import { planName } from "@dougbot/client/lib/plans";
 import { AUTO, apiProviderOf } from "@dougbot/client/lib/providers";
+import { useGroupedUsage } from "@dougbot/client/lib/use-grouped-usage";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   Alert,
@@ -47,7 +48,6 @@ import {
   accountOwner,
   accountShares,
   brandOf,
-  groupUsageAccounts,
   loginsText,
   noWindowsText,
   planMeterText,
@@ -188,8 +188,7 @@ export function PlanUsageCards({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
-  const usage = usePlanUsage(org.id);
-  const mine = useAiAccounts(org.id);
+  const { usage, mine, data } = useGroupedUsage(org.id);
   const look = useRightHandLook();
   const connectAi = useConnectAi();
   const mayConnect = useMayConnectAi();
@@ -205,16 +204,14 @@ export function PlanUsageCards({ machineId }: { machineId?: string }) {
       </Card>
     );
   }
-  if (!usage.data) {
+  if (!data) {
     return (
       <Card>
         <ErrorState error={usage.error} onRetry={() => void usage.refetch()} />
       </Card>
     );
   }
-  const { money } = usage.data;
-  // The viewer's own logins of one account are one row, as their plans group them.
-  const accounts = groupUsageAccounts(usage.data.accounts, mine.data);
+  const { money, accounts } = data;
   const several = new Set(accounts.map((a) => a.machineId)).size > 1;
   // One Grok login per agent is what connecting the same account for every agent left behind (issue #319): the batch
   // removal takes them all at once, and only ever the viewer's own.
@@ -295,9 +292,9 @@ function AccountRow({
   // What the row holds leaves the page once it has closed, so a closed list of many accounts stays light.
   const [held, setHeld] = useState(open);
   const body = useId();
-  const shares = accountShares(account);
-  const window = shares.window ? text.short(shares.window) : null;
-  const list = shares.shown.length > 0 && (
+  const shares = held ? accountShares(account) : null;
+  const window = shares?.window ? text.short(shares.window) : null;
+  const list = shares && shares.shown.length > 0 && (
     <>
       <AgentShares shares={shares} window={window} />
       <KindShares account={account} window={window} />

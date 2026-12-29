@@ -1,6 +1,6 @@
 import type { Artifact, ArtifactContent, ArtifactFileContent } from "@dougbot/client";
 import { isLiveFileKind, useArtifact } from "@dougbot/client";
-import { parsePatch, patchCounts } from "@dougbot/client/lib/artifacts";
+import { diffSummary, previewLines } from "@dougbot/client/lib/artifacts";
 import { previewKind } from "@dougbot/client/lib/files";
 import { cx } from "@dougbot/ui";
 import { useEffect, useState } from "react";
@@ -111,20 +111,14 @@ function PreviewBody({
     }
     case "diff": {
       const first = content.files[0];
-      const total = content.files.reduce(
-        (sum, f) => {
-          const c = patchCounts(f.patch);
-          return { added: sum.added + c.added, removed: sum.removed + c.removed };
-        },
-        { added: 0, removed: 0 },
-      );
+      const { lines, counts: total } = diffSummary(content.files, DIFF_LINES);
       return (
         <div className="drive-pv__sheet drive-pv__code">
           <div className="drive-pv__file">
             <span>{first?.path}</span>
             <em className="tabular">{t("artifacts.counts", total)}</em>
           </div>
-          {(first ? parsePatch(first.patch) : []).slice(0, DIFF_LINES).map((l, i) => (
+          {lines.map((l, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: static preview
             <code key={i} className="drive-pv__line" data-line={l.kind}>
               {l.kind === "add" ? "+ " : l.kind === "del" ? "- " : l.kind === "same" ? "  " : ""}
@@ -196,11 +190,7 @@ function FilePreview({ content, artifact }: { content: ArtifactFileContent; arti
       />
     );
   if (kind === "pdf" || content.text !== undefined) {
-    const lines =
-      content.text
-        ?.split("\n")
-        .filter((l) => l.trim())
-        .slice(0, DOC_LINES) ?? [];
+    const lines = previewLines(content.text ?? "", DOC_LINES);
     return (
       <>
         <div className="drive-pv__sheet drive-pv__paper">

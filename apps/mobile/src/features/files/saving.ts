@@ -1,10 +1,12 @@
+import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { useToast } from "@/ui";
 import { successHaptic } from "../shared/parts";
 import { canSaveToDevice, saveToDevice } from "./device-files";
-import { downloadProblem, keepOnPhone, problemDetail } from "./keep";
+import { downloadProblem, fileActions, keepOnPhone, problemDetail } from "./keep";
 
 /** A file's copy in the cache, ready to leave the app. */
 export interface LocalCopy {
@@ -14,7 +16,7 @@ export interface LocalCopy {
 }
 
 /** The system's share sheet. On iOS the name carries the extension: a MIME type there would add a second one. */
-export async function openShareSheet({ uri, name, mime }: LocalCopy): Promise<void> {
+async function openShareSheet({ uri, name, mime }: LocalCopy): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
   await Sharing.shareAsync(uri, Platform.OS === "android" && mime ? { mimeType: mime, dialogTitle: name } : {});
 }
@@ -58,4 +60,59 @@ export function useKeepOnPhone() {
       icon: "download",
     });
   };
+}
+
+type CopyAction = "share" | "download" | "zip" | "photos";
+
+/** Drive and reviews have different sources but the same share sheet, gallery and download feedback. */
+export function useCopyActions<T>(
+  load: (target: T, action: CopyAction) => Promise<LocalCopy>,
+  media: (target: T) => "photo" | "video",
+) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const keep = useKeepOnPhone();
+  const failed = useDownloadFailed();
+  const [busy, setBusy] = useState<CopyAction | null>(null);
+  const [run] = useState(() => fileActions<CopyAction>(setBusy));
+  const download = (target: T, action: "download" | "zip" = "download") =>
+    run(action, async (release) => {
+      try {
+        await keep(await load(target, action), release);
+      } catch (error) {
+        failed(error);
+      }
+    });
+  const share = (target: T) =>
+    run("share", async (release) => {
+      try {
+        const copy = await load(target, "share");
+        release();
+        await openShareSheet(copy);
+      } catch {
+        toast({ title: t("mobile.files.shareFailed"), icon: "x" });
+      }
+    });
+  const saveToPhotos = (target: T) =>
+    run("photos", async () => {
+      try {
+        const perm = await MediaLibrary.requestPermissionsAsync(true, [media(target)]);
+        if (!perm.granted) {
+          toast({
+            title: t("mobile.files.photosDenied"),
+            subtitle: t("mobile.files.photosDeniedSub"),
+            icon: "x",
+            action: { label: t("mobile.common.openSettings"), onPress: () => void Linking.openSettings() },
+          });
+          return;
+        }
+        const { uri } = await load(target, "photos");
+        await MediaLibrary.Asset.create(uri);
+        successHaptic();
+        toast({ title: t("mobile.files.saved"), icon: "photos" });
+      } catch {
+        toast({ title: t("mobile.files.saveFailed"), icon: "x" });
+      }
+    });
+  return { busy, download, saveToPhotos, share };
 }

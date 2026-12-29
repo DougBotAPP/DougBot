@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { csvCell } from "../agent-audit";
+import { spreadsheetCsv as csv } from "../csv";
 import { zip } from "../zip";
 import { CONTROLS, type Control, controlLocale, type EvidenceKey } from "./controls";
 import type { ApprovalDecision, EvidenceRange, EvidenceSignature, EvidenceSources, Unavailable } from "./sources";
@@ -165,7 +165,6 @@ const WORDS = {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const csv = (rows: unknown[][]) => `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const unavailableFile = (lang: Lang, u: Unavailable) => ({
   available: false,

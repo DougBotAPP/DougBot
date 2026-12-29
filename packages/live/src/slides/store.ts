@@ -339,14 +339,22 @@ export function deckTheme(doc: Y.Doc): DeckView["theme"] {
   return themeOf(deckMapOf(doc).get("theme")).id;
 }
 
+/** Scan the order once, even when search stops before the end of the deck. */
+export function* slideViews(doc: Y.Doc): Generator<SlideView> {
+  const slides = slidesMapOf(doc);
+  for (const [index, id] of slideIdsOf(doc).entries()) {
+    const slide = slides.get(id);
+    if (slide instanceof Y.Map) yield slideView(id, index, slide);
+  }
+}
+
 /** The whole presentation as plain data: the theme, and the slides in order with their elements bottom to top. */
 export function readDeck(doc: Y.Doc): DeckView {
-  const slides = slidesMapOf(doc);
   const deck = deckMapOf(doc);
   return {
     theme: deckTheme(doc),
     w: num(deck.get("w"), 1, COORD_MAX) ?? SLIDE_W,
     h: num(deck.get("h"), 1, COORD_MAX) ?? SLIDE_H,
-    slides: slideIdsOf(doc).map((id, index) => slideView(id, index, slides.get(id) as Y.Map<unknown>)),
+    slides: [...slideViews(doc)],
   };
 }

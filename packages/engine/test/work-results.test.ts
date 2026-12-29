@@ -1,16 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { addRunStep, createIssue, openPersonAgentDm, setReturnRates, workResults } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 const rates = { hourly: 50, manual: 20, review: 4, rework: 1, fixed: 100, exchange: 5, restart: 10 };
 
 test("only cost readers, configuration protected and audited, no example values on a fresh workspace", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, owner, org } = f;
   const m = await addMember(db, org.id, "member");
   expect((await workResults(db, owner.id, org.id)).rates).toBeNull();
@@ -25,7 +22,7 @@ test("only cost readers, configuration protected and audited, no example values 
 });
 
 test("one task despite two closures and multiple runs, paid spend only, no leaked account or private messages", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner, agent, general, pubsub } = f;
   const person = { type: "person" as const, userId: owner.id };
   const task = await createIssue({ db, pubsub }, person, org.id, { title: "Report" });

@@ -235,63 +235,67 @@ describe("conversations load fast", () => {
     expect(list.querySelector('[data-message-id="h-20"]')).toBeNull();
   });
 
-  test("?m= (a copied link): pages back to the message, scrolls to it, centres it again once the rows around it are drawn, and highlights it", async () => {
-    const state = seedState();
-    state.messages = [...history(130), ...state.messages];
-    // A browser frame: its animation callbacks run, then it is drawn (only then do rows near the screen get their
-    // real height, `content-visibility`).
-    let drawn = 0;
-    let ids = 0;
-    const frame = new Map<number, FrameRequestCallback>();
-    const realFrames = {
-      requestAnimationFrame: globalThis.requestAnimationFrame,
-      cancelAnimationFrame: globalThis.cancelAnimationFrame,
-    };
-    Object.assign(globalThis, {
-      requestAnimationFrame: (cb: FrameRequestCallback) => {
-        if (frame.size === 0)
-          setTimeout(() => {
-            const run = [...frame.values()];
-            frame.clear();
-            for (const f of run) f(performance.now());
-            drawn += 1;
-          }, 0);
-        frame.set(++ids, cb);
-        return ids;
-      },
-      cancelAnimationFrame: (id: number) => frame.delete(id),
+  for (const index of [0, 10, 29, 30, 101])
+    test(`03d0d7d8e4: link to h-${index} centres again after drawing adjacent rows and highlights the message`, async () => {
+      const target = `h-${index}`;
+      const state = seedState();
+      state.messages = [...history(130), ...state.messages];
+      // A browser frame: its animation callbacks run, then it is drawn (only then do rows near the screen get their
+      // real height, `content-visibility`).
+      let drawn = 0;
+      let ids = 0;
+      const frame = new Map<number, FrameRequestCallback>();
+      const realFrames = {
+        requestAnimationFrame: globalThis.requestAnimationFrame,
+        cancelAnimationFrame: globalThis.cancelAnimationFrame,
+      };
+      Object.assign(globalThis, {
+        requestAnimationFrame: (cb: FrameRequestCallback) => {
+          if (frame.size === 0)
+            setTimeout(() => {
+              const run = [...frame.values()];
+              frame.clear();
+              for (const f of run) f(performance.now());
+              drawn += 1;
+            }, 0);
+          frame.set(++ids, cb);
+          return ids;
+        },
+        cancelAnimationFrame: (id: number) => frame.delete(id),
+      });
+      const scrolled: string[] = [];
+      const drawnAt: number[] = [];
+      const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
+      // Its own property back as it was (none, here: it is Element's): an inherited one assigned back would hide a later
+      // file's patch on Element.prototype.
+      const before = Object.getOwnPropertyDescriptor(proto, "scrollIntoView");
+      proto.scrollIntoView = function (this: HTMLElement) {
+        const id = this.getAttribute("data-message-id") ?? "";
+        scrolled.push(id);
+        if (id === target) drawnAt.push(drawn);
+      };
+      // The highlight lasts a couple of seconds: seen at any point, not only at the end (a slow CI).
+      let highlighted = false;
+      const watch = new MutationObserver(() => {
+        if (document.querySelector(`[data-message-id="${target}"].ac-msg--focus`)) highlighted = true;
+      });
+      watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+      try {
+        await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}?m=${target}`, { api: createFakeApi(state) });
+        await settle(12);
+        // Cover both sides of the latest page boundary, including the oldest message.
+        expect(document.querySelector(`[data-message-id="${target}"]`)?.textContent).toContain(
+          `Mensagem antiga ${index}`,
+        );
+        expect(scrolled).toContain(target);
+        // Not in an animation callback, which runs before its frame draws them.
+        expect(drawnAt.at(-1) ?? 0).toBeGreaterThan(drawnAt[0] ?? 0);
+        expect(highlighted).toBe(true);
+      } finally {
+        watch.disconnect();
+        if (before) Object.defineProperty(proto, "scrollIntoView", before);
+        else delete proto.scrollIntoView;
+        Object.assign(globalThis, realFrames);
+      }
     });
-    const scrolled: string[] = [];
-    const drawnAt: number[] = [];
-    const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
-    // Its own property back as it was (none, here: it is Element's): an inherited one assigned back would hide a later
-    // file's patch on Element.prototype.
-    const before = Object.getOwnPropertyDescriptor(proto, "scrollIntoView");
-    proto.scrollIntoView = function (this: HTMLElement) {
-      const id = this.getAttribute("data-message-id") ?? "";
-      scrolled.push(id);
-      if (id === "h-10") drawnAt.push(drawn);
-    };
-    // The highlight lasts a couple of seconds: seen at any point, not only at the end (a slow CI).
-    let highlighted = false;
-    const watch = new MutationObserver(() => {
-      if (document.querySelector('[data-message-id="h-10"].ac-msg--focus')) highlighted = true;
-    });
-    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
-    try {
-      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}?m=h-10`, { api: createFakeApi(state) });
-      await settle(12);
-      // h-10 isn't in the latest page (h-30…h-129): one older page brings it.
-      expect(document.body.textContent).toContain("Mensagem antiga 10");
-      expect(scrolled).toContain("h-10");
-      // Not in an animation callback, which runs before its frame draws them.
-      expect(drawnAt.at(-1) ?? 0).toBeGreaterThan(drawnAt[0] ?? 0);
-      expect(highlighted).toBe(true);
-    } finally {
-      watch.disconnect();
-      if (before) Object.defineProperty(proto, "scrollIntoView", before);
-      else delete proto.scrollIntoView;
-      Object.assign(globalThis, realFrames);
-    }
-  });
 });

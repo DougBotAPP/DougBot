@@ -1,4 +1,4 @@
-import type { StudioBoard, StudioProject } from "./studio-api";
+import type { StudioBoard, StudioProject, StudioScene } from "./studio-api";
 
 /** A still follows its shot through moves and copy edits. Consume duplicate prompts in order. */
 export function storyboardFrames(
@@ -8,16 +8,18 @@ export function storyboardFrames(
   const { frames, board } = project;
   if (!frames || !board) return;
   if (next === board) return frames;
-  const used = new Set<number>();
-  return next.scenes.map((s) => {
-    if (board.bible !== next.bible) return null;
-    const i = board.scenes.findIndex(
-      (shot, index) => !used.has(index) && shot.prompt === s.prompt && shot.camera === s.camera,
-    );
-    if (i === -1) return null;
-    used.add(i);
-    return frames[i] ?? null;
-  });
+  if (board.bible !== next.bible) return next.scenes.map(() => null);
+  // Length-prefix the prompt so any separator in either field is unambiguous.
+  const key = ({ prompt, camera }: StudioScene) => `${prompt.length}:${prompt}${camera}`;
+  const stacks = new Map<string, (string | null)[]>();
+  for (let i = board.scenes.length - 1; i >= 0; i--) {
+    const id = key(board.scenes[i] as StudioScene);
+    const stack = stacks.get(id);
+    const frame = frames[i] ?? null;
+    if (stack) stack.push(frame);
+    else stacks.set(id, [frame]);
+  }
+  return next.scenes.map((shot) => stacks.get(key(shot))?.pop() ?? null);
 }
 
 /** A duration-only fallback for older uploads. Keep the last frame and avoid a tiny last chapter. */

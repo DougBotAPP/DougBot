@@ -1,14 +1,14 @@
 import { holdEvents } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import { checkRoutine, giveApps, type ProposedRoutine, suggestAgentAi } from "../agent-proposals";
 import { type Agent, createAgent, freeHandle, NEW_AGENT_DEFAULTS, takenHandles } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { setAgentBrain } from "../brain-settings";
 import { caches, invalidateOrg } from "../cache";
-import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel, joinChannel, unarchiveChannel } from "../channels";
+import { addChannelMember, createChannel, joinChannel, unarchiveChannel } from "../channels";
 import type { ContextDeps } from "../context/summaries";
 import { queuePlanWaiting } from "../email";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -34,7 +34,9 @@ import {
   type TeamDeps,
   type TeamParams,
   type TeamProposalCard,
+  type TemplateContext,
   teamFailure,
+  templateContext,
   writeCard,
 } from "../team-proposals";
 import { isPersonalWorkspace } from "../workspace-mode";
@@ -54,7 +56,7 @@ import {
 import { type Business, dougPicks } from "./picks";
 import { dougTeamTextsLoaded } from "./texts";
 
-const { agents, agentSkills, messages, organizationSettings, organizations, routines: routineRows, skills } = schema;
+const { agents, agentSkills, messages, organizationSettings, routines: routineRows, skills } = schema;
 
 /** `doug_team.skills`: a group of a template's third-party skills installed from their public links, after the team. */
 export const DOUG_TEAM_SKILLS_JOB = "doug_team.skills";
@@ -114,12 +116,8 @@ export interface DougTemplateView {
   present: string[];
 }
 
-/** A channel name in one language, or its English one where that language's isn't a valid name. */
-const channelName = (locale: AppLocale, qg: DougQg) => {
-  const key = `dougTeam.channels.${qg}`;
-  const name = serverText(locale, key);
-  return CHANNEL_NAME_PATTERN.test(name) ? name : serverText("en", key);
-};
+const channelKey = (q: DougQg) => `dougTeam.channels.${q}`;
+export const dougChannelKeys = DOUG_QGS.map(channelKey);
 
 /** Who is made: the templates of `handles`, all of them when absent. Unknown handles are refused. */
 function chosenTemplates(handles: readonly string[] | null | undefined) {
@@ -139,11 +137,6 @@ function chosenTemplates(handles: readonly string[] | null | undefined) {
   return out;
 }
 
-async function orgName(db: Database, orgId: string) {
-  const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
-  return org?.name ?? "";
-}
-
 /** Routines already read, shared by the teams of one gallery: they repeat from one business type to the next. */
 export type RoutineReads = Map<string, Promise<ProposedRoutine>>;
 
@@ -159,84 +152,23 @@ async function dougParams(
   locale: AppLocale,
   personal = false,
   reads: RoutineReads = new Map(),
+  gallery?: TemplateContext,
 ) {
-  const [org, taken, zone] = await Promise.all([
-    orgName(deps.db, at.orgId),
-    takenHandles(deps.db, at.orgId),
-    // Read once: the team has dozens of routines, and the gallery reads a team per business type.
-    routineTimezone(deps.db, at.personId, at.orgId),
-  ]);
+  const qgs = personal ? [] : DOUG_QGS.filter((q) => chosen.some((a) => dougQgOf(a) === q));
+  const context = gallery ?? (await templateContext(deps.db, at.orgId, at.personId, locale, qgs.map(channelKey)));
+  const { org, zone } = context;
+  const taken = new Set(context.taken);
+  const channelOf = new Map(qgs.map((q) => [q, context.channel(channelKey(q))]));
+  const fresh = context.fresh([...channelOf.values()]);
   const t = (key: string) => serverText(locale, key, { org });
   const readRoutine = (handle: string, r: DougAgentTemplate["routines"][number]) => {
-    const key = `${handle}:${r.name}:${r.cron}`;
+    const key = JSON.stringify([at.orgId, at.personId, zone, handle, r.name, r.cron, r.prompt]);
     const had = reads.get(key);
     if (had) return had;
-    const read = checkRoutine(deps, at, { schedule: r.cron, prompt: r.prompt, title: r.name }, zone);
+    const read = checkRoutine(deps, at, { schedule: r.cron, prompt: r.prompt, title: r.name }, zone, context.schedules);
     reads.set(key, read);
     return read;
   };
-  // A personal workspace makes no channel: its agents live in their DM with the person (ADR 0159), and the routines
-  // report there too (docs/adr/doug-0030-time-doug.md §8).
-  if (personal) {
-    const handles = new Map<string, string>();
-    for (const a of chosen) {
-      if (a.handle === DOUG_RIGHT_HAND) continue;
-      const handle = taken.has(a.handle) ? freeHandle(a.handle, taken) : a.handle;
-      taken.add(handle);
-      handles.set(a.handle, handle);
-    }
-    const team: TeamAgent[] = [];
-    const routines = new Map<string, ProposedRoutine[]>();
-    for (const a of chosen) {
-      const read: ProposedRoutine[] = [];
-      for (const r of a.routines) read.push(await readRoutine(a.handle, r));
-      routines.set(a.handle, read);
-      if (a.handle === DOUG_RIGHT_HAND) continue;
-      team.push({
-        name: a.name,
-        handle: handles.get(a.handle) as string,
-        role: t(`dougTeam.agents.${dougKey(a.handle)}.role`),
-        line: t(`dougTeam.agents.${dougKey(a.handle)}.line`),
-        instructions: t(`dougTeam.agents.${dougKey(a.handle)}.line`),
-        appearance: null,
-        channel: "",
-        routines: read,
-        firstTask: null,
-      });
-    }
-    const params: TeamParams = {
-      lead: t("dougTeam.lead"),
-      agents: team,
-      newChannels: [],
-      skills: [],
-      weekly: null,
-      approvals: t("dougTeam.approvals"),
-      invite: [],
-      template: DOUG_TEMPLATE,
-    };
-    return { params, handles, routines, channelOf: new Map<DougQg, string>() };
-  }
-  const qgs = DOUG_QGS.filter((q) => chosen.some((a) => dougQgOf(a) === q));
-  const { blocked } = await channelPlaces(
-    deps.db,
-    at.orgId,
-    at.personId,
-    qgs.map((q) => channelName(locale, q)),
-  );
-  const blockedSet = new Set(blocked);
-  const channelOf = new Map(
-    qgs.map((q) => {
-      const base = channelName(locale, q);
-      let name = base;
-      for (let n = 2; blockedSet.has(name); n++) name = `${base}-${n}`;
-      return [q, name] as const;
-    }),
-  );
-  if (blocked.length > 0) {
-    // A `-2` name may itself be blocked: what is left is refused, as on any team card.
-    const again = await channelPlaces(deps.db, at.orgId, at.personId, [...channelOf.values()]);
-    if (again.blocked.length > 0) throw blockedError(again.blocked);
-  }
   const handles = new Map<string, string>();
   for (const a of chosen) {
     if (a.handle === DOUG_RIGHT_HAND) continue;
@@ -252,19 +184,19 @@ async function dougParams(
     routines.set(a.handle, read);
     if (a.handle === DOUG_RIGHT_HAND) continue;
     const qg = dougQgOf(a);
+    const line = t(`dougTeam.agents.${dougKey(a.handle)}.line`);
     team.push({
       name: a.name,
       handle: handles.get(a.handle) as string,
       role: t(`dougTeam.agents.${dougKey(a.handle)}.role`),
-      line: t(`dougTeam.agents.${dougKey(a.handle)}.line`),
-      instructions: t(`dougTeam.agents.${dougKey(a.handle)}.line`),
+      line,
+      instructions: line,
       appearance: null,
       channel: qg ? (channelOf.get(qg) ?? "") : "",
       routines: read,
       firstTask: null,
     });
   }
-  const { fresh } = await channelPlaces(deps.db, at.orgId, at.personId, [...channelOf.values()]);
   const params: TeamParams = {
     lead: t("dougTeam.lead"),
     agents: team,
@@ -289,8 +221,9 @@ export async function dougTeamParams(
   locale: AppLocale,
   personal: boolean,
   reads?: RoutineReads,
+  gallery?: TemplateContext,
 ) {
-  return (await dougParams(deps, at, chosenTemplates(handles), locale, personal, reads)).params;
+  return (await dougParams(deps, at, chosenTemplates(handles), locale, personal, reads, gallery)).params;
 }
 
 /** The gallery's entry (`GET …/team-templates?with=doug`), in the person's language. */

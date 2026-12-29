@@ -1,25 +1,11 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
-import { type Agent, getAgentCached } from "./agents";
-import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
+import { type Agent, cachedAgentRows } from "./agents";
+import { autoLine, autoModelFor } from "./auto-model";
 import { brainOf } from "./brain-settings";
 import { effectiveFallbackMode, hasReadyCustomFallback } from "./brains/fallback-chain";
-import {
-  brainAccountFor,
-  brainModelFor,
-  chainStandIn,
-  computerBrainUnavailable,
-  customFallbackHealth,
-  limitRenews,
-  locksForRightHand,
-  NO_AI_CODES,
-  planThinksFor,
-  policyUnavailability,
-  primaryQueueAccount,
-  storedPlanAccountState,
-} from "./brains/select";
+import { customFallbackHealth, limitRenews, NO_AI_CODES, planThinksFor, selectComputerPlan } from "./brains/select";
 import {
   BRAIN_PLAN_NAMES,
   type BrainAccount,
@@ -148,15 +134,20 @@ type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "trigg
 const READY: AgentAi = { state: "ready" };
 
 /** The model brain can be called. `auto` isn't in the catalog: its line's everyday model stands for it. */
-export async function modelReady(deps: AiStatusDeps, agent: AiAgent): Promise<boolean> {
-  if (!isAutoModel(agent.model)) return deps.gateway.hasModelCredential(agent);
-  const { provider, endpoint } = await autoLine(deps.db, agent).catch((): AutoLine => ({ provider: "anthropic" }));
-  // OpenRouter's line is its list.
+async function readyModel(deps: AiStatusDeps, agent: AiAgent): Promise<AgentAi | null> {
+  if (!isAutoModel(agent.model)) return (await deps.gateway.hasModelCredential(agent)) ? READY : null;
+  const line = await autoLine(deps.db, agent).catch(() => null);
+  const provider = line?.provider ?? "anthropic";
   if (provider === "openrouter") await ensureOpenRouterModels();
-  const model = autoModelFor(provider, "medium", undefined, endpoint);
-  // OpenRouter's list not read: `autoLine` found its key, and a run waits the outage out.
-  if (!model) return provider === "openrouter";
-  return deps.gateway.hasModelCredential({ ...agent, model });
+  const model = autoModelFor(provider, "medium", undefined, line?.endpoint);
+  // A run waits out an outage of OpenRouter's list when its key was found.
+  const ready = model ? await deps.gateway.hasModelCredential({ ...agent, model }) : provider === "openrouter";
+  if (!ready) return null;
+  return line ? { state: "ready", provider } : READY;
+}
+
+export async function modelReady(deps: AiStatusDeps, agent: AiAgent): Promise<boolean> {
+  return (await readyModel(deps, agent)) !== null;
 }
 
 /**
@@ -214,8 +205,6 @@ export async function agentAiState(
   const contextOverridden = agent !== thinker;
   const origin = run ? await runOriginOf(deps.db, run).catch(() => "chat" as const) : background ? "routine" : "chat";
   const waits = run ? await waitsForItsPlan(deps.db, run, origin) : background;
-  const chain = readAgentBrainChain(agent.brainChain);
-  const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
   // The Doug never stays without an AI while another can think for it (ADR 0137 §7, amended 2026-11-15): another plan
   // of the person's, else the workspace's key (ADR doug-0003, addendum 2026-11-20, item 7). A mission's turn keeps its
@@ -259,120 +248,26 @@ export async function agentAiState(
     if (!person && background)
       return (await standIn("plan_unattended")) ?? { state: "no_ai", reason: "plan_not_shared" };
   }
-  let effKind = mission?.brain ?? brainOf(agent.brain);
-  if (effKind === "model") {
-    if (!(await modelReady(deps, agent))) {
-      if (await customReady()) return READY;
-      const notYours = person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person) : null;
-      return notYours ?? { state: "no_ai", reason: "no_key" };
-    }
-    if (run || !isAutoModel(agent.model)) return READY;
-    const provider = await autoProvider(deps.db, agent).catch(() => null);
-    return provider ? { state: "ready", provider } : READY;
+  const kind = mission?.brain ?? brainOf(agent.brain);
+  if (kind === "model") {
+    const ready = await readyModel(deps, agent);
+    if (ready) return run ? READY : ready;
+    if (await customReady()) return READY;
+    const notYours = person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person) : null;
+    return notYours ?? { state: "no_ai", reason: "no_key" };
   }
-  const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
-  const [status, initialOwn] = await Promise.all([
-    machineId && deps.machines ? deps.machines.status(machineId).catch(() => null) : null,
-    brainAccountFor(deps.db, agent, effKind, machineId, waits),
-  ]);
-  let own = initialOwn;
-  let initialModel = brainModelFor(effKind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission);
-  if (
-    !mission &&
-    !contextOverridden &&
-    machineId &&
-    !pinned &&
-    chain?.mode === "queue" &&
-    chain.followPrimary &&
-    agent.ownerUserId
-  ) {
-    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, machineId).catch(
-      () => undefined,
-    );
-    const rightHandAllowed =
-      !isRightHand(agent) ||
-      (primary !== undefined &&
-        (primary.serves === "everyone" || primary.ownerId === person) &&
-        locksForRightHand(machineId, primary.kind));
-    if (primary && rightHandAllowed) {
-      if (primary.kind !== effKind) {
-        initialModel =
-          primary.standInModel ??
-          brainModelFor(primary.kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, null);
-      }
-      effKind = primary.kind;
-      own = primary.account;
-    }
-  }
-  // Its account at 90% or over policy ceiling: the next eligible one in its queue or chain thinks, as `resolveBrain` says.
-  const instead =
-    !mission && machineId && !pinned && fallbackMode === "inherit"
-      ? await chainStandIn(
-          deps.db,
-          agent.orgId,
-          effKind,
-          machineId,
-          own,
-          Date.now(),
-          isRightHand(agent) ? { person } : undefined,
-          undefined,
-          initialModel,
-          {
-            origin,
-            waits,
-            ...(agent.id ? { agentId: agent.id } : {}),
-            ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId ?? null }),
-            chain,
-          },
-        ).catch(() => undefined)
-      : undefined;
-  const activeKind = instead?.kind ?? effKind;
-  const account = instead?.account ?? own;
-  const activeModel = instead?.model ?? (instead && instead.kind !== effKind ? undefined : initialModel);
-  const accountState =
-    machineId && account
-      ? await storedPlanAccountState(deps.db, agent.orgId, machineId, activeKind, account.id).catch(() => ({
-          usage: null,
-          accountRole: "queue",
-          policy: null,
-        }))
-      : null;
   const nowMs = Date.now();
-  const violation =
-    account && accountState && !mission
-      ? policyViolation(
-          { accountRole: accountState.accountRole, policy: accountState.policy },
-          { origin, ...(agent.id ? { agentId: agent.id } : {}), model: activeModel ?? null },
-          usedPercentOf(accountState.usage, nowMs, activeKind, activeModel),
-        )
-      : null;
-  const policyBlock =
-    violation && account
-      ? policyUnavailability(
-          violation,
-          account,
-          accountState?.usage,
-          nowMs,
-          activeKind,
-          activeModel,
-          accountState?.policy?.maxWindowPercent,
-        )
-      : null;
-  const unavailable =
-    policyBlock ??
-    (machineId && !deps.machines
-      ? null
-      : computerBrainUnavailable(
-          activeKind,
-          machineId,
-          status,
-          nowMs,
-          account,
-          await servesHere(deps.db, agent, status, machineId, account),
-          accountState?.usage,
-          activeModel,
-          Boolean(agent.labFrom) && activeKind === "opencode" && !account,
-        ));
+  const selected = await selectComputerPlan(deps, agent, kind, {
+    mission,
+    contextOverridden,
+    person,
+    origin,
+    waits,
+    nowMs,
+    fallbackMode,
+  });
+  const { kind: activeKind, primaryKind, targetMachineId: machineId, account, status, chain } = selected;
+  const unavailable = await selected.unavailableFor(() => servesHere(deps.db, agent, status, machineId, account));
   if (!unavailable) return READY;
   if (unavailable.code !== "busy" && (await customReady())) return READY;
   // End-of-chain API fallback (`docs/adr/doug-0171-surgical-plan-control.md`): ready when an API model fallback has credentials.
@@ -393,7 +288,7 @@ export async function agentAiState(
   // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
   if (
     agent.labFrom &&
-    effKind === "opencode" &&
+    primaryKind === "opencode" &&
     labFallsBack(
       { labFrom: agent.labFrom },
       { code: unavailable.code },
@@ -508,22 +403,42 @@ const agentFields = {
   labFrom: schema.agents.labFrom,
 };
 
-const activeAgents = (db: Executor, orgId: string) =>
-  db
+const activeAgents = (db: Executor, orgId: string, ids?: string[]) => {
+  const a = schema.agents;
+  const query = db
     .select(agentFields)
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)))
-    .orderBy(asc(schema.agents.createdAt));
+    .from(a)
+    .where(and(eq(a.orgId, orgId), isNull(a.archivedAt), isNull(a.deletedAt), ids ? inArray(a.id, ids) : undefined));
+  return ids ? query : query.orderBy(asc(a.createdAt));
+};
+
+// Ordinary API agents depend only on the gateway's credential inputs. Personal brains,
+// computer plans and custom fallback slots can differ per agent even for the same key.
+function statusReader(deps: AiStatusDeps, viewer?: string) {
+  const states = new Map<string, Promise<AgentAi>>();
+  return (a: AiAgent) => {
+    if (isRightHand(a) || brainOf(a.brain) !== "model" || effectiveFallbackMode(a) === "custom")
+      return agentAiState(deps, a, undefined, viewer);
+    const key = JSON.stringify([a.orgId, a.model, a.credentialId]);
+    let current = states.get(key);
+    if (!current) {
+      current = agentAiState(deps, a, undefined, viewer);
+      states.set(key, current);
+    }
+    return current;
+  };
+}
 
 /**
- * Every agent that isn't archived, and `any`: at least one of them is ready or waiting for its computer. `background`:
+ * Every active agent, and `any`: at least one of them is ready or waiting for its computer. `background`:
  * its state for background work (`backgroundAiState`) where that differs from the one shown: the right hand's, shown
  * with `viewer`'s own AI.
  */
 export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: string) {
+  const read = statusReader(deps, viewer);
   const states = await Promise.all(
     (await activeAgents(deps.db, orgId)).map(async (a) => {
-      const shown = await agentAiState(deps, a, undefined, viewer);
+      const shown = await read(a);
       const background = isRightHand(a) ? (await backgroundAiState(deps, a)).state : shown.state;
       return { agentId: a.id, ...shown, ...(background === shown.state ? {} : { background }) };
     }),
@@ -531,28 +446,26 @@ export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: st
   return { any: states.some((s) => s.state !== "no_ai"), agents: states };
 }
 
-/** These agents' states (`agentAiState`) by id; archived agents and other organizations' are left out. */
+/** These agents' states (`agentAiState`) by id; deleted, archived and other organizations' agents are left out. */
 export async function agentAiStates(deps: AiStatusDeps, orgId: string, agentIds: string[]) {
-  if (agentIds.length === 0) return new Map();
-  const rows =
-    cachesEnabled() && !("rollback" in deps.db)
-      ? (await Promise.all(agentIds.map((id) => getAgentCached(deps.db as Database, orgId, id)))).filter(
-          (a): a is Agent => Boolean(a && !a.archivedAt && !a.deletedAt),
-        )
-      : await deps.db
-          .select(agentFields)
-          .from(schema.agents)
-          .where(
-            and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, agentIds), isNull(schema.agents.archivedAt)),
-          );
-  return new Map(await Promise.all(rows.map(async (a) => [a.id, await agentAiState(deps, a)] as const)));
+  if (!agentIds.length) return new Map<string, AgentAi>();
+  const ids = [...new Set(agentIds.map((id) => id.toLowerCase()))];
+  const rows = cachesEnabled(deps.db)
+    ? (await cachedAgentRows(deps.db as Database, orgId, ids)).filter((a): a is Agent =>
+        Boolean(a && !a.archivedAt && !a.deletedAt),
+      )
+    : await activeAgents(deps.db, orgId, ids);
+  if (rows.length === 1 && rows[0]) return new Map([[rows[0].id, await agentAiState(deps, rows[0])]]);
+  const read = statusReader(deps);
+  return new Map(await Promise.all(rows.map(async (a) => [a.id, { ...(await read(a)) }] as const)));
 }
 
 /** `orgAiStatus(…).any`, stopping at the first agent that has an AI (it runs before routing every message). */
 export async function orgHasAi(deps: AiStatusDeps, orgId: string): Promise<boolean> {
   const agents = await activeAgents(deps.db, orgId);
+  const read = statusReader(deps);
   for (const agent of agents) {
-    if ((await agentAiState(deps, agent)).state !== "no_ai") return true;
+    if ((await read(agent)).state !== "no_ai") return true;
   }
   // A person's own AI for the right hand (§11) may be the only one: connecting a plan for it leaves its row on no AI.
   const rightHand = agents.find(isRightHand);

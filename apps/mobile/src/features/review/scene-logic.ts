@@ -3,11 +3,10 @@ import type {
   ReviewScenesInput,
   ReviewWords,
   VideoReview,
-  VideoReviewNote,
   VideoReviewSummary,
   VideoReviewVersion,
 } from "@dougbot/client";
-import { filmSlots, inScene, timedScenes } from "@dougbot/client/lib/film-review";
+import { filmSlots, timedScenes } from "@dougbot/client/lib/film-review";
 
 type Version = Pick<VideoReviewVersion, "version" | "scenes">;
 
@@ -32,9 +31,7 @@ export function playerScenes(shown: Version | undefined, durationMs: number) {
   return shown?.scenes?.length ? shown.scenes : timedScenes(durationMs);
 }
 
-export function notesByScene(scenes: ReviewScene[], notes: VideoReviewNote[]) {
-  return scenes.map((scene, i) => notes.filter((note) => inScene(note, scene, i === scenes.length - 1)));
-}
+export { notesByScene } from "@dougbot/client/lib/film-review";
 
 /** Over the server's limits the player still navigates and takes notes. A single scene has no partial decision. */
 export function toggleScene(

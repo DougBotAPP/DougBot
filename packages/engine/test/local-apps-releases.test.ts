@@ -28,36 +28,13 @@ import {
   updateLocalApp,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
+import { installApp } from "./local-app-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
-async function install(manifest: AppManifestV1) {
-  f = await setup();
-  const deps = { db: f.db, pubsub: f.pubsub, artifacts: f.artifactDeps },
-    orgId = f.org.id,
-    userId = f.owner.id;
-  const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
-  const src = await createArtifact(f.artifactDeps, actor, orgId, {
-    title: "Page",
-    channelId: f.general.id,
-    content: { kind: "html", html: "<p>App</p>" },
-  });
-  const { app } = await saveLocalApp(deps, userId, orgId, { artifactId: src.id, manifest });
-  const appId = app.id;
-  const release = await publishAppRelease(deps, userId, orgId, appId, {
-    slug: "my-app",
-    visibility: "public",
-    allowAnonInbox: true,
-    acknowledgeWarnings: true,
-  });
-  return { deps, orgId, appId, userId, src, actor, release };
-}
+const setup = setupEach(afterEach);
 
 test("concurrent saves have one installation and the registered HTML limit counts bytes", async () => {
-  f = await setup();
+  const f = await setup();
   const orgId = f.org.id,
     userId = f.owner.id;
   const deps = { db: f.db, artifacts: f.artifactDeps };
@@ -86,7 +63,7 @@ test("immutable releases, additive schema, rollback, access invalidation, audit 
     version: 1,
     collections: [{ name: "notes", preset: "shared", fields: { title: "string" } }],
   };
-  const { deps, orgId, userId, appId, release, src, actor } = await install(initial);
+  const { f, deps, orgId, userId, appId, release, src, actor } = await installApp(await setup(), initial);
   const outsider = await addMember(f.db, orgId, "member");
   const args = [deps, userId, orgId, appId] as const;
   await expect(publishAppRelease(deps, outsider.id, orgId, appId, {})).rejects.toBeInstanceOf(ForbiddenError);
@@ -127,7 +104,7 @@ test("immutable releases, additive schema, rollback, access invalidation, audit 
   });
 });
 test("warnings require acknowledgement, a block cannot be bypassed and a failed release claims no slug", async () => {
-  const { deps, orgId, userId, appId, src, actor } = await install({ version: 1 });
+  const { f, deps, orgId, userId, appId, src, actor } = await installApp(await setup(), { version: 1 });
   const args = [deps, userId, orgId, appId] as const;
   await updateArtifact(f.artifactDeps, actor, orgId, src.id, {
     content: { kind: "html", html: "<p>user@example.net</p>" },
@@ -151,7 +128,7 @@ test("warnings require acknowledgement, a block cannot be bypassed and a failed 
   expect(claims.every((c) => c.status === "retired" && c.retiredAt && c.orgId === null && c.appId === null)).toBe(true);
 });
 test("pinned and current revisions survive pruning alongside the ten newest releases", async () => {
-  const { deps, userId, orgId, appId, src } = await install({ version: 1 });
+  const { f, deps, userId, orgId, appId, src } = await installApp(await setup(), { version: 1 });
   const args = [deps, userId, orgId, appId] as const;
   for (let i = 2; i <= 34; i++) {
     await syncLocalAppFromArtifact(f.db, undefined, orgId, src.id, i, { kind: "html", html: `<p>${i}</p>` });
@@ -166,7 +143,7 @@ test("pinned and current revisions survive pruning alongside the ten newest rele
   expect(app.versions.some((v) => v.rev === 13)).toBe(false);
 });
 test("error deduplication is scoped to the release, bounded and redacted", async () => {
-  const { deps, userId, orgId, appId } = await install({ version: 1 });
+  const { deps, userId, orgId, appId } = await installApp(await setup(), { version: 1 });
   const message = "failed user@example.org token=abcdefghijk";
   for (const releaseN of [1, 1, 2])
     await recordAppError(deps, orgId, appId, { rev: 1, releaseN, message, stack: "Bearer secretpassword" });
@@ -179,7 +156,7 @@ test("error deduplication is scoped to the release, bounded and redacted", async
 });
 
 test("deleting an organization permanently retires a claim even if the cascade clears its owner first", async () => {
-  f = await setup();
+  const f = await setup();
   const [org] = await f.db.insert(schema.organizations).values({ name: "Dissolved" }).returning();
   if (!org) throw new Error();
   await f.db.insert(schema.instanceAppSlugs).values({ orgId: org.id, appId: "app", slug: "no-reuse" });
@@ -191,7 +168,7 @@ test("deleting an organization permanently retires a claim even if the cascade c
 });
 
 test("a release is the page that was reviewed, byte for byte", async () => {
-  const { deps, orgId, userId, appId, release } = await install({ version: 1 });
+  const { f, deps, orgId, userId, appId, release } = await installApp(await setup(), { version: 1 });
   const args = [deps, userId, orgId, appId] as const;
   await expect(publishAppRelease(...args, { rev: 1, htmlSha256: "0".repeat(64) })).rejects.toMatchObject({
     code: "local_app.hash_mismatch",
@@ -205,7 +182,10 @@ test("a release is the page that was reviewed, byte for byte", async () => {
   expect(await listAppReleases(...args)).toHaveLength(2);
 });
 test("an edit in the Drive reaches an app whose own edits ran ahead, and keeps what it may use", async () => {
-  const { deps, orgId, userId, appId, src, actor } = await install({ version: 1, uses: ["state"] });
+  const { f, deps, orgId, userId, appId, src, actor } = await installApp(await setup(), {
+    version: 1,
+    uses: ["state"],
+  });
   const args = [deps, userId, orgId, appId] as const;
   await f.db.update(schema.localAppVersions).set({ sourceVersion: 9 });
   const edit = (html: string, uses?: string[]) =>
@@ -225,7 +205,7 @@ test("an edit in the Drive reaches an app whose own edits ran ahead, and keeps w
   expect([app.versions.length, app.uses]).toEqual([4, []]);
 });
 test("a manifest that names no uses is no new revision by itself", async () => {
-  const { deps, orgId, userId, appId, src } = await install({ version: 1 });
+  const { f, deps, orgId, userId, appId, src } = await installApp(await setup(), { version: 1 });
   await f.db.update(schema.localAppVersions).set({ manifest: { version: 1 }, uses: [] });
   expect(await syncLocalAppFromArtifact(f.db, undefined, orgId, src.id, 2, { kind: "html", html: "<p>App</p>" })).toBe(
     false,

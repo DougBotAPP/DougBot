@@ -342,6 +342,10 @@ export interface ApprovalPortal {
   items(): Promise<PortalItem[]>;
   cards(client?: string): Promise<PortalCard[]>;
   createCard(client: string, input: PortalCardInput & { title: string }, by?: string): Promise<PortalCard>;
+  /** Append a plan in one batch to this client's non-finance lists. Bridges may only support createCard. */
+  appendPlan?(client: string, posts: (PortalCardInput & { title: string; list: string })[], by?: string): Promise<void>;
+  /** Restore gaps in one non-finance list, keeping the visible order. */
+  spaceCardOrders?(client: string, list: string | null): Promise<void>;
   updateCard(id: string, input: PortalCardInput, by?: string): Promise<PortalCard>;
   deleteCard(id: string, by?: string): Promise<void>;
   comment(card: string, text: string, by: string): Promise<PortalCard>;
@@ -424,6 +428,8 @@ export interface ApprovalPortals {
   forOrg(orgId: string): Promise<ApprovalPortal | null>;
   /** Whether that portal is kept in this server's own database, with its clients and their links; false: a bridge's. */
   embedded(orgId: string): Promise<boolean>;
+  /** Only the requested portals that exist. A false value means the portal is on a bridge. */
+  embeddedByOrg?(orgIds: readonly string[]): Promise<Map<string, boolean>>;
   /** The workspaces whose cards and posts there is something to read of: the worker's pass goes to these alone. */
   inUse(): Promise<string[]>;
 }
@@ -445,6 +451,19 @@ export class ApprovalPortalError extends Error {
     this.item = extra?.item ?? null;
     this.link = extra?.link ?? null;
   }
+}
+
+/** A reorder is a permutation of this client's lists. Consume each ID once, in the requested order. */
+export function orderedPortalLists<T extends { id: string }>(lists: readonly T[], ids: readonly string[]): T[] {
+  const remaining = new Map(lists.map((l) => [l.id, l]));
+  const invalid = () => new ApprovalPortalError(409, "the order must carry every list once");
+  if (ids.length !== lists.length) throw invalid();
+  return ids.map((id) => {
+    const row = remaining.get(id);
+    if (!row) throw invalid();
+    remaining.delete(id);
+    return row;
+  });
 }
 
 /** One file may be this large: it is held in memory on its way to the bridge. */
@@ -1138,11 +1157,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
     },
     orderLists: async (client, ids) => {
       check();
-      const of = lists.get(client) ?? [];
-      if (ids.length !== of.length || of.some((l) => !ids.includes(l.id))) {
-        throw new ApprovalPortalError(409, "the order must carry every list once");
-      }
-      const ordered = ids.map((id) => of.find((l) => l.id === id) as PortalList);
+      const ordered = orderedPortalLists(lists.get(client) ?? [], ids);
       lists.set(client, ordered);
       return ordered;
     },

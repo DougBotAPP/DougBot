@@ -18,7 +18,8 @@ import {
   planWindowSections,
   planWindows,
 } from "../src";
-import { blockingWindow, planBinding, usageForModel } from "../src/plan-state";
+import { blockingWindow, extraUsageLeft, PLAN_PAUSE, planBinding, planFull, usageForModel } from "../src/plan-state";
+import { array, bool, forAll, int, pick, tuple } from "../testing/property";
 
 afterEach(() => cleanup());
 
@@ -358,6 +359,22 @@ test("at the limit, the owner's other free accounts of the same kind and maker, 
     usage: null,
     ...over,
   });
+  // b8b9cf2d67: each available account once, with its best login, never a sibling of the current one.
+  forAll(array(tuple(int(0, 5), int(0, 100), bool, bool)), (data) => {
+    const current = account("current", { sameAs: "0" });
+    const options = data.map(([id, n, mine, shared], i) =>
+      account(String(i + 10), { sameAs: String(id), usage: usage(n), mine, shared, usedBy: ["agent"] }),
+    );
+    const sorted = data
+      .filter(([id, n, mine, shared]) => id !== 0 && n < 100 && mine && shared)
+      .sort((a, b) => a[1] - b[1]);
+    expect(
+      limitOffers([current, ...options], "claude_code", "current", NOW).map((o) => [o.account.sameAs, o.used]),
+    ).toEqual(
+      sorted.filter(([id], i) => sorted.findIndex(([other]) => id === other) === i).map(([id, n]) => [String(id), n]),
+    );
+  });
+
   const accounts = [
     account("now", { usage: usage(100), usedBy: ["Dev"] }),
     account("busy", { usage: usage(10) }),
@@ -511,4 +528,52 @@ test("planWindowSections returns null without model-group windows and groups acc
     ["Claude and GPT", false, "Claude and GPT models · 5h"],
     ["Gemini 4 Argon", true, "Gemini 4 Argon · 7d"],
   ]);
+});
+
+test("ce6aa431e8: refusal before readings and active blockers across the epoch", () => {
+  forAll(
+    tuple(
+      int(-1000, 1000),
+      bool,
+      array(tuple(pick(["other", "five_hour", "seven_day"]), pick([0, 79, 80, 99, 100]), pick([null, -1, 0, 1, 2]))),
+    ),
+    ([now, limited, data]) => {
+      const windows = data.map(([kind, usedPercent, d]) => ({
+        kind,
+        usedPercent,
+        ...(d === null ? {} : { resetsAt: new Date(now + d).toISOString() }),
+      }));
+      const usage = { windows, limited, at: new Date(now).toISOString() };
+      const own = data.filter(([kind]) => kind !== "other");
+      const live = own.filter(([, , d]) => d === null || d > 0);
+      const full = live.filter(([, used]) => used === 100);
+      const used = Math.max(0, ...live.map(([, n]) => n));
+      const blocked = full.length > 0 || (limited && !own.some(([, n]) => n === 100));
+      const until =
+        full.length && full.every(([, , d]) => d !== null)
+          ? new Date(now + Math.max(...full.map(([, , d]) => d ?? 0))).toISOString()
+          : null;
+      expect(planFull(usage, now)).toBe(full.length > 0);
+      expect(planState(usage, now)).toEqual({ used, state: blocked ? "limited" : used >= 80 ? "almost" : "ok", until });
+      expect(blockingWindow(usage, 100, now)?.resetsAt ?? null).toBe(until);
+      if (!windows.length) expect(planLine(usage, text, now)?.state ?? null).toBe(limited ? "limited" : null);
+    },
+  );
+});
+
+test("08861c302e, ef8a1cb305, 2c599e7265: independent pools, model weeks and extra usage", () => {
+  forAll(tuple(int(0, 100), int(0, 100), int(0, 100), pick(["5h", "7d"])), ([own, other, extra, length]) => {
+    const base = { kind: "five_hour", usedPercent: own };
+    const group = { kind: "other", label: `Claude and GPT models · ${length}`, usedPercent: other };
+    const paid = { kind: "other", label: "Extra usage", usedPercent: extra };
+    const usage = { windows: [group, paid, base], at: at(0) };
+    expect(planBinding(usage, { now: NOW, model: "gemini" })?.used).toBe(own);
+    expect(planBinding(usage, { now: NOW, model: "gpt-5" })?.used).toBe(other);
+    expect(planWindowSections(usage.windows)?.map((row) => row.w)).toEqual([paid, base, group]);
+    expect(extraUsageLeft(usage)).toBe(extra < PLAN_PAUSE);
+    const week = { ...usage, windows: [{ ...group, label: "Fable" }, base] };
+    expect(planBinding(week, { now: NOW, model: "claude-fable" })?.used).toBe(Math.max(own, other));
+    expect(planBinding(week, { now: NOW, model: "claude-sonnet" })?.used).toBe(own);
+    expect(extraUsageLeft(week)).toBe(false);
+  });
 });

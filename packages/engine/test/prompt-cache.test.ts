@@ -14,8 +14,8 @@ import {
   type MachineStatus,
   postPersonMessage,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { type Fixture, setupEach } from "./fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * The prompt cache (token-cost plan, items A1–A5): the model sees the same words, laid out so the provider can keep
@@ -23,12 +23,7 @@ import { pairMachine } from "./machine-fixtures";
  * only with settings, an hour for that prefix. Computer brains: one system text per session, the message once.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** The Anthropic request body a captured request becomes (the transport refuses after reading it: no network). */
 async function anthropicBody(request: ModelRequest): Promise<Record<string, unknown>> {
@@ -45,7 +40,7 @@ async function anthropicBody(request: ModelRequest): Promise<Record<string, unkn
 
 test("API brain: core tools first and cached for an hour whatever group loads; the settled system blocks too", async () => {
   let issues = 0;
-  f = await setup({
+  const f = await setup({
     toolsOnDemand: true,
     issueTools: true,
     contextTools: true,
@@ -103,7 +98,7 @@ test("API brain: core tools first and cached for an hour whatever group loads; t
 });
 
 test("computer brain: one system text per session, recent work and where it starts read per turn, the message once", async () => {
-  f = await setup();
+  const f = await setup();
   const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     name: "MacBook",
     hostname: "mac",
@@ -118,16 +113,7 @@ test("computer brain: one system text per session, recent work and where it star
     .update(schema.agents)
     .set({ machineId: paired.machineId, brain: "claude_code" })
     .where(eq(schema.agents.id, f.agent.id));
-  const status = (id: string): MachineStatus => ({
-    id,
-    orgId: f.org.id,
-    name: "MacBook",
-    online: true,
-    execAllowed: true,
-    os: "darwin",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  });
+  const status = (id: string): MachineStatus => macStatus(id, { orgId: f.org.id, protocol: MACHINE_PROTOCOL_VERSION });
   const seen: { prompt: string; system: string; turn: BrainTurn }[] = [];
   const brain: Brain = {
     kind: "claude_code",
@@ -175,7 +161,7 @@ test("computer brain: one system text per session, recent work and where it star
 });
 
 /** The agent on a paired computer with `brain`, the computer reporting `protocol`. */
-async function onComputer(brain: "claude_code" | "codex", protocol: number) {
+async function onComputer(f: Fixture, brain: "claude_code" | "codex", protocol: number) {
   const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     name: "MacBook",
     hostname: "mac",
@@ -206,8 +192,8 @@ async function onComputer(brain: "claude_code" | "codex", protocol: number) {
 test.each(["billing-api", "web-app"])(
   "c87f1ba055: one early checkout sync, start picked again from the queued correction to %s",
   async (repo) => {
-    f = await setup({ quietMs: 1 });
-    const status = await onComputer("claude_code", MACHINE_PROTOCOL_VERSION);
+    const f = await setup({ quietMs: 1 });
+    const status = await onComputer(f, "claude_code", MACHINE_PROTOCOL_VERSION);
     const codes: (CodeSetup | null | undefined)[] = [];
     const brain: Brain = {
       kind: "claude_code",
@@ -256,8 +242,8 @@ test.each(["billing-api", "web-app"])(
 );
 
 test("no early checkouts sync for Codex on a runner that never uses its checkouts", async () => {
-  f = await setup({ quietMs: 50 });
-  const status = await onComputer("codex", CODEX_FOLDER_PROTOCOL - 1);
+  const f = await setup({ quietMs: 50 });
+  const status = await onComputer(f, "codex", CODEX_FOLDER_PROTOCOL - 1);
   let ran = 0;
   const brain: Brain = {
     kind: "codex",

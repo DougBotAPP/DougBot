@@ -6,6 +6,7 @@ import {
   agentAnswering,
   agentHere,
   agentStoppable,
+  chatCounts,
   chatTitle,
   clockOf,
   fileShape,
@@ -13,12 +14,10 @@ import {
   handedLine,
   initialsOf,
   lastLine,
-  needsPersonChats,
   onlyAccount,
   previewOf,
   showPhone,
   startsDay,
-  suggestedChats,
   toneOf,
   unreadChats,
   whatsappShown,
@@ -180,9 +179,9 @@ describe("the list", () => {
       chat({ id: "3", needsPerson: false, agent: "on" }),
     ];
     expect(filterChats(waiting, "needs_person", "", pt).map((c) => c.id)).toEqual(["1", "2"]);
-    expect(needsPersonChats(waiting)).toBe(2);
+    expect(chatCounts(waiting).needs_person).toBe(2);
     expect(filterChats(waiting, "suggestions", "", pt).map((c) => c.id)).toEqual(["2"]);
-    expect(suggestedChats(waiting)).toBe(1);
+    expect(chatCounts(waiting).suggestions).toBe(1);
   });
   test("the search finds every word in the name, the number or the last line, any case or accent", () => {
     expect(filterChats(list, "all", "fernanda", pt).map((c) => c.id)).toEqual(["1"]);

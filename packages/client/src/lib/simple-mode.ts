@@ -4,7 +4,7 @@ import type { Agent, AgentBrain, AiStatus, Model, OrgSummary } from "../api/type
 import { accountCardTitle } from "./ai-panel";
 import { type EffortLevel, effortOf } from "./brain-advanced";
 import { planLabel, planOfAccount } from "./no-ai";
-import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
+import { apiProviderOf, autoMakerOf, isAuto, modelById, providerLabel } from "./providers";
 import { showsActivity } from "./work";
 import { labShape, showsAdvanced } from "./workspace-shape";
 
@@ -151,14 +151,14 @@ export function exactAi(
       return {
         ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
         mark,
-        model: models.find((m) => m.id === gemini.base)?.label ?? slugLabel(gemini.base),
+        model: modelById(models, gemini.base)?.label ?? slugLabel(gemini.base),
         effort: effortOf(brain.kind, gemini.level),
       };
     }
     return {
       ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
       mark,
-      model: chosen ? (models.find((m) => m.id === chosen)?.label ?? chosen) : null,
+      model: chosen ? (modelById(models, chosen)?.label ?? chosen) : null,
       effort: chosen ? effortOf(brain.kind, effort) : null,
     };
   }
@@ -167,7 +167,7 @@ export function exactAi(
   const ai = maker ? providerLabel(maker) : t("brain.auto.label");
   // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once. A name that is only a
   // number without it ("Gemini 4 Neon" → "4 Neon") keeps it whole.
-  const full = models.find((m) => m.id === agent.model)?.label ?? agent.model;
+  const full = modelById(models, agent.model)?.label ?? agent.model;
   const rest = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : null;
   const label = rest && !/^\d/.test(rest) ? rest : full;
   return {

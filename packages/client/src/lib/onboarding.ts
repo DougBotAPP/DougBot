@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Agent, OrgStanding, Routine } from "../api/types";
 import { billingHoldOf } from "./billing";
+import { rowIndex } from "./row-lookup";
 import { aboutContext, aboutOf, type BusinessType } from "./team-plan";
 
 /** The ready-made agents a new workspace is offered (in its right hand's DM, ADR 0137), in this order. */
@@ -27,21 +28,23 @@ export const ONBOARDING_STEPS = [
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]["id"];
 
 /** Where each step the nine-step onboarding had resumes now (the server's `LEGACY_ONBOARDING_STEPS`). */
-const LEGACY_STEPS: Record<string, OnboardingStepId> = {
-  context: "workspace",
-  import: "workspace",
-  brand: "agents",
-  computer: "plan",
-};
+const stepNames = new Map<string, OnboardingStepId>([
+  ...ONBOARDING_STEPS.map(({ id }) => [id, id] as const),
+  ["context", "workspace"],
+  ["import", "workspace"],
+  ["brand", "agents"],
+  ["computer", "plan"],
+]);
 
-/** A step as the current list names it: an older server's name moves to its new step, anything unknown is "done". */
-export function onboardingStepOf(raw: string | null | undefined): OnboardingStepId {
-  const known = ONBOARDING_STEPS.find((s) => s.id === raw);
-  return known ? known.id : (LEGACY_STEPS[raw ?? ""] ?? "done");
-}
+export const onboardingStepOf = (raw: string | null | undefined): OnboardingStepId =>
+  stepNames.get(raw ?? "") ?? "done";
 
-export const stepIndex = (id: OnboardingStepId | string) =>
-  ONBOARDING_STEPS.findIndex((s) => s.id === onboardingStepOf(id));
+const order = ONBOARDING_STEPS.map(({ id }) => id);
+export const stepIndex = (id: string) => order.indexOf(onboardingStepOf(id));
+const agentsStep = stepIndex("agents");
+const plan = stepIndex("plan");
+const aiStep = stepIndex("ai");
+const invitations = stepIndex("team");
 
 /**
  * The onboarding's steps on the rail (ADR 0162, made four by docs/adr/doug-0042-onboarding-curto.md), web and phone:
@@ -124,14 +127,13 @@ export function railState(f: {
   const funnel = f.funnel;
   const personal = Boolean(f.personal);
   const passed = stepIndex(funnel?.passed ?? "workspace");
-  const plan = stepIndex("plan");
   // A plan step shown once stays on the rail, answered, after paying; a server that never held the workspace has none.
   // Past it ("ai", "team"), only a server with billing showed it: a self-hosted one keeps none.
   const hasPlanStep =
     waitsForPlan || (funnel !== null && (passed === plan || (passed > plan && Boolean(f.billingUrl))));
   // Starting with Doug alone saves "agents" without adding anyone. Keep that choice across reloads
   // and a plan round trip. An older install already on invitations ("ai") can still finish them.
-  const solo = funnel !== null && f.team === 0 && passed >= stepIndex("agents") && passed <= plan;
+  const solo = funnel !== null && f.team === 0 && passed >= agentsStep && passed <= plan;
   const people = funnel !== null && !personal && !solo && !funnel.localOnly;
   const steps = funnel
     ? railSteps({ plan: hasPlanStep, ai: true, personal, people }).filter((s) => !solo || s !== "team")
@@ -143,24 +145,24 @@ export function railState(f: {
           created: f.orgId !== null,
           context: f.context.trim() !== "",
           // The step left with no agents ("agents") answers it.
-          team: f.team > 0 || (funnel !== null && passed >= stepIndex("agents")),
+          team: f.team > 0 || (funnel !== null && passed >= agentsStep),
           waitsForPlan,
           personal: funnel !== null && personal,
           ai: funnel !== null,
           // Every agent thinks, or a team left its AI step for later ("ai").
-          thinks: funnel?.thinks === true || passed >= stepIndex("ai"),
+          thinks: funnel?.thinks === true || passed >= aiStep,
           people,
-          invited: passed >= stepIndex("team"),
+          invited: passed >= invitations,
         });
   const reached = at === "open" ? steps.length : steps.indexOf(at);
   const back = f.picked ? steps.indexOf(f.picked) : -1;
-  const step = back >= 0 && back < reached ? steps[back] : steps[Math.min(reached, steps.length - 1)];
+  const index = back >= 0 && back < reached ? back : Math.min(reached, steps.length - 1);
   return {
     steps,
     at,
     reached,
-    step: step ?? "name",
-    index: steps.indexOf(step ?? "name"),
+    step: steps[index] ?? "name",
+    index,
     waitsForPlan,
     hasPlanStep,
     /** Every agent thinks (the AI step answered by its data, not left for later). */
@@ -168,9 +170,14 @@ export function railState(f: {
   };
 }
 
+export type FirstRunScreen = "type" | "company" | "template" | "plan" | "ai" | "people" | "open";
+
+export const firstRunScreen = (at: RailStep | "open", created: boolean, pro: boolean): FirstRunScreen =>
+  at === "name" ? (!created && !pro ? "type" : "company") : at === "team" ? "template" : at;
+
 /** Both apps show the same progress, including the choice before a company name. */
 export function firstRunFlow(steps: readonly RailStep[], personal: boolean) {
-  const flow: ("type" | "company" | "template" | "plan" | "ai" | "people")[] = ["type"];
+  const flow: Exclude<FirstRunScreen, "open">[] = ["type"];
   if (!personal) flow.push("company");
   for (const step of steps) {
     if (step !== "name") flow.push(step === "team" ? "template" : step);
@@ -230,11 +237,16 @@ export function companyOf(t: TFunction, context: string): CompanyAnswers {
   return { business: about.business, line: about.line, site, files };
 }
 
+const routineIndex = rowIndex<Pick<Routine, "agentId" | "name">>((r) => r.agentId, "first");
+
 /** What an agent does first, as the plan step lists it: its first routine, else its role. */
 export const firstJob = (
   agent: Pick<Agent, "id" | "role">,
-  routines: readonly Pick<Routine, "agentId" | "name">[] = [],
-) => routines.find((r) => r.agentId === agent.id)?.name ?? agent.role;
+  routines?: readonly Pick<Routine, "agentId" | "name">[],
+) => {
+  const index = routineIndex(routines);
+  return (index ? index.get(agent.id) : routines?.find((r) => r.agentId === agent.id))?.name ?? agent.role;
+};
 
 /**
  * Where the workspace opens when the onboarding ends: #general, or its right hand's DM when the plan was left. A

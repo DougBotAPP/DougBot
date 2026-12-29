@@ -1,16 +1,9 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApiMutation } from "../api/api-hooks";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { useApiMutation, useRefreshOnSettled } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
-import type {
-  DesignEditInput,
-  PersonWorkInput,
-  ReviewPostPatch,
-  ReviewScenesInput,
-  VideoReviewDecision,
-  VideoReviewNoteInput,
-  VideoReviewVoiceInput,
-} from "./types";
+import { reviewById } from "./tabs";
+import type { PersonWorkInput } from "./types";
 
 /*
  * Video review in the apps (docs/adr/doug-0007-video-review.md). A review has no realtime event of its own: an open one
@@ -63,75 +56,65 @@ export function useVideoReviewOnce(orgId: string, reviewId: string, enabled = tr
   });
 }
 
-function useReviewChange<I, O>(orgId: string, reviewId: string, run: (api: ApiClient, input: I) => Promise<O>) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: I) => run(api, input),
-    // The review's own key is under the list's: both read again.
-    onSettled: () =>
-      qc
-        .invalidateQueries({ queryKey: reviewKeys.one(orgId, reviewId) })
-        .then(() => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId), exact: true })),
-  });
+/** Cards subscribe once for the linked IDs. Absent reviews stay absent. */
+export function useLinkedReviews(orgId: string, ids: readonly string[]) {
+  const { data } = useVideoReviews(ids.length ? orgId : "");
+  return ids.flatMap((id) => reviewById(data, id) ?? []);
 }
 
-export const useAddReviewNote = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, input: VideoReviewNoteInput) =>
-    reviewsOf(api).addNote(orgId, reviewId, input),
-  );
+function reviewChange<Result, Input = undefined>(
+  select: (
+    reviews: ReturnType<typeof reviewsOf>,
+  ) => ((orgId: string, reviewId: string, input: Input) => Promise<Result>) | undefined,
+  unavailable?: string,
+) {
+  return function useChange(orgId: string, reviewId: string) {
+    return useApiMutation((api: ApiClient, qc: QueryClient) => ({
+      mutationFn: (input: Input) => {
+        const reviews = reviewsOf(api);
+        const run = select(reviews);
+        if (!run) throw new Error(unavailable);
+        return run.call(reviews, orgId, reviewId, input);
+      },
+      // Refresh this cut and its descendants first, then just the list, even after an error.
+      onSettled: async () => {
+        await qc.invalidateQueries({ queryKey: reviewKeys.one(orgId, reviewId) });
+        await qc.invalidateQueries({ queryKey: reviewKeys.all(orgId), exact: true });
+      },
+    }));
+  };
+}
 
-export const useAddVoiceReviewNote = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, input: VideoReviewVoiceInput) =>
-    reviewsOf(api).addVoiceNote(orgId, reviewId, input),
-  );
-
-export const useDeleteReviewNote = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, noteId: string) => reviewsOf(api).deleteNote(orgId, reviewId, noteId));
-
-export const useDismissReview = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, input: { version: number; dismissed: boolean }) => {
-    const dismiss = reviewsOf(api).dismiss;
-    if (!dismiss) throw new Error("Personal review history unavailable");
-    return dismiss(orgId, reviewId, input);
-  });
-
-export const useReviewScenes = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, input: ReviewScenesInput) => {
-    const save = reviewsOf(api).updateScenes;
-    if (!save) throw new Error("This server has no scene review");
-    return save(orgId, reviewId, input);
-  });
-
-export const useDecideVideoReview = (orgId: string, reviewId: string) =>
-  useReviewChange(
-    orgId,
-    reviewId,
-    (api, input: { decision: VideoReviewDecision; version?: number; message?: string; caption?: string }) =>
-      reviewsOf(api).decide(orgId, reviewId, input),
-  );
+export const useAddReviewNote = reviewChange((r) => r.addNote);
+export const useAddVoiceReviewNote = reviewChange((r) => r.addVoiceNote);
+export const useDeleteReviewNote = reviewChange((r) => r.deleteNote);
+export const useDecideVideoReview = reviewChange((r) => r.decide);
+export const useDismissReview = reviewChange((r) => r.dismiss, "Personal review history unavailable");
+export const useReviewScenes = reviewChange((r) => r.updateScenes, "This server has no scene review");
+export const useSaveDesign = reviewChange((r) => r.saveDesign, "This server has no design review");
+const noDelivery = "This server has no editor delivery";
+export const useSetReviewPost = reviewChange((r) => r.setPost, noDelivery);
+export const useSendToClient = reviewChange((r) => r.sendToClient, noDelivery);
+export const useRetryFinal = reviewChange((r) => r.retryFinal, noDelivery);
 
 /**
  * Approves several reviews at once (Revisão › Selecionar): each as if it were opened and approved, one after the
  * other so the server's cards and deliveries keep their order. Answers how many went through and how many did not.
  */
 export function useApproveManyReviews(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: async (ids: readonly string[]) => {
-      let ok = 0;
-      let failed = 0;
-      for (const id of ids) {
-        try {
-          await reviewsOf(api).decide(orgId, id, { decision: "approve" });
-          ok += 1;
-        } catch {
-          failed += 1;
-        }
+  return useRefreshOnSettled(reviewKeys.all(orgId), async (api, ids: readonly string[]) => {
+    let ok = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await reviewsOf(api).decide(orgId, id, { decision: "approve" });
+        ok += 1;
+      } catch {
+        failed += 1;
       }
-      return { ok, failed };
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
-  }));
+    }
+    return { ok, failed };
+  });
 }
 
 /** A design version's editable page (a version never changes: read once). */
@@ -149,13 +132,6 @@ export function useDesignSource(orgId: string, reviewId: string, version: number
     gcTime: 5 * 60_000,
   });
 }
-
-export const useSaveDesign = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, input: DesignEditInput) => {
-    const save = reviewsOf(api).saveDesign;
-    if (!save) throw new Error("This server has no design review");
-    return save(orgId, reviewId, input);
-  });
 
 // ---------- an editor's delivery from a task (docs/adr/doug-0012-editor-delivery.md) ----------
 
@@ -183,7 +159,7 @@ export function useSendTaskVideo(orgId: string, issueId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { artifactId: string; note?: string; reviewId?: string }) => {
       const send = reviewsOf(api).sendTaskVideo;
-      if (!send) throw new Error("This server has no editor delivery");
+      if (!send) throw new Error(noDelivery);
       return send(orgId, issueId, input);
     },
     onSettled: () =>
@@ -195,36 +171,12 @@ export function useSendTaskVideo(orgId: string, issueId: string) {
 
 /** Sends work a person made for review, or its next version (docs/adr/doug-0015-team-work-review.md). */
 export function useSendWork(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: PersonWorkInput) => {
-      const send = reviewsOf(api).sendWork;
-      if (!send) throw new Error("This server has no team review");
-      return send(orgId, input);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
-  }));
+  return useRefreshOnSettled(reviewKeys.all(orgId), (api, input: PersonWorkInput) => {
+    const send = reviewsOf(api).sendWork;
+    if (!send) throw new Error("This server has no team review");
+    return send(orgId, input);
+  });
 }
-
-export const useSetReviewPost = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, patch: ReviewPostPatch) => {
-    const set = reviewsOf(api).setPost;
-    if (!set) throw new Error("This server has no editor delivery");
-    return set(orgId, reviewId, patch);
-  });
-
-export const useSendToClient = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, _input: undefined) => {
-    const send = reviewsOf(api).sendToClient;
-    if (!send) throw new Error("This server has no editor delivery");
-    return send(orgId, reviewId);
-  });
-
-export const useRetryFinal = (orgId: string, reviewId: string) =>
-  useReviewChange(orgId, reviewId, (api, _input: undefined) => {
-    const retry = reviewsOf(api).retryFinal;
-    if (!retry) throw new Error("This server has no editor delivery");
-    return retry(orgId, reviewId);
-  });
 
 /** Each person's WhatsApp conversation for the changes asked of them (doug-0012 §11). */
 export function useReviewWhatsApp(orgId: string, enabled = true) {
@@ -240,14 +192,14 @@ export function useReviewWhatsApp(orgId: string, enabled = true) {
 }
 
 export function useSetReviewWhatsApp(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { userId: string; target: { accountId: string; chatId: string } | null }) => {
+  return useRefreshOnSettled(
+    ["org", orgId, "review-whatsapp"],
+    (api, input: { userId: string; target: { accountId: string; chatId: string } | null }) => {
       const set = reviewsOf(api).setWhatsappTarget;
       if (!set) throw new Error("This server has no review notices");
       return set(orgId, input.userId, input.target);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["org", orgId, "review-whatsapp"] }),
-  }));
+  );
 }
 
 // ---------- a version's timeline (`video-timeline.ts` in the engine) ----------

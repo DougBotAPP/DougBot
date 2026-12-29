@@ -1,22 +1,23 @@
-import type { NotificationCount } from "@dougbot/client";
+import { stalePushBatches } from "@dougbot/client/lib/notifications";
+import { readPushData } from "../../lib/push-payload";
+import { type PlaceAccount, pushPlace } from "../../lib/server-choice";
 
-/** At most this many ids in one `POST /api/app/push/stale` call (matches `PUSH_STALE_MAX` on the server). */
-export const STALE_PUSH_BATCH = 100;
+export { countsDropped, STALE_PUSH_BATCH, stalePushBatches } from "@dougbot/client/lib/notifications";
 
-/**
- * Splits unique non-empty notification ids into batches of at most `size` for `api.push.stale`. Pure, so it is
- * unit-tested without Expo Notifications.
- */
-export function stalePushBatches(ids: readonly string[], size = STALE_PUSH_BATCH): string[][] {
-  const unique = [...new Set(ids.filter((id) => id.length > 0))];
-  const out: string[][] = [];
-  for (let i = 0; i < unique.length; i += size) out.push(unique.slice(i, i + size));
-  return out;
-}
-
-/** Whether the badge went down: something was read or resolved without its own per-item event (e.g. `readAll`). */
-export function countsDropped(before: NotificationCount | undefined, after: NotificationCount): boolean {
-  return before !== undefined && (after.unread < before.unread || after.waiting < before.waiting);
+/** Both a direct removal and a sweep must leave other accounts' delivered pushes alone. */
+export function presentedHere(
+  shown: readonly { request: { identifier: string; content: { data?: unknown } } }[],
+  current: string,
+  signedIn: readonly string[],
+  accounts: Readonly<Record<string, PlaceAccount>>,
+) {
+  return shown.flatMap(({ request }) => {
+    const { notificationId, server, user } = readPushData(request.content.data);
+    if (!notificationId || (user && accounts[current] && accounts[current].id !== user)) return [];
+    return pushPlace(server, current, signedIn, { user, accounts }).kind === "here"
+      ? [{ identifier: request.identifier, notificationId }]
+      : [];
+  });
 }
 
 /** Presented notification identifiers whose `notificationId` is in `staleIds`. */
@@ -27,4 +28,39 @@ export function matchingPresentedIds(
   return presented
     .filter((item) => item.notificationId !== undefined && staleIds.has(item.notificationId))
     .map((item) => item.identifier);
+}
+
+interface Tray {
+  placeKey(): string;
+  placeAccounts(): Readonly<Record<string, PlaceAccount>>;
+  signedInServers(): readonly string[];
+  shown(): Promise<Parameters<typeof presentedHere>[0]>;
+  dismiss(id: string): Promise<void>;
+}
+
+/** A live change names the stale IDs directly. A foreground sweep asks the server about the same set of pushes. */
+export async function dismissPresented(
+  tray: Tray,
+  source: { ids: readonly string[] } | { lookup: (ids: string[]) => Promise<string[]> },
+) {
+  if ("ids" in source && !source.ids.length) return;
+  try {
+    const current = tray.placeKey();
+    const user = tray.placeAccounts()[current]?.id;
+    const changed = () => tray.placeKey() !== current || tray.placeAccounts()[current]?.id !== user;
+    const shown = await tray.shown();
+    if (changed()) return;
+    const here = presentedHere(shown, current, tray.signedInServers(), tray.placeAccounts());
+    const stale = new Set("ids" in source ? source.ids : []);
+    if ("lookup" in source) {
+      for (const batch of stalePushBatches(here.map((h) => h.notificationId))) {
+        for (const id of await source.lookup(batch)) stale.add(id);
+        if (changed()) return;
+      }
+    }
+    const targets = matchingPresentedIds(here, stale);
+    await Promise.all(targets.map((id) => tray.dismiss(id).catch(() => {})));
+  } catch {
+    // Quiet: the next foreground sweep tries again.
+  }
 }

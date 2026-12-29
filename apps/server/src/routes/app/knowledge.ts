@@ -24,17 +24,7 @@ import {
   searchForUser,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, described, errors, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 import { MEDIA_KINDS, PreviewMeta } from "./schemas";
 
 const tags = ["Knowledge"];
@@ -70,15 +60,14 @@ const userId = z.string().regex(/^[\w-]{1,100}$/);
 
 /** Search filters (ADR 0123): any of them searches messages only. */
 const SearchFilterQuery = {
-  in: ids("Comma-separated channel or DM ids (`in:`). Ones you can't read are ignored.", z.uuid()),
-  around: z.uuid().optional().openapi({
-    description:
-      "With a single `in`, return this message with its previous and next in the same timeline or thread, ignoring search terms and sort.",
-  }),
+  in: ids("Comma-separated channel or DM ids (`in:`). Ones you can't read are ignored.", scalar.uuid),
+  around: described.optionalUuid(
+    "With a single `in`, return this message with its previous and next in the same timeline or thread, ignoring search terms and sort.",
+  ),
   fromUsers: ids("Comma-separated user ids: written by any of them or of `fromAgents` (`from:`).", userId),
-  fromAgents: ids("Comma-separated agent ids (`from:`).", z.uuid()),
+  fromAgents: ids("Comma-separated agent ids (`from:`).", scalar.uuid),
   mentionsUsers: ids("Comma-separated user ids: mentions any of them or of `mentionsAgents` (`mentions:`).", userId),
-  mentionsAgents: ids("Comma-separated agent ids (`mentions:`).", z.uuid()),
+  mentionsAgents: ids("Comma-separated agent ids (`mentions:`).", scalar.uuid),
   has: z
     .string()
     .optional()
@@ -119,30 +108,30 @@ function searchFilters(q: FilterQuery) {
 
 const Item = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     kind: z.enum(KINDS),
-    agentId: z.uuid().nullable().openapi({ description: "Owner agent (notes, lessons); null = shared." }),
-    scopeType: z.string(),
-    scopeId: z.string().nullable(),
-    title: z.string(),
-    content: z.string(),
+    agentId: described.nullableUuid("Owner agent (notes, lessons); null = shared."),
+    scopeType: scalar.text,
+    scopeId: scalar.nullableText,
+    title: scalar.text,
+    content: scalar.text,
     trust: z.enum(["high", "low"]).openapi({ description: "`low` = came from outside the team (webhooks, tools)." }),
-    verified: z.boolean().openapi({ description: "Backed by an outcome or a person (agent claims alone are not)." }),
-    evidence: z.array(z.object({ type: z.enum(["outcome", "human", "agent", "app", "self"]), ref: z.string() })),
-    confidence: z.number(),
-    relevance: z.number(),
-    recurrence: z.number(),
-    useCount: z.number().openapi({ description: "Runs whose memory carried it." }),
-    disputed: z.boolean().openapi({ description: "Another item says otherwise, until a person decides." }),
-    channelIds: z.array(z.uuid()).openapi({ description: "Where it was learned." }),
-    pinned: z.boolean(),
+    verified: described.boolean("Backed by an outcome or a person (agent claims alone are not)."),
+    evidence: z.array(z.object({ type: z.enum(["outcome", "human", "agent", "app", "self"]), ref: scalar.text })),
+    confidence: scalar.number,
+    relevance: scalar.number,
+    recurrence: scalar.number,
+    useCount: described.number("Runs whose memory carried it."),
+    disputed: described.boolean("Another item says otherwise, until a person decides."),
+    channelIds: z.array(scalar.uuid).openapi({ description: "Where it was learned." }),
+    pinned: scalar.boolean,
     status: z.enum(["active", "archived"]),
-    supersededBy: z.uuid().nullable(),
-    version: z.number(),
-    sourceIds: z.array(z.uuid()),
-    createdByKind: z.string(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    supersededBy: scalar.nullableUuid,
+    version: scalar.number,
+    sourceIds: z.array(scalar.uuid),
+    createdByKind: scalar.text,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("ContextItem");
 
@@ -174,7 +163,12 @@ const toItem = (i: ContextItem) => ({
 });
 
 const Reactions = z.array(
-  z.object({ reaction: z.string(), count: z.number(), userIds: z.array(z.string()), agentIds: z.array(z.string()) }),
+  z.object({
+    reaction: scalar.text,
+    count: scalar.number,
+    userIds: z.array(scalar.text),
+    agentIds: z.array(scalar.text),
+  }),
 );
 
 /**
@@ -184,68 +178,57 @@ const Reactions = z.array(
  */
 export function knowledgeRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   // Queries are embedded when the deployment has embeddings (recorded as usage); else full-text.
   const searchDeps = { db, search: adapters.search, gateway: { embed: deps.extras?.embed ?? (async () => null) } };
-  const ItemParams = OrgParams.extend({ itemId: z.uuid() });
-  const MessageParams = OrgParams.extend({ messageId: z.uuid() });
+  const ItemParams = OrgParams.extend({ itemId: scalar.uuid });
+  const MessageParams = OrgParams.extend({ messageId: scalar.uuid });
 
-  endpoints.get(
-    "/organizations/{orgId}/search",
+  workspace.get(
+    "/search",
     {
       summary: "Search what you can read (messages, summaries, facts, issues, files, the team's outside actions)",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          q: z.string().max(500).default("").openapi({ description: "Words. Optional when a filter is set." }),
-          kinds: z
-            .string()
-            .optional()
-            .openapi({ description: `Comma-separated: ${SEARCH_KINDS.join(", ")}` }),
-          limit: z.coerce.number().int().min(1).max(100).optional(),
-          ...SearchFilterQuery,
-        }),
-      },
-      responses: {
-        200: json(
+      query: z.object({
+        q: z.string().max(500).default("").openapi({ description: "Words. Optional when a filter is set." }),
+        kinds: z
+          .string()
+          .optional()
+          .openapi({ description: `Comma-separated: ${SEARCH_KINDS.join(", ")}` }),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        ...SearchFilterQuery,
+      }),
+      responses: returns.object({
+        hits: z.array(
           z.object({
-            hits: z.array(
-              z.object({
-                kind: z.enum(SEARCH_KINDS),
-                sourceId: z.uuid(),
-                channelIds: z.array(z.uuid()),
-                title: z.string(),
-                snippet: z.string(),
-                score: z.number(),
-                createdAt: z.string(),
-                messageId: z.uuid().nullable().openapi({ description: "Message hits: open it here." }),
-                threadId: z.uuid().nullable(),
-                threadTitle: z.string().nullable().openapi({
-                  description: "Message hits in a thread: its title, else its root message's first line.",
-                }),
-                author: z.object({ type: z.enum(["person", "agent"]), id: z.string(), name: z.string() }).nullable(),
-                mediaKind: z.enum(MEDIA_KINDS).optional().openapi({
-                  description:
-                    "Message hits: a voice message (its snippet is empty), a GIF or a sticker, or files with no words (`photo`, `file`; the snippet is the first one's name).",
-                }),
-                meta: PreviewMeta.optional(),
-              }),
+            kind: z.enum(SEARCH_KINDS),
+            sourceId: scalar.uuid,
+            channelIds: z.array(scalar.uuid),
+            title: scalar.text,
+            snippet: scalar.text,
+            score: scalar.number,
+            createdAt: scalar.text,
+            messageId: described.nullableUuid("Message hits: open it here."),
+            threadId: scalar.nullableUuid,
+            threadTitle: described.nullableText(
+              "Message hits in a thread: its title, else its root message's first line.",
             ),
+            author: z.object({ type: z.enum(["person", "agent"]), id: scalar.text, name: scalar.text }).nullable(),
+            mediaKind: z.enum(MEDIA_KINDS).optional().openapi({
+              description:
+                "Message hits: a voice message (its snippet is empty), a GIF or a sticker, or files with no words (`photo`, `file`; the snippet is the first one's name).",
+            }),
+            meta: PreviewMeta.optional(),
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const q = c.req.valid("query");
       const kinds = q.kinds
         ?.split(",")
         .map((k) => k.trim())
         .filter((k): k is (typeof SEARCH_KINDS)[number] => (SEARCH_KINDS as readonly string[]).includes(k));
-      const found = await searchForUser(searchDeps, c.get("user").id, orgId, {
+      const found = await searchForUser(searchDeps, userId, orgId, {
         text: q.q,
         kinds,
         limit: q.limit,
@@ -258,51 +241,44 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/search/reindex",
+  workspace.post(
+    "/search/reindex",
     {
       summary: "Rebuild the organization's search index (admins)",
-      request: { params: OrgParams, body: body(z.object({})) },
+      body: objectBody({}),
       responses: { 202: { description: "Queued" }, ...errors },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "configure");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "configure");
       await enqueue(db, { orgId, kind: "search.reindex", payload: {} });
       deps.wakeWorkers?.();
       return c.body(null, 202);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/context-items",
+  workspace.get(
+    "/context-items",
     {
       summary: "What the org and its agents know (filter by agent for its memory)",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          agentId: z.uuid().optional(),
-          kinds: z
-            .string()
-            .optional()
-            .openapi({ description: `Comma-separated: ${KINDS.join(", ")}` }),
-          includeArchived: z.stringbool().optional(),
-          limit: z.coerce.number().int().min(1).max(500).optional(),
-          createdBy: z
-            .string()
-            .optional()
-            .openapi({ description: 'Comma-separated: agent, job, person ("What it learned": agent,job).' }),
-        }),
-      },
-      responses: { 200: json(z.object({ items: z.array(Item) })), ...errors },
+      query: z.object({
+        agentId: scalar.optionalUuid,
+        kinds: z
+          .string()
+          .optional()
+          .openapi({ description: `Comma-separated: ${KINDS.join(", ")}` }),
+        includeArchived: z.stringbool().optional(),
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+        createdBy: described.optionalText('Comma-separated: agent, job, person ("What it learned": agent,job).'),
+      }),
+      responses: returns.object({ items: z.array(Item) }),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const q = c.req.valid("query");
       const kinds = q.kinds
         ?.split(",")
         .map((k) => k.trim())
         .filter((k): k is (typeof KINDS)[number] => (KINDS as readonly string[]).includes(k));
-      const rows = await listContextItems(db, c.get("user").id, c.req.valid("param").orgId, {
+      const rows = await listContextItems(db, userId, orgId, {
         agentId: q.agentId,
         kinds,
         includeArchived: q.includeArchived,
@@ -316,102 +292,84 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/context-items",
+  workspace.post(
+    "/context-items",
     {
       summary: "Add a fact, decision, preference or note by hand",
       description:
         "Org-wide items need admins; an agent's notes need its owner or an admin. Credentials and permission rules are refused.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            kind: z.enum(["decision", "fact", "preference", "note", "lesson"]),
-            content: z.string().min(1).max(8000),
-            title: z.string().max(300).optional(),
-            agentId: z.uuid().nullable().optional(),
-            pinned: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(Item, "Created"), ...errors },
+      body: objectBody({
+        kind: z.enum(["decision", "fact", "preference", "note", "lesson"]),
+        content: z.string().min(1).max(8000),
+        title: z.string().max(300).optional(),
+        agentId: z.uuid().nullable().optional(),
+        pinned: scalar.optionalBoolean,
+      }),
+      responses: returns.created(Item),
     },
-    async (c) => {
-      const row = await addContextItemByPerson(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
+    async (c, { orgId }, userId) => {
+      const row = await addContextItemByPerson(db, userId, orgId, c.req.valid("json"));
       return c.json(toItem(row), 201);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/context-items/{itemId}",
+  workspace.patch(
+    "/context-items/{itemId}",
     {
       summary: "Edit (new version), pin or archive an item",
-      request: {
-        params: ItemParams,
-        body: body(
-          z.object({
-            content: z.string().min(1).max(8000).optional(),
-            title: z.string().max(300).optional(),
-            pinned: z.boolean().optional(),
-            archived: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(Item), ...errors },
+      params: ItemParams,
+      body: objectBody({
+        content: z.string().min(1).max(8000).optional(),
+        title: z.string().max(300).optional(),
+        pinned: scalar.optionalBoolean,
+        archived: scalar.optionalBoolean,
+      }),
+      responses: returns.ok(Item),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
-      return c.json(toItem(await editContextItem(db, c.get("user").id, orgId, itemId, c.req.valid("json"))), 200);
-    },
+    async (c, { orgId, itemId }, userId) =>
+      c.json(toItem(await editContextItem(db, userId, orgId, itemId, c.req.valid("json"))), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/context-items/{itemId}",
+  workspace.delete(
+    "/context-items/{itemId}",
     {
       summary: "Delete an item for good",
-      request: { params: ItemParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ItemParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
-      await deleteContextItem(db, c.get("user").id, orgId, itemId);
+    async (c, { orgId, itemId }, userId) => {
+      await deleteContextItem(db, userId, orgId, itemId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/outcomes",
+  workspace.get(
+    "/outcomes",
     {
       summary: "Observed outcomes of agent actions (admins; owners for their agent)",
-      request: { params: OrgParams, query: z.object({ agentId: z.uuid().optional() }) },
-      responses: {
-        200: json(
+      query: z.object({ agentId: scalar.optionalUuid }),
+      responses: returns.object({
+        outcomes: z.array(
           z.object({
-            outcomes: z.array(
-              z.object({
-                id: z.uuid(),
-                agentId: z.uuid().nullable(),
-                runId: z.uuid().nullable(),
-                kind: z.string(),
-                polarity: z.string(),
-                subject: z.string(),
-                summary: z.string(),
-                source: z.string(),
-                createdAt: z.string(),
-              }),
-            ),
+            id: scalar.uuid,
+            agentId: scalar.nullableUuid,
+            runId: scalar.nullableUuid,
+            kind: scalar.text,
+            polarity: scalar.text,
+            subject: scalar.text,
+            summary: scalar.text,
+            source: scalar.text,
+            createdAt: scalar.text,
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { agentId } = c.req.valid("query");
-      const membership = await requirePermission(db, c.get("user").id, orgId, "read");
+      const membership = await requirePermission(db, userId, orgId, "read");
       if (!can(membership, "view_usage")) {
         const agent = agentId ? await getAgent(db, orgId, agentId) : null;
-        if (agent?.ownerUserId !== c.get("user").id) throw new ForbiddenError();
+        if (agent?.ownerUserId !== userId) throw new ForbiddenError();
       }
       const o = schema.outcomes;
       const rows = await db
@@ -435,7 +393,7 @@ export function knowledgeRoutes(deps: AppDeps) {
       const readable = await readableChannelIds(
         db,
         orgId,
-        c.get("user").id,
+        userId,
         rows.flatMap((r) => channelOf(r) ?? []),
       );
       // A run pruned since leaves its conversation unknown: kept quiet too.
@@ -463,74 +421,62 @@ export function knowledgeRoutes(deps: AppDeps) {
   );
 
   // ── Feedback on messages ──────────────────────────────────────────────────
-  endpoints.get(
-    "/organizations/{orgId}/messages/{messageId}/reactions",
+  workspace.get(
+    "/messages/{messageId}/reactions",
     {
       summary: "Reactions on a message",
-      request: { params: MessageParams },
-      responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
+      params: MessageParams,
+      responses: returns.object({ reactions: Reactions }),
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
-      return c.json({ reactions: await listMessageReactions(db, c.get("user").id, orgId, messageId) }, 200);
-    },
+    async (c, { orgId, messageId }, userId) =>
+      c.json({ reactions: await listMessageReactions(db, userId, orgId, messageId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/messages/{messageId}/reactions",
+  workspace.post(
+    "/messages/{messageId}/reactions",
     {
       summary: "React (👍 `+1` / 👎 `-1` on an agent's reply are feedback for it)",
-      request: { params: MessageParams, body: body(z.object({ reaction: z.string().min(1).max(32) })) },
-      responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
+      params: MessageParams,
+      body: objectBody({ reaction: z.string().min(1).max(32) }),
+      responses: returns.object({ reactions: Reactions }),
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
-      const reactions = await addReaction(
-        db,
-        c.get("user").id,
-        orgId,
-        messageId,
-        c.req.valid("json").reaction,
-        adapters.pubsub,
-      );
+    async (c, { orgId, messageId }, userId) => {
+      const reactions = await addReaction(db, userId, orgId, messageId, c.req.valid("json").reaction, adapters.pubsub);
       deps.wakeWorkers?.();
       return c.json({ reactions }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/messages/{messageId}/reactions",
+  workspace.delete(
+    "/messages/{messageId}/reactions",
     {
       summary: "Remove your reaction (everyone in the channel gets `message.reactions`)",
-      request: { params: MessageParams, query: z.object({ reaction: z.string().min(1).max(32) }) },
-      responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
+      params: MessageParams,
+      query: z.object({ reaction: z.string().min(1).max(32) }),
+      responses: returns.object({ reactions: Reactions }),
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
+    async (c, { orgId, messageId }, userId) => {
       const { reaction } = c.req.valid("query");
-      return c.json(
-        { reactions: await removeReaction(db, c.get("user").id, orgId, messageId, reaction, adapters.pubsub) },
-        200,
-      );
+      return c.json({ reactions: await removeReaction(db, userId, orgId, messageId, reaction, adapters.pubsub) }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/messages/{messageId}/correction",
+  workspace.post(
+    "/messages/{messageId}/correction",
     {
       summary: "Correct an agent's reply: it becomes a lesson for that agent",
-      request: { params: MessageParams, body: body(z.object({ body: z.string().min(1).max(4000) })) },
-      responses: { 201: json(Item, "Created"), ...errors },
+      params: MessageParams,
+      body: objectBody({ body: z.string().min(1).max(4000) }),
+      responses: returns.created(Item),
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
+    async (c, { orgId, messageId }, userId) => {
       const res = await correctAgentMessage(
         {
           db,
           pubsub: adapters.pubsub,
           memory: deps.extras?.context ? memoryJudging(deps.extras.context) : undefined,
         },
-        c.get("user").id,
+        userId,
         orgId,
         messageId,
         c.req.valid("json").body,
@@ -540,37 +486,27 @@ export function knowledgeRoutes(deps: AppDeps) {
   );
 
   // "Faça assim daqui pra frente": a correction kept as a rule for this conversation or for one kind of work.
-  endpoints.post(
-    "/organizations/{orgId}/messages/{messageId}/standing-correction",
+  workspace.post(
+    "/messages/{messageId}/standing-correction",
     {
       summary: "Keep a correction of an agent's written work for this conversation or one kind of work",
-      request: {
-        params: MessageParams,
-        body: body(
-          z.object({
-            body: z.string().min(1).max(2000),
-            scope: z.enum(STANDING_SCOPES),
-            work: z.enum(STANDING_WORK).nullish(),
-          }),
-        ),
-      },
-      responses: {
-        200: json(
-          z.object({
-            ruleId: z.string(),
-            scope: z.enum(STANDING_SCOPES),
-            work: z.enum(STANDING_WORK).nullable(),
-            keptHere: z.enum(["isolated", "names_entity"]).nullable(),
-          }),
-        ),
-        ...errors,
-      },
+      params: MessageParams,
+      body: objectBody({
+        body: z.string().min(1).max(2000),
+        scope: z.enum(STANDING_SCOPES),
+        work: z.enum(STANDING_WORK).nullish(),
+      }),
+      responses: returns.object({
+        ruleId: scalar.text,
+        scope: z.enum(STANDING_SCOPES),
+        work: z.enum(STANDING_WORK).nullable(),
+        keptHere: z.enum(["isolated", "names_entity"]).nullable(),
+      }),
     },
-    async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
+    async (c, { orgId, messageId }, userId) => {
       const kept = await rememberCorrection(
         { db, judge: deps.extras?.context?.judge },
-        c.get("user").id,
+        userId,
         orgId,
         messageId,
         c.req.valid("json"),

@@ -1,3 +1,4 @@
+import { perLocale } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type { Approval, ApprovalCoverView, ApprovalRule, CardDelegate } from "../api/types";
 import { serviceKey } from "./activity";
@@ -397,6 +398,12 @@ export function approvalCode(approval: Pick<Approval, "params">): [string, strin
   return out;
 }
 
+// Hermes treats "min2" as true. Keep years ungrouped even when the locale groups four digits.
+const approvalNumbers = (useGrouping: boolean) =>
+  perLocale((locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping }));
+const grouped = approvalNumbers(true);
+const ungrouped = approvalNumbers(false);
+
 /**
  * Its values in words, label and value ("Issue id", "ACME-177"), one level into objects, without the inner
  * tool's name. Lists keep them short (`long: false`, at most `max`): without ids (a UUID says nothing to a person) and,
@@ -425,11 +432,6 @@ export function approvalValues(
     ids?: boolean;
   } = {},
 ): [string, string][] {
-  // Grouped from five digits by hand: Hermes reads `useGrouping` as a boolean, so "min2" would group a year.
-  const formatNumber = locale
-    ? (v: number) =>
-        new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: Math.abs(v) >= 10000 }).format(v)
-    : null;
   // An email is said by its sentence and its letter; its fields aren't values.
   if (approval.email) return [];
   const skip = innerTool(approval) ? "name" : null;
@@ -443,7 +445,10 @@ export function approvalValues(
       if (letter && (k === "subject" || k === "to" || (BODY_KEYS as readonly string[]).includes(k))) continue;
       const name = label?.(k) ?? humanize(k);
       if (plain(v)) {
-        const text = typeof v === "number" && formatNumber ? formatNumber(v) : String(v).trim();
+        const text =
+          typeof v === "number" && locale
+            ? (Math.abs(v) >= 10000 ? grouped : ungrouped)(locale).format(v)
+            : String(v).trim();
         if (!ids && isUuid(text)) continue;
         if (text && (long || (text.length <= 60 && !isUuid(text)))) out.push([name, text]);
       } else if (Array.isArray(v) && v.length > 0 && v.every(plain)) {
@@ -758,4 +763,34 @@ export function delegateUndoLine(t: TFunction, locale: string, d: CardDelegate, 
   return agentName
     ? t("rightHandApprovals.card.undoArchives", { name: agentName, until })
     : t("rightHandApprovals.card.undoSettings", { until });
+}
+
+/** Who it goes to, which editing never changes. */
+export function draftRecipients(t: TFunction, approval: Pick<Approval, "email" | "params" | "connector" | "tool">) {
+  const email = approval.email;
+  if (email) {
+    const to = [...email.to, ...email.cc].join(", ");
+    return to ? t("approval.email.toList", { to }) : "";
+  }
+  const letter = approvalLetter(approval);
+  if (letter) return approvalLetterTo(t, letter);
+  const phone = approval.params.phone;
+  return typeof phone === "string" && phone.trim() ? t("approval.email.toList", { to: phone.trim() }) : "";
+}
+
+/** What approving an edited message does: save a draft, post it, or send it. */
+function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
+  if (approval.email?.verb === "draft" || /(^|_)draft(_|$)/i.test(approval.tool)) return "save";
+  if (/message|send|reply|forward/i.test(approval.tool)) return "send";
+  return /post|tweet|publish/i.test(approval.tool) ? "publish" : "send";
+}
+
+/** The yes of an edited message, in the button's words and, for high risk, in the hold/slide prompt's. */
+export function editedWords(t: TFunction, approval: Pick<Approval, "tool" | "email">) {
+  const kind = editedKind(approval);
+  return {
+    label: t(`approval.draft.${kind}`),
+    hold: kind === "publish" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend"),
+    slide: kind === "publish" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend"),
+  };
 }

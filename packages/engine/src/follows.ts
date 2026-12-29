@@ -1,6 +1,6 @@
-import { and, type Database, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { cachesEnabled } from "./cache";
-import { getChannelCached, getChannelMembersCached } from "./channel-cache";
+import { getChannelCached, getChannelDirectory } from "./channel-cache";
 
 const { threadFollows, messages } = schema;
 
@@ -67,23 +67,19 @@ export function threadReadAtSql(userId: string, root: SQL): SQL {
  * reply only those following the thread or mentioned in it (a reply elsewhere never counts for them). `dm`: the
  * lists to read again.
  */
-export async function activityAudience(
+async function recipients(
   db: Executor,
   channelId: string,
   threadId: string | null,
   mentioned: readonly string[] = [],
   orgId?: string,
 ) {
-  if (!threadId && orgId && cachesEnabled() && !("rollback" in db)) {
-    const [channel, members] = await Promise.all([
-      getChannelCached(db as Database, orgId, channelId),
-      getChannelMembersCached(db as Database, orgId, channelId),
+  if (!threadId && orgId && cachesEnabled(db)) {
+    const [channel, directory] = await Promise.all([
+      getChannelCached(db, orgId, channelId),
+      getChannelDirectory(db, orgId, channelId),
     ]);
-    if (channel) {
-      const userIds = new Set<string>();
-      for (const m of members) if (m.userId) userIds.add(m.userId);
-      return { orgId: channel.orgId, dm: channel.kind === "dm", userIds };
-    }
+    if (channel) return { orgId: channel.orgId, dm: channel.kind === "dm", userIds: directory.users };
   }
   const named =
     mentioned.length > 0
@@ -101,4 +97,15 @@ export async function activityAudience(
       where cm.channel_id = ${channelId}::uuid and cm.user_id is not null ${inThread}`),
   );
   return { orgId: rows[0]?.org_id ?? null, dm: rows[0]?.dm === true, userIds: new Set(rows.map((r) => r.user_id)) };
+}
+
+// The socket server only tests connected people. Keep the shared membership index private.
+export async function activityViewers(...args: Parameters<typeof recipients>) {
+  const { orgId, dm, userIds } = await recipients(...args);
+  return { orgId, dm, includes: (userId: string) => userIds.has(userId) };
+}
+
+export async function activityAudience(...args: Parameters<typeof recipients>) {
+  const { orgId, dm, userIds } = await recipients(...args);
+  return { orgId, dm, userIds: new Set(userIds) };
 }

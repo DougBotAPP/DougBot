@@ -1,5 +1,6 @@
-import { index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { artifacts } from "./storage";
 import { organizations } from "./tenancy";
 
@@ -16,17 +17,11 @@ export const scrollTests = pgTable(
   "scroll_tests",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The maker: who made the link, the only one who reads its answers, revokes it, and whose access serves it. */
-    createdBy: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    createdBy: cascadeText(() => users.id),
     /** The piece, at the version it had when the link was made. */
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    artifactId: cascadeUuid(() => artifacts.id),
     artifactVersion: integer().notNull(),
     /** `image` or `video`: what the feed draws. */
     media: text().notNull(),
@@ -35,8 +30,8 @@ export const scrollTests = pgTable(
     /** What the piece should be understood as offering: never sent to a respondent. */
     offer: text().notNull(),
     tokenHash: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    revokedAt: timestamptz(),
   },
   (t) => [uniqueIndex("scroll_tests_token").on(t.tokenHash), index().on(t.orgId, t.artifactId, t.createdBy)],
 );
@@ -52,18 +47,14 @@ export const scrollTestAnswers = pgTable(
   "scroll_test_answers",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    testId: uuid()
-      .notNull()
-      .references(() => scrollTests.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    testId: cascadeUuid(() => scrollTests.id),
     respondent: text().notNull(),
     recall: text(),
     seen: text().notNull(),
     understood: text(),
     dwellMs: integer(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("scroll_test_answers_respondent").on(t.testId, t.respondent), index().on(t.testId, t.createdAt)],
 );

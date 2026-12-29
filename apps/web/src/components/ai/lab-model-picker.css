@@ -395,10 +395,6 @@ html:not([data-pointer]) .mpl__model:focus-visible {
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
 }
-.mpl__foot-label {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
 /* The chosen model and its effort on one plate, 12 corner: the row on top, the effort under it, open only on the
    row that runs (its slider's glow has room in the plate's padding). */
 .mpl__chosen {

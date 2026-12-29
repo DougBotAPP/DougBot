@@ -10,7 +10,8 @@ import { machineScope, NO_HOME_MESSAGE, toolMachineId } from "../right-hand-seat
 import { replyThreadOf } from "../runs";
 import { NO_COMPUTER_MESSAGE, PREPARING_COMPUTER_MESSAGE, type SandboxDeps } from "../sandbox";
 import { APPROVAL_DETAIL_CHARS } from "../tools/gateway";
-import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { str, withToolErrors } from "../tools/output";
+import type { CallCheck, ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import {
   BRANCH_PUSH_TOOL,
   type BranchBlock,
@@ -30,12 +31,7 @@ import { cloneOnMachine } from "./machine";
 import { parseRepo } from "./repos";
 import { signatureLine, signedBody } from "./signature";
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 export interface GitToolDeps {
   sandbox: SandboxDeps;
@@ -204,74 +200,70 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
             required: ["repo"],
             additionalProperties: false,
           },
-          async execute(input, c) {
-            try {
-              const repo = parseRepo(str(input.repo));
-              if (!repo) return { content: "repo must be owner/name", isError: true };
-              const given = str(input.dir).trim();
-              if (given.startsWith("/") || given.split(/[\\/]/).includes("..") || /^[A-Za-z]:/.test(given))
-                return { content: "dir must stay in the workspace", isError: true };
-              const [agent, mission] = await Promise.all([getAgentCached(c.db, c.orgId, c.agentId), missionOfRun(c)]);
-              // A connected machine (not in a mission's own folder): through the proxy with our credential.
-              const machineId = await toolMachineId(c.db, agent);
-              if (agent && machineId && !mission) {
-                const machines = deps.sandbox.machines;
-                const git = deps.sandbox.git;
-                if (!machines || !git) return { content: "Connected computers are not available here.", isError: true };
-                // The right hand clones into the seat its run works in, a person's own or the shared one (ADR 0175).
-                const scope = await machineScope(machines.hub, c, machineId);
-                const r = await cloneOnMachine(
-                  {
-                    db: c.db,
-                    hub: machines.hub,
-                    git,
-                    github: deps.app ? { app: deps.app, http: github } : null,
-                    ...(deps.sandbox.now ? { now: deps.sandbox.now } : {}),
-                  },
-                  { orgId: c.orgId, agentId: c.agentId, machineId, scope },
-                  {
-                    repo: `${repo.owner}/${repo.repo}`,
-                    ...(given ? { dir: given } : {}),
-                    ...(c.signal ? { signal: c.signal } : {}),
-                    onOutput: progressPublisher(deps.pubsub, c),
-                  },
-                );
-                const where = r.path ?? r.dir;
-                if (r.status === "cloning") {
-                  return {
-                    content: `${r.repo} is still downloading into ${where} on your computer (${r.message ?? "in progress"}). It goes on by itself; call git_clone again for it when you need the code, to wait for it.`,
-                    data: { repo: r.repo, dir: r.dir, machineId, status: r.status },
-                  };
-                }
-                if (r.status === "failed" && !r.head) {
-                  return { content: `git clone failed: ${r.message ?? "unknown error"}`, isError: true };
-                }
-                const what =
-                  r.status === "cloned"
-                    ? `Cloned ${r.repo} into ${where}`
-                    : r.status === "failed"
-                      ? `${r.repo} is already at ${where}, but it couldn't be updated (${r.message ?? "unknown error"})`
-                      : `${r.repo} was already at ${where}; updated it`;
+          execute: withToolErrors(async (input, c) => {
+            const repo = parseRepo(str(input.repo));
+            if (!repo) return { content: "repo must be owner/name", isError: true };
+            const given = str(input.dir).trim();
+            if (given.startsWith("/") || given.split(/[\\/]/).includes("..") || /^[A-Za-z]:/.test(given))
+              return { content: "dir must stay in the workspace", isError: true };
+            const [agent, mission] = await Promise.all([getAgentCached(c.db, c.orgId, c.agentId), missionOfRun(c)]);
+            // A connected machine (not in a mission's own folder): through the proxy with our credential.
+            const machineId = await toolMachineId(c.db, agent);
+            if (agent && machineId && !mission) {
+              const machines = deps.sandbox.machines;
+              const git = deps.sandbox.git;
+              if (!machines || !git) return { content: "Connected computers are not available here.", isError: true };
+              // The right hand clones into the seat its run works in, a person's own or the shared one (ADR 0175).
+              const scope = await machineScope(machines.hub, c, machineId);
+              const r = await cloneOnMachine(
+                {
+                  db: c.db,
+                  hub: machines.hub,
+                  git,
+                  github: deps.app ? { app: deps.app, http: github } : null,
+                  ...(deps.sandbox.now ? { now: deps.sandbox.now } : {}),
+                },
+                { orgId: c.orgId, agentId: c.agentId, machineId, scope },
+                {
+                  repo: `${repo.owner}/${repo.repo}`,
+                  ...(given ? { dir: given } : {}),
+                  ...(c.signal ? { signal: c.signal } : {}),
+                  onOutput: progressPublisher(deps.pubsub, c),
+                },
+              );
+              const where = r.path ?? r.dir;
+              if (r.status === "cloning") {
                 return {
-                  content: `${what} (branch ${r.branch ?? "?"}${r.head ? ` at ${r.head}` : ""}${r.message && r.status !== "failed" ? `; ${r.message}` : ""}).\nWork there (cd ${where}); create a branch agentes/${agent.handle}/<topic> to push, then open_pull_request.`,
+                  content: `${r.repo} is still downloading into ${where} on your computer (${r.message ?? "in progress"}). It goes on by itself; call git_clone again for it when you need the code, to wait for it.`,
                   data: { repo: r.repo, dir: r.dir, machineId, status: r.status },
                 };
               }
-              if (mission) {
-                return {
-                  content: mission.machineId
-                    ? "In a mission, work in the mission's own folder on its computer (its repository is set up there)."
-                    : "This mission has no computer yet: its owner chooses one first.",
-                  isError: true,
-                };
+              if (r.status === "failed" && !r.head) {
+                return { content: `git clone failed: ${r.message ?? "unknown error"}`, isError: true };
               }
-              if (isRightHand(agent)) return { content: NO_HOME_MESSAGE, isError: true };
-              const preparing = await computerPreparing({ ...deps.sandbox, db: c.db }, c.orgId);
-              return { content: preparing ? PREPARING_COMPUTER_MESSAGE : NO_COMPUTER_MESSAGE, isError: true };
-            } catch (error) {
-              return failed(error);
+              const what =
+                r.status === "cloned"
+                  ? `Cloned ${r.repo} into ${where}`
+                  : r.status === "failed"
+                    ? `${r.repo} is already at ${where}, but it couldn't be updated (${r.message ?? "unknown error"})`
+                    : `${r.repo} was already at ${where}; updated it`;
+              return {
+                content: `${what} (branch ${r.branch ?? "?"}${r.head ? ` at ${r.head}` : ""}${r.message && r.status !== "failed" ? `; ${r.message}` : ""}).\nWork there (cd ${where}); create a branch agentes/${agent.handle}/<topic> to push, then open_pull_request.`,
+                data: { repo: r.repo, dir: r.dir, machineId, status: r.status },
+              };
             }
-          },
+            if (mission) {
+              return {
+                content: mission.machineId
+                  ? "In a mission, work in the mission's own folder on its computer (its repository is set up there)."
+                  : "This mission has no computer yet: its owner chooses one first.",
+                isError: true,
+              };
+            }
+            if (isRightHand(agent)) return { content: NO_HOME_MESSAGE, isError: true };
+            const preparing = await computerPreparing({ ...deps.sandbox, db: c.db }, c.orgId);
+            return { content: preparing ? PREPARING_COMPUTER_MESSAGE : NO_COMPUTER_MESSAGE, isError: true };
+          }),
         },
         {
           name: "open_pull_request",
@@ -296,58 +288,54 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
             additionalProperties: false,
           },
           describe: (input) => ({ title: `Open a pull request in ${str(input.repo)}: ${str(input.title)}` }),
-          async execute(input, c) {
-            try {
-              const repo = parseRepo(str(input.repo));
-              if (!repo) return { content: "repo must be owner/name", isError: true };
-              const token = await githubToken(deps, github, { db: c.db, orgId: c.orgId }, connection, repo, {
-                pull_requests: "write",
-                contents: "read",
-              });
-              if (!token) return { content: noTokenMessage(connection, `${repo.owner}/${repo.repo}`), isError: true };
-              const headers = { ...githubHeaders(token), "content-type": "application/json" };
-              let base = str(input.base);
-              if (!base) {
-                const info = await github.fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}`, { headers });
-                if (!info.ok)
-                  return { content: `GitHub answered ${info.status} for ${repo.owner}/${repo.repo}`, isError: true };
-                base = ((await info.json()) as { default_branch?: string }).default_branch ?? "main";
-              }
-              const res = await github.fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}/pulls`, {
-                method: "POST",
-                headers,
-                body: JSON.stringify({
-                  title: str(input.title),
-                  head: str(input.branch),
-                  base,
-                  body: signedBody(str(input.body), await signatureLine(c.db, c)),
-                  draft: input.draft === true,
-                }),
-              });
-              const body = (await res.json().catch(() => ({}))) as {
-                html_url?: string;
-                number?: number;
-                message?: string;
-                errors?: { message?: string }[];
-              };
-              if (!res.ok) {
-                const why = [body.message, ...(body.errors ?? []).map((e) => e.message)].filter(Boolean).join("; ");
-                return { content: `GitHub refused the pull request (${res.status}): ${why}`, isError: true };
-              }
-              if (typeof body.number === "number")
-                await recordGitHubItem(c, {
-                  repo: `${repo.owner}/${repo.repo}`,
-                  number: body.number,
-                  authored: true,
-                }).catch(() => {});
-              return {
-                content: `Opened PR #${body.number}: ${body.html_url}`,
-                data: { pullRequest: { number: body.number, url: body.html_url, repo: `${repo.owner}/${repo.repo}` } },
-              };
-            } catch (error) {
-              return failed(error);
+          execute: withToolErrors(async (input, c) => {
+            const repo = parseRepo(str(input.repo));
+            if (!repo) return { content: "repo must be owner/name", isError: true };
+            const token = await githubToken(deps, github, { db: c.db, orgId: c.orgId }, connection, repo, {
+              pull_requests: "write",
+              contents: "read",
+            });
+            if (!token) return { content: noTokenMessage(connection, `${repo.owner}/${repo.repo}`), isError: true };
+            const headers = { ...githubHeaders(token), "content-type": "application/json" };
+            let base = str(input.base);
+            if (!base) {
+              const info = await github.fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}`, { headers });
+              if (!info.ok)
+                return { content: `GitHub answered ${info.status} for ${repo.owner}/${repo.repo}`, isError: true };
+              base = ((await info.json()) as { default_branch?: string }).default_branch ?? "main";
             }
-          },
+            const res = await github.fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}/pulls`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                title: str(input.title),
+                head: str(input.branch),
+                base,
+                body: signedBody(str(input.body), await signatureLine(c.db, c)),
+                draft: input.draft === true,
+              }),
+            });
+            const body = (await res.json().catch(() => ({}))) as {
+              html_url?: string;
+              number?: number;
+              message?: string;
+              errors?: { message?: string }[];
+            };
+            if (!res.ok) {
+              const why = [body.message, ...(body.errors ?? []).map((e) => e.message)].filter(Boolean).join("; ");
+              return { content: `GitHub refused the pull request (${res.status}): ${why}`, isError: true };
+            }
+            if (typeof body.number === "number")
+              await recordGitHubItem(c, {
+                repo: `${repo.owner}/${repo.repo}`,
+                number: body.number,
+                authored: true,
+              }).catch(() => {});
+            return {
+              content: `Opened PR #${body.number}: ${body.html_url}`,
+              data: { pullRequest: { number: body.number, url: body.html_url, repo: `${repo.owner}/${repo.repo}` } },
+            };
+          }),
         },
         {
           name: DELETE_BRANCHES_TOOL,
@@ -375,38 +363,34 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
             };
           },
           checkCall: deleteCheck,
-          async execute(input, c) {
-            try {
-              const repo = parseRepo(str(input.repo));
-              if (!repo) return { content: "repo must be owner/name", isError: true };
-              const token = await tokenFor(c, repo, "write");
-              if (!token) return { content: noTokenMessage(connection, `${repo.owner}/${repo.repo}`), isError: true };
-              const deleted: string[] = [];
-              const missed: string[] = [];
-              // One at a time: parallel ref updates in one repository may conflict on GitHub.
-              for (const branch of strings(input.branches)) {
-                const res = await github
-                  .fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}/git/refs/heads/${branchPath(branch)}`, {
-                    method: "DELETE",
-                    headers: githubHeaders(token),
-                  })
-                  .catch(() => null);
-                if (res?.status === 204) deleted.push(branch);
-                else missed.push(`${branch} (${res ? `GitHub answered ${res.status}` : "no answer"})`);
-              }
-              const lines = [
-                ...(deleted.length > 0 ? [`Deleted on GitHub: ${deleted.join(", ")}.`] : []),
-                ...(missed.length > 0 ? [`Not deleted: ${missed.join(", ")}.`] : []),
-              ];
-              return {
-                content: lines.join("\n"),
-                ...(missed.length > 0 ? { isError: true } : {}),
-                data: { repo: `${repo.owner}/${repo.repo}`, deleted, failed: missed },
-              };
-            } catch (error) {
-              return failed(error);
+          execute: withToolErrors(async (input, c) => {
+            const repo = parseRepo(str(input.repo));
+            if (!repo) return { content: "repo must be owner/name", isError: true };
+            const token = await tokenFor(c, repo, "write");
+            if (!token) return { content: noTokenMessage(connection, `${repo.owner}/${repo.repo}`), isError: true };
+            const deleted: string[] = [];
+            const missed: string[] = [];
+            // One at a time: parallel ref updates in one repository may conflict on GitHub.
+            for (const branch of strings(input.branches)) {
+              const res = await github
+                .fetch(`${github.apiUrl}/repos/${repo.owner}/${repo.repo}/git/refs/heads/${branchPath(branch)}`, {
+                  method: "DELETE",
+                  headers: githubHeaders(token),
+                })
+                .catch(() => null);
+              if (res?.status === 204) deleted.push(branch);
+              else missed.push(`${branch} (${res ? `GitHub answered ${res.status}` : "no answer"})`);
             }
-          },
+            const lines = [
+              ...(deleted.length > 0 ? [`Deleted on GitHub: ${deleted.join(", ")}.`] : []),
+              ...(missed.length > 0 ? [`Not deleted: ${missed.join(", ")}.`] : []),
+            ];
+            return {
+              content: lines.join("\n"),
+              ...(missed.length > 0 ? { isError: true } : {}),
+              data: { repo: `${repo.owner}/${repo.repo}`, deleted, failed: missed },
+            };
+          }),
         },
         {
           name: BRANCH_PUSH_TOOL,

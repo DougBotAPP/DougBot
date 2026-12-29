@@ -5,12 +5,7 @@ import { appDocsUrl, BRAND_SITE, DOWNLOAD_URL } from "../src/docs";
 import { loadStrings } from "../src/load";
 import { LOCALE_CODES } from "../src/locale";
 
-/** Every string of a tree, with where it is. */
-function leaves(node: unknown, path = ""): [string, string][] {
-  if (typeof node === "string") return [[path, node]];
-  if (!node || typeof node !== "object") return [];
-  return Object.entries(node).flatMap(([key, value]) => leaves(value, path ? `${path}.${key}` : key));
-}
+import { leaves } from "./leaves";
 
 /**
  * Where the original project's name stays (`KEPT_KEYS`): the license's attribution, and agentes.chat's own import card,

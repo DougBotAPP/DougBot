@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { SpeechEngine } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   ARCHIVE_REVIEW_TOOL,
   addReviewNote,
@@ -263,39 +264,51 @@ describe("video review", () => {
     expect(none?.content).toContain('Nothing in Review matches "inexistente"');
   });
 
-  test("changes asked reach the agent that sent the piece even where its @mention wakes nobody, and it reads the notes", async () => {
-    f = await setup();
-    const sent = await sendForReview(deps(), ctx(), {
-      artifactId: (await video("post-semana.mp4")).id,
-      title: "Post da semana",
-    });
-    const area = { version: 1, atMs: 2_000, x: 0.75, y: 0.5, areaWidth: 0.5, areaHeight: 1, body: "logo maior" };
-    await addReviewNote(deps(), f.owner.id, f.org.id, sent.review.id, area);
-    expect((await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id)).notes).toMatchObject([area]);
-    // The agent left the conversation the card is in: its @mention there starts no run.
-    await f.db
-      .delete(schema.channelMembers)
-      .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, f.agent.id)));
-    await decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, { decision: "changes" });
-    const notice = await lastMessage();
-    expect(notice?.authorAgentId).toBe(f.agent.id);
-    expect((notice?.meta as { notice?: { kind?: string } } | undefined)?.notice?.kind).toBe("review_decision");
-    const runs = await f.db
-      .select()
-      .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.agentId, f.agent.id), eq(schema.agentRuns.triggerMessageId, notice?.id ?? "")));
-    expect(runs).toHaveLength(1);
+  test.each([0, 1, 7])(
+    "a587bd9440: when mentions wake nobody the author receives one run and all notes (%i extra)",
+    async (count) => {
+      f = await setup();
+      const sent = await sendForReview(deps(), ctx(), {
+        artifactId: (await video("post-semana.mp4")).id,
+        title: "Post da semana",
+      });
+      const area = { version: 1, atMs: 2_000, x: 0.75, y: 0.5, areaWidth: 0.5, areaHeight: 1, body: "logo maior" };
+      await addReviewNote(deps(), f.owner.id, f.org.id, sent.review.id, area);
+      expect((await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id)).notes).toMatchObject([area]);
+      const extra = Array.from({ length: count }, (_, i) => ({
+        version: 1,
+        body: `Change [${i}]`,
+        atMs: i % 2 ? null : i * 1000,
+      }));
+      for (const n of extra) await addReviewNote(deps(), f.owner.id, f.org.id, sent.review.id, n);
+      // The agent left the conversation the card is in: its @mention there starts no run.
+      await f.db
+        .delete(schema.channelMembers)
+        .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, f.agent.id)));
+      await decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, { decision: "changes" });
+      const notice = await lastMessage();
+      expect(notice?.authorAgentId).toBe(f.agent.id);
+      expect((notice?.meta as { notice?: { kind?: string } } | undefined)?.notice?.kind).toBe("review_decision");
+      const runs = await f.db
+        .select()
+        .from(schema.agentRuns)
+        .where(and(eq(schema.agentRuns.agentId, f.agent.id), eq(schema.agentRuns.triggerMessageId, notice?.id ?? "")));
+      expect(runs).toHaveLength(1);
 
-    // The notes, with where and by whom, for the next version.
-    const tool = (await createVideoReviewToolSource(deps()).tools(ctx() as never)).find(
-      (t) => t.name === "read_review",
-    );
-    const out = await tool?.execute({ review_id: sent.review.id }, ctx() as never);
-    expect(out?.content).toContain("V1, 0:02.0 [área na tela: 50% a 100% da esquerda, 0% a 100% do topo]");
-    expect(out?.content).toContain("sent with a decision: logo maior");
-    const missing = await tool?.execute({ review_id: crypto.randomUUID() }, ctx() as never);
-    expect(missing?.content).toContain("No piece in Review has the id");
-  });
+      // The notes, with where and by whom, for the next version.
+      const tool = (await createVideoReviewToolSource(deps()).tools(ctx() as never)).find(
+        (t) => t.name === "read_review",
+      );
+      const out = await tool?.execute({ review_id: sent.review.id }, ctx() as never);
+      expect(out?.content).toContain("V1, 0:02.0 [área na tela: 50% a 100% da esquerda, 0% a 100% do topo]");
+      exhaust([area, ...extra], (n) => {
+        expect(out?.content?.split(`sent with a decision: ${n.body}`)).toHaveLength(2);
+        expect(notice?.body).toContain(n.body);
+      });
+      const missing = await tool?.execute({ review_id: crypto.randomUUID() }, ctx() as never);
+      expect(missing?.content).toContain("No piece in Review has the id");
+    },
+  );
 
   test("the agent archives its own piece as a person asked, never another's, and its files stay", async () => {
     f = await setup();

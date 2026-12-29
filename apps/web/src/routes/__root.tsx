@@ -2,7 +2,7 @@ import { instanceQuery, meQuery, useApi, useClientLook, useMe } from "@dougbot/c
 import { setClientProductName } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RouterContext } from "@/app/router-context";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
@@ -15,9 +15,10 @@ import { afterBoot } from "@/lib/after-boot";
 import { subscribeContextMenuDemand } from "@/lib/context-menu";
 import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop-env";
 import { dispatchPushOpen } from "@/lib/push-open-core";
+import { lazyNamed } from "@/lib/ready-lazy";
 import { firstScreenPainted } from "@/lib/vitals";
 
-const LazyNotFound = lazy(() => import("@/components/NotFoundScreen").then((m) => ({ default: m.NotFoundScreen })));
+const LazyNotFound = lazyNamed(() => import("@/components/NotFoundScreen"), "NotFoundScreen");
 
 function NotFoundFallback() {
   return (
@@ -27,9 +28,7 @@ function NotFoundFallback() {
   );
 }
 
-const LazyContextMenuHost = lazy(() =>
-  import("@/components/DesktopMenus").then((m) => ({ default: m.ContextMenuHost })),
-);
+const LazyContextMenuHost = lazyNamed(() => import("@/components/DesktopMenus"), "ContextMenuHost");
 
 function LazyContextMenu() {
   const [needed, setNeeded] = useState(inDesktopApp);
@@ -47,9 +46,7 @@ function LazyContextMenu() {
 
 // An account on its way out sees only this screen: it brings the deletion and sign-in forms, which no other page of the
 // first load needs, so it loads when an account has a deletion date (ADR 0088).
-const AccountDeletingScreen = lazy(() =>
-  import("@/components/Standing").then((m) => ({ default: m.AccountDeletingScreen })),
-);
+const AccountDeletingScreen = lazyNamed(() => import("@/components/Standing"), "AccountDeletingScreen");
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: Root,

@@ -23,14 +23,9 @@ import {
   startOAuth,
 } from "../src";
 import { agentMailPolicy } from "../src/mail/policies";
-import { type Fixture, SECRET, setup } from "./fixtures";
+import { SECRET, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const cur = f;
-  f = undefined as unknown as Fixture;
-  await cur?.close();
-});
+const setup = setupEach(afterEach);
 
 const OAUTH_APPS: OAuthApps = {
   "google-workspace": {
@@ -130,7 +125,7 @@ function createGoogleMailHttpMock() {
 
 describe("unified native Gmail sync, coexistence, migration, polling, and watch renewal", () => {
   test("coexistence with active Composio Gmail and lossless migration preserve policies, watches, and scopes", async () => {
-    f = await setup();
+    const f = await setup();
     const { http, state } = createGoogleMailHttpMock();
     const box = createFakeMailConnector();
     const composio = createFakeComposioClient();
@@ -236,7 +231,7 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
   });
 
   test("pollMailWatches advances history.list cursor, recovers from 404 expired historyId, and renewGoogleMailWatches renews expiring watches", async () => {
-    f = await setup();
+    const f = await setup();
     const { http, state } = createGoogleMailHttpMock();
     const googleAdapter = createGoogleMailAdapter({ fetch: http });
     const mail: MailAdapters = { composio: null, google: googleAdapter, imap: null };

@@ -11,7 +11,7 @@ import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
 import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
-import { type LocalCopy, openShareSheet } from "./saving";
+import type { LocalCopy } from "./saving";
 
 /**
  * Getting at a file's bytes: the short-lived download link (with the session when the link is ours),
@@ -173,16 +173,17 @@ export async function localCopy(
   return { uri: done.uri, source };
 }
 
-/** The system share sheet with the real file (Salvar imagem, Salvar em Arquivos, other apps). */
-export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<void> {
+/** The share sheet receives the original title and optional MIME. Downloads require both a safe name and a MIME. */
+export async function downloadFile(
+  api: ApiClient,
+  orgId: string,
+  a: ArtifactDetail,
+  sharing = false,
+): Promise<LocalCopy> {
   const { uri, source } = await localCopy(api, orgId, a);
-  await openShareSheet({ uri, name: source.name, mime: source.mime ?? "" });
-}
-
-/** The copy Baixar keeps on the phone (`useKeepOnPhone`), named as the share sheet names it. */
-export async function downloadFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<LocalCopy> {
-  const { uri, source } = await localCopy(api, orgId, a);
-  return { uri, name: safeFileName(source.name), mime: source.mime || "application/octet-stream" };
+  return sharing
+    ? { uri, name: source.name, mime: source.mime ?? "" }
+    : { uri, name: safeFileName(source.name), mime: source.mime || "application/octet-stream" };
 }
 
 /** The app's logo from this server, through the system's share sheet (which saves it too): GitHub takes it by hand. */
@@ -191,15 +192,6 @@ export async function shareAppLogo(): Promise<void> {
   const file = new File(Paths.cache, "dougbot.png");
   const done = await File.downloadFileAsync(`${serverUrl()}/icon-512.png`, file, { idempotent: true });
   await Sharing.shareAsync(done.uri, Platform.OS === "android" ? { mimeType: "image/png" } : {});
-}
-
-/** Salvar em Fotos: add-only access (never reads the library). False when the person said no. */
-export async function saveToPhotos(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<boolean> {
-  const perm = await MediaLibrary.requestPermissionsAsync(true, ["photo"]);
-  if (!perm.granted) return false;
-  const { uri } = await localCopy(api, orgId, a);
-  await MediaLibrary.Asset.create(uri);
-  return true;
 }
 
 /**

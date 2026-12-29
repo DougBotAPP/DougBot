@@ -1,4 +1,5 @@
 import type { GoogleDocView } from "@dougbot/client";
+import { diffBounds, diffLines } from "@dougbot/ui/diff";
 
 type Paragraph = GoogleDocView["paragraphs"][number];
 
@@ -22,54 +23,38 @@ const COMPARED = 400;
  */
 export function carryKeys(prev: KeyedParagraphs | null, paragraphs: Paragraph[]): KeyedParagraphs {
   const words = paragraphs.map(wordsOf);
-  const keys: (string | undefined)[] = words.map(() => undefined);
+  const keys: (string | undefined)[] = new Array(words.length);
   let next = prev?.next ?? 0;
   if (prev) {
     const old = prev.words;
-    let head = 0;
-    while (head < old.length && head < words.length && old[head] === words[head]) {
-      keys[head] = prev.keys[head];
-      head++;
-    }
-    let tail = 0;
-    while (
-      tail < old.length - head &&
-      tail < words.length - head &&
-      old[old.length - 1 - tail] === words[words.length - 1 - tail]
-    ) {
-      keys[words.length - 1 - tail] = prev.keys[old.length - 1 - tail];
-      tail++;
-    }
-    let from = head;
-    let at = head;
+    const { start, endA, endB } = diffBounds(old, words);
+    for (let i = 0; i < start; i++) keys[i] = prev.keys[i];
+    for (let i = 0; i < old.length - endA; i++) keys[endB + i] = prev.keys[endA + i];
+    let from = start;
+    let at = start;
     const gap = (oldEnd: number, newEnd: number) => {
       while (from < oldEnd && at < newEnd) keys[at++] = prev.keys[from++];
     };
-    for (const [i, j] of common(old.slice(head, old.length - tail), words.slice(head, words.length - tail))) {
-      gap(head + i, head + j);
-      keys[head + j] = prev.keys[head + i];
-      from = head + i + 1;
-      at = head + j + 1;
+    if (endA > start && endB > start && endA - start <= COMPARED && endB - start <= COMPARED) {
+      // Blank paragraphs never anchor the middle, but their positions still affect ties.
+      // Prefix every new paragraph and only nonempty old ones so the two blanks cannot match.
+      const a = old.slice(start, endA).map((text) => text && ` ${text}`);
+      const b = words.slice(start, endB).map((text) => ` ${text}`);
+      let i = start;
+      let j = start;
+      for (const { kind } of diffLines(a, b)) {
+        if (kind === "same") {
+          gap(i, j);
+          keys[j] = prev.keys[i];
+          from = i + 1;
+          at = j + 1;
+        }
+        if (kind !== "add") i++;
+        if (kind !== "del") j++;
+      }
     }
-    gap(old.length - tail, words.length - tail);
+    gap(endA, endB);
   }
-  return { words, keys: keys.map((k) => k ?? `p${next++}`), next };
-}
-
-/** The longest run of equal, non-empty paragraphs the two hold in the same order, as pairs of places. */
-function common(a: string[], b: string[]): [number, number][] {
-  if (a.length === 0 || b.length === 0 || a.length > COMPARED || b.length > COMPARED) return [];
-  const w = b.length + 1;
-  const best = new Uint16Array((a.length + 1) * w);
-  const at = (i: number, j: number) => best[i * w + j] as number;
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      best[i * w + j] = a[i] && a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
-  const pairs: [number, number][] = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
-    if (a[i] && a[i] === b[j]) pairs.push([i++, j++]);
-    else if (at(i + 1, j) >= at(i, j + 1)) i++;
-    else j++;
-  }
-  return pairs;
+  for (let i = 0; i < keys.length; i++) keys[i] ??= `p${next++}`;
+  return { words, keys: keys as string[], next };
 }

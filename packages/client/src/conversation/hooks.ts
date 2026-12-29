@@ -1,9 +1,9 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useApiMutation } from "../api/api-hooks";
+import { useApiChange, useApiMutation, useRefreshOnSuccess } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
-import { keys } from "../api/keys";
+import { invalidate, keys } from "../api/keys";
 import { latestOfTab, reopenedLocally, sessionRootKey } from "../lib/session-tabs";
 import {
   type CompactConversationInput,
@@ -254,14 +254,14 @@ export function useContextStatus(
 
 /** Triggers manual context compaction (`/compact [instructions]`) and refreshes `/context`. */
 export function useCompactConversation(orgId: string, channelId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input?: CompactConversationInput) => {
+  return useRefreshOnSuccess(
+    ["org", orgId, "channel", channelId, "context-status"],
+    (api, input?: CompactConversationInput) => {
       const fn = sessionsOf(api).compact;
       if (!fn) throw new Error("This server does not support /compact");
       return fn(orgId, channelId, input);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
-  }));
+  );
 }
 
 /** Whether the Doug here can call for me, and my own number. */
@@ -277,10 +277,9 @@ export function usePhoneCallReadiness(orgId: string, enabled = true) {
 
 /** Asks the Doug for a call; my number, given once, is kept (the readiness reads it again). */
 export function useRequestPhoneCall(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: PhoneCallRequest) => callsOf(api).request(orgId, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: callKeys.ready(orgId) }),
-  }));
+  return useRefreshOnSuccess(callKeys.ready(orgId), (api, input: PhoneCallRequest) =>
+    callsOf(api).request(orgId, input),
+  );
 }
 
 /** One call, updated live over WebSocket and polled while active as a fallback. */
@@ -296,26 +295,26 @@ export function usePhoneCall(orgId: string, callId: string | null) {
 
 /** Hangs up an active phone call cleanly. */
 export function useEndPhoneCall(orgId: string, callId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: () => {
+  return useApiChange(
+    (api) => {
       const end = callsOf(api).end;
       if (!end) throw new Error("This server doesn't support ending phone calls");
       return end(orgId, callId);
     },
-    onSuccess: (call) => qc.setQueryData(callKeys.one(orgId, callId), call),
-  }));
+    (qc, call) => qc.setQueryData(callKeys.one(orgId, callId), call),
+  );
 }
 
 /** Takes over an active phone call live (in-app PCM relay or phone bridge). */
 export function useTakeOverPhoneCall(orgId: string, callId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input?: { mode?: "relay" | "phone"; sampleRate?: number }) => {
+  return useApiChange(
+    (api, input?: { mode?: "relay" | "phone"; sampleRate?: number }) => {
       const takeOver = callsOf(api).takeOver;
       if (!takeOver) throw new Error("This server doesn't support taking over phone calls");
       return takeOver(orgId, callId, input);
     },
-    onSuccess: (res) => qc.setQueryData(callKeys.one(orgId, callId), res.call),
-  }));
+    (qc, res) => qc.setQueryData(callKeys.one(orgId, callId), res.call),
+  );
 }
 
 /** My own phone number and Verified Caller ID status for this workspace's line. */
@@ -334,30 +333,28 @@ export function usePhoneCallerId(orgId: string, enabled = true) {
 
 /** Starts 1-step Caller ID verification for the user's own number. */
 export function useVerifyCallerId(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (number: string) => {
+  return useApiChange(
+    (api, number: string) => {
       const verify = callsOf(api).verifyCallerId;
       if (!verify) throw new Error("This server doesn't support caller ID verification");
       return verify(orgId, number);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
-      void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+    (qc) => {
+      invalidate(qc, callKeys.callerId(orgId), callKeys.ready(orgId));
     },
-  }));
+  );
 }
 
 /** Enables or disables calling with the user's verified number on eligible calls. */
 export function useSetUseCallerId(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (enabled: boolean) => {
+  return useApiChange(
+    (api, enabled: boolean) => {
       const setUse = callsOf(api).setUseCallerId;
       if (!setUse) throw new Error("This server doesn't support caller ID preferences");
       return setUse(enabled);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
-      void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+    (qc) => {
+      invalidate(qc, callKeys.callerId(orgId), callKeys.ready(orgId));
     },
-  }));
+  );
 }

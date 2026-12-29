@@ -3,7 +3,7 @@ import { asc, eq, schema } from "@dougbot/db";
 import type { ModelRequest, SystemBlock, ToolSpec } from "@dougbot/providers";
 import { drainOutbox, postPersonMessage } from "../src";
 import { prefixCheck, prefixHashes } from "../src/prompt-prefix";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * ADR 0050, "Measure": every API brain call hashes its prompt-cache prefix segment by segment, and its
@@ -89,15 +89,10 @@ test("nothing before to compare with: hashes only", () => {
   expect(prefixCheck(a, { model: 1 } as never)).toEqual({ hashes: a });
 });
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 test("engine: each model_call step says where the prefix broke since the agent's run before in the same place", async () => {
-  f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"] }) });
   for (const body of ["@dev oi", "@dev e agora?", "@dev e depois?"]) {
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
     await drainOutbox(f.db, f.handlers);

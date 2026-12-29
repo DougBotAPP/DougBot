@@ -122,11 +122,13 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
   const search = useDeferredValue(q.trim());
   const pages = useMemo(() => tree.data ?? [], [tree.data]);
   const home = useMemo(() => wikiHome(pages, folder), [pages, folder]);
-  const found = useMemo(
-    () => searchWiki(folder ? pages.filter((p) => inFolder(p, folder)) : pages, search),
-    [pages, folder, search],
+  const searching = Boolean(search);
+  const scope = useMemo(
+    () => (searching && folder ? pages.filter((p) => p.folder === folder || p.folder.startsWith(`${folder}/`)) : pages),
+    [pages, folder, searching],
   );
-  const map = useMemo(() => (graph.data ? pagesMap(graph.data) : null), [graph.data]);
+  const found = useMemo(() => searchWiki(scope, search), [scope, search]);
+  const map = graph.data ? pagesMap(graph.data) : null;
   // The home's sky keeps the most linked pages (the whole graph is one tap away); it opens on the most linked of
   // all, the heart of the wiki, where its lines start drawing from.
   const sky = useMemo(() => (map ? strongest(map, HOME_STARS) : null), [map]);
@@ -164,17 +166,21 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
       />
     );
   };
-  const inThisFolder = folder ? pages.filter((p) => inFolder(p, folder)).length : 0;
+  const inThisFolder = home?.count ?? 0;
   // Each page once: a pinned page is under Fixadas only, a page read lately under Continuar lendo only.
-  const pinnedIds = new Set((home?.pinned ?? []).map((p) => p.id));
-  const reading = folder
-    ? []
-    : continueReading(
-        pages.filter((p) => !pinnedIds.has(p.id)),
-        recents[orgId] ?? [],
-      );
-  const readingIds = new Set(reading.map((p) => p.id));
-  const loose = (home?.pages ?? []).filter((p) => !pinnedIds.has(p.id) && !readingIds.has(p.id));
+  const [reading, loose] = useMemo(() => {
+    if (!home || folder) return [[], home?.pages ?? []] as const;
+    const excluded = new Set(home.pinned.map((p) => p.id));
+    const slugs = recents[orgId];
+    const reading = slugs?.length
+      ? continueReading(
+          pages.filter((p) => !excluded.has(p.id)),
+          slugs,
+        )
+      : [];
+    for (const p of reading) excluded.add(p.id);
+    return [reading, home.pages.filter((p) => !excluded.has(p.id))] as const;
+  }, [folder, home, orgId, pages, recents]);
   const choosable = search ? found : (home?.pages ?? []);
   // Only with links: a sky of lone dots says nothing.
   const hasMap = Boolean(sky && star && !folder && sky.links.length > 0);
@@ -407,8 +413,6 @@ const HOME_STARS = 24;
 /** A page's small sky of itself and its neighbours. */
 const AROUND_HEIGHT = 168;
 
-const inFolder = (p: WikiPageSummary, folder: string) => p.folder === folder || p.folder.startsWith(`${folder}/`);
-
 /** A page's tile: a lock when only admins edit it, a pin under Fixadas. */
 function PageTile({ page, icon }: { page: Pick<WikiPageSummary, "locked">; icon?: "pin" | undefined }) {
   return <Tile icon={page.locked ? "lock" : (icon ?? "file")} size={ROW_TILE} />;
@@ -467,16 +471,17 @@ function WikiPage({ slug }: { slug: string }) {
   const readers = useMemo(() => p?.reads?.agents ?? [], [p?.reads?.agents]);
   // The page and the pages it touches, as the home's sky: drawn when it has two neighbours or more (one line alone
   // says less than the rows under it).
+  const opened = p?.slug;
   const around = useMemo(() => {
-    if (!graph.data || !p) return null;
-    const near = aroundStar(pagesMap(graph.data), p.slug);
+    if (!graph.data || !opened) return null;
+    const near = aroundStar(pagesMap(graph.data), opened);
     return near.stars.length > 2 ? near : null;
-  }, [graph.data, p]);
+  }, [graph.data, opened]);
   const linksOut = useMemo(() => {
-    if (!graph.data || !p) return [];
+    if (!graph.data || !opened) return [];
     const bySlug = new Map(pages.map((x) => [x.slug, x]));
-    return linksOutOf(graph.data, p.slug).flatMap((slug) => bySlug.get(slug) ?? []);
-  }, [graph.data, p, pages]);
+    return linksOutOf(graph.data, opened).flatMap((slug) => bySlug.get(slug) ?? []);
+  }, [graph.data, opened, pages]);
   const body = useMemo(() => (p ? withoutTitleHeading(p.body, p.title) : ""), [p]);
   // A neighbour tapped in the small sky: its lines light, then it opens; back here, the page is the heart again.
   const [neighbour, setNeighbour] = useState<string | null>(null);
@@ -490,7 +495,6 @@ function WikiPage({ slug }: { slug: string }) {
     [],
   );
   // Opened: first under the wiki home's Continuar lendo.
-  const opened = p?.slug;
   useEffect(() => {
     if (opened) writeValueSync(STORED.wikiRecent, JSON.stringify(withRecent(readRecents(), orgId, opened)));
   }, [opened, orgId]);

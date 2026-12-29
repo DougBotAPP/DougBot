@@ -1,6 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiQuery, useFormChange } from "../api/api-hooks";
 import type { ScrollTest } from "./types";
 
 export const scrollTestKeys = {
@@ -39,22 +37,19 @@ function upsert(list: ScrollTest[] | undefined, test: ScrollTest): ScrollTest[] 
 
 /** Makes a link: only by this press. Nothing is sent to anyone. Errors are the caller's to say. */
 export function useCreateScrollTest(orgId: string, artifactId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { caption?: string | null; offer: string }) => api.scrollTests.create(orgId, artifactId, input),
-    meta: { silent: true },
-    onSuccess: (test) =>
-      qc.setQueryData<ScrollTest[]>(scrollTestKeys.file(orgId, artifactId), (list) => upsert(list, test)),
-  }));
+  return useFormChange(
+    (api, input: { caption?: string | null; offer: string }) => api.scrollTests.create(orgId, artifactId, input),
+    (qc, test) => qc.setQueryData<ScrollTest[]>(scrollTestKeys.file(orgId, artifactId), (list) => upsert(list, test)),
+  );
 }
 
 /** Revokes a link for good: it opens nothing from now on, and its answers stay. */
 export function useRevokeScrollTest(orgId: string, artifactId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (testId: string) => api.scrollTests.revoke(orgId, testId),
-    meta: { silent: true },
-    onSuccess: (test) => {
+  return useFormChange(
+    (api, testId: string) => api.scrollTests.revoke(orgId, testId),
+    (qc, test) => {
       qc.setQueryData<ScrollTest[]>(scrollTestKeys.file(orgId, artifactId), (list) => upsert(list, test));
       void qc.invalidateQueries({ queryKey: scrollTestKeys.results(orgId, test.id) });
     },
-  }));
+  );
 }

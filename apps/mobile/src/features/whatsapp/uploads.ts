@@ -1,4 +1,5 @@
 import type { WhatsAppFileInput, WhatsAppFileSent } from "@dougbot/client";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import type { OutgoingFile } from "./media-rules";
 
 /**
@@ -53,7 +54,7 @@ export function orderedUploads(send: UploadSend): UploadSend {
 const uploads = new Map<string, Upload>();
 const controllers = new Map<string, AbortController>();
 const sends = new Map<string, UploadSend>();
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 /** Each conversation's list as last read, kept while nothing changes (`useSyncExternalStore` compares by identity). */
 const snapshots = new Map<string, Upload[]>();
 let made = 0;
@@ -61,15 +62,10 @@ let made = 0;
 const keyOf = (accountId: string, chatId: string) => `${accountId}:${chatId}`;
 const changed = () => {
   snapshots.clear();
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 
-export function subscribeUploads(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const subscribeUploads = listeners.subscribe;
 
 /** The files on their way into one conversation, the first sent first. */
 export function uploadsIn(accountId: string, chatId: string): Upload[] {

@@ -6,58 +6,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import * as adaptersPkg from "@dougbot/adapters";
-import { loadConfig } from "@dougbot/config";
-import { ensureMessagePartitions, queryTotals } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
-import * as enginePkg from "@dougbot/engine";
-import { PROVIDER_IDS } from "@dougbot/providers";
-import type { PGlite, QueryOptions, Transaction } from "@electric-sql/pglite";
-import { createApp } from "../src/app";
-import { createAuth } from "../src/auth";
-import { buildEngine } from "../src/engine";
-import { createLogger } from "../src/logger";
-import { applyBootSwitches } from "../src/start";
+import { queryTotals } from "@dougbot/db";
+import { forgetPictures } from "@dougbot/engine";
+import { benchmarkServer } from "./benchmark-server";
 
 const ORIGIN = "http://localhost:3000";
-
-function takeTurns(pg: PGlite) {
-  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
-  let last: Promise<unknown> = Promise.resolve();
-  let started = false;
-  pg.waitReady.then(
-    () => {
-      started = true;
-    },
-    () => undefined,
-  );
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    if (!started) return work();
-    const run = last.then(nextTurn).then(work);
-    last = run.catch(() => undefined);
-    return run;
-  };
-  const query = pg.query.bind(pg);
-  const exec = pg.exec.bind(pg);
-  const transaction = pg.transaction.bind(pg);
-  Object.assign(pg, {
-    query: <T>(q: string, p?: unknown[], o?: QueryOptions) => inTurn(() => query<T>(q, p, o)),
-    exec: (q: string, o?: QueryOptions) => inTurn(() => exec(q, o)),
-    transaction: <T>(callback: (tx: Transaction) => Promise<T>) =>
-      inTurn(() =>
-        transaction((tx) =>
-          callback(
-            Object.create(tx, {
-              query: {
-                value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
-              },
-              exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
-            }) as Transaction,
-          ),
-        ),
-      ),
-  });
-}
 
 function makeTestPhoto(w: number, h: number) {
   const raw = Buffer.alloc((w * 3 + 1) * h);
@@ -108,141 +61,30 @@ function median(xs: number[]) {
 }
 
 const filesDir = await mkdtemp(join(tmpdir(), "doug-chat-files-bench-"));
-const { db, close, pglite } = await createTestDatabase();
-if (pglite) takeTurns(pglite);
-await ensureMessagePartitions(db);
-
+const fakeProvider = {
+  id: "anthropic" as const,
+  async stream() {
+    return {
+      text: "ok",
+      content: [{ type: "text" as const, text: "ok" }],
+      model: "m",
+      stopReason: "end_turn" as const,
+      usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    };
+  },
+};
+const {
+  auth,
+  close,
+  app: buildApp,
+  prepare,
+} = await benchmarkServer(ORIGIN, fakeProvider, filesDir).catch(async (error) => {
+  await rm(filesDir, { recursive: true, force: true });
+  throw error;
+});
 try {
-  const config = loadConfig({
-    NODE_ENV: "production",
-    DATABASE_URL: "pglite:///bench",
-    DOUGBOT_SECRET: "bench-secret-".padEnd(48, "x"),
-    PUBLIC_URL: ORIGIN,
-    ROUTER_ENABLED: "false",
-    FEEDBACK_RELAY: "false",
-    WALLET_RELAY_URL: "off",
-    COMPOSIO_RELAY_URL: "off",
-    PUSH_SENDER: "off",
-    TELEMETRY: "off",
-    SERVER_UPDATE_CHECK: "off",
-    SERVER_BROWSER: "off",
-    LOG_LEVEL: "error",
-  });
-  const log = createLogger("error");
-  const keyWrapper = enginePkg.createLocalKeyWrapper(config.DOUGBOT_SECRET);
-  const platformBlobs = adaptersPkg.createDiskBlobStore(filesDir);
-  const adapters = {
-    search: adaptersPkg.createPostgresSearchResolver(db),
-    pubsub: adaptersPkg.createMemoryPubSub(),
-    presence: adaptersPkg.createMemoryPresence(),
-    rateLimiter: adaptersPkg.createMemoryRateLimiter(),
-    keyWrapper,
-    legacyKeyWrappers: [],
-    platformCredentials: adaptersPkg.noPlatformCredentials,
-    email: adaptersPkg.createFakeEmailSender(),
-    platformBlobs,
-    push: adaptersPkg.createFakePushSender(),
-    webPush: adaptersPkg.createFakeWebPushSender(),
-    liveActivities: null,
-    databases: null,
-    humanCheck: null,
-    gifs: null,
-    whatsapp: null,
-    meeting: null,
-    approvalPortal: enginePkg.createWorkspacePortals({
-      db,
-      own: (orgId) =>
-        enginePkg.createEmbeddedApprovalPortal({
-          db,
-          blobs: platformBlobs,
-          publicUrl: config.PUBLIC_URL,
-          secret: config.DOUGBOT_SECRET,
-          orgId,
-        }),
-    }),
-    approvalPortalEmbedded: true,
-    zimMedia: null,
-    walletRelay: null,
-  };
-  const fakeProvider = {
-    id: "anthropic" as const,
-    async stream() {
-      return {
-        text: "ok",
-        content: [{ type: "text" as const, text: "ok" }],
-        model: "m",
-        stopReason: "end_turn" as const,
-        usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
-      };
-    },
-  };
-  const engine = buildEngine({
-    db,
-    config,
-    adapters,
-    modelProviders: Object.fromEntries(PROVIDER_IDS.map((id) => [id, fakeProvider])),
-    judge: enginePkg.createFakeJudge(),
-    schedules: enginePkg.createFakeScheduleReader({}),
-    routerQuietMs: 0,
-    log,
-  });
-  enginePkg.enableCaches();
-  enginePkg.shareCacheInvalidations(adapters.pubsub);
-  applyBootSwitches(config);
-
-  const auth = createAuth({
-    db,
-    config,
-    log,
-    emailDelivers: adapters.email.delivers,
-    rateLimiter: adapters.rateLimiter,
-    humanCheck: adapters.humanCheck,
-    pubsub: adapters.pubsub,
-  });
-  const app = createApp({
-    edition: "selfhost",
-    version: "bench",
-    modules: [],
-    client: null,
-    draining: () => false,
-    pingDatabase: async () => {},
-    services: {
-      db,
-      auth,
-      config,
-      adapters,
-      firecrawlLocal: null,
-      extras: {
-        embed: engine.gateway.embed,
-        storage: engine.storage,
-        artifacts: engine.artifacts,
-        context: engine.context,
-        sandbox: engine.sandbox,
-        browserLive: engine.browserLive,
-        streams: engine.streams,
-        router: engine.router,
-        jevKey: engine.jevKey,
-        githubApp: engine.githubApp,
-        speech: engine.speech,
-        voice: engine.voice,
-        liveVoice: engine.liveVoice,
-        house: engine.house,
-        wallet: engine.wallet,
-        walletRelayServices: engine.walletRelayServices,
-        fixedIp: engine.fixedIp,
-        phone: engine.phone,
-        meetings: engine.meetings,
-        meetingsHub: engine.meetingsHub,
-        videoReviews: engine.videoReviews,
-        whatsappAgent: engine.whatsappAgent,
-        gitProxy: engine.gitProxy,
-        live: engine.live,
-        liveDeps: engine.liveDeps,
-      },
-    },
-    log,
-  });
-
+  prepare();
+  const app = buildApp();
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r) => app.fetch(r) });
   const baseUrl = `http://127.0.0.1:${server.port}`;
 
@@ -327,7 +169,7 @@ try {
     previewAfterUploadTile.push(performance.now() - tUp);
 
     // Cold preview (RAM cache cleared, sidecar on disk) - tile
-    enginePkg.forgetPictures();
+    forgetPictures();
     const q0 = queryTotals.count;
     const t0 = performance.now();
     const r0 = await apiFetch(`${orgBase}/artifacts/${uploaded.id}/picture?size=tile&version=1`);
@@ -342,7 +184,7 @@ try {
     previewTileWarm.push(performance.now() - t1);
 
     // Cold preview (never rendered before: no RAM, no sidecar) - view 2048
-    enginePkg.forgetPictures();
+    forgetPictures();
     const t2 = performance.now();
     const r2 = await apiFetch(`${orgBase}/artifacts/${uploaded.id}/picture?size=view&version=1`);
     await r2.arrayBuffer();
@@ -350,7 +192,7 @@ try {
 
     // Let fire-and-forget sidecar write settle, then clear RAM cache to test cold-from-sidecar
     await Bun.sleep(15);
-    enginePkg.forgetPictures();
+    forgetPictures();
     const t2s = performance.now();
     const r2s = await apiFetch(`${orgBase}/artifacts/${uploaded.id}/picture?size=view&version=1`);
     await r2s.arrayBuffer();

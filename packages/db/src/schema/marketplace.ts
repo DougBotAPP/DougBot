@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import type { MarketplacePartHashes } from "./marketplace-stamp";
 import { skills } from "./skills";
 import { organizations } from "./tenancy";
@@ -67,12 +68,8 @@ export interface MarketplaceFeedSubmissionState {
 export const marketplaceListings = pgTable(
   "marketplace_listings",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     kind: text().$type<"bot" | "skill">().notNull(),
     slug: text().notNull(),
     name: text().notNull(),
@@ -101,8 +98,8 @@ export const marketplaceListings = pgTable(
      * any signed-in person add it to a workspace of theirs. Null while it isn't shared; a new one is drawn after a revoke.
      */
     shareId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("marketplace_listings_org_kind_slug").on(t.orgId, t.kind, t.slug),
@@ -115,12 +112,8 @@ export const marketplaceListings = pgTable(
 export const marketplaceInstalls = pgTable(
   "marketplace_installs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     itemKey: text().notNull(),
     kind: text().$type<"bot" | "skill">().notNull(),
     listingId: uuid().references(() => marketplaceListings.id, { onDelete: "set null" }),
@@ -131,8 +124,8 @@ export const marketplaceInstalls = pgTable(
     version: integer().notNull().default(1),
     releaseHash: text().notNull().default(""),
     partHashes: jsonb().$type<MarketplacePartHashes | null>(),
-    syncedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    syncedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     index("marketplace_installs_org_idx").on(t.orgId),

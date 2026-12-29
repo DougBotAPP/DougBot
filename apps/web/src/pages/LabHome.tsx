@@ -5,6 +5,7 @@
  * compact Em revisão with real thumbnails + client filters, and Agentes trabalhando + Rotinas de hoje), plus any
  * custom widgets pinned to the user's home board.
  */
+
 import type {
   AgentStatus,
   AppNotification,
@@ -22,7 +23,6 @@ import {
   useChannels,
   useDms,
   useHomeBoard,
-  useMoveInQueue,
   usePortalMine,
   usePortalToSchedule,
   useRoutines,
@@ -34,7 +34,7 @@ import {
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
 import { decisionNeedOf } from "@dougbot/client/lib/decisions";
-import { capitalize, firstName, formatTime } from "@dougbot/client/lib/format";
+import { capitalize, dateFormat, firstName, formatTime } from "@dougbot/client/lib/format";
 import { homeUnread } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can } from "@dougbot/client/lib/permissions";
@@ -47,11 +47,8 @@ import {
   addDays,
   agendaByAssignee,
   agendaView,
-  daysBetween,
   localDay,
-  queueMoveFor,
   TEAM_AGENDA_DAYS,
-  tasksByDay,
 } from "@dougbot/client/lib/team-agenda";
 import { waitingNotification } from "@dougbot/client/lib/waiting";
 import { dayPart } from "@dougbot/client/lib/welcome";
@@ -74,31 +71,34 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, lazy, Suspense, useContext, useRef, useState } from "react";
+import { Suspense, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import {
+  ALL,
+  chipDay,
+  keyOf,
+  type QueueDrag,
+  QueueGrip,
+  shortDay,
+  useTeamQueue,
+  WEEK,
+  WEEKS_AHEAD,
+} from "@/components/agenda/team-queue";
 import { OpenDetailsContext } from "@/components/details-link";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import { QuickDecisions } from "@/components/QuickDecisions";
-import { useQueueDrag } from "@/components/queue-drag";
 import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { useReviewWords } from "@/components/video-review/words";
 import { HomeRoster } from "@/components/widgets/HomeRoster";
+import { lazyNamed } from "@/lib/ready-lazy";
 
-const LazyNewWidgetDialog = lazy(() =>
-  import("@/components/dashboards/NewWidgetDialog").then((m) => ({ default: m.NewWidgetDialog })),
-);
-const LazyScheduleDialog = lazy(() =>
-  import("@/components/portal/ScheduleDialog").then((m) => ({ default: m.ScheduleDialog })),
-);
-const LazyWidgetBoard = lazy(() =>
-  import("@/components/widgets/WidgetBoard").then((m) => ({ default: m.WidgetBoard })),
-);
-const LazyWidgetPanel = lazy(() =>
-  import("@/components/widgets/WidgetPanel").then((m) => ({ default: m.WidgetPanel })),
-);
+const LazyNewWidgetDialog = lazyNamed(() => import("@/components/dashboards/NewWidgetDialog"), "NewWidgetDialog");
+const LazyScheduleDialog = lazyNamed(() => import("@/components/portal/ScheduleDialog"), "ScheduleDialog");
+const LazyWidgetBoard = lazyNamed(() => import("@/components/widgets/WidgetBoard"), "WidgetBoard");
+const LazyWidgetPanel = lazyNamed(() => import("@/components/widgets/WidgetPanel"), "WidgetPanel");
 
 import { useAlertActs } from "@/hooks/useAlertActs";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -106,9 +106,6 @@ import { useOpenParam } from "@/lib/open-param";
 import "@/pages/portal.css";
 import "./lab-home.css";
 
-const ALL = "all";
-const WEEK = "week";
-const WEEKS_AHEAD = 8;
 const REVIEW_PREVIEW = 4;
 const MAX_ROUTINES = 4;
 const NEXT_PORTAL_SHOWN = 5;
@@ -116,22 +113,6 @@ const GHOST_LANES = ["64%", "52%", "70%"];
 
 type Dir = ReturnType<typeof useDirectory>;
 type Go = { to: string; params?: Record<string, string>; search?: Record<string, string> };
-const dateOf = (day: string) => {
-  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
-
-function shortDay(locale: string, day: string) {
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(dateOf(day));
-}
-
-function chipDay(t: TFunction, locale: string, day: string, today: string) {
-  const away = daysBetween(today, day);
-  if (away === 0) return t("home.agenda.todayChip");
-  if (away === 1) return t("home.agenda.tomorrowChip");
-  return capitalize(new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(dateOf(day)), locale);
-}
-
 export function LabHome() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -151,9 +132,7 @@ export function LabHome() {
   const waiting = useWaitingOnMe(orgId);
   const dmsQuery = useDms(orgId);
   const channelsQuery = useChannels(orgId);
-  const dms = dmsQuery.data ?? [];
-  const channels = channelsQuery.data ?? [];
-  const channelById = new Map(channels.map((c) => [c.id, c]));
+  const channelById = useMemo(() => new Map(channelsQuery.data?.map((c) => [c.id, c])), [channelsQuery.data]);
   const statuses = useAgentStatuses(orgId).data ?? [];
   const reviews = useVideoReviews(orgId).data ?? [];
   const routines = useRoutines(orgId).data ?? [];
@@ -192,7 +171,10 @@ export function LabHome() {
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? "";
 
   const waitRows = waiting.data?.items ?? [];
-  const unread = homeUnread(waitRows, dms, channels);
+  const unread = useMemo(
+    () => homeUnread(waiting.data?.items ?? [], dmsQuery.data ?? [], channelsQuery.data ?? []),
+    [waiting.data, dmsQuery.data, channelsQuery.data],
+  );
   const working = statuses.filter((s) => s.work?.state === "working");
   const inReview = reviews.filter((r) => r.status === "in_review");
   const todayStr = new Date(now).toDateString();
@@ -224,7 +206,7 @@ export function LabHome() {
   const waitingTotal = waitRows.length + toSchedule.length;
 
   const dateLabel = capitalize(
-    new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" }).format(new Date(now)),
+    dateFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" }).format(new Date(now)),
     i18n.language,
   );
   const summaryParts = [
@@ -497,30 +479,24 @@ function TeamAgendaMural({
   onPick: (who: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const move = useMoveInQueue(orgId);
-  const [said, setSaid] = useState("");
-  const dropTo = useRef<(lane: string, id: string, index: number) => void>(() => {});
-  const drag = useQueueDrag({ enabled: true, onDrop: (lane, id, index) => dropTo.current(lane, id, index) });
-
-  const keyOf = (p: AgendaPerson) => `${p.assignee.type}:${p.assignee.id}`;
-  const chosen = picked === ALL ? [] : everyone.filter((p) => keyOf(p) === picked);
-  const whose = chosen.length > 0 ? chosen : everyone;
-  const days = Array.from({ length: TEAM_AGENDA_DAYS }, (_, i) => addDays(from, i));
-  const shownDay = day === WEEK || !days.includes(day) ? null : day;
-
-  const weekList = agendaView(whose, { today, from, day: null });
-  const weekTotal = weekList.reduce((sum, p) => sum + p.count, 0);
-  const dayCounts = tasksByDay(weekList);
-  const list = agendaView(whose, { today, from, day: shownDay });
-  const total = list.reduce((sum, p) => sum + p.count, 0);
-
-  const countForDay = (d: string) => agendaView(whose, { today, from, day: d }).reduce((sum, p) => sum + p.count, 0);
-
+  const {
+    drag,
+    said,
+    moveTo,
+    days,
+    shownDay,
+    chosen,
+    counts: dayCounts,
+    list,
+    total,
+    weekTotal,
+    todayCount,
+  } = useTeamQueue(orgId, everyone, today, from, day, picked);
   const dayOptions =
     weeks === 0
       ? [
-          { value: today, label: t("home.agenda.todayChip"), hint: countForDay(today) || undefined },
-          { value: tomorrow, label: t("home.agenda.tomorrowChip"), hint: countForDay(tomorrow) || undefined },
+          { value: today, label: t("home.agenda.todayChip"), hint: todayCount || undefined },
+          { value: tomorrow, label: t("home.agenda.tomorrowChip"), hint: dayCounts.get(tomorrow) || undefined },
           { value: WEEK, label: t("home.agenda.thisWeek"), hint: weekTotal || undefined },
         ]
       : [
@@ -531,25 +507,6 @@ function TeamAgendaMural({
             hint: dayCounts.get(d) || undefined,
           })),
         ];
-
-  const moveTo = (lane: string, id: string, index: number) => {
-    const shown = list.find((p) => keyOf(p) === lane);
-    const whole = everyone.find((p) => keyOf(p) === lane);
-    if (!shown || !whole) return;
-    const queue = whole.tasks.map((i) => i.task.id);
-    const at = queueMoveFor(
-      queue,
-      shown.tasks.map((i) => i.task.id),
-      id,
-      index,
-    );
-    if (!at) return;
-    move.mutate({ assignee: shown.assignee, taskId: id, afterId: at.afterId });
-    const others = shown.tasks.filter((i) => i.task.id !== id);
-    const number = shown.tasks.find((i) => i.task.id === id)?.task.number ?? 0;
-    setSaid(t("home.agenda.queue.moved", { number, place: Math.min(index, others.length) + 1, count: shown.count }));
-  };
-  dropTo.current = moveTo;
 
   return (
     <section className="lab-mural__tile lab-mural__hero" aria-label={t("home.agenda.title")}>
@@ -564,7 +521,7 @@ function TeamAgendaMural({
               size="sm"
               align="start"
               aria-label={t("home.agenda.who")}
-              value={chosen.length > 0 ? picked : ALL}
+              value={chosen ? picked : ALL}
               onValueChange={onPick}
               options={[
                 { value: ALL, label: t("home.agenda.everyone") },
@@ -656,8 +613,6 @@ function TeamAgendaMural({
   );
 }
 
-type QueueDrag = ReturnType<typeof useQueueDrag>;
-
 function AgendaTaskRow({
   orgId,
   item,
@@ -678,13 +633,6 @@ function AgendaTaskRow({
   const { t, i18n } = useTranslation();
   const { task, kind } = item;
   const drop = drag.drop?.id === task.id ? drag.drop.where : undefined;
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-    if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    onStep(step);
-  };
-
   const stateWord =
     kind === "late" && task.dueDate
       ? { text: t("home.agenda.wasDue", { when: shortDay(i18n.language, task.dueDate) }), tone: "late" as const }
@@ -707,16 +655,7 @@ function AgendaTaskRow({
       data-lifted={drag.lifted === task.id || undefined}
       data-kind={kind}
     >
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="grip"
-        iconOnly
-        className="lab-mural__grip"
-        aria-label={t("home.agenda.queue.move", { number: task.number })}
-        onKeyDown={onKey}
-        {...drag.handle(task.id)}
-      />
+      <QueueGrip className="lab-mural__grip" task={task} drag={drag} onStep={onStep} />
       <span className="lab-mural__num tabular" aria-hidden="true">
         {place}
       </span>
@@ -922,7 +861,7 @@ function askWords(t: TFunction, notice: AppNotification) {
   const reason = t(`decisionsPage.need.${need}`);
   if (need === "sign") return { reason, action: t("decisionsPage.act.sign") };
   if (need === "secret" || need === "browser") return { reason, action: t("home.action.open") };
-  if (need === "connect") return { reason, action: t("decisionsPage.act.connect") };
+  if (need === "connect") return { reason, action: t("common.connect") };
   return { reason, action: t("home.action.review") };
 }
 

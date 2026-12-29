@@ -55,16 +55,17 @@ import {
   aiCheckOf,
   aiStatusDeps,
   body,
-  createAppRouter,
+  described,
   errors,
   hookConfig,
   json,
-  noContent,
   OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
   routineConnectorDeps,
   routineHookDeps,
-  sessionRoutes,
+  scalar,
 } from "./context";
 import { AgentBrain, BrainEffortSetting, BrainKind, RoutineBrainInputSchema } from "./schemas";
 
@@ -81,19 +82,19 @@ const MailFilterSchema = z
   .openapi("MailFilter");
 const Reminder = z
   .object({
-    id: z.uuid().openapi({ description: "A one-off routine: also listed in Routines." }),
-    message: z.string(),
-    at: z.string().nullable().openapi({ description: "When it fires; null once done." }),
-    timezone: z.string(),
-    description: z.string().openapi({ description: 'When, in English ("tomorrow, Oct 16, at 09:00 (…)").' }),
-    forUserId: z.string(),
-    channelId: z.uuid(),
-    threadId: z.uuid().nullable(),
-    done: z.boolean(),
+    id: described.uuid("A one-off routine: also listed in Routines."),
+    message: scalar.text,
+    at: described.nullableText("When it fires; null once done."),
+    timezone: scalar.text,
+    description: described.text('When, in English ("tomorrow, Oct 16, at 09:00 (…)").'),
+    forUserId: scalar.text,
+    channelId: scalar.uuid,
+    threadId: scalar.nullableUuid,
+    done: scalar.boolean,
   })
   .openapi("Reminder");
 const Target = z.union([
-  z.object({ type: z.literal("channel"), channelId: z.uuid() }),
+  z.object({ type: z.literal("channel"), channelId: scalar.uuid }),
   z.object({ type: z.literal("dm") }),
   z.object({ type: z.literal("artifact") }),
 ]);
@@ -102,17 +103,17 @@ const TargetEdit = z.union([
   ...Target.options,
   z.object({
     type: z.literal("conversation"),
-    channelId: z.uuid(),
-    threadId: z.uuid().nullable(),
-    reminder: z.boolean().optional().openapi({ description: "A plain reminder (the agent's message, no run)." }),
-    forUserId: z.string().optional(),
+    channelId: scalar.uuid,
+    threadId: scalar.nullableUuid,
+    reminder: described.optionalBoolean("A plain reminder (the agent's message, no run)."),
+    forUserId: scalar.optionalText,
   }),
 ]);
 /** What routines show: also a widget's own routine (ADR 0135 §4), whose target never changes from here. */
 const TargetView = z.union([
   ...TargetEdit.options,
   z
-    .object({ type: z.literal("widget"), widgetId: z.uuid(), dashboardId: z.uuid() })
+    .object({ type: z.literal("widget"), widgetId: scalar.uuid, dashboardId: scalar.uuid })
     .openapi({ description: "Redoes a widget in place (ADR 0135 §4): its schedule and instructions change there." }),
 ]);
 /** A structured schedule (the period picker): RRULE-like, in a time zone. */
@@ -167,8 +168,8 @@ const OwnActions = z.array(z.string().min(1).max(128)).max(MAX_OWN_ACTIONS).open
 
 const RoutineRun = z
   .object({
-    id: z.uuid(),
-    at: z.string(),
+    id: scalar.uuid,
+    at: scalar.text,
     status: z
       .enum([
         "queued",
@@ -186,23 +187,20 @@ const RoutineRun = z
         description:
           "`reported`: it handed off a report; `silent`: nothing new, nothing posted; `canceled`: a person stopped it; `superseded`: the next slot replaced it while it waited; `missed`: it couldn't run in time; `skipped`: the slot never started.",
       }),
-    code: z.string().nullable().openapi({
-      description:
-        "Why it was skipped, missed, failed or stopped (`previous_running`, `waiting_computer`, `stopped`, `budget_exceeded`…): the app translates it.",
-    }),
-    codeParams: z.record(z.string(), z.string()).optional().openapi({ description: "`stopped`: `by` (a name)." }),
-    summary: z.string().openapi({
-      description: "Its record or report, cut in a routine's `recentRuns`; empty when you may not read it.",
-    }),
+    code: described.nullableText(
+      "Why it was skipped, missed, failed or stopped (`previous_running`, `waiting_computer`, `stopped`, `budget_exceeded`…): the app translates it.",
+    ),
+    codeParams: z.record(scalar.text, scalar.text).optional().openapi({ description: "`stopped`: `by` (a name)." }),
+    summary: described.text("Its record or report, cut in a routine's `recentRuns`; empty when you may not read it."),
     weight: z
       .number()
       .min(0)
       .max(1)
       .optional()
       .openapi({ description: "Recent runs only: cost (tokens on a plan) as a share of the priciest recent run." }),
-    brain: z.string().nullable().openapi({ description: "The brain that ran it: `model`, `claude_code` or `codex`." }),
+    brain: described.nullableText("The brain that ran it: `model`, `claude_code` or `codex`."),
     link: z
-      .object({ channelId: z.uuid(), threadId: z.uuid().nullable(), messageId: z.uuid() })
+      .object({ channelId: scalar.uuid, threadId: scalar.nullableUuid, messageId: scalar.uuid })
       .nullable()
       .openapi({ description: "The agent's message people saw (its report)." }),
     approvalId: z
@@ -210,7 +208,7 @@ const RoutineRun = z
       .nullable()
       .optional()
       .openapi({ description: "While `waiting`: the approval it waits on, if any." }),
-    finishedAt: z.string().nullable(),
+    finishedAt: scalar.nullableText,
   })
   .openapi("RoutineRun");
 const ConnectorEvent = z.enum(CONNECTOR_EVENTS).openapi("RoutineConnectorEvent");
@@ -225,33 +223,33 @@ const ConnectorFilterSchema = z
 
 const Routine = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    agentId: z.uuid(),
-    prompt: z.string().nullable().openapi({
-      description: "Null when you may not see it (a DM, Drive or private-channel routine you don't read).",
-    }),
+    id: scalar.uuid,
+    name: scalar.text,
+    agentId: scalar.uuid,
+    prompt: described.nullableText(
+      "Null when you may not see it (a DM, Drive or private-channel routine you don't read).",
+    ),
     target: TargetView,
     trigger: z.union([
       z.object({
         type: z.literal("schedule"),
-        phrase: z.string(),
-        cron: z.string(),
-        timezone: z.string(),
-        description: z.string(),
+        phrase: scalar.text,
+        cron: scalar.text,
+        timezone: scalar.text,
+        description: scalar.text,
         rule: ScheduleRuleSchema.nullable(),
       }),
       z.object({ type: z.literal("event"), event: Event }),
       z.object({
         type: z.literal("once"),
-        at: z.string(),
-        timezone: z.string(),
-        description: z.string().openapi({ description: '"tomorrow, Oct 16, at 09:00 (Brasília time)".' }),
+        at: scalar.text,
+        timezone: scalar.text,
+        description: described.text('"tomorrow, Oct 16, at 09:00 (Brasília time)".'),
       }),
       z.object({
         type: z.literal("email"),
-        accountId: z.uuid(),
-        folder: z.string(),
+        accountId: scalar.uuid,
+        folder: scalar.text,
         filter: MailFilterSchema,
         status: z
           .enum(["active", "needs_reconnect", "error"])
@@ -260,42 +258,39 @@ const Routine = z
       }),
       z.object({
         type: z.literal("webhook"),
-        url: z.string().nullable().openapi({
-          description:
-            "Its address (called with one of `methods` to start it); null unless you may manage the routine.",
-        }),
-        signed: z.boolean().openapi({ description: "Calls must carry an HMAC-SHA256 signature of the body." }),
+        url: described.nullableText(
+          "Its address (called with one of `methods` to start it); null unless you may manage the routine.",
+        ),
+        signed: described.boolean("Calls must carry an HMAC-SHA256 signature of the body."),
         methods: z.array(HookMethodSchema).openapi({ description: "The HTTP methods its address answers." }),
       }),
       z.object({
         type: z.literal("connector"),
-        connectionId: z.uuid(),
+        connectionId: scalar.uuid,
         event: ConnectorEvent,
-        inboxId: z.string().nullable().openapi({ description: "MillionSend: the inbox; null: every inbox." }),
+        inboxId: described.nullableText("MillionSend: the inbox; null: every inbox."),
         filter: ConnectorFilterSchema,
         status: z.enum(["active", "error"]).openapi({
           description: "`error`: the service refused the webhook (`lastError`); saving the routine tries again.",
         }),
-        lastError: z.string().nullable(),
+        lastError: scalar.nullableText,
       }),
     ]),
-    active: z.boolean().openapi({ description: "One-off routines are inactive once they fired." }),
-    nextRunAt: z.string().nullable().openapi({
-      description:
-        "Null while paused, for an event's routine, and while the workspace is being deleted (its slots pass).",
-    }),
-    createdAt: z.string(),
+    active: described.boolean("One-off routines are inactive once they fired."),
+    nextRunAt: described.nullableText(
+      "Null while paused, for an event's routine, and while the workspace is being deleted (its slots pass).",
+    ),
+    createdAt: scalar.text,
     access: Access,
     report: Report,
     ownActions: OwnActions,
-    cooldownMinutes: z.number().int().nullable().openapi({
-      description: "An event routine's least minutes between runs; what arrives meanwhile waits and goes together.",
-    }),
-    pausedReason: z.string().nullable().openapi({
-      description:
-        "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`); null when a person paused it.",
-    }),
-    failuresInRow: z.number().int(),
+    cooldownMinutes: described.nullableInteger(
+      "An event routine's least minutes between runs; what arrives meanwhile waits and goes together.",
+    ),
+    pausedReason: described.nullableText(
+      "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`); null when a person paused it.",
+    ),
+    failuresInRow: scalar.integer,
     state: z
       .enum([
         "active",
@@ -312,25 +307,23 @@ const Routine = z
           "`needs_webhook`: its event comes through a webhook this workspace doesn't have yet. `usage_paused`: its run waits on its plan or budget, paused near the limit or stopped at it (`usagePause`).",
       }),
     waitingFor: z
-      .object({ machineId: z.uuid(), machineName: z.string(), since: z.string() })
+      .object({ machineId: scalar.uuid, machineName: scalar.text, since: scalar.text })
       .nullable()
       .openapi({ description: "Its run waits for the agent's computer since then." }),
     usagePause: z
       .object({
         source: z.enum(["plan", "budget"]),
-        resetsAt: z.string().nullable().openapi({ description: "When it picks up by itself; null: not known yet." }),
-        limit: z.boolean().openapi({
-          description: "Stopped at the limit itself, not paused near it: nothing to continue, it runs after the reset.",
-        }),
-        plan: z.string().nullable().openapi({ description: 'The plan it waits for ("Claude"); null for a budget.' }),
-        extraOff: z.boolean().openapi({
-          description:
-            "A plan pause whose window is used up, on an agent whose long work never uses paid extra usage (someone else's plan lent to it, or the team's right hand): continuing is refused.",
-        }),
-        extraUsedUp: z.boolean().openapi({
-          description:
-            "A plan pause whose window is used up, on an agent whose long work uses paid extra usage but the plan has none left: continuing is refused.",
-        }),
+        resetsAt: described.nullableText("When it picks up by itself; null: not known yet."),
+        limit: described.boolean(
+          "Stopped at the limit itself, not paused near it: nothing to continue, it runs after the reset.",
+        ),
+        plan: described.nullableText('The plan it waits for ("Claude"); null for a budget.'),
+        extraOff: described.boolean(
+          "A plan pause whose window is used up, on an agent whose long work never uses paid extra usage (someone else's plan lent to it, or the team's right hand): continuing is refused.",
+        ),
+        extraUsedUp: described.boolean(
+          "A plan pause whose window is used up, on an agent whose long work uses paid extra usage but the plan has none left: continuing is refused.",
+        ),
       })
       .nullable()
       .openapi({
@@ -339,11 +332,8 @@ const Routine = z
       }),
     brain: z.object({
       kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
-      machineName: z.string().nullable().openapi({ description: "The computer a computer brain runs on." }),
-      own: z
-        .boolean()
-        .optional()
-        .openapi({ description: "True when the routine runs with an AI of its own (`routines.brain`)." }),
+      machineName: described.nullableText("The computer a computer brain runs on."),
+      own: described.optionalBoolean("True when the routine runs with an AI of its own (`routines.brain`)."),
       model: z
         .string()
         .nullable()
@@ -355,27 +345,24 @@ const Routine = z
     }),
     health: z
       .object({
-        ok: z.number().int(),
-        silent: z.number().int(),
-        failed: z.number().int(),
-        skipped: z.number().int(),
-        missed: z.number().int(),
-        total: z.number().int(),
+        ok: scalar.integer,
+        silent: scalar.integer,
+        failed: scalar.integer,
+        skipped: scalar.integer,
+        missed: scalar.integer,
+        total: scalar.integer,
       })
       .openapi({
         description:
           "The last 7 days by outcome (`ok`: reported; `skipped`: slots that didn't run, replaced ones too; `total`: their sum, without runs a person stopped).",
       }),
-    canSeeDetails: z.boolean().openapi({ description: "You read its prompt, records and reports." }),
-    canManage: z.boolean().openapi({ description: "You may change, pause, stop or delete it." }),
-    createdByUserId: z
-      .string()
-      .nullable()
-      .openapi({ description: "Its creator, whose reach it has (kept on edit); null once they left." }),
-    reviewId: z.uuid().optional(),
+    canSeeDetails: described.boolean("You read its prompt, records and reports."),
+    canManage: described.boolean("You may change, pause, stop or delete it."),
+    createdByUserId: described.nullableText("Its creator, whose reach it has (kept on edit); null once they left."),
+    reviewId: scalar.optionalUuid,
     reviewAi: z.boolean().optional(),
     widget: z
-      .object({ id: z.uuid(), dashboardId: z.uuid(), title: z.string() })
+      .object({ id: scalar.uuid, dashboardId: scalar.uuid, title: scalar.text })
       .nullable()
       .optional()
       .openapi({ description: "A widget's own routine (ADR 0135 §4): the widget it redoes, which opens it." }),
@@ -383,23 +370,23 @@ const Routine = z
     recentRuns: z.array(RoutineRun).openapi({ description: "The last runs, newest first (at most 14)." }),
     usage: z
       .object({
-        runs: z.number().int(),
-        tokens: z.number(),
-        costNanoUsd: z.number(),
+        runs: scalar.integer,
+        tokens: scalar.number,
+        costNanoUsd: scalar.number,
         billedTo: z.enum(["api", "plan", "mixed"]),
       })
       .openapi({ description: "The last 7 days: runs that started the agent, tokens and cost (zero on a plan)." }),
     ahead: z
       .array(
         z.object({
-          id: z.uuid().openapi({ description: "The approval." }),
-          tool: z.string(),
-          scope: z.string(),
-          title: z.string(),
-          params: z.record(z.string(), z.unknown()).openapi({ description: "Exactly what will run." }),
+          id: described.uuid("The approval."),
+          tool: scalar.text,
+          scope: scalar.text,
+          title: scalar.text,
+          params: z.record(scalar.text, z.unknown()).openapi({ description: "Exactly what will run." }),
           status: z.enum(["pending", "approved"]),
-          runAt: z.string().openapi({ description: "When its run does it by itself." }),
-          canCancel: z.boolean().openapi({ description: "You may withdraw it (`POST …/approvals/{id}/cancel`)." }),
+          runAt: described.text("When its run does it by itself."),
+          canCancel: described.boolean("You may withdraw it (`POST …/approvals/{id}/cancel`)."),
         }),
       )
       .openapi({
@@ -427,7 +414,7 @@ const TriggerInput = z.union([
   z
     .object({
       type: z.literal("email"),
-      accountId: z.uuid(),
+      accountId: scalar.uuid,
       folder: z.string().min(1).max(300).optional(),
       filter: MailFilterSchema.optional(),
     })
@@ -443,7 +430,7 @@ const TriggerInput = z.union([
   z
     .object({
       type: z.literal("connector"),
-      connectionId: z.uuid(),
+      connectionId: scalar.uuid,
       event: ConnectorEvent,
       inboxId: z.uuid().nullable().optional(),
       filter: ConnectorFilterSchema.optional(),
@@ -456,34 +443,34 @@ const TriggerInput = z.union([
 
 const HookCall = z
   .object({
-    id: z.uuid(),
-    at: z.string(),
+    id: scalar.uuid,
+    at: scalar.text,
     outcome: z.enum(HOOK_OUTCOMES).openapi({
       description:
         "`duplicate`: the same `Idempotency-Key` (or `X-GitHub-Delivery`) within 24 hours, nothing new ran; `rate_limited`: one line a minute while calls are refused.",
     }),
-    status: z.number().int().openapi({ description: "The HTTP status it got." }),
-    bytes: z.number().int(),
-    runId: z.uuid().nullable().openapi({ description: "The routine run it went into." }),
-    test: z.boolean().openapi({ description: "Sent with Testar." }),
+    status: described.integer("The HTTP status it got."),
+    bytes: scalar.integer,
+    runId: described.nullableUuid("The routine run it went into."),
+    test: described.boolean("Sent with Testar."),
   })
   .openapi("RoutineHookCall");
 const Hook = z
   .object({
-    url: z.string(),
-    signed: z.boolean(),
+    url: scalar.text,
+    signed: scalar.boolean,
     methods: z.array(HookMethodSchema),
     calls: z.array(HookCall).openapi({ description: "The latest calls, newest first (at most 20)." }),
   })
   .openapi("RoutineHook");
 
-const RoutineParams = OrgParams.extend({ routineId: z.uuid() });
+const RoutineParams = OrgParams.extend({ routineId: scalar.uuid });
 
 // An MCP event routine's subscriptions (docs/adr/doug-0159-mcp-events.md).
 const McpEventFilterSchema = z
   .object({
-    equals: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
-    contains: z.record(z.string(), z.string()).optional(),
+    equals: z.record(scalar.text, z.union([scalar.text, scalar.number, scalar.boolean, z.null()])).optional(),
+    contains: z.record(scalar.text, scalar.text).optional(),
   })
   .openapi("McpEventFilter", {
     description:
@@ -491,48 +478,41 @@ const McpEventFilterSchema = z
   });
 const McpEventSubscriptionSchema = z
   .object({
-    id: z.uuid(),
-    routineId: z.uuid(),
-    connectionId: z.uuid(),
-    connectionName: z.string(),
+    id: scalar.uuid,
+    routineId: scalar.uuid,
+    connectionId: scalar.uuid,
+    connectionName: scalar.text,
     method: z.string().openapi({ description: "The notification's method, `*` for any, or a prefix ending in `/*`." }),
-    resourceUri: z
-      .string()
-      .nullable()
-      .openapi({ description: "With `notifications/resources/updated`: the resource watched." }),
+    resourceUri: described.nullableText("With `notifications/resources/updated`: the resource watched."),
     filter: McpEventFilterSchema.nullable(),
-    pollTool: z.string().nullable().openapi({ description: "Polled instead: a read-only tool called every interval." }),
-    pollIntervalSeconds: z.number().int().nullable(),
-    active: z.boolean(),
-    listening: z
-      .boolean()
-      .openapi({ description: "Its stream is open now, or its poll ran in the last two intervals." }),
-    lastConnectedAt: z.string().nullable(),
-    lastEventAt: z.string().nullable(),
-    lastError: z.string().nullable(),
+    pollTool: described.nullableText("Polled instead: a read-only tool called every interval."),
+    pollIntervalSeconds: scalar.nullableInteger,
+    active: scalar.boolean,
+    listening: described.boolean("Its stream is open now, or its poll ran in the last two intervals."),
+    lastConnectedAt: scalar.nullableText,
+    lastEventAt: scalar.nullableText,
+    lastError: scalar.nullableText,
   })
   .openapi("McpEventSubscription");
 const McpEventSubscriptionInputSchema = z
   .object({
-    connectionId: z.uuid(),
+    connectionId: scalar.uuid,
     method: z.string().min(1).max(200).optional(),
     resourceUri: z.string().max(2048).nullable().optional(),
     filter: McpEventFilterSchema.nullable().optional(),
     pollTool: z.string().min(1).max(128).nullable().optional(),
     pollIntervalSeconds: z.number().int().nullable().optional(),
-    active: z.boolean().optional(),
+    active: scalar.optionalBoolean,
   })
   .openapi("McpEventSubscriptionInput");
-const McpEventSubscriptionParams = RoutineParams.extend({ subscriptionId: z.uuid() });
+const McpEventSubscriptionParams = RoutineParams.extend({ subscriptionId: scalar.uuid });
 
 const RoutineBrainSchema = AgentBrain.extend({
-  own: z.boolean().openapi({ description: "True when the routine runs with an AI of its own; false: its agent's." }),
-  apiModel: z.string().openapi({ description: "The API model the picker marks: the routine's, else the agent's." }),
-  fullAccess: z
-    .boolean()
-    .openapi({ description: "True when the caller owns or manages the agent and may switch plans/accounts freely." }),
+  own: described.boolean("True when the routine runs with an AI of its own; false: its agent's."),
+  apiModel: described.text("The API model the picker marks: the routine's, else the agent's."),
+  fullAccess: described.boolean("True when the caller owns or manages the agent and may switch plans/accounts freely."),
   line: z
-    .object({ kind: BrainKind, model: z.string().nullable() })
+    .object({ kind: BrainKind, model: scalar.nullableText })
     .passthrough()
     .nullable()
     .openapi({ description: "Summary line of what thinks for this routine." }),
@@ -541,9 +521,7 @@ const RoutineBrainSchema = AgentBrain.extend({
 /** Routines: an agent does something on a schedule (in the workspace time zone) or when an event happens. */
 export function routineRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const hooks = hookConfig(deps.config);
   const routines: RoutineDeps = {
     db,
@@ -562,81 +540,66 @@ export function routineRoutes(deps: AppDeps) {
   });
   const hookDeps = routineHookDeps(deps);
 
-  endpoints.get(
-    "/organizations/{orgId}/routines",
+  workspace.get(
+    "/routines",
     {
       summary: "Routines with their next run and last runs",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ routines: z.array(Routine) })), ...errors },
+      responses: returns.object({ routines: z.array(Routine) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const actor = c.get("user").id;
-      return c.json({ routines: await listRoutines(db, actor, orgId, hooks) }, 200);
-    },
+    async (c, { orgId }, actor) => c.json({ routines: await listRoutines(db, actor, orgId, hooks) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/parse-schedule",
+  workspace.post(
+    "/routines/parse-schedule",
     {
       summary: "A schedule phrase (any language) → cron and rule, in the person's time zone (or the one given)",
-      request: {
-        params: OrgParams,
-        body: body(
+      body: objectBody({
+        phrase: z.string().max(300),
+        timezone: z
+          .string()
+          .max(64)
+          .optional()
+          .openapi({ description: "IANA zone; default: the person's own, then the organization's, then UTC." }),
+        locale: z.string().max(10).optional().openapi({
+          description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
+        }),
+        allowOnce: described.optionalBoolean(
+          'A single moment ("hoje às 17h") is an answer too: `once` with its instant, for a one-off task.',
+        ),
+      }),
+      responses: returns.ok(
+        z.union([
           z.object({
-            phrase: z.string().max(300),
-            timezone: z
-              .string()
-              .max(64)
-              .optional()
-              .openapi({ description: "IANA zone; default: the person's own, then the organization's, then UTC." }),
-            locale: z.string().max(10).optional().openapi({
-              description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
-            }),
-            allowOnce: z.boolean().optional().openapi({
-              description:
-                'A single moment ("hoje às 17h") is an answer too: `once` with its instant, for a one-off task.',
+            ok: z.literal(true),
+            once: z.literal(true),
+            at: described.text("The moment (ISO 8601), only with `allowOnce`."),
+            description: scalar.text,
+            timezone: scalar.text,
+          }),
+          z.object({
+            ok: z.literal(true),
+            cron: scalar.text,
+            description: scalar.text,
+            timezone: scalar.text,
+            rule: ScheduleRuleSchema.nullable().openapi({
+              description: "The same schedule as a rule (for the picker), when it maps.",
             }),
           }),
-        ),
-      },
-      responses: {
-        200: json(
-          z.union([
-            z.object({
-              ok: z.literal(true),
-              once: z.literal(true),
-              at: z.string().openapi({ description: "The moment (ISO 8601), only with `allowOnce`." }),
-              description: z.string(),
-              timezone: z.string(),
-            }),
-            z.object({
-              ok: z.literal(true),
-              cron: z.string(),
-              description: z.string(),
-              timezone: z.string(),
-              rule: ScheduleRuleSchema.nullable().openapi({
-                description: "The same schedule as a rule (for the picker), when it maps.",
-              }),
-            }),
-            z.object({
-              ok: z.literal(false),
-              error: z.string(),
-              code: z.string(),
-              params: z.record(z.string(), z.unknown()).optional(),
-            }),
-          ]),
-        ),
-        ...errors,
-      },
+          z.object({
+            ok: z.literal(false),
+            error: scalar.text,
+            code: scalar.text,
+            params: z.record(scalar.text, z.unknown()).optional(),
+          }),
+        ]),
+      ),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { phrase, timezone, allowOnce } = c.req.valid("json");
       // Membership is the gate for this org's schedule reader (a model call): a
       // supplied timezone otherwise skips the only path that checked it.
-      await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(await parseScheduleForOrg(routines, c.get("user").id, orgId, phrase, timezone, { allowOnce }), 200);
+      await requirePermission(db, userId, orgId, "read");
+      return c.json(await parseScheduleForOrg(routines, userId, orgId, phrase, timezone, { allowOnce }), 200);
     },
   );
 
@@ -644,15 +607,15 @@ export function routineRoutes(deps: AppDeps) {
     z.object({
       ok: z.literal(true),
       rule: ScheduleRuleSchema,
-      description: z.string().openapi({ description: '"Every 2 weeks, Mon and Wed, at 09:00 (Brasília time)".' }),
-      cron: z.string().nullable().openapi({ description: "When cron can say it." }),
-      nextRuns: z.array(z.string()).openapi({ description: "The next 5 times." }),
+      description: described.text('"Every 2 weeks, Mon and Wed, at 09:00 (Brasília time)".'),
+      cron: described.nullableText("When cron can say it."),
+      nextRuns: z.array(scalar.text).openapi({ description: "The next 5 times." }),
     }),
     z.object({
       ok: z.literal(false),
-      error: z.string(),
-      code: z.string(),
-      params: z.record(z.string(), z.unknown()).optional(),
+      error: scalar.text,
+      code: scalar.text,
+      params: z.record(scalar.text, z.unknown()).optional(),
     }),
   ]);
   const answer = (rule: ScheduleRule) => {
@@ -668,31 +631,25 @@ export function routineRoutes(deps: AppDeps) {
     };
   };
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/parse-rule",
+  workspace.post(
+    "/routines/parse-rule",
     {
       summary: "A schedule phrase → a structured rule (to fill the period picker), with its description and next runs",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            phrase: z.string().min(1).max(300),
-            timezone: z.string().max(64).optional(),
-            locale: z.string().max(10).optional().openapi({
-              description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
-            }),
-          }),
-        ),
-      },
-      responses: { 200: json(RuleAnswer), ...errors },
+      body: objectBody({
+        phrase: z.string().min(1).max(300),
+        timezone: z.string().max(64).optional(),
+        locale: z.string().max(10).optional().openapi({
+          description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
+        }),
+      }),
+      responses: returns.ok(RuleAnswer),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { phrase, timezone } = c.req.valid("json");
       // Membership is the gate for this org's schedule reader (a model call): a
       // supplied timezone otherwise skips the only path that checked it.
-      await requirePermission(db, c.get("user").id, orgId, "read");
-      const zone = await routineTimezone(db, c.get("user").id, orgId, timezone);
+      await requirePermission(db, userId, orgId, "read");
+      const zone = await routineTimezone(db, userId, orgId, timezone);
       const reader = routines.context ? schedulesOf(routines.context) : null;
       const reading = await readSchedule(reader, { orgId, phrase, timezone: zone });
       if (!reading.ok) {
@@ -727,27 +684,22 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/describe-rule",
+  workspace.post(
+    "/routines/describe-rule",
     {
       summary: "A rule from the picker → its description in pt-BR, cron (when possible) and next runs",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            rule: ScheduleRuleSchema,
-            locale: z
-              .string()
-              .max(10)
-              .optional()
-              .openapi({ description: "Ignored (kept for older clients): descriptions are English." }),
-          }),
-        ),
-      },
-      responses: { 200: json(RuleAnswer), ...errors },
+      body: objectBody({
+        rule: ScheduleRuleSchema,
+        locale: z
+          .string()
+          .max(10)
+          .optional()
+          .openapi({ description: "Ignored (kept for older clients): descriptions are English." }),
+      }),
+      responses: returns.ok(RuleAnswer),
     },
-    async (c) => {
-      await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       try {
         const input = c.req.valid("json");
         return c.json(answer(input.rule as ScheduleRule), 200);
@@ -767,205 +719,173 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines",
+  workspace.post(
+    "/routines",
     {
       summary: "Create a routine (who manages the agent's routines: who edits it, `manage_routines` where it reaches)",
       description:
         "Refused: `routine.too_frequent` (a routine that starts the agent runs at most every 15 minutes), `routine.too_many` (20 active routines per agent), `routine.creator_cannot_post` (you must be able to post where it reports).",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            name: z.string().max(120).optional(),
-            agentId: z.uuid(),
-            prompt: z.string().min(1).max(10_000),
-            target: Target,
-            reviewId: z.uuid().optional(),
-            reviewAi: z.boolean().optional(),
-            trigger: TriggerInput,
-            access: Access.optional().openapi({ description: "Ignored: every routine acts (ADR 0109)." }),
-            report: Report.optional().openapi({ description: "Default `when_new`." }),
-            ownActions: OwnActions.optional(),
-            brain: RoutineBrainInputSchema.nullable()
-              .optional()
-              .openapi({ description: "Optional AI override for this routine (docs/adr/doug-0085-routine-brain.md)." }),
-          }),
-        ),
-      },
-      responses: { 201: json(Routine, "Created"), ...errors },
+      body: objectBody({
+        name: z.string().max(120).optional(),
+        agentId: scalar.uuid,
+        prompt: z.string().min(1).max(10_000),
+        target: Target,
+        reviewId: scalar.optionalUuid,
+        reviewAi: z.boolean().optional(),
+        trigger: TriggerInput,
+        access: Access.optional().openapi({ description: "Ignored: every routine acts (ADR 0109)." }),
+        report: Report.optional().openapi({ description: "Default `when_new`." }),
+        ownActions: OwnActions.optional(),
+        brain: RoutineBrainInputSchema.nullable()
+          .optional()
+          .openapi({ description: "Optional AI override for this routine (docs/adr/doug-0085-routine-brain.md)." }),
+      }),
+      responses: returns.created(Routine),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId }, actor) => {
       const created = await createRoutine(routines, actor, orgId, c.req.valid("json"));
       return c.json(created, 201);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/routines/{routineId}",
+  workspace.patch(
+    "/routines/{routineId}",
     {
       summary:
         "Edit a routine (its creator or who manages the agent's routines): what, when, where, access, report, pause/resume",
-      request: {
-        params: RoutineParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(120).optional(),
-            prompt: z.string().min(1).max(10_000).optional(),
-            agentId: z.uuid().optional(),
-            trigger: TriggerInput.optional().openapi({
-              description:
-                "A schedule phrase is parsed again (in `timezone`, else the routine's own zone); `nextRunAt` is recomputed.",
-            }),
-            target: TargetEdit.optional(),
-            active: z.boolean().optional().openapi({
-              description: "`true` resumes it and clears `pausedReason` and `failuresInRow`.",
-            }),
-            access: Access.optional(),
-            report: Report.optional(),
-            ownActions: OwnActions.optional().openapi({
-              description:
-                "Replaces the list. Adding an action takes its creator, when they decide the agent's approvals; any of its editors may take actions away.",
-            }),
-            brain: RoutineBrainInputSchema.nullable()
-              .optional()
-              .openapi({ description: "Optional AI override; `null` restores the agent's own AI." }),
-          }),
-        ),
-      },
-      responses: { 200: json(Routine), ...errors },
+      params: RoutineParams,
+      body: objectBody({
+        name: z.string().min(1).max(120).optional(),
+        prompt: z.string().min(1).max(10_000).optional(),
+        agentId: scalar.optionalUuid,
+        trigger: TriggerInput.optional().openapi({
+          description:
+            "A schedule phrase is parsed again (in `timezone`, else the routine's own zone); `nextRunAt` is recomputed.",
+        }),
+        target: TargetEdit.optional(),
+        active: described.optionalBoolean("`true` resumes it and clears `pausedReason` and `failuresInRow`."),
+        access: Access.optional(),
+        report: Report.optional(),
+        ownActions: OwnActions.optional().openapi({
+          description:
+            "Replaces the list. Adding an action takes its creator, when they decide the agent's approvals; any of its editors may take actions away.",
+        }),
+        brain: RoutineBrainInputSchema.nullable()
+          .optional()
+          .openapi({ description: "Optional AI override; `null` restores the agent's own AI." }),
+      }),
+      responses: returns.ok(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       const routine = await updateRoutine(routines, actor, orgId, routineId, c.req.valid("json"));
       return c.json(routine, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/routines/{routineId}",
+  workspace.delete(
+    "/routines/{routineId}",
     {
       summary: "Delete a routine (it stops firing; its run history stays)",
-      request: { params: RoutineParams },
-      responses: { 204: noContent[204], ...errors },
+      params: RoutineParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      await deleteRoutine(routines, c.get("user").id, orgId, routineId);
+    async (c, { orgId, routineId }, userId) => {
+      await deleteRoutine(routines, userId, orgId, routineId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/duplicate",
+  workspace.post(
+    "/routines/{routineId}/duplicate",
     {
       summary: "A paused copy of a routine",
-      request: {
-        params: RoutineParams,
-        body: body(
-          z.object({
-            name: z
-              .string()
-              .max(120)
-              .optional()
-              .openapi({ description: "The copy's name, in the person's language (default \"{name} (copy)\")." }),
-          }),
-        ),
-      },
-      responses: { 201: json(Routine, "Created"), ...errors },
+      params: RoutineParams,
+      body: objectBody({
+        name: z
+          .string()
+          .max(120)
+          .optional()
+          .openapi({ description: "The copy's name, in the person's language (default \"{name} (copy)\")." }),
+      }),
+      responses: returns.created(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       const { name } = c.req.valid("json");
       const copy = await duplicateRoutine(routines, actor, orgId, routineId, { name });
       return c.json(copy, 201);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/run",
+  workspace.post(
+    "/routines/{routineId}/run",
     {
       summary: "Run now",
-      request: { params: RoutineParams },
-      responses: { 200: json(Routine), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       const routine = await runRoutineNow(routines, actor, orgId, routineId);
       deps.wakeWorkers?.();
       return c.json(routine, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/stop",
+  workspace.post(
+    "/routines/{routineId}/stop",
     {
       summary: "Stop the routine's run in progress (its creator or who manages the agent's routines)",
       description:
         "The background run is canceled quietly (nothing is posted) and the run ends `canceled` with code `stopped` and who stopped it. The routine keeps its schedule.",
-      request: { params: RoutineParams },
-      responses: { 200: json(Routine), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       await stopRoutineRun(routines, actor, orgId, routineId);
       return c.json(await getRoutineView(db, actor, orgId, routineId, hooks), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/continue",
+  workspace.post(
+    "/routines/{routineId}/continue",
     {
       summary:
         "Continue a run paused near its plan's or budget's limit now (its creator or who manages the agent's routines)",
       description:
         "The paused run goes on past the pause line until that window resets. Nothing is posted. Where its long work never uses paid extra usage (someone else's plan lent to the agent, or the team's right hand) it goes on up to the plan's own allowance: refused with `routine.continue_extra_off` (409) once that window is used up, or `routine.continue_extra_used_up` when the plan has no extra usage left. Nothing paused: the routine as it is.",
-      request: { params: RoutineParams },
-      responses: { 200: json(Routine), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       const { continued } = await continueRoutineUsagePause(routines, actor, orgId, routineId);
       if (continued) deps.wakeWorkers?.();
       return c.json(await getRoutineView(db, actor, orgId, routineId, hooks), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/take-over",
+  workspace.post(
+    "/routines/{routineId}/take-over",
     {
       summary: "Take a routine over (who manages the agent's routines): you become its creator",
       description:
         "For a routine whose creator left or can no longer post where it reports: you become accountable for it (its approvals and notifications come to you).",
-      request: { params: RoutineParams },
-      responses: { 200: json(Routine), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Routine),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      const actor = c.get("user").id;
+    async (c, { orgId, routineId }, actor) => {
       await takeOverRoutine(routines, actor, orgId, routineId);
       return c.json(await getRoutineView(db, actor, orgId, routineId, hooks), 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/routines/{routineId}/runs",
+  workspace.get(
+    "/routines/{routineId}/runs",
     {
       summary: "Run history",
-      request: { params: RoutineParams },
-      responses: { 200: json(z.object({ runs: z.array(RoutineRun) })), ...errors },
+      params: RoutineParams,
+      responses: returns.object({ runs: z.array(RoutineRun) }),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json({ runs: await listRoutineRuns(db, c.get("user").id, orgId, routineId) }, 200);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json({ runs: await listRoutineRuns(db, userId, orgId, routineId) }, 200),
   );
 
   // A webhook routine's address (ADR 0106): its creator and who manages the agent's routines (ADR 0085 addendum of
@@ -973,106 +893,92 @@ export function routineRoutes(deps: AppDeps) {
   const managed = (actor: string, param: { orgId: string; routineId: string }) =>
     managedWebhookRoutine(db, actor, param.orgId, param.routineId);
 
-  endpoints.get(
-    "/organizations/{orgId}/routines/{routineId}/hook",
+  workspace.get(
+    "/routines/{routineId}/hook",
     {
       summary: "A webhook routine's address, whether calls must be signed, and its latest calls",
-      request: { params: RoutineParams },
-      responses: { 200: json(Hook), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Hook),
     },
-    async (c) => c.json(await routineHookView(hookDeps, await managed(c.get("user").id, c.req.valid("param"))), 200),
+    async (c, params, userId) => c.json(await routineHookView(hookDeps, await managed(userId, params)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/hook/address",
+  workspace.post(
+    "/routines/{routineId}/hook/address",
     {
       summary: "A new address: the old one stops working at once",
-      request: { params: RoutineParams },
-      responses: { 200: json(Hook), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Hook),
     },
-    async (c) => {
-      const actor = c.get("user").id;
-      return c.json(await newRoutineHookAddress(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
-    },
+    async (c, params, actor) => c.json(await newRoutineHookAddress(hookDeps, actor, await managed(actor, params)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/hook/secret",
+  workspace.post(
+    "/routines/{routineId}/hook/secret",
     {
       summary: "A new signing secret (shown this once): from now on calls must be signed with it",
       description:
         "A call carries the HMAC-SHA256 of its raw body as `X-DougBot-Signature: sha256=<hex>` (GitHub's `X-Hub-Signature-256` works too, and `X-Agentes-Signature`, its name before DougBot had its own).",
-      request: { params: RoutineParams },
-      responses: { 200: json(z.object({ secret: z.string(), hook: Hook })), ...errors },
+      params: RoutineParams,
+      responses: returns.object({ secret: scalar.text, hook: Hook }),
     },
-    async (c) => {
-      const actor = c.get("user").id;
-      return c.json(await newRoutineHookSecret(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
-    },
+    async (c, params, actor) => c.json(await newRoutineHookSecret(hookDeps, actor, await managed(actor, params)), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/routines/{routineId}/hook/secret",
+  workspace.delete(
+    "/routines/{routineId}/hook/secret",
     {
       summary: "Calls no longer need a signature",
-      request: { params: RoutineParams },
-      responses: { 200: json(Hook), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(Hook),
     },
-    async (c) => {
-      const actor = c.get("user").id;
-      return c.json(await removeRoutineHookSecret(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
-    },
+    async (c, params, actor) =>
+      c.json(await removeRoutineHookSecret(hookDeps, actor, await managed(actor, params)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/hook/test",
+  workspace.post(
+    "/routines/{routineId}/hook/test",
     {
       summary:
         "Testar: a sample call, as a real one would come (the agent knows it is a test and reports what it would do)",
       description:
         "Refused: `routine.webhook_paused` (409) while the routine is turned off, `routine.webhook_rate_limited` (429) past the routine's calls per minute.",
-      request: { params: RoutineParams },
+      params: RoutineParams,
       responses: {
-        200: json(z.object({ runId: z.uuid().nullable(), hook: Hook })),
+        200: json(z.object({ runId: scalar.nullableUuid, hook: Hook })),
         429: errorResponse("Too many calls to this routine"),
         ...errors,
       },
     },
-    async (c) => {
-      const result = await sendRoutineHookTest(hookDeps, await managed(c.get("user").id, c.req.valid("param")));
+    async (c, params, userId) => {
+      const result = await sendRoutineHookTest(hookDeps, await managed(userId, params));
       deps.wakeWorkers?.();
       return c.json(result, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/reminders",
+  workspace.post(
+    "/reminders",
     {
       summary: '"Remind me": a one-off reminder about a message or a conversation',
       description:
         "Like an agent's reminder: at `at` an agent of the conversation posts \"@you Reminder: …\" where the message is (its thread; in a DM, the DM), which notifies you. The agent: `agentId`, else the message's author when it is an agent, else the first agent there you can talk to (`reminder.no_agent` when none). Text: `text`, else the message's first line. Refused: `when.past`, `when.too_far` (over a year).",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            channelId: z.uuid(),
-            threadId: z.uuid().nullable().optional().openapi({ description: "Post in this thread (its root id)." }),
-            messageId: z.uuid().nullable().optional().openapi({ description: "The message to be reminded of." }),
-            agentId: z.uuid().nullable().optional(),
-            at: z.iso.datetime({ offset: true }),
-            text: z.string().max(2000).nullable().optional(),
-            timezone: z.string().max(64).nullable().optional().openapi({
-              description: "How the time is described; default: yours, else the workspace's.",
-            }),
-          }),
-        ),
-      },
-      responses: { 201: json(Reminder, "Created"), ...errors },
+      body: objectBody({
+        channelId: scalar.uuid,
+        threadId: z.uuid().nullable().optional().openapi({ description: "Post in this thread (its root id)." }),
+        messageId: z.uuid().nullable().optional().openapi({ description: "The message to be reminded of." }),
+        agentId: z.uuid().nullable().optional(),
+        at: z.iso.datetime({ offset: true }),
+        text: z.string().max(2000).nullable().optional(),
+        timezone: z.string().max(64).nullable().optional().openapi({
+          description: "How the time is described; default: yours, else the workspace's.",
+        }),
+      }),
+      responses: returns.created(Reminder),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const input = c.req.valid("json");
-      const reminder = await createReminderFromApp(routines, c.get("user").id, orgId, {
+      const reminder = await createReminderFromApp(routines, userId, orgId, {
         ...input,
         at: new Date(input.at),
       });
@@ -1080,145 +986,120 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/reminders",
+  workspace.get(
+    "/reminders",
     {
       summary: "Your pending reminders in conversations, soonest first",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ reminders: z.array(Reminder) })), ...errors },
+      responses: returns.object({ reminders: z.array(Reminder) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ reminders: await listMyReminders(db, c.get("user").id, orgId) }, 200);
-    },
+    async (c, { orgId }, userId) => c.json({ reminders: await listMyReminders(db, userId, orgId) }, 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/reminders/{reminderId}",
+  workspace.delete(
+    "/reminders/{reminderId}",
     {
       summary: "Cancel one of your reminders (someone else's is not found)",
-      request: { params: OrgParams.extend({ reminderId: z.uuid() }) },
-      responses: { 200: json(Reminder), ...errors },
+      params: OrgParams.extend({ reminderId: scalar.uuid }),
+      responses: returns.ok(Reminder),
     },
-    async (c) => {
-      const { orgId, reminderId } = c.req.valid("param");
-      return c.json(await cancelReminder(routines, c.get("user").id, orgId, reminderId), 200);
-    },
+    async (c, { orgId, reminderId }, userId) => c.json(await cancelReminder(routines, userId, orgId, reminderId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/routines/{routineId}/brain",
+  workspace.get(
+    "/routines/{routineId}/brain",
     {
       summary: "What thinks on this routine: its own AI, or its agent's (docs/adr/doug-0085-routine-brain.md)",
-      request: { params: RoutineParams },
-      responses: { 200: json(RoutineBrainSchema), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(RoutineBrainSchema),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json(await getRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json(await getRoutineBrain(brainDeps(), userId, orgId, routineId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/routines/{routineId}/mcp-events",
+  workspace.get(
+    "/routines/{routineId}/mcp-events",
     {
       summary: "An MCP event routine's subscriptions, each with whether it listens now and its last error",
-      request: { params: RoutineParams },
-      responses: { 200: json(z.object({ subscriptions: z.array(McpEventSubscriptionSchema) })), ...errors },
+      params: RoutineParams,
+      responses: returns.object({ subscriptions: z.array(McpEventSubscriptionSchema) }),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json({ subscriptions: await listMcpEventSubscriptions(db, c.get("user").id, orgId, routineId) }, 200);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json({ subscriptions: await listMcpEventSubscriptions(db, userId, orgId, routineId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/mcp-events",
+  workspace.post(
+    "/routines/{routineId}/mcp-events",
     {
       summary: "Subscribe the routine to a connected MCP server's notifications, or poll one of its read-only tools",
       description:
         "Refused (400): `mcp_events.not_mcp_routine`, `mcp_events.connection_not_found`, `mcp_events.agent_cannot_read` (the routine's agent has no read access to the server), `mcp_events.method`, `mcp_events.resource_invalid`, `mcp_events.filter_invalid`, `mcp_events.poll_tool_not_read`, `mcp_events.poll_interval`, `mcp_events.too_many` (10 per routine). Audited as `routine.mcp_event_subscribed`.",
-      request: { params: RoutineParams, body: body(McpEventSubscriptionInputSchema) },
-      responses: { 201: json(McpEventSubscriptionSchema), ...errors },
+      params: RoutineParams,
+      body: body(McpEventSubscriptionInputSchema),
+      responses: returns.created(McpEventSubscriptionSchema, "OK"),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json(await createMcpEventSubscription(db, c.get("user").id, orgId, routineId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json(await createMcpEventSubscription(db, userId, orgId, routineId, c.req.valid("json")), 201),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+  workspace.patch(
+    "/routines/{routineId}/mcp-events/{subscriptionId}",
     {
       summary: "Change a subscription (checked as when it was made)",
-      request: { params: McpEventSubscriptionParams, body: body(McpEventSubscriptionInputSchema.partial()) },
-      responses: { 200: json(McpEventSubscriptionSchema), ...errors },
+      params: McpEventSubscriptionParams,
+      body: body(McpEventSubscriptionInputSchema.partial()),
+      responses: returns.ok(McpEventSubscriptionSchema),
     },
-    async (c) => {
-      const { orgId, subscriptionId } = c.req.valid("param");
-      return c.json(
-        await updateMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId, c.req.valid("json")),
-        200,
-      );
-    },
+    async (c, { orgId, subscriptionId }, userId) =>
+      c.json(await updateMcpEventSubscription(db, userId, orgId, subscriptionId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+  workspace.delete(
+    "/routines/{routineId}/mcp-events/{subscriptionId}",
     {
       summary: "Stop listening: the subscription is removed",
-      request: { params: McpEventSubscriptionParams },
-      responses: { 204: noContent[204], ...errors },
+      params: McpEventSubscriptionParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, subscriptionId } = c.req.valid("param");
-      await deleteMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId);
+    async (c, { orgId, subscriptionId }, userId) => {
+      await deleteMcpEventSubscription(db, userId, orgId, subscriptionId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}/reconnect",
+  workspace.post(
+    "/routines/{routineId}/mcp-events/{subscriptionId}/reconnect",
     {
       summary: "Reconnect now: the last error cleared, the stream opened again (or the poll run) at the next tick",
-      request: { params: McpEventSubscriptionParams },
-      responses: { 200: json(McpEventSubscriptionSchema), ...errors },
+      params: McpEventSubscriptionParams,
+      responses: returns.ok(McpEventSubscriptionSchema),
     },
-    async (c) => {
-      const { orgId, subscriptionId } = c.req.valid("param");
-      return c.json(await reconnectMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId), 200);
-    },
+    async (c, { orgId, subscriptionId }, userId) =>
+      c.json(await reconnectMcpEventSubscription(db, userId, orgId, subscriptionId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/routines/{routineId}/brain",
+  workspace.put(
+    "/routines/{routineId}/brain",
     {
       summary: "Set an AI of its own for this routine's runs",
       description:
         'Agent owners/managers (`ownsOrManagesAgent`) may choose any plan, account, API model or effort. Routine-only editors (`managesRoutinesOf`) may choose workspace API models (`brain: "model"`) or adjust `model`/`effort` within the agent\'s existing plan and account. Audited as `routine.brain_changed`.',
-      request: {
-        params: RoutineParams,
-        body: body(RoutineBrainInputSchema),
-      },
-      responses: { 200: json(RoutineBrainSchema), ...errors },
+      params: RoutineParams,
+      body: body(RoutineBrainInputSchema),
+      responses: returns.ok(RoutineBrainSchema),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json(await setRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json(await setRoutineBrain(brainDeps(), userId, orgId, routineId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/routines/{routineId}/brain",
+  workspace.delete(
+    "/routines/{routineId}/brain",
     {
       summary: "Restore the agent's own AI for this routine",
-      request: { params: RoutineParams },
-      responses: { 200: json(RoutineBrainSchema), ...errors },
+      params: RoutineParams,
+      responses: returns.ok(RoutineBrainSchema),
     },
-    async (c) => {
-      const { orgId, routineId } = c.req.valid("param");
-      return c.json(await clearRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
-    },
+    async (c, { orgId, routineId }, userId) =>
+      c.json(await clearRoutineBrain(brainDeps(), userId, orgId, routineId), 200),
   );
 
   return app;

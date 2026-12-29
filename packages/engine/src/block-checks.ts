@@ -1,4 +1,4 @@
-import { and, type Database, eq, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, or, schema } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { ForbiddenError } from "./errors";
 
@@ -10,7 +10,7 @@ const { userBlocks } = schema;
  */
 
 async function orgHasUserBlocks(db: Database, orgId: string): Promise<boolean> {
-  if (!cachesEnabled()) return true;
+  if (!cachesEnabled(db)) return true;
   return hasOrgResource(orgId, "userBlocks", async () => {
     const [row] = await db
       .select({ blocker: userBlocks.blockerUserId })
@@ -38,28 +38,6 @@ export async function blockedBetween(db: Database, orgId: string, a: string, b: 
     )
     .limit(1);
   return row !== undefined;
-}
-
-/** Of these people, the ones who blocked `actorId` here: what they do reaches none of them as a notification. */
-export async function blockersOf(
-  db: Database,
-  orgId: string,
-  actorId: string,
-  among: readonly string[],
-): Promise<Set<string>> {
-  if (among.length === 0) return new Set();
-  if (!(await orgHasUserBlocks(db, orgId))) return new Set();
-  const rows = await db
-    .select({ blocker: userBlocks.blockerUserId })
-    .from(userBlocks)
-    .where(
-      and(
-        eq(userBlocks.orgId, orgId),
-        eq(userBlocks.blockedUserId, actorId),
-        sql`${userBlocks.blockerUserId} = any(${`{${among.map((id) => `"${id.replace(/[\\"]/g, "\\$&")}"`).join(",")}}`}::text[])`,
-      ),
-    );
-  return new Set(rows.map((r) => r.blocker));
 }
 
 /**

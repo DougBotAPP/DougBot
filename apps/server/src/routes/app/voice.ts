@@ -24,13 +24,16 @@ import {
   type AppDeps,
   body,
   createAppRouter,
+  described,
   errors,
   fromExtensionPanel,
   json,
   OrgParams,
+  organizationRoutes,
   requireSession,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 
 const tags = ["Chat"];
@@ -41,10 +44,10 @@ const SENDS_PER_PERSON = { limit: 30, windowMs: 60_000 };
 /** Limits checking keys through this server, so it can't test keys in bulk. */
 const KEY_WRITES = { limit: 10, windowMs: 60_000 };
 
-const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
-const ClipParams = OrgParams.extend({ clipId: z.uuid() });
+const ChannelParams = OrgParams.extend({ channelId: scalar.uuid });
+const ClipParams = OrgParams.extend({ clipId: scalar.uuid });
 // The count is the engine's to refuse (`message.too_many_attachments`), as for a typed message.
-const AttachmentIds = z.array(z.uuid());
+const AttachmentIds = z.array(scalar.uuid);
 // The voice eraser (ADR 0100, addendum 2026-12-15): the bounds of what is parsed; the engine checks each correction.
 const Review = z.object({
   said: z.string().max(MAX_MESSAGE_LENGTH * 2),
@@ -75,9 +78,7 @@ function audioResponse(c: Context, audio: Uint8Array, contentType: string) {
  */
 export function voiceRoutes(deps: AppDeps) {
   const { adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   app.use(
     "/organizations/:orgId/channels/:channelId/voice",
     bodyLimit({
@@ -98,74 +99,70 @@ export function voiceRoutes(deps: AppDeps) {
     return v;
   };
 
-  endpoints.post(
-    "/organizations/{orgId}/channels/{channelId}/voice",
+  workspace.post(
+    "/channels/{channelId}/voice",
     {
       summary: "Send a voice message: the recording is kept and its message follows",
       description:
         "Answers once the recording is stored. The message comes over the socket with `clientId`; `voice.dropped` " +
         "on the person's topic means nothing was said. A resend with the same `clientId` writes nothing new.",
-      request: {
-        params: ChannelParams,
-        body: {
-          required: true,
-          content: {
-            "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary", description: "The recording." }),
-                durationMs: z.coerce.number().int().positive(),
-                peaks: z.string().max(10_000).optional().openapi({ description: "JSON array of the wave, 0 to 1." }),
-                clientId: z.string().min(1).max(64),
-                threadId: z.uuid().optional(),
-                replyTo: z.uuid().optional(),
-                tabLink: z.uuid().optional().openapi({
-                  description:
-                    "Said in the DougBot panel on that tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): its message comes from the browser, as a typed one with `fromBrowser`.",
+      params: ChannelParams,
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({
+              file: z.any().openapi({ type: "string", format: "binary", description: "The recording." }),
+              durationMs: z.coerce.number().int().positive(),
+              peaks: z.string().max(10_000).optional().openapi({ description: "JSON array of the wave, 0 to 1." }),
+              clientId: z.string().min(1).max(64),
+              threadId: scalar.optionalUuid,
+              replyTo: scalar.optionalUuid,
+              tabLink: described.optionalUuid(
+                "Said in the DougBot panel on that tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): its message comes from the browser, as a typed one with `fromBrowser`.",
+              ),
+              panelSession: z
+                .enum(["true"])
+                .optional()
+                .openapi({ description: "With `tabLink` and no `threadId`: the take starts a panel session." }),
+              language: z
+                .string()
+                .max(8)
+                .optional()
+                .openapi({ description: "The app's language (`pt`, `en`): a hint for engines that take one." }),
+              // Only a bound on what is parsed: the limit people are told is the engine's (`message.too_long`).
+              text: z
+                .string()
+                .max(MAX_MESSAGE_LENGTH * 10)
+                .optional()
+                .openapi({
+                  description: `Typed beside the take, up to ${MAX_MESSAGE_LENGTH} characters: the message's \`body\` starts with it, then a blank line, then the words, and \`meta.voice.text\` holds it.`,
                 }),
-                panelSession: z
-                  .enum(["true"])
-                  .optional()
-                  .openapi({ description: "With `tabLink` and no `threadId`: the take starts a panel session." }),
-                language: z
-                  .string()
-                  .max(8)
-                  .optional()
-                  .openapi({ description: "The app's language (`pt`, `en`): a hint for engines that take one." }),
-                // Only a bound on what is parsed: the limit people are told is the engine's (`message.too_long`).
-                text: z
-                  .string()
-                  .max(MAX_MESSAGE_LENGTH * 10)
-                  .optional()
-                  .openapi({
-                    description: `Typed beside the take, up to ${MAX_MESSAGE_LENGTH} characters: the message's \`body\` starts with it, then a blank line, then the words, and \`meta.voice.text\` holds it.`,
-                  }),
-                attachments: z.string().max(4000).optional().openapi({
-                  description:
-                    "JSON array of file (artifact) ids you uploaded or of this channel, as a typed message's `attachments`: stored as the message's `meta.artifacts`.",
-                }),
-                review: z
-                  .string()
-                  .max(MAX_MESSAGE_LENGTH * 4)
-                  .optional()
-                  .openapi({
-                    description:
-                      "JSON `{ said, fixes }`: the words read back from `…/voice/dictate` and the facts put right (names, prices, dates, quantities, times; `voice.bad_review` otherwise). The corrected words are the message's `body`, posted at once with no second transcription; `meta.voice.fixes` lists them.",
-                  }),
+              attachments: z.string().max(4000).optional().openapi({
+                description:
+                  "JSON array of file (artifact) ids you uploaded or of this channel, as a typed message's `attachments`: stored as the message's `meta.artifacts`.",
               }),
-            },
+              review: z
+                .string()
+                .max(MAX_MESSAGE_LENGTH * 4)
+                .optional()
+                .openapi({
+                  description:
+                    "JSON `{ said, fixes }`: the words read back from `…/voice/dictate` and the facts put right (names, prices, dates, quantities, times; `voice.bad_review` otherwise). The corrected words are the message's `body`, posted at once with no second transcription; `meta.voice.fixes` lists them.",
+                }),
+            }),
           },
         },
       },
       responses: {
-        202: json(z.object({ clipId: z.uuid() }), "Stored; its words are on the way"),
+        202: json(z.object({ clipId: scalar.uuid }), "Stored; its words are on the way"),
         ...errors,
         409: errorResponse("Voice messages are off (`voice.unavailable`)"),
         413: errorResponse("The recording is too large (`voice.too_large`)"),
         429: errorResponse("Too many (`voice_limit`, `rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
+    async (c, { orgId, channelId }) => {
       const form = c.req.valid("form");
       const user = c.get("user");
       if (!(await adapters.rateLimiter.consume(`voice:${user.id}`, SENDS_PER_PERSON)).allowed) {
@@ -234,34 +231,32 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/channels/{channelId}/voice/dictate",
+  workspace.post(
+    "/channels/{channelId}/voice/dictate",
     {
       summary: "Dictate: the words of a recording, back as text for the field",
       description:
         "Nothing is stored or posted: the app puts the words in its field, to read and send as text. Counts toward " +
         "the same fair use as voice messages. An empty `text` means nothing was said.",
-      request: {
-        params: ChannelParams,
-        body: {
-          required: true,
-          content: {
-            "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary", description: "The recording." }),
-                durationMs: z.coerce.number().int().positive(),
-                language: z
-                  .string()
-                  .max(8)
-                  .optional()
-                  .openapi({ description: "The app's language (`pt`, `en`): a hint for engines that take one." }),
-              }),
-            },
+      params: ChannelParams,
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({
+              file: z.any().openapi({ type: "string", format: "binary", description: "The recording." }),
+              durationMs: z.coerce.number().int().positive(),
+              language: z
+                .string()
+                .max(8)
+                .optional()
+                .openapi({ description: "The app's language (`pt`, `en`): a hint for engines that take one." }),
+            }),
           },
         },
       },
       responses: {
-        200: json(z.object({ text: z.string() }), "The words said"),
+        200: json(z.object({ text: scalar.text }), "The words said"),
         ...errors,
         409: errorResponse("Voice is off (`voice.unavailable`)"),
         413: errorResponse("The recording is too large (`voice.too_large`)"),
@@ -269,8 +264,7 @@ export function voiceRoutes(deps: AppDeps) {
         503: errorResponse("No engine could make out the words now (`voice.no_engine`)"),
       },
     },
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
+    async (c, { orgId, channelId }) => {
       const form = c.req.valid("form");
       const user = c.get("user");
       if (!(await adapters.rateLimiter.consume(`voice:${user.id}`, SENDS_PER_PERSON)).allowed) {
@@ -298,16 +292,13 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/voice/allowed",
+  workspace.get(
+    "/voice/allowed",
     {
       summary: "Whether this person may start recording now",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ allowed: z.boolean() })), ...errors },
+      responses: returns.object({ allowed: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await requirePermission(deps.db, userId, orgId, "read");
       const v = deps.extras?.voice;
       const allowed = Boolean(v) && (await voiceOn(voice(), orgId)) && (await voiceAllowed(voice(), userId, orgId));
@@ -317,11 +308,11 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/voice/{clipId}/audio",
+  workspace.get(
+    "/voice/{clipId}/audio",
     {
       summary: "A voice message's recording, for who can read its channel",
-      request: { params: ClipParams },
+      params: ClipParams,
       responses: {
         200: { description: "The audio" },
         206: { description: "Part of the audio" },
@@ -331,9 +322,8 @@ export function voiceRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId, clipId } = c.req.valid("param");
-      const audio = await voiceClipAudio(voice(), c.get("user").id, orgId, clipId);
+    async (c, { orgId, clipId }, userId) => {
+      const audio = await voiceClipAudio(voice(), userId, orgId, clipId);
       if ("expired" in audio) return apiError(c, 410, "voice.expired", "This recording is no longer kept");
       if ("url" in audio) return c.redirect(audio.url, 302);
       return audioResponse(c, audio.body, audio.contentType);
@@ -346,7 +336,7 @@ export function voiceRoutes(deps: AppDeps) {
 const KeyView = z
   .object({
     provider: z.enum(SPEECH_KEY_PROVIDERS).nullable(),
-    hint: z.string().nullable().openapi({ description: "The key's last 4 characters, or the server's address." }),
+    hint: described.nullableText("The key's last 4 characters, or the server's address."),
     state: z.enum(["off", "ok", "invalid"]).openapi({
       description: "`invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`).",
     }),

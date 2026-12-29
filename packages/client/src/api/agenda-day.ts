@@ -23,9 +23,11 @@ import { agendaAnchor, calendarConflict, slotClock } from "../lib/calendar-confl
 import { errorText } from "../lib/errors";
 import { formatTime, toYmd } from "../lib/format";
 import { browserTimezone } from "../lib/routines";
+import { rowLookup } from "../lib/row-lookup";
 import { useAgenda, useAgendaActions } from "./agenda-queries";
 import type { Agenda, AgendaMove, AgendaTask, AgendaTaskInput } from "./types";
 
+const taskById = rowLookup<AgendaTask>((task) => task.id, "first");
 const EMPTY: Agenda = {
   events: [],
   tasks: [],
@@ -81,7 +83,7 @@ export function useAgendaDay({
     );
   const move = (moves: AgendaMove[], text: string) => {
     const before = moves.flatMap((m) => {
-      const task = data.tasks.find((x) => x.id === m.issueId);
+      const task = taskById(data.tasks, m.issueId);
       return task ? [planOf(task)] : [];
     });
     onChange?.();
@@ -115,7 +117,7 @@ export function useAgendaDay({
   };
   /** The next hole after this one, else out of the way until something changes. */
   const later = (id: string) => {
-    const task = data.tasks.find((x) => x.id === id);
+    const task = taskById(data.tasks, id);
     if (!task) return;
     const rest = day.blocks.filter((b) => b.id !== id);
     const at = firstFit(rest, taskMinutes(task), Math.max(from, nowMinutes + taskMinutes(task)), end);

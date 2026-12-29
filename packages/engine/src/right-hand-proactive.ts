@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import { and, type Database, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import type { Agent } from "./agents";
 import { canTalkTo, speakerFor } from "./audience";
 import { openPersonAgentDm } from "./dms";
@@ -11,7 +11,7 @@ import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { personLocale } from "./requester";
 import { isRightHand } from "./right-hand";
-import { closedRefusal, orgStanding } from "./standing";
+import { closedOrg } from "./standing";
 
 /**
  * What the right hand does without being asked rests on these: who it may write to, one message in a person's DM
@@ -19,18 +19,35 @@ import { closedRefusal, orgStanding } from "./standing";
  * them is a lane (`right-hand-lane.ts`). No model is called from here.
  */
 
-const { agents, messages, organizationSettings, outbox } = schema;
+const { agents, messages, organizations, organizationSettings, outbox } = schema;
 
 /**
  * The workspace's right hand, or null when it may not act: the workspace is closed to changes, it is archived, or
  * (with `userId`) it may not talk to that person.
  */
-export async function lodiFor(db: Database, orgId: string, userId?: string): Promise<Agent | null> {
-  if (closedRefusal(await orgStanding(db, orgId))) return null;
+export async function lodiFor(
+  db: Database,
+  orgId: string,
+  userId?: string,
+  lane?: "teamWatch" | "welcomePeople",
+): Promise<Agent | null> {
+  // Read the switch, standing and agent from one snapshot. An absent settings row enables both lanes.
+  const enabled =
+    lane &&
+    sql`not exists (select 1 from ${organizationSettings}
+    where ${organizationSettings.orgId} = ${orgId} and not ${organizationSettings[lane]})`;
   const [lodi] = await db
     .select()
     .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.builtin, "right_hand"), isNull(agents.archivedAt)));
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        eq(agents.builtin, "right_hand"),
+        isNull(agents.archivedAt),
+        enabled,
+        sql`exists (select 1 from ${organizations} where ${organizations.id} = ${orgId} and not ${closedOrg})`,
+      ),
+    );
   if (!lodi || !isRightHand(lodi)) return null;
   if (userId && !canTalkTo(lodi, userId, await speakerFor(db, orgId, userId))) return null;
   return lodi;
@@ -112,21 +129,19 @@ export const saidKey = (orgId: string, key: string) => `right_hand.said:${orgId}
  * claimed, whose dedupe key is the memory. Its payload is cleared with old jobs, the key stays.
  */
 export async function saidOnce(db: Executor, orgId: string, key: string): Promise<boolean> {
-  const now = new Date();
-  const rows = await db
-    .insert(outbox)
-    .values({
-      orgId,
-      kind: "right_hand.said",
-      payload: {},
-      status: "done",
-      nextAttemptAt: now,
-      completedAt: now,
-      dedupeKey: saidKey(orgId, key),
-    })
-    .onConflictDoNothing()
-    .returning({ id: outbox.id });
-  return rows.length > 0;
+  return saidMany(db, orgId, [key]);
+}
+
+/** One write per delivery, even when it covers thousands of episodes. Use a consistent order for concurrent jobs. */
+export async function saidMany(db: Executor, orgId: string, keys: string[]): Promise<boolean> {
+  if (!keys.length) return false;
+  const result = await db.execute(sql`with added as (
+    insert into ${outbox}(id, org_id, kind, payload, status, next_attempt_at, completed_at, dedupe_key)
+    select gen_random_uuid(), ${orgId}, 'right_hand.said','{}'::jsonb,'done',now(),now(),${saidKey(orgId, "")}::text || k
+    from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k
+    order by k on conflict (dedupe_key) do nothing returning 1
+  ) select exists(select from added) as inserted`);
+  return rowsOf<{ inserted: boolean }>(result)[0]?.inserted ?? false;
 }
 
 /** Rewrites a message's card (`meta.actionCard`) where it stands and tells who has the conversation open. */

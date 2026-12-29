@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { nextOccurrences, type RecurrenceRule } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { createI18n } from "@/i18n";
 import { fromApiRule, ruleSentence, toApiRule, upcomingLabels } from "@/lib/recurrence";
+import { createI18n } from "./i18n";
 
 const i18n = createI18n("pt-BR");
 const t = i18n.t.bind(i18n) as TFunction;

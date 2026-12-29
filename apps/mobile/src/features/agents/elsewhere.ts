@@ -1,4 +1,4 @@
-import { keys, useApi } from "@dougbot/client";
+import { refreshAgentRoster, useApi } from "@dougbot/client";
 import { lowerFirst } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -59,7 +59,7 @@ export function useRemoveAgent(agentId: string, name: string, onRemoved: () => v
       setRemoving(true);
       void action()
         .then(() => {
-          void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+          void refreshAgentRoster(qc, orgId);
           toast({ title: t(doneKey, g), icon: "check" });
           onRemoved();
         })

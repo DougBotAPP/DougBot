@@ -3,14 +3,15 @@ import { and, type Database, type Executor, eq, inArray, isNull, or, rowsOf, typ
 import type * as AppApi from "@dougbot/ui/app-api";
 import { managesAgentSql } from "./audience";
 import { TtlCache } from "./cache";
+import { agentsOnlySql } from "./dms";
 import { NotFoundError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { getMachine } from "./machines";
+import { groupBy } from "./groups";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { replyThreadOf } from "./runs";
 
-const { agentRuns, agents, channelMembers, channels, messages } = schema;
+const { agentRuns, agents, channelMembers, channels, machines, messages } = schema;
 
 /**
  * The line for a shared computer's room (ADR 0032, "Calm waits" and "Calm wakes"). The runner admits a turn only
@@ -54,8 +55,7 @@ const waitingForRoom = (machineId: string) => and(eq(agentRuns.waitingMachineId,
  * The line as people read it: also the run asking from it (`computerWaitOf`), which the computer may still refuse.
  * Read as gone, its row went away at every ask, and a person's message starts one the moment the apps read the line.
  */
-const shownInLine = (machineId: string) =>
-  and(eq(agentRuns.waitingMachineId, machineId), or(inLine, eq(agentRuns.status, "running")));
+const shownInLine = or(inLine, eq(agentRuns.status, "running"));
 const waitIdSql = sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`;
 const peopleSql = sql`coalesce((${agentRuns.transcript}->>'roomPeople')::boolean, false)`;
 const askedSql = sql`coalesce((${agentRuns.transcript}->>'roomAsked')::boolean, false)`;
@@ -216,67 +216,16 @@ export async function publishQueueChanged(pubsub: PubSub | undefined, orgId: str
  */
 export type QueuePurpose = AppApi.QueuePurpose;
 
-export interface QueueWhere {
-  channelId: string;
-  threadId: string | null;
-  /** Two agents' private conversation, said only to who may see that work. */
-  agents: boolean;
-}
+export type QueueWhere = AppApi.QueueWhere;
 
 /** What the caller may do with a row of the line: everyone reads the line, these depend on who reads it. */
-export interface QueueAccess {
-  /** It sees this run in the task manager (`seesRunSql`): the row opens it. */
-  canOpen: boolean;
-  /** It may stop it (who asked, the agent's owner, an admin; the server checks again). */
-  canStop: boolean;
-}
+export type QueueAccess = AppApi.QueueAccess;
 
-export interface QueueWorking extends QueueAccess {
-  runId: string;
-  agentId: string;
-  purpose: QueuePurpose;
-  where: QueueWhere;
-  /** When this turn asked the computer (ISO). */
-  startedAt: string;
-  /** Its start plus the agent's typical computer turn, never sooner than 30 s from now; null with no basis. */
-  estimatedEndAt: string | null;
-  /** Past its agent's typical turn: there is no honest end to give (`estimatedEndAt` is null). */
-  overdue: boolean;
-}
+export type QueueWorking = AppApi.QueueWorking;
 
-export interface QueueWaiting extends QueueAccess {
-  runId: string;
-  agentId: string;
-  purpose: QueuePurpose;
-  where: QueueWhere;
-  /** A person waits on it: it goes first. */
-  people: boolean;
-  /** 1 = next. */
-  position: number;
-  estimatedStartAt: string | null;
-  /** Who it waits for: for the head, the running turn expected to end first; behind it, the agents ahead in line. */
-  after: string[];
-}
+export type QueueWaiting = AppApi.QueueWaiting;
 
-export interface ComputerQueue {
-  machineId: string;
-  name: string;
-  working: QueueWorking[];
-  waiting: QueueWaiting[];
-  /**
-   * The computer turned a waiting turn away for memory (`roomRefused`). False with a line that only waits for the
-   * pacing between agents' asks (`ROOM_ASK_SPACING_MS`): it starts in seconds, so it gets no start estimates either,
-   * which assume each turn waits for one on the computer to end.
-   */
-  full: boolean;
-}
-
-/**
- * Two agents' private conversation (or a routine's room): `isAgentOnlyDm` for a select. No person is a member, so
- * membership can't say who sees the work there.
- */
-const agentsOnlySql = (kind: SQL, dmKey: SQL) =>
-  sql<boolean>`(${kind} = 'dm' and ${dmKey} is not null and ${dmKey} not like '%u:%')`;
+export type ComputerQueue = AppApi.ComputerQueue;
 
 /**
  * Who sees a run's work, for a select naming its columns: the members of its conversation and, for work no person is
@@ -317,6 +266,7 @@ export function estimateQueue(
   working: readonly { agentId: string; startedAt: number }[],
   waiting: readonly { agentId: string; people: boolean }[],
   typical: TypicalTurns,
+  includePredecessors = true,
 ): { ends: (number | null)[]; overdue: boolean[]; starts: (number | null)[]; after: string[][] } {
   const typicalOf = (agentId: string) => typical.byAgent[agentId] ?? typical.org;
   const expected = working.map((w) => {
@@ -325,35 +275,37 @@ export function estimateQueue(
   });
   const overdue = expected.map((end) => end !== null && end <= now);
   const ends = expected.map((end, i) => (end === null || overdue[i] ? null : Math.max(end, now + QUEUE_END_FLOOR_MS)));
-  // Unknown ends go last, the longest running of them first.
-  const slots = working.map((w, i) => ({
-    agentId: w.agentId,
-    end: ends[i] ?? Number.POSITIVE_INFINITY,
-    since: w.startedAt,
-  }));
-  let lastAsk = working.reduce((max, w) => Math.max(max, w.startedAt), Number.NEGATIVE_INFINITY);
-  const starts: (number | null)[] = [];
+  // Only the first assignment exposes which running agent freed the slot. Thereafter only the times matter.
+  const order = working
+    .map((w, i) => ({ ...w, end: ends[i] ?? Infinity }))
+    .sort((a, b) => a.end - b.end || a.startedAt - b.startedAt);
+  const slots = order.map((w) => w.end);
+  let lastAsk = working.reduce((max, w) => Math.max(max, w.startedAt), -Infinity);
+  const ahead = new Set<string>();
   const after: string[][] = [];
-  waiting.forEach((w, i) => {
-    after.push(i === 0 ? [] : [...new Set(waiting.slice(0, i).map((a) => a.agentId))]);
-    if (slots.length === 0) {
-      starts.push(null);
-      return;
+  const starts = waiting.map((w, i) => {
+    if (includePredecessors) {
+      after.push(i === 0 && order[0] ? [order[0].agentId] : [...ahead]);
+      ahead.add(w.agentId);
     }
-    slots.sort((a, b) => a.end - b.end || a.since - b.since);
-    const slot = slots[0] as (typeof slots)[number];
-    if (i === 0) after[0] = [slot.agentId];
-    if (!Number.isFinite(slot.end)) {
-      starts.push(null);
-      slots[0] = { agentId: w.agentId, end: Number.POSITIVE_INFINITY, since: Number.POSITIVE_INFINITY };
-      return;
-    }
-    let start = Math.max(slot.end, now);
-    if (!w.people) start = Math.max(start, lastAsk + ROOM_ASK_SPACING_MS);
+    const free = slots[0];
+    if (free === undefined || !Number.isFinite(free)) return null;
+    const start = Math.max(free, now, w.people ? -Infinity : lastAsk + ROOM_ASK_SPACING_MS);
     lastAsk = start;
-    starts.push(start);
-    const d = typicalOf(w.agentId);
-    slots[0] = { agentId: w.agentId, end: d === null ? Number.POSITIVE_INFINITY : start + d, since: start };
+    const duration = typicalOf(w.agentId);
+    // Replacing the earliest end in a min-heap only requires moving the new value down.
+    const end = duration === null ? Infinity : start + duration;
+    let at = 0;
+    while (at * 2 + 1 < slots.length) {
+      const left = at * 2 + 1;
+      const child = (slots[left + 1] ?? Infinity) < (slots[left] ?? Infinity) ? left + 1 : left;
+      const earlier = slots[child] ?? Infinity;
+      if (end <= earlier) break;
+      slots[at] = earlier;
+      at = child;
+    }
+    slots[at] = end;
+    return start;
   });
   return { ends, overdue, starts, after };
 }
@@ -426,118 +378,150 @@ export async function computerQueue(
   now = Date.now(),
 ): Promise<ComputerQueue> {
   await requirePermission(db, actorId, orgId, "read");
-  // Who manages each run's agent (`managesAgentSql`), never every holder of "Editar qualquer agente".
+  const [queue] = await computerQueues(db, actorId, orgId, [machineId], now, true);
+  if (!queue) throw new NotFoundError("Computer not found", "machine.not_found");
+  return queue;
+}
+
+/** One read of the turns across all requested lines, so a moving run cannot appear as both working and waiting. */
+async function computerQueues(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  machineIds: string[],
+  now: number,
+  includePredecessors: boolean,
+): Promise<ComputerQueue[]> {
+  const found = await db
+    .select({ id: machines.id, name: machines.name })
+    .from(machines)
+    .where(and(eq(machines.orgId, orgId), inArray(machines.id, machineIds), isNull(machines.deletedAt)));
+  if (!found.length) return [];
+  const ids = found.map((m) => m.id);
   const manages = managesAgentSql("agents", sql`${actorId}::text`);
-  const machine = await getMachine(db, orgId, machineId);
-  if (!machine) throw new NotFoundError("Computer not found", "machine.not_found");
-  const cols = {
-    runId: agentRuns.id,
-    agentId: agentRuns.agentId,
-    channelId: agentRuns.channelId,
-    threadRootId: agentRuns.threadRootId,
-    triggerMessageId: agentRuns.triggerMessageId,
-    replyInThread: agentRuns.replyInThread,
-    workId: agentRuns.workId,
-    background: agentRuns.background,
-    authorType: messages.authorType,
-    authorUserId: messages.authorUserId,
-    authorAgentId: messages.authorAgentId,
-    viaRoutine: sql<unknown>`${messages.meta}->'routine'`,
-    ownerUserId: agents.ownerUserId,
-    manages,
-    sees: seesRunSql(
-      {
-        channelId: sql`${agentRuns.channelId}`,
-        kind: sql`${channels.kind}`,
-        dmKey: sql`${channels.dmKey}`,
-        background: sql`${agentRuns.background}`,
-        ownerUserId: sql`${agents.ownerUserId}`,
-      },
-      actorId,
-      orgId,
+  const on = sql<string>`${agentRuns.transcript}->'roomAsk'->>'machineId'`;
+  const working = isNull(agentRuns.waitingMachineId);
+  const askAt = sql<string | null>`case when ${working} then (${agentRuns.transcript}->'roomAsk'->>'at')::bigint end`;
+  const rows = await db
+    .select({
+      runId: agentRuns.id,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      workId: agentRuns.workId,
+      background: agentRuns.background,
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      authorAgentId: messages.authorAgentId,
+      viaRoutine: sql<unknown>`${messages.meta}->'routine'`,
+      ownerUserId: agents.ownerUserId,
       manages,
-    ),
-    agentsOnly: agentsOnlySql(sql`${channels.kind}`, sql`${channels.dmKey}`),
-  };
-  const trigger = and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId));
-  const lineRows = <T extends object>(fields: T) =>
-    db
-      .select({ ...cols, ...fields })
-      .from(agentRuns)
-      .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-      .leftJoin(channels, eq(channels.id, agentRuns.channelId))
-      .leftJoin(messages, trigger);
-  const askAt = sql<string>`(${agentRuns.transcript}->'roomAsk'->>'at')::bigint`;
-  const [workingRows, waitingRows, typical] = await Promise.all([
-    lineRows({ askAt })
-      .where(
-        and(
-          eq(agentRuns.orgId, orgId),
-          eq(agentRuns.status, "running"),
-          isNull(agentRuns.waitingMachineId),
-          sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
-        ),
-      )
-      .orderBy(askAt),
-    lineRows({
-      people: sql<boolean>`${peopleSql}`,
-      refused: sql<boolean>`coalesce((${agentRuns.transcript}->>'roomRefused')::boolean, false)`,
+      sees: seesRunSql(
+        {
+          channelId: sql`${agentRuns.channelId}`,
+          kind: sql`${channels.kind}`,
+          dmKey: sql`${channels.dmKey}`,
+          background: sql`${agentRuns.background}`,
+          ownerUserId: sql`${agents.ownerUserId}`,
+        },
+        actorId,
+        orgId,
+        manages,
+      ),
+      agentsOnly: agentsOnlySql(sql`${channels.kind}`, sql`${channels.dmKey}`),
+      machine: sql<string>`coalesce(${agentRuns.waitingMachineId}::text, ${on})`,
+      working: sql<boolean>`${working}`,
+      askAt,
+      people: sql<boolean>`case when ${working} then false else ${peopleSql} end`,
+      refused: sql<boolean>`case when ${working} then false else coalesce((${agentRuns.transcript}->>'roomRefused')::boolean, false) end`,
     })
-      .where(and(eq(agentRuns.orgId, orgId), shownInLine(machineId)))
-      .orderBy(rankSql(now), sinceSql, agentRuns.id),
-    typicalTurns(db, orgId),
-  ]);
-  const working = workingRows.map((r) => ({ ...r, startedAt: Number(r.askAt) }));
-  const full = waitingRows.some((r) => r.refused);
-  const est = estimateQueue(now, working, waitingRows, typical);
+    .from(agentRuns)
+    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
+    .leftJoin(channels, eq(channels.id, agentRuns.channelId))
+    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        or(
+          and(eq(agentRuns.status, "running"), working, inArray(on, ids)),
+          and(shownInLine, inArray(agentRuns.waitingMachineId, ids)),
+        ),
+      ),
+    )
+    .orderBy(
+      askAt,
+      sql`case when not ${working} then ${rankSql(now)} end`,
+      sql`case when not ${working} then ${sinceSql} end`,
+      agentRuns.id,
+    );
+  const typical = rows.some((r) => r.working) ? await typicalTurns(db, orgId) : { byAgent: {}, org: null };
+  const lines = groupBy(rows, (r) => r.machine);
   const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
-  const where = (r: {
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-    replyInThread: boolean;
-    sees: boolean;
-    agentsOnly: boolean;
-  }) => ({
-    channelId: r.channelId,
-    threadId: replyThreadOf(r),
-    agents: r.sees && r.agentsOnly,
-  });
-  const access = (r: {
-    sees: boolean;
-    manages: boolean | null;
-    ownerUserId: string | null;
-    authorUserId: string | null;
-  }) => ({
+  type Turn = (typeof rows)[number];
+  const info = (r: Turn) => ({
+    runId: r.runId,
+    agentId: r.agentId,
+    purpose: purposeOf(r),
+    where: { channelId: r.channelId, threadId: replyThreadOf(r), agents: r.sees && r.agentsOnly },
     canOpen: r.sees,
     canStop: r.manages === true || r.ownerUserId === actorId || r.authorUserId === actorId,
   });
-  return {
-    machineId,
-    name: machine.name,
-    working: working.map((r, i) => ({
-      runId: r.runId,
-      agentId: r.agentId,
-      purpose: purposeOf(r),
-      where: where(r),
-      startedAt: new Date(r.startedAt).toISOString(),
-      estimatedEndAt: iso(est.ends[i]),
-      overdue: est.overdue[i] ?? false,
-      ...access(r),
-    })),
-    waiting: waitingRows.map((r, i) => ({
-      runId: r.runId,
-      agentId: r.agentId,
-      purpose: purposeOf(r),
-      where: where(r),
-      people: Boolean(r.people),
-      position: i + 1,
-      estimatedStartAt: full ? iso(est.starts[i]) : null,
-      after: full ? (est.after[i] ?? []) : [],
-      ...access(r),
-    })),
-    full,
-  };
+  return found.map(({ id: machineId, name }) => {
+    const turns = lines.get(machineId) ?? [];
+    const working = turns.filter((r) => r.working).map((r) => ({ ...r, startedAt: Number(r.askAt) }));
+    const waitingRows = turns.filter((r) => !r.working);
+    const full = waitingRows.some((r) => r.refused);
+    const est = estimateQueue(now, working, full ? waitingRows : [], typical, includePredecessors);
+    return {
+      machineId,
+      name,
+      working: working.map((r, i) => ({
+        ...info(r),
+        startedAt: new Date(r.startedAt).toISOString(),
+        estimatedEndAt: iso(est.ends[i]),
+        overdue: est.overdue[i] ?? false,
+      })),
+      waiting: waitingRows.map((r, i) => ({
+        ...info(r),
+        people: Boolean(r.people),
+        position: i + 1,
+        estimatedStartAt: full ? iso(est.starts[i]) : null,
+        after: full ? (est.after[i] ?? []) : [],
+      })),
+      full,
+    };
+  });
+}
+
+export type QueuePosition = AppApi.QueuePosition;
+
+/**
+ * Each task's place in its computer's line, from the line's own view (`computerQueue`, ADR 0032
+ * "Calm waits"): the same order and estimates the line shows, keyed by run id. Only the computers a task waits on.
+ */
+export async function computerLines(db: Database, userId: string, orgId: string, machineIds: string[]) {
+  const places = new Map<string, QueuePosition>();
+  if (!machineIds.length || !(await requirePermission(db, userId, orgId, "read").catch(() => null))) return places;
+  const now = Date.now();
+  const load = (ids: string[]) => computerQueues(db, userId, orgId, ids, now, false);
+  // Keep a damaged line from suppressing the others if one computer has unreadable turn data.
+  const queues = await load(machineIds).catch(async () =>
+    (await Promise.all(machineIds.map((id) => load([id]).catch(() => [])))).flat(),
+  );
+  for (const queue of queues) {
+    for (const w of queue.waiting) {
+      places.set(w.runId, {
+        machineId: queue.machineId,
+        position: w.position,
+        of: queue.waiting.length,
+        people: w.people,
+        estimatedStartAt: w.estimatedStartAt,
+      });
+    }
+  }
+  return places;
 }
 
 /** The best rank among this agent's runs in a computer's line, null when none is in line. */

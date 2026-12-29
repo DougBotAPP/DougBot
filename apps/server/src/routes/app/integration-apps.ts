@@ -9,40 +9,27 @@ import {
   updateIntegrationApp,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, body, described, OrgParams, organizationRoutes, returns, scalar } from "./context";
 
 const App = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    color: z.string(),
-    channels: z.array(z.object({ channelId: z.string(), canPost: z.boolean() })),
-    tokenHint: z.string().nullable().openapi({ description: "The live token's last four characters; null: revoked." }),
-    tokenCreatedAt: z.string().nullable(),
-    webhookUrl: z.string().nullable(),
-    webhookLastAt: z.string().nullable(),
-    webhookLastError: z
-      .string()
-      .nullable()
-      .openapi({ description: "`http_<status>`, `network` or `address_refused`." }),
-    createdByUserId: z.string().nullable(),
-    createdAt: z.string(),
-    lastUsedAt: z.string().nullable(),
+    id: scalar.text,
+    name: scalar.text,
+    color: scalar.text,
+    channels: z.array(z.object({ channelId: scalar.text, canPost: scalar.boolean })),
+    tokenHint: described.nullableText("The live token's last four characters; null: revoked."),
+    tokenCreatedAt: scalar.nullableText,
+    webhookUrl: scalar.nullableText,
+    webhookLastAt: scalar.nullableText,
+    webhookLastError: described.nullableText("`http_<status>`, `network` or `address_refused`."),
+    createdByUserId: scalar.nullableText,
+    createdAt: scalar.text,
+    lastUsedAt: scalar.nullableText,
   })
   .openapi("IntegrationApp");
 
 const Channels = z
-  .array(z.object({ channelId: z.uuid(), canPost: z.boolean() }))
+  .array(z.object({ channelId: scalar.uuid, canPost: scalar.boolean }))
   .max(INTEGRATION_LIMITS.channelsPerApp);
 
 const Fields = z.object({
@@ -55,105 +42,85 @@ const Fields = z.object({
 /** Shown once: the token (`agi_…`) and the webhook's signing secret (`whsec_…`) are never readable again. */
 const Secrets = z.object({
   app: App,
-  token: z.string().optional(),
+  token: scalar.optionalText,
   webhookSecret: z.string().nullable().optional(),
 });
 
 /** Settings › Integrations (ADR 0251): who may `manage_connectors` makes, changes and revokes integration apps. */
 export function integrationAppRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, ["Integration apps"]);
   const d = {
     db: deps.db,
     keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
     resolveHost: deps.extras?.resolveHost,
   };
-  const AppParams = OrgParams.extend({ appId: z.uuid() });
-  const tags = ["Integration apps"];
-  const endpoints = sessionRoutes(app, tags);
+  const AppParams = OrgParams.extend({ appId: scalar.uuid });
 
-  endpoints.get(
-    "/organizations/{orgId}/integration-apps",
+  workspace.get(
+    "/integration-apps",
     {
       summary: "The workspace's integration apps",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ apps: z.array(App) })), ...errors },
+      responses: returns.object({ apps: z.array(App) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ apps: await listIntegrationApps(deps.db, c.get("user").id, orgId) }, 200);
-    },
+    async (c, { orgId }, actorId) => c.json({ apps: await listIntegrationApps(deps.db, actorId, orgId) }, 200),
   );
-  endpoints.post(
-    "/organizations/{orgId}/integration-apps",
+  workspace.post(
+    "/integration-apps",
     {
       summary: "Connect an integration app: its token (and its webhook's secret) are shown once",
-      request: { params: OrgParams, body: body(Fields) },
-      responses: { 201: json(Secrets), ...errors },
+      body: body(Fields),
+      responses: returns.created(Secrets, "OK"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createIntegrationApp(d, c.get("user").id, orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, actorId) => c.json(await createIntegrationApp(d, actorId, orgId, c.req.valid("json")), 201),
   );
-  endpoints.patch(
-    "/organizations/{orgId}/integration-apps/{appId}",
+  workspace.patch(
+    "/integration-apps/{appId}",
     {
       summary: "Change an app's name, color, channels or webhook (a new webhook's secret is shown once)",
-      request: { params: AppParams, body: body(Fields.partial()) },
-      responses: { 200: json(Secrets), ...errors },
+      params: AppParams,
+      body: body(Fields.partial()),
+      responses: returns.ok(Secrets),
     },
-    async (c) => {
-      const { orgId, appId } = c.req.valid("param");
-      return c.json(await updateIntegrationApp(d, c.get("user").id, orgId, appId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, appId }, actorId) =>
+      c.json(await updateIntegrationApp(d, actorId, orgId, appId, c.req.valid("json")), 200),
   );
-  endpoints.post(
-    "/organizations/{orgId}/integration-apps/{appId}/token",
+  workspace.post(
+    "/integration-apps/{appId}/token",
     {
       summary: "A new token for the app (the old one stops at once), shown once",
-      request: { params: AppParams },
-      responses: { 200: json(Secrets), ...errors },
+      params: AppParams,
+      responses: returns.ok(Secrets),
     },
-    async (c) => {
-      const { orgId, appId } = c.req.valid("param");
-      return c.json(await rotateIntegrationToken(d, c.get("user").id, orgId, appId), 200);
-    },
+    async (c, { orgId, appId }, actorId) => c.json(await rotateIntegrationToken(d, actorId, orgId, appId), 200),
   );
-  endpoints.delete(
-    "/organizations/{orgId}/integration-apps/{appId}/token",
+  workspace.delete(
+    "/integration-apps/{appId}/token",
     {
       summary: "Revoke the app's token: it can't post or read until a new one is made",
-      request: { params: AppParams },
-      responses: { 200: json(z.object({ app: App })), ...errors },
+      params: AppParams,
+      responses: returns.object({ app: App }),
     },
-    async (c) => {
-      const { orgId, appId } = c.req.valid("param");
-      return c.json({ app: await revokeIntegrationToken(d, c.get("user").id, orgId, appId) }, 200);
-    },
+    async (c, { orgId, appId }, actorId) =>
+      c.json({ app: await revokeIntegrationToken(d, actorId, orgId, appId) }, 200),
   );
-  endpoints.post(
-    "/organizations/{orgId}/integration-apps/{appId}/webhook-secret",
+  workspace.post(
+    "/integration-apps/{appId}/webhook-secret",
     {
       summary: "A new signing secret for the app's webhook, shown once",
-      request: { params: AppParams },
-      responses: { 200: json(Secrets), ...errors },
+      params: AppParams,
+      responses: returns.ok(Secrets),
     },
-    async (c) => {
-      const { orgId, appId } = c.req.valid("param");
-      return c.json(await rotateWebhookSecret(d, c.get("user").id, orgId, appId), 200);
-    },
+    async (c, { orgId, appId }, actorId) => c.json(await rotateWebhookSecret(d, actorId, orgId, appId), 200),
   );
-  endpoints.delete(
-    "/organizations/{orgId}/integration-apps/{appId}",
+  workspace.delete(
+    "/integration-apps/{appId}",
     {
       summary: "Remove an integration app (its messages stay)",
-      request: { params: AppParams },
-      responses: { ...noContent, ...errors },
+      params: AppParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, appId } = c.req.valid("param");
-      await deleteIntegrationApp(d, c.get("user").id, orgId, appId);
+    async (c, { orgId, appId }, actorId) => {
+      await deleteIntegrationApp(d, actorId, orgId, appId);
       return c.body(null, 204);
     },
   );

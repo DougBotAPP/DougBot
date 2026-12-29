@@ -7,7 +7,7 @@ import type { DesktopRelease } from "@dougbot/client";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { appImageCommand, InstallSteps, macChecked } from "@/components/install/guide";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 afterEach(() => cleanup());
 

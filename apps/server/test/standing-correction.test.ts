@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("a correction kept from now on: for this conversation or a kind of work, refused without the kind", async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["Hoje o café sai por R$ 12 ☕"] }) });
+  const t = await createTestServer({ reply: () => ({ chunks: ["Hoje o café sai por R$ 12 ☕"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId } = await seedOrg(owner);

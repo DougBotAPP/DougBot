@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -12,12 +13,8 @@ import { organizations } from "./tenancy";
 export const dbConnections = pgTable(
   "db_connections",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** Shown to people and agents ("Produção", "Analytics"). */
     label: text().notNull(),
     /** Where it lives, for the help in the app (`supabase`, `neon`, `railway`, `rds`, `render`, `other`). */
@@ -49,9 +46,9 @@ export const dbConnections = pgTable(
     /** Columns new agent rules hide by default (`schema.table.column`), found on connect. */
     suggestedHidden: text().array().notNull().default(sql`'{}'::text[]`),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    revokedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -66,9 +63,7 @@ export const dbAgentPolicies = pgTable(
   {
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => dbConnections.id, { onDelete: "cascade" }),
+    connectionId: cascadeUuid(() => dbConnections.id),
     tables: text().array().notNull().default(sql`'{}'::text[]`),
     hiddenColumns: text().array().notNull().default(sql`'{}'::text[]`),
     /** Whole-server connections: the only databases this agent may read (exact names); empty = every one. */
@@ -77,7 +72,7 @@ export const dbAgentPolicies = pgTable(
     dailyQueryCap: integer(),
     timeoutSeconds: integer().notNull().default(15),
     updatedByUserId: text(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.agentId, t.connectionId] }), index().on(t.orgId)],
 );
@@ -86,14 +81,10 @@ export const dbAgentPolicies = pgTable(
 export const dbQueries = pgTable(
   "db_queries",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => dbConnections.id, { onDelete: "cascade" }),
+    connectionId: cascadeUuid(() => dbConnections.id),
     runId: uuid(),
     /** `query`, `list_tables`, `describe_table` or `list_databases`. */
     kind: text().notNull(),
@@ -104,7 +95,7 @@ export const dbQueries = pgTable(
     durationMs: integer(),
     /** Why it failed or was refused; null = ran. */
     error: text(),
-    ranAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    ranAt: timestampNow(),
   },
   (t) => [index().on(t.agentId, t.connectionId, t.ranAt), index().on(t.orgId)],
 );

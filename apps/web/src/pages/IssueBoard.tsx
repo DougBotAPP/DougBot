@@ -18,15 +18,17 @@ import {
   OptionList,
   useDragScroll,
 } from "@dougbot/ui";
+import { issuePlacement } from "@dougbot/ui/issue-rank";
 import { type Query, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import {
   BOARD,
-  columnIdOf,
+  columnOfIssue,
   columnsOf,
   isCustomBoard,
+  issueColumnLookup,
   STAGE_COLUMNS_MAX,
   STATUS_ICON,
   useColumnTitle,
@@ -38,29 +40,17 @@ import type { DragEntry, IssueDrag } from "./issue-drag";
 /** The issue lists in the cache (every search): a move shows in all of them at once. */
 const isList = (q: Query) => q.queryKey[3] === "list";
 
-/**
- * Changes an issue optimistically: `shown` lands on every list in the cache at once, `patch` goes to the server, and
- * an error puts the lists back as they were (the server's answer refreshes them anyway).
- */
+/** The shared mutation rolls back both the moving task and any displaced neighbours. */
 export function usePatchIssue() {
   const { org } = useOrg();
-  const qc = useQueryClient();
   const action = useIssueAction(org.id);
-  return (issue: Issue, patch: IssuePatch, shown: Partial<Issue>, onDone?: () => void) => {
-    const filters = { queryKey: keys.issues(org.id), predicate: isList };
-    void qc.cancelQueries(filters);
-    const before = qc.getQueriesData<Issue[]>(filters);
-    qc.setQueriesData<Issue[]>(filters, (list) => list?.map((i) => (i.id === issue.id ? { ...i, ...shown } : i)));
-    action.mutate(
-      { type: "update", id: issue.id, patch },
-      {
-        onError: () => {
-          for (const [key, data] of before) qc.setQueryData(key, data);
-        },
-        onSuccess: onDone,
-      },
-    );
-  };
+  return (
+    issue: Issue,
+    patch: IssuePatch,
+    shown: Partial<Issue>,
+    onSuccess?: () => void,
+    ranks?: ReadonlyMap<string, number>,
+  ) => action.mutate({ type: "update", id: issue.id, patch, shown, ranks }, { onSuccess });
 }
 
 /**
@@ -75,28 +65,35 @@ export function useMoveIssue(columns: IssueColumn[]) {
   const title = useColumnTitle();
   const stageName = useStageName();
   const custom = isCustomBoard(columns);
-  const apply = (issue: Issue, column: IssueColumn, boardRank: number, onDone?: () => void) =>
-    patch(issue, { columnId: column.id, boardRank }, { columnId: column.id, status: column.stage, boardRank }, onDone);
-  return (issue: Issue, column: IssueColumn, boardRank: number) => {
-    const fromId = columnIdOf(issue, columns);
-    const from = columns.find((c) => c.id === fromId);
-    const wasRank = issue.boardRank;
-    apply(issue, column, boardRank, () => {
-      if (!from || from.id === column.id) return;
-      const detail =
-        from.stage !== column.stage && custom
-          ? t("issues.movedStage", { stage: stageName(column.stage), number: issue.number })
-          : t("issues.movedDetail", { number: issue.number, title: issue.title });
-      toast.show(
-        t("issues.movedTo", { column: title(column) }),
-        "info",
-        {
-          label: t("issues.undo"),
-          run: () => apply({ ...issue, columnId: column.id, status: column.stage, boardRank }, from, wasRank),
-        },
-        detail,
-      );
-    });
+  return (issue: Issue, column: IssueColumn, others: Issue[], index: number) => {
+    const from = columnOfIssue(issue, columns);
+    const { boardRank, boardBeforeId, changes } = issuePlacement(others, index);
+    const move = { columnId: column.id, boardRank };
+    patch(
+      issue,
+      boardBeforeId === undefined ? move : { ...move, boardBeforeId },
+      { ...move, status: column.stage },
+      () => {
+        if (!from || from.id === column.id) return;
+        const detail =
+          from.stage !== column.stage && custom
+            ? t("issues.movedStage", { stage: stageName(column.stage), number: issue.number })
+            : t("issues.movedDetail", { number: issue.number, title: issue.title });
+        toast.show(
+          t("issues.movedTo", { column: title(column) }),
+          "info",
+          {
+            label: t("common.undo"),
+            run: () => {
+              const back = { columnId: from.id, boardRank: issue.boardRank };
+              patch(issue, back, { ...back, status: from.stage });
+            },
+          },
+          detail,
+        );
+      },
+      changes,
+    );
   };
 }
 
@@ -437,7 +434,7 @@ function ColumnHead({
             "info",
             // A default column has no name of its own to go back to.
             was
-              ? { label: t("issues.undo"), run: () => action.mutate({ type: "update", columnId: col.id, name: was }) }
+              ? { label: t("common.undo"), run: () => action.mutate({ type: "update", columnId: col.id, name: was }) }
               : undefined,
           ),
       },
@@ -590,7 +587,7 @@ export function AddColumnDialog({
             "info",
             made
               ? {
-                  label: t("issues.undo"),
+                  label: t("common.undo"),
                   run: () => {
                     const to = columnsOf(next, made.stage).find((c) => c.id !== made.id);
                     if (to) action.mutate({ type: "delete", columnId: made.id, moveTo: to.id });
@@ -659,7 +656,7 @@ export function AddColumnDialog({
         </Locked>
         <DialogFooter>
           <Button type="button" onClick={onClose}>
-            {t("issues.columns.cancel")}
+            {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={!ready || action.isPending} loading={action.isPending}>
             {t("issues.columns.create")}
@@ -694,10 +691,12 @@ function DeleteColumnDialog({
   const [dest, setDest] = useState(() => columnsOf(others, col.stage)[0]?.id ?? others[0]?.id ?? "");
   // All of its tasks (not only the filtered ones on screen).
   const all = qc.getQueriesData<Issue[]>({ queryKey: keys.issues(org.id), predicate: isList });
-  const inIt = [...new Map(all.flatMap(([, list]) => list ?? []).map((i) => [i.id, i])).values()].filter(
-    (i) => columnIdOf(i, columns) === col.id,
-  );
-  const items = inIt.length > 0 ? inIt : issues.filter((i) => columnIdOf(i, columns) === col.id);
+  const locate = issueColumnLookup(columns);
+  const inColumn = (i: Issue) => locate(i)?.id === col.id;
+  const cached = new Map<string, Issue>();
+  for (const [, list] of all) for (const issue of list ?? []) cached.set(issue.id, issue);
+  const inIt = [...cached.values()].filter(inColumn);
+  const items = inIt.length > 0 ? inIt : issues.filter(inColumn);
   const n = items.length;
   const to = columns.find((c) => c.id === dest);
   const name = title(col);
@@ -715,7 +714,7 @@ function DeleteColumnDialog({
             t("issues.columns.deleted", { name }),
             "info",
             {
-              label: t("issues.undo"),
+              label: t("common.undo"),
               // Back as it was: the column in its place, its tasks in it again.
               run: () =>
                 action.mutate(
@@ -799,7 +798,7 @@ function DeleteColumnDialog({
       )}
       <DialogFooter>
         <Button type="button" onClick={onClose}>
-          {t("issues.columns.cancel")}
+          {t("common.cancel")}
         </Button>
         <Button
           variant="danger"

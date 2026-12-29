@@ -55,3 +55,16 @@ describe("Drive move destinations", () => {
     expect(reads).toBeLessThanOrEqual(2 * folders.length);
   });
 });
+
+test("a chain without siblings needs no locale comparison, including the empty list", () => {
+  for (const n of [0, 1, 10000]) {
+    const folders = Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      parentId: i ? String(i - 1) : null,
+      name: "Doc",
+    }));
+    const rows = folderRows(folders, "invalid_locale");
+    expect(rows.length).toBe(n);
+    expect(rows.every((r, i) => r.depth === i && r.folder === folders[i])).toBe(true);
+  }
+});

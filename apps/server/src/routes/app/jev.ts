@@ -17,10 +17,22 @@ import {
   ValidationError,
 } from "@dougbot/engine";
 import { nanoUsdToUsd } from "@dougbot/providers";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security, signInFirst } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  described,
+  errors,
+  json,
+  requireSession,
+  returns,
+  scalar,
+  sessionRoutes,
+  signInFirst,
+} from "./context";
 
 const tags = ["System"];
 
@@ -37,25 +49,23 @@ const Jev = z
       description:
         "Who the key is from: Jev is called and paid through OpenCode Go, through TypeSafe, through OpenRouter with an OpenRouter key, or through DougBot's relay during the courtesy week. Null: no key, or a saved one this server can't open.",
     }),
-    hint: z.string().nullable().openapi({ description: "The key's last 4 characters. The key is never returned." }),
+    hint: described.nullableText("The key's last 4 characters. The key is never returned."),
     state: z.enum(["off", "ok", "invalid", "no_credit"]).openapi({
       description: "What its owner can fix: The provider refused the key, or its account is out of credit. Else `ok`.",
     }),
     month: z
-      .object({ decisions: z.number().int(), costUsd: z.number() })
+      .object({ decisions: scalar.integer, costUsd: scalar.number })
       .openapi({ description: "Jev's calls this month (UTC), every workspace on the server together." }),
-    trial: z.object({ email: z.string(), endsAt: z.string(), ended: z.boolean() }).nullable().openapi({
+    trial: z.object({ email: scalar.text, endsAt: scalar.text, ended: scalar.boolean }).nullable().openapi({
       description:
         "DougBot's courtesy week of Jev (docs/adr/doug-0105-jev-courtesy-relay.md), tied to a DougBot account: in use while no key is set and it hasn't ended. Null: never started here.",
     }),
-    trialOffered: z.boolean().openapi({
-      description:
-        "Whether the owner may start the courtesy week: the relay is on, no key is in the environment, none started.",
-    }),
-    wallet: z.boolean().openapi({
-      description:
-        "Nothing of the installation's is set and Doug Wallet answers Jev here, each workspace paying its own calls (docs/adr/doug-0135-doug-wallet.md §8.4).",
-    }),
+    trialOffered: described.boolean(
+      "Whether the owner may start the courtesy week: the relay is on, no key is in the environment, none started.",
+    ),
+    wallet: described.boolean(
+      "Nothing of the installation's is set and Doug Wallet answers Jev here, each workspace paying its own calls (docs/adr/doug-0135-doug-wallet.md §8.4).",
+    ),
   })
   .openapi("JevKey");
 
@@ -72,11 +82,10 @@ const ApiKey = z.union([
     }),
   }),
   z.object({
-    orgId: z.uuid(),
-    credentialId: z.uuid().openapi({
-      description:
-        "An OpenRouter key the workspace already has (Provider keys), copied as Jev's key. Needs `manage_credentials` there; 404 for a key that isn't the workspace's, is revoked or isn't OpenRouter's.",
-    }),
+    orgId: scalar.uuid,
+    credentialId: described.uuid(
+      "An OpenRouter key the workspace already has (Provider keys), copied as Jev's key. Needs `manage_credentials` there; 404 for a key that isn't the workspace's, is revoked or isn't OpenRouter's.",
+    ),
   }),
 ]);
 
@@ -111,6 +120,7 @@ const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 export function jevRoutes(deps: AppDeps) {
   const { db, config } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   // DougBot sends the browser back here: signed out, the sign-in page first.
   app.use(JEV_TRIAL_CALLBACK_PATH.replace("/api/app", ""), signInFirst(deps.auth, config.PUBLIC_URL));
   app.use("/jev", requireSession(deps.auth));
@@ -127,30 +137,24 @@ export function jevRoutes(deps: AppDeps) {
     return { ...view, month: { decisions: month.decisions, costUsd: nanoUsdToUsd(month.costNanoUsd) } };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/jev",
-      tags,
+  endpoints.get(
+    "/jev",
+    {
       summary: "The installation's Jev key: where it comes from, its last 4 characters and its state",
       description: notFound,
-      security,
       responses: { 200: json(Jev), 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       const jev = await ownerOnly(c.get("user").id);
       return c.json(await withMonth(await jev.view()), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/jev",
-      tags,
+  endpoints.put(
+    "/jev",
+    {
       summary: "Add or replace the Jev key",
       description: `${notFound} Choose OpenCode Go explicitly, paste a TypeSafe or OpenRouter key, or reuse the workspace's OpenRouter credential. Checked first: a refused key is not stored (422 \`jev_key_invalid\`). 409 \`jev_key_env\` while an environment key is set. Recorded in every workspace's audit log, with the key's last 4 characters.`,
-      security,
       request: { body: body(ApiKey) },
       responses: {
         200: json(Jev),
@@ -158,7 +162,7 @@ export function jevRoutes(deps: AppDeps) {
         422: errorResponse("The provider refused the key, or it can't be one (`jev_key_invalid`)"),
         ...tooMany,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const jev = await ownerOnly(user.id);
@@ -200,16 +204,13 @@ export function jevRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/jev/check",
-      tags,
+  endpoints.post(
+    "/jev/check",
+    {
       summary: "Test the active Jev provider",
       description: `${notFound} An answer that says nothing about the key (a limit, an outage) leaves its state as it was.`,
-      security,
       responses: { 200: json(Jev), 401: errors[401], 404: errors[404], ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const jev = await ownerOnly(user.id);
@@ -218,16 +219,13 @@ export function jevRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/jev",
-      tags,
+  endpoints.delete(
+    "/jev",
+    {
       summary: "Remove the Jev key",
       description: `${notFound} 409 \`jev_key_env\` while an environment key is set. Recorded in every workspace's audit log.`,
-      security,
       responses: { 200: json(Jev), 401: errors[401], 404: errors[404], 409: errors[409] },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const jev = await ownerOnly(user.id);
@@ -240,17 +238,14 @@ export function jevRoutes(deps: AppDeps) {
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: TRIAL_COOKIE_PATH };
   const ownOrigin = new URL(config.PUBLIC_URL).origin;
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/jev/trial/start",
-      tags,
+  endpoints.post(
+    "/jev/trial/start",
+    {
       summary: "Start DougBot's courtesy week of Jev: where to send the browser to consent",
       description: `${notFound} Also 404 when the courtesy week is off (\`JEV_RELAY_URL=off\`). The answer's \`url\` is DougBot's consent page; once the owner signs in there with a DougBot account and consents, the browser comes back to \`${JEV_TRIAL_CALLBACK_PATH}\`, which keeps the week here.`,
-      security,
       request: { body: body(TrialStart) },
-      responses: { 200: json(z.object({ url: z.string() })), ...errors },
-    }),
+      responses: returns.object({ url: scalar.text }),
+    },
     async (c) => {
       const jev = await ownerOnly(c.get("user").id);
       if (!jev.relayUrl) throw new NotFoundError();
@@ -310,16 +305,13 @@ export function jevRoutes(deps: AppDeps) {
     return back("started");
   });
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/jev/trial",
-      tags,
+  endpoints.delete(
+    "/jev/trial",
+    {
       summary: "Stop using DougBot's courtesy week here",
       description: `${notFound} DougBot still counts the week as started for its account: it never starts again.`,
-      security,
       responses: { 200: json(Jev), 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const jev = await ownerOnly(user.id);

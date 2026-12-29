@@ -1,27 +1,20 @@
-import type { Actor, Agent, ApiClient, FormerAgent, Member, Message, OrgRoles } from "@dougbot/client";
+import type { Actor, Agent, ApiClient, Member, Message } from "@dougbot/client";
 import { useApi } from "@dougbot/client/boot";
-import { allAgentsQuery, formerAgentsQuery, membersQuery, rolesQuery } from "@dougbot/client/core-queries";
 import { agentsByAnyHandle, formerById } from "@dougbot/client/lib/directory";
+import { type DirectoryInput, observeDirectory } from "@dougbot/client/lib/directory-store";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { appAuthor } from "@dougbot/client/lib/via";
 import { type AgentColor, agentGradient } from "@dougbot/ui/boot";
 import { botDoAgente, corDoBot, DougBot } from "@dougbot/ui/brand/dougbot-time";
-import { type QueryClient, QueryObserver, useQueryClient } from "@tanstack/react-query";
+import { nameStart } from "@dougbot/ui/names";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { createContext, createElement, type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { lookOf } from "@/lib/look";
 
-/** What a directory is built from: the four lists as the cache holds them, and whether two are still on their way. */
-export interface DirectoryInput {
-  agents: Agent[] | undefined;
-  former: FormerAgent[] | undefined;
-  members: Member[] | undefined;
-  roles: OrgRoles | undefined;
-  agentsPending: boolean;
-  membersPending: boolean;
-}
+export { type DirectoryInput, sameDirectoryInput } from "@dougbot/client/lib/directory-store";
 
 /**
  * People and agents of the organization, by id and handle, for names and avatars. `agents` is what lists and pickers
@@ -46,28 +39,43 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
   const memberByHandle = new Map<string, Member>(
     memberList.filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
   );
+  // Each snapshot owns only its known identities. Never cache arbitrary handles or IDs.
+  const names = new Map<Agent, string>();
+  const agentName = (a: Agent) => {
+    let name = names.get(a);
+    if (name === undefined) {
+      name = shownName(a.name);
+      names.set(a, name);
+    }
+    return name;
+  };
+  const authorAgentName = (id: string) => {
+    const a = anyAgent(id);
+    return a ? agentName(a) : shownName(t("channel.unknownAgent"));
+  };
   /** An integration app's name (ADR 0251) is in its message's `meta.app`: pass `meta` where one may be an app's. */
   const authorName = (author: Message["author"], meta?: Record<string, unknown>) =>
     author.type === "app"
       ? (appAuthor(meta)?.name ?? t("integrations.unknownApp"))
       : author.type === "agent"
-        ? shownName(anyAgent(author.id ?? "")?.name ?? t("channel.unknownAgent"))
+        ? authorAgentName(author.id ?? "")
         : (memberById.get(author.id ?? "")?.name ?? t("channel.unknownPerson"));
   // Agents sharing a first letter get two (Ada "A", Atlas "At").
   const initials = new Map<string, string>();
   const used = new Set<string>();
   for (const a of agentList) {
-    const first = (a.name.trim()[0] ?? "?").toUpperCase();
-    const value = used.has(first) ? `${first}${a.name.trim()[1] ?? ""}` : first;
+    const { initial: first, second } = nameStart(a.name);
+    const value = used.has(first) ? first + second : first;
     used.add(first);
     initials.set(a.id, value);
   }
   const agentInitials = (agentId: string) => initials.get(agentId);
   /** `@ada` → "Ada", `@joao` → "João"; unknown handles stay as typed. */
-  const mentionName = (handle: string) =>
-    (agentByHandle.get(handle.toLowerCase())?.name && shownName(agentByHandle.get(handle.toLowerCase())?.name ?? "")) ??
-    memberByHandle.get(handle.toLowerCase())?.name ??
-    null;
+  const mentionName = (handle: string) => {
+    const key = handle.toLowerCase();
+    const a = agentByHandle.get(key);
+    return a ? agentName(a) : (memberByHandle.get(key)?.name ?? null);
+  };
   /** The workspace member a handle names (with their photo); undefined for an agent or an unknown handle. */
   const mentionPerson = (handle: string) => {
     const key = handle.toLowerCase();
@@ -75,25 +83,33 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
     const member = memberByHandle.get(key);
     return member ? (memberById.get(member.userId) ?? member) : undefined;
   };
-  /**
-   * A mention's color: an agent's bot's, a person's role's, as their name shows in the bubbles (`nameColorOf`); none
-   * for a person with no colored role or an unknown handle (a neutral chip).
-   */
-  const mentionTone = (handle: string): AgentColor | undefined => {
-    const agent = agentByHandle.get(handle.toLowerCase());
-    // Its bot's color (IDENTIDADE.md: a bot's color shows where it is), a hex the chip's gradient takes.
-    if (agent)
-      return corDoBot(
-        botDoAgente({
-          name: agent.name,
-          handle: agent.handle,
-          role: agent.role,
-          builtin: agent.builtin,
-          look: lookOf(agent),
-        }),
+  const colors = new Map<Agent | undefined, readonly [string, AgentColor]>();
+  const agentColors = (a: Agent | undefined) => {
+    let pair = colors.get(a);
+    if (!pair) {
+      const cor = corDoBot(
+        botDoAgente(
+          a ? { name: a.name, handle: a.handle, role: a.role, builtin: a.builtin, look: lookOf(a) } : { name: "" },
+        ),
       ) as AgentColor;
-    const person = mentionPerson(handle);
-    return person ? (memberRoleColor(person, roleList) as AgentColor | undefined) : undefined;
+      pair = [DougBot.mix(cor, "#000000", 0.55), cor];
+      colors.set(a, pair);
+    }
+    return pair;
+  };
+  const roles = new Map<Member, AgentColor | null>();
+  const roleColor = (person: Member | undefined) => {
+    if (!person) return undefined;
+    let color = roles.get(person);
+    if (color === undefined) {
+      color = (memberRoleColor(person, roleList) as AgentColor | undefined) ?? null;
+      roles.set(person, color);
+    }
+    return color ?? undefined;
+  };
+  const mentionTone = (handle: string) => {
+    const agent = agentByHandle.get(handle.toLowerCase());
+    return agent ? agentColors(agent)[1] : roleColor(mentionPerson(handle));
   };
   /** Who a handle names, for the face before their mention: an agent or a member; undefined for anyone else. */
   const mentionWho = (handle: string): (Actor & { id: string; name: string }) | undefined => {
@@ -106,18 +122,10 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
   const nameColorOf = (author: Message["author"]) => {
     // An agent's name in its bot's color (IDENTIDADE.md §6 "Mensagem"); on a light surface a darker tone of it, to
     // read AA on white.
-    if (author.type === "agent") {
-      const a = anyAgent(author.id ?? "");
-      const cor = corDoBot(
-        botDoAgente(
-          a ? { name: a.name, handle: a.handle, role: a.role, builtin: a.builtin, look: lookOf(a) } : { name: "" },
-        ),
-      );
-      return [DougBot.mix(cor, "#000000", 0.55), cor] as const;
-    }
-    const color = memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roleList);
+    if (author.type === "agent") return agentColors(anyAgent(author.id ?? ""));
+    const color = roleColor(memberById.get(author.id ?? ""));
     if (!color) return undefined;
-    const [top, deep] = agentGradient(color as AgentColor);
+    const [top, deep] = agentGradient(color);
     return [deep, top] as const;
   };
   return {
@@ -142,83 +150,10 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
 
 export type Directory = ReturnType<typeof buildDirectory>;
 
-/** The parts of the input a directory is rebuilt on: any other change of the four queries keeps the one built. */
-const inputParts = (i: DirectoryInput) =>
-  [i.agents, i.former, i.members, i.roles, i.agentsPending, i.membersPending] as const;
+export const createDirectoryStore = (qc: QueryClient, api: ApiClient, orgId: string, t: TFunction) =>
+  observeDirectory(qc, api, orgId, (input) => buildDirectory(input, t), "web");
 
-/** Whether two inputs would build the same directory: the same lists (by reference) and the same pending flags. */
-export const sameDirectoryInput = (a: DirectoryInput, b: DirectoryInput) => {
-  const x = inputParts(a);
-  const y = inputParts(b);
-  return x.every((v, i) => Object.is(v, y[i]));
-};
-
-/**
- * One workspace's directory, shared by every reader: the four lists observed once (whoever reads it, a row of a long
- * conversation included, adds no query observer of its own), the directory rebuilt only when one of them changes.
- */
-export interface DirectoryStore {
-  orgId: string;
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): Directory;
-}
-
-export function createDirectoryStore(qc: QueryClient, api: ApiClient, orgId: string, t: TFunction): DirectoryStore {
-  const agents = new QueryObserver(qc, allAgentsQuery(api, orgId));
-  const former = new QueryObserver(qc, formerAgentsQuery(api, orgId));
-  const members = new QueryObserver(qc, membersQuery(api, orgId));
-  const roles = new QueryObserver(qc, rolesQuery(api, orgId));
-  const observers = [agents, former, members, roles] as const;
-  const listeners = new Set<() => void>();
-  let stops: (() => void)[] = [];
-  let last: { input: DirectoryInput; directory: Directory } | null = null;
-  // While observed, a list's change is told (an observer with no tracked fields tells every change of its result):
-  // until then every reader gets the directory already built, at the cost of one comparison.
-  let dirty = true;
-  // Before anyone subscribes (a reader's first render) the cache's answer as `useQuery` would read it then.
-  const live = () => stops.length > 0;
-  const changed = () => {
-    dirty = true;
-    for (const listener of [...listeners]) listener();
-  };
-  return {
-    orgId,
-    subscribe(listener) {
-      listeners.add(listener);
-      if (listeners.size === 1) {
-        stops = observers.map((o) => o.subscribe(changed));
-        dirty = true;
-      }
-      return () => {
-        listeners.delete(listener);
-        if (listeners.size > 0) return;
-        for (const stop of stops) stop();
-        stops = [];
-      };
-    },
-    getSnapshot() {
-      if (last && !dirty && live()) return last.directory;
-      dirty = false;
-      const a = live() ? agents.getCurrentResult() : agents.getOptimisticResult(qc.defaultQueryOptions(agents.options));
-      const f = live() ? former.getCurrentResult() : former.getOptimisticResult(qc.defaultQueryOptions(former.options));
-      const m = live()
-        ? members.getCurrentResult()
-        : members.getOptimisticResult(qc.defaultQueryOptions(members.options));
-      const r = live() ? roles.getCurrentResult() : roles.getOptimisticResult(qc.defaultQueryOptions(roles.options));
-      const input: DirectoryInput = {
-        agents: a.data,
-        former: f.data,
-        members: m.data,
-        roles: r.data,
-        agentsPending: a.isPending,
-        membersPending: m.isPending,
-      };
-      if (last && sameDirectoryInput(last.input, input)) return last.directory;
-      last = { input, directory: buildDirectory(input, t) };
-      return last.directory;
-    },
-  };
-}
+export type DirectoryStore = ReturnType<typeof createDirectoryStore>;
 
 interface DirectoryRegistry {
   get(orgId: string): DirectoryStore;

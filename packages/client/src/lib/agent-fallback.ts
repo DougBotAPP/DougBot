@@ -1,4 +1,5 @@
-import { AUTO_MODEL, isAutoModel, modelProvider } from "@dougbot/providers";
+import { endpointModelId, fallbackSlotKey, primarySlotKey } from "@dougbot/providers/catalog";
+import { addToGroup, groupBy } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
 import type {
   AgentBrain,
@@ -15,7 +16,7 @@ import type {
 } from "../api/types";
 import { accountTitle } from "./ai-accounts";
 import { planLabel, planMark, planOfAccount } from "./no-ai";
-import { AUTO, keyNamedAfterProvider, providerLabel, shownKeys } from "./providers";
+import { AUTO, providerLabel, shownKeys } from "./providers";
 
 export const AGENT_FALLBACK_MODES: readonly AgentFallbackMode[] = ["inherit", "custom", "pinned"];
 
@@ -46,35 +47,20 @@ export function removeFallbackSlot<T>(list: readonly T[], index: number): T[] {
   return list.filter((_, i) => i !== index);
 }
 
-/** Matches backend `slotKey` for deduplicating fallback slots against primary and each other. */
-export function fallbackSlotKey(
-  slot: Pick<AgentFallbackInput, "kind" | "provider" | "credentialId" | "machineId" | "machineAccountId" | "model">,
-): string {
-  if (slot.kind === "api") {
-    const provider =
-      slot.provider ?? (slot.model && !isAutoModel(slot.model) ? modelProvider(slot.model) : null) ?? "unknown";
-    const cred = slot.credentialId ?? "default";
-    const model = slot.model && !isAutoModel(slot.model) ? slot.model : AUTO_MODEL;
-    return `api:${provider}:${cred}:${model}`;
-  }
-  const account = slot.machineAccountId ?? "default";
-  const model = slot.model && !isAutoModel(slot.model) ? slot.model : AUTO_MODEL;
-  return `plan:${slot.kind}:${slot.machineId ?? "none"}:${account}:${model}`;
-}
+export { fallbackSlotKey };
 
 /** Matches backend `primarySlotKey` for preventing duplicate fallback entries matching primary `#1`. */
 export function fallbackSlotPrimaryKey(
   brain: Pick<AgentBrain, "brain" | "model" | "account" | "computer">,
   agent?: { model?: string | null; credentialId?: string | null },
 ): string {
-  if (brain.brain === "model") {
-    const model = agent?.model && !isAutoModel(agent.model) ? agent.model : AUTO_MODEL;
-    const provider = model !== AUTO_MODEL ? (modelProvider(model) ?? "unknown") : "auto";
-    return `api:${provider}:${agent?.credentialId ?? "default"}:${model}`;
-  }
-  return `plan:${brain.brain}:${brain.computer?.machineId ?? "none"}:${brain.account ?? "default"}:${
-    brain.model && !isAutoModel(brain.model) ? brain.model : AUTO_MODEL
-  }`;
+  return primarySlotKey({
+    ...agent,
+    brain: brain.brain,
+    machineId: brain.computer?.machineId ?? null,
+    brainAccountId: brain.account,
+    brainModel: brain.model,
+  });
 }
 
 /** True when a paid-per-token API slot is configured as fallback for a computer-plan primary AI. */
@@ -116,7 +102,7 @@ const REASON_KEYS = {
 export function fallbackReasonLabel(t: TFunction, reason: string | null | undefined): string | null {
   if (!reason) return null;
   const key = (REASON_KEYS as Record<string, (typeof REASON_KEYS)[keyof typeof REASON_KEYS] | undefined>)[reason];
-  return key ? t(key) : reason;
+  return Object.hasOwn(REASON_KEYS, reason) && key ? t(key) : reason;
 }
 
 type PlanAccount = Pick<MachineAccount, "id" | "kind" | "provider" | "label" | "plan"> & {
@@ -214,76 +200,62 @@ export function buildFallbackCandidates(
   const used = new Set([primaryKey, ...currentSlots.map(fallbackSlotKey)]);
 
   const apiCandidates: FallbackCandidate[] = [];
-  const keyRows = new Map<string, { id: string; provider: string; label?: string }>();
-  for (const c of shownKeys(credentials)) {
-    keyRows.set(c.id, { id: c.id, provider: c.provider, label: c.label });
-  }
-  for (const k of view.keys ?? []) {
-    if (!keyRows.has(k.id))
-      keyRows.set(k.id, { id: k.id, provider: k.provider, ...(k.label ? { label: k.label } : {}) });
-  }
-  for (const k of keyRows.values()) {
-    const customDefault =
-      k.provider === "custom" ? (models.find((m) => m.endpoint?.credentialId === k.id)?.id ?? null) : null;
+  const draft = {
+    position: currentSlots.length,
+    provider: null,
+    credentialId: null,
+    credentialLabel: null,
+    machineId: null,
+    machineName: null,
+    machineAccountId: null,
+    accountLabel: null,
+    model: null,
+    effort: null,
+    ready: true,
+    unavailableReason: null,
+  };
+  const keyRows = new Map<
+    string,
+    Pick<Credential, "id" | "provider"> & Partial<Pick<Credential, "label" | "endpoint">>
+  >();
+  for (const key of shownKeys(credentials)) keyRows.set(key.id, key);
+  for (const key of view.keys ?? []) if (!keyRows.has(key.id)) keyRows.set(key.id, key);
+  let endpoints: Map<string, Model[]> | undefined;
+  function addApi(provider: string, id: string | null, label: string | null, model: string | null) {
     const slot: AgentFallbackSlot = {
-      id: `draft:api:${k.provider}:${k.id}`,
-      position: currentSlots.length,
+      ...draft,
+      id: `draft:api:${provider}:${id ?? "default"}`,
       kind: "api",
-      provider: k.provider,
-      credentialId: k.id,
-      credentialLabel: k.label ?? null,
-      machineId: null,
-      machineName: null,
-      machineAccountId: null,
-      accountLabel: null,
-      model: customDefault,
-      effort: null,
-      ready: true,
-      unavailableReason: null,
+      provider,
+      credentialId: id,
+      credentialLabel: label,
+      model,
     };
     const key = fallbackSlotKey(slot);
-    if (used.has(key)) continue;
+    if (used.has(key)) return;
     used.add(key);
-    const baseLabel = providerLabel(k.provider);
-    const credDesc =
-      k.label && !keyNamedAfterProvider({ label: k.label, provider: k.provider }) ? k.label : (k.label ?? undefined);
+    const description = id === null ? t("agentFallback.defaultKey") : label;
     apiCandidates.push({
       key,
-      mark: k.provider,
-      label: baseLabel,
-      ...(credDesc ? { description: credDesc } : {}),
+      mark: provider,
+      label: providerLabel(provider),
+      ...(description ? { description } : {}),
       slot,
     });
   }
-  if (platformKey) {
-    const slot: AgentFallbackSlot = {
-      id: "draft:api:anthropic:default",
-      position: currentSlots.length,
-      kind: "api",
-      provider: "anthropic",
-      credentialId: null,
-      credentialLabel: null,
-      machineId: null,
-      machineName: null,
-      machineAccountId: null,
-      accountLabel: null,
-      model: null,
-      effort: null,
-      ready: true,
-      unavailableReason: null,
-    };
-    const key = fallbackSlotKey(slot);
-    if (!used.has(key)) {
-      used.add(key);
-      apiCandidates.push({
-        key,
-        mark: "anthropic",
-        label: providerLabel("anthropic"),
-        description: t("agentFallback.defaultKey"),
-        slot,
-      });
+  for (const k of keyRows.values()) {
+    let model = null;
+    if (k.provider === "custom") {
+      model = endpointModelId(k.id, k.endpoint?.models ?? []);
+      // The agent view can list a key without its model checks.
+      if (model === null) {
+        endpoints ??= groupBy(models, (m) => m.endpoint?.credentialId);
+        model = endpoints.get(k.id)?.[0]?.id ?? null;
+      }
     }
+    addApi(k.provider, k.id, k.label ?? null, model);
   }
+  if (platformKey) addApi("anthropic", null, null, null);
 
   const systemMachines = new Set(machinesMeta.filter((m) => m.mode === "system").map((m) => m.id));
   const mergedAccounts = new Map<string, PlanAccount>();
@@ -304,9 +276,7 @@ export function buildFallbackCandidates(
     };
     mergedAccounts.set(id, account);
     const key = JSON.stringify([machineId, title]);
-    const group = duplicates.get(key);
-    if (group) group.push(account);
-    else duplicates.set(key, [account]);
+    addToGroup(duplicates, key, account);
   }
   for (const a of aiAccounts) addAccount(a, a.machineId);
   for (const a of view.accounts) addAccount(a, view.computer?.machineId);
@@ -319,74 +289,42 @@ export function buildFallbackCandidates(
   }
 
   const planCandidates: FallbackCandidate[] = [];
+  // Workspace accounts are listed first, then legacy accounts with no computer.
+  const byMachine = groupBy(mergedAccounts.values(), (a) => a.machineId ?? null);
   for (const m of view.machines) {
     if (systemMachines.has(m.machineId)) continue;
     for (const opt of m.options) {
       if (opt.kind === "model" || !opt.available) continue;
-      const slotKind = opt.kind as FallbackSlotKind;
-      const acctMatches = [...mergedAccounts.values()].filter(
-        (a) => a.kind === opt.kind && (a.machineId === undefined || a.machineId === m.machineId),
-      );
-      for (const acct of acctMatches) {
+      const kind = opt.kind;
+      const addPlan = (acct: PlanAccount | null) => {
+        if (acct && acct.kind !== kind) return;
+        const id = acct?.id ?? null;
         const slot: AgentFallbackSlot = {
-          id: `draft:plan:${opt.kind}:${m.machineId}:${acct.id}`,
-          position: currentSlots.length,
-          kind: slotKind,
-          provider: null,
-          credentialId: null,
-          credentialLabel: null,
+          ...draft,
+          id: `draft:plan:${kind}:${m.machineId}:${id ?? "own"}`,
+          kind,
           machineId: m.machineId,
           machineName: m.name,
-          machineAccountId: acct.id,
-          accountLabel: acct.label,
-          model: null,
-          effort: null,
-          ready: true,
-          unavailableReason: null,
+          machineAccountId: id,
+          accountLabel: acct?.label ?? null,
         };
         const key = fallbackSlotKey(slot);
-        if (used.has(key)) continue;
+        if (used.has(key)) return;
         used.add(key);
-        const choice = planOfAccount({ kind: opt.kind, provider: acct.provider ?? null });
+        const display = fallbackPlanDisplay(t, kind, id, mergedAccounts);
         planCandidates.push({
           key,
-          mark: planMark(choice),
-          label: acct.title,
+          mark: display.mark,
+          label: display.title,
           description: m.name,
-          accountProvider: acct.provider ?? null,
+          ...(acct ? { accountProvider: acct.provider ?? null } : {}),
           slot,
         });
-      }
-      // Devin always uses an explicit connected account; never the computer's own sign-in (ADR doug-0170).
-      if (opt.kind === "devin") continue;
-      const ownSlot: AgentFallbackSlot = {
-        id: `draft:plan:${opt.kind}:${m.machineId}:own`,
-        position: currentSlots.length,
-        kind: slotKind,
-        provider: null,
-        credentialId: null,
-        credentialLabel: null,
-        machineId: m.machineId,
-        machineName: m.name,
-        machineAccountId: null,
-        accountLabel: null,
-        model: null,
-        effort: null,
-        ready: true,
-        unavailableReason: null,
       };
-      const ownKey = fallbackSlotKey(ownSlot);
-      if (!used.has(ownKey)) {
-        used.add(ownKey);
-        const own = fallbackPlanDisplay(t, opt.kind, null, mergedAccounts);
-        planCandidates.push({
-          key: ownKey,
-          mark: own.mark,
-          label: own.title,
-          description: m.name,
-          slot: ownSlot,
-        });
-      }
+      for (const acct of byMachine.get(m.machineId) ?? []) addPlan(acct);
+      for (const acct of byMachine.get(null) ?? []) addPlan(acct);
+      // Devin always requires a connected account (ADR doug-0170).
+      if (kind !== "devin") addPlan(null);
     }
   }
 

@@ -15,8 +15,8 @@ import {
   chartByPerson,
   chartCollapsibleIds,
   lineSize,
-  mayReportTo,
   personBranchId,
+  reportingTargets,
   reportsTo,
   sectorLineChanges,
   sectorSupervisor,
@@ -25,7 +25,7 @@ import {
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, CountChip, Icon, RoleMark, SectorMark, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type DragEvent, Fragment, type HTMLAttributes, useState } from "react";
+import { type CSSProperties, type DragEvent, Fragment, type HTMLAttributes, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { GroupNameDialog, useAgentDrag } from "@/components/AgentGroups";
@@ -206,15 +206,16 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
     setDragging(null);
     setOver(null);
   };
+  const byId = useMemo(() => new Map(team.map((a) => [a.id, a])), [team]);
+  const source = dragging && "agentId" in dragging ? dragging.agentId : null;
+  const allows = useMemo(() => source && reportingTargets(team, source), [team, source]);
   const accepts = (target: string | null) => {
-    if (!dragging) return false;
-    // A supervisor changes too when someone is put under it: only one the person manages (ADR 0085 addendum).
-    const supervises = (id: string) => team.find((a) => a.id === id)?.canManage === true;
-    if ("groupId" in dragging) return target !== null && supervises(target);
-    if (target === null) return !!team.find((a) => a.id === dragging.agentId)?.reportsToAgentId;
-    const agent = team.find((a) => a.id === dragging.agentId);
+    if (!dragging || (target !== null && byId.get(target)?.canManage !== true)) return false;
+    if ("groupId" in dragging) return target !== null;
+    const agent = byId.get(dragging.agentId);
     return (
-      !!agent && agent.reportsToAgentId !== target && supervises(target) && mayReportTo(team, dragging.agentId, target)
+      !!agent &&
+      (target === null ? !!agent.reportsToAgentId : agent.reportsToAgentId !== target && !!allows && allows(target))
     );
   };
   const drop = (target: string | null) => {

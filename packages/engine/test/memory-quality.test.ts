@@ -9,14 +9,9 @@ import {
   postPersonMessage,
 } from "../src";
 import { claimIndex, overlap } from "../src/context/judgments";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const item = (over: Partial<ContextItem> & Pick<ContextItem, "id" | "kind" | "content">): ContextItem =>
   ({
@@ -133,7 +128,7 @@ test("indexed claims give the same first eligible match as pairwise overlap afte
 });
 
 test("a long thread loads its newest replies, so its summary follows the conversation", async () => {
-  f = await setup();
+  const f = await setup();
   const post = (body: string, threadId?: string) =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body,
@@ -146,7 +141,7 @@ test("a long thread loads its newest replies, so its summary follows the convers
 });
 
 test("a channel keeps one period summary: each nightly refresh replaces the last", async () => {
-  f = await setup({ reply: () => ({ chunks: ["Resumo da semana."] }) });
+  const f = await setup({ reply: () => ({ chunks: ["Resumo da semana."] }) });
   for (let i = 0; i < 30; i++)
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: `m${i}` });
   const now = Date.now();

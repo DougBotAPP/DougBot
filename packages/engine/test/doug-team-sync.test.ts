@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { dougAgent, dougSkills, syncHouseAgentSkills } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const sony = () =>
   dougAgent("sony") ??
@@ -18,7 +13,7 @@ const sony = () =>
 
 describe("syncHouseAgentSkills", () => {
   test("creates and links missing house skills on existing house-template agents, refreshes descriptions, and respects opt-outs and deletions", async () => {
-    f = await setup();
+    const f = await setup();
     const allSonySlugs = sony().skills;
     expect(allSonySlugs.length).toBeGreaterThanOrEqual(22);
 
@@ -160,7 +155,7 @@ describe("syncHouseAgentSkills", () => {
   });
 
   test("provisions all 23 SONY house skills onto an existing house_template agent with none yet", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db
       .update(schema.agents)
       .set({ houseTemplate: "sony", instructions: "" })

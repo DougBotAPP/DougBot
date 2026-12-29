@@ -53,7 +53,7 @@ export interface PlanAccount<A extends MachineAccount> {
 /**
  * Where a login's sign-in stands: signed out only when the computer said so for sure. `unknown`: its last look
  * said nothing for sure (`statusKnown` false) and the last it knew was signed out, which never reads as signed out
- * nor asks for a new sign-in: the computer looks again by itself.
+ * but can still offer another sign-in while the computer checks again.
  */
 export const signInOf = (a: Pick<MachineAccount, "status" | "statusKnown">): "active" | "signed_out" | "unknown" =>
   a.status === "active" ? "active" : a.statusKnown === false ? "unknown" : "signed_out";
@@ -75,12 +75,6 @@ export const stuckAtLimit = (a: Pick<MachineAccount, "status" | "usage">, now = 
 export const offersSignInAgain = (a: Pick<MachineAccount, "status" | "usage">) =>
   a.status === "signed_out" || stuckAtLimit(a);
 
-const newest = (usages: (PlanUsage | null)[]) =>
-  usages.reduce<PlanUsage | null>(
-    (best, u) => (u && (!best || Date.parse(u.at) > Date.parse(best.at)) ? u : best),
-    null,
-  );
-
 /**
  * The logins of one account together, as the server tells them apart: the same computer, owner, CLI and plan, and
  * the same email (any case) and Claude organization (one not said is any), or key's last 4. Never the label, which any rename can repeat.
@@ -89,28 +83,34 @@ const newest = (usages: (PlanUsage | null)[]) =>
 export function groupPlans<A extends MachineAccount & { machineId?: string }>(
   accounts: readonly A[],
 ): PlanAccount<A>[] {
-  const groups: { key: string; org: string | null; logins: A[] }[] = [];
+  const groups: PlanAccount<A>[] = [];
+  const identities = new Map<string, Map<string | null, PlanAccount<A>>>();
   for (const a of accounts) {
     const identity = a.provider ? a.keyHint : a.email?.toLowerCase();
-    const key = identity ? JSON.stringify([a.machineId ?? null, a.ownerId, a.kind, a.provider, identity]) : a.id;
-    const org = a.providerOrgId ?? null;
-    // Like the server's, an organization not said matches any: only two known ones tell logins apart.
-    const same = groups.filter((g) => g.key === key);
-    const group = org === null ? same[0] : (same.find((g) => g.org === org) ?? same.find((g) => g.org === null));
-    if (!group) groups.push({ key, org, logins: [a] });
-    else {
-      group.logins.push(a);
-      group.org ??= org;
+    const key = identity
+      ? JSON.stringify([a.machineId ?? null, a.ownerId, a.kind, a.provider, identity])
+      : JSON.stringify(a.id);
+    let plans = identities.get(key);
+    if (!plans) {
+      plans = new Map();
+      identities.set(key, plans);
     }
+    const org = a.providerOrgId ?? null;
+    // An unknown organization follows the first login. When the first known one arrives it claims that row.
+    let plan = org === null ? plans.values().next().value : (plans.get(org) ?? plans.get(null));
+    if (!plan) {
+      plan = { key: a.id, logins: [], usedBy: [], usage: null, signedOut: [], unknown: [] };
+      groups.push(plan);
+      plans.set(org, plan);
+    } else if (org !== null && plans.delete(null)) plans.set(org, plan);
+    plan.logins.push(a);
+    for (const name of a.usedBy) plan.usedBy.push(name);
+    if (a.usage && (!plan.usage || Date.parse(a.usage.at) > Date.parse(plan.usage.at))) plan.usage = a.usage;
+    const state = signInOf(a);
+    if (state === "signed_out") plan.signedOut.push(a);
+    if (state === "unknown") plan.unknown.push(a);
   }
-  return groups.map(({ logins }) => ({
-    key: logins[0]?.id ?? "",
-    logins,
-    usedBy: logins.flatMap((l) => l.usedBy),
-    usage: newest(logins.map((l) => l.usage)),
-    signedOut: logins.filter((l) => signInOf(l) === "signed_out"),
-    unknown: logins.filter((l) => signInOf(l) === "unknown"),
-  }));
+  return groups;
 }
 
 /** One account in an agent's account choice: the login it offers, and the agents on any of its logins. */
@@ -242,10 +242,12 @@ export const identityUnknown = (
  * that already says the plan stays as it is: servers before ADR 0059's 2026-10-30 amendment name accounts after it
  * ("Claude Max 2"), and the phone talks to those too.
  */
-export const accountTitle = (a: Pick<MachineAccount, "label" | "plan">) =>
+export const titledPlan = (a: Pick<MachineAccount, "label" | "plan">, separator: string) =>
   a.plan && !a.label.toLowerCase().split(/\s+/).includes(a.plan.toLowerCase())
-    ? `${a.label} · ${planName(a.plan)}`
+    ? `${a.label}${separator}${planName(a.plan)}`
     : a.label;
+
+export const accountTitle = (a: Pick<MachineAccount, "label" | "plan">) => titledPlan(a, " · ");
 
 /** The longest piece of an email's name shown whole; a longer one keeps its ends around "…". */
 const EMAIL_PIECE = 24;
@@ -386,16 +388,17 @@ function existingAct({ login: a, also }: AccountChoice<MachineAccount>, others: 
 
 /**
  * What a person already has for an agent with no AI (Connect an AI, before its new sign-ins): the accounts on the
- * agent's computer but the one it thinks with now, one row per account (`accountChoices`), the workspace's API keys
+ * agent's computer except its current login (withOwn allows retrying it if signed out), the workspace's API keys
  * the person may use (`keys`: none for someone who may not), then someone else's accounts. The free ones first. A
  * signed-out login another agent thinks with stays out: it thinks for nobody until its owner signs it in again.
  */
 export function existingAi<A extends MachineAccount>(
   view: { accounts: readonly A[]; account: string | null; canUseOthersPlans?: boolean },
   keys: readonly Credential[],
+  withOwn = false,
 ): ExistingAi<A>[] {
   const accounts = accountChoices(
-    view.accounts.filter((a) => a.id !== view.account),
+    view.accounts.filter((a) => a.id !== view.account || (withOwn && a.status !== "active")),
     [],
   ).flatMap((choice): ExistingAi<A>[] => {
     const act = existingAct(choice, view.canUseOthersPlans === true);
@@ -433,11 +436,19 @@ export function ownSignIns(
   view: (Pick<AiAccounts, "computers"> & Partial<Pick<AiAccounts, "accounts">>) | null | undefined,
 ): OwnSignInRow[] {
   const out: OwnSignInRow[] = [];
-  for (const c of view?.computers ?? []) {
+  const computers = view?.computers ?? [];
+  const accounts = view?.accounts ?? [];
+  // A single computer only checks its own few logins. Index the pairs when comparing across computers.
+  const listed = computers.length > 1 ? new Set(accounts.map((a) => JSON.stringify([a.machineId, a.id]))) : null;
+  const hasAccount = (machineId: string, id: string) =>
+    listed
+      ? listed.has(JSON.stringify([machineId, id]))
+      : accounts.some((a) => a.id === id && a.machineId === machineId);
+  for (const c of computers) {
     for (const kind of ["claude_code", "codex", "cursor"] as const) {
       const own = c.own?.[kind];
       if (!own) continue;
-      if (own.account && view?.accounts?.some((a) => a.id === own.account && a.machineId === c.machineId)) continue;
+      if (own.account && hasAccount(c.machineId, own.account)) continue;
       out.push({
         key: `${c.machineId}:${kind}`,
         machineId: c.machineId,
@@ -583,9 +594,8 @@ export function accountChain<A extends MachineAccount>(
   const serves = (a: A) => mine(a) || (agent.scope !== "mine" && (a.serves ?? "everyone") === "everyone");
   const place = (a: A) => a.useOrder ?? Number.POSITIVE_INFINITY;
   const next = accounts
-    .map((a, i) => ({ a, i }))
     .filter(
-      ({ a }) =>
+      (a) =>
         a.id !== own.id &&
         a.kind === own.kind &&
         a.provider === null &&
@@ -594,8 +604,8 @@ export function accountChain<A extends MachineAccount>(
         runMayMoveTo(a) &&
         serves(a),
     )
-    .sort((x, y) => Number(mine(y.a)) - Number(mine(x.a)) || place(x.a) - place(y.a) || x.i - y.i);
-  return [own, ...next.map(({ a }) => a)];
+    .sort((x, y) => Number(mine(y)) - Number(mine(x)) || place(x) - place(y));
+  return [own, ...next];
 }
 
 /**

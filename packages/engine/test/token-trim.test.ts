@@ -38,7 +38,7 @@ import {
   KEEP_TOOL_STEPS,
 } from "../src/context-budget";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /** Token-trim items B3, B5, B8–B11 (ADR 0043): the model reads less, or reads it from the cache. */
 
@@ -782,16 +782,7 @@ async function claudeCodeTurns(fx: Fixture, loadIssues: () => void) {
     { name: "Ops", handle: "ops", role: "DevOps", instructions: "", credentialId: fx.credential.id },
     { model: "claude-sonnet-5-5" },
   );
-  const status = (id: string): MachineStatus => ({
-    id,
-    orgId: fx.org.id,
-    name: "MacBook",
-    online: true,
-    execAllowed: true,
-    os: "darwin",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  });
+  const status = (id: string): MachineStatus => macStatus(id, { orgId: fx.org.id, protocol: MACHINE_PROTOCOL_VERSION });
   const seen: { turn: BrainTurn; prompt: string; tools: string }[] = [];
   const handlers = createJobHandlers({
     ...fx.jobDeps,

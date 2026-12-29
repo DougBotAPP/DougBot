@@ -1,15 +1,15 @@
 import { approveDelivery, approvedDeliveries, deliveryApprovals, unapproveDelivery } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, OrgParams, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Artifacts"];
 
-const Person = z.object({ id: z.string(), name: z.string() });
+const Person = z.object({ id: scalar.text, name: scalar.text });
 
 const Approval = z
   .object({
     version: z.number().int().positive(),
-    approvedAt: z.string(),
+    approvedAt: scalar.text,
     approvedBy: Person.nullable().openapi({ description: "Null once the person who approved has left." }),
   })
   .openapi("DeliveryApproval");
@@ -18,89 +18,75 @@ const Approvals = z.object({ approvals: z.array(Approval) });
 
 const ApprovedDelivery = z
   .object({
-    artifactId: z.uuid(),
-    title: z.string(),
+    artifactId: scalar.uuid,
+    title: scalar.text,
     kind: z.literal("file"),
     version: z.number().int().positive(),
     latest: z.number().int().positive().openapi({ description: "The file's newest version." }),
-    fileName: z.string().nullable(),
-    contentType: z.string().nullable(),
-    size: z.number().int(),
-    madeByAgent: z.boolean(),
-    deliveredAt: z.string().openapi({ description: "When this version was delivered: the kit's order." }),
-    approvedAt: z.string(),
+    fileName: scalar.nullableText,
+    contentType: scalar.nullableText,
+    size: scalar.integer,
+    madeByAgent: scalar.boolean,
+    deliveredAt: described.text("When this version was delivered: the kit's order."),
+    approvedAt: scalar.text,
     approvedBy: Person,
-    note: z.string().nullable(),
+    note: scalar.nullableText,
   })
   .openapi("ApprovedDelivery");
 
-const VersionParams = OrgParams.extend({ artifactId: z.uuid(), version: z.coerce.number().int().positive() });
+const VersionParams = OrgParams.extend({ artifactId: scalar.uuid, version: z.coerce.number().int().positive() });
 
 /**
  * Approved versions of deliveries (docs/adr/doug-0195-delivery-kit.md): a file's approvals, approving or taking one
  * back, and a conversation's approved versions for "Baixar aprovados".
  */
 export function deliveryApprovalRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}/approvals",
+  workspace.get(
+    "/artifacts/{artifactId}/approvals",
     {
       summary: "A file's approved versions",
-      request: { params: OrgParams.extend({ artifactId: z.uuid() }) },
-      responses: { 200: json(Approvals), ...errors },
+      params: OrgParams.extend({ artifactId: scalar.uuid }),
+      responses: returns.ok(Approvals),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      return c.json({ approvals: await deliveryApprovals(deps.db, c.get("user").id, orgId, artifactId) }, 200);
-    },
+    async (c, { orgId, artifactId }, userId) =>
+      c.json({ approvals: await deliveryApprovals(deps.db, userId, orgId, artifactId) }, 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
+  workspace.put(
+    "/artifacts/{artifactId}/approvals/{version}",
     {
       summary: "Approve a version of a file",
       description: "Anyone who opens the file. Approving one again keeps the first approval.",
-      request: { params: VersionParams },
-      responses: { 200: json(Approvals), ...errors },
+      params: VersionParams,
+      responses: returns.ok(Approvals),
     },
-    async (c) => {
-      const { orgId, artifactId, version } = c.req.valid("param");
-      return c.json({ approvals: await approveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
-    },
+    async (c, { orgId, artifactId, version }, userId) =>
+      c.json({ approvals: await approveDelivery(deps.db, userId, orgId, artifactId, version) }, 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
+  workspace.delete(
+    "/artifacts/{artifactId}/approvals/{version}",
     {
       summary: "Take back a version's approval",
-      request: { params: VersionParams },
-      responses: { 200: json(Approvals), ...errors },
+      params: VersionParams,
+      responses: returns.ok(Approvals),
     },
-    async (c) => {
-      const { orgId, artifactId, version } = c.req.valid("param");
-      return c.json({ approvals: await unapproveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
-    },
+    async (c, { orgId, artifactId, version }, userId) =>
+      c.json({ approvals: await unapproveDelivery(deps.db, userId, orgId, artifactId, version) }, 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/channels/{channelId}/approved-deliveries",
+  workspace.get(
+    "/channels/{channelId}/approved-deliveries",
     {
       summary: "A conversation's approved versions",
       description:
         "Only approved versions of the files that live in this conversation, in the order they were delivered. Only for someone who reads it.",
-      request: { params: OrgParams.extend({ channelId: z.uuid() }) },
-      responses: {
-        200: json(z.object({ conversation: z.string().nullable(), items: z.array(ApprovedDelivery) })),
-        ...errors,
-      },
+      params: OrgParams.extend({ channelId: scalar.uuid }),
+      responses: returns.object({ conversation: scalar.nullableText, items: z.array(ApprovedDelivery) }),
     },
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      return c.json(await approvedDeliveries(deps.db, c.get("user").id, orgId, channelId), 200);
-    },
+    async (c, { orgId, channelId }, userId) => c.json(await approvedDeliveries(deps.db, userId, orgId, channelId), 200),
   );
 
   return app;

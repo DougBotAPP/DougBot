@@ -19,3 +19,12 @@ export interface HelpDocument {
   summary: string;
   sections: HelpSection[];
 }
+
+/** The anchor is unique within a page. A heading always has at least one block below it. */
+export function sections(
+  byAnchor: Record<string, [heading: string, first: HelpBlock, ...rest: HelpBlock[]]>,
+): HelpSection[] {
+  return Object.entries(byAnchor).map(([id, [heading, ...blocks]]) => ({ id, heading, blocks }));
+}
+
+export const list = (first: string, ...rest: string[]) => ({ list: [first, ...rest] });

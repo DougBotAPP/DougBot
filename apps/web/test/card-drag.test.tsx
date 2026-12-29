@@ -157,3 +157,50 @@ test("a689a49523: only the source copy hides, and the spot counts visible cards 
     }
   }
 });
+
+test("vertical keyboard movement visits the grid a bounded number of times, independent of its length", () => {
+  for (const size of [4, 40, 120]) {
+    const items = Array.from({ length: size }, (_, i) => ({ ...item, id: String(i) }));
+    const moves: string[][] = [];
+    function Cards() {
+      const d = useGridDrag({
+        items,
+        enabled: true,
+        words,
+        onDrop: (move) => {
+          moves.push(move.order);
+          return true;
+        },
+      });
+      return (
+        <div ref={d.root}>
+          {d.entries.map(
+            (e) =>
+              e.kind === "item" && (
+                <div key={e.item.id} data-slot={e.item.id} {...d.cell(e.item)}>
+                  <button type="button" {...d.grip(e.item)}>
+                    {e.item.id}
+                  </button>
+                </div>
+              ),
+          )}
+        </div>
+      );
+    }
+    const v = render(<Cards />);
+    const grid = v.container.firstElementChild as HTMLElement;
+    Array.from(grid.children).forEach((el, i) => {
+      place(el as HTMLElement, box(100 * (i % 2), 100 * Math.floor(i / 2), 90, 90));
+    });
+    const grip = v.getByText("0");
+    const scans = spyOn(grid, "querySelectorAll");
+    try {
+      fireEvent.keyDown(grip, { key: "ArrowDown" });
+      expect(moves).toEqual([["1", "2", "0", ...items.slice(3).map((x) => x.id)]]);
+      expect(scans.mock.calls.length).toBeLessThanOrEqual(6);
+    } finally {
+      scans.mockRestore();
+      v.unmount();
+    }
+  }
+});

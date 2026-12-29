@@ -115,6 +115,58 @@ const consultReply = (infraSays: (req: ModelRequest) => ReturnType<typeof answer
 };
 const answer = (text: string) => ({ chunks: [text] });
 
+async function setupMergeConsultation() {
+  const github = fakeGithub();
+  f = await setup({
+    askAgent: true,
+    toolSources: [github.source],
+    reply: consultReply((req) =>
+      lastText(req).includes("tool_result")
+        ? answer("Merged.")
+        : {
+            chunks: [],
+            toolUses: [
+              {
+                name: "github_merge_pr",
+                input: {
+                  repo: "acme/app",
+                  pr: 7,
+                  why: "The checks passed and the change was reviewed: this action finishes what was asked.",
+                },
+              },
+            ],
+          },
+    ),
+  });
+  const infra = await addInfra();
+  await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+  return { github, infra };
+}
+
+/** @dev asked @infra, whose execution job was dropped. Each test can now put the run in its own state. */
+async function setupUnansweredConsultation() {
+  f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
+  const infra = await addInfra();
+  const handlers: JobHandlers = {
+    ...f.handlers,
+    "agent_run.execute": async (job, ctx) => {
+      const [run] = await f.db
+        .select({ agentId: schema.agentRuns.agentId })
+        .from(schema.agentRuns)
+        .where(eq(schema.agentRuns.id, String(job.payload.runId)));
+      if (run?.agentId === infra.id) return;
+      await f.handlers["agent_run.execute"]?.(job, ctx);
+    },
+  };
+  await post("@dev deploy staging");
+  await drainOutbox(f.db, handlers);
+  const all = await runs();
+  const target = all.find((r) => r.agentId === infra.id);
+  const asker = all.find((r) => r.agentId === f.agent.id);
+  if (!target || !asker) throw new Error("no runs");
+  return { infra, handlers, target, asker };
+}
+
 describe("ask_agent", () => {
   test("optional advice has one slot per run and includes the requested contribution", async () => {
     f = await setup({
@@ -199,30 +251,7 @@ describe("ask_agent", () => {
   });
 
   test("a consulted agent's approval shows where the person asked, not in the agents' DM", async () => {
-    const github = fakeGithub();
-    f = await setup({
-      askAgent: true,
-      toolSources: [github.source],
-      reply: consultReply((req) =>
-        lastText(req).includes("tool_result")
-          ? answer("Merged.")
-          : {
-              chunks: [],
-              toolUses: [
-                {
-                  name: "github_merge_pr",
-                  input: {
-                    repo: "acme/app",
-                    pr: 7,
-                    why: "The checks passed and the change was reviewed: this action finishes what was asked.",
-                  },
-                },
-              ],
-            },
-      ),
-    });
-    const infra = await addInfra();
-    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { github, infra } = await setupMergeConsultation();
     const ask = await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
 
@@ -242,30 +271,7 @@ describe("ask_agent", () => {
   });
 
   test("approved where the person asked: the consulted agent goes on, and that conversation hears so", async () => {
-    const github = fakeGithub();
-    f = await setup({
-      askAgent: true,
-      toolSources: [github.source],
-      reply: consultReply((req) =>
-        lastText(req).includes("tool_result")
-          ? answer("Merged.")
-          : {
-              chunks: [],
-              toolUses: [
-                {
-                  name: "github_merge_pr",
-                  input: {
-                    repo: "acme/app",
-                    pr: 7,
-                    why: "The checks passed and the change was reviewed: this action finishes what was asked.",
-                  },
-                },
-              ],
-            },
-      ),
-    });
-    const infra = await addInfra();
-    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { github } = await setupMergeConsultation();
     const events = f.listen(f.general.id);
     await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
@@ -459,30 +465,7 @@ describe("ask_agent", () => {
   });
 
   test("the conversation's list: each question by the run that asked, waiting on a person while held", async () => {
-    const github = fakeGithub();
-    f = await setup({
-      askAgent: true,
-      toolSources: [github.source],
-      reply: consultReply((req) =>
-        lastText(req).includes("tool_result")
-          ? answer("Merged.")
-          : {
-              chunks: [],
-              toolUses: [
-                {
-                  name: "github_merge_pr",
-                  input: {
-                    repo: "acme/app",
-                    pr: 7,
-                    why: "The checks passed and the change was reviewed: this action finishes what was asked.",
-                  },
-                },
-              ],
-            },
-      ),
-    });
-    const infra = await addInfra();
-    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { infra } = await setupMergeConsultation();
     const events = f.listen(f.general.id);
     await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
@@ -558,30 +541,7 @@ describe("ask_agent", () => {
   });
 
   test("an opened question: the question in the DM, then the consulted run's messages and its card here", async () => {
-    const github = fakeGithub();
-    f = await setup({
-      askAgent: true,
-      toolSources: [github.source],
-      reply: consultReply((req) =>
-        lastText(req).includes("tool_result")
-          ? answer("Merged.")
-          : {
-              chunks: [],
-              toolUses: [
-                {
-                  name: "github_merge_pr",
-                  input: {
-                    repo: "acme/app",
-                    pr: 7,
-                    why: "The checks passed and the change was reviewed: this action finishes what was asked.",
-                  },
-                },
-              ],
-            },
-      ),
-    });
-    const infra = await addInfra();
-    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { infra } = await setupMergeConsultation();
     await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
     const [row] = await consultations();
@@ -798,32 +758,17 @@ describe("ask_agent", () => {
   });
 
   test("a question waits as long as its colleague's run is queued; once that run is gone it expires and the asker hears it", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const infra = await addInfra();
     // @infra never runs: its execute jobs are dropped.
-    const handlers: JobHandlers = {
-      ...f.handlers,
-      "agent_run.execute": async (job, ctx) => {
-        const [run] = await f.db
-          .select({ agentId: schema.agentRuns.agentId })
-          .from(schema.agentRuns)
-          .where(eq(schema.agentRuns.id, String(job.payload.runId)));
-        if (run?.agentId === infra.id) return;
-        await f.handlers["agent_run.execute"]?.(job, ctx);
-      },
-    };
-    await post("@dev deploy staging");
-    await drainOutbox(f.db, handlers);
+    const { infra, handlers, asker, target } = await setupUnansweredConsultation();
     // It never waits: the asking run ended after telling the person.
-    const asker = (await runs()).find((r) => r.agentId === f.agent.id);
-    expect(asker?.status).toBe("done");
+    expect(asker.status).toBe("done");
 
     const later = new Date(Date.now() + CONSULTATION_TTL_MS + 1000);
     expect(await expireConsultations({ db: f.db }, later)).toBe(0);
     const [kept] = await consultations();
     expect(kept?.status).toBe("open");
     expect(kept?.expiresAt.getTime()).toBeGreaterThan(later.getTime());
-    expect((await runs()).find((r) => r.agentId === infra.id)?.status).toBe("queued");
+    expect((await runs()).find((r) => r.id === target.id)?.status).toBe("queued");
 
     // Its run ended without a word (a lost close): nobody is at it anymore.
     await f.db.update(schema.agentRuns).set({ status: "failed" }).where(eq(schema.agentRuns.agentId, infra.id));
@@ -835,24 +780,8 @@ describe("ask_agent", () => {
   });
 
   test("the consulted run dies with its worker: the asker hears it at once, not after 15 minutes", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const infra = await addInfra();
     // @infra's job is lost with its worker (a deploy mid-tool): the run stays "running" with no heartbeat.
-    const handlers: JobHandlers = {
-      ...f.handlers,
-      "agent_run.execute": async (job, ctx) => {
-        const [run] = await f.db
-          .select({ agentId: schema.agentRuns.agentId })
-          .from(schema.agentRuns)
-          .where(eq(schema.agentRuns.id, String(job.payload.runId)));
-        if (run?.agentId === infra.id) return;
-        await f.handlers["agent_run.execute"]?.(job, ctx);
-      },
-    };
-    await post("@dev deploy staging");
-    await drainOutbox(f.db, handlers);
-    const target = (await runs()).find((r) => r.agentId === infra.id);
-    if (!target) throw new Error("no consulted run");
+    const { handlers, target } = await setupUnansweredConsultation();
     const long = new Date(Date.now() - 10 * 60_000);
     await f.db
       .update(schema.agentRuns)
@@ -867,24 +796,8 @@ describe("ask_agent", () => {
   });
 
   test("a consulted run waiting for its computer waits on no person; stopped there, it closes at once", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const infra = await addInfra();
     // @infra's job never runs here: its run is then parked the way a run whose computer is offline is.
-    const handlers: JobHandlers = {
-      ...f.handlers,
-      "agent_run.execute": async (job, ctx) => {
-        const [run] = await f.db
-          .select({ agentId: schema.agentRuns.agentId })
-          .from(schema.agentRuns)
-          .where(eq(schema.agentRuns.id, String(job.payload.runId)));
-        if (run?.agentId === infra.id) return;
-        await f.handlers["agent_run.execute"]?.(job, ctx);
-      },
-    };
-    await post("@dev deploy staging");
-    await drainOutbox(f.db, handlers);
-    const target = (await runs()).find((r) => r.agentId === infra.id);
-    if (!target) throw new Error("no consulted run");
+    const { target } = await setupUnansweredConsultation();
     const machineId = Bun.randomUUIDv7();
     await f.db
       .update(schema.agentRuns)
@@ -917,30 +830,7 @@ describe("ask_agent", () => {
   });
 
   test("a consulted run stopped while held on an approval: the asker hears it at once, and once", async () => {
-    const github = fakeGithub();
-    f = await setup({
-      askAgent: true,
-      toolSources: [github.source],
-      reply: consultReply((req) =>
-        lastText(req).includes("tool_result")
-          ? answer("Merged.")
-          : {
-              chunks: [],
-              toolUses: [
-                {
-                  name: "github_merge_pr",
-                  input: {
-                    repo: "acme/app",
-                    pr: 7,
-                    why: "The checks passed and the change was reviewed: this action finishes what was asked.",
-                  },
-                },
-              ],
-            },
-      ),
-    });
-    const infra = await addInfra();
-    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { github, infra } = await setupMergeConsultation();
     const events = f.listen(f.general.id);
     await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
@@ -987,29 +877,6 @@ describe("ask_agent", () => {
     expect(github.executed).toHaveLength(0);
   });
 
-  /** @dev asked @infra, whose run never ran: its job is lost here, so a test can put it where it needs it. */
-  async function asked() {
-    const infra = await addInfra();
-    const handlers: JobHandlers = {
-      ...f.handlers,
-      "agent_run.execute": async (job, ctx) => {
-        const [run] = await f.db
-          .select({ agentId: schema.agentRuns.agentId })
-          .from(schema.agentRuns)
-          .where(eq(schema.agentRuns.id, String(job.payload.runId)));
-        if (run?.agentId === infra.id) return;
-        await f.handlers["agent_run.execute"]?.(job, ctx);
-      },
-    };
-    await post("@dev deploy staging");
-    await drainOutbox(f.db, handlers);
-    const all = await runs();
-    const target = all.find((r) => r.agentId === infra.id);
-    const asker = all.find((r) => r.agentId === f.agent.id);
-    if (!target || !asker) throw new Error("no runs");
-    return { infra, handlers, target, asker };
-  }
-
   const park = (runId: string, wait: Record<string, unknown>) =>
     f.db
       .update(schema.agentRuns)
@@ -1020,8 +887,7 @@ describe("ask_agent", () => {
       .where(eq(schema.agentRuns.id, runId));
 
   test("in line for hours without starting: the ask ends with why, its run stops, the asker hears it plainly", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { handlers, target } = await asked();
+    const { handlers, target } = await setupUnansweredConsultation();
     const busy = { kind: "claude_code", machineId: "m", code: "busy", waitId: Bun.randomUUIDv7() };
     const sweep = new Date(Date.now() + CONSULTATION_TTL_MS + 1000);
 
@@ -1042,8 +908,7 @@ describe("ask_agent", () => {
   });
 
   test("a sweep that finds it asking from the line reads the wait it is", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const [machine] = await f.db.insert(schema.machines).values({ orgId: f.org.id, name: "Mac" }).returning();
     const sweep = new Date(Date.now() + CONSULTATION_TTL_MS + 1000);
     await f.db
@@ -1065,8 +930,7 @@ describe("ask_agent", () => {
   });
 
   test("a turn that worked for hours and only now waits for room isn't hung: the wait's own clock counts", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const sweep = new Date(Date.now() + CONSULTATION_HUNG_MS + 3 * CONSULTATION_TTL_MS);
     await park(target.id, {
       waitingForBrain: { kind: "claude_code", machineId: "m", code: "busy", waitId: Bun.randomUUIDv7() },
@@ -1077,8 +941,7 @@ describe("ask_agent", () => {
   });
 
   test("a provider that stays down: the outage's own clock counts, not its last look", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const sweep = new Date(Date.now() + CONSULTATION_TTL_MS + 1000);
     await park(target.id, { outage: { since: sweep.getTime() - CONSULTATION_HUNG_MS, n: 4, waitId: "w" } });
     await f.db
@@ -1090,8 +953,7 @@ describe("ask_agent", () => {
   });
 
   test("a colleague waiting on a person has no such limit: its card has its own deadline", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     await park(target.id, {});
     const sweep = new Date(Date.now() + 3 * CONSULTATION_HUNG_MS);
     expect(await expireConsultations({ db: f.db }, sweep)).toBe(0);
@@ -1100,8 +962,7 @@ describe("ask_agent", () => {
   });
 
   test("a plan wait with a known reset stays open past the limit, until the reset and a margin", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { handlers, target } = await asked();
+    const { handlers, target } = await setupUnansweredConsultation();
     const now = Date.now();
     const resetsAt = new Date(now + 5 * 3600_000).toISOString();
     const wait = { kind: "claude_code", machineId: "", code: "plan_limit", waitId: "w", since: now, resetsAt };
@@ -1116,8 +977,7 @@ describe("ask_agent", () => {
   });
 
   test("deep in its plan's line, the wait holds until its own turn to resume, not just the reset", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const now = Date.now();
     const reset = now + 5 * 3600_000;
     const resetsAt = new Date(reset).toISOString();
@@ -1131,8 +991,7 @@ describe("ask_agent", () => {
   });
 
   test("a plan wait whose reset was never said ends after a day", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const now = Date.now();
     await park(target.id, { waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit", since: now } });
     expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
@@ -1141,8 +1000,7 @@ describe("ask_agent", () => {
   });
 
   test("a plan reset days away holds it no longer than a day", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const now = Date.now();
     const resetsAt = new Date(now + 3 * CONSULTATION_KNOWN_WAIT_MS).toISOString();
     await park(target.id, {
@@ -1153,8 +1011,7 @@ describe("ask_agent", () => {
   });
 
   test("in line on a computer that is online it stays open past the limit; a day in line still ends it", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const [machine] = await f.db.insert(schema.machines).values({ orgId: f.org.id, name: "Mac" }).returning();
     if (!machine) throw new Error("no machine");
     const now = Date.now();
@@ -1177,8 +1034,7 @@ describe("ask_agent", () => {
   });
 
   test("stopping a helper alone: its asker wakes knowing who stopped it and not to ask again", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { handlers, target, asker } = await asked();
+    const { handlers, target, asker } = await setupUnansweredConsultation();
     await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, target.id);
     await drainOutbox(f.db, handlers);
     const sent = lastText(f.provider.calls.at(-1)?.request as ModelRequest);
@@ -1188,8 +1044,7 @@ describe("ask_agent", () => {
   });
 
   test("stopping a run with what it delegated is one action: all stop, each told, and nobody wakes", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { infra, handlers, target, asker } = await asked();
+    const { infra, handlers, target, asker } = await setupUnansweredConsultation();
     // The asker still at it, and a question of the same chain unread in the helper's inbox.
     await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, asker.id));
     const calls = f.provider.calls.length;
@@ -1219,32 +1074,8 @@ describe("ask_agent", () => {
 });
 
 describe("stopping a chain, at its edges (ADR 0128)", () => {
-  /** @dev asked @infra, whose run never ran. */
-  async function asked() {
-    const infra = await addInfra();
-    const handlers: JobHandlers = {
-      ...f.handlers,
-      "agent_run.execute": async (job, ctx) => {
-        const [run] = await f.db
-          .select({ agentId: schema.agentRuns.agentId })
-          .from(schema.agentRuns)
-          .where(eq(schema.agentRuns.id, String(job.payload.runId)));
-        if (run?.agentId === infra.id) return;
-        await f.handlers["agent_run.execute"]?.(job, ctx);
-      },
-    };
-    await post("@dev deploy staging");
-    await drainOutbox(f.db, handlers);
-    const all = await runs();
-    const target = all.find((r) => r.agentId === infra.id);
-    const asker = all.find((r) => r.agentId === f.agent.id);
-    if (!target || !asker) throw new Error("no runs");
-    return { infra, handlers, target, asker };
-  }
-
   test("the task a run asked of an agent was on is deleted: who asked hears it now, not when the question expires", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { target } = await setupUnansweredConsultation();
     const issue = await createIssue({ db: f.db }, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Deploy",
     });
@@ -1257,8 +1088,7 @@ describe("stopping a chain, at its edges (ADR 0128)", () => {
   });
 
   test("the run asked ended as the stop came: what it asked still stops, and its agent reads that", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { infra, target, asker } = await asked();
+    const { infra, target, asker } = await setupUnansweredConsultation();
     expect((await runs()).find((r) => r.id === asker.id)?.status).toBe("done");
 
     const out = await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, asker.id, { chain: true });
@@ -1275,8 +1105,7 @@ describe("stopping a chain, at its edges (ADR 0128)", () => {
   });
 
   test("nothing left to stop under a run that ended: it says so", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { asker, target } = await asked();
+    const { asker, target } = await setupUnansweredConsultation();
     await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, target.id));
     await f.db.update(schema.agentConsultations).set({ status: "answered" });
     await expect(
@@ -1285,8 +1114,7 @@ describe("stopping a chain, at its edges (ADR 0128)", () => {
   });
 
   test("a helper someone else's ask still waits on goes on, and so does what it asked", async () => {
-    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target, asker } = await asked();
+    const { target, asker } = await setupUnansweredConsultation();
     await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, asker.id));
     const [ask] = await consultations();
     if (!ask) throw new Error("no ask");

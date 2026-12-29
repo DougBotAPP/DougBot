@@ -22,6 +22,7 @@ import { insertContextItem, isAccess, memoryReach, normalizeSubject } from "./co
 import { holdsPersonRules } from "./context/skill-rules";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
+import { addToGroup, groupBy } from "./groups";
 import { can, getMembership, listMemberships } from "./organizations";
 import { enqueueIndex } from "./search";
 import { CRAFT_SET, type Fence, fenceFor, namesAnEntity, namesFence, separateOrgs } from "./separate-operation";
@@ -190,7 +191,7 @@ export async function autoLinkTwins(db: Database): Promise<number> {
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
     .where(and(eq(organizationMembers.role, "owner"), openOrg));
   const orgsOf = new Map<string, string[]>();
-  for (const o of owned) orgsOf.set(o.userId, [...(orgsOf.get(o.userId) ?? []), o.orgId]);
+  for (const o of owned) addToGroup(orgsOf, o.userId, o.orgId);
   let changed = 0;
   for (const [userId, orgIds] of orgsOf) {
     if (orgIds.length < 2) continue;
@@ -207,8 +208,7 @@ export async function autoLinkTwins(db: Database): Promise<number> {
           isNull(agents.deletedAt),
         ),
       );
-    const byHandle = new Map<string, typeof team>();
-    for (const a of team) byHandle.set(a.handle, [...(byHandle.get(a.handle) ?? []), a]);
+    const byHandle = groupBy(team, (a) => a.handle);
     for (const same of byHandle.values()) {
       if (new Set(same.map((a) => a.orgId)).size < 2) continue;
       const first = same[0]?.twinId;
@@ -728,8 +728,7 @@ async function syncMemory(
   let changed = 0;
 
   if (fence.on) {
-    const families = new Map<string, ItemRow[]>();
-    for (const r of rows) if (r.twinKey) families.set(r.twinKey, [...(families.get(r.twinKey) ?? []), r]);
+    const families = groupBy(rows, (r) => r.twinKey || undefined);
     const takeBack: ItemRow[] = [];
     const untie: ItemRow[] = [];
     for (const list of families.values()) {
@@ -775,7 +774,7 @@ async function syncMemory(
   const sayKey = (r: ItemRow) => `${r.kind}|${r.scopeType}|${normalizeSubject(r.content)}`;
   const bySaying = new Map<string, ItemRow[]>();
   for (const r of rows) {
-    if (memoryReach(r) === "all") bySaying.set(sayKey(r), [...(bySaying.get(sayKey(r)) ?? []), r]);
+    if (memoryReach(r) === "all") addToGroup(bySaying, sayKey(r), r);
   }
   for (const list of bySaying.values()) {
     if (new Set(list.map((r) => r.agentId)).size < 2) continue;
@@ -795,11 +794,7 @@ async function syncMemory(
       );
     for (const r of untied) r.twinKey = key;
   }
-  const families = new Map<string, ItemRow[]>();
-  for (const r of rows) {
-    const key = r.twinKey ?? r.id;
-    families.set(key, [...(families.get(key) ?? []), r]);
-  }
+  const families = groupBy(rows, (r) => r.twinKey ?? r.id);
   let copies = 0;
   let more = false;
   for (const [key, list] of families) {
@@ -984,7 +979,7 @@ async function syncSkills(
   const bySlug = new Map<string, { agentId: string; skill: SkillRow }[]>();
   for (const r of kept) {
     current.get(r.agentId)?.add(r.skill.slug);
-    bySlug.set(r.skill.slug, [...(bySlug.get(r.skill.slug) ?? []), r]);
+    addToGroup(bySlug, r.skill.slug, r);
   }
   // A company's own skill (and a person's rules) is outside the sets: off or on in one copy, never a change for the others.
   const known =

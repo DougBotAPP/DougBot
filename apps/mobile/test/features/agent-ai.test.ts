@@ -154,7 +154,7 @@ describe("the agent's AI", () => {
     expect(accounts).not.toContain("api.agents.setBrain");
     expect(sheet).toMatch(/addingAccount \|\| params.forNew === "1"\s*\? \[\]/);
     expect(sheet).toContain("!addingAccount && bare");
-    expect(steps).toContain("computers: place.scoped");
+    expect(steps).toContain("useNewAgentPlanGates(orgId, on, useAiOrg().org?.standing, fresh, undefined, on)");
     expect(steps).toContain("props.bareGates.needsChoice ? null");
     expect(steps).toContain("fresh={fresh}");
     expect(sheet).toContain("setConnected(account)");
@@ -236,15 +236,9 @@ describe("the agent's AI", () => {
     const settings = await read("AiAccountsScreen.tsx");
     const connect = await read("ConnectAiSteps.tsx");
     expect(settings).toMatch(/again=\{again\.id\}\s+email=\{again\.email\}/);
-    expect(connect).toMatch(
-      /again=\{hint \? hint\.again : signedOut\?\.id\}\s+email=\{hint \? hint\.email : signedOut\?\.email\}/,
-    );
-    // One more login of another agent's account (`email`, or a row of what the person has) is never the agent's own
-    // signed-out login again.
     expect(connect).toContain("= login ?? (email ? { email } : undefined);");
-    expect(connect).toContain('const signedOut = !hint && current?.status === "signed_out" ? current : undefined;');
-    // Nor an account made for all of the person's agents: the sign-in asked for goes straight to its steps.
-    expect(connect).toMatch(/const existing =\s+ready && !hint\s+\? groupPlans\(/);
+    expect(connect).toContain("planOptions(choice, view, gates.row, ready, hint)");
+    expect(connect).toContain("{...accountLogin}");
     // An account already connected thinks for an agent only where one is in view: Connect an AI, never Settings.
     expect(connect).toContain("onUse={(a) => void assign(a)}");
     expect(settings).not.toContain("onUse=");
@@ -459,7 +453,7 @@ describe("the agent's AI", () => {
     expect(screen).toContain("{ownRow ? (");
     expect(screen).not.toContain("hereNotYours");
     // A plan's page waits for the computer's row for ChatGPT too, not only Claude (`ownSignInFor`).
-    expect(connect).toContain("brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,");
+    expect(connect).toContain("useAgentPlanGates(orgId, agentId, useAiOrg().org?.standing, poll, poll)");
     // Its card: what isn't signed in and where to connect, and Conectar on that CLI's plan.
     expect(card).toContain("t(noAiLineKey(card), agentGrammar(name))");
     expect(card).toContain("const plan = card.own ? planOfKind(card.own) : again;");
@@ -511,7 +505,7 @@ describe("the agent's AI", () => {
     // "Ada's page": its Conectar opens on the plan she thinks with (`agentPlan`), ChatGPT for Codex.
     expect(profile).toContain("openConnectAi({ agentId: id, plan: agentPlan(agent) ?? undefined })");
     // A plan's page asks the computers for their own sign-ins again: Codex's is known by a usage read with it.
-    expect(connect).toContain("if (asks) void api.machines.refreshAccountUsage(orgId).catch(() => undefined);");
+    expect(connect).toContain("usePlanGates(orgId, forAgent?.id, polls ? PLAN_POLL_MS : false)");
     const pt = await translator("pt-BR");
     expect(pt("connectAi.accountsLocked", { name: "Theo", computer: "MacBook" })).toBe(
       "Só Theo conecta um plano no MacBook.",
@@ -835,9 +829,8 @@ describe("the agent's AI", () => {
     );
     expect(flow).toContain('result?.state === "failed" || result?.state === "expired"');
     // Its computer offline mid-sign-in: the steps stay, with no offline card or key over them, and nothing restarts.
-    expect(connect).toContain(
-      'const steps = ready || gate.state === "preparing" || (gate.state === "offline" && signingIn);',
-    );
+    expect(connect).toContain("planWait(t, org, choice, gates, gate, view?.computer, signingIn)");
+    expect(connect).toContain("const steps = info.steps;");
     expect(connect).toContain('} else if (why && !(gate.state === "offline" && signingIn)) {');
     expect(connect).toContain("offersKeyNow(gate, hold !== null) && !signingIn");
     expect(connect).toContain("onSigningIn={setSigningIn}");

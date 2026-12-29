@@ -60,13 +60,15 @@ function blocksOf(value: string): Block[] {
 
 /** The text as a Markdown quote, a `>` on every line (an empty one too, or the quote would end there). */
 export function quoteBlock(text: string): string {
-  const lines = text
-    .replace(/\r\n?|\u2028|\u2029/g, "\n")
+  const value = text.trimEnd().replace(/\r\n?|\u2028|\u2029/g, "\n");
+  if (!value) return "";
+  // Skip leading blank lines, preserving indentation on the first nonblank line.
+  const start = value.lastIndexOf("\n", value.search(/\S/)) + 1;
+  return value
+    .slice(start)
     .split("\n")
-    .map((line) => line.trimEnd());
-  while (lines.length > 0 && !lines[0]) lines.shift();
-  while (lines.length > 0 && !lines.at(-1)) lines.pop();
-  return lines.map((line) => (line ? `> ${line}` : ">")).join("\n");
+    .map((line) => `> ${line}`.trimEnd())
+    .join("\n");
 }
 
 /** The quotes of a text, in order. */
@@ -117,11 +119,25 @@ export function removeQuote(value: string, index: number): TextEdit {
  * nobody. Code stays, as written.
  */
 export function withoutQuotes(text: string): string {
+  if (!text.includes(">")) return text;
   let out = "";
   let last = 0;
-  for (const { start, end } of quotesIn(text)) {
+  for (const { start, end, kind } of blocksOf(text)) {
+    if (kind !== "quote") continue;
     out += text.slice(last, start);
     last = end;
   }
   return out + text.slice(last);
+}
+
+// Keep UTF-16 offsets so the author’s spelling and formatting survive a full-name replacement.
+// A fence still being typed extends to the end. Links never continue into another paragraph.
+const LITERAL =
+  /^[^\S\r\n]*```[^`\r\n]*\r?\n[\s\S]*?(?:^[^\S\r\n]*```[^\S\r\n]*$|(?![\s\S]))|```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\r\n]+`|\[[^[\]\r\n]*\]\([^)\s]*\)|https?:\/\/\S+/gim;
+const QUOTED_OR_LITERAL = new RegExp(String.raw`^[^\S\r\n]*>[^\r\n]*|${LITERAL.source}`, "gim");
+
+/** Only prose can address someone. Channel links also work in a quoted passage. */
+export function referenceProse(text: string, keepQuotes = false): string {
+  if (!/[`~>[]|https?:/i.test(text)) return text;
+  return text.replace(keepQuotes ? LITERAL : QUOTED_OR_LITERAL, (part) => " ".repeat(part.length));
 }

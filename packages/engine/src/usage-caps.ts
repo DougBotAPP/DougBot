@@ -18,6 +18,7 @@ import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema
 import { z } from "zod";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
+import { UUID } from "./authority";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, UsageCapExceededError, ValidationError } from "./errors";
 import { notify } from "./notifications";
@@ -418,6 +419,11 @@ export async function orgUsageCaps(db: Executor, orgId: string): Promise<UsageCa
 
 /** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent in one query. */
 export async function orgUsageCapTotals(db: Executor, orgId: string, now = new Date()): Promise<OrgUsageCapTotals> {
+  return usageTotals(db, orgId, now);
+}
+
+// An agent-only query yields a partial workspace bucket. Only use it when there are no workspace limits.
+async function usageTotals(db: Executor, orgId: string, now: Date, only?: string): Promise<OrgUsageCapTotals> {
   // A read begun before midnight can already see calls recorded after the reset.
   const today = and(
     gte(usageRecords.createdAt, dayStartUtc(now)),
@@ -428,13 +434,15 @@ export async function orgUsageCapTotals(db: Executor, orgId: string, now = new D
       agentId: usageRecords.agentId,
       dayNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${today}), 0)`,
       monthNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-      dayTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}) filter (where ${today}), 0)`,
-      monthTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}), 0)`,
+      // Two valid int4 counters can overflow before sum widens its input.
+      dayTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens}::bigint + ${usageRecords.outputTokens}) filter (where ${today}), 0)`,
+      monthTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens}::bigint + ${usageRecords.outputTokens}), 0)`,
     })
     .from(usageRecords)
     .where(
       and(
         eq(usageRecords.orgId, orgId),
+        only && UUID.test(only) ? eq(usageRecords.agentId, only) : undefined,
         gte(usageRecords.createdAt, monthStartUtc(now)),
         lt(usageRecords.createdAt, capPeriodEnd("month", now)),
         sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
@@ -463,6 +471,20 @@ export async function orgUsageCapTotals(db: Executor, orgId: string, now = new D
     }
   }
   return { workspace, agents: agentMap };
+}
+
+/** A turn can only cross workspace limits and the acting agent's own limits. */
+export async function usageCapStates(
+  db: Executor,
+  orgId: string,
+  config: UsageCapsConfig,
+  now: Date,
+  agentId?: string | null,
+) {
+  const workspace = anyLimits(config.workspace);
+  if (!workspace && !(agentId && anyLimits(config.agents[agentId]))) return [];
+  const totals = await usageTotals(db, orgId, now, workspace ? undefined : (agentId ?? undefined));
+  return evaluateUsageCaps(config, totals, now, agentId);
 }
 
 function stripMoneyFromLimits(limits: UsageCapLimits): UsageCapLimits {
@@ -539,7 +561,8 @@ export async function getAgentUsageCapsView(
   if (!agent) throw new NotFoundError("Agent not found");
   const money = can(actor, "view_usage");
   const canEdit = can(actor, "configure") && money;
-  const [config, totals] = await Promise.all([orgUsageCaps(db, orgId), orgUsageCapTotals(db, orgId, now)]);
+  const config = await orgUsageCaps(db, orgId);
+  const totals = await usageTotals(db, orgId, now, anyLimits(config.workspace) ? undefined : agentId);
   const limits = config.agents[agentId] ?? {};
   const bucket = totals.agents.get(agentId) ?? emptyBucket();
   const agentStates = capStatesFor("agent", agentId, limits, bucket, now, config.alertPercents);
@@ -705,130 +728,53 @@ export async function recordCapMarks(
   const log = options.log ?? fallbackLog;
   const customThresholds = normalizeAlertPercents(options.alertPercents);
   for (const state of states) {
+    const { id: capId, scope, agentId, period, periodKey, unit, limit, percent, used, resetsAt } = state;
+    const mark = { capId, scope, agentId, period, periodKey, unit };
+    const key = `${orgId}:${capId}:${periodKey}:${limit}`;
+    const details = { orgId, ...mark, used, limit, resetsAt };
+    const amounts = () =>
+      `${capId} (${formatCapAmount(unit, used)} / ${formatCapAmount(unit, limit)}; resets ${resetsAt})`;
+    const payload = { ...mark, used, limit, percent, resetsAt, stops };
     if (state.reached) {
       const enqueued = await enqueue(db, {
         orgId,
         kind: USAGE_CAP_JOB,
-        payload: {
-          capId: state.id,
-          scope: state.scope,
-          agentId: state.agentId,
-          period: state.period,
-          periodKey: state.periodKey,
-          unit: state.unit,
-          used: state.used,
-          limit: state.limit,
-          percent: state.percent,
-          resetsAt: state.resetsAt,
-          stops,
-        },
-        dedupeKey: `usage_cap.reached:${orgId}:${state.id}:${state.periodKey}:${state.limit}`,
+        payload,
+        dedupeKey: `usage_cap.reached:${key}`,
         runAt: now,
       });
-      if (enqueued) {
-        log.warn(
-          `[usage-caps] cap reached: ${state.id} (${formatCapAmount(state.unit, state.used)} / ${formatCapAmount(state.unit, state.limit)}; resets ${state.resetsAt})`,
-          {
-            orgId,
-            capId: state.id,
-            scope: state.scope,
-            agentId: state.agentId,
-            period: state.period,
-            periodKey: state.periodKey,
-            unit: state.unit,
-            used: state.used,
-            limit: state.limit,
-            resetsAt: state.resetsAt,
-            stops,
-          },
-        );
-      }
-      continue;
-    }
-    if (customThresholds) {
+      if (enqueued) log.warn(`[usage-caps] cap reached: ${amounts()}`, { ...details, stops });
+    } else if (customThresholds) {
       for (const threshold of customThresholds) {
-        if (state.percent < threshold) continue;
+        if (percent < threshold) continue;
         const enqueued = await enqueue(db, {
           orgId,
           kind: USAGE_CAP_JOB,
-          payload: {
-            capId: state.id,
-            scope: state.scope,
-            agentId: state.agentId,
-            period: state.period,
-            periodKey: state.periodKey,
-            unit: state.unit,
-            used: state.used,
-            limit: state.limit,
-            percent: state.percent,
-            threshold,
-            resetsAt: state.resetsAt,
-            stops,
-          },
-          dedupeKey: `usage_cap.threshold:${orgId}:${state.id}:${state.periodKey}:${state.limit}:${threshold}`,
+          payload: { ...payload, threshold },
+          dedupeKey: `usage_cap.threshold:${key}:${threshold}`,
           runAt: now,
         });
-        if (enqueued) {
-          log.warn(
-            `[usage-caps] cap crossed ${threshold}% (${state.percent}%): ${state.id} (${formatCapAmount(state.unit, state.used)} / ${formatCapAmount(state.unit, state.limit)}; resets ${state.resetsAt})`,
-            {
-              orgId,
-              capId: state.id,
-              scope: state.scope,
-              agentId: state.agentId,
-              period: state.period,
-              periodKey: state.periodKey,
-              unit: state.unit,
-              used: state.used,
-              limit: state.limit,
-              percent: state.percent,
-              threshold,
-              resetsAt: state.resetsAt,
-            },
-          );
-        }
+        if (enqueued)
+          log.warn(`[usage-caps] cap crossed ${threshold}% (${percent}%): ${amounts()}`, {
+            ...details,
+            percent,
+            threshold,
+          });
       }
-      continue;
-    }
-    if (state.warn) {
+    } else if (state.warn) {
       const [first] = await db
         .insert(outbox)
         .values({
           orgId,
           kind: "usage_cap.warn",
-          payload: {
-            capId: state.id,
-            scope: state.scope,
-            agentId: state.agentId,
-            period: state.period,
-            periodKey: state.periodKey,
-            unit: state.unit,
-            percent: state.percent,
-          },
+          payload: { ...mark, percent },
           status: "done",
           completedAt: now,
-          dedupeKey: `usage_cap.warn:${orgId}:${state.id}:${state.periodKey}:${state.limit}`,
+          dedupeKey: `usage_cap.warn:${key}`,
         })
         .onConflictDoNothing()
         .returning({ id: outbox.id });
-      if (first) {
-        log.warn(
-          `[usage-caps] cap at ${state.percent}%: ${state.id} (${formatCapAmount(state.unit, state.used)} / ${formatCapAmount(state.unit, state.limit)}; resets ${state.resetsAt})`,
-          {
-            orgId,
-            capId: state.id,
-            scope: state.scope,
-            agentId: state.agentId,
-            period: state.period,
-            periodKey: state.periodKey,
-            unit: state.unit,
-            used: state.used,
-            limit: state.limit,
-            percent: state.percent,
-            resetsAt: state.resetsAt,
-          },
-        );
-      }
+      if (first) log.warn(`[usage-caps] cap at ${percent}%: ${amounts()}`, { ...details, percent });
     }
   }
 }
@@ -845,14 +791,39 @@ export async function recordUsageCapActivity(
 ) {
   try {
     const config = await orgUsageCaps(db, orgId);
-    if (!anyUsageCap(config)) return;
-    const now = options.now ?? new Date();
-    const totals = await orgUsageCapTotals(db, orgId, now);
-    const states = evaluateUsageCaps(config, totals, now, agentId);
+    const states = await usageCapStates(db, orgId, config, options.now ?? new Date(), agentId);
+    if (!states.length) return;
     await recordCapMarks(db, orgId, states, config.stops, { ...options, alertPercents: config.alertPercents });
   } catch {
     // Recording cap warnings is best-effort and never breaks a completed model call.
   }
+}
+
+/** One snapshot for the team tool. Like individual checks, a reached cap also records the warnings beside it. */
+export async function teamCapStates(db: Executor, orgId: string, ids: string[], now: Date) {
+  const result = new Map<string, UsageCapState[]>();
+  if (!ids.length) return result;
+  const config = await orgUsageCaps(db, orgId);
+  const capped = anyLimits(config.workspace) ? ids : ids.filter((id) => anyLimits(config.agents[id]));
+  if (!capped.length) return result;
+  const totals = await usageTotals(
+    db,
+    orgId,
+    now,
+    capped.length === 1 && !anyLimits(config.workspace) ? capped[0] : undefined,
+  );
+  const notices = new Map<string, UsageCapState>();
+  for (const id of capped) {
+    const states = evaluateUsageCaps(config, totals, now, id);
+    result.set(id, states);
+    if (blockingCap(states)) for (const state of states) notices.set(state.id, state);
+  }
+  await Promise.all(
+    [...notices.values()].map((state) =>
+      recordCapMarks(db, orgId, [state], config.stops, { now, alertPercents: config.alertPercents }).catch(() => {}),
+    ),
+  );
+  return result;
 }
 
 export interface UsageCapCheckResult {
@@ -875,10 +846,8 @@ export async function checkUsageCap(
   options: { agentId?: string | null; personWaiting: boolean; now?: Date; log?: UsageCapLog },
 ): Promise<UsageCapCheckResult> {
   const config = await orgUsageCaps(db, orgId);
-  if (!anyUsageCap(config)) return { stops: config.stops, states: [], blocked: null };
   const now = options.now ?? new Date();
-  const totals = await orgUsageCapTotals(db, orgId, now);
-  const states = evaluateUsageCaps(config, totals, now, options.agentId);
+  const states = await usageCapStates(db, orgId, config, now, options.agentId);
   const candidate = blockingCap(states);
   const blocked = options.personWaiting && config.stops !== "everything" ? null : candidate;
   if (candidate) {

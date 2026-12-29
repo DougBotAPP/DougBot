@@ -1,7 +1,8 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { threadViews } from "../lib/live-query-client";
 import { useApi } from "./context";
 import { ApiError } from "./http";
-import { keys } from "./keys";
+import { invalidate, keepWithin, keys, patchLoaded } from "./keys";
 import type {
   BrainKind,
   CommandApproval,
@@ -21,17 +22,15 @@ import type {
  * fresh mission in the cache and refreshes the lists and the thread.
  */
 
-type QC = ReturnType<typeof useQueryClient>;
-
 /** A mission view came back: the one, its thread's, and every list. */
-export function cacheMission(qc: QC, orgId: string, mission: Mission) {
+export function cacheMission(qc: QueryClient, orgId: string, mission: Mission) {
   qc.setQueryData(keys.mission(orgId, mission.id), mission);
   qc.setQueryData(keys.threadMission(orgId, mission.threadId), mission);
   void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "list"] });
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+  void qc.invalidateQueries(threadViews(orgId));
 }
 
-import { useApiMutation, useApiQuery } from "./api-hooks";
+import { useApiMutation, useApiQuery, useFormChange } from "./api-hooks";
 import type { ApiClient } from "./client";
 import { MISSIONS_WAITING_COUNT } from "./mission-keys";
 
@@ -39,24 +38,17 @@ export { MISSIONS_WAITING_COUNT };
 
 /** The Missões tab (server filters) and the sidebar's count (`counts.waitingYou`): open missions by default. */
 export function useMissionList(orgId: string, query: MissionListQuery = { status: "open" }, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.missionList(orgId, JSON.stringify(query)),
-    queryFn: () => api.missions.list(orgId, query),
+  return useApiQuery(keys.missionList(orgId, JSON.stringify(query)), (api) => api.missions.list(orgId, query), {
     enabled,
     staleTime: 15_000,
-    placeholderData: (previous) => previous,
+    placeholderData: keepWithin(keys.org(orgId)),
   });
 }
 
-/** "Nova missão": every agent, each saying whether it can run one for me and why not. */
+/** Read on every opening so a computer just connected makes its agent eligible immediately. */
 export function useEligibleAgents(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...keys.missions(orgId), "eligible"],
-    queryFn: () => api.missions.eligibleAgents(orgId),
+  return useApiQuery([...keys.missions(orgId), "eligible"], (api) => api.missions.eligibleAgents(orgId), {
     enabled,
-    // Fresh each time the dialog opens: a computer just chosen for an agent shows at once.
     staleTime: 0,
   });
 }
@@ -105,118 +97,87 @@ export function useThreadTasks(orgId: string, threadId: string | null | undefine
 }
 
 /** A `machine.task` event: replace that task in the thread's list. */
-export function cacheTask(qc: QC, orgId: string, task: MachineTask) {
-  if (!task.threadId) return;
-  qc.setQueryData<MachineTask[]>(keys.threadTasks(orgId, task.threadId), (old) =>
-    old ? [task, ...old.filter((x) => x.id !== task.id)] : old,
-  );
+export function cacheTask(qc: QueryClient, orgId: string, task: MachineTask) {
+  const { threadId, missionId } = task;
+  if (threadId)
+    patchLoaded<MachineTask[]>(qc, keys.threadTasks(orgId, threadId), (old) => [
+      task,
+      ...old.filter((x) => x.id !== task.id),
+    ]);
+  if (missionId) {
+    invalidate(qc, keys.mission(orgId, missionId));
+    if (threadId) invalidate(qc, keys.threadMission(orgId, threadId));
+  }
 }
 
-function useMissionPart<T>(
-  orgId: string,
-  missionId: string | null | undefined,
+function missionPart<T>(
   name: string,
-  load: () => Promise<T>,
-  enabled = true,
+  read: (missions: ApiClient["missions"], orgId: string, id: string) => Promise<T>,
 ) {
-  return useQuery({
-    queryKey: keys.missionPart(orgId, missionId ?? "", name),
-    queryFn: load,
-    enabled: Boolean(missionId) && enabled,
-    staleTime: 15_000,
-  });
+  return function usePart(orgId: string, missionId: string | null | undefined, enabled = true) {
+    const id = missionId ?? "";
+    return useApiQuery(keys.missionPart(orgId, id, name), (api) => read(api.missions, orgId, id), {
+      enabled: !!id && enabled,
+      staleTime: 15_000,
+    });
+  };
 }
 
-export function useMissionDecisions(orgId: string, missionId: string | null | undefined) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "decisions", () => api.missions.decisions(orgId, missionId ?? ""));
-}
-/** The executor's command prompts (the command cards) and the commands allowed for the whole mission. */
-export function useMissionCommands(orgId: string, missionId: string | null | undefined) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "commands", () => api.missions.commands(orgId, missionId ?? ""));
-}
-/** The delivery cards (`complete_mission`, or the automatic "Tudo pronto"), newest first. */
-export function useMissionDeliveries(orgId: string, missionId: string | null | undefined) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "deliveries", () => api.missions.deliveries(orgId, missionId ?? ""));
-}
-export function useMissionReviews(orgId: string, missionId: string | null | undefined) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "reviews", () => api.missions.reviews(orgId, missionId ?? ""));
-}
-export function useMissionFiles(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "files", () => api.missions.files(orgId, missionId ?? ""), enabled);
-}
-export function useMissionPlan(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "plan", () => api.missions.plan(orgId, missionId ?? ""), enabled);
-}
-export function useMissionParticipants(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(
-    orgId,
-    missionId,
-    "participants",
-    () => api.missions.participants(orgId, missionId ?? ""),
-    enabled,
-  );
-}
-
-/** Pending requests to join (the Compartilhar dialog; the pinned card's count). */
-export function useMissionJoinRequests(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(
-    orgId,
-    missionId,
-    "joinRequests",
-    () => api.missions.joinRequests(orgId, missionId ?? ""),
-    enabled,
-  );
-}
+export const useMissionDecisions = missionPart("decisions", (api, org, id) => api.decisions(org, id));
+export const useMissionCommands = missionPart("commands", (api, org, id) => api.commands(org, id));
+export const useMissionDeliveries = missionPart("deliveries", (api, org, id) => api.deliveries(org, id));
+export const useMissionReviews = missionPart("reviews", (api, org, id) => api.reviews(org, id));
+export const useMissionFiles = missionPart("files", (api, org, id) => api.files(org, id));
+export const useMissionPlan = missionPart("plan", (api, org, id) => api.plan(org, id));
+export const useMissionParticipants = missionPart("participants", (api, org, id) => api.participants(org, id));
+export const useMissionJoinRequests = missionPart("joinRequests", (api, org, id) => api.joinRequests(org, id));
+export const useMissionSettings = missionPart("settings", (api, org, id) => api.settings(org, id));
+export const useMissionBrain = missionPart("brain", (api, org, id) => api.brain(org, id));
 
 /** "Pedir para participar". */
 export function useRequestJoin(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: () => api.missions.requestJoin(orgId, missionId),
-    onSuccess: () => refreshMission(qc, orgId, missionId, ["joinRequests"]),
-  }));
+  return useFormChange(
+    (api) => api.missions.requestJoin(orgId, missionId),
+    (qc) => refreshMission(qc, orgId, missionId, ["joinRequests"]),
+  );
 }
 
 /** Aceitar (with a role) or Recusar a request to join. */
 export function useDecideJoin(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({
-      userId,
-      outcome,
-      role,
-    }: {
-      userId: string;
-      outcome: "accept" | "decline";
-      role?: MissionParticipantRole;
-    }) => api.missions.decideJoin(orgId, missionId, userId, outcome, role),
-    onSuccess: () => refreshMission(qc, orgId, missionId, ["joinRequests", "participants"]),
-  }));
+  return useFormChange(
+    (
+      api,
+      {
+        userId,
+        outcome,
+        role,
+      }: {
+        userId: string;
+        outcome: "accept" | "decline";
+        role?: MissionParticipantRole;
+      },
+    ) => api.missions.decideJoin(orgId, missionId, userId, outcome, role),
+    (qc) => refreshMission(qc, orgId, missionId, ["joinRequests", "participants"]),
+  );
 }
 
 /** Refetch what a mission change touches (one part, or all of them). */
-export function refreshMission(qc: QC, orgId: string, missionId: string, parts?: string[]) {
-  void qc.invalidateQueries({ queryKey: keys.mission(orgId, missionId) });
-  void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "thread"] });
-  void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "list"] });
-  if (!parts) void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "part", missionId] });
-  else for (const p of parts) void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, missionId, p) });
+export function refreshMission(qc: QueryClient, orgId: string, missionId: string, parts?: string[], threadId?: string) {
+  const root = keys.missions(orgId);
+  invalidate(
+    qc,
+    keys.mission(orgId, missionId),
+    threadId === undefined ? [...root, "thread"] : keys.threadMission(orgId, threadId),
+    [...root, "list"],
+    ...(parts?.map((p) => keys.missionPart(orgId, missionId, p)) ?? [[...root, "part", missionId]]),
+  );
 }
 
 export function useCreateMission(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: MissionCreateInput) => api.missions.create(orgId, input),
-    onSuccess: (mission) => cacheMission(qc, orgId, mission),
-  }));
+  return useFormChange(
+    (api, input: MissionCreateInput) => api.missions.create(orgId, input),
+    (qc, mission) => cacheMission(qc, orgId, mission),
+  );
 }
 
 /** "Quem programa": every AI the lead can program with, and the one that would (does, on `missionId`). */
@@ -227,43 +188,41 @@ export function useMissionAi(orgId: string, agentId: string, missionId?: string,
     queryFn: () => api.missions.ai(orgId, agentId, missionId),
     enabled: enabled && Boolean(agentId),
     // Another lead's AIs take a moment: the last ones stay on screen, never an empty field.
-    placeholderData: (previous) => (previous?.agentId === agentId ? previous : undefined),
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === orgId && previous?.agentId === agentId ? previous : undefined,
   });
 }
 
 /** "Quem programa", before Start (the owner's): an executor, or any AI. */
 export function useSetMissionExecutor(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({
-      missionId,
-      ...who
-    }: { missionId: string } & ({ executor: MissionExecutor } | { ai: RoutineBrainInput })) =>
+  return useFormChange(
+    (api, { missionId, ...who }: { missionId: string } & ({ executor: MissionExecutor } | { ai: RoutineBrainInput })) =>
       api.missions.setExecutor(orgId, missionId, who),
-    onSuccess: (mission) => {
+    (qc, mission) => {
       cacheMission(qc, orgId, mission);
-      void qc.invalidateQueries({ queryKey: keys.missionAi(orgId, mission.agentId, mission.id) });
-      void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, mission.id, "brain") });
-      void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, mission.threadId) });
+      invalidate(
+        qc,
+        keys.missionAi(orgId, mission.agentId, mission.id),
+        keys.missionPart(orgId, mission.id, "brain"),
+        keys.threadTasks(orgId, mission.threadId),
+      );
     },
-  }));
+  );
 }
 
 /** Autonomia (and Revogar on an automatic approval: back to always). The mission shows the new value at once. */
 export function useSetCommandApproval(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (commandApproval: CommandApproval) =>
-      api.missions.setCommandApproval(orgId, missionId, commandApproval),
-    onSuccess: (out) => {
+  return useFormChange(
+    (api, commandApproval: CommandApproval) => api.missions.setCommandApproval(orgId, missionId, commandApproval),
+    (qc, out) => {
       patchMission(qc, orgId, missionId, { commandApproval: out.commandApproval });
       refreshMission(qc, orgId, missionId, ["settings"]);
     },
-  }));
+  );
 }
 
 /** A field changed: the cached mission (by id and by thread) shows it before the refetch. */
-function patchMission(qc: QC, orgId: string, missionId: string, patch: Partial<Mission>) {
+function patchMission(qc: QueryClient, orgId: string, missionId: string, patch: Partial<Mission>) {
   const one = qc.getQueryData<Mission>(keys.mission(orgId, missionId));
   if (one) qc.setQueryData(keys.mission(orgId, missionId), { ...one, ...patch });
   for (const [key, value] of qc.getQueriesData<Mission | null>({ queryKey: [...keys.missions(orgId), "thread"] })) {
@@ -271,69 +230,50 @@ function patchMission(qc: QC, orgId: string, missionId: string, patch: Partial<M
   }
 }
 
-/** "Configurações da missão": the allowed rules, what happened to its commands, the agent's default. */
-export function useMissionSettings(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "settings", () => api.missions.settings(orgId, missionId ?? ""), enabled);
-}
-
-/** "Quem faz o trabalho": the brain and its model (the dialog's model select). */
-export function useMissionBrain(orgId: string, missionId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useMissionPart(orgId, missionId, "brain", () => api.missions.brain(orgId, missionId ?? ""), enabled);
-}
-
 /** The model of who does the work (any time while open); the brain only before Start. */
 export function useSetMissionBrain(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: { brain?: BrainKind | null; model?: string | null }) =>
-      api.missions.setBrain(orgId, missionId, input),
-    onSuccess: (brain) => qc.setQueryData(keys.missionPart(orgId, missionId, "brain"), brain),
-  }));
+  return useFormChange(
+    (api, input: { brain?: BrainKind | null; model?: string | null }) => api.missions.setBrain(orgId, missionId, input),
+    (qc, brain) => qc.setQueryData(keys.missionPart(orgId, missionId, "brain"), brain),
+  );
 }
 
 /** The × in "O que já foi liberado". */
 export function useRemoveCommandRule(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (ruleId: string) => api.missions.removeCommandRule(orgId, missionId, ruleId),
-    onSuccess: () => refreshMission(qc, orgId, missionId, ["settings", "commands"]),
-  }));
+  return useFormChange(
+    (api, ruleId: string) => api.missions.removeCommandRule(orgId, missionId, ruleId),
+    (qc) => refreshMission(qc, orgId, missionId, ["settings", "commands"]),
+  );
 }
 
 /** "Retomar sozinho quando ele voltar". */
 export function useSetResumeTasks(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (resumeTasks: boolean) => api.missions.setResumeTasks(orgId, missionId, resumeTasks),
-    onSuccess: (mission) => cacheMission(qc, orgId, mission),
-  }));
+  return useFormChange(
+    (api, resumeTasks: boolean) => api.missions.setResumeTasks(orgId, missionId, resumeTasks),
+    (qc, mission) => cacheMission(qc, orgId, mission),
+  );
 }
 
 /** "Usar como padrão" for the agent's next missions. */
 export function useSetAgentMissionDefault(orgId: string, missionId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (commandApproval: CommandApproval) => api.missions.setAgentDefault(orgId, agentId, commandApproval),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, missionId, "settings") });
-      void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "eligible"] });
+  return useFormChange(
+    (api, commandApproval: CommandApproval) => api.missions.setAgentDefault(orgId, agentId, commandApproval),
+    (qc) => {
+      invalidate(qc, keys.missionPart(orgId, missionId, "settings"), [...keys.missions(orgId), "eligible"]);
     },
-  }));
+  );
 }
 
 /** Começar, Pausar, Retomar, Parar. Errors are the caller's to say (translated by code). */
 export function useMissionControl(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ missionId, action }: { missionId: string; action: MissionControl }) =>
+  return useFormChange(
+    (api, { missionId, action }: { missionId: string; action: MissionControl }) =>
       api.missions.control(orgId, missionId, action),
-    onSuccess: (mission) => {
+    (qc, mission) => {
       cacheMission(qc, orgId, mission);
       void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, mission.threadId) });
     },
-  }));
+  );
 }
 
 export function useCloseMission(orgId: string) {
@@ -359,14 +299,13 @@ export function useCloseMission(orgId: string) {
 
 /** "Tentar de novo": prepare the mission's copy of the project again after it failed (ADR 0044). */
 export function useRetryMissionWorktree(orgId: string, missionId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: () => api.missions.retryWorktree(orgId, missionId),
-    onSuccess: (mission) => {
+  return useFormChange(
+    (api) => api.missions.retryWorktree(orgId, missionId),
+    (qc, mission) => {
       cacheMission(qc, orgId, mission);
       void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, mission.threadId) });
     },
-  }));
+  );
 }
 
 /** Decide, review, suggestions, approve provisional: one mutation that refreshes the mission after. */

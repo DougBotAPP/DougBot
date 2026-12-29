@@ -1,15 +1,19 @@
 import { expect, test } from "bun:test";
 import { createDatabase } from "../src/client";
 
-test("the server's pool starts its sessions with JIT off; the URL may turn it back on", async () => {
-  // postgres.js connects on the first query: none is sent here.
-  const plain = createDatabase({ url: "postgres://u:p@127.0.0.1:1/x", poolMax: 1 });
-  const on = createDatabase({ url: "postgres://u:p@127.0.0.1:1/x?jit=on", poolMax: 1 });
-  try {
-    expect(plain.client?.options.connection).toMatchObject({ jit: "off" });
-    expect(on.client?.options.connection).toMatchObject({ jit: "on" });
-  } finally {
-    await plain.close();
-    await on.close();
-  }
+test("95d8a83f8e JIT defaults stay independent of statement preparation and pool size", async () => {
+  // postgres.js connects on the first query. Inspect startup settings without opening a socket.
+  for (const poolMax of [1, 5, 20])
+    for (const jit of [undefined, "on", "off"])
+      for (const prepare of [true, false]) {
+        const url = new URL("postgres://u:p@127.0.0.1:1/x");
+        if (jit) url.searchParams.set("jit", jit);
+        if (!prepare) url.searchParams.set("prepare", "false");
+        const db = createDatabase({ url: url.href, poolMax });
+        try {
+          expect(db.client?.options).toMatchObject({ max: poolMax, prepare, connection: { jit: jit ?? "off" } });
+        } finally {
+          await db.close();
+        }
+      }
 });

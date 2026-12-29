@@ -1,4 +1,4 @@
-import { matchesWords } from "@dougbot/ui/search";
+import { wordMatcher } from "@dougbot/ui/search";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useAiCockpit, useBatchAiCockpit } from "../api/feature-queries";
@@ -7,12 +7,13 @@ import type { AiAccounts, AiComputer } from "../api/types";
 import { accountAgents, canAssignAccount, MAX_ASSIGNMENTS } from "./ai-cockpit";
 
 export function useAccountDestination(computers: AiComputer[] | undefined, enabled: boolean, machineId?: string) {
-  const [picked, setPicked] = useState<string | null | undefined>(machineId);
+  const [picked, setPicked] = useState<string | null>();
   const sole = enabled && computers?.length === 1 ? computers[0]?.machineId : undefined;
   useEffect(() => {
-    if (enabled && picked === undefined && computers?.length) setPicked(sole ?? null);
-  }, [enabled, picked, computers?.length, sole]);
-  const target = picked === undefined ? sole : picked;
+    if (!enabled || machineId) setPicked(undefined);
+    else if (picked === undefined && computers?.length) setPicked(sole ?? null);
+  }, [enabled, machineId, picked, computers?.length, sole]);
+  const target = machineId ?? (picked === undefined ? sole : picked);
   const selected = computers?.find((computer) => computer.machineId === target);
   const needsChoice = Boolean(enabled && computers?.length && !selected);
   return {
@@ -55,9 +56,10 @@ export function useAccountAssignment(
   const searchable = agents.length > 6 || Boolean(search);
   const reviewing = review && ids.length > 0;
   const filtering = Boolean(search.trim());
+  const matches = wordMatcher(search);
   const visible = reviewing
     ? selected
-    : agents.filter((agent) => matchesWords(`${agent.name} @${agent.handle} ${agent.role}`, search));
+    : agents.filter((agent) => matches(`${agent.name} @${agent.handle} ${agent.role}`));
   const additions = visible.filter((agent) => !ids.includes(agent.agentId)).map((agent) => agent.agentId);
   const clear = reviewing || (!filtering && ids.length === agents.length);
   const canAddGroup = visible.length > 1 && additions.length > 0 && ids.length + additions.length <= limit;

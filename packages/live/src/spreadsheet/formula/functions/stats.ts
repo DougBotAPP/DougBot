@@ -4,20 +4,19 @@
  * sample measures need two numbers (`#DIV/0!` otherwise).
  */
 import type { CellError, CellValue } from "../../values";
-import { type ArrValue, type Env, ERR, isArr, isErr, isRef, makeArr, textToNumber, type Val } from "../runtime";
+import { type Env, ERR, isArr, isErr, isRef, makeArr, textToNumber, type Val } from "../runtime";
 import {
   arrayNumbers,
+  byValues,
   cleanTrunc,
-  criteriaGrid,
+  conditional,
   type FnSpec,
   gridOf,
-  matchPositions,
   num,
   numArg,
   numbersOf,
   oneOf,
   optNum,
-  perCriteria,
   VARIADIC,
   valuesOf,
 } from "./spec";
@@ -54,15 +53,28 @@ function stdev(xs: readonly number[], sample: boolean): CellValue {
   return typeof v === "number" ? num(Math.sqrt(v)) : v;
 }
 
-function sorted(xs: readonly number[]): number[] {
-  return [...xs].sort((a, b) => a - b);
+const sorted = byValues((xs: readonly number[]) => [...xs].sort((a, b) => a - b));
+
+/** First qualifying rank. RANK rounds every comparison to 15 digits, PERCENTRANK uses the raw values. */
+function boundary(xs: readonly number[], qualifies: (value: number) => boolean) {
+  let lo = 0,
+    hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (qualifies(xs[mid] as number)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
 }
 
 function median(xs: readonly number[]): CellValue {
   if (xs.length === 0) return ERR["#NUM!"];
   const s = sorted(xs);
   const mid = s.length >> 1;
-  return num(s.length % 2 === 1 ? (s[mid] as number) : ((s[mid - 1] as number) + (s[mid] as number)) / 2);
+  const b = s[mid] as number;
+  if (s.length % 2) return num(b);
+  const a = s[mid - 1] as number;
+  return num(Number.isFinite(a + b) ? (a + b) / 2 : a / 2 + b / 2);
 }
 
 function mode(xs: readonly number[]): CellValue {
@@ -84,28 +96,18 @@ function mode(xs: readonly number[]): CellValue {
   return best === null ? ERR["#N/A"] : best;
 }
 
-function percentileInc(xs: readonly number[], k: number): CellValue {
-  if (xs.length === 0 || k < 0 || k > 1) return ERR["#NUM!"];
-  const s = sorted(xs);
-  const pos = k * (s.length - 1);
-  const lo = Math.floor(pos);
-  const frac = pos - lo;
-  const a = s[lo] as number;
-  const b = s[Math.min(lo + 1, s.length - 1)] as number;
-  return num(a + frac * (b - a));
-}
-
-function percentileExc(xs: readonly number[], k: number): CellValue {
+function quantile(xs: readonly number[], k: number, exclusive: boolean): CellValue {
   const n = xs.length;
-  if (n === 0 || k <= 0 || k >= 1) return ERR["#NUM!"];
-  const pos = k * (n + 1) - 1;
-  if (pos < 0 || pos > n - 1) return ERR["#NUM!"];
+  const pos = exclusive ? k * (n + 1) - 1 : k * (n - 1);
+  if (!n || k < 0 || k > 1 || pos < 0 || pos > n - 1) return ERR["#NUM!"];
   const s = sorted(xs);
   const lo = Math.floor(pos);
   const frac = pos - lo;
   const a = s[lo] as number;
-  const b = s[Math.min(lo + 1, n - 1)] as number;
-  return num(a + frac * (b - a));
+  if (!frac) return num(a);
+  const b = s[lo + 1] as number;
+  // Opposite signs can overflow the difference while the interpolated result is finite.
+  return num(Number.isFinite(b - a) ? a + frac * (b - a) : (1 - frac) * a + frac * b);
 }
 
 function count(args: readonly (Val | undefined)[], env: Env): number {
@@ -136,14 +138,14 @@ function counta(args: readonly (Val | undefined)[], env: Env): number {
   return n;
 }
 
-function numbersSpec(f: (xs: number[]) => CellValue, opts?: { a?: boolean }): FnSpec {
+function numbersSpec(f: (xs: readonly number[]) => CellValue, opts?: { a?: boolean }): FnSpec {
   return {
     min: 1,
     max: VARIADIC,
     args: opts?.a ? VALUES : NUMBERS,
     repeat: 1,
     fn: (args, env) => {
-      const xs = numbersOf(args, env, opts);
+      const xs = args.length === 1 && !opts?.a ? arrayNumbers(args[0], env) : numbersOf(args, env, opts);
       return isErr(xs) ? xs : f(xs);
     },
   };
@@ -247,49 +249,28 @@ function rank(avg: boolean): FnSpec {
       const order = optNum(orderArg, env, 0);
       if (isErr(order)) return order;
       const target = Number(x.toPrecision(15));
-      let before = 0;
-      let same = 0;
-      for (const v of xs) {
-        const c = Number(v.toPrecision(15));
-        if (c === target) same++;
-        else if (order === 0 ? c > target : c < target) before++;
-      }
-      if (same === 0) return ERR["#N/A"];
-      return avg ? before + (same + 1) / 2 : before + 1;
+      const s = sorted(xs);
+      const lo = boundary(s, (v) => Number(v.toPrecision(15)) >= target);
+      const hi = boundary(s, (v) => Number(v.toPrecision(15)) > target);
+      if (lo === hi) return ERR["#N/A"];
+      const before = order === 0 ? s.length - hi : lo;
+      return avg ? before + (hi - lo + 1) / 2 : before + 1;
     },
   };
 }
 
-function quartile(exc: boolean): FnSpec {
+function percentile(exc: boolean, quartile = false): FnSpec {
   return {
     min: 2,
     max: 2,
     lift: [1],
-    args: ["array", "quart"],
-    fn: ([array, q], env) => {
-      const xs = arrayNumbers(array, env);
-      if (isErr(xs)) return xs;
-      const qv = numArg(q, env);
-      if (isErr(qv)) return qv;
-      const quart = cleanTrunc(qv);
-      if (exc ? quart < 1 || quart > 3 : quart < 0 || quart > 4) return ERR["#NUM!"];
-      return exc ? percentileExc(xs, quart / 4) : percentileInc(xs, quart / 4);
-    },
-  };
-}
-
-function percentile(exc: boolean): FnSpec {
-  return {
-    min: 2,
-    max: 2,
-    lift: [1],
-    args: ["array", "k"],
+    args: ["array", quartile ? "quart" : "k"],
     fn: ([array, k], env) => {
       const xs = arrayNumbers(array, env);
       if (isErr(xs)) return xs;
       const kv = numArg(k, env);
       if (isErr(kv)) return kv;
-      return exc ? percentileExc(xs, kv) : percentileInc(xs, kv);
+      return quantile(xs, quartile ? cleanTrunc(kv) / 4 : kv, exc);
     },
   };
 }
@@ -314,83 +295,30 @@ function percentRank(): FnSpec {
       const n = s.length;
       if (x < (s[0] as number) || x > (s[n - 1] as number)) return ERR["#N/A"];
       if (n === 1) return 1;
-      let below = 0;
-      while (below < n && (s[below] as number) < x) below++;
+      const below = boundary(s, (v) => v >= x);
       let r: number;
       if (below < n && s[below] === x) r = below / (n - 1);
       else {
         const lo = s[below - 1] as number;
         const hi = s[below] as number;
-        r = (below - 1 + (x - lo) / (hi - lo)) / (n - 1);
+        // The interval can overflow even when both endpoints and the result are finite.
+        const fraction = Number.isFinite(hi - lo) ? (x - lo) / (hi - lo) : (x / 2 - lo / 2) / (hi / 2 - lo / 2);
+        r = (below - 1 + fraction) / (n - 1);
       }
       const f = 10 ** digits;
+      if (!Number.isFinite(f)) return r;
       return Math.floor(Number((r * f).toPrecision(15))) / f;
     },
   };
 }
 
-/** The *IFS family's ranges and criteria, from `start` on in pairs. */
-function criteriaPairs(
-  args: readonly (Val | undefined)[],
-  start: number,
-  env: Env,
-): { ranges: ArrValue[]; criteria: (Val | undefined)[] } | CellError {
-  if ((args.length - start) % 2 !== 0 || args.length <= start) return ERR["#VALUE!"];
-  const ranges: ArrValue[] = [];
-  const criteria: (Val | undefined)[] = [];
-  for (let i = start; i < args.length; i += 2) {
-    ranges.push(criteriaGrid(args[i], env));
-    criteria.push(args[i + 1]);
-  }
-  return { ranges, criteria };
-}
-
-/** Numbers of `values` at the positions where every criterion holds, for AVERAGEIFS, MINIFS and MAXIFS. */
-function ifsNumbers(
-  values: ArrValue,
-  ranges: readonly ArrValue[],
-  tests: readonly ((v: CellValue) => boolean)[],
-  env: Env,
-): number[] | CellError {
-  const first = ranges[0];
-  if (first && (values.rows !== first.rows || values.cols !== first.cols)) return ERR["#VALUE!"];
-  const at = matchPositions(
-    ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
-    env,
-  );
-  if (isErr(at)) return at;
-  const out: number[] = [];
-  for (const i of at) {
-    const v = values.v[i] as CellValue;
-    if (typeof v === "number") out.push(v);
-    else if (isErr(v)) return v;
-  }
-  return out;
-}
-
-function ifsSpec(name: string, f: (xs: number[]) => CellValue): FnSpec {
-  return {
-    min: 3,
-    max: VARIADIC,
-    args: [name, "criteria_range1", "criteria1", "criteria_range2", "criteria2"],
-    repeat: 2,
-    fn: (args, env) => {
-      const values = criteriaGrid(args[0], env);
-      const p = criteriaPairs(args, 1, env);
-      if (isErr(p)) return p;
-      return perCriteria(p.criteria, env, (tests) => {
-        const xs = ifsNumbers(values, p.ranges, tests, env);
-        return isErr(xs) ? xs : f(xs);
-      });
-    },
-  };
+function average(xs: readonly number[]) {
+  return xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs));
 }
 
 /** SUBTOTAL's codes (1–11, and 101–111 that also skip hidden rows, which a live sheet doesn't have). */
-const SUBTOTALS: Record<number, (xs: number[], args: readonly (Val | undefined)[], env: Env) => CellValue> = {
-  1: (xs) => (xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs))),
-  2: (_xs, args, env) => count(args, env),
-  3: (_xs, args, env) => counta(args, env),
+const SUBTOTALS: Record<number, (xs: number[]) => CellValue> = {
+  1: average,
   4: (xs) => minMax(xs, true),
   5: (xs) => minMax(xs, false),
   6: (xs) => (xs.length === 0 ? 0 : num(xs.reduce((p, x) => p * x, 1))),
@@ -424,25 +352,12 @@ function minMax(xs: readonly number[], max: boolean): number {
 }
 
 export const STATS: Record<string, FnSpec> = {
-  AVERAGE: numbersSpec((xs) => (xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs)))),
-  AVERAGEA: numbersSpec((xs) => (xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs))), { a: true }),
-  AVERAGEIF: {
-    min: 2,
-    max: 3,
-    args: ["range", "criteria", "average_range"],
-    fn: ([range, criteria, avgRange], env) => {
-      const where = criteriaGrid(range, env);
-      const values = avgRange === undefined ? where : criteriaGrid(avgRange, env, where);
-      return perCriteria([criteria], env, ([test]) => {
-        const xs = ifsNumbers(values, [where], [test as (v: CellValue) => boolean], env);
-        if (isErr(xs)) return xs;
-        return xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs));
-      });
-    },
-  },
-  AVERAGEIFS: ifsSpec("average_range", (xs) => (xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs)))),
-  MINIFS: ifsSpec("min_range", (xs) => minMax(xs, false)),
-  MAXIFS: ifsSpec("max_range", (xs) => minMax(xs, true)),
+  AVERAGE: numbersSpec(average),
+  AVERAGEA: numbersSpec(average, { a: true }),
+  AVERAGEIF: conditional("average"),
+  AVERAGEIFS: conditional("average", true),
+  MINIFS: conditional("min", true),
+  MAXIFS: conditional("max", true),
   COUNT: { min: 1, max: VARIADIC, args: VALUES, repeat: 1, fn: (args, env) => count(args, env) },
   COUNTA: { min: 1, max: VARIADIC, args: VALUES, repeat: 1, fn: (args, env) => counta(args, env) },
   COUNTBLANK: {
@@ -456,35 +371,8 @@ export const STATS: Record<string, FnSpec> = {
       return n;
     },
   },
-  COUNTIF: {
-    min: 2,
-    max: 2,
-    args: ["range", "criteria"],
-    fn: ([range, criteria], env) => {
-      const where = criteriaGrid(range, env);
-      return perCriteria([criteria], env, ([test]) => {
-        const at = matchPositions([{ range: where, test: test as (v: CellValue) => boolean }], env);
-        return isErr(at) ? at : at.length;
-      });
-    },
-  },
-  COUNTIFS: {
-    min: 2,
-    max: VARIADIC,
-    args: ["criteria_range1", "criteria1", "criteria_range2", "criteria2"],
-    repeat: 2,
-    fn: (args, env) => {
-      const p = criteriaPairs(args, 0, env);
-      if (isErr(p)) return p;
-      return perCriteria(p.criteria, env, (tests) => {
-        const at = matchPositions(
-          p.ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
-          env,
-        );
-        return isErr(at) ? at : at.length;
-      });
-    },
-  },
+  COUNTIF: conditional("count"),
+  COUNTIFS: conditional("count", true),
   MIN: numbersSpec((xs) => minMax(xs, false)),
   MAX: numbersSpec((xs) => minMax(xs, true)),
   MINA: numbersSpec((xs) => minMax(xs, false), { a: true }),
@@ -560,9 +448,9 @@ export const STATS: Record<string, FnSpec> = {
   PERCENTILE: percentile(false),
   "PERCENTILE.INC": percentile(false),
   "PERCENTILE.EXC": percentile(true),
-  QUARTILE: quartile(false),
-  "QUARTILE.INC": quartile(false),
-  "QUARTILE.EXC": quartile(true),
+  QUARTILE: percentile(false, true),
+  "QUARTILE.INC": percentile(false, true),
+  "QUARTILE.EXC": percentile(true, true),
   PERCENTRANK: percentRank(),
   "PERCENTRANK.INC": percentRank(),
   CORREL: { min: 2, max: 2, args: ["array1", "array2"], fn: ([a, b], env) => correl(a, b, env) },
@@ -576,48 +464,12 @@ export const STATS: Record<string, FnSpec> = {
       return typeof r === "number" ? num(r * r) : r;
     },
   },
-  SLOPE: {
-    min: 2,
-    max: 2,
-    args: ["known_ys", "known_xs"],
-    fn: ([ys, xs], env) => {
-      const p = pairs(ys, xs, env);
-      if (isErr(p)) return p;
-      const f = fit(p);
-      return isErr(f) ? f : num(f.slope);
-    },
-  },
-  INTERCEPT: {
-    min: 2,
-    max: 2,
-    args: ["known_ys", "known_xs"],
-    fn: ([ys, xs], env) => {
-      const p = pairs(ys, xs, env);
-      if (isErr(p)) return p;
-      const f = fit(p);
-      return isErr(f) ? f : num(f.intercept);
-    },
-  },
+  SLOPE: regression("slope"),
+  INTERCEPT: regression("intercept"),
   FORECAST: forecastSpec(),
   "FORECAST.LINEAR": forecastSpec(),
-  "COVARIANCE.P": {
-    min: 2,
-    max: 2,
-    args: ["array1", "array2"],
-    fn: ([a, b], env) => {
-      const p = pairs(a, b, env);
-      return isErr(p) ? p : covariance(p, false);
-    },
-  },
-  "COVARIANCE.S": {
-    min: 2,
-    max: 2,
-    args: ["array1", "array2"],
-    fn: ([a, b], env) => {
-      const p = pairs(a, b, env);
-      return isErr(p) ? p : covariance(p, true);
-    },
-  },
+  "COVARIANCE.P": covarianceSpec(false),
+  "COVARIANCE.S": covarianceSpec(true),
   SUBTOTAL: {
     min: 2,
     max: VARIADIC,
@@ -627,15 +479,42 @@ export const STATS: Record<string, FnSpec> = {
       const codeValue = numArg(oneOf(codeArg, env), env);
       if (isErr(codeValue)) return codeValue;
       const code = cleanTrunc(codeValue);
-      const f = SUBTOTALS[code > 100 ? code - 100 : code];
-      if (!f || code < 1 || (code > 11 && code < 101) || code > 111) return ERR["#VALUE!"];
+      const op = code > 100 ? code - 100 : code;
+      if (op < 1 || op > 11) return ERR["#VALUE!"];
       const args = refs.map((r) => withoutSubtotals(r, env));
+      // COUNT ignores errors in a range and COUNTA counts them. Neither coerces the range to numbers.
+      if (op === 2 || op === 3) return (op === 2 ? count : counta)(args, env);
       const xs = numbersOf(args, env);
-      if (isErr(xs)) return xs;
-      return f(xs, args, env);
+      return isErr(xs) ? xs : (SUBTOTALS[op]?.(xs) ?? ERR["#VALUE!"]);
     },
   },
 };
+
+function covarianceSpec(sample: boolean): FnSpec {
+  return {
+    min: 2,
+    max: 2,
+    args: ["array1", "array2"],
+    fn: ([a, b], env) => {
+      const p = pairs(a, b, env);
+      return isErr(p) ? p : covariance(p, sample);
+    },
+  };
+}
+
+function regression(key: "slope" | "intercept"): FnSpec {
+  return {
+    min: 2,
+    max: 2,
+    args: ["known_ys", "known_xs"],
+    fn: ([ys, xs], env) => {
+      const p = pairs(ys, xs, env);
+      if (isErr(p)) return p;
+      const f = fit(p);
+      return isErr(f) ? f : num(f[key]);
+    },
+  };
+}
 
 function forecastSpec(): FnSpec {
   return {

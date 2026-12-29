@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub, SpeechEngine } from "@dougbot/adapters";
 import { firstWords, speechEnginesFor, typingTopic } from "@dougbot/adapters";
 import { and, asc, count, type Database, desc, eq, gt, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { cutWhole } from "@dougbot/ui/clip";
 import { applyVoiceFixes, type VoiceFix } from "@dougbot/ui/voice-facts";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -468,7 +469,7 @@ async function postClip(
   // Typed first, so agents, mentions and search read both: the apps show `meta.voice.text` as text, the rest as words.
   // The typed text may use the whole length a message has: the words then keep what is left of it.
   const spoken = words ? words.text : VOICE_NO_WORDS_BODY;
-  const said = typed ? spoken.slice(0, Math.max(0, MAX_MESSAGE_LENGTH - typed.length - 2)) : spoken;
+  const said = typed ? cutWhole(spoken, MAX_MESSAGE_LENGTH - typed.length - 2) : spoken;
   try {
     const message = await postPersonMessage(
       { db: deps.db, pubsub: deps.pubsub, judge: deps.judge ?? undefined },

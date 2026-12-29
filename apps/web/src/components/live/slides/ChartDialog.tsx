@@ -320,7 +320,7 @@ export function ChartDialog({
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!result} onClick={() => result && onSave(result)}>
-          {chart ? t("live.slides.chart.save") : t("live.slides.chart.insert")}
+          {chart ? t("common.save") : t("live.slides.chart.insert")}
         </Button>
       </DialogFooter>
     </Dialog>

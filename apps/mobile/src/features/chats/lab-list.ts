@@ -1,5 +1,5 @@
 import type { SidebarFolder, SidebarPins } from "@dougbot/client";
-import { type ConversationKey, chatList, groupsFirst } from "@dougbot/client/lib/lab-list";
+import { type ConversationKey, chatParts, groupsFirst } from "@dougbot/client/lib/lab-list";
 import { pinnedOrder, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import type { ConversationRow } from "./logic";
 
@@ -34,20 +34,47 @@ export function labHalves(
   list: { pinned: readonly LabRow[]; rest: readonly LabRow[] },
   mixed: boolean,
 ): { rows: LabRow[]; pinned: boolean }[] {
-  const { groups, direct } = groupsFirst(list.rest);
-  const rest = mixed ? [[...list.rest]] : [groups, direct];
+  const rest = mixed ? [[...list.rest]] : Object.values(groupsFirst(list.rest));
   return [{ rows: [...list.pinned], pinned: true }, ...rest.map((rows) => ({ rows, pinned: false }))].filter(
     (half) => half.rows.length > 0,
   );
 }
 
-/** The keys the person pinned, in the three kinds of `SidebarView.pins`. */
-export const pinnedKeys = (pins: SidebarPins) =>
-  new Set<string>([
-    ...pins.agents.map((id) => `a:${id}`),
-    ...pins.people.map((id) => `p:${id}`),
-    ...pins.channels.map((id) => `c:${id}`),
-  ]);
+/** First occurrence wins, so a real conversation always takes its starter's place. */
+export function labIndex(rows: readonly ConversationRow[]) {
+  const byKey = new Map<string, { key: ConversationKey; row: ConversationRow; position: number }>();
+  let agentsShown = 0;
+  for (const row of rows) {
+    const key = labKeyOf(row);
+    if (!key || byKey.has(key)) continue;
+    if (key.startsWith("a:")) agentsShown++;
+    byKey.set(key, { key, row, position: byKey.size });
+  }
+  return { byKey, agentsShown };
+}
+
+type Source = readonly ConversationRow[] | ReturnType<typeof labIndex>;
+
+export function labRows(rows: Source, name: (r: ConversationRow) => string, items?: readonly string[]): LabRow[] {
+  const { byKey } = "byKey" in rows ? rows : labIndex(rows);
+  // Stable activity/name ties follow the source, not the order of the folder's keys.
+  const visible = items
+    ? [...new Set(items)].flatMap((key) => byKey.get(key) ?? []).sort((a, b) => a.position - b.position)
+    : byKey.values();
+  const listed: LabRow[] = [];
+  for (const { row, key } of visible) listed.push({ key, row, at: row.at, name: name(row) });
+  return listed;
+}
+
+export function pinnedKeys(pins: SidebarPins, order: readonly string[] = []) {
+  const keys = new Set<string>();
+  for (const key of pinnedOrder(pins, order)) {
+    // Older lists can repeat a pin. Its final position wins.
+    keys.delete(key);
+    keys.add(key);
+  }
+  return keys;
+}
 
 /**
  * The list as WhatsApp's chats (the owner, 29 November 2026): no sections, the Doug first, what the person pinned,
@@ -59,7 +86,7 @@ export const pinnedKeys = (pins: SidebarPins) =>
  * pinned.
  */
 export function labHome(
-  rows: readonly ConversationRow[],
+  rows: Source,
   pins: SidebarPins,
   folders: readonly SidebarFolder[],
   dougId: string | undefined,
@@ -67,26 +94,13 @@ export function labHome(
   folderId: string | null = null,
   pinOrder: readonly string[] = [],
 ): { pinned: LabRow[]; rest: LabRow[] } {
-  const seen = new Set<string>();
-  const listed: LabRow[] = [];
-  for (const row of rows) {
-    const key = labKeyOf(row);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    listed.push({ key, name: name(row), at: row.at, row });
-  }
-  const pinned = pinnedKeys(pins);
+  const listed = labRows(rows, name, folderId ? (folders.find((f) => f.id === folderId)?.items ?? []) : undefined);
+  const pinned = pinnedKeys(pins, pinOrder);
   const dougKey = dougId ? `a:${dougId}` : null;
   const doug = folderId ? undefined : listed.find((r) => r.key === dougKey);
-  const list = chatList(
-    listed.filter((r) => r !== doug),
-    pinned,
-    folders,
-    folderId,
-  );
-  const place = new Map(pinnedOrder(pins, pinOrder).map((key, i) => [key, i]));
-  const top = list.filter((r) => pinned.has(r.key)).sort((a, b) => (place.get(a.key) ?? 0) - (place.get(b.key) ?? 0));
-  return { pinned: doug ? [doug, ...top] : top, rest: list.filter((r) => !pinned.has(r.key)) };
+  const parts = chatParts(doug ? listed.filter((r) => r !== doug) : listed, pinned);
+  if (doug) parts.pinned.unshift(doug);
+  return parts;
 }
 
 /**

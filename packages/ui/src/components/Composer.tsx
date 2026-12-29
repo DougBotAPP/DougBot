@@ -1,3 +1,4 @@
+import { insertSuggestion, mentionQuery, rankSlashCommands, skillQuery } from "@dougbot/tokens/composer";
 import { Popover as RPopover } from "radix-ui";
 import {
   type ComponentProps,
@@ -11,10 +12,11 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { channelQuery, insertChannelRef } from "../channel-refs";
+import { channelQuery } from "../channel-refs";
 import { cx } from "../cx";
 import { composes, onScreenKeyboard } from "../device";
 import { EDGE_ROOM, placeOverSelection } from "../floating";
@@ -709,67 +711,16 @@ function FormatRow({ children }: { children: ReactNode }) {
 
 /** "[[que" right before the caret (no "]]" or line break yet). */
 export function linkQuery(text: string, caret: number): { start: number; query: string } | null {
-  const before = text.slice(0, caret);
+  const offset = Math.max(0, caret - 82);
+  const before = text.slice(offset, caret);
   const at = before.lastIndexOf("[[");
   if (at < 0) return null;
   const query = before.slice(at + 2);
   if (/[\]\n[]/.test(query) || query.length > 80) return null;
-  return { start: at, query };
+  return { start: offset + at, query };
 }
 
-const CURRENCY_SKILL_QUERY_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(?:[kmb])?)?(?:\/[a-zA-Z]{1,16})?$/i;
-
-/**
- * "$que" right before the caret (ignoring currency/quantity amounts like $50, $10k, R$100, $5-10, $20/month),
- * or "/skill:que" at the start of the composer.
- */
-export function skillQuery(text: string, caret: number): { start: number; query: string } | null {
-  const safeCaret = Math.max(0, Math.min(caret, text.length));
-  const before = text.slice(0, safeCaret);
-  const dollar = /(?:^|[\s([{"'“‘])\$([^\s]*)$/.exec(before);
-  if (!dollar) return null;
-  const query = dollar[1] ?? "";
-  if (query && (/^\d/.test(query) || CURRENCY_SKILL_QUERY_RE.test(query))) return null;
-  const start = before.lastIndexOf("$");
-  return start < 0 ? null : { start, query };
-}
-
-const stripLeadingSlash = (s: string) => (s.startsWith("/") ? s.slice(1) : s).toLowerCase();
-
-function rankSlashCommandItems(list: readonly ComposerCommand[], rawQuery: string): ComposerCommand[] {
-  const q = stripLeadingSlash(rawQuery.trim());
-  if (!q) return [...list];
-  const scored: { item: ComposerCommand; score: number; index: number }[] = [];
-  for (let i = 0; i < list.length; i++) {
-    const c = list[i];
-    if (!c) continue;
-    const primary = stripLeadingSlash(c.label);
-    const aliases = (c.aliases ?? []).map(stripLeadingSlash);
-    const keywords = (c.keywords ?? []).map((k) => k.toLowerCase());
-    const desc = typeof c.description === "string" ? c.description.toLowerCase() : "";
-    let score = 0;
-    if (primary === q) score = 1000;
-    else if (aliases.includes(q)) score = 950;
-    else if (primary.startsWith(q)) score = 850;
-    else if (aliases.some((a) => a.startsWith(q))) score = 800;
-    else if (primary.includes(q)) score = 650;
-    else if (aliases.some((a) => a.includes(q))) score = 600;
-    else if (keywords.some((k) => k.startsWith(q))) score = 450;
-    else if (keywords.some((k) => k.includes(q))) score = 350;
-    else if (desc.includes(q)) score = 200;
-    if (score > 0) scored.push({ item: c, score, index: i });
-  }
-  scored.sort((a, b) => b.score - a.score || a.index - b.index);
-  return scored.map((s) => s.item);
-}
-
-/** "@que" right before the caret (start of text or after a space or bracket). */
-export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
-  const m = text.slice(0, caret).match(/(^|[\s(])@([\p{L}\p{N}_-]{0,32})$/u);
-  if (!m) return null;
-  const query = m[2] ?? "";
-  return { start: caret - query.length - 1, query };
-}
+export { mentionQuery, skillQuery };
 
 /**
  * The placeholder on one line, whatever the box's width (a phone, a task's side panel): the tip after its " · " goes
@@ -891,14 +842,7 @@ export function Composer({
   const listId = useId();
   useImperativeHandle(textareaRef, () => ref.current as HTMLTextAreaElement, []);
   useStillDefaultText(ref);
-  // The "@…" being typed, and the one the person closed with Esc.
-  const [token, setToken] = useState<{ start: number; query: string } | null>(null);
-  // `[[que` being typed (wiki links).
-  const [linkToken, setLinkToken] = useState<{ start: number; query: string } | null>(null);
-  // "#que" being typed (channels).
-  const [channelToken, setChannelToken] = useState<{ start: number; query: string } | null>(null);
-  // "$que" being typed (skills).
-  const [skillToken, setSkillToken] = useState<{ start: number; query: string } | null>(null);
+  const [cursor, setCursor] = useState<{ text: string; caret: number } | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const pickedSlash = useRef<string | null>(null);
   const [active, setActive] = useState(0);
@@ -912,15 +856,9 @@ export function Composer({
   useLayoutEffect(() => {
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
     if (!value) {
-      setToken(null);
-      setLinkToken(null);
-      setChannelToken(null);
-      setSkillToken(null);
-      if (pickedSlash.current !== null) {
-        pickedSlash.current = null;
-        setDismissed((d) => (d === -1 ? null : d));
-      }
-      setDismissed((d) => (d === -2 ? null : d));
+      setCursor(null);
+      pickedSlash.current = null;
+      setDismissed(null);
     }
     const el = ref.current;
     if (!el) return;
@@ -962,99 +900,63 @@ export function Composer({
   const files = (list: FileList | null | undefined) => Array.from(list ?? []);
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
-  // "/" commands: only while the box is "/command" (letters, digits, accents or hyphens; no space or colon yet).
-  const slash = commands ? /^\/([\p{L}\p{N}_-]*)$/u.exec(value) : null;
-  const slashItems: ComposerSuggestion[] =
-    slash && dismissed !== -1
-      ? rankSlashCommandItems(commands?.list ?? [], slash[1] ?? "").map((c) => ({
-          key: c.key,
-          insert: c.insert ?? `${c.label} `,
-          label: c.label,
-          description: c.description,
-          leading: c.leading,
-          ...(c.hint ? { note: c.hint } : {}),
-          ...(c.group ? { group: c.group } : {}),
-        }))
-      : [];
-  const slashSkill = skills && dismissed !== -2 ? /^\/skill:([a-zA-Z0-9_-]*)$/.exec(value) : null;
-  const skillItems = skills
-    ? slashSkill
-      ? skills.search(slashSkill[1] ?? "")
-      : skillToken && skillToken.start !== dismissed
-        ? skills.search(skillToken.query)
-        : []
-    : [];
-  const mentionItems = mentions && token && token.start !== dismissed ? mentions.search(token.query) : [];
-  const linkItems = links && linkToken && linkToken.start !== dismissed ? links.search(linkToken.query) : [];
-  const channelItems =
-    channels && channelToken && channelToken.start !== dismissed ? channels.search(channelToken.query) : [];
-  const items =
-    slashItems.length > 0
-      ? slashItems
-      : skillItems.length > 0
-        ? skillItems
-        : linkItems.length > 0
-          ? linkItems
-          : channelItems.length > 0
-            ? channelItems
-            : mentionItems;
-  const isSlash = slashItems.length > 0;
-  const isSkill = !isSlash && skillItems.length > 0;
-  const isLink = !isSlash && !isSkill && linkItems.length > 0;
-  const isChannel = !isSlash && !isSkill && !isLink && channelItems.length > 0;
+  // Multiple triggers can overlap ("[[note @a"). The first provider with results wins.
+  const menu = useMemo(() => {
+    const slash = commands && dismissed !== -1 && /^\/([\p{L}\p{N}_-]*)$/u.exec(value);
+    if (slash) {
+      const items = rankSlashCommands(commands.list, slash[1] ?? "").map((c) => ({
+        key: c.key,
+        insert: c.insert ?? `${c.label} `,
+        label: c.label,
+        description: c.description,
+        leading: c.leading,
+        note: c.hint,
+        group: c.group,
+      }));
+      if (items.length) return { prefix: "/", items, provider: commands, position: -1 } as const;
+    }
+    const caret = cursor?.text === value ? cursor.caret : null;
+    const slug = skills && /^\/skill:([a-zA-Z0-9_-]*)$/.exec(value)?.[1];
+    const triggers = [
+      ["/skill:", skills, () => (slug === undefined ? null : { start: 0, query: slug })],
+      ["$", skills, skillQuery],
+      ["[[", links, linkQuery],
+      ["#", channels, channelQuery],
+      ["@", mentions, mentionQuery],
+    ] as const;
+    for (const [prefix, provider, detect] of triggers) {
+      if (!provider || (caret === null && prefix !== "/skill:")) continue;
+      const token = detect(value, caret ?? 0);
+      if (!token) continue;
+      const position = prefix === "/skill:" ? -2 : token.start;
+      if (dismissed === position) continue;
+      const items = provider.search(token.query);
+      if (items.length) return { prefix, items, provider, position, token };
+    }
+    return null;
+  }, [value, cursor, dismissed, commands, skills, links, channels, mentions]);
+  const items: ComposerSuggestion[] = menu?.items ?? [];
+  const isSlash = menu?.prefix === "/";
   const open = !recording && items.length > 0;
   const current = Math.min(active, Math.max(0, items.length - 1));
 
   const track = (text: string, caret: number) => {
-    if (links) {
-      const nextLink = linkQuery(text, caret);
-      if (nextLink?.start !== linkToken?.start || nextLink?.query !== linkToken?.query) {
-        setLinkToken(nextLink);
-        setActive(0);
-      }
-    }
-    const nextChannel = channels ? channelQuery(text, caret) : null;
-    if (channels && (nextChannel?.start !== channelToken?.start || nextChannel?.query !== channelToken?.query)) {
-      setChannelToken(nextChannel);
-      setActive(0);
-    }
-    const nextSkill = skills ? skillQuery(text, caret) : null;
-    if (skills && (nextSkill?.start !== skillToken?.start || nextSkill?.query !== skillToken?.query)) {
-      setSkillToken(nextSkill);
-      setActive(0);
-    }
-    if (!mentions) {
-      if (
-        dismissed !== null &&
-        dismissed !== -1 &&
-        dismissed !== -2 &&
-        nextChannel?.start !== dismissed &&
-        nextSkill?.start !== dismissed
-      ) {
-        setDismissed(null);
-      }
-      return;
-    }
-    const next = mentionQuery(text, caret);
-    if (next?.start !== token?.start || next?.query !== token?.query) {
-      setToken(next);
-      setActive(0);
-    }
-    // A closed "@", "#" or "$" list stays closed while its token is still being typed.
+    if (!mentions && !links && !channels && !skills) return;
+    if (cursor?.text === text && cursor.caret === caret) return;
+    setCursor({ text, caret });
+    setActive(0);
     if (
       dismissed !== null &&
-      dismissed !== -1 &&
-      dismissed !== -2 &&
-      next?.start !== dismissed &&
-      nextChannel?.start !== dismissed &&
-      nextSkill?.start !== dismissed
+      dismissed >= 0 &&
+      ![mentionQuery, channelQuery, skillQuery, linkQuery].some((detect) => detect(text, caret)?.start === dismissed)
     ) {
       setDismissed(null);
     }
   };
 
   const pick = (item: ComposerSuggestion) => {
-    if (isSlash) {
+    if (!menu) return;
+    if (menu.prefix === "/") {
       const command = commands?.list.find((c) => c.key === item.key);
       caretAfter.current = item.insert.length;
       if (command?.keepOpen) {
@@ -1069,55 +971,11 @@ export function Composer({
       command?.onPick?.();
       return;
     }
-    if (isSkill) {
-      if (slashSkill) {
-        const inserted = `/skill:${item.insert} `;
-        const next = inserted + value.slice(slashSkill[0].length).replace(/^ /, "");
-        caretAfter.current = inserted.length;
-        setSkillToken(null);
-        onChange(next);
-        skills?.onPick?.(item);
-        return;
-      }
-      if (skillToken) {
-        const caret = skillToken.start + 1 + skillToken.query.length;
-        const inserted = `$${item.insert} `;
-        const next = value.slice(0, skillToken.start) + inserted + value.slice(caret).replace(/^ /, "");
-        caretAfter.current = skillToken.start + inserted.length;
-        setSkillToken(null);
-        onChange(next);
-        skills?.onPick?.(item);
-        return;
-      }
-    }
-    if (isLink && linkToken) {
-      const end = linkToken.start + 2 + linkToken.query.length;
-      const tail = value.slice(end).replace(/^\]\]\s?/, "");
-      const inserted = item.consume ? "" : `[[${item.insert}]] `;
-      const next = value.slice(0, linkToken.start) + inserted + tail;
-      caretAfter.current = linkToken.start + inserted.length;
-      setLinkToken(null);
-      onChange(next);
-      links?.onPick?.(item);
-      return;
-    }
-    if (isChannel && channelToken) {
-      const next = insertChannelRef(value, channelToken, item.insert);
-      caretAfter.current = next.caret;
-      setChannelToken(null);
-      onChange(next.text);
-      channels?.onPick?.(item);
-      return;
-    }
-    if (!token) return;
-    const caret = token.start + 1 + token.query.length;
-    const tail = value.slice(caret).replace(/^ /, "");
-    const inserted = item.consume ? "" : `@${item.insert} `;
-    const next = value.slice(0, token.start) + inserted + tail;
-    caretAfter.current = token.start + inserted.length;
-    setToken(null);
-    onChange(next);
-    mentions?.onPick?.(item);
+    const next = insertSuggestion(value, menu.token, menu.prefix, item.insert, item.consume);
+    caretAfter.current = next.caret;
+    setCursor(null);
+    onChange(next.text);
+    menu.provider.onPick?.(item);
   };
 
   const typed = Boolean(value.trim());
@@ -1155,20 +1013,7 @@ export function Composer({
     ref.current?.focus();
   };
 
-  const dismiss = () =>
-    setDismissed(
-      isSlash
-        ? -1
-        : isSkill
-          ? slashSkill
-            ? -2
-            : (skillToken?.start ?? null)
-          : isLink
-            ? (linkToken?.start ?? null)
-            : isChannel
-              ? (channelToken?.start ?? null)
-              : (token?.start ?? null),
-    );
+  const dismiss = () => setDismissed(menu?.position ?? null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Choosing and confirming a word in an input method takes Enter, Tab, Esc and the arrows: none is the box's.
@@ -1817,21 +1662,7 @@ export function Composer({
                 if (e.target instanceof Node && box.current?.contains(e.target)) e.preventDefault();
               }}
             >
-              <div
-                role="listbox"
-                id={listId}
-                aria-label={
-                  isSlash
-                    ? (commands?.listLabel ?? "")
-                    : isSkill
-                      ? (skills?.listLabel ?? "")
-                      : isLink
-                        ? (links?.listLabel ?? "")
-                        : isChannel
-                          ? (channels?.listLabel ?? "")
-                          : (mentions?.listLabel ?? "")
-                }
-              >
+              <div role="listbox" id={listId} aria-label={menu?.provider.listLabel ?? ""}>
                 {items.map((item, i) => {
                   const heading = item.group && item.group !== items[i - 1]?.group;
                   return (

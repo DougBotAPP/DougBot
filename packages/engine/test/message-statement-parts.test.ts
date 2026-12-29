@@ -3,21 +3,21 @@ import { rowsOf, sql } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { createIssue, createLiveFile, openDm, openFileConversation, openTaskConversation } from "../src";
 import { insertMessageWithRuns, type NewMessage } from "../src/messages";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 // A message is written by one statement whose parts each find what the message does (`insertMessageWithRuns`). A part
 // that can find no row for a message is left out of its statement, so the database starts nothing for it on every call
 // (docs/adr/doug-0143-built-in-database-keeps-its-statements.md). What each part does is held by the tests of each
 // flow (mentions, questions, missions, threads, steering, resends); these hold which parts a message's statement has.
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const writes = async (input: Omit<NewMessage, "orgId" | "channelId">, startRuns: boolean, kind?: "channel") => {
+const writes = async (
+  f: Fixture,
+  input: Omit<NewMessage, "orgId" | "channelId">,
+  startRuns: boolean,
+  kind?: "channel",
+) => {
   const statements = await statementsDuring(() =>
     insertMessageWithRuns(f.db, { orgId: f.org.id, channelId: f.general.id, ...input }, { startRuns, kind }),
   );
@@ -25,18 +25,19 @@ const writes = async (input: Omit<NewMessage, "orgId" | "channelId">, startRuns:
 };
 
 /** The statement that wrote this message. */
-async function statementOf(input: Omit<NewMessage, "orgId" | "channelId">, startRuns: boolean) {
-  const added = await writes(input, startRuns);
+async function statementOf(f: Fixture, input: Omit<NewMessage, "orgId" | "channelId">, startRuns: boolean) {
+  const added = await writes(f, input, startRuns);
   expect(added).toHaveLength(1);
   return added[0] as string;
 }
 
 test("a message's statement holds the parts that can find rows for it, and only those", async () => {
-  f = await setup();
+  const f = await setup();
   const person = { type: "person", userId: f.owner.id } as const;
 
   // An agent's message in the channel: it reaches no run, answers no question and starts nothing.
   const agent = await statementOf(
+    f,
     { author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null }, body: "Pronto." },
     false,
   );
@@ -48,7 +49,7 @@ test("a message's statement holds the parts that can find rows for it, and only 
   // A person's message in the channel's timeline: it may reach or start runs, never a thread's mission, work or
   // state. Quoting nothing in the app, it answers no question: only a quote of the card does
   // (docs/adr/doug-0152-task-scoped-cards.md).
-  const root = await statementOf({ author: person, body: "Bom dia" }, true);
+  const root = await statementOf(f, { author: person, body: "Bom dia" }, true);
   expect(root).not.toContain('"agent_questions"');
   expect(root).toContain("waiting_input");
   for (const table of ['"missions"', '"agent_works"', '"message_client_ids"', '"threads"']) {
@@ -59,7 +60,11 @@ test("a message's statement holds the parts that can find rows for it, and only 
   const [first] = rowsOf<{ id: string }>(
     await f.db.execute(sql`select id from messages where org_id = ${f.org.id}::uuid and body = 'Bom dia'`),
   );
-  const reply = await statementOf({ author: person, body: "Respondendo", threadId: first?.id, clientId: "c-1" }, true);
+  const reply = await statementOf(
+    f,
+    { author: person, body: "Respondendo", threadId: first?.id, clientId: "c-1" },
+    true,
+  );
   for (const table of ['"missions"', '"agent_works"', '"message_client_ids"', '"threads"']) {
     expect(reply).toContain(table);
   }
@@ -72,13 +77,13 @@ test("a message's statement holds the parts that can find rows for it, and only 
     authorName: "Owner",
     excerpt: "Bom dia",
   };
-  const quoted = await statementOf({ author: person, body: "Sim", meta: { replyTo: quote } }, true);
+  const quoted = await statementOf(f, { author: person, body: "Sim", meta: { replyTo: quote } }, true);
   expect(quoted).toContain('"agent_questions"');
-  const cardless = await statementOf({ author: person, body: "Sim, pode", origin: "whatsapp" }, true);
+  const cardless = await statementOf(f, { author: person, body: "Sim, pode", origin: "whatsapp" }, true);
   expect(cardless).toContain('"agent_questions"');
 
   // Naming someone brings in who is named.
-  const named = await statementOf({ author: person, body: "@dev olha isso" }, true);
+  const named = await statementOf(f, { author: person, body: "@dev olha isso" }, true);
   expect(named).toContain("om.handle = any(");
   expect(root).not.toContain("om.handle = any(");
   // Channel permission overrides for the sender (individual, roles, everyone) are read just once,
@@ -91,9 +96,9 @@ test("a message's statement holds the parts that can find rows for it, and only 
 });
 
 test("with the conversation's kind, a channel's statement leaves out what only a task, a file or a DM finds", async () => {
-  f = await setup();
+  const f = await setup();
   const person = { type: "person", userId: f.owner.id } as const;
-  const shapeOf = (kind?: "channel") => writes({ author: person, body: `@dev olha isso ${kind ?? ""}` }, true, kind);
+  const shapeOf = (kind?: "channel") => writes(f, { author: person, body: `@dev olha isso ${kind ?? ""}` }, true, kind);
   const [read] = await shapeOf();
   const [known] = await shapeOf("channel");
   // The task's and the live file's reader rules, and the task's agent.
@@ -103,10 +108,15 @@ test("with the conversation's kind, a channel's statement leaves out what only a
   }
   expect(read).toContain("kc.kind in ('dm')");
   expect(known).not.toContain("kc.kind");
+  const [plain] = await writes(f, { author: person, body: "e setembro?" }, true, "channel");
+  // A plain follow-up can steer the one agent answering, but only a mention can start a run here.
+  expect(plain).toContain('update "agent_runs"');
+  expect(plain).not.toContain('insert into "agent_runs"');
+  expect(known).toContain('insert into "agent_runs"');
 });
 
 test("a message given its conversation's kind writes, starts and reaches what one that reads the kind does", async () => {
-  f = await setup();
+  const f = await setup();
   const deps = { db: f.db, pubsub: f.pubsub };
   const owner = { type: "person", userId: f.owner.id } as const;
   const byDev = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id, threadId: null };

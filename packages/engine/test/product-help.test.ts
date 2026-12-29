@@ -8,7 +8,7 @@ import {
   setAgentAccess,
   type ToolContext,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -92,20 +92,7 @@ describe("product_help: the help pages for agents", () => {
       author: { type: "person", userId: fx.owner.id },
       body: "@dev onde conecto um servidor?",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId: fx.agent.id,
-        channelId: fx.general.id,
-        threadRootId: msg.id,
-        triggerMessageId: msg.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(fx, msg.id, { status: "running" });
     const ctx: ToolContext = {
       db: fx.db,
       orgId: fx.org.id,

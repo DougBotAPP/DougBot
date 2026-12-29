@@ -7,23 +7,17 @@ import {
 } from "@dougbot/client";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ActionSheetIOS, Alert, Platform } from "react-native";
-import { type IconName, useToast } from "@/ui";
+import { Alert } from "react-native";
+import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
+import { type MenuItem as ActionMenuItem, useActionMenu } from "../shared/ActionMenu";
 import { useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
-import { type ActionItem, ActionList, goBack, successHaptic } from "../shared/parts";
-import { useSheet } from "../shared/SheetHost";
+import { goBack, successHaptic } from "../shared/parts";
 import { type BoardMenuKey, boardMenuKeys, HOME } from "./logic";
 
-interface MenuItem {
-  key: BoardMenuKey | "add" | "newBoard";
-  icon: IconName;
-  label: string;
-  danger?: boolean;
-  run: () => void;
-}
+type MenuItem = ActionMenuItem & { key: BoardMenuKey | "add" | "newBoard" };
 
 /**
  * A board's "…" (ADR 0135): Use on Home or Remove from Home (§18), Organize, Share, Rename, Pin to the top or Unpin,
@@ -40,7 +34,7 @@ export function useBoardMenu(
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
-  const sheet = useSheet();
+  const showMenu = useActionMenu();
   const update = useUpdateDashboard(orgId);
   const remove = useDeleteDashboard(orgId);
   const list = useDashboards(orgId);
@@ -112,33 +106,7 @@ export function useBoardMenu(
       ? [{ key: "newBoard" as const, icon: "chart" as const, label: t("dashboards.new"), run: more.newBoard }]
       : []),
   ];
-  const open = () => {
-    if (items.length === 0) return;
-    if (Platform.OS === "ios") {
-      const danger = items.findIndex((i) => i.danger);
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title,
-          options: [...items.map((i) => i.label), t("mobile.common.cancel")],
-          cancelButtonIndex: items.length,
-          ...(danger >= 0 ? { destructiveButtonIndex: danger } : {}),
-        },
-        (i) => items[i]?.run(),
-      );
-      return;
-    }
-    const list: ActionItem[] = items.map((i) => ({
-      key: i.key,
-      icon: i.icon,
-      label: i.label,
-      ...(i.danger ? { danger: true } : {}),
-      onPress: () => {
-        sheet.close();
-        i.run();
-      },
-    }));
-    sheet.open(<ActionList items={list} />);
-  };
+  const open = () => showMenu(title, items);
   return { any: items.length > 0, open, label: t("widgets.menu.label") };
 }
 

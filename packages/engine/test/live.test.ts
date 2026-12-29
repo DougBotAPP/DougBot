@@ -22,10 +22,9 @@ import {
   revertMemoryChange,
   undoAgentAction,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe("a message too big for its event", () => {
   test("goes out without its body, with the thread and the run it ends, and the person who wrote it (none here)", async () => {
@@ -60,7 +59,7 @@ describe("a message too big for its event", () => {
 
 describe("send path", () => {
   test("message.created goes out first with the clientId; mentioned agents show thinking at once", async () => {
-    f = await setup();
+    const f = await setup();
     const events = f.listen(f.general.id);
     const view = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev hi",
@@ -75,7 +74,7 @@ describe("send path", () => {
 
   test("timings separate preparation from waiting for the first delta", async () => {
     const timings: string[] = [];
-    f = await setup();
+    const f = await setup();
     const handlers = createJobHandlers({ ...f.jobDeps, onTiming: (name) => timings.push(name) });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev hi" });
     await drainOutbox(f.db, handlers);
@@ -90,7 +89,7 @@ describe("receipts", () => {
     (await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id)).find((m) => m.id === id)?.receipts;
 
   test("mention: seen and picked by the agent, handled done; persisted for reloads", async () => {
-    f = await setup();
+    const f = await setup();
     const m = await post(f, "@dev hi");
     await drainOutbox(f.db, f.handlers);
     expect(await receiptOf(f, m.id)).toEqual({
@@ -102,7 +101,7 @@ describe("receipts", () => {
   });
 
   test("router pick and router none (scores never in the receipt); router off → empty", async () => {
-    f = await setup({
+    const f = await setup({
       reply: (req) =>
         req.outputSchema
           ? {
@@ -151,7 +150,7 @@ describe("receipts", () => {
 
   test("a failed run shows in the receipt and as message.handled failed", async () => {
     // A refusal fails the run (an agent over budget waits for it instead).
-    f = await setup({
+    const f = await setup({
       reply: () => ({ chunks: [], stopReason: "refusal", usage: { inputTokens: 10, outputTokens: 0 } }),
     });
     const events = f.listen(f.general.id);
@@ -185,7 +184,7 @@ describe("receipts when no new run starts", () => {
     )?.receipts;
 
   test("a mention steered into the agent's task in progress: picked by it, never 'nobody'", async () => {
-    f = await setup();
+    const f = await setup();
     const first = await post(f, "@dev look at the feedback");
     const [run] = await f.db.select().from(schema.agentRuns);
     const events = f.listen(f.general.id);
@@ -215,7 +214,7 @@ describe("receipts when no new run starts", () => {
   });
 
   test("a reply that answers the agent's open question: picked by the run it resumes", async () => {
-    f = await setup({
+    const f = await setup({
       askUser: true,
       reply: (req) => {
         const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -262,7 +261,7 @@ describe("receipts when no new run starts", () => {
 
 describe("DMs", () => {
   test("person↔agent: the agent always answers; only participants can read; listed with unread counts", async () => {
-    f = await setup();
+    const f = await setup();
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     expect((await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id })).id).toBe(dm.id);
     const events = f.listen(dm.id);
@@ -291,7 +290,7 @@ describe("DMs", () => {
   });
 
   test("person↔person DMs start no runs; agent messages in a DM never trigger the agent", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "lunch?" });
@@ -323,7 +322,7 @@ describe("memory changes on request", () => {
 
   test("DM 'Ada, esquece X' → forget → a receipt with undo on the reply → archived → undo restores", async () => {
     let itemId = "";
-    f = await setup({
+    const f = await setup({
       contextTools: true,
       reply: memoryModel((text) => (text.includes("esquece") ? { name: "forget", input: { item_id: itemId } } : null)),
     });
@@ -364,7 +363,7 @@ describe("memory changes on request", () => {
 
   test("remember and update_memory are attributed to the person (human, verified); undo goes back a version", async () => {
     let remembered = "";
-    f = await setup({
+    const f = await setup({
       contextTools: true,
       reply: memoryModel((text) => {
         if (text.includes("corrige"))
@@ -401,7 +400,7 @@ describe("memory changes on request", () => {
   });
 
   test("a run started by another agent keeps only low-trust notes of its own", async () => {
-    f = await setup({
+    const f = await setup({
       contextTools: true,
       // QA's "@dev remember this" needs Dev (so Dev runs); the run still can't change memory.
       judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : 0),
@@ -447,7 +446,7 @@ describe("memory changes on request", () => {
     );
 
   test("who may decide asks in their own words: the instructions change at once, with Undo on the reply", async () => {
-    f = await setup({ contextTools: true, reply: instructionsModel() });
+    const f = await setup({ contextTools: true, reply: instructionsModel() });
     const events = f.listen(f.general.id);
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev daqui pra frente sempre responda em português",
@@ -462,7 +461,7 @@ describe("memory changes on request", () => {
   });
 
   test("who can't decide gets a proposal inline, and the owner accepts it", async () => {
-    f = await setup({ contextTools: true, reply: instructionsModel() });
+    const f = await setup({ contextTools: true, reply: instructionsModel() });
     const member = await addMember(f.db, f.org.id, "member");
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: member.id });
     const events = f.listen(f.general.id);

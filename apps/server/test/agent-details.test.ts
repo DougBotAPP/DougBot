@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { storeAudience } from "../../../packages/engine/test/store-audience";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 type ListedAgent = {
   id: string;
@@ -31,7 +30,7 @@ const DETAIL_READS = [
 ];
 
 test("an agent kept private before shows others its public card, on every route that says how it works", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, credentialId } = await seedOrg(owner);
@@ -115,7 +114,7 @@ test("an agent kept private before shows others its public card, on every route 
 });
 
 test("an admin who isn't in the audience still sees every detail", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -138,7 +137,7 @@ test("an admin who isn't in the audience still sees every detail", async () => {
 });
 
 test("the owner and admins see another admin's agent once kept to a role they don't hold, in every list and on its page, and manage it", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -191,7 +190,7 @@ test("the owner and admins see another admin's agent once kept to a role they do
 });
 
 test("what the agents know of the workspace is only for who configures it", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -211,7 +210,7 @@ test("what the agents know of the workspace is only for who configures it", asyn
 });
 
 test("an agent's playbook comes with its plain summary, only for its owner and admins", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

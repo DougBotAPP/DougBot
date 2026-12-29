@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { copiesHouseMaterial, dougAgent, dougSkills, houseInstructions } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /*
  * The Doug team's material, used and never handed over (docs/adr/doug-0063-protected-house-material.md): with the whole
@@ -9,8 +9,7 @@ import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./h
  * OpenAPI document) answers the owner with nothing that copies the material.
  */
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 const SLUG = dougAgent("rosa")?.skills[0] ?? "";
 const LEAK = houseInstructions("rosa").split(/\s+/).slice(0, 150).join(" ");
@@ -38,7 +37,7 @@ function getPaths(spec: { paths: Record<string, Record<string, unknown>> }, ids:
 
 test("no GET of the app's API hands the Doug team's material over, nor does a run that loaded it", async () => {
   expect(SLUG && dougSkills().has(SLUG)).toBeTruthy();
-  t = await createTestServer({
+  const t = await createTestServer({
     reply: (req) => {
       const n = req.messages.filter((m) => m.role === "assistant").length;
       // It loads a house skill, then tries to post its own instructions.

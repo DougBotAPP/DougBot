@@ -8,6 +8,7 @@ import {
   portalWallIn,
   zoneToday,
 } from "@dougbot/client/lib/portal";
+import { ymd as ymdOf } from "@dougbot/ui/calendar-days";
 import { type ClockTime, dayChoices, dayOffsetOf, defaultCustom } from "../reminders/logic";
 
 /**
@@ -32,11 +33,7 @@ export interface SchedulePick {
 export const toScheduleRows = <T extends Pick<PortalItem, "status" | "released">>(items: readonly T[]): T[] =>
   items.filter((i) => i.status === "approved" && !i.released);
 
-/** A local midnight as the portal's day (`YYYY-MM-DD`), without `toISOString` (UTC would move the day). */
-export function ymdOf(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+export { ymdOf };
 
 /** `HH:MM` of a time of day. */
 export const hhmmOf = (t: ClockTime) => `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;

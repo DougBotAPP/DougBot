@@ -272,11 +272,12 @@ const RoutineListRow = memo(function RoutineListRow({
         <AgentFace agentId={r.agentId} size={52} live={live} mode={running ? "run" : paused ? "rest" : "idle"} />
       }
       title={routineTitle(r)}
+      titleLines={0}
       sub={
         <View style={styles.result}>
           <View style={styles.when}>
             <LineIcon variant="subhead" name={needsLook ? "wait" : whenIcon(r)} size={14} color={tint} />
-            <Text variant="subhead" numberOfLines={1} style={[styles.shrink, { color: tint }]}>
+            <Text variant="subhead" style={[styles.shrink, { color: tint }]}>
               {line}
             </Text>
           </View>

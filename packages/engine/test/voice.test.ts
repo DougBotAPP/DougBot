@@ -431,16 +431,26 @@ describe("typed text and files beside the take", () => {
     expect(message?.meta.voice).not.toHaveProperty("noWords");
   });
 
-  test("typed text up to a message's limit still posts, with the words in what is left", async () => {
+  test("9689f3855e 5dd305fbff: typed words leave room for a prefix of whole spoken characters", async () => {
     f = await setup();
-    const deps = voiceDeps([engine("e o deploy de ontem")]);
-    const typed = "x".repeat(MAX_MESSAGE_LENGTH - 7);
-    const { clipId } = await accept(deps, { text: typed });
-    await transcribeVoiceClip(deps, clipId, { finalAttempt: false });
-    const message = await messageOf(clipId);
-    expect(message?.body).toBe(`${typed}\n\ne o d`);
-    expect(voiceOf(message?.meta)?.text).toBe(typed);
-  });
+    const units = ["🔊", "e\u0301", "👩‍💻", "a", "b"];
+    const spoken = units.join("");
+    for (const available of [null, ...Array.from({ length: spoken.length + 3 }, (_, i) => i - 2)]) {
+      const typed = available === null ? "" : "x".repeat(MAX_MESSAGE_LENGTH - 2 - available);
+      const deps = voiceDeps([engine(spoken)]);
+      const { clipId } = await accept(deps, { text: typed });
+      await transcribeVoiceClip(deps, clipId, { finalAttempt: false });
+      const message = await messageOf(clipId);
+      let expected = "";
+      for (const unit of units) {
+        if (available !== null && expected.length + unit.length > available) break;
+        expected += unit;
+      }
+      expect(message?.body.startsWith(typed)).toBe(true);
+      expect(message?.body.slice(typed.length)).toBe(typed && expected ? `\n\n${expected}` : expected);
+      expect(voiceOf(message?.meta)?.text).toBe(typed || undefined);
+    }
+  }, 30000);
 
   test("the text has a typed message's limit and the files a typed message's checks, before anything is stored", async () => {
     f = await setup();

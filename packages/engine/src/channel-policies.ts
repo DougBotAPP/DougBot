@@ -1,5 +1,6 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
+import { getChannelCached } from "./channel-cache";
 
 const { agents, channelMembers, channels } = schema;
 
@@ -44,13 +45,7 @@ export async function channelPoliciesOf(
   orgId: string,
   channelId: string,
 ): Promise<ChannelPolicies | null> {
-  const row = (await caches.channels.getOrLoad(`${orgId}:${channelId}`, async () => {
-    const [found] = await db
-      .select()
-      .from(channels)
-      .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
-    return found ?? null;
-  })) as typeof channels.$inferSelect | null;
+  const row = await getChannelCached(db, orgId, channelId);
   if (!row) return null;
   return {
     kind: row.kind,

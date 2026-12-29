@@ -24,7 +24,7 @@ import { type Agent, listAgents } from "../agents";
 import { canTalkTo, listsAgentTo, speakerOf, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { listChannels, requireChannelAccess } from "../channels";
+import { listChannelSummaries, requireChannelAccess } from "../channels";
 import { consultationWait } from "../consultations";
 import type { ContextDeps } from "../context/summaries";
 import { sha256 } from "../crypto";
@@ -925,7 +925,9 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       openWorld: false,
     },
     async (args) => {
-      const all = (await listChannels(deps.db, p.userId, p.orgId)).filter((c) => matches(args.query, c.name, c.topic));
+      const all = (await listChannelSummaries(deps.db, p.userId, p.orgId)).filter((c) =>
+        matches(args.query, c.name, c.topic),
+      );
       const { slice, next_cursor } = page(all, args.cursor, args.limit, `channels:${args.query ?? ""}`);
       return {
         channels: slice.map((c) => ({

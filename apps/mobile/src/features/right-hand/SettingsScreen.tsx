@@ -3,6 +3,7 @@ import {
   type AgentBrain,
   type AgentBrainInput,
   keys,
+  refreshAgentBrain,
   useAgentBrain,
   useApi,
   useModelLabel,
@@ -306,13 +307,7 @@ function WorkspaceAi({ agent, dir }: { agent: Agent; dir: Directory }) {
     setBusy(true);
     void api.agents
       .setBrain(orgId, agent.id, { scope: "workspace", ...input })
-      .then(() =>
-        Promise.all(
-          [keys.agentBrain(orgId, agent.id), keys.agents(orgId), keys.aiStatus(orgId)].map((queryKey) =>
-            qc.invalidateQueries({ queryKey }),
-          ),
-        ),
-      )
+      .then(() => refreshAgentBrain(qc, orgId, agent.id))
       .catch(failed)
       .finally(() => setBusy(false));
   };

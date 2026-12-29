@@ -1,3 +1,4 @@
+import { matchesWords } from "@dougbot/ui/search";
 import type { AppNotification, Approval, PortalPipelineEntry } from "../api/types";
 
 /**
@@ -131,16 +132,9 @@ export function formatChangeRequestReason(prefix: string, note: string): string 
   return clean ? `${prefix}: ${clean}` : prefix;
 }
 
-/** Lower case without accents: "Decisão" is found by "decisao". */
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/** Whether every word of `query` is in some of `texts` (accents and case aside); an empty query matches all. */
-export function matchesQuery(query: string, texts: readonly (string | null | undefined)[]) {
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const hay = fold(texts.filter(Boolean).join(" "));
-  return words.every((w) => hay.includes(w));
-}
+/** Every word of the query may match a different field. */
+export const matchesQuery = (query: string, texts: readonly (string | null | undefined)[]) =>
+  !query.trim() || matchesWords(texts.filter(Boolean).join(" "), query);
 
 /** The words a waiting row is found by: who, its own words and where it is. */
 export const notificationTexts = (n: AppNotification, extra: readonly (string | null | undefined)[] = []) => [
@@ -189,28 +183,4 @@ export function changeHandOff(
   );
 }
 
-/** A name to compare by: no accents, no case, letters and digits only. */
-const plainName = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-
-/**
- * A portal client's group (no column ties them): the first group whose name or shown name holds the client's key or
- * name ("Café Aurora" in #cafe-aurora), as the group's header reads it; null when none does.
- */
-export function clientRoomOf<C extends { id: string; name: string; displayName?: string | null }>(
-  channels: readonly C[] | undefined,
-  client: { client: string; name?: string | null },
-): C | null {
-  const keys = [plainName(client.client), plainName(client.name ?? "")].filter((k) => k.length >= 3);
-  if (keys.length === 0) return null;
-  return (
-    (channels ?? []).find((c) => {
-      const here = [plainName(c.name), plainName(c.displayName ?? "")].filter(Boolean);
-      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
-    }) ?? null
-  );
-}
+export { roomForClient as clientRoomOf } from "./client-rooms";

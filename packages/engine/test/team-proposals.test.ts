@@ -32,12 +32,9 @@ import {
   useDougTeam,
   useTeamTemplate,
 } from "../src";
-import { addMember, type Fixture, setup, withAgentGoal } from "./fixtures";
+import { addMember, type Fixture, setupEach, withAgentGoal } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const lodiOf = async (fx: Fixture) => {
   const [lodi] = await fx.db
@@ -120,7 +117,7 @@ const activeAgents = async (fx: Fixture) =>
 
 describe("the right hand's team setup tools", () => {
   test("only the right hand has them", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = (await gatewayOf(f).granted(await lodiRun(f, f.owner.id, "oi"))).map((t) => t.name);
     expect(lodi).toContain(PROPOSE_TEAM_TOOL);
     expect(lodi).toContain(OFFER_ANSWERS_TOOL);
@@ -140,7 +137,7 @@ describe("the right hand's team setup tools", () => {
   });
 
   test("offer_answers posts its question with the answers to tap, once a turn", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Software e apps");
     const out = await call(f, ctx, OFFER_ANSWERS_TOOL, {
       text: "**O que mais toma o seu tempo hoje?**",
@@ -164,7 +161,7 @@ describe("the right hand's team setup tools", () => {
   });
 
   test("one thing a turn: after a question no card that waits on the person goes up, and nothing failed", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Software e apps");
     await call(f, ctx, OFFER_ANSWERS_TOOL, { text: "**Quem mais?**", step: 3, of: 3 });
     const invite = await call(f, ctx, OFFER_INVITES_TOOL, { emails: ["bruno@acme.test"], why: "Para o time." });
@@ -183,7 +180,7 @@ describe("the right hand's team setup tools", () => {
   });
 
   test("its prompt runs the interview while there is no team, in its DM", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     const lodi = await lodiOf(f);
     const prompt = await rightHandPrompt(
@@ -211,7 +208,7 @@ describe("the right hand's team setup tools", () => {
   });
 
   test("with a team too: asked to build or redo it in its DM, it runs the interview", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const dm = { orgId: f.org.id, agent: lodi, personId: f.owner.id, inDm: true };
     expect(await rightHandPrompt({ db: f.db }, dm)).toContain(TEAM_INTERVIEW);
@@ -221,7 +218,7 @@ describe("the right hand's team setup tools", () => {
 
 describe("the team card", () => {
   test("propose_team posts one card: new channels marked, routines read, the weekly check; a newer one replaces it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Só o Bruno");
     const out = await call(f, ctx, PROPOSE_TEAM_TOOL, {
       ...TEAM,
@@ -247,7 +244,7 @@ describe("the team card", () => {
   });
 
   test("a taken handle or a skill for someone off the team is refused with the reason", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "monta o time");
     const taken = await call(f, ctx, PROPOSE_TEAM_TOOL, {
       lead: "x",
@@ -264,7 +261,7 @@ describe("the team card", () => {
   });
 
   test("an agent like one of the team's already here: no card until the person says to make new ones", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await createAgent(
       f.db,
       f.owner.id,
@@ -290,7 +287,7 @@ describe("the team card", () => {
   });
 
   test("in a personal workspace an agent may go without a channel: it lives in its DM, and the result says so", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Casa e contas");
     const inDm = {
       lead: "2 agentes para você",
@@ -316,7 +313,7 @@ describe("the team card", () => {
   });
 
   test("each agent of the team is born with the goal the Doug inferred, and without one no card goes up", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Só o Bruno");
     // Through the gateway as it is, with no goal filled in for it: the schema sends it back to the Doug.
     const bare = await gatewayOf(f).invoke(ctx, { toolUseId: "tu_bare", name: PROPOSE_TEAM_TOOL, input: TEAM });
@@ -337,7 +334,7 @@ describe("the team card", () => {
   });
 
   test("Criar o time makes it all as the clicker, Desfazer takes it back", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "Só o Bruno");
     const out = await call(f, ctx, PROPOSE_TEAM_TOOL, TEAM);
     const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
@@ -413,7 +410,7 @@ describe("the team card", () => {
   };
 
   test("an admin's team gets every connected app at Ler e escrever, as every agent has it", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const github = await connectGithub(f);
     const out = await call(f, await lodiRun(f, f.owner.id, "monta o time"), PROPOSE_TEAM_TOOL, TEAM);
     const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
@@ -422,7 +419,7 @@ describe("the team card", () => {
   });
 
   test("a member's team starts without access (ADR 0085 §5)", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const github = await connectGithub(f);
     const member = await addMember(f.db, f.org.id, "member");
     const makers = await createRole(f.db, f.owner.id, f.org.id, { name: "Makers", permissions: ["create_agents"] });
@@ -437,7 +434,7 @@ describe("the team card", () => {
   });
 
   test("a step that fails creates nothing: the card stays open and says which step", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "monta o time");
     const out = await call(f, ctx, PROPOSE_TEAM_TOOL, TEAM);
     const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
@@ -461,7 +458,7 @@ describe("the team card", () => {
   });
 
   test("a member who creates agents: the team without the skills (an admin's), which the receipt names", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     // Not in #general, where Ada goes: the team joins them there, as an agent works only where its owner is.
     const member = await addMember(f.db, f.org.id, "member");
     const makers = await createRole(f.db, f.owner.id, f.org.id, { name: "Makers", permissions: ["create_agents"] });
@@ -481,7 +478,7 @@ describe("the team card", () => {
   });
 
   test("a private channel the person isn't in can't be named, and a template picks a free name", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const member = await addMember(f.db, f.org.id, "member");
     const makers = await createRole(f.db, f.owner.id, f.org.id, { name: "Makers", permissions: ["create_agents"] });
     await setMemberRoles(f.db, f.owner.id, f.org.id, member.id, [makers.id]);
@@ -508,7 +505,7 @@ describe("the team card", () => {
   });
 
   test("Descartar closes it for good", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id, "monta o time");
     const out = await call(f, ctx, PROPOSE_TEAM_TOOL, TEAM);
     const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
@@ -525,7 +522,7 @@ describe("the team card", () => {
 
 describe("team templates", () => {
   test("each business, in the person's language, the Doug team with that business's agents", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const list = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     // The businesses, and no Doug team of its own, which one app asks for apart (docs/adr/doug-0030-time-doug.md).
     expect(list.map((t) => t.id)).toEqual([...BUSINESS_TEMPLATES]);
@@ -553,7 +550,7 @@ describe("team templates", () => {
   });
 
   test("Criar o time makes the template's team in one call: its card reads created, with no question after", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     // What the conversation hears: the card once, already made, so no other device shows it open for a moment.
     const heard: { type: string; message?: { meta: Record<string, unknown> } }[] = [];
     const pubsub = { ...f.pubsub, publish: async (_topic: string, e: unknown) => void heard.push(e as never) };
@@ -581,7 +578,7 @@ describe("team templates", () => {
   });
 
   test("a personal workspace lists templates for one person's life, each agent in its DM with no channel", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { mode: "personal" });
     const list = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(list.map((t) => t.id)).toEqual([...PERSONAL_TEMPLATES]);
@@ -600,7 +597,7 @@ describe("team templates", () => {
   });
 
   test("Create my agents in a personal workspace: no channel is made, routines report in each agent's DM", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { mode: "personal" });
     const channelsBefore = await f.db.select().from(schema.channels).where(eq(schema.channels.orgId, f.org.id));
     const used = await useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "life", "pt-BR");
@@ -623,7 +620,7 @@ describe("team templates", () => {
   });
 
   test("a personal template works in a team's workspace too: the mode only picks the gallery's list", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const used = await useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "health", "en");
     expect(used).toMatchObject({ state: "created", error: null });
     expect((await cardOf(f, used.messageId)).params.agents.map((a) => a.name)).toEqual(["Léo", "Mel"]);
@@ -668,7 +665,7 @@ describe("the Doug team's own card (docs/adr/doug-0030-time-doug.md)", () => {
   }
 
   test("Criar o time refuses a card of the Doug team: it is made by its own path, and the card goes denied", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const id = await forgedDougCard(f, f.owner.id);
     const made = await createTeam({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, id);
     // The card is terminal (`denied`), with the reason, and nothing was made for it.
@@ -684,7 +681,7 @@ describe("the Doug team's own card (docs/adr/doug-0030-time-doug.md)", () => {
   });
 
   test("a step that fails takes the Doug card to denied, with its reason, never leaving it pending", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     // A private channel somebody else made takes the QG's name: the team can't name it, and the card says why.
     const other = await addMember(f.db, f.org.id, "admin", "bia");
     await createChannel(f.db, other.id, f.org.id, { name: "qg-design", visibility: "private" });

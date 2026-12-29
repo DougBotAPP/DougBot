@@ -29,20 +29,22 @@ import { Artifact } from "./artifacts";
 import {
   type AppDeps,
   body,
-  createAppRouter,
+  described,
   errors,
+  isUuid,
   json,
   MULTIPART_SLACK_BYTES,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 import { LiveSelection } from "./schemas";
 
 const tags = ["Live files"];
 const LiveKind = z.enum(["spreadsheet", "slides", "canvas", "document"]);
-const ArtifactParams = OrgParams.extend({ artifactId: z.uuid() });
-const isUuid = (value: string) => z.uuid().safeParse(value).success;
+const ArtifactParams = OrgParams.extend({ artifactId: scalar.uuid });
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 /** What an asset may be: pictures only, whatever was stored, so nothing else is ever served from here. */
@@ -62,8 +64,8 @@ const Mode = z.enum(["edit", "view"]).openapi({
 
 const LiveState = z
   .object({
-    state: z.string().openapi({ description: "Base64 of the document as one Yjs update." }),
-    seq: z.number().int().openapi({ description: "The newest change it holds." }),
+    state: described.text("Base64 of the document as one Yjs update."),
+    seq: described.integer("The newest change it holds."),
     mode: Mode,
     kind: LiveKind,
   })
@@ -71,20 +73,18 @@ const LiveState = z
 
 const LiveAsset = z
   .object({
-    id: z.string(),
-    contentType: z
-      .string()
-      .openapi({ description: "Read from the bytes: image/png, image/jpeg, image/webp or image/gif." }),
-    size: z.number().int(),
-    width: z.number().int().nullable(),
-    height: z.number().int().nullable(),
+    id: scalar.text,
+    contentType: described.text("Read from the bytes: image/png, image/jpeg, image/webp or image/gif."),
+    size: scalar.integer,
+    width: scalar.nullableInteger,
+    height: scalar.nullableInteger,
   })
   .openapi("LiveAsset");
 
 const PresenceEntry = z
   .object({
     kind: z.enum(["person", "agent"]),
-    id: z.string(),
+    id: scalar.text,
     mode: z.enum(["viewing", "editing"]),
   })
   .openapi("LivePresenceEntry");
@@ -93,8 +93,8 @@ type Present = z.infer<typeof PresenceEntry>;
 
 /** Where a picture comes from: a Drive file the person reads (a version of it), or another live file's picture. */
 const AssetSource = z.union([
-  z.object({ artifactId: z.uuid(), version: z.number().int().min(1).optional() }),
-  z.object({ fileId: z.uuid(), assetId: z.uuid() }),
+  z.object({ artifactId: scalar.uuid, version: z.number().int().min(1).optional() }),
+  z.object({ fileId: scalar.uuid, assetId: scalar.uuid }),
 ]);
 
 /** A file upload (multipart). */
@@ -109,9 +109,7 @@ const fileField = z
  */
 export function liveRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   // The picture's bytes are counted as they arrive, so a request that states no length is held to the same size.
   app.use(
     "/organizations/:orgId/artifacts/:artifactId/assets",
@@ -158,31 +156,25 @@ export function liveRoutes(deps: AppDeps) {
     return out;
   };
 
-  endpoints.post(
-    "/organizations/{orgId}/live-files",
+  workspace.post(
+    "/live-files",
     {
       summary: "Make a spreadsheet, a presentation or a canvas (in the Drive, or in a conversation you're in)",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            kind: LiveKind,
-            title: z.string().trim().min(1).max(200),
-            channelId: z.uuid().nullable().optional(),
-            threadId: z.uuid().nullable().optional(),
-            folderId: z.uuid().nullable().optional().openapi({
-              description:
-                "A Drive folder to file it in, as an upload made inside a folder is (docs/adr/doug-0036-drive-folders.md).",
-            }),
-          }),
-        ),
-      },
-      responses: { 201: json(Artifact, "Created"), ...errors },
+      body: objectBody({
+        kind: LiveKind,
+        title: z.string().trim().min(1).max(200),
+        channelId: z.uuid().nullable().optional(),
+        threadId: z.uuid().nullable().optional(),
+        folderId: z.uuid().nullable().optional().openapi({
+          description:
+            "A Drive folder to file it in, as an upload made inside a folder is (docs/adr/doug-0036-drive-folders.md).",
+        }),
+      }),
+      responses: returns.created(Artifact),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const input = c.req.valid("json");
-      const userId = c.get("user").id;
+
       const created = await createLiveFile(liveDeps(), person(userId), orgId, {
         kind: input.kind,
         title: input.title,
@@ -198,24 +190,21 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}/live",
+  workspace.get(
+    "/artifacts/{artifactId}/live",
     {
       summary: "A live file's document as it stands now, to open it with (the socket catches up from it)",
-      request: {
-        params: ArtifactParams,
-        query: z.object({
-          version: z.coerce.number().int().min(1).optional().openapi({
-            description: "A saved version instead, to look at read-only (its history, ADR 0196 §7): `seq` 0, `view`.",
-          }),
+      params: ArtifactParams,
+      query: z.object({
+        version: z.coerce.number().int().min(1).optional().openapi({
+          description: "A saved version instead, to look at read-only (its history, ADR 0196 §7): `seq` 0, `view`.",
         }),
-      },
-      responses: { 200: json(LiveState), ...errors },
+      }),
+      responses: returns.ok(LiveState),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { version } = c.req.valid("query");
-      const access = await reading(c.get("user").id, orgId, artifactId);
+      const access = await reading(userId, orgId, artifactId);
       if (version !== undefined) {
         const snapshot = await liveSnapshotOf(artifacts(), orgId, artifactId, version);
         return c.json({ state: base64(snapshot), seq: 0, mode: "view" as const, kind: access.kind }, 200);
@@ -225,59 +214,45 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/live/rename",
+  workspace.post(
+    "/artifacts/{artifactId}/live/rename",
     {
       summary: "Rename a live file from its page (its title only: no version is written)",
-      request: { params: ArtifactParams, body: body(z.object({ title: z.string().trim().min(1).max(200) })) },
-      responses: { 200: json(Artifact), ...errors },
+      params: ArtifactParams,
+      body: objectBody({ title: z.string().trim().min(1).max(200) }),
+      responses: returns.ok(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       const saved = await renameLiveFile(artifacts(), person(userId), orgId, artifactId, c.req.valid("json").title);
       return c.json(await withFacts(userId, orgId, saved), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/live/duplicate",
+  workspace.post(
+    "/artifacts/{artifactId}/live/duplicate",
     {
       summary: "Duplicate a live file: a copy at its head, with its pictures, beside it",
-      request: {
-        params: ArtifactParams,
-        body: body(z.object({ title: z.string().trim().max(200).optional() })),
-      },
-      responses: { 201: json(Artifact, "Created"), ...errors },
+      params: ArtifactParams,
+      body: objectBody({ title: z.string().trim().max(200).optional() }),
+      responses: returns.created(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       const made = await duplicateLiveFile(artifacts(), person(userId), orgId, artifactId, c.req.valid("json"));
       return c.json(await withFacts(userId, orgId, made), 201);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/live/versions",
+  workspace.post(
+    "/artifacts/{artifactId}/live/versions",
     {
       summary: "Save a version of a live file now, with a name (ADR 0196 §7)",
-      request: {
-        params: ArtifactParams,
-        body: body(z.object({ note: z.string().trim().max(500).nullable().optional() })),
-      },
-      responses: {
-        200: json(
-          z.object({
-            version: z.number().int().nullable().openapi({ description: "The version written; null: nothing new." }),
-          }),
-        ),
-        ...errors,
-      },
+      params: ArtifactParams,
+      body: objectBody({ note: z.string().trim().max(500).nullable().optional() }),
+      responses: returns.object({
+        version: described.nullableInteger("The version written; null: nothing new."),
+      }),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       await changing(userId, orgId, artifactId);
       const { note } = c.req.valid("json");
       const version = await docs().checkpoint(orgId, artifactId, {
@@ -289,19 +264,15 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/live/restore",
+  workspace.post(
+    "/artifacts/{artifactId}/live/restore",
     {
       summary: "Bring a live file back to a version: everyone in it sees it go back, and a version says so",
-      request: { params: ArtifactParams, body: body(z.object({ version: z.number().int().min(1) })) },
-      responses: {
-        200: json(z.object({ version: z.number().int().openapi({ description: "The version that records it." }) })),
-        ...errors,
-      },
+      params: ArtifactParams,
+      body: objectBody({ version: z.number().int().min(1) }),
+      responses: returns.object({ version: described.integer("The version that records it.") }),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, artifactId }, userId) => {
       await changing(userId, orgId, artifactId);
       const version = await docs().restore(orgId, artifactId, c.req.valid("json").version, {
         type: "person",
@@ -311,42 +282,33 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/live/presence",
+  workspace.get(
+    "/live/presence",
     {
       summary: "Who is in each of these live files now (the Drive's and messages' cards)",
       description: "Files the person can't read are left out, as are people who hide their presence.",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          ids: z
-            .string()
-            .max(PRESENCE_IDS * 37)
-            .transform((v) =>
-              v
-                .split(",")
-                .map((x) => x.trim())
-                .filter(Boolean),
-            )
-            .pipe(z.array(z.uuid()).max(PRESENCE_IDS))
-            .openapi({ type: "string", description: `Comma-separated file ids (at most ${PRESENCE_IDS}).` }),
-        }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            presence: z
-              .record(z.string(), z.array(PresenceEntry))
-              .openapi({ description: "By file id: who is in it, people and agents." }),
-          }),
-        ),
-        ...errors,
-      },
+      query: z.object({
+        ids: z
+          .string()
+          .max(PRESENCE_IDS * 37)
+          .transform((v) =>
+            v
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean),
+          )
+          .pipe(z.array(scalar.uuid).max(PRESENCE_IDS))
+          .openapi({ type: "string", description: `Comma-separated file ids (at most ${PRESENCE_IDS}).` }),
+      }),
+      responses: returns.object({
+        presence: z
+          .record(scalar.text, z.array(PresenceEntry))
+          .openapi({ description: "By file id: who is in it, people and agents." }),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { ids } = c.req.valid("query");
-      const userId = c.get("user").id;
+
       await requireActiveMembership(db, userId, orgId);
       const wanted = [...new Set(ids)];
       // Only files this person reads: who is in a file is as private as the file.
@@ -398,19 +360,16 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/assets",
+  workspace.post(
+    "/artifacts/{artifactId}/assets",
     {
       summary: `Add a picture to a live file (≤ ${LIVE_ASSET_MB} MB; PNG, JPEG, WebP or GIF)`,
       description: "Its type is read from its bytes. Whoever reads the file sees it, and it goes with the file.",
-      request: {
-        params: ArtifactParams,
-        body: { required: true, content: { "multipart/form-data": { schema: z.object({ file: fileField }) } } },
-      },
+      params: ArtifactParams,
+      body: { required: true, content: { "multipart/form-data": { schema: z.object({ file: fileField }) } } },
       responses: { 201: json(LiveAsset, "Added"), 413: errorResponse("The picture is too large"), ...errors },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { file } = c.req.valid("form");
       if (!(file instanceof File)) {
         return apiError(c, 400, "artifact.file_required", "send the picture in the field file");
@@ -420,7 +379,7 @@ export function liveRoutes(deps: AppDeps) {
           max: LIVE_ASSET_MB,
         });
       }
-      const userId = c.get("user").id;
+
       await changing(userId, orgId, artifactId);
       const asset = await putAsset(liveDeps(), person(userId), orgId, artifactId, {
         bytes: new Uint8Array(await file.arrayBuffer()),
@@ -431,21 +390,18 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/assets/copy",
+  workspace.post(
+    "/artifacts/{artifactId}/assets/copy",
     {
       summary: "Copy a picture into a live file: from the Drive (a file you read) or from another live file",
-      request: {
-        params: ArtifactParams,
-        body: body(z.union([AssetSource, z.object({ from: AssetSource })])),
-      },
-      responses: { 201: json(LiveAsset, "Copied"), ...errors },
+      params: ArtifactParams,
+      body: body(z.union([AssetSource, z.object({ from: AssetSource })])),
+      responses: returns.created(LiveAsset, "Copied"),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const input = c.req.valid("json");
       const from = "from" in input ? input.from : input;
-      const userId = c.get("user").id;
+
       await changing(userId, orgId, artifactId);
       const asset = await copyAssetFrom(liveDeps(), person(userId), orgId, artifactId, from);
       return c.json(assetView(asset), 201);
@@ -486,30 +442,26 @@ export function liveRoutes(deps: AppDeps) {
     });
   });
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/live/ask",
+  workspace.post(
+    "/artifacts/{artifactId}/live/ask",
     {
       summary: "Ask an agent about a live file, from inside it (Ask an agent)",
       description:
         "Sends the person's message to the agent in the file's own conversation (ADR 0199; a DM carrying the file when " +
         "the agent can't work on it there), with what is selected, so the agent's tools act on it while everyone in it " +
         "watches (ADR 0196 §6). Kept for older apps: the apps write in the file's conversation themselves.",
-      request: {
-        params: ArtifactParams,
-        body: body(
-          z.object({
-            agentId: z.uuid(),
-            text: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
-            selection: LiveSelection.optional(),
-          }),
-        ),
-      },
+      params: ArtifactParams,
+      body: objectBody({
+        agentId: scalar.uuid,
+        text: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
+        selection: LiveSelection.optional(),
+      }),
       responses: {
         201: json(
           z.object({
-            id: z.string().openapi({ description: "The message sent." }),
-            channelId: z.string(),
-            threadId: z.string().nullable(),
+            id: described.text("The message sent."),
+            channelId: scalar.text,
+            threadId: scalar.nullableText,
           }),
           "Sent",
         ),
@@ -517,8 +469,7 @@ export function liveRoutes(deps: AppDeps) {
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
@@ -539,37 +490,25 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/artifacts/{artifactId}/preview",
+  workspace.get(
+    "/artifacts/{artifactId}/preview",
     {
       summary: "An uploaded Office file as the apps draw it (ADR 0198): a workbook, a deck or a document's HTML",
       description:
         "Read by the server, never run: the apps draw a workbook with their spreadsheet view, a deck with their " +
         "slides view, and a document's clean HTML only in an isolated frame. A deck's pictures come from …/preview/media.",
-      request: {
-        params: ArtifactParams,
-        query: z.object({ version: z.coerce.number().int().min(1).optional() }),
-      },
-      responses: {
-        200: json(
-          z.record(z.string(), z.unknown()).openapi("OfficePreview", {
-            type: "object",
-            description: "`kind` says which: workbook, deck or document.",
-          }),
-        ),
-        ...errors,
-      },
+      params: ArtifactParams,
+      query: z.object({ version: z.coerce.number().int().min(1).optional() }),
+      responses: returns.ok(
+        z.record(scalar.text, z.unknown()).openapi("OfficePreview", {
+          type: "object",
+          description: "`kind` says which: workbook, deck or document.",
+        }),
+      ),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }, userId) => {
       const { version } = c.req.valid("query");
-      const preview = await officePreview(
-        liveDeps(),
-        { type: "person", userId: c.get("user").id },
-        orgId,
-        artifactId,
-        version,
-      );
+      const preview = await officePreview(liveDeps(), person(userId), orgId, artifactId, version);
       return c.json(withMediaUrls(preview, orgId, artifactId, version), 200);
     },
   );
@@ -605,20 +544,19 @@ export function liveRoutes(deps: AppDeps) {
     });
   });
 
-  endpoints.post(
-    "/organizations/{orgId}/artifacts/{artifactId}/open-as",
+  workspace.post(
+    "/artifacts/{artifactId}/open-as",
     {
       summary: "Edit an uploaded Office file as a live file (ADR 0198): a new spreadsheet, presentation or document",
       description:
         "Made beside the upload (same conversation, same sharing) with a note saying where it came from; the upload " +
         "stays as it was.",
-      request: { params: ArtifactParams, body: body(z.object({}).passthrough()) },
-      responses: { 201: json(Artifact, "Created"), ...errors },
+      params: ArtifactParams,
+      body: body(z.object({}).passthrough()),
+      responses: returns.created(Artifact),
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
-      const userId = c.get("user").id;
-      const made = await openAsLive(liveDeps(), { type: "person", userId }, orgId, artifactId);
+    async (c, { orgId, artifactId }, userId) => {
+      const made = await openAsLive(liveDeps(), person(userId), orgId, artifactId);
       return c.json(await withFacts(userId, orgId, made), 201);
     },
   );

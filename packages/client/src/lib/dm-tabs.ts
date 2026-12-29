@@ -1,3 +1,4 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { DirectMessage, DmTab, DmTabSummary } from "../api/types";
 
 /**
@@ -7,16 +8,24 @@ import type { DirectMessage, DmTab, DmTabSummary } from "../api/types";
  */
 
 /** When something was last said in it; a conversation with nothing yet has no time. */
-const saidAt = (c: Pick<DmTabSummary, "lastMessage">) => (c.lastMessage ? Date.parse(c.lastMessage.createdAt) : 0);
+const newer = (a?: string | null, b?: string | null) =>
+  a &&
+  (a.endsWith("Z") && (!b || b.endsWith("Z"))
+    ? compareUtc(a, b ?? "") > 0
+    : Date.parse(a) > Date.parse(b ?? "1970-01-01"));
 
 /**
  * The conversation a DM's row stands for: the unread one said to last, else the one said to last. The DM itself while
  * no tab has anything newer.
  */
 export function frontOf(dm: DirectMessage): DmTabSummary {
-  const all: DmTabSummary[] = [dm, ...(dm.tabs ?? [])];
-  const unread = all.filter((c) => c.unread > 0);
-  return (unread.length ? unread : all).reduce((front, c) => (saidAt(c) > saidAt(front) ? c : front));
+  let front: DmTabSummary = dm;
+  for (const tab of dm.tabs ?? []) {
+    const unread = tab.unread > 0;
+    if (unread !== front.unread > 0 ? unread : newer(tab.lastMessage?.createdAt, front.lastMessage?.createdAt))
+      front = tab;
+  }
+  return front;
 }
 
 /** What a DM has unread, its tabs included. */
@@ -43,6 +52,27 @@ export const dmOfChannel = <D extends Pick<DirectMessage, "channelId" | "tabs">>
   channelId: string,
 ) => dms?.find((d) => d.channelId === channelId || d.tabs?.some((tab) => tab.channelId === channelId));
 
+/** One lookup per thread or result, over one immutable list. Match the first DM just as dmOfChannel does. */
+export function dmLookup<D extends Pick<DirectMessage, "channelId" | "tabs">>(dms: readonly D[] | undefined) {
+  // A single thread can use a scan without allocating an index for the entire workspace.
+  let first = true;
+  let byChannel: Map<string, D> | undefined;
+  return (channelId: string) => {
+    if (first) {
+      first = false;
+      return dmOfChannel(dms, channelId);
+    }
+    if (!byChannel) {
+      byChannel = new Map();
+      for (const dm of dms ?? []) {
+        if (!byChannel.has(dm.channelId)) byChannel.set(dm.channelId, dm);
+        for (const tab of dm.tabs ?? []) if (!byChannel.has(tab.channelId)) byChannel.set(tab.channelId, dm);
+      }
+    }
+    return byChannel.get(channelId);
+  };
+}
+
 /** The DMs with one conversation read; the same list when it had nothing unread. */
 export function withTabRead(dms: DirectMessage[], channelId: string): DirectMessage[] {
   const read = <T extends { channelId: string; unread: number }>(c: T): T =>
@@ -60,8 +90,5 @@ export function withTabRead(dms: DirectMessage[], channelId: string): DirectMess
 
 /** The tab a window with no choice of its own opens on: the one said to last, wherever that was. */
 export function latestTab(tabs: readonly DmTab[]): DmTab | undefined {
-  return tabs.reduce<DmTab | undefined>(
-    (latest, tab) => (tab.lastAt && Date.parse(tab.lastAt) > Date.parse(latest?.lastAt ?? "1970-01-01") ? tab : latest),
-    undefined,
-  );
+  return tabs.reduce<DmTab | undefined>((latest, tab) => (newer(tab.lastAt, latest?.lastAt) ? tab : latest), undefined);
 }

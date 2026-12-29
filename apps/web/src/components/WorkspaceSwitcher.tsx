@@ -2,22 +2,19 @@ import type { ApiClient } from "@dougbot/client";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { DougLogoImage, Icon } from "@dougbot/ui/boot";
 import type { TFunction } from "i18next";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { switchAccount } from "@/lib/accounts";
 import { useAfterBoot } from "@/lib/after-boot";
 import { desktopServerWindows, inDesktopApp } from "@/lib/desktop-env";
+import { lazyNamed } from "@/lib/ready-lazy";
 import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
 import { OrgMark, PersonAvatar } from "./ProfilePhotoView";
 
-const LazySidebarMarkPresence = lazy(() =>
-  import("./SidebarMarkPresence").then((m) => ({ default: m.SidebarMarkPresence })),
-);
-const LazyWorkspaceSwitcherMenu = lazy(() =>
-  import("./WorkspaceSwitcherMenu").then((m) => ({ default: m.WorkspaceSwitcherMenu })),
-);
+const LazySidebarMarkPresence = lazyNamed(() => import("./SidebarMarkPresence"), "SidebarMarkPresence");
+const LazyWorkspaceSwitcherMenu = lazyNamed(() => import("./WorkspaceSwitcherMenu"), "WorkspaceSwitcherMenu");
 
 /**
  * A workspace in your lists of them (ADR 0159): a personal one of yours is you, by your photo and your name, as its

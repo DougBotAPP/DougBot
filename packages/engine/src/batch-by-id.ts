@@ -28,3 +28,21 @@ export function batchById<R, T = never>(dispatch: (db: Executor, orgId: string, 
     return done;
   };
 }
+
+/** One indexed read for parallel misses in one workspace. Each caller gets only the row for its own id. */
+export function batchRows<R extends { id: string }>(
+  load: (db: Executor, orgId: string, ids: string[]) => Promise<R[]>,
+) {
+  const read = batchById(async (db, orgId, _key, ids: string[]) => {
+    const rows = await load(db, orgId, [...new Set(ids)]);
+    return uniqueById(rows);
+  });
+  return async (db: Executor, orgId: string, id: string) => (await read(db, orgId, "", id)).get(id) ?? null;
+}
+
+/** A partitioned message id may match multiple rows. Never pick an arbitrary author or quote. */
+export function uniqueById<R extends { id: string }>(rows: R[]) {
+  const unique = new Map<string, R | null>();
+  for (const row of rows) unique.set(row.id, unique.has(row.id) ? null : row);
+  return unique;
+}

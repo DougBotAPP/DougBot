@@ -14,9 +14,10 @@ import {
   sql,
 } from "@dougbot/db";
 import { publishMessageCreated } from "./events";
-import { insertMessage, messageView } from "./messages";
+import { cutText } from "./format";
+import { insertMessage, markMessageResources, messageView } from "./messages";
 import { runReadOutside } from "./outside";
-import { endsWithSentinel, isSentinelOnly } from "./reply-policy";
+import { endsWithSentinel, stripSentinel } from "./reply-policy";
 import { personAmong } from "./run-inbox";
 import { type AgentRun, isTerminal, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
@@ -70,7 +71,7 @@ export function sayNowText(raw: unknown, max = SAY_NOW_MAX): string {
     // An @ before a name would mention someone (accented names too): the line wakes nobody.
     .replace(/(^|[^\p{L}\p{N}_@.])@(?=[\p{L}\p{N}])/gu, "$1")
     .trim();
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${cutText(line, max - 1).trimEnd()}…` : line;
 }
 
 /** What a line for a person never holds: code-ish names (a tool, a function), a file path on a computer, backticks. */
@@ -155,7 +156,9 @@ export async function sayOnTheWay(
   if (!opening) return { kind: "empty" };
   // A sign-in or a key is never a line for people (ADR 0137 §4), even masked.
   const signIn = typeof raw === "string" && scrubSignIns(raw, "").found > 0;
-  if (signIn || isSentinelOnly(opening) || endsWithSentinel(opening)) return { kind: "words" };
+  // Check before joining lines or clipping the opening. A mid-work answer can carry 600 units.
+  if (signIn || (typeof raw === "string" && stripSentinel(raw) !== raw.trim()) || endsWithSentinel(opening))
+    return { kind: "words" };
   if (run.background) return { kind: "nobody" };
   if (run.workId) return { kind: "work" };
   if (!(await sayNowApplies(deps.db, run))) return { kind: "nobody" };
@@ -199,6 +202,7 @@ export async function sayOnTheWay(
     return { kind: "posted", message, text, line } as const;
   });
   if (outcome.kind !== "posted") return outcome;
+  markMessageResources(outcome.message);
   const [view] = await withWikiLinks(deps.db, run.orgId, [messageView(outcome.message)]);
   if (view && deps.pubsub) await publishMessageCreated(deps.pubsub, view);
   const main = outcome.message.threadId === null;

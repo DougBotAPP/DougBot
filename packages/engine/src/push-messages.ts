@@ -12,7 +12,7 @@
 import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
 import { clipWhole } from "@dougbot/ui/clip";
 import type { PreviewMediaKind } from "./message-preview";
-import { pushStrings } from "./push/messages";
+import { pushStrings, wordsForPush } from "./push/messages";
 
 export type PushLocale = AppLocale;
 export { pushStrings };
@@ -79,11 +79,11 @@ const clip = (s: string, max: number) => clipWhole(s.replace(/\s+/g, " ").trim()
 export function renderPush(locale: PushLocale, input: PushTextInput): { title: string; body: string } {
   const one = renderOne(locale, input);
   if (!input.still || input.still < 1) return one;
-  return { title: clip(pushStrings(locale).teamWatchStill(input.still), PUSH_TITLE_MAX), body: one.title };
+  return { title: clip(wordsForPush(locale).teamWatchStill(input.still), PUSH_TITLE_MAX), body: one.title };
 }
 
 function renderOne(locale: PushLocale, input: PushTextInput): { title: string; body: string } {
-  const s = pushStrings(locale);
+  const s = wordsForPush(locale);
   const actor = input.actorName?.trim() || (input.actorType === "agent" ? s.anAgent : s.someone);
   // A GIF or a sticker alone (ADR 0091) says what it was where its words would go.
   const sent = input.media
@@ -207,7 +207,8 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
     case "widget_failed": {
       // The agent's own words when it said why, else its coded reason in words.
       const reason = input.reason ?? "";
-      const why = (input.personal ? s.widgetFailedReasonsPersonal[reason] : undefined) || s.widgetFailedReasons[reason];
+      const reasonOf = (words: Record<string, string>) => (Object.hasOwn(words, reason) ? words[reason] : undefined);
+      const why = (input.personal && reasonOf(s.widgetFailedReasonsPersonal)) || reasonOf(s.widgetFailedReasons);
       return out(s.widgetFailedTitle(what), text || why || s.widgetFailedBody);
     }
     case "proposal_waiting":

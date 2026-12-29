@@ -67,44 +67,94 @@ export type PatchLine =
   | { kind: "same" | "add" | "del"; text: string; old: number | null; new: number | null }
   | { kind: "hunk"; text: string; old: null; new: null };
 
-/** Unified patch hunks → lines with old/new line numbers. */
-export function parsePatch(patch: string): PatchLine[] {
-  const out: PatchLine[] = [];
+/** Read a patch once. Web cards need totals even past the visible rows. Phone cards stop at the last change shown. */
+function scanPatch(patch: string, limit: number, preview?: PatchLine[]) {
+  const lines = preview ?? [];
+  const counts = { added: 0, removed: 0 };
+  const newline = /\r\n?|\n/g;
   let oldN = 0;
   let newN = 0;
-  const all = patch.replace(/\r\n?/g, "\n").split("\n");
-  for (const [i, raw] of all.entries()) {
-    if (raw.startsWith("diff ") || raw.startsWith("index ")) continue;
-    // A file's header is the pair; alone, `+++ i` is an added `++ i` and `--- x` a removed SQL comment.
-    if (raw.startsWith("--- ") && (out.length === 0 || all[i + 1]?.startsWith("+++ "))) continue;
-    if (raw.startsWith("+++ ") && (out.length === 0 || all[i - 1]?.startsWith("--- "))) continue;
-    const hunk = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
-    if (hunk) {
-      oldN = Number(hunk[1]);
-      newN = Number(hunk[2]);
-      out.push({ kind: "hunk", text: raw, old: null, new: null });
+  let oldEnd = 0;
+  let newEnd = 0;
+  let started = false;
+  let skipHeaderAt = -1;
+  let blanks = 0;
+  for (let at = 0; at < patch.length; ) {
+    const start = at;
+    const end = newline.exec(patch);
+    at = end ? newline.lastIndex : patch.length;
+    const raw = patch.slice(start, end?.index);
+    if (raw.startsWith("diff ")) {
+      oldEnd = newEnd = 0;
       continue;
     }
-    if (raw.startsWith("\\")) continue; // "\ No newline at end of file"
-    if (raw.startsWith("+")) out.push({ kind: "add", text: raw.slice(1), old: null, new: newN++ });
-    else if (raw.startsWith("-")) out.push({ kind: "del", text: raw.slice(1), old: oldN++, new: null });
-    else if (raw.startsWith(" ") || (raw === "" && out.length > 0)) {
-      out.push({ kind: "same", text: raw.slice(1), old: oldN++, new: newN++ });
+    // Within a hunk even a pair of --- and +++ can be a SQL comment replaced by an increment.
+    if (start === skipHeaderAt) continue;
+    if (oldN >= oldEnd && newN >= newEnd) {
+      if (raw.startsWith("--- ") && patch.startsWith("+++ ", at)) {
+        skipHeaderAt = at;
+        continue;
+      }
+      if (!started && (raw.startsWith("--- ") || raw.startsWith("+++ "))) continue;
     }
+    const hunk = raw.startsWith("@@ ") && /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(raw);
+    const kind = raw[0] === "+" ? "add" : raw[0] === "-" ? "del" : "same";
+    if (!hunk && kind === "same" && raw[0] !== " " && !(started && !raw)) continue;
+    started = true;
+    if (kind === "add") counts.added++;
+    if (kind === "del") counts.removed++;
+    if (!raw) {
+      if (!preview || lines.length) blanks++;
+      oldN++;
+      newN++;
+      continue;
+    }
+    // Ignore trailing newlines, but keep explicit blank context (" ") and interior blank lines.
+    while (blanks && lines.length < limit) {
+      lines.push({ kind: "same", text: "", old: oldN - blanks, new: newN - blanks });
+      blanks--;
+    }
+    if (hunk) {
+      oldN = Number(hunk[1]);
+      newN = Number(hunk[3]);
+      oldEnd = oldN + Number(hunk[2] ?? 1);
+      newEnd = newN + Number(hunk[4] ?? 1);
+      if (!preview && lines.length < limit) lines.push({ kind: "hunk", text: raw, old: null, new: null });
+    } else {
+      const old = kind === "add" ? null : oldN++;
+      const next = kind === "del" ? null : newN++;
+      if (lines.length < limit && !(preview && !lines.length && kind === "same")) {
+        lines.push({ kind, text: raw.slice(1), old, new: next });
+      }
+    }
+    if (preview && lines.length >= limit) break;
   }
-  // A trailing newline in the patch is not a context line.
-  while (out.length && out[out.length - 1]?.kind === "same" && out[out.length - 1]?.text === "") out.pop();
-  return out;
+  return { lines, counts };
 }
 
-export function patchCounts(patch: string) {
-  let added = 0;
-  let removed = 0;
-  for (const l of parsePatch(patch)) {
-    if (l.kind === "add") added++;
-    if (l.kind === "del") removed++;
+export const readPatch = (patch: string) => scanPatch(patch, Infinity);
+export const parsePatch = (patch: string) => readPatch(patch).lines;
+export const patchCounts = (patch: string) => scanPatch(patch, 0).counts;
+
+/** Skip headings and leading context. Context after the first change can span several files. */
+export function changedLines(files: { patch: string }[], limit: number) {
+  const lines: PatchLine[] = [];
+  for (const file of files) {
+    if (lines.length >= limit) break;
+    scanPatch(file.patch, limit, lines);
   }
-  return { added, removed };
+  return lines.flatMap(({ kind, text }) => (kind === "hunk" ? [] : [{ kind, text }]));
+}
+
+/** The first file's preview and totals across every file, including those outside the cover. */
+export function diffSummary(files: { patch: string }[], limit = 0) {
+  const { lines, counts } = scanPatch(files[0]?.patch ?? "", limit);
+  for (const file of files.slice(1)) {
+    const { added, removed } = patchCounts(file.patch);
+    counts.added += added;
+    counts.removed += removed;
+  }
+  return { lines, counts };
 }
 
 export interface SideRow {
@@ -150,8 +200,10 @@ export function sideBySide(lines: PatchLine[]): SideRow[] {
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 export function toCsv(columns: string[], rows: string[][]) {
-  const q = (v: string) => (/[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return [columns, ...rows].map((r) => r.map((c) => q(c ?? "")).join(",")).join("\n");
+  const q = (v: string) => (/[",\r\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return [columns, ...rows]
+    .map((r) => (r.length === 1 && !r[0] ? '""' : r.map((c) => q(c ?? "")).join(",")))
+    .join("\n");
 }
 
 /** Number-aware sort ("1.234,5", "31", "2,6"), then text (locale). */
@@ -163,15 +215,18 @@ export function sortRows(rows: string[][], col: number, dir: "asc" | "desc", loc
     const n = Number.parseFloat(normalized);
     return Number.isNaN(n) ? null : n;
   };
-  const sorted = [...rows].sort((a, b) => {
-    const x = a[col] ?? "";
-    const y = b[col] ?? "";
-    const nx = num(x);
-    const ny = num(y);
-    const c = nx !== null && ny !== null ? nx - ny : x.localeCompare(y, locale, { sensitivity: "base" });
-    return dir === "asc" ? c : -c;
-  });
-  return sorted;
+  const { compare } = new Intl.Collator(locale, { sensitivity: "base" });
+  // Comparing mixed pairs as text would give 2 < 10 < 1a < 2. Group numbers first in ascending order.
+  return rows
+    .map((row) => {
+      const text = row[col] ?? "";
+      return { row, text, n: num(text) };
+    })
+    .sort((a, b) => {
+      const c = a.n === null ? (b.n === null ? compare(a.text, b.text) : 1) : b.n === null ? -1 : a.n - b.n;
+      return dir === "asc" ? c : -c;
+    })
+    .map((item) => item.row);
 }
 
 // ── Files ────────────────────────────────────────────────────────────────────
@@ -203,6 +258,51 @@ export function fileName(title: string, content: ArtifactContent | { kind: Artif
     canvas: "json",
   }[content.kind];
   return `${slug}.${ext}`;
+}
+
+/** Code files read in the code font; any other text in the app's. */
+export const CODE_EXT = new Set(
+  "ts tsx js jsx mjs cjs json py rb go rs java kt swift c h cc cpp hpp cs php sh bash zsh yml yaml toml sql css scss html xml vue svelte lua dart".split(
+    " ",
+  ),
+);
+
+/** A signed percentage ("+12%", "−3%"): its cell takes the up or down tone. */
+export const SIGNED_PERCENT = /^([+\-−])\s?\d[\d.,]*\s?%$/;
+/** A column of numbers, amounts or percentages lines up on the right. */
+const NUMBER = /^[+\-−]?\s?(?:[A-Z]{0,3}\$|€|£)?\s?\d[\d.,\s]*%?$/;
+
+/** Both apps show three columns and align them using only the visible rows. */
+export function coverTable(columns: string[], rows: string[][], limit: number) {
+  const cols = columns.slice(0, 3);
+  const shown = rows.slice(0, limit).map((row) => row.slice(0, cols.length));
+  const numeric = cols.map((_, j) => {
+    const cells = shown.map((r) => (r[j] ?? "").trim()).filter(Boolean);
+    return cells.length > 0 && cells.every((c) => NUMBER.test(c));
+  });
+  return { cols, shown, numeric };
+}
+
+/** Two identical rows or headings can still be siblings. Include the occurrence in their keys. */
+export function coverKeys(values: string[] | string[][]) {
+  const seen = new Map<string, number>();
+  return values.map((value) => {
+    const key = JSON.stringify(value);
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    return `${n}:${key}`;
+  });
+}
+
+/** A file's first nonempty lines, preserving their indentation. */
+export function previewLines(text: string, limit: number) {
+  if (limit <= 0) return [];
+  const out: string[] = [];
+  for (const [line] of text.matchAll(/[^\n]+/g)) {
+    if (line.trim()) out.push(line);
+    if (out.length === limit) break;
+  }
+  return out;
 }
 
 /** The start of a document for a tile's cover: at most `max` characters, cut at a line (never half a block's marks). */
@@ -239,7 +339,7 @@ export function parseDelimited(text: string, sep: string, limit: number): string
       cell = "";
     } else cell += ch;
   }
-  if (rows.length < limit && (cell || row.length)) rows.push([...row, cell]);
+  if (rows.length < limit && (cell || row.length || text.endsWith('"'))) rows.push([...row, cell]);
   return rows;
 }
 
@@ -247,7 +347,7 @@ export function parseDelimited(text: string, sep: string, limit: number): string
 export function documentPreview(markdown: string, lines = 3) {
   const out: string[] = [];
   let fenced = false;
-  for (const raw of markdown.split("\n")) {
+  for (const [raw] of markdown.matchAll(/[^\n]+/g)) {
     if (/^\s*```/.test(raw)) {
       fenced = !fenced;
       continue;

@@ -78,7 +78,7 @@ describe("detection", () => {
 describe("OpenMausBot", () => {
   test("package v2: agents, skills, rooms, routines, seed memory and connections all come", () => {
     const b = parseImport([fixture("sales-desk.openmaus.json")], { models: MODELS });
-    expect(b.format as string).toBe("dougbot.bundle");
+    expect(b.format).toBe("dougbot.bundle");
     expect(b.source).toEqual({
       app: "openmausbot",
       ref: "sales-desk",
@@ -1027,7 +1027,7 @@ describe("dougbot bundle", () => {
         }),
       },
     ]);
-    expect(legacy.format as string).toBe("dougbot.bundle");
+    expect(legacy.format).toBe("dougbot.bundle");
     expect(legacy.source.ref).toBe("agenteschat:org-1");
     expect(legacy.agents.map((a) => a.key)).toEqual(["a-1"]);
   });

@@ -498,6 +498,7 @@ describe("push delivery", () => {
       .values({
         orgId: f.org.id,
         agentId: f.agent.id,
+        ownerUserId: bia.id,
         channelId: f.general.id,
         threadRootId: crypto.randomUUID(),
         toolUseId: "toolu_1",
