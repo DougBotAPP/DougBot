@@ -2471,6 +2471,7 @@ export async function retrieveForRun(
       input.agentId,
       input.channelId,
       corrections.map((i) => i.id),
+      corrections,
     ).catch(() => {
       recallWarning("feedback");
       return new Map<string, number>();

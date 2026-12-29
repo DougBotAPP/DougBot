@@ -3679,6 +3679,53 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Mirrored scalar tool metadata on `agent_run_steps` so tool-name and success lookups read covering partial indexes
+  // without decompressing TOASTed `data` JSONB payloads. The trigger keeps raw/older inserts in sync with zero overhead
+  // when `appendSteps` supplies both columns.
+  `ALTER TABLE "agent_run_steps" ADD COLUMN IF NOT EXISTS "tool_name" text`,
+  `ALTER TABLE "agent_run_steps" ADD COLUMN IF NOT EXISTS "tool_error" boolean`,
+  `CREATE OR REPLACE FUNCTION dougbot_agent_run_steps_mirror_tool()
+  RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF NEW.tool_name IS NULL AND NEW.data->>'name' IS NOT NULL THEN
+      NEW.tool_name := NEW.data->>'name';
+    END IF;
+    IF NEW.kind = 'tool_result' AND NEW.tool_error IS NULL AND (NEW.data->>'isError') IN ('true', 'false') THEN
+      NEW.tool_error := (NEW.data->>'isError' = 'true');
+    END IF;
+    RETURN NEW;
+  END;
+  $$`,
+  `DO $mirror_tool_trg$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_trigger
+      WHERE tgname = 'dougbot_agent_run_steps_mirror_tool_trg'
+        AND tgrelid = 'agent_run_steps'::regclass
+    ) THEN
+      CREATE TRIGGER dougbot_agent_run_steps_mirror_tool_trg
+        BEFORE INSERT ON "agent_run_steps"
+        FOR EACH ROW
+        WHEN (NEW.kind IN ('tool_call', 'tool_result')
+          AND (NEW.tool_name IS NULL OR (NEW.kind = 'tool_result' AND NEW.tool_error IS NULL)))
+        EXECUTE FUNCTION dougbot_agent_run_steps_mirror_tool();
+    END IF;
+  END;
+  $mirror_tool_trg$`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_tool_result_ok_idx" ON "agent_run_steps" ("run_id", "org_id", "tool_name") WHERE "kind" = 'tool_result' AND "tool_error" = false AND "tool_name" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_tool_call_idx" ON "agent_run_steps" ("run_id", "org_id", "tool_name") WHERE "kind" = 'tool_call' AND "tool_name" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_org_tool_call_name_idx" ON "agent_run_steps" ("org_id", "tool_name", "run_id") WHERE "kind" = 'tool_call' AND "tool_name" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_tool_legacy_idx" ON "agent_run_steps" ("run_id", "org_id", "kind") WHERE "kind" IN ('tool_call', 'tool_result') AND "tool_name" IS NULL`,
+  // Resumed CLI session turns probe recent non-undone `memory.saved` receipts per agent.
+  `CREATE INDEX IF NOT EXISTS "agent_actions_memory_saved_idx" ON "agent_actions" ("org_id", "agent_id", "created_at" DESC) WHERE "kind" = 'memory.saved' AND "undone_at" IS NULL`,
+  // Portal agent queue reads: open portal tasks, latest `agent_asked` per issue/message, parked wakes and active thread runs.
+  `CREATE INDEX IF NOT EXISTS "issues_org_portal_open_idx" ON "issues" ("org_id", "id", "due_date") WHERE ("source"->>'type') = 'portal' AND "status" NOT IN ('done', 'canceled')`,
+  `CREATE INDEX IF NOT EXISTS "issue_activity_agent_asked_issue_idx" ON "issue_activity" ("org_id", "issue_id", ("data"->>'agentId'), "created_at" DESC) WHERE "event" = 'agent_asked'`,
+  `CREATE INDEX IF NOT EXISTS "issue_activity_agent_asked_msg_idx" ON "issue_activity" ("org_id", ("data"->>'messageId'), "created_at" DESC) WHERE "event" = 'agent_asked'`,
+  `CREATE INDEX IF NOT EXISTS "outbox_portal_parked_idx" ON "outbox" ("org_id", ("payload"->>'agentId'), ("payload"->>'messageId'), "status") WHERE "kind" = 'agent_inbox.deliver' AND "status" IN ('pending', 'processing')`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_active_thread_idx" ON "agent_runs" ("org_id", "agent_id", "channel_id", "thread_root_id") WHERE "status" IN ('queued', 'running')`,
+  // Correction feedback probes a correcting person's +1/-1 votes with a covering index-only scan.
+  `CREATE INDEX IF NOT EXISTS "message_reactions_org_user_vote_idx" ON "message_reactions" ("org_id", "user_id", "message_id", "reaction") WHERE "user_id" IS NOT NULL AND "reaction" IN ('+1', '-1')`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

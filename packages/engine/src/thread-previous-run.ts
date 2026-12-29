@@ -55,17 +55,29 @@ export async function previousThreadRun(
       autoModel: model ? sql<unknown>`${r.transcript}->'autoModel'` : sql`null`,
       successes: history
         ? sql<string[] | null>`case when ${r.status} = 'done' then (
-          select json_agg(distinct s.data->>'name') from agent_run_steps s
-          where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_result'
-            and s.data->>'name' is not null and s.data->>'isError' = 'false'
+          select json_agg(distinct s.tool_name) from (
+            select s.tool_name from agent_run_steps s
+            where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_result'
+              and s.tool_error = false and s.tool_name is not null
+            union all
+            select s.data->>'name' as tool_name from agent_run_steps s
+            where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_result'
+              and s.tool_name is null and s.data->>'name' is not null and s.data->>'isError' = 'false'
+          ) s
         ) end`
         : sql<null>`null`,
       tools: tools
         ? sql<string[] | null>`case when ${first} then (
-        select json_agg(distinct s.data->>'name') from agent_run_steps s
-        where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_call'
-          and s.data->>'name' is not null
-      ) end`
+          select json_agg(distinct s.tool_name) from (
+            select s.tool_name from agent_run_steps s
+            where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_call'
+              and s.tool_name is not null
+            union all
+            select s.data->>'name' as tool_name from agent_run_steps s
+            where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_call'
+              and s.tool_name is null and s.data->>'name' is not null
+          ) s
+        ) end`
         : sql<null>`null`,
     })
     .from(r)

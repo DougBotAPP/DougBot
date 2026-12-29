@@ -382,6 +382,10 @@ export const messageReactions = pgTable(
     uniqueIndex("message_reactions_user").on(t.messageId, t.userId, t.reaction).where(sql`${t.userId} is not null`),
     uniqueIndex("message_reactions_agent").on(t.messageId, t.agentId, t.reaction).where(sql`${t.agentId} is not null`),
     index().on(t.orgId, t.messageId),
+    // Covering partial index for a person's +1/-1 feedback votes (`correctionFeedback`; `EXTRA_COLUMNS`).
+    index("message_reactions_org_user_vote_idx")
+      .on(t.orgId, t.userId, t.messageId, t.reaction)
+      .where(sql`${t.userId} is not null and ${t.reaction} in ('+1', '-1')`),
     check("message_reactions_one_reactor", sql`(${t.userId} is null) <> (${t.agentId} is null)`),
   ],
 );

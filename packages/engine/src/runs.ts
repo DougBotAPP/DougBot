@@ -834,14 +834,26 @@ export async function steeredMessageIds(db: Executor, orgId: string, scope: stri
 }
 
 type StepRun = Pick<AgentRun, "id" | "orgId">;
-type Step = { kind: StepKind; data: string };
+type Step = { kind: StepKind; data: string; toolName: string | null; toolError: boolean | null };
 const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, { orgId, id }, steps));
+
+/** Scalar `tool_name` / `tool_error` mirrored out of `data` so covering partial indexes avoid TOAST reads. */
+function mirroredToolMeta(kind: StepKind, data: Record<string, unknown>) {
+  if (kind !== "tool_call" && kind !== "tool_result") return { toolName: null, toolError: null };
+  const rawName = data.name;
+  const toolName = rawName !== null && rawName !== undefined && typeof rawName !== "object" ? String(rawName) : null;
+  if (kind !== "tool_result") return { toolName, toolError: null };
+  const rawErr = data.isError;
+  const toolError = typeof rawErr === "boolean" ? rawErr : rawErr === "true" ? true : rawErr === "false" ? false : null;
+  return { toolName, toolError };
+}
 
 /** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
 export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
   if (kind === "context" && "steeredMessageIds" in data) markOrgResource(run.orgId, "steeredSteps");
-  const step = { kind, data: pgSafeStringify(data) };
+  const { toolName, toolError } = mirroredToolMeta(kind, data);
+  const step: Step = { kind, data: pgSafeStringify(data), toolName, toolError };
   if (kind === "tool_call" || kind === "tool_result") return appendTools(db, run.orgId, run.id, step);
   return appendSteps(db, run, [step]);
 }
@@ -849,16 +861,16 @@ export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, dat
 /** Never fill a hole behind a reader's cursor. All offsets in a statement use the same snapshot of the maximum. */
 async function appendSteps(db: Executor, run: StepRun, steps: Step[]) {
   const rows = steps.map(
-    ({ kind, data }, i) =>
-      sql`(${Bun.randomUUIDv7()}::uuid, ${i + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb)`,
+    ({ kind, data, toolName, toolError }, i) =>
+      sql`(${Bun.randomUUIDv7()}::uuid, ${i + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb, ${toolName}::text, ${toolError}::boolean)`,
   );
   // A single row can skip a conflict inside an open transaction. A group must roll back together to keep its order.
   const insert = sql`
-    insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data)
+    insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data, tool_name, tool_error)
     select step.id, ${run.orgId}, ${run.id},
       (select coalesce(max(seq), 0) from ${agentRunSteps} where run_id = ${run.id}) + step.position,
-      step.kind, step.data
-    from (values ${sql.join(rows, sql`,`)}) as step(id, position, kind, data)
+      step.kind, step.data, step.tool_name, step.tool_error
+    from (values ${sql.join(rows, sql`,`)}) as step(id, position, kind, data, tool_name, tool_error)
     ${rows.length === 1 ? sql`on conflict (run_id, seq) do nothing` : sql``}
     returning seq`;
   for (let i = 0; i < STEP_TRIES; i++) {

@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, gte, inArray, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
 import { invalidateChannelLatest } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { NotFoundError, ValidationError } from "../errors";
@@ -82,6 +82,36 @@ export function correctionContent(reply: string, correction: string) {
   return `A person corrected "${excerpt(reply).replaceAll('"', "”")}": ${correction}`;
 }
 
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PARTITION_SLACK_MS = 60_000;
+
+function uuidv7TimestampMs(id: string): number | null {
+  if (!UUIDV7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function messagePartitionBounds(ids: readonly string[]): { min: Date; max: Date } | null {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    const ms = uuidv7TimestampMs(id);
+    if (ms === null) return null;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  return Number.isFinite(min)
+    ? { min: new Date(min - PARTITION_SLACK_MS), max: new Date(max + PARTITION_SLACK_MS) }
+    : null;
+}
+
+export interface CorrectionFeedbackItem {
+  id: string;
+  agentId: string | null;
+  createdByKind: string;
+  createdById: string | null;
+}
+
 // A vote on a later reply is weak evidence, not proof of causation. Count only
 // the correcting person's current votes in this channel, once per run and sign.
 // Removed reactions, deleted replies and agent reactions contribute nothing.
@@ -91,53 +121,132 @@ export async function correctionFeedback(
   agentId: string,
   channelId: string,
   ids: string[],
+  prefetched?: readonly CorrectionFeedbackItem[],
 ) {
   const scores = new Map<string, number>();
   if (!ids.length) return scores;
-  const rows = await db
+  const wanted = new Set(ids);
+  const entries: { id: string; createdById: string }[] = [];
+  if (prefetched) {
+    const seen = new Set<string>();
+    for (const item of prefetched) {
+      if (
+        wanted.has(item.id) &&
+        !seen.has(item.id) &&
+        item.agentId === agentId &&
+        item.createdByKind === "person" &&
+        item.createdById
+      ) {
+        seen.add(item.id);
+        entries.push({ id: item.id, createdById: item.createdById });
+      }
+    }
+  } else {
+    const rows = await db
+      .select({ id: contextItems.id, createdById: contextItems.createdById })
+      .from(contextItems)
+      .where(
+        and(
+          eq(contextItems.orgId, orgId),
+          eq(contextItems.agentId, agentId),
+          eq(contextItems.createdByKind, "person"),
+          isNotNull(contextItems.createdById),
+          inArray(contextItems.id, ids),
+        ),
+      );
+    for (const row of rows) {
+      if (row.createdById) entries.push({ id: row.id, createdById: row.createdById });
+    }
+  }
+  if (entries.length === 0) return scores;
+
+  // Step 1: Probe `message_reactions` via its covering partial index for human +1/-1 votes.
+  // Early-returns when no correcting person voted, avoiding all `messages` partitions and `context_usage`.
+  const userIds = [...new Set(entries.map((e) => e.createdById))];
+  const votes = await db
     .select({
-      id: contextItems.id,
-      positive:
-        sql<number>`count(distinct ${contextUsage.runId}) filter (where ${messageReactions.reaction} = '+1')`.mapWith(
-          Number,
-        ),
-      negative:
-        sql<number>`count(distinct ${contextUsage.runId}) filter (where ${messageReactions.reaction} = '-1')`.mapWith(
-          Number,
-        ),
+      messageId: messageReactions.messageId,
+      userId: messageReactions.userId,
+      reaction: messageReactions.reaction,
     })
-    .from(contextItems)
-    .innerJoin(contextUsage, and(eq(contextUsage.orgId, orgId), eq(contextUsage.itemId, contextItems.id)))
-    .innerJoin(
-      messages,
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.agentRunId, contextUsage.runId),
-        eq(messages.channelId, channelId),
-        eq(messages.authorAgentId, agentId),
-        isNull(messages.deletedAt),
-      ),
-    )
-    .innerJoin(
-      messageReactions,
+    .from(messageReactions)
+    .where(
       and(
         eq(messageReactions.orgId, orgId),
-        eq(messageReactions.messageId, messages.id),
-        eq(messageReactions.userId, contextItems.createdById),
+        isNotNull(messageReactions.userId),
+        inArray(messageReactions.userId, userIds),
         inArray(messageReactions.reaction, ["+1", "-1"]),
+      ),
+    );
+  if (votes.length === 0) return scores;
+
+  const votesByMsgUser = new Map<string, { pos: boolean; neg: boolean }>();
+  const msgIdSet = new Set<string>();
+  for (const v of votes) {
+    if (!v.userId) continue;
+    msgIdSet.add(v.messageId);
+    const key = `${v.messageId}\0${v.userId}`;
+    let entry = votesByMsgUser.get(key);
+    if (!entry) {
+      entry = { pos: false, neg: false };
+      votesByMsgUser.set(key, entry);
+    }
+    if (v.reaction === "+1") entry.pos = true;
+    else if (v.reaction === "-1") entry.neg = true;
+  }
+  const msgIds = [...msgIdSet];
+  if (msgIds.length === 0) return scores;
+
+  // Step 2: Derive UUIDv7 `[minTs - 60s, maxTs + 60s]` bounds to prune `messages` partitions and join only `context_usage`.
+  const bounds = messagePartitionBounds(msgIds);
+  const itemIds = entries.map((e) => e.id);
+  const usedRows = await db
+    .select({
+      itemId: contextUsage.itemId,
+      runId: contextUsage.runId,
+      messageId: messages.id,
+    })
+    .from(messages)
+    .innerJoin(
+      contextUsage,
+      and(
+        eq(contextUsage.orgId, orgId),
+        eq(contextUsage.runId, messages.agentRunId),
+        inArray(contextUsage.itemId, itemIds),
       ),
     )
     .where(
       and(
-        eq(contextItems.orgId, orgId),
-        eq(contextItems.agentId, agentId),
-        eq(contextItems.createdByKind, "person"),
-        inArray(contextItems.id, ids),
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        eq(messages.authorAgentId, agentId),
+        isNull(messages.deletedAt),
+        isNotNull(messages.agentRunId),
+        inArray(messages.id, msgIds),
+        ...(bounds ? [gte(messages.createdAt, bounds.min), lte(messages.createdAt, bounds.max)] : []),
       ),
-    )
-    .groupBy(contextItems.id);
-  for (const { id, positive, negative } of rows)
+    );
+
+  const creatorByItem = new Map(entries.map((e) => [e.id, e.createdById]));
+  const runsByItem = new Map<string, { pos: Set<string>; neg: Set<string> }>();
+  for (const row of usedRows) {
+    const creator = creatorByItem.get(row.itemId);
+    if (!creator) continue;
+    const vote = votesByMsgUser.get(`${row.messageId}\0${creator}`);
+    if (!vote) continue;
+    let counts = runsByItem.get(row.itemId);
+    if (!counts) {
+      counts = { pos: new Set<string>(), neg: new Set<string>() };
+      runsByItem.set(row.itemId, counts);
+    }
+    if (vote.pos) counts.pos.add(row.runId);
+    if (vote.neg) counts.neg.add(row.runId);
+  }
+  for (const [id, { pos, neg }] of runsByItem) {
+    const positive = pos.size;
+    const negative = neg.size;
     scores.set(id, (0.02 * (positive - negative)) / (positive + negative + 2));
+  }
   return scores;
 }
 

@@ -60,9 +60,15 @@ export async function memoryScorecard(
       used as (select distinct u.run_id from context_usage u join context_items i on i.id = u.item_id
         where u.org_id = ${orgId}::uuid and u.run_id in (select id from runs)
           and i.kind = 'note' and 'howto' = any(string_to_array(i.subject_key, ' '))),
-      writers as (select distinct s.run_id from agent_run_steps s join agent_runs r on r.id = s.run_id
-        where s.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and s.kind = 'tool_call'
-          and s.data->>'name' = 'save_how_to'),
+      writers as (
+        select distinct s.run_id from agent_run_steps s join agent_runs r on r.id = s.run_id
+        where s.org_id = ${orgId}::uuid and r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid
+          and s.kind = 'tool_call' and s.tool_name = 'save_how_to'
+        union
+        select distinct s.run_id from agent_run_steps s join agent_runs r on r.id = s.run_id
+        where s.org_id = ${orgId}::uuid and r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid
+          and s.kind = 'tool_call' and s.tool_name is null and s.data->>'name' = 'save_how_to'
+      ),
       cost as (select u.run_id, sum(u.cost_nano_usd)::float8 as c from usage_records u
         where u.org_id = ${orgId}::uuid and u.run_id in (select run_id from used union select run_id from writers)
         group by u.run_id),
@@ -74,9 +80,22 @@ export async function memoryScorecard(
         coalesce((select avg(c) from cost where run_id in (select run_id from used)), 0)::float8 as used_cost,
         coalesce((select avg(c) from cost where run_id in (select run_id from writers)), 0)::float8 as writers_cost,
         (select count(*) from context_usage u where u.run_id in (select id from runs))::int as sent,
-        (select count(*) from agent_run_steps s join context_usage u
-          on u.run_id = s.run_id and u.item_id::text = s.data->'input'->>'item_id'
-          where s.run_id in (select id from runs) and s.kind = 'tool_call' and s.data->>'name' = 'expand')::int as opened,
+        ((select count(*) from agent_run_steps s join context_usage u
+          on u.run_id = s.run_id
+            and u.item_id = (case
+              when (s.data->'input'->>'item_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+              then (s.data->'input'->>'item_id')::uuid
+            end)
+          where s.org_id = ${orgId}::uuid and s.run_id in (select id from runs)
+            and s.kind = 'tool_call' and s.tool_name = 'expand')
+        + (select count(*) from agent_run_steps s join context_usage u
+          on u.run_id = s.run_id
+            and u.item_id = (case
+              when (s.data->'input'->>'item_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+              then (s.data->'input'->>'item_id')::uuid
+            end)
+          where s.org_id = ${orgId}::uuid and s.run_id in (select id from runs)
+            and s.kind = 'tool_call' and s.tool_name is null and s.data->>'name' = 'expand'))::int as opened,
         (select count(*) from refused)::int as refused,
         (select count(*) from refused where run_id in (select id from runs where arm = 'with'))::int as with_refused`),
   );
