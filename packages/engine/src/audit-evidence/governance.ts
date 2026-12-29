@@ -1,10 +1,11 @@
 import { and, asc, type Database, eq, gte, inArray, lt, schema } from "@dougbot/db";
 import {
+  type AiConnectionGrant,
   aiInventory,
-  getAccessReview,
   humanOversight,
   listAccessReviews,
   listAiIncidents,
+  loadAgentReach,
   monthKey,
   OVERSIGHT_MONTHS_MAX,
   providerDataFlows,
@@ -12,6 +13,7 @@ import {
   reviewDueAt,
   scoreImpactAssessment,
 } from "../ai-governance";
+import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
 import { type AuditSigningKey, verifyAuditChain } from "../audit-chain";
 import type { EvidenceRange, EvidenceSignature, EvidenceSources } from "./sources";
 
@@ -51,8 +53,10 @@ export const DATA_FLOWS_NOTE =
 
 /** Signs with the server's audit key (Ed25519): the manifest's UTF-8 text as the key signs a checkpoint's. */
 export function signerOf(key: () => Promise<AuditSigningKey>): EvidenceSources["sign"] {
+  let loaded: Promise<AuditSigningKey> | undefined;
+  const getKey = () => (loaded ??= key());
   return async (bytes): Promise<EvidenceSignature> => {
-    const k = await key();
+    const k = await getKey();
     return {
       algorithm: "ed25519",
       signature: k.sign(new TextDecoder().decode(bytes)),
@@ -74,10 +78,13 @@ export function governanceEvidenceSources(
   | "oversight"
   | "providerDataFlows"
   | "incidents"
+  | "signingKeyId"
   | "sign"
 > {
   const { actorId } = ctx;
   const now = () => ctx.now?.() ?? new Date();
+  let loadedKey: Promise<AuditSigningKey> | undefined;
+  const getKey = () => (loadedKey ??= ctx.signingKey());
   // The agents this reader sees, asked once per pack: the assessments are theirs.
   const inventories = new Map<string, ReturnType<typeof aiInventory>>();
   const seenIn = (orgId: string) => {
@@ -91,7 +98,7 @@ export function governanceEvidenceSources(
   return {
     integrity: async (orgId) => {
       await requireGovernanceReader(db, actorId, orgId);
-      const key = await ctx.signingKey();
+      const key = await getKey();
       return { available: true, ...(await verifyAuditChain(db, orgId, {}, { publicKey: key.publicKey })) };
     },
     inventory: async (orgId) => ({ available: true, agents: await seenIn(orgId) }),
@@ -129,14 +136,67 @@ export function governanceEvidenceSources(
     },
     accessReviews: async (orgId, range) => {
       const summaries = (await listAccessReviews(db, actorId, orgId)).filter((r) => overlaps(r, range));
-      const reviews = [];
-      for (const s of summaries.reverse()) {
-        const detail = await getAccessReview(db, actorId, orgId, s.id);
-        reviews.push({
-          review: detail.review,
-          items: detail.items.map(({ canDecide, cuttable, currentlyGranted, ...item }) => item),
-        });
+      if (summaries.length === 0) return { available: true, reviews: [] };
+      const ordered = summaries.reverse();
+      const reviewIds = ordered.map((s) => s.id);
+      const { accessReviewItems, agents } = schema;
+      const [membership, allItems] = await Promise.all([
+        requireGovernanceReader(db, actorId, orgId),
+        db
+          .select()
+          .from(accessReviewItems)
+          .where(and(eq(accessReviewItems.orgId, orgId), inArray(accessReviewItems.reviewId, reviewIds)))
+          .orderBy(asc(accessReviewItems.agentId), asc(accessReviewItems.scope)),
+      ]);
+      const agentIds = [...new Set(allItems.map((i) => i.agentId))];
+      const agentRows = agentIds.length
+        ? await db
+            .select({ id: agents.id, name: agents.name, ...ACCESS_COLUMNS })
+            .from(agents)
+            .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
+        : [];
+      const shown = new Map(agentRows.filter((a) => listsAgentTo(a, actorId, membership)).map((a) => [a.id, a]));
+      const shownIds = [...shown.keys()];
+      const reach = shownIds.length ? await loadAgentReach(db, orgId, shownIds) : new Map();
+      const itemsByReview = new Map<string, typeof allItems>();
+      for (const item of allItems) {
+        const list = itemsByReview.get(item.reviewId);
+        if (list) list.push(item);
+        else itemsByReview.set(item.reviewId, [item]);
       }
+      const reviews = ordered.map((review) => {
+        const reviewItems = itemsByReview.get(review.id) ?? [];
+        const reviewAgentIds = new Set<string>();
+        for (const i of reviewItems) if (shown.has(i.agentId)) reviewAgentIds.add(i.agentId);
+        const connection = new Map<string, AiConnectionGrant>();
+        for (const agentId of reviewAgentIds) {
+          const r = reach.get(agentId);
+          if (r) for (const c of r.connections) connection.set(c.connectionId, c);
+        }
+        return {
+          review,
+          items: reviewItems.flatMap((i) => {
+            const agent = shown.get(i.agentId);
+            if (!agent) return [];
+            const c = i.connectionId ? connection.get(i.connectionId) : undefined;
+            return [
+              {
+                id: i.id,
+                agentId: i.agentId,
+                agentName: agent.name,
+                connectionId: i.connectionId,
+                connectionLabel: c?.label ?? null,
+                connectionKind: c?.kind ?? null,
+                connector: c?.connector ?? null,
+                scope: i.scope,
+                decision: i.decision,
+                decidedBy: i.decidedBy,
+                decidedAt: i.decidedAt?.toISOString() ?? null,
+              },
+            ];
+          }),
+        };
+      });
       return { available: true, reviews };
     },
     oversight: async (orgId, range) => {
@@ -160,6 +220,7 @@ export function governanceEvidenceSources(
       };
     },
     incidents: async (orgId) => ({ available: true, incidents: await listAiIncidents(db, actorId, orgId) }),
-    sign: signerOf(ctx.signingKey),
+    signingKeyId: async () => (await getKey()).keyId,
+    sign: signerOf(getKey),
   };
 }

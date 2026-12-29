@@ -969,30 +969,75 @@ export async function getGovernanceOverview(
   if (!canAccessGovernance(membership)) {
     throw new ForbiddenError("Only administrators see the workspace's governance", "guardrails.forbidden");
   }
-  const config = await getGuardrailsConfig(db, orgId);
-  const [settings] = await db
-    .select({
-      approvalsLevel: organizationSettings.approvalsLevel,
-      separateOperation: organizationSettings.separateOperation,
-      keptNames: organizationSettings.keptNames,
-    })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 3600_000);
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 3600_000);
+
+  const [settingsRows, agentRows, rules, roomsRes, countsRes, recentRes] = await Promise.all([
+    db
+      .select({
+        guardrails: organizationSettings.guardrails,
+        approvalsLevel: organizationSettings.approvalsLevel,
+        separateOperation: organizationSettings.separateOperation,
+        keptNames: organizationSettings.keptNames,
+      })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId)),
+    db
+      .select({
+        id: agents.id,
+        name: agents.name,
+        handle: agents.handle,
+        approvalsLevel: agents.approvalsLevel,
+        approvalsLevelOwn: agents.approvalsLevelOwn,
+        autonomyBrakes: agents.autonomyBrakes,
+        ...ACCESS_COLUMNS,
+      })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt)))
+      .orderBy(agents.name),
+    db
+      .select({ agentId: approvalRules.agentId, ownerUserId: connectorConnections.ownerUserId })
+      .from(approvalRules)
+      .leftJoin(connectorConnections, eq(connectorConnections.id, approvalRules.connectionId))
+      .where(eq(approvalRules.orgId, orgId)),
+    db.execute(sql`
+      select count(*) filter (where ${channels.isolated})::int as isolated,
+             count(*) filter (where ${channels.browserMode} <> 'members')::int as browser
+      from ${channels}
+      where ${channels.orgId} = ${orgId} and ${channels.kind} = 'channel'
+        and ${channels.deletedAt} is null and ${channels.archivedAt} is null
+    `),
+    db.execute(sql`
+      select count(*)::int as "totalGuardrailEvents",
+             count(*) filter (where ${EVENT.dlp})::int as "dlpDetections",
+             count(*) filter (where ${EVENT.dlpBlock})::int as "dlpBlocks",
+             count(*) filter (where ${EVENT.dlpRedact})::int as "dlpRedactions",
+             count(*) filter (where ${EVENT.domain})::int as "domainBlocks",
+             count(*) filter (where ${EVENT.outbound})::int as "outboundBlocks",
+             count(*) filter (where ${EVENT.injection})::int as "promptInjections",
+             count(*) filter (where ${EVENT.policy})::int as "policyRefusals",
+             count(*) filter (where ${EVENT.usageCap})::int as "usageCaps",
+             count(*) filter (where ${EVENT.denied})::int as "approvalsDenied"
+      from ${auditLog} a
+      where a.org_id = ${orgId} and a.created_at >= ${weekAgo.toISOString()}::timestamptz
+        and ${ANY_EVENT} and not ${EVENT.config}
+    `),
+    db.execute(sql`
+      select a.id, a.created_at, a.action, a.actor_type, a.actor_id, a.details, a.outcome,
+             u.name as person, ag.name as agent
+      from ${auditLog} a
+      left join ${users} u on a.actor_type = 'person' and u.id = a.actor_id
+      left join ${agents} ag on a.actor_type = 'agent' and ag.org_id = a.org_id and ag.id::text = a.actor_id
+      where a.org_id = ${orgId} and a.created_at >= ${monthAgo.toISOString()}::timestamptz and ${ANY_EVENT}
+      order by a.id desc
+      limit 20
+    `),
+  ]);
+
+  const [settings] = settingsRows;
+  const config = normalizeGuardrails(settings?.guardrails);
   const approvalsDefault = settings?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL;
 
-  const agentRows = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      handle: agents.handle,
-      approvalsLevel: agents.approvalsLevel,
-      approvalsLevelOwn: agents.approvalsLevelOwn,
-      autonomyBrakes: agents.autonomyBrakes,
-      ...ACCESS_COLUMNS,
-    })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt)))
-    .orderBy(agents.name);
   const visible = agentRows.filter((a) => listsAgentTo(a, actorId, membership));
   const paused = new Set(config.pause.agentIds);
   const agentLevels = visible.map((a) => ({
@@ -1021,45 +1066,14 @@ export async function getGovernanceOverview(
       };
     });
 
-  const visibleIds = visible.map((a) => a.id);
-  const rules = visibleIds.length
-    ? await db
-        .select({ ownerUserId: connectorConnections.ownerUserId })
-        .from(approvalRules)
-        .leftJoin(connectorConnections, eq(connectorConnections.id, approvalRules.connectionId))
-        .where(and(eq(approvalRules.orgId, orgId), inArray(approvalRules.agentId, visibleIds)))
-    : [];
+  const visibleIds = new Set(visible.map((a) => a.id));
   // Someone else's own connection: its tools are theirs to know of (ADR 0099 addendum), as `listApprovalRules`.
-  const approvalRulesCount = rules.filter((r) => !r.ownerUserId || r.ownerUserId === actorId).length;
+  const approvalRulesCount = rules.filter(
+    (r) => visibleIds.has(r.agentId) && (!r.ownerUserId || r.ownerUserId === actorId),
+  ).length;
 
-  const [rooms] = rowsOf<{ isolated: number; browser: number }>(
-    await db.execute(sql`
-      select count(*) filter (where ${channels.isolated})::int as isolated,
-             count(*) filter (where ${channels.browserMode} <> 'members')::int as browser
-      from ${channels}
-      where ${channels.orgId} = ${orgId} and ${channels.kind} = 'channel'
-        and ${channels.deletedAt} is null and ${channels.archivedAt} is null
-    `),
-  );
-
-  const weekAgo = new Date(now.getTime() - 7 * 24 * 3600_000);
-  const [counts] = rowsOf<Record<keyof GovernanceStats, number>>(
-    await db.execute(sql`
-      select count(*)::int as "totalGuardrailEvents",
-             count(*) filter (where ${EVENT.dlp})::int as "dlpDetections",
-             count(*) filter (where ${EVENT.dlpBlock})::int as "dlpBlocks",
-             count(*) filter (where ${EVENT.dlpRedact})::int as "dlpRedactions",
-             count(*) filter (where ${EVENT.domain})::int as "domainBlocks",
-             count(*) filter (where ${EVENT.outbound})::int as "outboundBlocks",
-             count(*) filter (where ${EVENT.injection})::int as "promptInjections",
-             count(*) filter (where ${EVENT.policy})::int as "policyRefusals",
-             count(*) filter (where ${EVENT.usageCap})::int as "usageCaps",
-             count(*) filter (where ${EVENT.denied})::int as "approvalsDenied"
-      from ${auditLog} a
-      where a.org_id = ${orgId} and a.created_at >= ${weekAgo.toISOString()}::timestamptz
-        and ${ANY_EVENT} and not ${EVENT.config}
-    `),
-  );
+  const [rooms] = rowsOf<{ isolated: number; browser: number }>(roomsRes);
+  const [counts] = rowsOf<Record<keyof GovernanceStats, number>>(countsRes);
   const stats7d: GovernanceStats = {
     totalGuardrailEvents: Number(counts?.totalGuardrailEvents ?? 0),
     dlpDetections: Number(counts?.dlpDetections ?? 0),
@@ -1073,7 +1087,6 @@ export async function getGovernanceOverview(
     approvalsDenied: Number(counts?.approvalsDenied ?? 0),
   };
 
-  const monthAgo = new Date(now.getTime() - 30 * 24 * 3600_000);
   const recent = rowsOf<{
     id: string;
     created_at: string | Date;
@@ -1084,18 +1097,7 @@ export async function getGovernanceOverview(
     outcome: string | null;
     person: string | null;
     agent: string | null;
-  }>(
-    await db.execute(sql`
-      select a.id, a.created_at, a.action, a.actor_type, a.actor_id, a.details, a.outcome,
-             u.name as person, ag.name as agent
-      from ${auditLog} a
-      left join ${users} u on a.actor_type = 'person' and u.id = a.actor_id
-      left join ${agents} ag on a.actor_type = 'agent' and ag.org_id = a.org_id and ag.id::text = a.actor_id
-      where a.org_id = ${orgId} and a.created_at >= ${monthAgo.toISOString()}::timestamptz and ${ANY_EVENT}
-      order by a.id desc
-      limit 20
-    `),
-  );
+  }>(recentRes);
   const recentEvents: GovernanceEvent[] = recent.map((r) => {
     const details = r.details ?? {};
     const kind = eventKind(r.action, details, r.outcome);

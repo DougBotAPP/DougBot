@@ -1033,7 +1033,14 @@ export async function resolveApps(db: Executor, orgId: string, names: string[]) 
  */
 export async function accessMatrix(db: Database, actorId: string, orgId: string) {
   const membership = await requirePermission(db, actorId, orgId, "manage_agents");
-  const catalog = await orgToolCatalog(db, orgId);
+  const [catalog, rawAgents] = await Promise.all([
+    orgToolCatalog(db, orgId),
+    db
+      .select({ id: agents.id, name: agents.name, handle: agents.handle, ...REACH_COLUMNS })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
+      .orderBy(asc(agents.createdAt)),
+  ]);
   const tools: (Omit<AccessTool, "state"> & { group: string; key: string })[] = [
     ...Object.entries(BUILTIN_TOOLS).flatMap(([scope, names]) =>
       names.map((name) => ({ ...builtinInfo(name, scope), group: "agentes", key: `builtin|${name}` })),
@@ -1050,13 +1057,7 @@ export async function accessMatrix(db: Database, actorId: string, orgId: string)
       ),
     ),
   ];
-  const agentRows = (
-    await db
-      .select({ id: agents.id, name: agents.name, handle: agents.handle, ...REACH_COLUMNS })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
-      .orderBy(asc(agents.createdAt))
-  )
+  const agentRows = rawAgents
     .filter((a) => managesAgent(a, actorId, membership))
     .map((a) => ({ id: a.id, name: a.name, handle: a.handle }));
   const grants = agentRows.length
@@ -1070,9 +1071,19 @@ export async function accessMatrix(db: Database, actorId: string, orgId: string)
           ),
         )
     : [];
+  const grantedByAgent = new Map<string, Set<string>>();
+  for (const g of grants) {
+    let set = grantedByAgent.get(g.agentId);
+    if (!set) {
+      set = new Set();
+      grantedByAgent.set(g.agentId, set);
+    }
+    set.add(grantKey(g.connectionId, g.scope));
+  }
+  const empty = new Set<string>();
   const cells: Record<string, Record<string, AccessState>> = {};
   for (const a of agentRows) {
-    const granted = new Set(grants.filter((g) => g.agentId === a.id).map((g) => grantKey(g.connectionId, g.scope)));
+    const granted = grantedByAgent.get(a.id) ?? empty;
     cells[a.id] = Object.fromEntries(tools.map((t) => [t.key, toolAccess(granted, t)]));
   }
   return { agents: agentRows, tools, cells };
@@ -1097,14 +1108,16 @@ export async function pendingConnectors(
   offeredToolNames: Set<string>,
   agentId: string,
 ): Promise<PendingConnector[]> {
-  const live = (await activeConnections(db, orgId))
-    .filter((c) => c.ownerUserId === null)
-    .map((c) => ({ id: c.id, status: c.status }));
+  const [connections, keys, catalog] = await Promise.all([
+    activeConnections(db, orgId),
+    grantedScopeKeys(db, orgId, agentId),
+    orgToolCatalog(db, orgId),
+  ]);
+  const live = connections.filter((c) => c.ownerUserId === null).map((c) => ({ id: c.id, status: c.status }));
   if (live.length === 0) return [];
   const status = new Map(live.map((c) => [c.id, c.status]));
-  const keys = await grantedScopeKeys(db, orgId, agentId);
   const out: PendingConnector[] = [];
-  for (const c of await orgToolCatalog(db, orgId)) {
+  for (const c of catalog) {
     const tools = c.scopes.flatMap((s) => s.tools);
     const reached = tools.some((t) => offeredToolNames.has(t.name));
     if (!reached && c.connectionId && status.get(c.connectionId) === "needs_reconnect") {

@@ -17,7 +17,7 @@ import {
 } from "@dougbot/db";
 import { setsCredential } from "@dougbot/ui/names";
 import { getAgent } from "../agents";
-import { agentIdsSeen, isPlaybook, readsPlaybook, seesAgentDetails } from "../audience";
+import { ACCESS_COLUMNS, agentIdsSeen, isPlaybook, readsPlaybook, seesAgentDetails } from "../audience";
 import { caches, howToPresenceKey, rulesPresenceKey, strategiesPresenceKey, teamMemoryPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -764,7 +764,7 @@ export async function listOrgMemoryRows(db: Database, actorId: string, orgId: st
   const membership = await requirePermission(db, actorId, orgId, "read");
   const visible = await userVisibleChannels(db, orgId, actorId);
   const rows = await db
-    .select({ item: contextItems, agent: agents })
+    .select({ item: contextItems, agent: { builtin: agents.builtin, ...ACCESS_COLUMNS } })
     .from(contextItems)
     .innerJoin(agents, and(eq(agents.id, contextItems.agentId), isNull(agents.archivedAt)))
     .where(

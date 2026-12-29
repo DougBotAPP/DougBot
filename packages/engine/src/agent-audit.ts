@@ -458,8 +458,14 @@ const CONTENT_TOOLS = /^(create_issue|update_issue|comment_issue|create_wiki_pag
 
 type AuditLogRow = typeof auditLog.$inferSelect;
 
+/** Rows that carry the fields `hiddenFrom` and `shownDetails` inspect. */
+type AuditDetailRow = Pick<
+  AuditLogRow,
+  "id" | "createdAt" | "actorType" | "actorId" | "action" | "targetType" | "targetId" | "channelId" | "details"
+>;
+
 /** The task or wiki page a row is about, when it says. */
-function subjectOf(r: AuditLogRow): ToolCallSubject | null {
+function subjectOf(r: AuditDetailRow): ToolCallSubject | null {
   if (r.action === TOOL_CALL) return (r.details.about as ToolCallSubject | undefined) ?? null;
   return r.targetId && (r.targetType === "issue" || r.targetType === "wiki_page")
     ? { type: r.targetType, id: r.targetId }
@@ -471,12 +477,17 @@ function subjectOf(r: AuditLogRow): ToolCallSubject | null {
  * anyone else shows a task's or a page's title only to who sees it. A tool call that doesn't say what it wrote (from
  * before it did, or one that failed) goes by its conversation: who doesn't read it doesn't get what was typed there.
  */
-async function hiddenFrom(db: Database, orgId: string, userId: string, rows: AuditLogRow[]) {
+async function hiddenFrom(db: Database, orgId: string, userId: string, rows: AuditDetailRow[]) {
+  if (rows.length === 0) return new Set<string>();
   const subjects = rows.map((r) => [r, subjectOf(r)] as const);
   const ids = (type: ToolCallSubject["type"]) => subjects.flatMap(([, s]) => (s?.type === type ? [s.id] : []));
   const issueIds = ids("issue");
+  const wikiIds = ids("wiki_page");
   const unnamed = rows.filter((r) => r.action === TOOL_CALL && CONTENT_TOOLS.test(r.targetId ?? "") && !subjectOf(r));
   const places = [...new Set(unnamed.flatMap((r) => (r.channelId ? [r.channelId] : [])))];
+  if (issueIds.length === 0 && wikiIds.length === 0 && places.length === 0) {
+    return new Set<string>();
+  }
   const [seenIssues, seenPages, read, open] = await Promise.all([
     issueIds.length
       ? db
@@ -484,8 +495,8 @@ async function hiddenFrom(db: Database, orgId: string, userId: string, rows: Aud
           .from(issues)
           .where(and(inArray(issues.id, issueIds), taskSeenSql("issues", sql`${userId}::text`)))
       : Promise.resolve([]),
-    visibleWikiPageIds(db, userId, ids("wiki_page")),
-    readableChannelIds(db, orgId, userId, places),
+    wikiIds.length ? visibleWikiPageIds(db, userId, wikiIds) : Promise.resolve(new Set<string>()),
+    places.length ? readableChannelIds(db, orgId, userId, places) : Promise.resolve(new Set<string>()),
     places.length
       ? db
           .select({ id: channels.id })
@@ -548,6 +559,37 @@ const othersOwn = (details: Record<string, unknown>, actorId: string) =>
     ? Object.fromEntries(Object.entries(details).filter(([k]) => OTHERS_KEEP.includes(k)))
     : details;
 
+/** Shared WHERE predicates for `listAudit` and `collectAudit` (excluding `waiting`, kept inline in `listAudit`). */
+function auditWhere(actorId: string, orgId: string, filter: AuditFilter, q: string | null): SQL | undefined {
+  const from = momentOf(filter.from, false);
+  const to = momentOf(filter.to, true);
+  return and(
+    eq(auditLog.orgId, orgId),
+    filter.actorType ? eq(auditLog.actorType, filter.actorType) : undefined,
+    filter.actorId ? eq(auditLog.actorId, filter.actorId) : undefined,
+    filter.via
+      ? or(
+          and(eq(auditLog.actorType, "agent"), eq(auditLog.actorId, filter.via)),
+          sql`${auditLog.details}->>'via' = ${filter.via}`,
+        )
+      : undefined,
+    filter.outcome?.length ? inArray(auditLog.outcome, filter.outcome) : undefined,
+    sql`not (${auditLog.actorType} = 'agent' and (${inArray(auditLog.action, TOOL_CALL_ECHOES)}
+      or ${auditLog.action} like ${MAIL_ECHO}))`,
+    filter.operation
+      ? eq(auditLog.operationId, filter.operation)
+      : sql`(${auditLog.operationId} is null or ${auditLog.action} = 'audit.operation')`,
+    filter.kind === "tool" ? eq(auditLog.action, TOOL_CALL) : undefined,
+    filter.kind === "change" ? ne(auditLog.action, TOOL_CALL) : undefined,
+    filter.before ? lt(auditLog.id, filter.before) : undefined,
+    from ? gte(auditLog.createdAt, from.at) : undefined,
+    to ? (to.before ? lt(auditLog.createdAt, to.at) : lte(auditLog.createdAt, to.at)) : undefined,
+    filter.guardrailsOnly ? guardrailSql() : undefined,
+    filter.configOnly ? configChangesSql() : undefined,
+    q ? searchSql(q, actorId) : undefined,
+  );
+}
+
 /**
  * The org's audit log, newest first, for admins (`configure`): what people
  * changed and what agents did, with names (an agent or person since removed
@@ -563,23 +605,12 @@ export async function listAudit(
   const membership = await requirePermission(db, actorId, orgId, "view_audit");
   const limit = Math.min(Math.max(filter.limit ?? AUDIT_PAGE, 1), AUDIT_PAGE_MAX);
   const q = searchOf(filter.q);
-  const from = momentOf(filter.from, false);
-  const to = momentOf(filter.to, true);
   const found = await db
     .select()
     .from(auditLog)
     .where(
       and(
-        eq(auditLog.orgId, orgId),
-        filter.actorType ? eq(auditLog.actorType, filter.actorType) : undefined,
-        filter.actorId ? eq(auditLog.actorId, filter.actorId) : undefined,
-        filter.via
-          ? or(
-              and(eq(auditLog.actorType, "agent"), eq(auditLog.actorId, filter.via)),
-              sql`${auditLog.details}->>'via' = ${filter.via}`,
-            )
-          : undefined,
-        filter.outcome?.length ? inArray(auditLog.outcome, filter.outcome) : undefined,
+        auditWhere(actorId, orgId, filter, q),
         filter.waiting
           ? and(
               eq(auditLog.outcome, "pending"),
@@ -590,19 +621,6 @@ export async function listAudit(
                 and ${secretRequests.status} = 'pending'))`,
             )
           : undefined,
-        sql`not (${auditLog.actorType} = 'agent' and (${inArray(auditLog.action, TOOL_CALL_ECHOES)}
-          or ${auditLog.action} like ${MAIL_ECHO}))`,
-        filter.operation
-          ? eq(auditLog.operationId, filter.operation)
-          : sql`(${auditLog.operationId} is null or ${auditLog.action} = 'audit.operation')`,
-        filter.kind === "tool" ? eq(auditLog.action, TOOL_CALL) : undefined,
-        filter.kind === "change" ? ne(auditLog.action, TOOL_CALL) : undefined,
-        filter.before ? lt(auditLog.id, filter.before) : undefined,
-        from ? gte(auditLog.createdAt, from.at) : undefined,
-        to ? (to.before ? lt(auditLog.createdAt, to.at) : lte(auditLog.createdAt, to.at)) : undefined,
-        filter.guardrailsOnly ? guardrailSql() : undefined,
-        filter.configOnly ? configChangesSql() : undefined,
-        q ? searchSql(q, actorId) : undefined,
       ),
     )
     .orderBy(desc(auditLog.id))
@@ -627,6 +645,69 @@ export async function listAudit(
   };
 }
 
+/** Masked/hidden `details` for one row as `actorId` is shown it. */
+function shownDetails(r: AuditDetailRow, actorId: string, hidden: ReadonlySet<string>): Record<string, unknown> {
+  if (hidden.has(r.id)) {
+    return r.action === TOOL_CALL ? { kind: r.details.kind, behind: r.details.behind, input: {} } : {};
+  }
+  if (r.action === TOOL_CALL) return r.details;
+  return auditInput(
+    !CUSTOM_SERVER_ACTIONS.includes(r.action)
+      ? othersOwn(r.details, actorId)
+      : r.details.personal === true && r.actorId !== actorId
+        ? // Someone else's own server: its address and account stay theirs, as on the lists.
+          {
+            ...r.details,
+            serverUrl: "",
+            account: null,
+            label: othersLabel(
+              String(r.details.label ?? ""),
+              typeof r.details.account === "string" ? r.details.account : null,
+            ),
+          }
+        : typeof r.details.serverUrl === "string"
+          ? { ...r.details, serverUrl: serverUrlShown(r.details.serverUrl) }
+          : r.details,
+  );
+}
+
+/**
+ * Lightweight sibling of `auditRowsShown` for callers that need only the row's id, timestamp, action, actor id,
+ * target and reader-masked `details` (evidence pack histories), skipping name/channel/approval/annotation joins.
+ */
+export async function auditDetailsShown(
+  db: Database,
+  membership: Membership,
+  actorId: string,
+  orgId: string,
+  page: AuditDetailRow[],
+): Promise<
+  {
+    id: string;
+    at: string;
+    action: string;
+    actor: { type: AuditActorType; id: string | null };
+    target: { type: string; id: string | null };
+    details: Record<string, unknown>;
+  }[]
+> {
+  if (page.length === 0) return [];
+  const hidden = can(membership, "administrator") ? new Set<string>() : await hiddenFrom(db, orgId, actorId, page);
+  for (const r of page) {
+    if (r.action === TOOL_CALL && typeof r.details.personalOf === "string" && r.details.personalOf !== actorId) {
+      hidden.add(r.id);
+    }
+  }
+  return page.map((r) => ({
+    id: r.id,
+    at: r.createdAt.toISOString(),
+    action: r.action,
+    actor: { type: r.actorType as AuditActorType, id: r.actorId },
+    target: { type: r.targetType, id: r.targetId },
+    details: shownDetails(r, actorId, hidden),
+  }));
+}
+
 /**
  * Audit rows as one reader is shown them: names, hidden titles (ADR 0151), someone else's own connection
  * (`othersOwn`), masked inputs and server addresses. The one way rows leave the trail for a person, shared by
@@ -640,11 +721,7 @@ export async function auditRowsShown(
   orgId: string,
   page: AuditLogRow[],
 ): Promise<AuditRow[]> {
-  const hidden = can(membership, "administrator") ? new Set<string>() : await hiddenFrom(db, orgId, actorId, page);
-  // A call in someone else's personal connection keeps only that it happened, for admins too.
-  for (const r of page)
-    if (r.action === TOOL_CALL && typeof r.details.personalOf === "string" && r.details.personalOf !== actorId)
-      hidden.add(r.id);
+  if (page.length === 0) return [];
 
   const approvalOf = (r: (typeof page)[number]) =>
     typeof r.details.approvalId === "string" ? r.details.approvalId : null;
@@ -656,29 +733,6 @@ export async function auditRowsShown(
   const approvalIds = ids(approvalOf);
   const secretIds = ids(secretOf);
   const channelIds = ids((r) => r.channelId);
-  const [approvalRows, secretRows, channelRows] = await Promise.all([
-    approvalIds.length
-      ? db
-          .select({ id: approvals.id, status: approvals.status, decidedBy: approvals.decidedByUserId })
-          .from(approvals)
-          .where(and(eq(approvals.orgId, orgId), inArray(approvals.id, approvalIds)))
-      : Promise.resolve([]),
-    secretIds.length
-      ? db
-          .select({ id: secretRequests.id, status: secretRequests.status })
-          .from(secretRequests)
-          .where(and(eq(secretRequests.orgId, orgId), inArray(secretRequests.id, secretIds)))
-      : Promise.resolve([]),
-    channelIds.length
-      ? db
-          .select({ id: channels.id, name: channels.name, kind: channels.kind })
-          .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
-      : Promise.resolve([]),
-  ]);
-  const approvalById = new Map(approvalRows.map((a) => [a.id, a]));
-  const secretById = new Map(secretRows.map((s) => [s.id, s]));
-  const channelById = new Map(channelRows.map((c) => [c.id, c]));
 
   const agentIds = new Set<string>();
   const userIds = new Set<string>();
@@ -689,30 +743,69 @@ export async function auditRowsShown(
     if (r.actorType === "person" && r.actorId) userIds.add(r.actorId);
     if (r.onBehalfOfUserId) userIds.add(r.onBehalfOfUserId);
   }
-  for (const a of approvalRows) if (a.decidedBy) userIds.add(a.decidedBy);
-  const [agentRows, userRows, routineRows, annotations] = await Promise.all([
-    agentIds.size
-      ? db
-          .select({ id: agents.id, name: agents.name })
-          .from(agents)
-          .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...agentIds])))
-      : Promise.resolve([]),
-    userIds.size
-      ? db
-          .select({ id: users.id, name: users.name })
-          .from(users)
-          .where(inArray(users.id, [...userIds]))
-      : Promise.resolve([]),
-    routineIds.size
-      ? db
-          .select({ id: routines.id, name: routines.name })
-          .from(routines)
-          .where(and(eq(routines.orgId, orgId), inArray(routines.id, [...routineIds])))
-      : Promise.resolve([]),
-    page.length ? auditAnnotations(db, orgId) : Promise.resolve([]),
-  ]);
+
+  const [hidden, approvalRows, secretRows, channelRows, agentRows, userRows, routineRows, annotations] =
+    await Promise.all([
+      can(membership, "administrator") ? Promise.resolve(new Set<string>()) : hiddenFrom(db, orgId, actorId, page),
+      approvalIds.length
+        ? db
+            .select({ id: approvals.id, status: approvals.status, decidedBy: approvals.decidedByUserId })
+            .from(approvals)
+            .where(and(eq(approvals.orgId, orgId), inArray(approvals.id, approvalIds)))
+        : Promise.resolve([]),
+      secretIds.length
+        ? db
+            .select({ id: secretRequests.id, status: secretRequests.status })
+            .from(secretRequests)
+            .where(and(eq(secretRequests.orgId, orgId), inArray(secretRequests.id, secretIds)))
+        : Promise.resolve([]),
+      channelIds.length
+        ? db
+            .select({ id: channels.id, name: channels.name, kind: channels.kind })
+            .from(channels)
+            .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
+        : Promise.resolve([]),
+      agentIds.size
+        ? db
+            .select({ id: agents.id, name: agents.name })
+            .from(agents)
+            .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...agentIds])))
+        : Promise.resolve([]),
+      userIds.size
+        ? db
+            .select({ id: users.id, name: users.name })
+            .from(users)
+            .where(inArray(users.id, [...userIds]))
+        : Promise.resolve([]),
+      routineIds.size
+        ? db
+            .select({ id: routines.id, name: routines.name })
+            .from(routines)
+            .where(and(eq(routines.orgId, orgId), inArray(routines.id, [...routineIds])))
+        : Promise.resolve([]),
+      auditAnnotations(db, orgId),
+    ]);
+
+  // A call in someone else's personal connection keeps only that it happened, for admins too.
+  for (const r of page)
+    if (r.action === TOOL_CALL && typeof r.details.personalOf === "string" && r.details.personalOf !== actorId)
+      hidden.add(r.id);
+
+  const approvalById = new Map(approvalRows.map((a) => [a.id, a]));
+  const secretById = new Map(secretRows.map((s) => [s.id, s]));
+  const channelById = new Map(channelRows.map((c) => [c.id, c]));
   const agentName = new Map(agentRows.map((a) => [a.id, a.name]));
   const userName = new Map(userRows.map((u) => [u.id, u.name]));
+  const extraDeciders = [
+    ...new Set(approvalRows.flatMap((a) => (a.decidedBy && !userIds.has(a.decidedBy) ? [a.decidedBy] : []))),
+  ];
+  if (extraDeciders.length > 0) {
+    const extraUsers = await db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(inArray(users.id, extraDeciders));
+    for (const u of extraUsers) userName.set(u.id, u.name);
+  }
   const routineName = new Map(routineRows.map((r) => [r.id, r.name]));
   const names: Record<string, Map<string, string>> = { agent: agentName, person: userName, routine: routineName };
   const nameOf = (type: string, id: string | null) => (id ? (names[type]?.get(id) ?? null) : null);
@@ -725,30 +818,7 @@ export async function auditRowsShown(
     target: { type: r.targetType, id: r.targetId },
     // A tool call's input was cleaned when it was written; the rest (a server's address, a database's
     // host…) is cleaned here, as it leaves.
-    details: hidden.has(r.id)
-      ? r.action === TOOL_CALL
-        ? { kind: r.details.kind, behind: r.details.behind, input: {} }
-        : {}
-      : r.action === TOOL_CALL
-        ? r.details
-        : auditInput(
-            !CUSTOM_SERVER_ACTIONS.includes(r.action)
-              ? othersOwn(r.details, actorId)
-              : r.details.personal === true && r.actorId !== actorId
-                ? // Someone else's own server: its address and account stay theirs, as on the lists.
-                  {
-                    ...r.details,
-                    serverUrl: "",
-                    account: null,
-                    label: othersLabel(
-                      String(r.details.label ?? ""),
-                      typeof r.details.account === "string" ? r.details.account : null,
-                    ),
-                  }
-                : typeof r.details.serverUrl === "string"
-                  ? { ...r.details, serverUrl: serverUrlShown(r.details.serverUrl) }
-                  : r.details,
-          ),
+    details: shownDetails(r, actorId, hidden),
     runId: r.runId,
     channelId: r.channelId,
     channel: (r.channelId && (channelById.get(r.channelId) as AuditRow["channel"])) || null,
@@ -862,9 +932,22 @@ export function auditCsv(rows: AuditRow[]): string {
   return `\uFEFF${[CSV_HEADER.join(","), ...lines].join("\r\n")}\r\n`;
 }
 
+const COLLECT_Q_BATCH = 2000;
+
+const waitingPredicate = () =>
+  and(
+    eq(auditLog.outcome, "pending"),
+    sql`(exists (select 1 from ${approvals} where ${approvals.orgId} = ${auditLog.orgId}
+      and ${approvals.id}::text = ${auditLog.details}->>'approvalId' and ${approvals.status} = 'pending')
+    or exists (select 1 from ${secretRequests} where ${secretRequests.orgId} = ${auditLog.orgId}
+      and ${secretRequests.id}::text = ${auditLog.details}->>'secretRequestId'
+      and ${secretRequests.status} = 'pending'))`,
+  );
+
 /**
- * Up to `max` rows newest first, read page by page through `listAudit` (so with its permission and masking), and
- * whether more were left out.
+ * Up to `max` rows newest first, with the same permission, filters and masking as `listAudit`, and whether more were
+ * left out. Checks permission once and runs `auditRowsShown` on the collected slice (or 2,000-row batches when `q`
+ * post-filtering is active) instead of paging 200 rows at a time.
  */
 export async function collectAudit(
   db: Database,
@@ -873,20 +956,41 @@ export async function collectAudit(
   filter: Omit<AuditFilter, "before" | "limit">,
   max: number,
 ): Promise<{ rows: AuditRow[]; truncated: boolean }> {
+  const membership = await requirePermission(db, actorId, orgId, "view_audit");
+  const cap = Math.max(0, max);
+  const q = searchOf(filter.q);
+  const waiting = filter.waiting ? waitingPredicate() : undefined;
+
+  if (!q) {
+    const found = await db
+      .select()
+      .from(auditLog)
+      .where(and(auditWhere(actorId, orgId, filter, null), waiting))
+      .orderBy(desc(auditLog.id))
+      .limit(cap + 1);
+    const truncated = found.length > cap;
+    const slice = truncated ? found.slice(0, cap) : found;
+    const rows = slice.length ? await auditRowsShown(db, membership, actorId, orgId, slice) : [];
+    return { rows, truncated };
+  }
+
   const rows: AuditRow[] = [];
   let before: string | undefined;
   do {
-    const page = await listAudit(
-      db,
-      actorId,
-      orgId,
-      { ...filter, before, limit: AUDIT_PAGE_MAX },
-      { recordRead: false },
-    );
-    rows.push(...page.rows);
-    before = page.next ?? undefined;
-  } while (before && rows.length < max);
-  return { rows: rows.slice(0, max), truncated: rows.length > max || before !== undefined };
+    const batchSize = Math.min(COLLECT_Q_BATCH, Math.max(cap - rows.length, AUDIT_PAGE_MAX));
+    const found = await db
+      .select()
+      .from(auditLog)
+      .where(and(auditWhere(actorId, orgId, { ...filter, before }, q), waiting))
+      .orderBy(desc(auditLog.id))
+      .limit(batchSize + 1);
+    const hasMore = found.length > batchSize;
+    const page = hasMore ? found.slice(0, batchSize) : found;
+    const shown = page.length ? await auditRowsShown(db, membership, actorId, orgId, page) : [];
+    rows.push(...shown.filter((r) => matchesShown(r, q)));
+    before = hasMore ? page.at(-1)?.id : undefined;
+  } while (before && rows.length < cap);
+  return { rows: rows.slice(0, cap), truncated: rows.length > cap || before !== undefined };
 }
 
 /**

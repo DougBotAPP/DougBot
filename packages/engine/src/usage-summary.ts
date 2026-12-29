@@ -1,14 +1,15 @@
-import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { listChannels, requireChannelAccess } from "./channels";
+import { requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { dayClock, zonedParts } from "./cron";
+import { can, requirePermission } from "./organizations";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
 import { agentModelUsage, canViewCost } from "./usage";
 
-const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } = schema;
+const { usageRecords, agentRuns, organizationSettings, agents, channelMembers, channels } = schema;
 
 /**
  * What one conversation, one task or one sidebar section spent: the tokens every model call of its agent runs read and
@@ -274,6 +275,38 @@ function channelUsageRows(db: Database, orgId: string, from: Date, channelIds: s
 }
 
 /**
+ * Lightweight visible-channel projection (`{ id, categoryId }`) matching `listChannels` visibility rules without
+ * message lateral joins, unread counts or channel permission overrides. Also resolves `view_usage` from the already-
+ * loaded membership so callers skip a second `getMembership` lookup.
+ */
+async function visibleUsageChannels(
+  db: Database,
+  actorId: string,
+  orgId: string,
+): Promise<{ channels: { id: string; categoryId: string | null }[]; money: boolean }> {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const isAdmin = can(membership, "administrator");
+  const audienceMatchSql =
+    membership.roleIds.length > 0
+      ? sql`(c.visibility = 'private' and cardinality(c.audience_role_ids) > 0 and c.audience_role_ids && array[${sql.join(
+          membership.roleIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}]::uuid[])`
+      : sql`false`;
+  const rows = rowsOf<{ id: string; category_id: string | null }>(
+    await db.execute(sql`select c.id, c.category_id
+      from ${channels} c
+      left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${actorId}
+      where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind = 'channel'
+        and (c.visibility = 'public' or cm.id is not null or ${audienceMatchSql} or ${isAdmin})`),
+  );
+  return {
+    channels: rows.map((r) => ({ id: r.id, categoryId: r.category_id })),
+    money: can(membership, "view_usage"),
+  };
+}
+
+/**
  * Each sidebar section's use today: the channels the reader sees, grouped by category (`null` for the channels with
  * none). A DM never sits in a section. The totals only include channels the reader may read, so a private channel's
  * use never leaks into a section's number.
@@ -284,11 +317,12 @@ export async function sectionsUsage(
   orgId: string,
   now = new Date(),
 ): Promise<{ from: string; sections: { categoryId: string | null; usage: UsageSummary }[] }> {
-  const channels = await listChannels(db, actorId, orgId);
-  const from = await orgDayStart(db, orgId, now);
-  const byId = new Map(channels.map((c) => [c.id, c.categoryId ?? null]));
+  const [{ channels: visible, money }, from] = await Promise.all([
+    visibleUsageChannels(db, actorId, orgId),
+    orgDayStart(db, orgId, now),
+  ]);
+  const byId = new Map(visible.map((c) => [c.id, c.categoryId ?? null]));
   if (byId.size === 0) return { from: from.toISOString(), sections: [] };
-  const money = await canViewCost(db, actorId, orgId);
   const rows = await channelUsageRows(db, orgId, from, [...byId.keys()]);
   const grouped = groupUsage(rows, (row) => byId.get(row.channelId));
   const sections = [...grouped].map(([categoryId, list]) => ({ categoryId, usage: summarize(list, money) }));
@@ -307,7 +341,11 @@ export async function sidebarUsage(
   sections: { key: string; channelIds: string[] }[],
   now = new Date(),
 ): Promise<{ from: string; sections: { key: string; usage: UsageSummary }[] }> {
-  const visible = new Set((await listChannels(db, actorId, orgId)).map((c) => c.id));
+  const [{ channels: visibleRows, money }, from] = await Promise.all([
+    visibleUsageChannels(db, actorId, orgId),
+    orgDayStart(db, orgId, now),
+  ]);
+  const visible = new Set(visibleRows.map((c) => c.id));
   const requested = new Map<string, string[]>();
   const all = new Set<string>();
   for (const section of sections) {
@@ -315,14 +353,12 @@ export async function sidebarUsage(
     requested.set(section.key, ids);
     for (const id of ids) all.add(id);
   }
-  const from = await orgDayStart(db, orgId, now);
   if (all.size === 0) {
     return {
       from: from.toISOString(),
       sections: [...requested].map(([key]) => ({ key, usage: EMPTY_USAGE })),
     };
   }
-  const money = await canViewCost(db, actorId, orgId);
   const rows = await channelUsageRows(db, orgId, from, [...all]);
   const byChannel = groupUsage(rows, (row) => row.channelId);
   return {
