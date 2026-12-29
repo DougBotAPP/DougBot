@@ -1,5 +1,19 @@
 import { Popover as RPopover, Tabs as RTabs } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  type KeyboardEvent,
+  type MutableRefObject,
+  type ReactElement,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import {
   EMOJI_CATEGORIES,
@@ -58,6 +72,20 @@ interface Section {
   items: EmojiEntry[];
 }
 
+const EMOJIS_BY_CATEGORY: Record<EmojiCategoryId, EmojiEntry[]> = Object.fromEntries(
+  EMOJI_CATEGORIES.map((c) => [c, [] as EmojiEntry[]]),
+) as Record<EmojiCategoryId, EmojiEntry[]>;
+for (const entry of EMOJIS) EMOJIS_BY_CATEGORY[entry.category].push(entry);
+
+const CATEGORY_FIRST_EMOJI: Record<EmojiCategoryId, string> = Object.fromEntries(
+  EMOJI_CATEGORIES.map((c) => [c, EMOJIS_BY_CATEGORY[c][0]?.emoji ?? ""]),
+) as Record<EmojiCategoryId, string>;
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === "function") ref(value);
+  else if (ref && typeof ref === "object") (ref as MutableRefObject<T | null>).current = value;
+}
+
 const chunk = <T,>(list: T[], size: number) =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
@@ -97,7 +125,7 @@ export function EmojiPicker({
       ...EMOJI_CATEGORIES.map((c) => ({
         id: c,
         label: labels.categories[c],
-        items: EMOJIS.filter((e) => e.category === c),
+        items: EMOJIS_BY_CATEGORY[c],
       })),
     ];
   }, [query, recent, labels]);
@@ -106,12 +134,17 @@ export function EmojiPicker({
   const layout = useMemo(() => {
     let n = 0;
     const rows: { section: string; cells: { entry: EmojiEntry; index: number }[] }[] = [];
+    const bySection = new Map<string, { section: string; cells: { entry: EmojiEntry; index: number }[] }[]>();
     for (const s of sections) {
+      const sectionRows: { section: string; cells: { entry: EmojiEntry; index: number }[] }[] = [];
       for (const row of chunk(s.items, EMOJI_COLUMNS)) {
-        rows.push({ section: s.id, cells: row.map((entry) => ({ entry, index: n++ })) });
+        const built = { section: s.id, cells: row.map((entry) => ({ entry, index: n++ })) };
+        rows.push(built);
+        sectionRows.push(built);
       }
+      bySection.set(s.id, sectionRows);
     }
-    return { rows, count: n };
+    return { rows, bySection, count: n };
   }, [sections]);
   const current = Math.min(active, Math.max(0, layout.count - 1));
 
@@ -203,7 +236,7 @@ export function EmojiPicker({
               tabIndex={-1}
               onClick={() => jumpTo(c)}
             >
-              <span aria-hidden="true">{EMOJIS.find((e) => e.category === c)?.emoji}</span>
+              <span aria-hidden="true">{CATEGORY_FIRST_EMOJI[c]}</span>
             </button>
           ))}
         </div>
@@ -231,28 +264,26 @@ export function EmojiPicker({
                   ))}
                 </colgroup>
                 <tbody>
-                  {layout.rows
-                    .filter((row) => row.section === s.id)
-                    .map((row) => (
-                      <tr key={row.cells[0]?.index}>
-                        {row.cells.map(({ entry, index }) => (
-                          <td key={`${s.id}-${entry.emoji}`}>
-                            <button
-                              type="button"
-                              className="ac-emoji__cell"
-                              data-index={index}
-                              tabIndex={index === current ? 0 : -1}
-                              aria-label={entry.name}
-                              title={entry.name}
-                              onFocus={() => setActive(index)}
-                              onClick={() => pick(entry.emoji)}
-                            >
-                              {entry.emoji}
-                            </button>
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                  {(layout.bySection.get(s.id) ?? []).map((row) => (
+                    <tr key={row.cells[0]?.index}>
+                      {row.cells.map(({ entry, index }) => (
+                        <td key={`${s.id}-${entry.emoji}`}>
+                          <button
+                            type="button"
+                            className="ac-emoji__cell"
+                            data-index={index}
+                            tabIndex={index === current ? 0 : -1}
+                            aria-label={entry.name}
+                            title={entry.name}
+                            onFocus={() => setActive(index)}
+                            onClick={() => pick(entry.emoji)}
+                          >
+                            {entry.emoji}
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -379,11 +410,96 @@ export function EmojiPickerPopover({
 }) {
   const [own, setOwn] = useState(false);
   const open = controlled ?? own;
+  const triggerEl = useRef<HTMLElement | null>(null);
+  const interactedOutside = useRef(false);
   const setOpen = (o: boolean) => {
+    if (o) interactedOutside.current = false;
     setOwn(o);
     onOpenChange?.(o);
   };
   const tabbed = Boolean(tabs?.length);
+  let body: ReactNode = null;
+  if (open) {
+    body =
+      tabs && tabbed ? (
+        <TabbedPicker
+          labels={labels}
+          tabs={tabs}
+          tabsLabel={tabLabels?.tabs ?? labels.dialog}
+          onPick={onPick}
+          close={() => setOpen(false)}
+        />
+      ) : (
+        <EmojiPicker
+          labels={labels}
+          onPick={(emoji) => {
+            onPick(emoji);
+            setOpen(false);
+          }}
+        />
+      );
+  }
+
+  // Render the plain trigger while closed so closed popovers mount zero Radix subtrees; anchor lazily via virtualRef.
+  if (isValidElement(trigger)) {
+    const triggerProps = trigger.props as {
+      ref?: Ref<HTMLElement>;
+      onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
+      "aria-haspopup"?: string;
+    };
+    const triggerNode = cloneElement(trigger as ReactElement<Record<string, unknown>>, {
+      ref: (node: HTMLElement | null) => {
+        triggerEl.current = node;
+        assignRef(triggerProps.ref, node);
+      },
+      "aria-haspopup": triggerProps["aria-haspopup"] ?? "dialog",
+      "aria-expanded": open,
+      "data-state": open ? "open" : "closed",
+      onClick: (e: ReactMouseEvent<HTMLElement>) => {
+        triggerProps.onClick?.(e);
+        if (!e.defaultPrevented) setOpen(!open);
+      },
+    });
+    return (
+      <>
+        {triggerNode}
+        {open && (
+          <RPopover.Root open onOpenChange={setOpen}>
+            <RPopover.Anchor virtualRef={triggerEl} />
+            <RPopover.Portal>
+              <RPopover.Content
+                className={cx("ac-menu ac-emoji-popover", tabbed && "ac-picker")}
+                side={side}
+                align={align}
+                sideOffset={6}
+                collisionPadding={16}
+                role="dialog"
+                aria-label={tabbed ? (tabLabels?.dialog ?? labels.dialog) : labels.dialog}
+                onInteractOutside={(e) => {
+                  if (e.target instanceof Node && triggerEl.current?.contains(e.target)) {
+                    e.preventDefault();
+                    return;
+                  }
+                  interactedOutside.current = true;
+                }}
+                onCloseAutoFocus={(e) => {
+                  onCloseAutoFocus?.(e);
+                  if (!e.defaultPrevented) {
+                    e.preventDefault();
+                    if (!interactedOutside.current) triggerEl.current?.focus();
+                  }
+                  interactedOutside.current = false;
+                }}
+              >
+                {body}
+              </RPopover.Content>
+            </RPopover.Portal>
+          </RPopover.Root>
+        )}
+      </>
+    );
+  }
+
   return (
     <RPopover.Root open={open} onOpenChange={setOpen}>
       <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
@@ -398,24 +514,7 @@ export function EmojiPickerPopover({
           aria-label={tabbed ? (tabLabels?.dialog ?? labels.dialog) : labels.dialog}
           onCloseAutoFocus={onCloseAutoFocus}
         >
-          {open &&
-            (tabs && tabbed ? (
-              <TabbedPicker
-                labels={labels}
-                tabs={tabs}
-                tabsLabel={tabLabels?.tabs ?? labels.dialog}
-                onPick={onPick}
-                close={() => setOpen(false)}
-              />
-            ) : (
-              <EmojiPicker
-                labels={labels}
-                onPick={(emoji) => {
-                  onPick(emoji);
-                  setOpen(false);
-                }}
-              />
-            ))}
+          {body}
         </RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>

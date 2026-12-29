@@ -13,17 +13,7 @@ import { Kbd } from "./Kbd";
  * underneath: focus trap, Esc, focus back to the trigger. ↑↓ move between
  * items; a digit opens the item with that `shortcut`.
  */
-export function MenuOverlay({
-  open,
-  onOpenChange,
-  anchor,
-  mark,
-  title,
-  meta,
-  closeLabel,
-  backdrop,
-  children,
-}: {
+interface MenuOverlayProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The card that opened it: the header grows out of it. */
@@ -37,23 +27,38 @@ export function MenuOverlay({
   /** Behind the content (a pixel horizon), absolutely placed. */
   backdrop?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+export function MenuOverlay(props: MenuOverlayProps) {
+  if (!props.open) return null;
+  return <OpenMenuOverlay {...props} />;
+}
+
+function OpenMenuOverlay({
+  open,
+  onOpenChange,
+  anchor,
+  mark,
+  title,
+  meta,
+  closeLabel,
+  backdrop,
+  children,
+}: MenuOverlayProps) {
   const header = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
   // The app behind blurs while open.
   useLayoutEffect(() => {
-    if (!open) return;
     const root = document.documentElement;
     root.dataset.menuOverlay = "";
     return () => {
       delete root.dataset.menuOverlay;
     };
-  }, [open]);
+  }, []);
 
   // The header grows out of the card (FLIP), then focus goes to the first item.
   useLayoutEffect(() => {
-    if (!open) return;
     const from = anchor?.current?.getBoundingClientRect();
     const to = header.current?.getBoundingClientRect();
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -71,7 +76,7 @@ export function MenuOverlay({
       );
     }
     content.current?.querySelector<HTMLElement>("[data-menu-overlay-item]")?.focus({ preventScroll: true });
-  }, [open, anchor]);
+  }, [anchor]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(content.current?.querySelectorAll<HTMLElement>("[data-menu-overlay-item]") ?? [])];

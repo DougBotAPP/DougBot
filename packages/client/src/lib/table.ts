@@ -25,18 +25,26 @@ export const TABLE_PREVIEW_ROWS = 8;
 export const tablePreviewed = (rows: number) => rows > TABLE_PREVIEW_ROWS + 2;
 
 // "429", "-17,2%", "R$ 1.200", "$3.5k", "300 m", "21 dias", "1.000 m²": a number as people write one, with a short unit.
-const NUMBER = /^[~≈<>+-]?\s*(R\$|US\$|\$|€|£)?\s*[+-]?\d[\d.,\s]*(%|k|mil|mi|x)?(\s?\p{L}{1,6}[²³.]?)?$/iu;
+const NUMBER = /^[~≈<>+-]?(?:\s*(?:R\$|US\$|\$|€|£))?\s*[+-]?\d[\d.,\s]*(?:%|k|mil|mi|x)?(?:\s?\p{L}{1,6}[²³.]?)?$/iu;
 const COUNT = /^\d{1,4}\.?$/;
 
 /** The kind of each of a table's `columns` columns, read from its rows (the header never counts). */
 export function tableColumnKinds(rows: readonly (readonly TableCellRead[])[], columns: number): TableColumnKind[] {
   return Array.from({ length: columns }, (_, c): TableColumnKind => {
-    const cells = rows.map((r) => r[c]).filter((cell): cell is TableCellRead => Boolean(cell?.text.trim()));
-    if (cells.length === 0) return "short";
-    const words = cells.map((cell) => cell.text.trim());
+    const words: string[] = [];
+    let links = 0;
+    for (let r = 0; r < rows.length; r++) {
+      const cell = rows[r]?.[c];
+      if (!cell) continue;
+      const w = cell.text.trim();
+      if (!w) continue;
+      words.push(w);
+      if (cell.link) links++;
+    }
+    if (words.length === 0) return "short";
     if (c === 0 && words.every((w) => COUNT.test(w))) return "index";
-    if (cells.filter((cell) => cell.link).length * 2 >= cells.length) return "link";
-    if (words.every((w) => NUMBER.test(w))) return "number";
+    if (links * 2 >= words.length) return "link";
+    if (words.every((w) => NUMBER.test(w.trim()))) return "number";
     if (words.every((w) => w.length <= TABLE_SHORT)) return "short";
     return "text";
   });

@@ -26,10 +26,34 @@ const sightPaused = () => {
   return s === "away" || s === "hidden";
 };
 
-const reduced = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+let darkCache = new WeakMap<Element, boolean>();
+let motionQuery: MediaQueryList | null | undefined;
+let motionMediaFn: typeof matchMedia | undefined;
+const reduced = () => {
+  const fn = typeof matchMedia === "function" ? matchMedia : undefined;
+  if (motionQuery === undefined || fn !== motionMediaFn) {
+    motionMediaFn = fn;
+    motionQuery = fn ? fn("(prefers-reduced-motion: reduce)") : null;
+    motionQuery?.addEventListener?.("change", () => {
+      if (motionQuery?.matches) {
+        stopLoop();
+        for (const one of computers) drawLiveComputer(one, 0);
+      } else {
+        schedule();
+      }
+    });
+  }
+  return motionQuery?.matches === true;
+};
 const now = () => (typeof performance === "object" ? performance.now() : Date.now()) / 1000;
-const isDark = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme") === "dark";
+const isDark = (el: Element) => {
+  let dark = darkCache.get(el);
+  if (dark === undefined) {
+    dark = el.closest("[data-theme]")?.getAttribute("data-theme") === "dark";
+    darkCache.set(el, dark);
+  }
+  return dark;
+};
 
 /** How many portraits the loop is drawing (tests). */
 export function liveComputerCount() {
@@ -100,6 +124,7 @@ export function addLiveComputer(c: LiveComputer): () => void {
   if (!themeWatched) {
     themeWatched = true;
     onThemeChange(() => {
+      darkCache = new WeakMap();
       for (const one of computers) drawLiveComputer(one);
     });
   }

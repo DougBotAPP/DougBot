@@ -123,12 +123,12 @@ export const withoutSheetTag = (text: string) =>
 
 const clock = String.raw`\d{1,3}(?::\d{2})?(?:[.,]\d)?`;
 /** A moment or a stretch of a video: "00-03", "0:05", "00-08s", "0 a 3 s". */
-const SPAN = String.raw`${clock}\s*(?:s|seg)?(?:\s*(?:-|–|—|a|to)\s*${clock}\s*(?:s|seg)?)?`;
+const SPAN = String.raw`${clock}(?:\s*(?:s|seg))?(?:\s*(?:-|–|—|a|to)\s*${clock}(?:\s*(?:s|seg))?)?`;
 const BEAT = /^\*\*\[([^\][]{1,40})\]\s*(.*?)\*\*$/;
 /** A scene as one line, the way cards were written before this shape: `[00-08s] (Gancho) fala | Nota: … | Tela: …`. */
 const LINE_BEAT = new RegExp(String.raw`^(?:\d{1,2}[.)]\s*)?\[(${SPAN})\]\s*(?:\(([^()]{1,60})\)\s+(?=\S))?(.*)$`, "i");
 const SCENE_BEAT = new RegExp(
-  String.raw`^\*{0,2}((?:cena|scene|escena|take)\s*\d{1,2})\s*[(\[·:|-]+\s*(${SPAN})\s*[)\]]?\s*(?:[|·:–-]+\s*(.*?))?\*{0,2}$`,
+  String.raw`^\*{0,2}((?:cena|scene|escena|take)\s*\d{1,2})\s*[(\[·:|-]+\s*(${SPAN})(?:\s*[)\]])?\s*(?:[|·:–-]+\s*(.*?))?\*{0,2}$`,
   "i",
 );
 const SPOKEN_BEAT = new RegExp(String.raw`^(${clock}\s*(?:-|–|—|a|to)\s*${clock}\s*(?:s|seg))\s*·\s*(.+)$`, "i");
@@ -195,8 +195,10 @@ function beatAt(text: string): Found | null {
 function sectionsOf(text: string, written: boolean): Section[] {
   const out: Section[] = [{ title: "", ours: false, lines: [] }];
   const lines = text.split("\n").map((x) => x.trimEnd());
+  let nextNonEmptyIdx = -1;
   const open = (section: Omit<Section, "lines">) => out.push({ ...section, lines: [] });
-  for (const [i, raw] of lines.entries()) {
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i] as string;
     const x = raw.trim();
     const free = i === 0 || !lines[i - 1]?.trim();
     if (/^-{3,}$/.test(x)) {
@@ -220,9 +222,16 @@ function sectionsOf(text: string, written: boolean): Section[] {
     }
     // Words to paste may hold a line in capitals or one that ends in a colon: those open nothing.
     if (x && free && !beatAt(x) && !(here?.ours && !here.old)) {
-      const next = lines.slice(i + 1).find((y) => y.trim());
-      const leads = next && (LINE_BEAT.test(next.trim()) || LINE_SLIDE.test(next.trim()));
-      if (OLD_HEAD.test(x) || (x.endsWith(":") && leads)) {
+      let isOldHead = OLD_HEAD.test(x);
+      if (!isOldHead && x.endsWith(":")) {
+        if (nextNonEmptyIdx <= i) {
+          nextNonEmptyIdx = i + 1;
+          while (nextNonEmptyIdx < lines.length && !lines[nextNonEmptyIdx]?.trim()) nextNonEmptyIdx++;
+        }
+        const next = nextNonEmptyIdx < lines.length ? (lines[nextNonEmptyIdx] as string).trim() : undefined;
+        isOldHead = next !== undefined && (LINE_BEAT.test(next) || LINE_SLIDE.test(next));
+      }
+      if (isOldHead) {
         open({ title: x.slice(0, -1).trim(), ours: true, old: true });
         continue;
       }
@@ -307,6 +316,74 @@ const labelled = (x: string) => {
   return [NOTE, SCREEN, CUT, SPEECH, ART, CTA, CLIP].some((r) => r.test(bareLine));
 };
 
+function isWsChar(text: string, index: number): boolean {
+  const code = text.charCodeAt(index);
+  if (code === 32 || (code >= 9 && code <= 13)) return true;
+  return code >= 0xa0 && /\s/.test(text[index] ?? "");
+}
+
+function isWordCode(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+}
+
+/** Linear-time time range normalizer: strips trailing `s`/`seg` and collapses dash/`a`/`to` separators to `-`. */
+function normalizeTimeRange(raw: string): string {
+  let end = raw.length;
+  if (
+    end >= 3 &&
+    (raw.charCodeAt(end - 3) === 115 || raw.charCodeAt(end - 3) === 83) &&
+    (raw.charCodeAt(end - 2) === 101 || raw.charCodeAt(end - 2) === 69) &&
+    (raw.charCodeAt(end - 1) === 103 || raw.charCodeAt(end - 1) === 71)
+  ) {
+    end -= 3;
+    while (end > 0 && isWsChar(raw, end - 1)) end--;
+  } else if (end >= 1 && (raw.charCodeAt(end - 1) === 115 || raw.charCodeAt(end - 1) === 83)) {
+    end -= 1;
+    while (end > 0 && isWsChar(raw, end - 1)) end--;
+  }
+
+  let out = "";
+  let chunkStart = 0;
+  let i = 0;
+  while (i < end) {
+    let j = i;
+    while (j < end && isWsChar(raw, j)) j++;
+    if (j >= end) break;
+    const c = raw.charCodeAt(j);
+    let tokLen = 0;
+    if (c === 45 || c === 0x2013 || c === 0x2014) {
+      tokLen = 1;
+    } else if (
+      c === 97 && // 'a'
+      (j === 0 || !isWordCode(raw.charCodeAt(j - 1))) &&
+      (j + 1 >= end || !isWordCode(raw.charCodeAt(j + 1)))
+    ) {
+      tokLen = 1;
+    } else if (
+      c === 116 && // 't'
+      j + 1 < end &&
+      raw.charCodeAt(j + 1) === 111 && // 'o'
+      (j === 0 || !isWordCode(raw.charCodeAt(j - 1))) &&
+      (j + 2 >= end || !isWordCode(raw.charCodeAt(j + 2)))
+    ) {
+      tokLen = 2;
+    }
+    if (tokLen > 0) {
+      if (i > chunkStart) out += raw.slice(chunkStart, i);
+      out += "-";
+      let k = j + tokLen;
+      while (k < end && isWsChar(raw, k)) k++;
+      i = k;
+      chunkStart = k;
+    } else {
+      i = j + 1;
+    }
+  }
+  if (chunkStart === 0) return end === raw.length ? raw : raw.slice(0, end);
+  if (chunkStart < end) out += raw.slice(chunkStart, end);
+  return out;
+}
+
 function beatOf(found: Found, body: string[]) {
   const said: string[] = [];
   const notes: string[] = [];
@@ -340,9 +417,7 @@ function beatOf(found: Found, body: string[]) {
   }
   return {
     // Our own heading keeps the time as the chat showed it; one an agent typed is brought to the same shape.
-    time: found.exact
-      ? found.time
-      : found.time.replace(/\s*(?:s|seg)$/i, "").replace(/\s*(?:-|–|—|\ba\b|\bto\b)\s*/g, "-"),
+    time: found.exact ? found.time : normalizeTimeRange(found.time),
     stage: found.stage.trim(),
     text: said.filter(Boolean).join("\n"),
     note: [...notes, ...(cut ? [cut] : [])].filter(Boolean).join("\n"),

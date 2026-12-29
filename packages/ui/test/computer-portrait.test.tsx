@@ -15,8 +15,9 @@ function fakeCtx() {
   const cells = new Map<string, string>();
   const ctx = {
     fillStyle: "" as unknown,
-    fillRect(x: number, y: number) {
-      cells.set(`${x},${y}`, String(ctx.fillStyle));
+    fillRect(x: number, y: number, w = 1, h = 1) {
+      const color = String(ctx.fillStyle);
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) cells.set(`${i},${j}`, color);
     },
     clearRect(x: number, y: number, w: number, h: number) {
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) cells.delete(`${i},${j}`);

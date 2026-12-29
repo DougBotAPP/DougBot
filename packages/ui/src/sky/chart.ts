@@ -4,7 +4,7 @@
  * takes; the web paints them on a canvas, the phone app on Skia. Cells are 2 points.
  */
 import { type AgentColorName, gradientOf } from "../agent/engine.js";
-import { bayerAt, mix } from "./math";
+import { BAYER, bayerAt, mix } from "./math";
 
 /** Points per dither cell. */
 export const CHART_CELL = 2;
@@ -91,34 +91,53 @@ export function areaCells(cols: number, rows: number, tops: readonly number[]): 
   return out;
 }
 
+const HALF_PI = Math.PI / 2;
+const TWO_PI = Math.PI * 2;
+const INV_TWO_PI = 1 / TWO_PI;
+
 /**
  * A ring of `size` × `size` cells split by `shares` (0..1, in order, clockwise from the top), swept up to
  * `sweep`. Each cell is the slice index to paint (the outer band dithers into the next slice), or -1.
  */
 export function ringCells(size: number, shares: readonly number[], sweep = 1): Int8Array {
   const out = new Int8Array(size * size).fill(-1);
-  const ends: number[] = [];
+  const shareCount = shares.length;
+  if (shareCount === 0 || size <= 0 || sweep <= 0) return out;
+  const ends = new Float64Array(shareCount);
   let acc = 0;
-  for (const s of shares) {
-    acc += s;
-    ends.push(acc);
+  for (let s = 0; s < shareCount; s++) {
+    acc += shares[s] ?? 0;
+    ends[s] = acc;
   }
   const c = size / 2;
   const outer = size / 2;
   const inner = outer * 0.57;
-  for (let y = 0; y < size; y++)
+  const outer2 = outer * outer + 1e-9;
+  const inner2 = Math.max(0, inner * inner - 1e-9);
+  const invSpan = 1 / (outer - inner);
+  for (let y = 0; y < size; y++) {
+    const dy = y + 0.5 - c;
+    const dy2 = dy * dy;
+    if (dy2 > outer2) continue;
+    const rowOff = y * size;
+    const yBayer = (y & 3) << 2;
     for (let x = 0; x < size; x++) {
       const dx = x + 0.5 - c;
-      const dy = y + 0.5 - c;
-      const d = Math.hypot(dx, dy);
+      const d2 = dx * dx + dy2;
+      if (d2 > outer2 || d2 < inner2) continue;
+      const d = Math.sqrt(d2);
       if (d > outer || d < inner) continue;
-      const a = ((Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI);
+      let rad = Math.atan2(dy, dx) + HALF_PI;
+      if (rad < 0) rad += TWO_PI;
+      const a = rad * INV_TWO_PI;
       if (a > sweep) continue;
-      let i = ends.findIndex((e) => a < e);
-      if (i < 0) i = ends.length - 1;
-      const t = (d - inner) / (outer - inner);
-      out[y * size + x] = t > 0.62 && t - 0.62 > bayerAt(x, y) * 0.5 ? (i + 1) % shares.length : i;
+      let i = 0;
+      while (i < shareCount && a >= (ends[i] as number)) i++;
+      if (i >= shareCount) i = shareCount - 1;
+      const t = (d - inner) * invSpan;
+      out[rowOff + x] = t > 0.62 && t - 0.62 > (BAYER[yBayer | (x & 3)] ?? 0.5) * 0.5 ? (i + 1) % shareCount : i;
     }
+  }
   return out;
 }
 

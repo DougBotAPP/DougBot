@@ -1,12 +1,21 @@
 import { useEffect, useRef } from "react";
+import { onThemeChange } from "../theme";
 
 /*
  * What the drawings still made on a canvas share (the pixel art's own pieces, `PIXEL_ART`, and the few smooth
  * drawings that need a canvas). The run marks, plans and strips are plain elements now (RunPixels.tsx).
  */
 
-export const reduced = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+let motionQuery: MediaQueryList | null | undefined;
+let motionMediaFn: typeof matchMedia | undefined;
+export const reduced = () => {
+  const fn = typeof matchMedia === "function" ? matchMedia : undefined;
+  if (motionQuery === undefined || fn !== motionMediaFn) {
+    motionMediaFn = fn;
+    motionQuery = fn ? fn("(prefers-reduced-motion: reduce)") : null;
+  }
+  return motionQuery?.matches === true;
+};
 
 /** A color token as "#rrggbb" (the mixer reads six digits: "#fff" would come out blue). */
 export function token(el: Element, name: string, fallback: string) {
@@ -38,15 +47,12 @@ export function useCanvas(
       if (!document.hidden && canvas.isConnected) paint();
     }, 80);
     return () => clearInterval(timer);
-  });
+  }, [moving]);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext?.("2d");
-    if (!canvas || !ctx || typeof MutationObserver === "undefined") return;
-    const again = () => fn.current(ctx, canvas, performance.now() / 1000);
-    const theme = new MutationObserver(again);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => theme.disconnect();
+    if (!canvas || !ctx) return;
+    return onThemeChange(() => fn.current(ctx, canvas, performance.now() / 1000));
   }, []);
   return ref;
 }

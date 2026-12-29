@@ -51,72 +51,142 @@ const NIGHT_ON_DARK = ["#2a2a28", "#323230", "#3b3b38"];
 const OK = "#5fc48a";
 const WARN = "#e0a84a";
 
-function painter(ctx) {
-  const set = (x, y, c) => {
-    if (c && x >= 0 && y >= 0 && x < N && y < N) {
-      ctx.fillStyle = c;
-      ctx.fillRect(x, y, 1, 1);
+/* Reusable scratch buffers for dynamic ramps: zero per-frame allocations, strictly Proxy-safe (`fillStyle`/`fillRect`). */
+const SKY_WAVE = new Float64Array(N);
+const TONE_COUNTS = new Int32Array(8);
+const ROW_MAJ = new Uint8Array(N);
+const RAMP_GRID = new Uint8Array(N * N);
+
+/**
+ * Emits a dithered tone grid using majority-tone horizontal bands first, then minority pixel runs.
+ * Cuts canvas `fillRect` calls dramatically while preserving bit-identical output (0 pixel diff).
+ */
+function emitToneGrid(emit, cx0, cy0, cw, ch, tones, toneCount, grid, rowMaj) {
+  // 1. Emit vertical bands of consecutive rows sharing the same majority tone.
+  let bandTone = rowMaj[0];
+  let bandY = 0;
+  for (let ry = 1; ry < ch; ry++) {
+    const t = rowMaj[ry];
+    if (t !== bandTone) {
+      emit(cx0, cy0 + bandY, cw, ry - bandY, tones[bandTone]);
+      bandTone = t;
+      bandY = ry;
     }
-  };
-  /* A dithered ramp across a box: `f(x, y)` from 0 to 1 picks between the tones (ordered dither). */
-  const ramp = (x0, y0, w, h, tones, f) => {
-    for (let y = y0; y < y0 + h; y++)
-      for (let x = x0; x < x0 + w; x++) {
-        const v = Math.max(0, Math.min(1, f((x - x0) / Math.max(1, w - 1), (y - y0) / Math.max(1, h - 1))));
-        const k = v * (tones.length - 1);
-        const lo = Math.floor(k);
-        set(x, y, tones[Math.min(tones.length - 1, lo + (k - lo > BAYER[(x & 3) + (y & 3) * 4] ? 1 : 0))]);
+  }
+  emit(cx0, cy0 + bandY, cw, ch - bandY, tones[bandTone]);
+
+  // 2. Emit minority pixels per row grouped into horizontal runs (batched by tone order to minimize fillStyle writes).
+  for (let tone = 0; tone < toneCount; tone++) {
+    const color = tones[tone];
+    for (let ry = 0; ry < ch; ry++) {
+      if (rowMaj[ry] === tone) continue;
+      const off = ry * cw;
+      let runStart = -1;
+      for (let rx = 0; rx < cw; rx++) {
+        if (grid[off + rx] === tone) {
+          if (runStart < 0) runStart = rx;
+        } else if (runStart >= 0) {
+          emit(cx0 + runStart, cy0 + ry, rx - runStart, 1, color);
+          runStart = -1;
+        }
       }
-  };
-  const box = (x, y, w, h, c) => {
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) set(i, j, c);
-  };
-  const clear = (...pts) => {
-    for (const [x, y] of pts) ctx.clearRect(x, y, 1, 1);
-  };
-  return { set, ramp, box, clear };
-}
-
-/* A soft floor shadow: sparse dither that fades out to the sides. */
-function shadow(p, cx, y, w, dark) {
-  const c = dark ? "rgba(0,0,0,.55)" : "rgba(23,23,22,.16)";
-  for (let x = cx - w; x <= cx + w; x++)
-    for (let j = 0; j < 2; j++) {
-      const edge = 1 - Math.abs(x - cx) / w;
-      if (edge > BAYER[(x & 3) + ((y + j) & 3) * 4] * (j ? 1.6 : 1)) p.set(x, y + j, c);
+      if (runStart >= 0) emit(cx0 + runStart, cy0 + ry, cw - runStart, 1, color);
     }
+  }
 }
 
-/* What a screen shows: our sky (deep at the top, the horizon glowing at the bottom), dark when off. */
-function screen(p, x, y, w, h, state, t, dark) {
-  if (state === "offline") {
-    p.ramp(x, y, w, h, dark ? NIGHT_ON_DARK : NIGHT, (u, v) => 0.2 + 0.6 * u * v);
+/** Computes a dithered ramp into `grid`/`rowMaj` and emits minimal merged `fillRect` commands. */
+function buildRamp(emit, x0, y0, w, h, tones, f, hole) {
+  const cx0 = x0 < 0 ? 0 : x0;
+  const cy0 = y0 < 0 ? 0 : y0;
+  const cx1 = x0 + w > N ? N : x0 + w;
+  const cy1 = y0 + h > N ? N : y0 + h;
+  if (cx1 <= cx0 || cy1 <= cy0) return;
+  const cw = cx1 - cx0;
+  const ch = cy1 - cy0;
+  const toneCount = tones.length;
+  const maxTone = toneCount - 1;
+  const invW = 1 / Math.max(1, w - 1);
+  const invH = 1 / Math.max(1, h - 1);
+  const hx0 = hole ? hole[0] : -1;
+  const hy0 = hole ? hole[1] : -1;
+  const hx1 = hole ? hole[0] + hole[2] : -1;
+  const hy1 = hole ? hole[1] + hole[3] : -1;
+
+  for (let ry = 0; ry < ch; ry++) {
+    const y = cy0 + ry;
+    const vNorm = (y - y0) * invH;
+    const bayerRow = (y & 3) * 4;
+    const off = ry * cw;
+    const inHoleY = hole && y >= hy0 && y < hy1;
+    for (let t = 0; t < toneCount; t++) TONE_COUNTS[t] = 0;
+    for (let rx = 0; rx < cw; rx++) {
+      const x = cx0 + rx;
+      if (inHoleY && x >= hx0 && x < hx1) {
+        RAMP_GRID[off + rx] = 255;
+        continue;
+      }
+      const raw = f((x - x0) * invW, vNorm);
+      const v = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+      const k = v * maxTone;
+      const lo = k | 0;
+      let idx = lo + (k - lo > BAYER[(x & 3) + bayerRow] ? 1 : 0);
+      if (idx > maxTone) idx = maxTone;
+      RAMP_GRID[off + rx] = idx;
+      TONE_COUNTS[idx]++;
+    }
+    let maj = 0;
+    let best = TONE_COUNTS[0];
+    for (let t = 1; t < toneCount; t++) {
+      if (TONE_COUNTS[t] > best) {
+        best = TONE_COUNTS[t];
+        maj = t;
+      }
+    }
+    ROW_MAJ[ry] = maj;
+  }
+
+  if (!hole) {
+    emitToneGrid(emit, cx0, cy0, cw, ch, tones, toneCount, RAMP_GRID, ROW_MAJ);
     return;
   }
-  p.ramp(x, y, w, h, SKY, (u, v) => 0.1 + 0.85 * v * v + 0.06 * Math.sin(u * 6 + t));
-  if (state === "paused")
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if ((i + j) % 2) p.set(i, j, "rgba(20,20,19,.55)");
-}
 
-/* The brand's pixel agent: a 5×4 deep body with white eyes (they close while paused). */
-function agent(p, x, y, state, t) {
-  const body = "#04203f";
-  const bob = state === "online" && Math.sin(t * 2) > 0.3 ? -1 : 0;
-  p.box(x, y + bob, 5, 4, body);
-  p.set(x + 4, y + 3 + bob, null);
-  const closed = state !== "online" || t % 4 > 3.85;
-  if (closed) {
-    p.set(x + 1, y + 2 + bob, "#fff");
-    p.set(x + 3, y + 2 + bob, "#fff");
-  } else {
-    p.set(x + 1, y + 1 + bob, "#fff");
-    p.set(x + 1, y + 2 + bob, "#fff");
-    p.set(x + 3, y + 1 + bob, "#fff");
-    p.set(x + 3, y + 2 + bob, "#fff");
+  // With an opaque interior hole (e.g. monitor bezel around screen), emit only the visible border strips.
+  for (let tone = 0; tone < toneCount; tone++) {
+    const color = tones[tone];
+    for (let ry = 0; ry < ch; ry++) {
+      const off = ry * cw;
+      let runStart = -1;
+      for (let rx = 0; rx < cw; rx++) {
+        if (RAMP_GRID[off + rx] === tone) {
+          if (runStart < 0) runStart = rx;
+        } else if (runStart >= 0) {
+          emit(cx0 + runStart, cy0 + ry, rx - runStart, 1, color);
+          runStart = -1;
+        }
+      }
+      if (runStart >= 0) emit(cx0 + runStart, cy0 + ry, cw - runStart, 1, color);
+    }
   }
 }
 
-const light = (state) => (state === "offline" ? ALU[4] : state === "paused" ? WARN : OK);
+/** Records a static sequence of `(x, y, w, h, color)` rects once at module init so per-frame drawing does zero math. */
+function compileRects(record) {
+  const ops = [];
+  record((x, y, w, h, c) => ops.push([x, y, w, h, c]));
+  // Coalesce vertically adjacent identical-width, same-color rects.
+  const merged = [];
+  for (let i = 0; i < ops.length; i++) {
+    const cur = ops[i];
+    const prev = merged.length > 0 ? merged[merged.length - 1] : null;
+    if (prev && prev[4] === cur[4] && prev[0] === cur[0] && prev[2] === cur[2] && prev[1] + prev[3] === cur[1]) {
+      prev[3] += cur[3];
+    } else {
+      merged.push(cur);
+    }
+  }
+  return merged;
+}
 
 /* Whether cell (x, y)'s centre is inside the rounded box at (x0, y0), w×h, corner radius r. */
 function inRounded(x, y, x0, y0, w, h, r) {
@@ -128,21 +198,222 @@ function inRounded(x, y, x0, y0, w, h, r) {
 /* The phones' shared body, standing on its foot (cols 14..33, rows 4..43): a metal rail lit from the top left, a
    black bezel, the rounded screen. `rail` is [lit, turning, shaded]. */
 const PHONE = { x: 14, y: 4, w: 20, h: 40 };
-function phone(p, state, dark, t, rail, r) {
+
+function compilePhoneBezel(rail, r) {
   const { x: x0, y: y0, w, h } = PHONE;
-  shadow(p, 24, y0 + h, 11, dark);
   const sx = x0 + 2;
   const sy = y0 + 2;
-  screen(p, sx, sy, w - 4, h - 4, state, t, dark);
-  for (let y = y0; y < y0 + h; y++)
-    for (let x = x0; x < x0 + w; x++) {
-      if (!inRounded(x, y, x0, y0, w, h, r)) continue;
-      if (inRounded(x, y, sx, sy, w - 4, h - 4, r - 2)) continue;
-      const out = (dx, dy) => !inRounded(x + dx, y + dy, x0, y0, w, h, r);
-      const lit = out(-1, 0) || out(0, -1);
-      const shaded = out(1, 0) || out(0, 1);
-      p.set(x, y, lit && shaded ? rail[1] : lit ? rail[0] : shaded ? rail[2] : GRAPHITE[2]);
+  const palette = [rail[0], rail[1], rail[2], GRAPHITE[2]];
+  // Build color index grid once, then emit batched by color + vertical merge.
+  const grid = new Uint8Array(w * h);
+  grid.fill(255);
+  for (let ry = 0; ry < h; ry++) {
+    const y = y0 + ry;
+    for (let rx = 0; rx < w; rx++) {
+      const x = x0 + rx;
+      if (inRounded(x, y, x0, y0, w, h, r) && !inRounded(x, y, sx, sy, w - 4, h - 4, r - 2)) {
+        const lit = !inRounded(x - 1, y, x0, y0, w, h, r) || !inRounded(x, y - 1, x0, y0, w, h, r);
+        const shaded = !inRounded(x + 1, y, x0, y0, w, h, r) || !inRounded(x, y + 1, x0, y0, w, h, r);
+        grid[ry * w + rx] = lit && shaded ? 1 : lit ? 0 : shaded ? 2 : 3;
+      }
     }
+  }
+  return compileRects((emit) => {
+    for (let ci = 0; ci < palette.length; ci++) {
+      const color = palette[ci];
+      // Extract maximal vertical strips on left/right edges and horizontal strips on top/bottom.
+      const seen = new Uint8Array(w * h);
+      for (let ry = 0; ry < h; ry++) {
+        for (let rx = 0; rx < w; rx++) {
+          const idx = ry * w + rx;
+          if (grid[idx] !== ci || seen[idx]) continue;
+          let rw = 1;
+          while (rx + rw < w && grid[ry * w + rx + rw] === ci && !seen[ry * w + rx + rw]) rw++;
+          let rh = 1;
+          outer: while (ry + rh < h) {
+            const base = (ry + rh) * w;
+            for (let k = 0; k < rw; k++) {
+              if (grid[base + rx + k] !== ci || seen[base + rx + k]) break outer;
+            }
+            rh++;
+          }
+          for (let dy = 0; dy < rh; dy++) {
+            const base = (ry + dy) * w;
+            for (let dx = 0; dx < rw; dx++) seen[base + rx + dx] = 1;
+          }
+          emit(x0 + rx, y0 + ry, rw, rh, color);
+        }
+      }
+    }
+  });
+}
+
+function compileShadow(cx, y, w) {
+  const rects = [];
+  for (let j = 0; j < 2; j++) {
+    const yy = y + j;
+    const mult = j ? 1.6 : 1;
+    let runStart = -1;
+    for (let x = cx - w; x <= cx + w; x++) {
+      const edge = 1 - Math.abs(x - cx) / w;
+      const hit = edge > BAYER[(x & 3) + (yy & 3) * 4] * mult;
+      if (hit) {
+        if (runStart < 0) runStart = x;
+      } else if (runStart >= 0) {
+        rects.push([runStart, yy, x - runStart, 1]);
+        runStart = -1;
+      }
+    }
+    if (runStart >= 0) rects.push([runStart, yy, cx + w + 1 - runStart, 1]);
+  }
+  return rects;
+}
+
+const SHADOW_MAC = compileShadow(24, 37, 21);
+const SHADOW_WIN = compileShadow(24, 42, 14);
+const SHADOW_LINUX = compileShadow(24, 43, 13);
+const SHADOW_PHONE = compileShadow(24, PHONE.y + PHONE.h, 11);
+
+const STATIC_MAC_BASE = compileRects((emit) => {
+  buildRamp(emit, 3, 33, 42, 3, ALU, (u, v) => 0.15 + 0.55 * v + 0.15 * Math.abs(u - 0.5), null);
+});
+const STATIC_WIN_BEZEL = compileRects((emit) => {
+  buildRamp(emit, 4, 5, 40, 28, ALU, (_u, v) => 0.05 + 0.25 * v, [6, 7, 36, 22]);
+});
+const STATIC_WIN_STAND = compileRects((emit) => {
+  buildRamp(emit, 21, 33, 6, 6, ALU, (u) => 0.25 + 0.4 * u, null);
+  buildRamp(emit, 13, 39, 22, 3, ALU, (u, v) => 0.1 + 0.45 * v + 0.15 * Math.abs(u - 0.5), null);
+});
+const STATIC_LINUX_BODY = compileRects((emit) => {
+  buildRamp(emit, 13, 3, 22, 40, ALU, (u, v) => 0.05 + 0.35 * u + 0.1 * v, null);
+});
+const STATIC_ANDROID_BEZEL = compilePhoneBezel([ALU[3], ALU[4], ALU[5]], 4);
+const STATIC_IPHONE_BEZEL = compilePhoneBezel([ALU[5], GRAPHITE[0], GRAPHITE[1]], 5);
+
+const STATIC_OFFLINE_SCREEN = {
+  macLight: compileRects((emit) => buildRamp(emit, 9, 8, 30, 22, NIGHT, (u, v) => 0.2 + 0.6 * u * v, null)),
+  macDark: compileRects((emit) => buildRamp(emit, 9, 8, 30, 22, NIGHT_ON_DARK, (u, v) => 0.2 + 0.6 * u * v, null)),
+  winLight: compileRects((emit) => buildRamp(emit, 6, 7, 36, 22, NIGHT, (u, v) => 0.2 + 0.6 * u * v, null)),
+  winDark: compileRects((emit) => buildRamp(emit, 6, 7, 36, 22, NIGHT_ON_DARK, (u, v) => 0.2 + 0.6 * u * v, null)),
+  phoneLight: compileRects((emit) => buildRamp(emit, 16, 6, 16, 36, NIGHT, (u, v) => 0.2 + 0.6 * u * v, null)),
+  phoneDark: compileRects((emit) => buildRamp(emit, 16, 6, 16, 36, NIGHT_ON_DARK, (u, v) => 0.2 + 0.6 * u * v, null)),
+};
+
+function painter(ctx) {
+  let lastFill = "";
+  const fill = (c) => {
+    if (c !== lastFill) {
+      lastFill = c;
+      ctx.fillStyle = c;
+    }
+  };
+  const set = (x, y, c) => {
+    if (c && x >= 0 && y >= 0 && x < N && y < N) {
+      fill(c);
+      ctx.fillRect(x, y, 1, 1);
+    }
+  };
+  const box = (x, y, w, h, c) => {
+    if (!c) return;
+    const x0 = x < 0 ? 0 : x;
+    const y0 = y < 0 ? 0 : y;
+    const x1 = x + w > N ? N : x + w;
+    const y1 = y + h > N ? N : y + h;
+    if (x1 <= x0 || y1 <= y0) return;
+    fill(c);
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  };
+  const emit = (x, y, w, h, c) => {
+    fill(c);
+    ctx.fillRect(x, y, w, h);
+  };
+  const stamp = (ops) => {
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i];
+      fill(op[4]);
+      ctx.fillRect(op[0], op[1], op[2], op[3]);
+    }
+  };
+  const shadow = (rects, dark) => {
+    fill(dark ? "rgba(0,0,0,.55)" : "rgba(23,23,22,.16)");
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      ctx.fillRect(r[0], r[1], r[2], r[3]);
+    }
+  };
+  const clear = (...pts) => {
+    for (let i = 0; i < pts.length; i++) ctx.clearRect(pts[i][0], pts[i][1], 1, 1);
+  };
+  const sky = (x0, y0, w, h, state, t) => {
+    const maxTone = SKY.length - 1;
+    const invW = 1 / Math.max(1, w - 1);
+    const invH = 1 / Math.max(1, h - 1);
+    // Precompute horizontal shimmer wave once for all rows (w Math.sin calls instead of w*h).
+    for (let rx = 0; rx < w; rx++) SKY_WAVE[rx] = 0.06 * Math.sin(rx * invW * 6 + t);
+    for (let ry = 0; ry < h; ry++) {
+      const y = y0 + ry;
+      const vNorm = ry * invH;
+      const base = 0.1 + 0.85 * vNorm * vNorm;
+      const bayerRow = (y & 3) * 4;
+      const off = ry * w;
+      for (let k = 0; k < 7; k++) TONE_COUNTS[k] = 0;
+      for (let rx = 0; rx < w; rx++) {
+        const raw = base + SKY_WAVE[rx];
+        const v = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+        const k = v * maxTone;
+        const lo = k | 0;
+        let idx = lo + (k - lo > BAYER[((x0 + rx) & 3) + bayerRow] ? 1 : 0);
+        if (idx > maxTone) idx = maxTone;
+        RAMP_GRID[off + rx] = idx;
+        TONE_COUNTS[idx]++;
+      }
+      let maj = 0;
+      let best = TONE_COUNTS[0];
+      for (let k = 1; k < 7; k++) {
+        if (TONE_COUNTS[k] > best) {
+          best = TONE_COUNTS[k];
+          maj = k;
+        }
+      }
+      ROW_MAJ[ry] = maj;
+    }
+    emitToneGrid(emit, x0, y0, w, h, SKY, 7, RAMP_GRID, ROW_MAJ);
+    if (state === "paused") {
+      fill("rgba(20,20,19,.55)");
+      for (let j = y0; j < y0 + h; j++) {
+        let i = x0 + ((x0 + j) & 1 ? 0 : 1);
+        for (; i < x0 + w; i += 2) ctx.fillRect(i, j, 1, 1);
+      }
+    }
+  };
+  return { set, box, stamp, shadow, sky, clear };
+}
+
+/* The brand's pixel agent: a 5×4 deep body with white eyes (they close while paused). */
+function agent(p, x, y, state, t) {
+  const body = "#04203f";
+  const bob = state === "online" && Math.sin(t * 2) > 0.3 ? -1 : 0;
+  p.box(x, y + bob, 5, 4, body);
+  const closed = state !== "online" || t % 4 > 3.85;
+  if (closed) {
+    p.set(x + 1, y + 2 + bob, "#fff");
+    p.set(x + 3, y + 2 + bob, "#fff");
+  } else {
+    p.box(x + 1, y + 1 + bob, 1, 2, "#fff");
+    p.box(x + 3, y + 1 + bob, 1, 2, "#fff");
+  }
+}
+
+const light = (state) => (state === "offline" ? ALU[4] : state === "paused" ? WARN : OK);
+
+function phone(p, state, dark, t, bezel) {
+  p.shadow(SHADOW_PHONE, dark);
+  if (state === "offline") {
+    p.stamp(dark ? STATIC_OFFLINE_SCREEN.phoneDark : STATIC_OFFLINE_SCREEN.phoneLight);
+  } else {
+    p.sky(16, 6, 16, 36, state, t);
+  }
+  p.stamp(bezel);
   if (state === "offline") return;
   // The status bar (the time on the left, the battery on the right) and the home bar.
   p.box(17, 7, 2, 1, "rgba(255,255,255,.85)");
@@ -153,44 +424,45 @@ function phone(p, state, dark, t, rail, r) {
 
 const DRAW = {
   mac(p, state, dark, t) {
-    shadow(p, 24, 37, 21, dark);
+    p.shadow(SHADOW_MAC, dark);
     // Lid: a graphite bezel with rounded corners, the screen inside.
     p.box(7, 6, 34, 26, GRAPHITE[2]);
     p.clear([7, 6], [40, 6]);
-    screen(p, 9, 8, 30, 22, state, t, dark);
-    if (state !== "offline") {
+    if (state === "offline") {
+      p.stamp(dark ? STATIC_OFFLINE_SCREEN.macDark : STATIC_OFFLINE_SCREEN.macLight);
+    } else {
+      p.sky(9, 8, 30, 22, state, t);
       p.box(9, 8, 30, 1, "rgba(255,255,255,.55)");
       agent(p, 22, 18, state, t);
     }
     p.box(22, 8, 4, 2, GRAPHITE[2]); // the notch
     // Hinge and base: brushed aluminum, the thumb scoop in the front, rounded ends.
     p.box(7, 32, 34, 1, ALU[5]);
-    p.ramp(3, 33, 42, 3, ALU, (u, v) => 0.15 + 0.55 * v + 0.15 * Math.abs(u - 0.5));
+    p.stamp(STATIC_MAC_BASE);
     p.box(20, 33, 8, 1, ALU[3]);
     p.clear([3, 35], [44, 35]);
     p.box(5, 36, 38, 1, ALU[5]);
   },
   windows(p, state, dark, t) {
-    shadow(p, 24, 42, 14, dark);
+    p.shadow(SHADOW_WIN, dark);
     // A light monitor: rounded frame with a thin edge, a deeper chin with a power light.
-    p.ramp(4, 5, 40, 28, ALU, (_u, v) => 0.05 + 0.25 * v);
-    for (let x = 5; x < 43; x++) {
-      p.set(x, 5, ALU[3]);
-      p.set(x, 32, ALU[4]);
-    }
-    for (let y = 6; y < 32; y++) {
-      p.set(4, y, ALU[3]);
-      p.set(43, y, ALU[4]);
-    }
+    p.stamp(STATIC_WIN_BEZEL);
+    p.box(5, 5, 38, 1, ALU[3]);
+    p.box(5, 32, 38, 1, ALU[4]);
+    p.box(4, 6, 1, 26, ALU[3]);
+    p.box(43, 6, 1, 26, ALU[4]);
     p.clear([4, 5], [43, 5], [4, 32], [43, 32]);
-    screen(p, 6, 7, 36, 22, state, t, dark);
-    if (state !== "offline") {
+    if (state === "offline") {
+      p.stamp(dark ? STATIC_OFFLINE_SCREEN.winDark : STATIC_OFFLINE_SCREEN.winLight);
+    } else {
+      p.sky(6, 7, 36, 22, state, t);
       // A window over the sky, and the taskbar with its start mark.
       p.box(11, 10, 17, 11, "#ffffff");
       p.box(11, 10, 17, 2, "#dfe3e8");
-      p.set(25, 10, ALU[4]);
-      p.set(26, 10, ALU[4]);
-      for (const r of [14, 16, 18]) p.box(13, r, r === 18 ? 8 : 12, 1, "#c9ced6");
+      p.box(25, 10, 2, 1, ALU[4]);
+      p.box(13, 14, 12, 1, "#c9ced6");
+      p.box(13, 16, 12, 1, "#c9ced6");
+      p.box(13, 18, 8, 1, "#c9ced6");
       p.box(6, 26, 36, 3, "rgba(236,240,245,.92)");
       p.box(8, 27, 2, 1, GRAPHITE[0]);
       p.box(11, 27, 2, 1, GRAPHITE[0]);
@@ -200,22 +472,17 @@ const DRAW = {
     }
     p.set(39, 30, light(state));
     // Neck and foot.
-    p.ramp(21, 33, 6, 6, ALU, (u) => 0.25 + 0.4 * u);
-    p.ramp(13, 39, 22, 3, ALU, (u, v) => 0.1 + 0.45 * v + 0.15 * Math.abs(u - 0.5));
+    p.stamp(STATIC_WIN_STAND);
     p.clear([13, 41], [34, 41]);
   },
   linux(p, state, dark, t) {
-    shadow(p, 24, 43, 13, dark);
+    p.shadow(SHADOW_LINUX, dark);
     // A server tower: light body shaded from the left, a darker side edge.
-    p.ramp(13, 3, 22, 40, ALU, (u, v) => 0.05 + 0.35 * u + 0.1 * v);
-    for (let y = 4; y < 42; y++) {
-      p.set(13, y, ALU[3]);
-      p.set(34, y, ALU[5]);
-    }
-    for (let x = 14; x < 34; x++) {
-      p.set(x, 3, ALU[3]);
-      p.set(x, 42, ALU[5]);
-    }
+    p.stamp(STATIC_LINUX_BODY);
+    p.box(13, 4, 1, 38, ALU[3]);
+    p.box(34, 4, 1, 38, ALU[5]);
+    p.box(14, 3, 20, 1, ALU[3]);
+    p.box(14, 42, 20, 1, ALU[5]);
     p.clear([13, 3], [34, 3], [13, 42], [34, 42]);
     // Two drive bays with slots and a light each.
     for (const y of [7, 11]) {
@@ -243,7 +510,7 @@ const DRAW = {
   },
   /* A modern Android phone: a silver rail, a punch-hole camera, app icons over a search bar, buttons on the right. */
   android(p, state, dark, t) {
-    phone(p, state, dark, t, [ALU[3], ALU[4], ALU[5]], 4);
+    phone(p, state, dark, t, STATIC_ANDROID_BEZEL);
     p.box(23, 7, 2, 2, GRAPHITE[2]);
     if (state !== "offline") {
       for (const x of [17, 21, 25, 29]) p.box(x, 31, 2, 2, "#ffffff");
@@ -254,12 +521,12 @@ const DRAW = {
   },
   /* An iPhone: a darker rail, rounder corners, the Dynamic Island, a dock, the action and volume buttons on the left. */
   iphone(p, state, dark, t) {
-    phone(p, state, dark, t, [ALU[5], GRAPHITE[0], GRAPHITE[1]], 5);
+    phone(p, state, dark, t, STATIC_IPHONE_BEZEL);
     p.box(21, 7, 6, 2, GRAPHITE[2]);
     if (state !== "offline") {
-      for (let y = 32; y < 36; y++)
-        for (let x = 16; x < 32; x++)
-          if (!((x === 16 || x === 31) && (y === 32 || y === 35))) p.set(x, y, "rgba(255,255,255,.25)");
+      p.box(17, 32, 14, 1, "rgba(255,255,255,.25)");
+      p.box(16, 33, 16, 2, "rgba(255,255,255,.25)");
+      p.box(17, 35, 14, 1, "rgba(255,255,255,.25)");
       for (const x of [17, 21, 25, 29]) p.box(x, 33, 2, 2, "#ffffff");
     }
     p.box(13, 11, 1, 2, GRAPHITE[0]);

@@ -6,7 +6,195 @@ import {
   type QueryCache,
   QueryClient,
   type QueryClientConfig,
+  type QueryKey,
+  type SetDataOptions,
 } from "@tanstack/react-query";
+
+const hasOwn = Object.prototype.hasOwnProperty;
+const DUPLICATE_ID = Symbol("duplicate-id");
+
+function isPlainObject(o: unknown): o is Record<string, unknown> {
+  if (typeof o !== "object" || o === null) return false;
+  if (o.constructor === Object) return true;
+  const proto = Object.getPrototypeOf(o);
+  if (proto === Object.prototype || proto === null) return true;
+  return Object.getPrototypeOf(proto) === null && Object.prototype.toString.call(o) === "[object Object]";
+}
+
+function itemIdOf(o: unknown): string | number | undefined {
+  if (typeof o !== "object" || o === null) return undefined;
+  const id = (o as { id?: unknown }).id;
+  if (id === undefined) return undefined;
+  if (!isPlainObject(o) || !hasOwn.call(o, "id")) return undefined;
+  if (typeof id === "string") return id.length > 0 ? id : undefined;
+  if (typeof id === "number") return Number.isNaN(id) ? undefined : id;
+  return undefined;
+}
+
+function setProp(target: Record<string, unknown>, key: string, value: unknown) {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+  } else {
+    target[key] = value;
+  }
+}
+
+/**
+ * Positional-first, lazy `.id`-keyed structural sharing for TanStack Query refetches:
+ * - Preserves 100% parity with `replaceEqualDeep` on primitives, plain objects, arrays, and non-plain objects (Dates,
+ *   Maps, Sets, class instances).
+ * - Avoids `Object.keys(arr)` on arrays and avoids allocating copies when subtrees are unchanged.
+ * - Lazily indexes unmatched previous array elements by `.id` only on the first positional mismatch, so server
+ *   refetches with prepended, inserted, or reordered items preserve unchanged element object identities (`===`) across
+ *   `React.memo` / `FlashList` rows while still producing a new array reference whenever order or length changes.
+ */
+export function shareStructureFast<T>(prev: unknown, next: T, depth = 0): T {
+  if (prev === next) return prev as T;
+  if (depth > 500) return next;
+  if (prev === null || next === null || typeof prev !== "object" || typeof next !== "object") return next;
+
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    const aLen = prev.length;
+    const bLen = next.length;
+    let copy: unknown[] | null = null;
+    let idMap: Map<string | number, unknown> | null = null;
+    let idMapBuilt = false;
+    let matchedPrefix = 0;
+
+    const ensureIdMap = (): Map<string | number, unknown> | null => {
+      if (idMapBuilt) return idMap;
+      idMapBuilt = true;
+      if (matchedPrefix >= aLen) return null;
+      const map = new Map<string | number, unknown>();
+      for (let j = matchedPrefix; j < aLen; j++) {
+        const id = itemIdOf(prev[j]);
+        if (id === undefined) continue;
+        if (map.has(id)) map.set(id, DUPLICATE_ID);
+        else map.set(id, prev[j]);
+      }
+      if (map.size > 0) idMap = map;
+      return idMap;
+    };
+
+    for (let i = 0; i < bLen; i++) {
+      const bItem = next[i];
+      let nextVal: unknown;
+      if (i < aLen) {
+        const aItem = prev[i];
+        if (aItem === bItem) {
+          if (i === matchedPrefix) matchedPrefix++;
+          if (copy !== null) copy[i] = aItem;
+          continue;
+        }
+        const bId = itemIdOf(bItem);
+        const aId = itemIdOf(aItem);
+        if (bId !== undefined) {
+          if (aId === bId) {
+            if (i === matchedPrefix) matchedPrefix++;
+            nextVal = shareStructureFast(aItem, bItem, depth + 1);
+          } else {
+            const map = ensureIdMap();
+            const matched = map?.get(bId);
+            if (matched !== undefined && matched !== DUPLICATE_ID) {
+              map?.delete(bId);
+              nextVal = shareStructureFast(matched, bItem, depth + 1);
+            } else {
+              nextVal = bItem;
+            }
+          }
+        } else if (aId === undefined) {
+          if (i === matchedPrefix) matchedPrefix++;
+          nextVal = shareStructureFast(aItem, bItem, depth + 1);
+        } else {
+          // `prev[i]` has an id while `next[i]` does not: leave `prev[i]` available for lazy id matching later.
+          nextVal = bItem;
+        }
+        if (copy === null) {
+          if (nextVal === aItem) continue;
+          copy = new Array<unknown>(bLen);
+          for (let k = 0; k < i; k++) copy[k] = prev[k];
+        }
+        copy[i] = nextVal;
+      } else {
+        const bId = itemIdOf(bItem);
+        if (bId !== undefined) {
+          const map = ensureIdMap();
+          const matched = map?.get(bId);
+          if (matched !== undefined && matched !== DUPLICATE_ID) {
+            map?.delete(bId);
+            nextVal = shareStructureFast(matched, bItem, depth + 1);
+          } else {
+            nextVal = bItem;
+          }
+        } else {
+          nextVal = bItem;
+        }
+        if (copy === null) {
+          copy = new Array<unknown>(bLen);
+          for (let k = 0; k < i; k++) copy[k] = prev[k];
+        }
+        copy[i] = nextVal;
+      }
+    }
+
+    if (copy !== null) return copy as unknown as T;
+    if (aLen === bLen) return prev as unknown as T;
+    return prev.slice(0, bLen) as unknown as T;
+  }
+
+  if (!isPlainObject(prev) || !isPlainObject(next)) return next;
+
+  const aKeys = Object.keys(prev);
+  const bKeys = Object.keys(next);
+  const aSize = aKeys.length;
+  const bSize = bKeys.length;
+  let copy: Record<string, unknown> | null = null;
+  let equalItems = 0;
+
+  for (let i = 0; i < bSize; i++) {
+    const key = bKeys[i] as string;
+    const bVal = next[key];
+    const inPrev = (i < aSize && aKeys[i] === key) || hasOwn.call(prev, key);
+    const aVal = inPrev ? prev[key] : undefined;
+    let nextVal: unknown;
+
+    if (inPrev && aVal === bVal) {
+      equalItems++;
+      if (copy !== null) setProp(copy, key, aVal);
+      continue;
+    }
+
+    if (inPrev && aVal !== null && bVal !== null && typeof aVal === "object" && typeof bVal === "object") {
+      nextVal = shareStructureFast(aVal, bVal, depth + 1);
+      if (nextVal === aVal) {
+        equalItems++;
+        if (copy !== null) setProp(copy, key, aVal);
+        continue;
+      }
+    } else {
+      nextVal = bVal;
+    }
+
+    if (copy === null) {
+      copy = {};
+      for (let k = 0; k < i; k++) {
+        const prevKey = bKeys[k] as string;
+        setProp(copy, prevKey, prev[prevKey]);
+      }
+    }
+    setProp(copy, key, nextVal);
+  }
+
+  if (copy !== null) return copy as unknown as T;
+  if (aSize === bSize && equalItems === aSize) return prev as unknown as T;
+
+  const trimmed: Record<string, unknown> = {};
+  for (let i = 0; i < bSize; i++) {
+    const key = bKeys[i] as string;
+    setProp(trimmed, key, prev[key]);
+  }
+  return trimmed as unknown as T;
+}
 
 /** `["org", orgId, "channel", channelId, "messages" | "thread", …]`: what a conversation on screen is made of. */
 const isMessageList = (q: Query) =>
@@ -41,12 +229,50 @@ export class LiveQueryClient extends QueryClient {
   private focusGroup: FocusGroup | null = null;
 
   constructor(config?: QueryClientConfig) {
-    super(config);
+    const queries = config?.defaultOptions?.queries;
+    super(
+      queries?.structuralSharing !== undefined
+        ? config
+        : {
+            ...config,
+            defaultOptions: {
+              ...config?.defaultOptions,
+              queries: {
+                ...queries,
+                structuralSharing: shareStructureFast,
+              },
+            },
+          },
+    );
     // Back in front: TanStack asks each query whose observers want it (`refetchOnWindowFocus`). The lists of the focus
     // group go together instead (`groupFocusReads`).
     const cache = this.getQueryCache();
     const each = cache.onFocus.bind(cache);
     cache.onFocus = () => (this.focusGroup ? this.focusedTogether(this.focusGroup) : each());
+
+    // Functional updaters already build their next state from `prev` preserving unchanged references; skipping
+    // structuralSharing here avoids O(N) deep-diffing AND prevents positional shifts (prepends/reorders) from
+    // invalidating existing object references.
+    const baseSetQueryData = super.setQueryData.bind(this);
+    this.setQueryData = ((queryKey: QueryKey, updater: unknown, options?: SetDataOptions) => {
+      if (typeof updater !== "function") {
+        return baseSetQueryData(queryKey, updater, options);
+      }
+      const defaultedOptions = this.defaultQueryOptions({ queryKey });
+      const existing = cache.get(defaultedOptions.queryHash);
+      const prev = existing?.state.data;
+      const next = (updater as (input: unknown) => unknown)(prev);
+      if (next === undefined) return undefined;
+      if (existing !== undefined && next === prev && options?.updatedAt === undefined) return prev;
+      const query = existing ?? cache.build(this, defaultedOptions);
+      const prevSharing = query.options.structuralSharing;
+      query.options.structuralSharing = false;
+      try {
+        return query.setData(next, { ...options, manual: true });
+      } finally {
+        query.options.structuralSharing = prevSharing;
+      }
+    }) as QueryClient["setQueryData"];
   }
 
   /** The lists back-in-front reads ask together, or none (each asks on its own again). */
@@ -55,11 +281,21 @@ export class LiveQueryClient extends QueryClient {
   }
 
   override invalidateQueries(filters?: InvalidateQueryFilters, options?: InvalidateOptions): Promise<void> {
-    this.readAgainOnceLanded(
-      this.getQueryCache()
-        .findAll(filters)
-        .filter((q) => q.state.data === undefined),
-    );
+    const cache = this.getQueryCache();
+    const all = cache.getAll();
+    let hasPendingFirstRead = false;
+    for (let i = 0; i < all.length; i++) {
+      const q = all[i];
+      if (q && q.state.data === undefined && q.state.fetchStatus !== "idle") {
+        hasPendingFirstRead = true;
+        break;
+      }
+    }
+    if (hasPendingFirstRead) {
+      this.readAgainOnceLanded(
+        cache.findAll(filters).filter((q) => q.state.data === undefined && q.state.fetchStatus !== "idle"),
+      );
+    }
     return super.invalidateQueries(filters, options);
   }
 
@@ -69,9 +305,17 @@ export class LiveQueryClient extends QueryClient {
    * answer almost there, which on a slow network doubled the wait.
    */
   refreshAll(): void {
-    this.readAgainOnceLanded(this.getQueryCache().findAll({ predicate: isMessageList }));
-    void super.invalidateQueries({ predicate: isMessageList }, { cancelRefetch: false });
-    void this.invalidateQueries({ predicate: (q) => !isMessageList(q) });
+    const all = this.getQueryCache().getAll();
+    const inFlightMessages: Query[] = [];
+    for (let i = 0; i < all.length; i++) {
+      const q = all[i];
+      if (q && q.state.fetchStatus !== "idle" && isMessageList(q)) inFlightMessages.push(q);
+    }
+    this.readAgainOnceLanded(inFlightMessages);
+    notifyManager.batch(() => {
+      void super.invalidateQueries({ predicate: isMessageList }, { cancelRefetch: false });
+      void this.invalidateQueries({ predicate: (q) => !isMessageList(q) });
+    });
   }
 
   /** The app came to the front: the conversation on screen asks before every other list does (`onFocus` asks them all). */

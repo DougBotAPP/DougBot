@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
+import { onSight, sight } from "../sight";
+import { onThemeChange } from "../theme";
 import { reduced } from "./canvas-kit";
 import { useLocked } from "./Field";
 import { useHeldStep } from "./held-step";
@@ -58,13 +60,15 @@ export function drawEffortBar(
     track: string;
     fill: string;
     dot: string;
+    width?: number;
+    height?: number;
     sparks?: readonly EffortSpark[];
     ripples?: readonly EffortRipple[];
   },
 ) {
   const dpr = Math.min(2, typeof devicePixelRatio === "number" ? devicePixelRatio || 1 : 1);
-  const W = Math.round(canvas.clientWidth * dpr);
-  const H = Math.round(canvas.clientHeight * dpr);
+  const W = Math.round((opts.width ?? canvas.clientWidth) * dpr);
+  const H = Math.round((opts.height ?? canvas.clientHeight) * dpr);
   if (!W || !H) return;
   if (canvas.width !== W || canvas.height !== H) {
     canvas.width = W;
@@ -316,6 +320,7 @@ export function EffortSlider<V extends string>({
     target: index,
     galaxy: lit ? 1 : 0,
     lit,
+    dragging: false,
     landed: index,
     sparks: [] as EffortSpark[],
     ripples: [] as EffortRipple[],
@@ -323,21 +328,30 @@ export function EffortSlider<V extends string>({
   });
   motion.current.target = drag ?? index;
   motion.current.lit = lit;
-  const frameKey = still ? `${index}:${drag}:${lit}` : "";
+  motion.current.dragging = drag !== null;
+  const wakeRef = useRef<() => void>(() => {});
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: frameKey repaints a still bar when the choice moves
+  // Animate toward `target` and settle to 0 rAF frames when reached or hidden; track size via ResizeObserver
+  // so no layout read occurs inside the animation frame.
   useEffect(() => {
     const c = canvas.current;
     const ctx = c?.getContext?.("2d");
     if (!c || !ctx) return;
-    const css = getComputedStyle(c);
-    const read = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
-    let colors = { track: "", fill: "", dot: "" };
-    let frame = 0;
+    const readColors = () => {
+      const css = getComputedStyle(c);
+      const read = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
+      return {
+        track: read("--effortbar-track", "rgba(0,0,0,.07)"),
+        fill: read("--effortbar-fill", "#7ed957"),
+        dot: read("--effortbar-dot", "#8a8a85"),
+      };
+    };
+    let colors = readColors();
+    let size = { width: c.clientWidth, height: c.clientHeight };
     let raf = 0;
     const m = motion.current;
-    const xOf = (pos: number) => BLEED + INSET + ((c.clientWidth - 2 * BLEED - 2 * INSET) * pos) / Math.max(1, n - 1);
-    const cy = () => c.clientHeight / 2;
+    const xOf = (pos: number) => BLEED + INSET + ((size.width - 2 * BLEED - 2 * INSET) * pos) / Math.max(1, n - 1);
+    const cy = () => size.height / 2;
     const burst = (x: number, count: number, force: number, palette: readonly string[]) => {
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -354,19 +368,28 @@ export function EffortSlider<V extends string>({
         });
       }
     };
+    const isHidden = () => {
+      const s = sight();
+      return s === "away" || s === "hidden" || (typeof document !== "undefined" && document.hidden);
+    };
+    const isSettled = () =>
+      still ||
+      (!m.dragging &&
+        Math.abs(m.target - m.pos) < 0.002 &&
+        Math.abs(m.vel) < 0.002 &&
+        Math.abs((m.lit ? 1 : 0) - m.galaxy) < 0.005 &&
+        m.sparks.length === 0 &&
+        m.ripples.length === 0);
+
     const paint = (now: number) => {
-      // The theme can change under us: the colors are read again now and then.
-      if (frame++ % 30 === 0)
-        colors = {
-          track: read("--effortbar-track", "rgba(0,0,0,.07)"),
-          fill: read("--effortbar-fill", "#7ed957"),
-          dot: read("--effortbar-dot", "#8a8a85"),
-        };
+      raf = 0;
       const level = m.pos / Math.max(1, n - 1);
+      let settled = false;
       if (still) {
         m.pos = m.target;
         m.vel = 0;
         m.galaxy = m.lit ? 1 : 0;
+        settled = true;
       } else {
         // A spring, so the brain overshoots its level a little and settles.
         m.vel = (m.vel + (m.target - m.pos) * PULL) * KEEP;
@@ -402,8 +425,6 @@ export function EffortSlider<V extends string>({
           burst(x, 70, 5, GALAXY);
           m.ripples.push({ x, age: 0, color: "#ffffff" }, { x, age: -0.25, color: "#b8f34a" });
         }
-        // Now and then at the top step, the brain throws a spark or two on its own.
-        if (m.lit && Math.random() < 0.25) burst(x, 1, 2.2, GALAXY);
         for (const s of m.sparks) {
           s.x += s.vx;
           s.y += s.vy;
@@ -414,12 +435,18 @@ export function EffortSlider<V extends string>({
         m.sparks = m.sparks.filter((s) => s.life > 0).slice(-260);
         for (const ring of m.ripples) ring.age += 0.028;
         m.ripples = m.ripples.filter((ring) => ring.age < 1);
+        if (isSettled()) {
+          m.pos = m.target;
+          m.vel = 0;
+          m.galaxy = m.lit ? 1 : 0;
+          settled = true;
+        }
       }
       if (brain.current) {
-        // It leans into the run and squashes, then breathes: faster and deeper the harder it thinks, a sway at the top.
+        // It leans into the run and squashes, then breathes while moving or dragging.
         const lean = Math.max(-28, Math.min(28, m.vel * 220));
         const squash = Math.min(0.28, Math.abs(m.vel) * 2.2);
-        const t = still ? 0 : now;
+        const t = still || settled ? 0 : now;
         const breath = t ? Math.sin(t / (520 - 300 * level)) * (0.03 + 0.06 * level + 0.06 * m.galaxy) : 0;
         const sway = t ? Math.sin(t / 380) * 9 * m.galaxy : 0;
         const bob = t ? Math.sin(t / 300) * 1.5 * (level + m.galaxy) : 0;
@@ -432,18 +459,60 @@ export function EffortSlider<V extends string>({
         steps: n,
         recommended: recommended ? rec : -1,
         galaxy: m.galaxy,
-        t: still ? 0 : now,
+        t: still || settled ? 0 : now,
         bleed: BLEED,
         inset: INSET,
+        width: size.width,
+        height: size.height,
         sparks: m.sparks,
         ripples: m.ripples.filter((ring) => ring.age >= 0),
         ...colors,
       });
-      if (!still) raf = requestAnimationFrame(paint);
+      if (!settled && !isHidden()) raf = requestAnimationFrame(paint);
     };
-    raf = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(raf);
-  }, [n, rec, recommended, still, frameKey]);
+
+    const wake = () => {
+      if (!raf && typeof requestAnimationFrame === "function") raf = requestAnimationFrame(paint);
+    };
+    wakeRef.current = wake;
+
+    const ro =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            size = rect ? { width: rect.width, height: rect.height } : { width: c.clientWidth, height: c.clientHeight };
+            wake();
+          })
+        : null;
+    ro?.observe(c);
+    const stopTheme = onThemeChange(() => {
+      colors = readColors();
+      wake();
+    });
+    const stopSight = onSight((next) => {
+      if (next === "away" || next === "hidden") {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!isSettled()) {
+        wake();
+      }
+    });
+
+    wake();
+    return () => {
+      wakeRef.current = () => {};
+      if (raf) cancelAnimationFrame(raf);
+      ro?.disconnect();
+      stopTheme();
+      stopSight();
+    };
+  }, [n, rec, recommended, still]);
+
+  useEffect(() => {
+    if (index >= 0 || drag !== null || lit) wakeRef.current();
+  }, [index, drag, lit]);
 
   const reach = (x: number) => {
     const r = canvas.current?.getBoundingClientRect();

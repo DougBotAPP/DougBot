@@ -224,15 +224,65 @@ export function Toolbar({
     const el = bar.current;
     if (!searched || !el || typeof ResizeObserver === "undefined") return;
     const watched = new WeakSet<Element>();
-    // Measured with one row each time the toolbar or a part changes width (the window, a filter that got a value),
-    // watching the parts that came since (filters that appeared once their data loaded).
-    const measure = () => {
-      for (const part of [el, ...el.querySelectorAll(":scope > *, :scope > * > *")]) {
-        if (watched.has(part)) continue;
-        watched.add(part);
-        watch.observe(part);
+    const lastEntryWidths = new WeakMap<Element, number>();
+    let lastBarWidth = -1;
+    let lastPartsCount = -1;
+    const observeParts = () => {
+      let count = 0;
+      if (!watched.has(el)) {
+        watched.add(el);
+        watch.observe(el);
       }
-      el.removeAttribute("data-stack");
+      for (const child of el.children) {
+        count++;
+        const isSearch = child.classList.contains("ac-toolbar__search");
+        if (!isSearch && !watched.has(child)) {
+          watched.add(child);
+          watch.observe(child);
+        }
+        for (const grand of child.children) {
+          count++;
+          if (!isSearch && !watched.has(grand)) {
+            watched.add(grand);
+            watch.observe(grand);
+          }
+        }
+      }
+      return count;
+    };
+    // Measured with one row each time the toolbar or a part changes width (the window, a filter that got a value),
+    // watching the parts that came since (filters that appeared once their data loaded). Skip the write-read-write
+    // cycle when the toolbar width, part count, and observed part widths are unchanged.
+    const measure = (entries?: ResizeObserverEntry[]) => {
+      const partsCount = observeParts();
+      const barWidth = el.clientWidth;
+      if (entries && entries.length > 0 && lastBarWidth === barWidth && lastPartsCount === partsCount) {
+        let widthChanged = false;
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (!entry) continue;
+          const w = entry.contentRect?.width;
+          if (typeof w !== "number") {
+            widthChanged = true;
+            break;
+          }
+          if (lastEntryWidths.get(entry.target) !== w) {
+            lastEntryWidths.set(entry.target, w);
+            widthChanged = true;
+          }
+        }
+        if (!widthChanged) return;
+      } else if (entries) {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (entry && typeof entry.contentRect?.width === "number") {
+            lastEntryWidths.set(entry.target, entry.contentRect.width);
+          }
+        }
+      }
+      lastBarWidth = barWidth;
+      lastPartsCount = partsCount;
+      if (el.hasAttribute("data-stack")) el.removeAttribute("data-stack");
       if (!fitsOneRow(el)) el.setAttribute("data-stack", topRowFits(el) ? "" : "split");
     };
     const watch = new ResizeObserver(measure);

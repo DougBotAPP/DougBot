@@ -9,6 +9,7 @@
  */
 import { onSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
+import { onThemeChange } from "../theme";
 import {
   ACCESSORY_REACH,
   bodyTones,
@@ -109,6 +110,7 @@ export function playAgentReaction(key: string, kind: AgentReaction) {
 }
 
 const agents = new Set<LiveAgent>();
+const agentByBox = new Map<HTMLElement, LiveAgent | Set<LiveAgent>>();
 const visible = new WeakSet<HTMLElement>();
 const hovered = new WeakSet<HTMLElement>();
 const moving = new Set<LiveAgent>();
@@ -299,12 +301,39 @@ function redrawAll() {
   for (const a of agents) drawLive(a, t);
 }
 
-let themeWatch: MutationObserver | null = null;
-function watchTheme() {
-  if (themeWatch || typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-  themeWatch = new MutationObserver(redrawAll);
-  // Subtree: a page can theme its own part (the landing's `data-theme`).
-  themeWatch.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-theme"] });
+let rootThemeWatched = false;
+const scopedThemeCounts = new Map<Element, number>();
+let scopedThemeObserver: MutationObserver | null = null;
+function rebuildScopedThemeObserver() {
+  scopedThemeObserver?.disconnect();
+  if (scopedThemeCounts.size === 0 || typeof MutationObserver === "undefined") {
+    scopedThemeObserver = null;
+    return;
+  }
+  scopedThemeObserver ??= new MutationObserver(redrawAll);
+  for (const el of scopedThemeCounts.keys()) {
+    scopedThemeObserver.observe(el, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+}
+function watchTheme(box: HTMLElement): () => void {
+  if (!rootThemeWatched) {
+    rootThemeWatched = true;
+    onThemeChange(redrawAll);
+  }
+  const scoped = box.closest("[data-theme]");
+  if (!scoped || typeof document === "undefined" || scoped === document.documentElement) return () => {};
+  const count = (scopedThemeCounts.get(scoped) ?? 0) + 1;
+  scopedThemeCounts.set(scoped, count);
+  if (count === 1) rebuildScopedThemeObserver();
+  return () => {
+    const next = (scopedThemeCounts.get(scoped) ?? 1) - 1;
+    if (next <= 0) {
+      scopedThemeCounts.delete(scoped);
+      rebuildScopedThemeObserver();
+    } else {
+      scopedThemeCounts.set(scoped, next);
+    }
+  };
 }
 
 /** Cadence for a pixel agent frame: full rate, rest hover rate, or still. */
@@ -375,7 +404,11 @@ let followsSight = false;
 /** Starts drawing an agent; returns the cleanup. */
 export function addLiveAgent(agent: LiveAgent): () => void {
   agents.add(agent);
-  watchTheme();
+  const prevBoxEntry = agentByBox.get(agent.box);
+  if (!prevBoxEntry) agentByBox.set(agent.box, agent);
+  else if (prevBoxEntry instanceof Set) prevBoxEntry.add(agent);
+  else agentByBox.set(agent.box, new Set([prevBoxEntry, agent]));
+  const unwatchScopedTheme = watchTheme(agent.box);
   if (!followsSight) {
     followsSight = true;
     onSight(wakeLiveAgents);
@@ -403,10 +436,24 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   if (typeof ResizeObserver === "function") {
     resizes ??= new ResizeObserver((entries) => {
       const t = clock() / 1000;
-      // Every size first, while the layout is fresh, then the drawing: a canvas that changes size makes it stale.
-      const boxes = entries.map((e) => e.target as HTMLElement);
-      for (const box of boxes) sizes.set(box, box.clientWidth);
-      for (const box of boxes) for (const a of agents) if (a.box === box) drawLive(a, t);
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e) continue;
+        const box = e.target as HTMLElement;
+        const w = e.contentRect && typeof e.contentRect.width === "number" ? e.contentRect.width : box.clientWidth;
+        sizes.set(box, w);
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const box = entries[i]?.target as HTMLElement | undefined;
+        if (!box) continue;
+        const match = agentByBox.get(box);
+        if (!match) continue;
+        if (match instanceof Set) {
+          for (const a of match) drawLive(a, t);
+        } else {
+          drawLive(match, t);
+        }
+      }
     });
     resizes.observe(agent.box);
   }
@@ -414,6 +461,13 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   wakeLiveAgents();
   return () => {
     agents.delete(agent);
+    const entry = agentByBox.get(agent.box);
+    if (entry === agent) agentByBox.delete(agent.box);
+    else if (entry instanceof Set) {
+      entry.delete(agent);
+      if (entry.size === 0) agentByBox.delete(agent.box);
+    }
+    unwatchScopedTheme();
     moving.delete(agent);
     hovered.delete(agent.box);
     agent.box.removeEventListener("pointerenter", enter);

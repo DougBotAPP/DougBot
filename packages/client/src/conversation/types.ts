@@ -207,6 +207,8 @@ export interface LateReply {
   createdAt: string;
 }
 
+const cmpIso = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * The runs held in the session before that answered after the pencil (docs/adr/doug-0056-conversation-sessions.md,
  * addendum 2026-11-22): their messages are that session's, so the current one leaves them out (`inCurrentSession`) and
@@ -219,15 +221,31 @@ export function lateRepliesIn(
   })[],
   current: ConversationSession | null | undefined,
 ): LateReply[] {
-  if (!current || current.heldRunIds.length === 0) return [];
+  if (!current || current.heldRunIds.length === 0 || messages.length === 0) return [];
+  const held = new Set(current.heldRunIds);
+  const startedAt = current.startedAt;
+  const candidates: (typeof messages)[number][] = [];
+  let sorted = true;
+  let prevAt = "";
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (!m) continue;
+    const runId = m.agentRunId;
+    if (!runId || !held.has(runId) || m.threadId || m.author.type !== "agent") continue;
+    if (m.meta?.notice || m.meta?.ack) continue;
+    if (m.createdAt < startedAt || inCurrentSession(m, current)) continue;
+    if (candidates.length > 0 && m.createdAt < prevAt) sorted = false;
+    prevAt = m.createdAt;
+    candidates.push(m);
+  }
+  if (candidates.length === 0) return [];
+  if (!sorted) candidates.sort((a, b) => cmpIso(a.createdAt, b.createdAt));
   const seen = new Set<string>();
   const out: LateReply[] = [];
-  for (const m of [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    const runId = m.agentRunId;
-    if (!runId || m.threadId || seen.has(runId) || m.author.type !== "agent") continue;
-    if (m.meta?.notice || m.meta?.ack) continue;
-    if (m.createdAt < current.startedAt || !current.heldRunIds.includes(runId) || inCurrentSession(m, current))
-      continue;
+  for (let i = 0; i < candidates.length; i++) {
+    const m = candidates[i];
+    const runId = m?.agentRunId;
+    if (!m || !runId || seen.has(runId)) continue;
     seen.add(runId);
     out.push({ runId, agentId: m.author.id, messageId: m.id, createdAt: m.createdAt });
   }
@@ -242,7 +260,7 @@ export function sessionOfRun(
   sessions: readonly Pick<ConversationSession, "id" | "startedAt" | "heldRunIds">[],
   runId: string,
 ): Pick<ConversationSession, "id" | "startedAt" | "heldRunIds"> | null {
-  const ordered = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const ordered = [...sessions].sort((a, b) => cmpIso(a.startedAt, b.startedAt));
   for (const [i, s] of ordered.entries()) {
     const next = ordered[i + 1];
     if (next?.heldRunIds.includes(runId) && !s.heldRunIds.includes(runId)) return s;
@@ -285,7 +303,7 @@ export function earlierSessionsOf(sessions: readonly ConversationSession[]): Con
     return !s.continuesId && hasFirst && s.spans.some((span) => new Date(span.from).getTime() === 0);
   };
 
-  const chronological = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const chronological = [...sessions].sort((a, b) => cmpIso(a.startedAt, b.startedAt));
   const collapsedParent = new Map<string, string | null>();
   const resolveContinues = (id: string | null): string | null => {
     const seen = new Set<string>();

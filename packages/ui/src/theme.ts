@@ -17,10 +17,29 @@ export function switchTheme(theme: Theme, root: HTMLElement = document.documentE
   else setTimeout(release, 0);
 }
 
+const themeListeners = new Set<() => void>();
+let themeObserver: MutationObserver | null = null;
+let observedRoot: HTMLElement | null = null;
+
 /** Calls `redraw` in the same frame `data-theme` changes on <html>; returns the cleanup. */
 export function onThemeChange(redraw: () => void): () => void {
   if (typeof MutationObserver === "undefined" || typeof document === "undefined") return () => {};
-  const watch = new MutationObserver(redraw);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => watch.disconnect();
+  themeListeners.add(redraw);
+  const root = document.documentElement;
+  if (!themeObserver || observedRoot !== root) {
+    themeObserver?.disconnect();
+    observedRoot = root;
+    themeObserver = new MutationObserver(() => {
+      for (const fn of [...themeListeners]) fn();
+    });
+    themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+  return () => {
+    themeListeners.delete(redraw);
+    if (themeListeners.size === 0 && themeObserver) {
+      themeObserver.disconnect();
+      themeObserver = null;
+      observedRoot = null;
+    }
+  };
 }

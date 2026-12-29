@@ -26,14 +26,15 @@ const isDone = (n: AppNotification) =>
 export const homeWaiting = (items: AppNotification[], now = Date.now()) =>
   sortWaiting(items.filter((n) => n.waiting && isVisible(n, now)));
 
+const byNewest = (a: { updatedAt: string }, b: { updatedAt: string }) =>
+  b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0;
+
 /**
  * My widgets that stopped updating (ADR 0135): they show in "Waiting on you" with Resolve until their next good
  * update resolves them, though nothing waits on them. Newest first.
  */
 export const homeWidgetFailures = (items: AppNotification[], now = Date.now()) =>
-  items
-    .filter((n) => n.kind === "widget_failed" && isVisible(n, now))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  items.filter((n) => n.kind === "widget_failed" && isVisible(n, now)).sort(byNewest);
 
 /** Mentions of me not read yet. */
 export const homeMentions = (items: AppNotification[], now = Date.now()) =>
@@ -45,10 +46,8 @@ export const homeMentions = (items: AppNotification[], now = Date.now()) =>
  */
 export const homeDone = (items: AppNotification[], now = Date.now()) =>
   items
-    .filter(
-      (n) => isDone(n) && n.readAt === null && isVisible(n, now) && now - new Date(n.updatedAt).getTime() <= DONE_MS,
-    )
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .filter((n) => isDone(n) && n.readAt === null && isVisible(n, now) && now - Date.parse(n.updatedAt) <= DONE_MS)
+    .sort(byNewest);
 
 /**
  * The next runs of active scheduled routines, soonest first. A widget's own routine (ADR 0135) is left out: it redoes
@@ -59,11 +58,15 @@ export function upcomingRoutines<T extends Pick<Routine, "active" | "nextRunAt">
   now = Date.now(),
   max = 3,
 ): T[] {
-  const at = (r: T) => new Date(r.nextRunAt ?? "").getTime();
-  return routines
-    .filter((r) => r.active && r.target?.type !== "widget" && at(r) > now)
-    .sort((a, b) => at(a) - at(b))
-    .slice(0, max);
+  const dated: [T, number][] = [];
+  for (let i = 0; i < routines.length; i++) {
+    const r = routines[i];
+    if (!r || !r.active || r.target?.type === "widget" || !r.nextRunAt) continue;
+    const ts = Date.parse(r.nextRunAt);
+    if (ts > now) dated.push([r, ts]);
+  }
+  dated.sort((a, b) => a[1] - b[1]);
+  return dated.slice(0, max).map(([r]) => r);
 }
 
 /** What this person may do of a new workspace's setup, from this membership and the agents they own. */
@@ -106,11 +109,37 @@ export function homeUnread(
 ) {
   const unreadByAsk = new Map<string, number>();
   const dmChannels = new Set<string>();
+  let asksByChannel: Map<string, Pick<WaitingItem, "id" | "source" | "kind">[]> | null = null;
+  const getAsksByChannel = () => {
+    if (asksByChannel) return asksByChannel;
+    asksByChannel = new Map();
+    for (let i = 0; i < asks.length; i++) {
+      const ask = asks[i];
+      if (!ask) continue;
+      const cid = ask.source.dmId ?? ask.source.channelId;
+      if (!cid) continue;
+      const bucket = asksByChannel.get(cid);
+      if (bucket) bucket.push(ask);
+      else asksByChannel.set(cid, [ask]);
+    }
+    return asksByChannel;
+  };
   const represented = (channelId: string, lastMessageId: string | undefined, unread: number) => {
-    const matches = asks.filter((ask) => askStandsFor(ask, { channelId, lastMessageId }));
-    const row = matches.find((ask) => ask.source.messageId === lastMessageId) ?? matches[0];
-    if (!row) return false;
-    unreadByAsk.set(row.id, unread);
+    if (asks.length === 0) return false;
+    const bucket = getAsksByChannel().get(channelId);
+    if (!bucket) return false;
+    let fallback: Pick<WaitingItem, "id" | "source" | "kind"> | undefined;
+    for (let i = 0; i < bucket.length; i++) {
+      const ask = bucket[i];
+      if (!ask || !askStandsFor(ask, { channelId, lastMessageId })) continue;
+      if (ask.source.messageId === lastMessageId) {
+        unreadByAsk.set(ask.id, unread);
+        return true;
+      }
+      fallback ??= ask;
+    }
+    if (!fallback) return false;
+    unreadByAsk.set(fallback.id, unread);
     return true;
   };
   const remaining = <T extends DmTabSummary>(tab: T): T => {

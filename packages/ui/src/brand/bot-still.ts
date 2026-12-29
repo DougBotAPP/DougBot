@@ -135,8 +135,27 @@ export interface KitPalette {
   luz: number;
 }
 
+const STILL_CACHE_MAX = 256;
+const paletteCache = new Map<string, KitPalette>();
+const svgCache = new Map<string, string>();
+const specSvgCache = new WeakMap<KitFaceSpec, Map<string, string>>();
+const pathBoxIds = new WeakMap<object, number>();
+let nextPathBoxId = 1;
+function refIdOf(obj: object | null): number {
+  if (!obj) return 0;
+  let id = pathBoxIds.get(obj);
+  if (id === undefined) {
+    id = nextPathBoxId++;
+    pathBoxIds.set(obj, id);
+  }
+  return id;
+}
+
 /** Computes the exact kit 0.3 glass and flat palette for a base color, sleeping amount (`0..1`) and ground theme. */
 export function kitPalette(corBase: string, dormindo: boolean, claro: boolean): KitPalette {
+  const key = `${corBase}|${dormindo ? 1 : 0}|${claro ? 1 : 0}`;
+  const cached = paletteCache.get(key);
+  if (cached) return cached;
   const s = dormindo ? 1 : 0;
   const cor = mix(corBase, "#2E3136", 0.42 * s);
   const tinta = mix(TINTA, "#2E3136", 0.2 * s);
@@ -145,7 +164,7 @@ export function kitPalette(corBase: string, dormindo: boolean, claro: boolean): 
   const telaChapada = mix(cor, "#ffffff", 0.62 + (0.12 - 0.62) * s);
   const geloCor = mix(mix(cor, "#ffffff", 0.84), "#ffffff", s);
   const volta = mix(mix(mix(cor, "#000000", 0.8), "#09090A", 0.4), "#08080A", s);
-  return {
+  const result: KitPalette = {
     cor,
     tinta,
     branco,
@@ -160,6 +179,12 @@ export function kitPalette(corBase: string, dormindo: boolean, claro: boolean): 
     olhoDoug: mix("#ffffff", mix(corBase, "#2E3136", 0.42), s),
     luz: 1 - s,
   };
+  if (paletteCache.size >= STILL_CACHE_MAX) {
+    const oldest = paletteCache.keys().next().value;
+    if (oldest !== undefined) paletteCache.delete(oldest);
+  }
+  paletteCache.set(key, result);
+  return result;
 }
 
 /** Builds the `< >` braces SVG path on the frosted plate for `acessorio === "chaves"`. */
@@ -251,8 +276,25 @@ export function kitSvg(
   spec: KitFaceSpec,
   opts: { estado: EstadoDoKit; size: number; claro: boolean; id: string; chapado?: boolean; omitEyes?: boolean },
 ): string {
-  const n = (v: number) => Math.round(v * 100) / 100;
   const { estado, size, claro, id, chapado = false, omitEyes = false } = opts;
+  const perto = spec.tipo === "cabeca" && size > 0 && size < PERTO_PX;
+  const optsKey = `${estado}|${perto ? 1 : 0}|${claro ? 1 : 0}|${chapado ? 1 : 0}|${omitEyes ? 1 : 0}|${id}`;
+  let bySpec = specSvgCache.get(spec);
+  const direct = bySpec?.get(optsKey);
+  if (direct !== undefined) return direct;
+
+  const cacheKey = `${spec.nome}|${spec.tipo}|${spec.cor}|${spec.olho}|${spec.acessorio ?? ""}|${spec.x}|${spec.y}|${spec.dx}|${spec.ek}|${spec.quadro.k}|${spec.quadro.cx}|${spec.quadro.cy}|${refIdOf(spec.corpo)}|${refIdOf(spec.tela)}|${refIdOf(spec.fone)}|${optsKey}`;
+  const cached = svgCache.get(cacheKey);
+  if (cached !== undefined) {
+    if (!bySpec) {
+      bySpec = new Map();
+      specSvgCache.set(spec, bySpec);
+    }
+    if (bySpec.size < 64) bySpec.set(optsKey, cached);
+    return cached;
+  }
+
+  const n = (v: number) => Math.round(v * 100) / 100;
   const pal = kitPalette(spec.cor, estado === "dormindo", claro);
   const q = spec.quadro;
   const tx = n(50 - q.cx * q.k);
@@ -393,10 +435,20 @@ export function kitSvg(
     parts.push(`<circle cx="103" cy="17" r="11" fill="${TINTA}"/><circle cx="103" cy="17" r="7.4" fill="#ffffff"/>`);
   }
 
-  return (
+  const out =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">` +
     (defs.length > 0 ? `<defs>${defs.join("")}</defs>` : "") +
     `<g transform="translate(${tx} ${ty}) scale(${q.k})">${parts.join("")}</g>` +
-    `</svg>`
-  );
+    `</svg>`;
+  if (svgCache.size >= STILL_CACHE_MAX) {
+    const oldest = svgCache.keys().next().value;
+    if (oldest !== undefined) svgCache.delete(oldest);
+  }
+  svgCache.set(cacheKey, out);
+  if (!bySpec) {
+    bySpec = new Map();
+    specSvgCache.set(spec, bySpec);
+  }
+  if (bySpec.size < 64) bySpec.set(optsKey, out);
+  return out;
 }

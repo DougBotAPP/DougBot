@@ -22,30 +22,45 @@ const FIELDS = "input, textarea, select, [contenteditable]";
 /** A trigger whose menu, popover or list is open (`aria-expanded`, Radix's `data-state`). */
 const opened = (el: Element) => el.getAttribute("aria-expanded") === "true" || el.getAttribute("data-state") === "open";
 
+/** Direct `.ac-btn__label` child of a button, found without selector parsing or layout reads. */
+function btnLabelOf(el: Element): HTMLElement | null {
+  if (el.tagName !== "BUTTON" && !el.classList.contains("ac-btn")) return null;
+  for (let child = el.firstElementChild; child; child = child.nextElementSibling) {
+    if (child instanceof HTMLElement && child.classList.contains("ac-btn__label")) return child;
+  }
+  return null;
+}
+
+type TipCandidate = { words: string; label?: HTMLElement };
+
 /**
- * What `el` says in a tip. Null: nothing of its own, an ancestor may. "": nothing, and no ancestor either (as the
- * browser does for an empty `title`).
+ * What `el` says in a tip, without reading layout properties (`scrollWidth`/`clientWidth`).
+ * - `null`: nothing of its own, an ancestor may.
+ * - `{ words: "" }` (with no `label`): nothing, and no ancestor either (as the browser does for an empty `title`).
+ * - `{ words: "", label }`: button label whose truncation is checked lazily when the tip is actually about to show.
  */
-function said(el: Element): string | null {
+function said(el: Element): TipCandidate | null {
   // An SVG's words are its <title> child, a frame's `title` is its name: both stay the browser's.
   if (!(el instanceof HTMLElement) || el.tagName === "IFRAME") return null;
   // The trigger of an open menu or popover says nothing, its `title` either: what it opened is where the tip would go.
-  if (opened(el)) return "";
+  if (opened(el)) return { words: "" };
   const title = el.getAttribute("title");
   // A field's `title` is also its validation bubble's hint (`pattern`): it stays where the browser reads it.
-  if (title !== null) return el.hasAttribute("pattern") ? "" : title.trim() && title;
-  // A button's words cut short by its place (`.ac-btn__label` in a dialog's foot) are said whole.
-  const label = el.querySelector(":scope > .ac-btn__label");
-  if (label instanceof HTMLElement && label.scrollWidth > label.clientWidth) return label.textContent ?? "";
+  if (title !== null) return { words: el.hasAttribute("pattern") ? "" : title.trim() && title };
+  // A button's words cut short by its place (`.ac-btn__label` in a dialog's foot) are checked lazily in `show()`.
+  const label = btnLabelOf(el);
+  if (label) return { words: "", label };
+  const ariaLabel = el.getAttribute("aria-label");
+  if (!ariaLabel) return null;
   if (
-    !el.matches(ICON_ONLY) ||
     // One that opens a hover card or an ⓘ already says more on hover, an open menu covers where the tip would go.
     el.hasAttribute("data-no-tip") ||
     el.hasAttribute("aria-describedby") ||
+    !el.matches(ICON_ONLY) ||
     el.textContent?.trim()
   )
     return null;
-  return el.getAttribute("aria-label") || null;
+  return { words: ariaLabel };
 }
 
 /**
@@ -74,19 +89,33 @@ export function installTitleTips(doc: Document = document): () => void {
   tip.dir = "auto";
 
   let anchor: HTMLElement | null = null;
+  let pendingLabel: HTMLElement | null = null;
   let text = "";
   let by: "pointer" | "keys" = "pointer";
   /** What holding the anchor changed on it, to undo on release. */
   let held = { title: false, blank: false, name: false, described: false };
   let shown = false;
   let wait: ReturnType<typeof setTimeout> | undefined;
+  let warmFrame = 0;
   /** A tip the pointer just left: the next one opens with no wait. */
   let warm = false;
   let cooling: ReturnType<typeof setTimeout> | undefined;
   let pointer = { x: 0, y: 0 };
+  let trackingMove = false;
+
+  const on = { capture: true, passive: true };
+  const onMove = (e: PointerEvent) => {
+    pointer = { x: e.clientX, y: e.clientY };
+  };
+  const setTrackingMove = (active: boolean) => {
+    if (active === trackingMove) return;
+    trackingMove = active;
+    if (active) doc.addEventListener("pointermove", onMove, on);
+    else doc.removeEventListener("pointermove", onMove, on);
+  };
 
   const place = () => {
-    if (!anchor) return;
+    if (!anchor?.isConnected) return;
     const at = anchor.getBoundingClientRect();
     const box = { left: at.left, top: at.top, right: at.right, bottom: at.bottom };
     if (by === "pointer") {
@@ -130,15 +159,25 @@ export function installTitleTips(doc: Document = document): () => void {
   });
   const observe = () => {
     watch.disconnect();
-    if (anchor && held.title) watch.observe(anchor, { attributes: true, attributeFilter: ["title"] });
-    // A shown tip goes with its element when the page removes it under a resting pointer.
-    if (shown) watch.observe(doc.body, { childList: true, subtree: true });
+    if (!anchor) return;
+    if (held.title) watch.observe(anchor, { attributes: true, attributeFilter: ["title"] });
+    // Watch only the anchor's ancestor chain (subtree: false) so unrelated DOM mutations elsewhere on the page
+    // never wake this observer, while removing the anchor or any ancestor still closes a shown tip immediately.
+    if (shown) {
+      for (let parent = anchor.parentNode; parent && parent !== doc; parent = parent.parentNode) {
+        watch.observe(parent, { childList: true });
+        if (parent === doc.body) break;
+      }
+    }
   };
 
-  const hold = (el: HTMLElement, words: string, how: "pointer" | "keys") => {
+  const hold = (el: HTMLElement, words: string, how: "pointer" | "keys", label: HTMLElement | null = null) => {
     anchor = el;
+    pendingLabel = label;
     text = words;
     by = how;
+    setTrackingMove(how === "pointer");
+    if (label) return;
     if (!el.hasAttribute("title")) {
       // Saying its label inside a titled row: an empty `title` here keeps the browser from opening the row's beside it.
       if (el.parentElement?.closest("[title]")) {
@@ -166,6 +205,18 @@ export function installTitleTips(doc: Document = document): () => void {
   const show = (now: boolean) => {
     // A tip still waiting when its element opened a menu or a popover stays shut: the menu is where it would go.
     if (!anchor?.isConnected || opened(anchor)) return;
+    if (pendingLabel) {
+      const label = pendingLabel;
+      pendingLabel = null;
+      if (!label.isConnected || label.scrollWidth <= label.clientWidth) return;
+      const labelText = label.textContent ?? "";
+      if (!labelText.trim()) return;
+      text = labelText;
+      if (!anchor.hasAttribute("title") && anchor.parentElement?.closest("[title]")) {
+        anchor.setAttribute("title", "");
+        held.blank = true;
+      }
+    }
     tip.textContent = text;
     tip.classList.toggle("ac-tip--now", now);
     doc.body.append(tip);
@@ -191,6 +242,10 @@ export function installTitleTips(doc: Document = document): () => void {
   /** Closes the tip and keeps its element held: under a pointer that stays, neither tooltip opens again. */
   const hide = (grace: boolean) => {
     clearTimeout(wait);
+    if (warmFrame) {
+      win.cancelAnimationFrame?.(warmFrame);
+      warmFrame = 0;
+    }
     if (!shown) return;
     shown = false;
     tip.remove();
@@ -206,7 +261,7 @@ export function installTitleTips(doc: Document = document): () => void {
     observe();
   };
 
-  const leave = (grace: boolean) => {
+  const leave = (grace: boolean, keepMove = false) => {
     hide(grace);
     watch.disconnect();
     if (anchor) {
@@ -215,15 +270,20 @@ export function installTitleTips(doc: Document = document): () => void {
       if (held.name) anchor.removeAttribute("aria-label");
     }
     anchor = null;
+    pendingLabel = null;
     held = { title: false, blank: false, name: false, described: false };
+    if (!keepMove) setTrackingMove(false);
   };
 
   const find = (start: EventTarget | null) => {
     if (!(start instanceof Element)) return null;
     for (let el = start.closest(SOURCES); el; el = el.parentElement?.closest(SOURCES) ?? null) {
-      if (el === anchor) return { el: el as HTMLElement, words: text };
-      const words = said(el);
-      if (words !== null) return words ? { el: el as HTMLElement, words } : null;
+      if (el === anchor) return { el: el as HTMLElement, words: text, label: pendingLabel };
+      const found = said(el);
+      if (found !== null) {
+        if (found.label) return { el: el as HTMLElement, words: "", label: found.label };
+        return found.words ? { el: el as HTMLElement, words: found.words, label: null } : null;
+      }
     }
     return null;
   };
@@ -238,26 +298,39 @@ export function installTitleTips(doc: Document = document): () => void {
       return;
     }
     const now = shown || warm;
-    leave(false);
-    hold(found.el, found.words, "pointer");
-    if (now) show(true);
-    else wait = setTimeout(() => show(false), TITLE_TIP_OPEN_MS);
+    leave(false, true);
+    hold(found.el, found.words, "pointer", found.label);
+    if (found.label) {
+      if (now) {
+        if (typeof win.requestAnimationFrame === "function") {
+          warmFrame = win.requestAnimationFrame(() => {
+            warmFrame = 0;
+            show(true);
+          });
+        } else {
+          wait = setTimeout(() => show(true), 0);
+        }
+      } else {
+        wait = setTimeout(() => show(false), TITLE_TIP_OPEN_MS);
+      }
+    } else if (now) {
+      show(true);
+    } else {
+      wait = setTimeout(() => show(false), TITLE_TIP_OPEN_MS);
+    }
   };
   const onOut = (e: PointerEvent) => {
     if (!anchor || by !== "pointer" || !hoverPointer(e.pointerType)) return;
     if (!(e.relatedTarget instanceof Node) || !anchor.contains(e.relatedTarget)) leave(true);
   };
-  const onMove = (e: PointerEvent) => {
-    pointer = { x: e.clientX, y: e.clientY };
-  };
   const onFocus = (e: FocusEvent) => {
     const el = e.target;
     // The focused element's own words only, and never a field's: typing in one needs no tip over it.
     if (!movesByKeys() || !(el instanceof HTMLElement) || el === anchor || el.matches(FIELDS)) return;
-    const words = said(el);
-    if (!words) return;
+    const found = said(el);
+    if (!found || (!found.words && !found.label)) return;
     leave(false);
-    hold(el, words, "keys");
+    hold(el, found.words, "keys", found.label ?? null);
     show(false);
   };
   const onBlur = (e: FocusEvent) => {
@@ -274,10 +347,8 @@ export function installTitleTips(doc: Document = document): () => void {
     else hide(false);
   };
 
-  const on = { capture: true, passive: true };
   doc.addEventListener("pointerover", onOver, on);
   doc.addEventListener("pointerout", onOut, on);
-  doc.addEventListener("pointermove", onMove, on);
   // A drag that ends over an element rests there with no new `pointerover`.
   doc.addEventListener("pointerup", onOver, on);
   doc.addEventListener("focusin", onFocus, on);
@@ -292,7 +363,6 @@ export function installTitleTips(doc: Document = document): () => void {
     clearTimeout(cooling);
     doc.removeEventListener("pointerover", onOver, on);
     doc.removeEventListener("pointerout", onOut, on);
-    doc.removeEventListener("pointermove", onMove, on);
     doc.removeEventListener("pointerup", onOver, on);
     doc.removeEventListener("focusin", onFocus, on);
     doc.removeEventListener("focusout", onBlur, on);
