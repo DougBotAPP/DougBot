@@ -55,6 +55,45 @@ export interface LiveRoomOptions {
 /** Fields of a presence that only the room sets. */
 type OwnFields = "user" | "mode";
 
+/** Local presence fields only remote peers display: local updates to them alone never need to redraw local peer views. */
+const QUIET_LOCAL_KEYS = new Set<string>(["cursor", "view"]);
+
+function samePresenceValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!samePresenceValue(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  let aCount = 0;
+  for (const k in ao) {
+    if (!Object.hasOwn(ao, k) || ao[k] === undefined) continue;
+    aCount++;
+    if (!samePresenceValue(ao[k], bo[k])) return false;
+  }
+  let bCount = 0;
+  for (const k in bo) {
+    if (Object.hasOwn(bo, k) && bo[k] !== undefined) bCount++;
+  }
+  return aCount === bCount;
+}
+
+function onlyQuietKeysChanged(prev: Record<string, unknown>, next: Record<string, unknown>): boolean {
+  for (const key in prev) {
+    if (!Object.hasOwn(prev, key) || QUIET_LOCAL_KEYS.has(key) || prev[key] === undefined) continue;
+    if (!Object.hasOwn(next, key) || !samePresenceValue(prev[key], next[key])) return false;
+  }
+  for (const key in next) {
+    if (!Object.hasOwn(next, key) || QUIET_LOCAL_KEYS.has(key) || next[key] === undefined) continue;
+    if (!Object.hasOwn(prev, key) || prev[key] === undefined) return false;
+  }
+  return true;
+}
+
 export class LiveRoom {
   readonly orgId: string;
   readonly fileId: string;
@@ -67,6 +106,7 @@ export class LiveRoom {
   /** What the screen says the person is doing; `viewing` while the file is read-only whatever it says. */
   private wantedMode: PeerState["mode"] = "viewing";
   private peerCache: Peer[] | null = null;
+  private lastLocalState: Record<string, unknown> | null = null;
   private docVersion = 0;
   private sheetEngine: SheetEngine | null = null;
   private dead = false;
@@ -80,7 +120,9 @@ export class LiveRoom {
     this.user = { kind: options.me.kind, id: options.me.id };
     this.doc = new Y.Doc();
     this.awareness = new Awareness(this.doc);
-    this.awareness.setLocalState({ user: this.user, mode: "viewing" } satisfies PeerState);
+    const initialLocal: PeerState = { user: this.user, mode: "viewing" };
+    this.awareness.setLocalState(initialLocal);
+    this.lastLocalState = initialLocal as unknown as Record<string, unknown>;
     const kind = options.kind ?? null;
     const roots = kind ? ROOTS[kind](this.doc) : Object.values(ROOTS).flatMap((of) => of(this.doc));
     this.undo = new Y.UndoManager(roots, {
@@ -243,7 +285,9 @@ export class LiveRoom {
       user: this.user,
       mode: this.connection.state.mode === "edit" ? this.wantedMode : "viewing",
     };
-    this.awareness.setLocalState({ ...next, ...own });
+    next.user = own.user;
+    next.mode = own.mode;
+    this.awareness.setLocalState(next);
   }
 
   // ── Connection ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,8 +342,26 @@ export class LiveRoom {
     for (const l of [...this.docListeners]) l();
   };
 
-  private readonly onAwarenessChange = () => {
+  private readonly onAwarenessChange = (
+    changes: { added: number[]; updated: number[]; removed: number[] },
+    origin: unknown,
+  ) => {
+    const nextLocal = (this.awareness.getLocalState() as Record<string, unknown> | null) ?? null;
+    const prevLocal = this.lastLocalState;
+    this.lastLocalState = nextLocal;
     this.peerCache = null;
+    if (
+      origin === "local" &&
+      changes.added.length === 0 &&
+      changes.removed.length === 0 &&
+      changes.updated.length === 1 &&
+      changes.updated[0] === this.awareness.clientID &&
+      prevLocal !== null &&
+      nextLocal !== null &&
+      onlyQuietKeysChanged(prevLocal, nextLocal)
+    ) {
+      return;
+    }
     for (const l of [...this.peerListeners]) l();
   };
 }

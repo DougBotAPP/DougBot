@@ -420,8 +420,15 @@ export function splitCanceled(
   // The server also sends what the agent wrote, without the note.
   const said = typeof canceled === "object" ? (canceled as { text?: unknown }).text : undefined;
   if (typeof said === "string") return { body: said, canceled: true, ...stop };
-  const match = /\n*\s*_([^_\n]+)_\s*$/.exec(body);
-  return { body: match ? body.slice(0, match.index).trimEnd() : body, canceled: true, ...stop };
+  const trimmed = body.trimEnd();
+  if (trimmed.length >= 3 && trimmed.endsWith("_")) {
+    const end = trimmed.length - 1;
+    const open = trimmed.lastIndexOf("_", end - 1);
+    if (open >= 0 && open < end - 1 && trimmed.lastIndexOf("\n", end - 1) < open) {
+      return { body: trimmed.slice(0, open).trimEnd(), canceled: true, ...stop };
+    }
+  }
+  return { body, canceled: true, ...stop };
 }
 
 /**
@@ -655,35 +662,61 @@ export function toolItemsLive(work: LiveWork[], stopped = false): ToolItem[] {
 
 /** A saved run's work (`workFromSteps`) as the block's items, the narration where it was said. */
 export function toolItemsSaved(work: Work): ToolItem[] {
-  return work.steps.flatMap((s, i): ToolItem[] => {
-    const slip = s.slip === true && madeRight(s, work.steps.slice(i + 1));
-    return [
-      ...work.narration.filter((n) => n.at === i).map((n) => ({ kind: "say" as const, key: n.key, text: n.text })),
-      {
-        kind: "call",
-        key: s.key,
-        line: {
-          key: s.key,
-          kind: s.kind,
-          ...(s.app ? { app: s.app } : {}),
-          ...(s.service ? { service: s.service } : {}),
-          ...(s.icon ? { icon: s.icon } : {}),
-          tool: s.tool,
-          state: slip ? "stop" : s.failed ? "fail" : s.held ? "stop" : "done",
-          ...(slip ? { slip: true } : {}),
-          hint: s.hint ?? null,
-          ms: s.ms,
-          count: s.count,
-          why: s.why ?? null,
-          refusal: s.refusal ?? null,
-          input: s.input ?? null,
-          result: s.result ?? null,
-          ...(s.autoApproved ? { autoApproved: s.autoApproved } : {}),
-          ...(s.code ? { code: s.code, output: s.output ?? [] } : {}),
-        },
-      },
-    ];
-  });
+  const { steps, narration } = work;
+  if (steps.length === 0) return [];
+  let narrationAt: Map<number, WorkNarration[]> | null = null;
+  if (narration.length > 0) {
+    narrationAt = new Map();
+    for (const n of narration) {
+      const bucket = narrationAt.get(n.at);
+      if (bucket) bucket.push(n);
+      else narrationAt.set(n.at, [n]);
+    }
+  }
+  let lastGoodByTool: Map<string, number> | null = null;
+  for (let i = 0; i < steps.length; i++) {
+    if (steps[i]?.slip === true) {
+      lastGoodByTool = new Map();
+      for (let j = i + 1; j < steps.length; j++) {
+        const c = steps[j] as WorkItem;
+        if (!c.failed && !c.held) lastGoodByTool.set(c.tool, j);
+      }
+      break;
+    }
+  }
+  const items: ToolItem[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i] as WorkItem;
+    const slip = s.slip === true && (lastGoodByTool?.get(s.tool) ?? -1) > i;
+    const says = narrationAt?.get(i);
+    if (says) {
+      for (const n of says) items.push({ kind: "say", key: n.key, text: n.text });
+    }
+    const line: ToolLine = {
+      key: s.key,
+      kind: s.kind,
+      tool: s.tool,
+      state: slip ? "stop" : s.failed ? "fail" : s.held ? "stop" : "done",
+      hint: s.hint ?? null,
+      ms: s.ms,
+      count: s.count,
+      why: s.why ?? null,
+      refusal: s.refusal ?? null,
+      input: s.input ?? null,
+      result: s.result ?? null,
+    };
+    if (s.app) line.app = s.app;
+    if (s.service) line.service = s.service;
+    if (s.icon) line.icon = s.icon;
+    if (slip) line.slip = true;
+    if (s.autoApproved) line.autoApproved = s.autoApproved;
+    if (s.code) {
+      line.code = s.code;
+      line.output = s.output ?? [];
+    }
+    items.push({ kind: "call", key: s.key, line });
+  }
+  return items;
 }
 
 const linesOf = (items: ToolItem[]) => items.flatMap((i) => (i.kind === "call" ? [i.line] : []));

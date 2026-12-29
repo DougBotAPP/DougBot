@@ -24,24 +24,56 @@ export function leafTitle(title: string) {
 /** The title a page's slug spells, for a link to a page that doesn't exist yet: "processos/deploy-final" → "deploy final". */
 export const titleOfSlug = (slug: string) => leafTitle(slug.split("/").pop()?.replace(/-/g, " ") ?? "");
 
+function hasNonAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return true;
+  return false;
+}
+
+const foldWiki = (s: string) =>
+  (hasNonAscii(s)
+    ? s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+    : s.toLowerCase()
+  ).trim();
+
+interface WikiPageIndex<T> {
+  byTitle: Map<string, T>;
+  byPath: Map<string, T>;
+  bySlug: Map<string, T>;
+}
+
+const wikiIndexCache = new WeakMap<readonly unknown[], WikiPageIndex<unknown>>();
+
+function wikiIndexOf<T extends { slug: string; title: string; folder: string }>(pages: readonly T[]): WikiPageIndex<T> {
+  const cached = wikiIndexCache.get(pages);
+  if (cached) return cached as WikiPageIndex<T>;
+  const byTitle = new Map<string, T>();
+  const byPath = new Map<string, T>();
+  const bySlug = new Map<string, T>();
+  for (const p of pages) {
+    const title = foldWiki(p.title);
+    if (!byTitle.has(title)) byTitle.set(title, p);
+    const path = p.folder ? foldWiki(`${p.folder}/${p.title}`) : title;
+    if (!byPath.has(path)) byPath.set(path, p);
+    if (!bySlug.has(p.slug)) bySlug.set(p.slug, p);
+  }
+  const index: WikiPageIndex<T> = { byTitle, byPath, bySlug };
+  wikiIndexCache.set(pages, index);
+  return index;
+}
+
 /** Resolves a `[[link]]` title against the pages: by title (case and accents ignored) or by slug. */
 export function resolveWikiLink<T extends { slug: string; title: string; folder: string }>(
-  pages: T[],
+  pages: readonly T[],
   title: string,
 ): T | undefined {
-  const fold = (s: string) =>
-    s
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim();
-  const want = fold(splitSection(title).title);
-  const slug = wikiSlug(splitSection(title).title);
-  return (
-    pages.find((p) => fold(p.title) === want) ??
-    pages.find((p) => fold(p.folder ? `${p.folder}/${p.title}` : p.title) === want) ??
-    pages.find((p) => p.slug === slug)
-  );
+  if (pages.length === 0) return undefined;
+  const index = wikiIndexOf(pages);
+  const base = splitSection(title).title;
+  const want = foldWiki(base);
+  return index.byTitle.get(want) ?? index.byPath.get(want) ?? index.bySlug.get(wikiSlug(base));
 }
 
 export { wikiLinksIn };

@@ -51,13 +51,14 @@ const PT_TIME = new RegExp(
   `${START}((?:até|ate)\\s+(?:as|às)\\s+|(?:as|às)\\s+)(\\d{1,2})(?:h(\\d{2})?|:(\\d{2}))${END}`,
   "iu",
 );
-const PT_TIME_AFTER = /^(\s*,?\s*(?:(?:até|ate)\s+)?(?:as|às)?\s*)(\d{1,2})(?:h(\d{2})?|:(\d{2}))(?![\p{L}\d])/iu;
+const PT_TIME_AFTER =
+  /^(\s*(?:,\s*(?:(?:até|ate)\s+(?:(?:as|às)\s*)?|(?:as|às)\s*)?|(?:até|ate)\s+(?:(?:as|às)\s*)?|(?:as|às)\s*)?)(\d{1,2})(?:h(\d{2})?|:(\d{2}))(?![\p{L}\d])/iu;
 
 const EN_DAY =
   /\b(?:(by|on|until|till|before)\s+)?(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 const EN_DATE = /\b(?:(by|on|until|till|before)\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b/i;
 const EN_TIME = /\b((?:by|at|before|until)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
-const EN_TIME_AFTER = /^(\s*,?\s*(?:at|by|before)?\s*)(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
+const EN_TIME_AFTER = /^(\s*(?:,\s*(?:(?:at|by|before)\s*)?|(?:at|by|before)\s*)?)(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

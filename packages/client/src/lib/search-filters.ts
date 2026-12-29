@@ -382,34 +382,65 @@ export const searchTerms = (text: string) =>
     .map((w) => w.replace(/"/g, ""))
     .filter(Boolean);
 
+function hasNonAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return true;
+  return false;
+}
+
+const normFast = (s: string) => (hasNonAscii(s) ? norm(s) : s.toLowerCase());
+
 /**
  * `text` cut where it holds one of `terms` (any case, any accents), the found parts `mark`ed: "o Convite" with
  * ["convite"] → [{ text: "o " }, { text: "Convite", mark: true }].
  */
 export function markTerms(text: string, terms: readonly string[]): { text: string; mark?: boolean }[] {
-  // The folded text, and where each of its units came from in `text` (folding can change a character's length).
-  let folded = "";
-  const from: number[] = [];
-  for (let i = 0; i < text.length; ) {
-    const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
-    const f = norm(ch);
-    for (let k = 0; k < f.length; k++) from.push(i);
-    folded += f;
-    i += ch.length;
+  if (!text || terms.length === 0) return [{ text }];
+  const needles: string[] = [];
+  for (const t of terms) {
+    const f = normFast(t);
+    if (f) needles.push(f);
   }
-  from.push(text.length);
+  if (needles.length === 0) return [{ text }];
   const ranges: [number, number][] = [];
-  for (const term of terms.map(norm).filter(Boolean)) {
-    for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) {
-      ranges.push([from[at] ?? 0, from[at + term.length] ?? text.length]);
+  if (!hasNonAscii(text)) {
+    const folded = text.toLowerCase();
+    for (const term of needles) {
+      for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) {
+        ranges.push([at, at + term.length]);
+      }
+    }
+  } else {
+    // The folded text, and where each of its units came from in `text` (folding can change a character's length).
+    let folded = "";
+    const from: number[] = [];
+    for (let i = 0; i < text.length; ) {
+      const code = text.charCodeAt(i);
+      if (code < 128) {
+        from.push(i);
+        folded += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : text.charAt(i);
+        i++;
+        continue;
+      }
+      const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
+      const f = norm(ch);
+      for (let k = 0; k < f.length; k++) from.push(i);
+      folded += f;
+      i += ch.length;
+    }
+    from.push(text.length);
+    for (const term of needles) {
+      for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) {
+        ranges.push([from[at] ?? 0, from[at + term.length] ?? text.length]);
+      }
     }
   }
-  ranges.sort((a, b) => a[0] - b[0]);
+  if (ranges.length === 0) return [{ text }];
+  if (ranges.length > 1) ranges.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
   for (const r of ranges) {
     const last = merged.at(-1);
     if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-    else merged.push([...r]);
+    else merged.push([r[0], r[1]]);
   }
   const out: { text: string; mark?: boolean }[] = [];
   let pos = 0;

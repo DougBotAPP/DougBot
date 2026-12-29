@@ -39,12 +39,27 @@ export interface PhraseContext {
 
 export const phraseKey = (mark: Pick<PhraseMark, "kind" | "text">) => `${mark.kind}:${fold(mark.text)}`;
 
+function hasNonAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return true;
+  return false;
+}
+
 /** Lower case with no accents, letter by letter: a place in it is the same place in the text. */
-const fold = (text: string) =>
-  Array.from({ length: text.length }, (_, i) => {
-    const c = text.charAt(i).normalize("NFD").charAt(0).toLowerCase();
-    return c.length === 1 ? c : text.charAt(i);
-  }).join("");
+const fold = (text: string): string => {
+  if (!hasNonAscii(text)) return text.toLowerCase();
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      out += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : text.charAt(i);
+    } else {
+      const ch = text.charAt(i);
+      const c = ch.normalize("NFD").charAt(0).toLowerCase();
+      out += c.length === 1 ? c : ch;
+    }
+  }
+  return out;
+};
 
 const WEEK = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
@@ -227,13 +242,101 @@ const ES: Words = {
   high: "urgente|prioridad alta|alta prioridad",
 };
 
-const wordsOf = (language: string) => (language.startsWith("pt") ? PT : language.startsWith("es") ? ES : EN);
-
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const FILL = "\u0001";
 
+const toGlobal = (re: RegExp) => new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+const boundaryGlobal = (source: string) => new RegExp(`\\b(?:${source})\\b`, "g");
+
+const HOURS_H_RE = /\b(\d{1,2})h(\d{2})?\b/g;
+const SLASH_DATE_RE = /\b(\d{1,2})\/(\d{1,2})\b/g;
+
+interface CompiledWords {
+  words: Words;
+  isEn: boolean;
+  interval: RegExp;
+  dayOfMonth: RegExp;
+  workday: RegExp;
+  eachWeekdays: RegExp;
+  weekdayMatch: RegExp;
+  everyDay: RegExp;
+  everyWeek: RegExp;
+  everyMonth: RegExp;
+  everyYear: RegExp;
+  length: RegExp;
+  halfHour: RegExp;
+  bareLength: RegExp;
+  pmTest: RegExp;
+  spokenTime: RegExp;
+  colonTime: RegExp;
+  noon: RegExp;
+  afterTomorrow: RegExp | null;
+  date: RegExp;
+  inDays: RegExp;
+  inWeeks: RegExp;
+  nextWeek: RegExp;
+  monthDay: RegExp;
+  beforeWeekday: RegExp;
+  weekdayFeira: RegExp;
+  bareWeekday: RegExp;
+  enWeekday: RegExp;
+  today: RegExp;
+  tomorrow: RegExp;
+  parts: readonly (readonly [RegExp, number])[];
+  priority: RegExp;
+}
+
+function compileWords(w: Words): CompiledWords {
+  const e = w.every;
+  const weekday = `(${w.weekdays.join("|")})`;
+  return {
+    words: w,
+    isEn: w === EN,
+    interval: toGlobal(e.interval),
+    dayOfMonth: toGlobal(e.dayOfMonth),
+    workday: boundaryGlobal(e.workday),
+    eachWeekdays: new RegExp(`\\b(?:${e.each})(${weekday}${e.plural}(?:${e.and}${weekday}${e.plural})*)\\b`, "g"),
+    weekdayMatch: new RegExp(w.weekdays.join("|"), "g"),
+    everyDay: boundaryGlobal(e.day),
+    everyWeek: boundaryGlobal(e.week),
+    everyMonth: boundaryGlobal(e.month),
+    everyYear: boundaryGlobal(e.year),
+    length: toGlobal(w.length),
+    halfHour: boundaryGlobal(w.halfHour),
+    bareLength: toGlobal(w.bareLength),
+    pmTest: new RegExp(`^(?:${w.pm})$`),
+    spokenTime: new RegExp(`${w.time.source}(?: (${w.pm}|${w.am})\\b)?`, "g"),
+    colonTime: new RegExp(`\\b(\\d{1,2}):(\\d{2})\\b(?: (${w.pm}|${w.am})\\b)?`, "g"),
+    noon: boundaryGlobal(w.noon),
+    afterTomorrow: w.afterTomorrow ? boundaryGlobal(w.afterTomorrow) : null,
+    date: toGlobal(w.date),
+    inDays: toGlobal(w.inDays),
+    inWeeks: toGlobal(w.inWeeks),
+    nextWeek: boundaryGlobal(w.nextWeek),
+    monthDay: toGlobal(w.monthDay),
+    beforeWeekday: new RegExp(`\\b(?:${w.before}) ${weekday}(?:-feira)?(?: que vem| que viene)?\\b`, "g"),
+    weekdayFeira: new RegExp(`\\b${weekday}-feira\\b`, "g"),
+    bareWeekday: new RegExp(`\\b${weekday}\\b(?=\\s*(?:$|[,.;${FILL}]|(?:${w.after})\\b))`, "g"),
+    enWeekday: new RegExp(`\\b${weekday}\\b`, "g"),
+    today: boundaryGlobal(w.today),
+    tomorrow: new RegExp(`\\b(?:${w.tomorrow})\\b`, "g"),
+    parts: w.parts.map(([source, at]) => [boundaryGlobal(source), at] as const),
+    priority: new RegExp(`(?:^|\\s)!{1,3}(?=\\s|$)|\\b(?:${w.high})\\b`, "g"),
+  };
+}
+
+const COMPILED_PT = compileWords(PT);
+const COMPILED_EN = compileWords(EN);
+const COMPILED_ES = compileWords(ES);
+
+const compiledOf = (language: string) =>
+  language.startsWith("pt") ? COMPILED_PT : language.startsWith("es") ? COMPILED_ES : COMPILED_EN;
+
+const NUMBER_ALIASES: Record<string, number> = { an: 1, dois: 2, two: 2, dos: 2 };
+
 export function readPhrase(text: string, ctx: PhraseContext): Phrase {
-  const w = wordsOf(ctx.language);
+  const c = compiledOf(ctx.language);
+  const w = c.words;
   const marks: PhraseMark[] = [];
   let rest = fold(text);
   const p: Omit<Phrase, "title" | "marks"> = {
@@ -245,11 +348,11 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     projectId: null,
     agentId: null,
   };
-  /** Takes the first `re` in what is left, unless the person said it means nothing; `use` false leaves it there. */
+  /** Takes the first `re` (precompiled `/g`) in what is left, unless the person said it means nothing; `use` false leaves it there. */
   const take = (kind: PhraseKind, re: RegExp, use: (m: RegExpExecArray) => boolean | void): boolean => {
     if (kind !== "agent" && marks.some((m) => m.kind === kind)) return false;
-    const all = new RegExp(re.source, `${re.flags.replace("g", "")}g`);
-    for (let m = all.exec(rest); m; m = all.exec(rest)) {
+    re.lastIndex = 0;
+    for (let m = re.exec(rest); m; m = re.exec(rest)) {
       if (!m[0]) break;
       const [start, end] = [m.index, m.index + m[0].length];
       const mark = { kind, start, end, text: text.slice(start, end) };
@@ -260,15 +363,14 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     }
     return false;
   };
-  const b = (source: string) => new RegExp(`\\b(?:${source})\\b`);
   const num = (s: string | undefined) => {
     if (!s) return 0;
     const n = Number(s);
     if (!Number.isNaN(n)) return n;
-    return w.numbers.indexOf(s) + 1 || { an: 1, dois: 2, two: 2, dos: 2 }[s] || 0;
+    return w.numbers.indexOf(s) + 1 || NUMBER_ALIASES[s] || 0;
   };
   const today = ctx.now;
-  const weekday = `(${w.weekdays.join("|")})`;
+  const todayYmd = toYmd(today);
 
   // Projects and agents by name, the longest first ("#casa nova" before "#casa").
   const named = (list: { id: string; names: string[] }[]) =>
@@ -278,55 +380,59 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
   const sign = (kind: "project" | "agent", mark: string, list: { id: string; name: string }[]) => {
     for (const { id, name } of list) {
       const forms = [...new Set([name, name.replace(/\s+/g, ""), name.replace(/\s+/g, "-")])].map(escapeRe);
-      const found = take(kind, new RegExp(`${mark}(?:${forms.join("|")})(?![a-z0-9])`), () => {
+      const found = take(kind, new RegExp(`${mark}(?:${forms.join("|")})(?![a-z0-9])`, "g"), () => {
         if (kind === "project") p.projectId = id;
         else p.agentId = id;
       });
       if (found) return;
     }
   };
-  sign("project", "#", named((ctx.projects ?? []).map((x) => ({ id: x.id, names: [x.name] }))));
-  sign("agent", "@", named((ctx.agents ?? []).map((x) => ({ id: x.id, names: [x.handle ?? "", x.name] }))));
+  if (ctx.projects?.length && rest.includes("#")) {
+    sign("project", "#", named(ctx.projects.map((x) => ({ id: x.id, names: [x.name] }))));
+  }
+  if (ctx.agents?.length && rest.includes("@")) {
+    sign("agent", "@", named(ctx.agents.map((x) => ({ id: x.id, names: [x.handle ?? "", x.name] }))));
+  }
 
   // Repeats first: "toda sexta" is not "sexta".
   const e = w.every;
   const repeat = (r: NonNullable<Phrase["repeat"]>) => {
     p.repeat = r;
   };
-  take("repeat", e.interval, (m) => {
+  take("repeat", c.interval, (m) => {
     const interval = num(m[1]);
     const unit = e.units.findIndex((u) => m[2]?.startsWith(u));
     const freq = (["daily", "weekly", "monthly", "yearly"] as const)[unit];
     if (!freq || interval < 1) return false;
     repeat({ freq, interval });
   });
-  take("repeat", e.dayOfMonth, (m) => {
+  take("repeat", c.dayOfMonth, (m) => {
     const day = Number(m[1]);
     if (day < 1 || day > 31) return false;
     repeat({ freq: "monthly", byMonthDay: [day] });
   });
-  take("repeat", b(e.workday), () => repeat({ freq: "weekly", byWeekday: ["MO", "TU", "WE", "TH", "FR"] }));
-  take("repeat", new RegExp(`\\b(?:${e.each})(${weekday}${e.plural}(?:${e.and}${weekday}${e.plural})*)\\b`), (m) => {
-    const said = new Set((m[1]?.match(new RegExp(w.weekdays.join("|"), "g")) ?? []).map((d) => w.weekdays.indexOf(d)));
+  take("repeat", c.workday, () => repeat({ freq: "weekly", byWeekday: ["MO", "TU", "WE", "TH", "FR"] }));
+  take("repeat", c.eachWeekdays, (m) => {
+    const said = new Set((m[1]?.match(c.weekdayMatch) ?? []).map((d) => w.weekdays.indexOf(d)));
     repeat({ freq: "weekly", byWeekday: WEEK.filter((_, i) => said.has(i)) });
   });
-  take("repeat", b(e.day), () => repeat({ freq: "daily" }));
-  take("repeat", b(e.week), () => repeat({ freq: "weekly" }));
-  take("repeat", b(e.month), () => repeat({ freq: "monthly" }));
-  take("repeat", b(e.year), () => repeat({ freq: "yearly" }));
+  take("repeat", c.everyDay, () => repeat({ freq: "daily" }));
+  take("repeat", c.everyWeek, () => repeat({ freq: "weekly" }));
+  take("repeat", c.everyMonth, () => repeat({ freq: "monthly" }));
+  take("repeat", c.everyYear, () => repeat({ freq: "yearly" }));
 
   // How long, before the time: "por 2h" is not two o'clock.
   const length = (minutes: number) => {
     if (minutes < 5 || minutes > 12 * 60) return false;
     p.minutes = minutes;
   };
-  take("length", w.length, (m) => {
+  take("length", c.length, (m) => {
     if (m[1]) return length(Number(m[1]));
     const extra = m[3] ? (/\d/.test(m[3]) ? Number(m[3]) : 30) : 0;
     return length(num(m[2]) * 60 + extra);
   });
-  take("length", b(w.halfHour), () => length(30));
-  take("length", w.bareLength, (m) => length(Number(m[1])));
+  take("length", c.halfHour, () => length(30));
+  take("length", c.bareLength, (m) => length(Number(m[1])));
 
   // The time. "às 3 da tarde", "at 3pm", "15h30", "15:30".
   const clock = (hour: number, minute: number, half: "am" | "pm" | null, exact: boolean) => {
@@ -338,11 +444,9 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     else if (!half && !exact && h >= 1 && h <= 6) h += 12;
     p.time = h * 60 + minute;
   };
-  const halfOf = (word: string | undefined) =>
-    !word ? null : new RegExp(`^(?:${w.pm})$`).test(word) ? ("pm" as const) : ("am" as const);
-  const spoken = new RegExp(`${w.time.source}(?: (${w.pm}|${w.am})\\b)?`);
-  take("time", spoken, (m) => {
-    if (w === EN) {
+  const halfOf = (word: string | undefined) => (!word ? null : c.pmTest.test(word) ? ("pm" as const) : ("am" as const));
+  take("time", c.spokenTime, (m) => {
+    if (c.isEn) {
       const half = (m[3] ?? m[6]) === "p" ? "pm" : (m[3] ?? m[6]) === "a" ? "am" : halfOf(m[7]);
       return clock(num(m[1] ?? m[4]), Number(m[2] ?? m[5] ?? 0), half, Boolean(m[2] ?? m[5]));
     }
@@ -354,11 +458,9 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     }
     return clock(num(m[1]), m[4] ? 30 : Number(m[2] ?? 0), half, exact);
   });
-  take("time", new RegExp(`\\b(\\d{1,2}):(\\d{2})\\b(?: (${w.pm}|${w.am})\\b)?`), (m) =>
-    clock(Number(m[1]), Number(m[2]), halfOf(m[3]), true),
-  );
-  if (w !== EN) take("time", /\b(\d{1,2})h(\d{2})?\b/, (m) => clock(Number(m[1]), Number(m[2] ?? 0), null, true));
-  take("time", b(w.noon), () => clock(12, 0, null, true));
+  take("time", c.colonTime, (m) => clock(Number(m[1]), Number(m[2]), halfOf(m[3]), true));
+  if (!c.isEn) take("time", HOURS_H_RE, (m) => clock(Number(m[1]), Number(m[2] ?? 0), null, true));
+  take("time", c.noon, () => clock(12, 0, null, true));
 
   // The day.
   const on = (d: Date) => {
@@ -367,27 +469,27 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
   const monthDate = (day: number, month: number) => {
     let d = new Date(today.getFullYear(), month, day);
     if (d.getMonth() !== month || d.getDate() !== day) return false;
-    if (toYmd(d) < toYmd(today)) d = new Date(today.getFullYear() + 1, month, day);
+    if (toYmd(d) < todayYmd) d = new Date(today.getFullYear() + 1, month, day);
     on(d);
   };
-  if (w.afterTomorrow) take("day", b(w.afterTomorrow), () => on(addDays(today, 2)));
-  take("day", w.date, (m) => {
+  if (c.afterTomorrow) take("day", c.afterTomorrow, () => on(addDays(today, 2)));
+  take("day", c.date, (m) => {
     const byName = Number.isNaN(Number(m[1]));
     return monthDate(Number(byName ? m[2] : m[1]), w.months.indexOf((byName ? m[1] : m[2]) ?? ""));
   });
   // 25/12, the way the language writes it (12/25 only in English).
-  take("day", /\b(\d{1,2})\/(\d{1,2})\b/, (m) => {
+  take("day", SLASH_DATE_RE, (m) => {
     const [x, y] = [Number(m[1]), Number(m[2])];
     return ctx.language === "en" || ctx.language === "en-US" ? monthDate(y, x - 1) : monthDate(x, y - 1);
   });
-  take("day", w.inDays, (m) => on(addDays(today, Number(m[1]))));
-  take("day", w.inWeeks, (m) => on(addDays(today, Number(m[1]) * 7)));
-  take("day", b(w.nextWeek), () => on(addDays(today, (8 - today.getDay()) % 7 || 7)));
-  take("day", w.monthDay, (m) => {
+  take("day", c.inDays, (m) => on(addDays(today, Number(m[1]))));
+  take("day", c.inWeeks, (m) => on(addDays(today, Number(m[1]) * 7)));
+  take("day", c.nextWeek, () => on(addDays(today, (8 - today.getDay()) % 7 || 7)));
+  take("day", c.monthDay, (m) => {
     const day = Number(m[1]);
     for (let i = 0; i < 12; i++) {
       const d = new Date(today.getFullYear(), today.getMonth() + i, day);
-      if (day >= 1 && d.getDate() === day && toYmd(d) >= toYmd(today)) return on(d);
+      if (day >= 1 && d.getDate() === day && toYmd(d) >= todayYmd) return on(d);
     }
     return false;
   });
@@ -396,29 +498,27 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     // Said on that very day, it is the next one: today is said "today".
     on(addDays(today, (i - today.getDay() + 7) % 7 || 7));
   };
-  take("day", new RegExp(`\\b(?:${w.before}) ${weekday}(?:-feira)?(?: que vem| que viene)?\\b`), (m) =>
-    nextWeekday(m[1]),
-  );
-  take("day", new RegExp(`\\b${weekday}-feira\\b`), (m) => nextWeekday(m[1]));
+  take("day", c.beforeWeekday, (m) => nextWeekday(m[1]));
+  take("day", c.weekdayFeira, (m) => nextWeekday(m[1]));
   // A bare one is a day where a date would be; "segunda via" is not.
-  take("day", new RegExp(`\\b${weekday}\\b(?=\\s*(?:$|[,.;${FILL}]|(?:${w.after})\\b))`), (m) => nextWeekday(m[1]));
-  if (w === EN) take("day", new RegExp(`\\b${weekday}\\b`), (m) => nextWeekday(m[1]));
-  take("day", b(w.today), (m) => {
+  take("day", c.bareWeekday, (m) => nextWeekday(m[1]));
+  if (c.isEn) take("day", c.enWeekday, (m) => nextWeekday(m[1]));
+  take("day", c.today, (m) => {
     on(today);
     if (m[0].includes("tonight") && p.time === null) p.time = 19 * 60;
   });
   // In Spanish "la mañana" is the morning.
-  take("day", new RegExp(`\\b(?:${w.tomorrow})\\b`), (m) =>
-    / la $/.test(rest.slice(0, m.index).slice(-4)) ? false : on(addDays(today, 1)),
+  take("day", c.tomorrow, (m) =>
+    m.index >= 4 && rest.slice(m.index - 4, m.index) === " la " ? false : on(addDays(today, 1)),
   );
   // A part of the day is a time only beside a day: "café da manhã" is breakfast.
   if (p.day && p.time === null)
-    for (const [source, at] of w.parts)
-      take("time", b(source), () => {
+    for (const [partRe, at] of c.parts)
+      take("time", partRe, () => {
         p.time = at;
       });
 
-  take("priority", new RegExp(`(?:^|\\s)!{1,3}(?=\\s|$)|\\b(?:${w.high})\\b`), () => {
+  take("priority", c.priority, () => {
     p.priority = "high";
   });
 
