@@ -17,6 +17,10 @@ export interface AppAddress {
 
 type AddressConfig = Pick<Config, "PUBLIC_URL" | "APPS_DOMAIN" | "APPS_HOST_PREFIX">;
 
+let cachedPublicUrl: string | undefined;
+let cachedPublicOrigin = "";
+let cachedSecureAttr = "";
+
 export function appAddress(config: AddressConfig, slug: string): AppAddress {
   if (config.APPS_DOMAIN) {
     const prefix = config.APPS_HOST_PREFIX ?? "";
@@ -34,17 +38,22 @@ export function appAddress(config: AddressConfig, slug: string): AppAddress {
       },
     };
   }
-  const { origin, protocol } = new URL(config.PUBLIC_URL);
+  if (config.PUBLIC_URL !== cachedPublicUrl) {
+    const { origin, protocol } = new URL(config.PUBLIC_URL);
+    cachedPublicUrl = config.PUBLIC_URL;
+    cachedPublicOrigin = origin;
+    cachedSecureAttr = protocol === "https:" ? "; Secure" : "";
+  }
   const base = `/a/${slug}`;
   return {
     mode: "subpath",
-    origin,
+    origin: cachedPublicOrigin,
     base,
-    url: `${origin}${base}/`,
+    url: `${cachedPublicOrigin}${base}/`,
     cookies: {
       session: `doug_app_${slug}`,
       state: `doug_app_state_${slug}`,
-      attributes: `Path=${base}; HttpOnly; SameSite=Lax${protocol === "https:" ? "; Secure" : ""}`,
+      attributes: `Path=${base}; HttpOnly; SameSite=Lax${cachedSecureAttr}`,
     },
   };
 }

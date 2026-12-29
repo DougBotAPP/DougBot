@@ -1,6 +1,6 @@
 import { requestLocale } from "@dougbot/engine";
 import { serverText } from "@dougbot/i18n";
-import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
+import { type AppLocale, appLocale, isAppLocale } from "@dougbot/i18n/locale";
 import { filePath } from "@dougbot/tokens/message-links";
 import { dougMark } from "@dougbot/ui/brand/dougbot-files";
 import type { Context, MiddlewareHandler } from "hono";
@@ -32,19 +32,43 @@ export function causeOf(status: number, code: string, path: string): PageCause {
   if (code === "artifact.format_unavailable") return "format";
   if (status === 429) return "busy";
   if (status >= 500) return "server";
-  if (status === 403 || status === 404 || status === 410) return /\/artifacts\//.test(path) ? "file" : "link";
+  if (status === 403 || status === 404 || status === 410) return path.includes("/artifacts/") ? "file" : "link";
   return "other";
 }
+
+const LOCALE_COOKIE_RE = /(?:^|;\s*)agentes_locale=([\w-]+)/;
 
 /** The page's language: the person's saved one when signed in, else the landing's cookie, else the browser's. */
 export function pageLocale(c: Context): AppLocale {
   const saved = (c.var as { user?: { locale?: string | null } }).user?.locale;
-  const cookie = /(?:^|;\s*)agentes_locale=([\w-]+)/.exec(c.req.header("cookie") ?? "")?.[1];
-  return appLocale([saved, cookie]) ?? requestLocale(c.req.header("accept-language")) ?? "en";
+  if (saved) {
+    if (isAppLocale(saved)) return saved;
+    const fromSaved = appLocale([saved]);
+    if (fromSaved) return fromSaved;
+  }
+  const cookieHeader = c.req.header("cookie");
+  if (cookieHeader?.includes("agentes_locale=")) {
+    const raw = LOCALE_COOKIE_RE.exec(cookieHeader)?.[1];
+    if (raw) {
+      if (isAppLocale(raw)) return raw;
+      const fromCookie = appLocale([raw]);
+      if (fromCookie) return fromCookie;
+    }
+  }
+  return requestLocale(c.req.header("accept-language")) ?? "en";
 }
 
+const HTML_ESCAPE_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+const HTML_ESCAPE_RE = /[&<>"']/g;
+const HTML_TEST_RE = /[&<>"']/;
 const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+  HTML_TEST_RE.test(s) ? s.replace(HTML_ESCAPE_RE, (ch) => HTML_ESCAPE_MAP[ch] ?? ch) : s;
 
 /**
  * The app's signature (`Logo` in packages/ui): the Doug close up, as the identity's code draws him, then the name.
@@ -101,11 +125,17 @@ const ACTION_KEY: Record<PageCause, string> = {
   other: "open",
 };
 
-export function errorPageHtml({ cause, locale, action, errorId }: ErrorPageInput): string {
-  const say = (key: string, vars?: Record<string, string>) => escapeHtml(serverText(locale, `linkErrors.${key}`, vars));
-  const title = say(`${cause}.title`);
-  const id = cause === "server" && errorId ? `<p class="id">${say("errorId", { id: errorId })}</p>` : "";
-  return `<!doctype html>
+const ERROR_PAGE_CHUNKS = new Map<string, readonly [prefix: string, beforeAction: string, suffix: string]>();
+
+function pageChunks(locale: AppLocale, cause: PageCause): readonly [string, string, string] {
+  const key = `${locale}:${cause}`;
+  let chunks = ERROR_PAGE_CHUNKS.get(key);
+  if (!chunks) {
+    const title = escapeHtml(serverText(locale, `linkErrors.${cause}.title`));
+    const text = escapeHtml(serverText(locale, `linkErrors.${cause}.text`));
+    const label = escapeHtml(serverText(locale, `linkErrors.action.${ACTION_KEY[cause]}`));
+    chunks = [
+      `<!doctype html>
 <html lang="${locale}">
 <head>
 <meta charset="utf-8">
@@ -118,17 +148,42 @@ export function errorPageHtml({ cause, locale, action, errorId }: ErrorPageInput
 ${LOGO}
 <main>
 <h1>${title}</h1>
-<p>${say(`${cause}.text`)}</p>
-${id}<div class="actions"><a class="btn btn--primary" href="${escapeHtml(action)}">${say(`action.${ACTION_KEY[cause]}`)}</a></div>
+<p>${text}</p>
+`,
+      `<div class="actions"><a class="btn btn--primary" href="`,
+      `">${label}</a></div>
 </main>
 </body>
-</html>`;
+</html>`,
+    ];
+    ERROR_PAGE_CHUNKS.set(key, chunks);
+  }
+  return chunks;
 }
+
+export function errorPageHtml({ cause, locale, action, errorId }: ErrorPageInput): string {
+  const [prefix, beforeAction, suffix] = pageChunks(locale, cause);
+  const id =
+    cause === "server" && errorId
+      ? `<p class="id">${escapeHtml(serverText(locale, "linkErrors.errorId", { id: errorId }))}</p>`
+      : "";
+  return `${prefix}${id}${beforeAction}${escapeHtml(action)}${suffix}`;
+}
+
+const FILE_APP_LINK_RE = /^\/api\/app\/organizations\/([0-9a-f-]{36})\/artifacts\/([0-9a-f-]{36})(?:\/|$)/i;
 
 /** The app's address of a file (the Drive with it open), from a file route's path: `/api/app/organizations/<org>/artifacts/<id>/…`. */
 function fileAppLink(base: string, path: string): string | null {
-  const m = /^\/api\/app\/organizations\/([0-9a-f-]{36})\/artifacts\/([0-9a-f-]{36})(?:\/|$)/i.exec(path);
+  const m = FILE_APP_LINK_RE.exec(path);
   return m?.[1] && m[2] ? `${base}${filePath(m[1], m[2])}` : null;
+}
+
+function searchOf(rawUrl: string): string {
+  const q = rawUrl.indexOf("?");
+  if (q < 0) return "";
+  const h = rawUrl.indexOf("#", q + 1);
+  const end = h < 0 ? rawUrl.length : h;
+  return end === q + 1 ? "" : rawUrl.slice(q, end);
 }
 
 /**
@@ -136,12 +191,13 @@ function fileAppLink(base: string, path: string): string | null {
  * status. The JSON's code says the cause; the request decides the way out.
  */
 export function errorPages(publicUrl: string | undefined): MiddlewareHandler {
+  const fixedBase = publicUrl?.replace(/\/$/, "");
   return async (c, next) => {
     await next();
     const res = c.res;
     if (res.status < 400 || !isPageRequest(c.req.raw.headers, c.req.method)) return;
-    const base = (publicUrl ?? new URL(c.req.url).origin).replace(/\/$/, "");
     if (!res.headers.get("content-type")?.startsWith("application/json")) return;
+    const base = fixedBase ?? new URL(c.req.url).origin.replace(/\/$/, "");
     const code = await res
       .clone()
       .json()
@@ -151,16 +207,16 @@ export function errorPages(publicUrl: string | undefined): MiddlewareHandler {
       })
       .catch(() => "");
     const cause = causeOf(res.status, code, c.req.path);
-    const file = fileAppLink(base, c.req.path);
-    const here = `${base}${c.req.path}${new URL(c.req.url).search}`;
-    const action =
-      cause === "signIn"
-        ? signInPage(base, here)
-        : cause === "version" || cause === "format"
-          ? (file ?? `${base}/`)
-          : cause === "busy" || cause === "server"
-            ? here
-            : `${base}/`;
+    let action: string;
+    if (cause === "signIn") {
+      action = signInPage(base, `${base}${c.req.path}${searchOf(c.req.url)}`);
+    } else if (cause === "version" || cause === "format") {
+      action = fileAppLink(base, c.req.path) ?? `${base}/`;
+    } else if (cause === "busy" || cause === "server") {
+      action = `${base}${c.req.path}${searchOf(c.req.url)}`;
+    } else {
+      action = `${base}/`;
+    }
     const html = errorPageHtml({ cause, locale: pageLocale(c), action, errorId: c.get("requestId") as string });
     c.res = new Response(html, {
       status: res.status,

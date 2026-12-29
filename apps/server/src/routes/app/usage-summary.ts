@@ -10,6 +10,7 @@ import {
   sidebarUsage,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { csvResponse } from "../../http/csv-response";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, sessionRoutes } from "./context";
 
 const tags = ["Usage"];
@@ -291,11 +292,12 @@ export function usageSummaryRoutes(deps: AppDeps) {
         limit: q.limit,
       });
       const day = (iso: string) => iso.slice(0, 10);
-      return c.body(runsUsageCsv(list), 200, {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="usage-by-run-${day(list.from)}-${day(list.to)}.csv"`,
-        "Cache-Control": "no-store",
-      });
+      return csvResponse(
+        c,
+        runsUsageCsv(list),
+        `attachment; filename="usage-by-run-${day(list.from)}-${day(list.to)}.csv"`,
+        { "Cache-Control": "no-store" },
+      );
     },
   );
 

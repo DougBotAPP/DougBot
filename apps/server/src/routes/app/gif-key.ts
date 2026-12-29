@@ -39,12 +39,13 @@ const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
  */
 export function gifKeyRoutes(deps: AppDeps) {
   const { db, config } = deps;
+  const cloud = isAgentesCloud(config.PUBLIC_URL);
   const app = createAppRouter(deps);
   app.use("/gif-key", requireSession(deps.auth));
 
   const ownerOnly = async (userId: string): Promise<GifKey> => {
     const gifKey = deps.extras?.gifKey;
-    if (!gifKey || isAgentesCloud(config.PUBLIC_URL) || (await pinnedOwner(db)) !== userId) throw new NotFoundError();
+    if (!gifKey || cloud || (await pinnedOwner(db)) !== userId) throw new NotFoundError();
     return gifKey;
   };
   const allowed = async (userId: string) =>

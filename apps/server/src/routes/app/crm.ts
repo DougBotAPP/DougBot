@@ -19,6 +19,7 @@ import {
   updateCrmContact,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { csvResponse } from "../../http/csv-response";
 import {
   type AppDeps,
   body,
@@ -343,9 +344,7 @@ export function crmRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { filename, csv } = await exportCrmContactsCsv(db, me(c.get("user").id), orgId, c.req.valid("query"));
-      c.header("Content-Type", "text/csv; charset=utf-8");
-      c.header("Content-Disposition", `attachment; filename="${filename}"`);
-      return c.body(csv, 200);
+      return csvResponse(c, csv, `attachment; filename="${filename}"`);
     },
   );
 

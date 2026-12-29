@@ -59,6 +59,12 @@ const SESSIONS = { limit: 40, windowMs: 60_000 };
 const SCREEN_UPDATES = { limit: 15, windowMs: 60_000 };
 /** WebRTC's offers, answers and candidates while people connect, and every line said. */
 const SIGNALS = { limit: 600, windowMs: 60_000 };
+/**
+ * Worst-case JSON re-serialization expansion from valid UTF-8 JSON bytes is 5.25x (`1e20` -> 21 digits), so any
+ * uncompressed request with `Content-Length <= 7000` is guaranteed to have `JSON.stringify(data).length < 40_000`.
+ */
+const SIGNAL_FAST_MAX_BYTES = 7_000;
+const DIGITS_RE = /^\d+$/;
 
 const RoomParams = OrgParams.extend({ roomId: z.uuid() });
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
@@ -638,7 +644,17 @@ export function liveVoiceRoutes(deps: AppDeps) {
         return apiError(c, 429, "rate_limited", "Too many signals.");
       const { orgId, roomId } = c.req.valid("param");
       const { to, data } = c.req.valid("json");
-      if (JSON.stringify(data).length > 40_000) return apiError(c, 413, "live_room.signal_too_large", "Too large");
+      const rawLength = c.req.header("content-length");
+      const bodyBytes =
+        rawLength !== undefined &&
+        DIGITS_RE.test(rawLength) &&
+        !c.req.header("content-encoding") &&
+        !c.req.header("transfer-encoding")
+          ? Number(rawLength)
+          : Number.NaN;
+      if ((Number.isNaN(bodyBytes) || bodyBytes > SIGNAL_FAST_MAX_BYTES) && JSON.stringify(data).length > 40_000) {
+        return apiError(c, 413, "live_room.signal_too_large", "Too large");
+      }
       await relayLiveSignal(live(), user.id, orgId, roomId, to, data);
       return c.body(null, 204);
     },

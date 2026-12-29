@@ -22,19 +22,20 @@ addEventListener(
       runtime: { name: "bun", version: Bun.version },
     });
     const log = createLogger(start.logLevel, errors, start.logFormat);
-    let beat = readInFlight(start.memory).beat;
+    const head = new Int32Array(start.memory, 0, 2);
+    let beat = Atomics.load(head, 0);
     let beatAt = Date.now();
     let checkedAt = beatAt;
     let stuck = false;
     setInterval(() => {
       const now = Date.now();
-      const seen = readInFlight(start.memory);
+      const currentBeat = Atomics.load(head, 0);
       // This thread's own check came late: the whole process was paused (a host's sleep), not its event loop.
       const paused = now - checkedAt > 4 * CHECK_MS;
       checkedAt = now;
-      if (seen.beat !== beat || paused) {
+      if (currentBeat !== beat || paused) {
         if (stuck) log.warn("event loop back", { stuckMs: now - beatAt });
-        beat = seen.beat;
+        beat = currentBeat;
         beatAt = now;
         stuck = false;
         return;
@@ -42,7 +43,7 @@ addEventListener(
       if (stuck || now - beatAt < start.freezeMs) return;
       stuck = true;
       // Listed in the order they started.
-      const newest = seen.running.reverse();
+      const newest = readInFlight(start.memory).running.reverse();
       const tool = newest.find((op) => op.what.startsWith("tool "));
       const job = newest.find((op) => op.what.startsWith("job "));
       const named = newest
