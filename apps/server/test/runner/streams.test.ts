@@ -155,7 +155,7 @@ test("what root relayed: each kind's payload both ways once the stream is ready,
   const dir = tempDir("relayed-");
   dirs.push(dir);
   const file = path.join(dir, RELAYED_FILE);
-  relayed.save(file);
+  await relayed.save(file);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
     startedAt: relayed.startedAt,
     desktop: { up: 1000, down: 70_000 },
@@ -167,10 +167,10 @@ test("what root relayed: each kind's payload both ways once the stream is ready,
   // Nothing new: the file isn't touched.
   const at = statSync(file).mtimeMs;
   await Bun.sleep(20);
-  relayed.save(file);
+  await relayed.save(file);
   expect(statSync(file).mtimeMs).toBe(at);
   relayed.browserView.up += 5;
-  relayed.save(file);
+  await relayed.save(file);
   expect(JSON.parse(readFileSync(file, "utf8")).browserView).toEqual({ up: 5, down: 0 });
   desktops.closeAll();
   terminals.closeAll();

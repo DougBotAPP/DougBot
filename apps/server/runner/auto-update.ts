@@ -8,7 +8,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { dougbotEnv } from "@dougbot/adapters/env-names";
 import type { StoredConfig } from "./config";
@@ -56,11 +57,51 @@ export function autoUpdateRefusal(s: UpdateSituation): string | null {
 
 export const digestOf = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** The file's digest, or null when it can't be read. */
+const digestCache = new Map<string, { mtimeMs: number; ctimeMs: number; size: number; ino: number; digest: string }>();
+
+/** The file's digest, or null when it can't be read. Cached while its stat metadata is unchanged. */
 export function fileDigest(file: string): string | null {
   try {
-    return digestOf(readFileSync(file));
+    const st = statSync(file);
+    const cached = digestCache.get(file);
+    if (
+      cached &&
+      cached.mtimeMs === st.mtimeMs &&
+      cached.ctimeMs === st.ctimeMs &&
+      cached.size === st.size &&
+      cached.ino === st.ino
+    ) {
+      return cached.digest;
+    }
+    const digest = digestOf(readFileSync(file));
+    if (digestCache.size >= 64) digestCache.clear();
+    digestCache.set(file, { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, ino: st.ino, digest });
+    return digest;
   } catch {
+    digestCache.delete(file);
+    return null;
+  }
+}
+
+async function fileDigestAsync(file: string): Promise<string | null> {
+  try {
+    const st = await stat(file);
+    const cached = digestCache.get(file);
+    if (
+      cached &&
+      cached.mtimeMs === st.mtimeMs &&
+      cached.ctimeMs === st.ctimeMs &&
+      cached.size === st.size &&
+      cached.ino === st.ino
+    ) {
+      return cached.digest;
+    }
+    const digest = digestOf(await readFile(file));
+    if (digestCache.size >= 64) digestCache.clear();
+    digestCache.set(file, { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, ino: st.ino, digest });
+    return digest;
+  } catch {
+    digestCache.delete(file);
     return null;
   }
 }
@@ -82,7 +123,10 @@ export async function updateScript(o: {
   let text: string;
   try {
     const res = await (o.fetch ?? fetch)(url, { signal: AbortSignal.timeout(o.timeoutMs ?? UPDATE_FETCH_MS) });
-    if (!res.ok) return { kind: "failed", why: `the server answered ${res.status}` };
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return { kind: "failed", why: `the server answered ${res.status}` };
+    }
     text = await res.text();
   } catch (error) {
     return {
@@ -92,13 +136,14 @@ export async function updateScript(o: {
   }
   if (!looksLikeRunner(text)) return { kind: "failed", why: "what came isn't the runner" };
   const digest = digestOf(text);
-  if (digest === fileDigest(o.script)) return { kind: "same" };
+  if (digest === (await fileDigestAsync(o.script))) return { kind: "same" };
   const next = `${o.script}.new`;
   try {
-    writeFileSync(next, text, { mode: 0o755 });
-    renameSync(next, o.script);
+    await writeFile(next, text, { mode: 0o755 });
+    await rename(next, o.script);
+    digestCache.delete(o.script);
   } catch (error) {
-    rmSync(next, { force: true });
+    await rm(next, { force: true }).catch(() => {});
     return {
       kind: "failed",
       why: `couldn't write ${path.basename(o.script)} (${(error as NodeJS.ErrnoException).code ?? "error"})`,

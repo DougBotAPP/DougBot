@@ -87,7 +87,11 @@ const text = (v: unknown) => (typeof v === "string" ? v : "");
  * passes one on about every 10 s while an answer is open, and goes on doing so after the answer stopped coming), or a
  * `keep_alive`.
  */
+/** Real keep-alive / ping frames are compact (~20–200 B); skip scanning/parsing large content lines. */
+const MAX_KEEP_ALIVE_LINE = 512;
+
 export function keepAliveLine(line: string): boolean {
+  if (line.length > MAX_KEEP_ALIVE_LINE) return false;
   if (!line.includes('"ping"') && !line.includes('"keep_alive"')) return false;
   try {
     const ev = JSON.parse(line) as unknown;

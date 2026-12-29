@@ -16,7 +16,8 @@
 # self-hosted server takes :latest within minutes and would lose the team. WITHOUT_TEAM=yes publishes all the same, and
 # the run says so at the start and at the end.
 #
-# IMAGE (ghcr.io/dougbotapp/dougbot) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
+# IMAGE (ghcr.io/dougbotapp/dougbot), PLATFORMS (linux/amd64,linux/arm64) and optional BUILDX_CACHE_REF change where,
+# what and whether buildx reuses a registry layer cache.
 set -euo pipefail
 
 IMAGE=${IMAGE:-ghcr.io/dougbotapp/dougbot}
@@ -86,7 +87,16 @@ else
   echo "Tracked files differ from $commit: this image carries no source archive." >&2
 fi
 
+cache_args=()
+if [[ -n ${BUILDX_CACHE_REF:-} ]]; then
+  cache_args+=(--cache-from "type=registry,ref=$BUILDX_CACHE_REF")
+  if [[ $push == true ]]; then
+    cache_args+=(--cache-to "type=registry,ref=$BUILDX_CACHE_REF,mode=max")
+  fi
+fi
+
 docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+  ${cache_args[@]+"${cache_args[@]}"} \
   --build-arg "DOUG_COMMIT=$commit" --build-arg "DOUG_BUILT_AT=$built_at" \
   --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
   --output "type=image,push=$push" .

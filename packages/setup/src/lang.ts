@@ -4,12 +4,25 @@
  * speaks English. install.sh chooses the same way: a test holds the two alike.
  */
 import { dougbotEnv } from "./env";
-import { en, type Text } from "./text/en";
-import { pt } from "./text/pt";
+import type { Text } from "./text/en";
 
 export const LANGS = ["pt", "en"] as const;
 export type Lang = (typeof LANGS)[number];
-export const TEXTS: Record<Lang, Text> = { pt, en };
+
+let ptCache: Text | undefined;
+let enCache: Text | undefined;
+
+/** Lazily loads each language's setup prose on first access so single-language runs and `doug` CLI skip unused copy. */
+export const TEXTS: Record<Lang, Text> = {
+  get pt(): Text {
+    if (!ptCache) ptCache = (require("./text/pt") as { pt: Text }).pt;
+    return ptCache;
+  },
+  get en(): Text {
+    if (!enCache) enCache = (require("./text/en") as { en: Text }).en;
+    return enCache;
+  },
+};
 
 type Env = Record<string, string | undefined>;
 

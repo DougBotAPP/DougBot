@@ -73,7 +73,7 @@ export interface Check {
 const deviceWord = (platform: NodeJS.Platform) =>
   platform === "darwin" ? "Mac" : platform === "win32" ? "PC" : "computer";
 
-function connectionChecks(s: DoctorSources): Check[] {
+function connectionChecks(s: DoctorSources, linger: boolean | null): Check[] {
   const list = s.connections();
   const word = deviceWord(s.platform);
   if (list === null) {
@@ -122,7 +122,7 @@ function connectionChecks(s: DoctorSources): Check[] {
           : { fix: "Run it in the background:", command: `${RUNNER_COMMAND} service install` }),
     };
   });
-  if (s.linger?.() === false)
+  if (linger === false)
     checks.push({
       key: "computer:linger",
       status: "needs",
@@ -258,8 +258,11 @@ export async function runDoctor(o: DoctorOptions): Promise<number> {
   const [apps, toolchains, firstPhones] = await Promise.all([sources.apps(), sources.toolchains(), sources.phones()]);
   let phones = firstPhones;
   const fixed = [...appChecks(apps), ...toolchainChecks(toolchains, sources.platform)];
-  // What a wait looks at again: the connections and the phones.
-  let live = [...connectionChecks(sources), ...phoneChecks(phones)];
+  const linger = sources.linger?.() ?? null;
+  let connChecks = connectionChecks(sources, linger);
+  let phoneCheckList = phoneChecks(phones);
+  // What a wait looks at again: only sources matching currently waitable items.
+  let live = [...connChecks, ...phoneCheckList];
   const all = () => [
     ...live.filter((c) => c.key.startsWith("computer")),
     ...fixed,
@@ -270,11 +273,19 @@ export async function runDoctor(o: DoctorOptions): Promise<number> {
   if (o.wait && waitable().length) {
     const label = () => `Waiting for ${waitable()[0]?.waitFor}`;
     const spinner = o.json ? null : term.spin(label(), "Ctrl-C to stop");
-    while (waitable().length) {
+    for (let waiting = waitable(); waiting.length; waiting = waitable()) {
+      const waitConnections = waiting.some((c) => c.key.startsWith("computer"));
+      const waitPhones = waiting.some((c) => c.key.startsWith("phone"));
       await sleep(o.pollMs ?? POLL_MS);
-      phones = await sources.phones();
+      if (waitPhones) {
+        phones = await sources.phones();
+        phoneCheckList = phoneChecks(phones);
+      }
+      if (waitConnections) {
+        connChecks = connectionChecks(sources, linger);
+      }
       const before = new Map(live.map((c) => [c.key, c]));
-      live = [...connectionChecks(sources), ...phoneChecks(phones)];
+      live = [...connChecks, ...phoneCheckList];
       for (const c of live) {
         const was = before.get(c.key);
         // Fixed, newly needing the person, or needing something else now (an iPhone trusted, then Developer Mode).

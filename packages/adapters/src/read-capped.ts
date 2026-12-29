@@ -1,20 +1,34 @@
+const DEFAULT_HIGH_WATER_MARK = 64 * 1024;
+const MAX_HINT_HIGH_WATER_MARK = 4 * 1024 * 1024;
+
 /** Reads at most `max` bytes of a response; null when the body is longer (the rest is never read). */
 export async function readCapped(res: Response, max: number): Promise<Uint8Array | null> {
-  if (Number(res.headers.get("content-length") ?? 0) > max) {
+  const rawLength = res.headers.get("content-length");
+  const contentLength = rawLength ? Number(rawLength) : 0;
+  if (contentLength > max) {
     await res.body?.cancel().catch(() => {});
     return null;
   }
-  if (res.body) return readCappedStream(res.body, max);
+  const hintBytes = Number.isSafeInteger(contentLength) && contentLength > 0 ? contentLength : undefined;
+  if (res.body) return readCappedStream(res.body, max, hintBytes);
   const bytes = new Uint8Array(await res.arrayBuffer());
   return bytes.length > max ? null : bytes;
 }
 
-/** Copy each view before the next pull can reuse its backing buffer. Reserve up to the server's
- * cap to avoid copying large downloads on every growth. Never size this from an untrusted header. */
-export async function readCappedStream(body: ReadableStream<Uint8Array> | null, max: number) {
+/**
+ * Copy each view before the next pull can reuse its backing buffer. Bounds the sink's initial reservation
+ * using a validated `hintBytes` (capped at 4 MiB) or 64 KiB by default, avoiding multi-gigabyte VmPeak spikes
+ * on concurrent small reads while still bounding untrusted headers.
+ */
+export async function readCappedStream(body: ReadableStream<Uint8Array> | null, max: number, hintBytes?: number) {
   if (!body) return new Uint8Array();
   const sink = new Bun.ArrayBufferSink();
-  sink.start({ asUint8Array: true, highWaterMark: Math.min(max, 64 * 1024 ** 2) });
+  const validHint = hintBytes !== undefined && Number.isSafeInteger(hintBytes) && hintBytes > 0 ? hintBytes : undefined;
+  const highWaterMark = Math.min(
+    Math.max(0, max),
+    validHint ? Math.min(validHint, MAX_HINT_HIGH_WATER_MARK) : DEFAULT_HIGH_WATER_MARK,
+  );
+  sink.start({ asUint8Array: true, highWaterMark });
   const reader = body.getReader();
   let total = 0;
   try {

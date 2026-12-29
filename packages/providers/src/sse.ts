@@ -5,7 +5,7 @@
 export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const parts: string[] = [];
+  let carry = "";
   const data: string[] = [];
   let afterCr = false;
   try {
@@ -15,26 +15,34 @@ export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator
       let text = decoder.decode(chunk.value, { stream: !done });
       if (text) {
         // A CR already ended its line; a following LF is its second byte, even in another chunk.
-        if (afterCr && text.startsWith("\n")) text = text.slice(1);
-        afterCr = text.endsWith("\r");
-        text = text.replace(/\r\n?/g, "\n");
+        if (afterCr && text.charCodeAt(0) === 10) text = text.slice(1);
+        if (text.includes("\r")) {
+          afterCr = text.charCodeAt(text.length - 1) === 13;
+          text = text.replace(/\r\n?/g, "\n");
+        } else {
+          afterCr = false;
+        }
       }
       // Flush a provider's final event even without the blank line. Scan only newly decoded text.
       if (done) text += "\n\n";
       let from = 0;
       for (let to = text.indexOf("\n"); to >= 0; to = text.indexOf("\n", from)) {
         const tail = text.slice(from, to);
-        const line = parts.length ? parts.join("") + tail : tail;
-        parts.length = 0;
+        const line = carry ? carry + tail : tail;
+        carry = "";
         from = to + 1;
-        if (line.startsWith("data:")) data.push(line.slice(line[5] === " " ? 6 : 5));
-        if (!line && data.length) {
-          const message = data.join("\n");
+        if (line.startsWith("data:")) {
+          data.push(line.slice(line.charCodeAt(5) === 32 ? 6 : 5));
+        } else if (!line && data.length) {
+          const message = data.length === 1 ? (data[0] ?? "") : data.join("\n");
           data.length = 0;
           if (message) yield message;
         }
       }
-      if (from < text.length) parts.push(text.slice(from));
+      if (from < text.length) {
+        const rest = from === 0 ? text : text.slice(from);
+        carry = carry ? carry + rest : rest;
+      }
     }
   } finally {
     // A reader that stops early (an error event, a reply it can't read) closes the connection.

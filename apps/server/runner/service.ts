@@ -38,8 +38,12 @@ const serviceNames = (names: RunnerNames) => ({ unit: names.command, label: name
 /** The root service's PATH: only folders root owns, never the installing shell's. */
 const SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
-/** Whether systemd runs this computer (PID 1). */
-export const systemdBooted = () => existsSync("/run/systemd/system");
+let bootedSystemd: boolean | undefined;
+/** Whether systemd runs this computer (PID 1), checked once. */
+export function systemdBooted(): boolean {
+  bootedSystemd ??= existsSync("/run/systemd/system");
+  return bootedSystemd;
+}
 
 /** System mode: each agent's processes run in its own slice, `agents-<uid>.slice` (inside `agents.slice`). */
 const AGENT_SLICE_PREFIX = "agents-";
@@ -398,7 +402,11 @@ const askRestart = (unit: string, user: boolean) => [
   unit,
 ];
 
-const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+let sleepBuf: Int32Array | undefined;
+const sleepSync = (ms: number) => {
+  sleepBuf ??= new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(sleepBuf, 0, 0, ms);
+};
 
 /**
  * Writes the user unit (`systemdUnitPath`) and enables and (re)starts it. Says what failed and returns
@@ -416,7 +424,7 @@ export function startUserUnit(
   const asks = io.whenIdle === true && run("systemctl", ["--user", "is-active", "--quiet", unit]).code === 0;
   for (const args of [
     ["--user", "daemon-reload"],
-    ["--user", "enable", ...(asks ? [] : ["--now"]), unit],
+    ["--user", "enable", unit],
     asks ? askRestart(unit, true) : ["--user", "restart", unit],
   ]) {
     const r = run("systemctl", args);
@@ -448,12 +456,17 @@ export function startLaunchAgent(
   // `bootout` returns before the old service is gone; a `bootstrap` right
   // after fails ("Input/output error") and leaves nothing running.
   if (run("launchctl", ["bootout", service]).code === 0) {
-    for (let i = 0; i < 50 && run("launchctl", ["print", service]).code === 0; i++) sleep(100);
+    for (let waited = 0, delay = 50; waited < 5_000 && run("launchctl", ["print", service]).code === 0; ) {
+      const step = Math.min(delay, 5_000 - waited);
+      sleep(step);
+      waited += step;
+      delay = Math.min(delay * 2, 500);
+    }
   }
   writeFileSync(file, launchdPlistText(d));
   let r = run("launchctl", ["bootstrap", `gui/${uid}`, file]);
-  for (let i = 0; i < 5 && r.code !== 0; i++) {
-    sleep(500);
+  for (let i = 0, delay = 200; i < 5 && r.code !== 0; i++, delay = Math.min(delay * 2, 1_000)) {
+    sleep(delay);
     r = run("launchctl", ["bootstrap", `gui/${uid}`, file]);
   }
   if (r.code !== 0) {
@@ -647,8 +660,11 @@ export function toDougbotNames(o: {
     // The runner lets its lock go as it exits (the server's own computer stops its organizations' runners first,
     // within `host.ts`'s grace of 10 seconds).
     let why = busy(homes.from);
-    for (let i = 0; i < 150 && why?.startsWith("a runner still runs"); i++) {
-      sleep(100);
+    for (let waited = 0, delay = 50; waited < 15_000 && why?.startsWith("a runner still runs"); ) {
+      const step = Math.min(delay, 15_000 - waited);
+      sleep(step);
+      waited += step;
+      delay = Math.min(delay * 2, 1_000);
       why = busy(homes.from);
     }
     // Read before the move: which organizations' homes go with it depends on what is in it.

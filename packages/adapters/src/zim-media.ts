@@ -371,6 +371,7 @@ export class ZimMediaError extends Error {
 }
 
 const CLIENT = "dougbot";
+const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /** The service's request signature (its `src/auth.ts`): HMAC-SHA256 over time, method, path and the body's hash. */
 export function zimMediaAuthorization(
@@ -381,7 +382,7 @@ export function zimMediaAuthorization(
   now = Date.now(),
 ): string {
   const ts = Math.floor(now / 1000);
-  const digest = createHash("sha256").update(body).digest("hex");
+  const digest = body.length === 0 ? EMPTY_SHA256 : createHash("sha256").update(body).digest("hex");
   const sig = createHmac("sha256", secret).update(`${ts}\n${method.toUpperCase()}\n${path}\n${digest}`).digest("hex");
   return `ZimMidia client=${CLIENT},ts=${ts},sig=${sig}`;
 }

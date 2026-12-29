@@ -1,6 +1,10 @@
 import { isIP, type Socket, connect as tcpConnect } from "node:net";
 import type { EgressUpstream } from "./machine-protocol";
 
+const EMPTY_BUF = Buffer.alloc(0);
+const SOCKS5_GREETING = Buffer.from([5, 1, 2]);
+const SOCKS5_CONNECT_HEAD = Buffer.from([5, 1, 0]);
+
 /**
  * Encodes a target host for a SOCKS5 CONNECT request (RFC 1928 §5): literal IPv4 (`0x01`),
  * literal IPv6 (`0x04`), or domain name (`0x03`). TURN relays often dial literal IPs, which
@@ -56,7 +60,7 @@ export function dialUpstream(
 ): Promise<Socket> {
   const socket = (options.connect ?? ((host, port) => tcpConnect({ host, port })))(upstream.host, upstream.port);
   return new Promise<Socket>((resolve, reject) => {
-    let buf = Buffer.alloc(0);
+    let buf: Buffer = EMPTY_BUF;
     let stage = 0;
     const fail = (why: string) => {
       cleanup();
@@ -78,10 +82,8 @@ export function dialUpstream(
     };
     const onError = () => fail("the fixed IP's proxy is unreachable");
     const onClose = () => fail("the fixed IP's proxy closed the connection");
-    const targetAddr = encodeSocks5Address(target.host);
-    const port = Buffer.from([target.port >> 8, target.port & 0xff]);
     const onData = (chunk: Buffer) => {
-      buf = Buffer.concat([buf, chunk]);
+      buf = buf.length === 0 ? chunk : Buffer.concat([buf, chunk]);
       if (upstream.protocol === "http") {
         const end = buf.indexOf("\r\n\r\n");
         if (end < 0) {
@@ -107,7 +109,9 @@ export function dialUpstream(
         if (buf[1] !== 0) return fail("the fixed IP's proxy refused its credentials");
         buf = buf.subarray(2);
         stage = 2;
-        socket.write(Buffer.concat([Buffer.from([5, 1, 0]), targetAddr, port]));
+        const targetAddr = encodeSocks5Address(target.host);
+        const port = Buffer.from([target.port >> 8, target.port & 0xff]);
+        socket.write(Buffer.concat([SOCKS5_CONNECT_HEAD, targetAddr, port]));
       }
       if (stage === 2) {
         if (buf.length < 5) return;
@@ -127,7 +131,7 @@ export function dialUpstream(
         const at = target.host.includes(":") ? `[${target.host}]:${target.port}` : `${target.host}:${target.port}`;
         const basic = Buffer.from(`${upstream.username}:${upstream.password}`, "utf8").toString("base64");
         socket.write(`CONNECT ${at} HTTP/1.1\r\nHost: ${at}\r\nProxy-Authorization: Basic ${basic}\r\n\r\n`);
-      } else socket.write(Buffer.from([5, 1, 2]));
+      } else socket.write(SOCKS5_GREETING);
     });
   });
 }
