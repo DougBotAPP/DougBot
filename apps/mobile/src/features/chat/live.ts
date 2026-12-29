@@ -271,9 +271,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       // A reply: its root's "2 respostas" link and the thread's header.
       const threadId = repliedThread(event);
       if (threadId) refreshRepliedThread(qc, orgId, threadId);
-      // The conversation list's last line and unread.
-      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+      // The conversation list's last line and unread; let an in-flight read serve bursts without aborting it.
+      void qc.invalidateQueries({ queryKey: keys.dms(orgId) }, { cancelRefetch: false });
+      void qc.invalidateQueries({ queryKey: keys.channels(orgId) }, { cancelRefetch: false });
       break;
     }
     // A DM between people: the other one read it ("Visto" moves).

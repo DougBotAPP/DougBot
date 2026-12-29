@@ -1,5 +1,5 @@
 import { TABLE_PREVIEW_ROWS, tablePreviewed, tableTsv } from "@dougbot/client/lib/table";
-import { memo, useEffect, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,7 +39,7 @@ export const TableCard = memo(function TableCard({ header, rows, align }: TableB
   const c = useColors();
   const previewed = tablePreviewed(rows.length);
   const shown = useMemo(() => (previewed ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows), [previewed, rows]);
-  const tsv = useMemo(() => tsvOf({ header, rows, align }), [header, rows, align]);
+  const tsv = useCallback(() => tsvOf({ header, rows, align }), [header, rows, align]);
   const open = () => openTable({ header, rows, align });
   return (
     <View style={[styles.card, { backgroundColor: c.sunken, borderColor: c.line }]}>

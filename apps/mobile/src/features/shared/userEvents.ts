@@ -115,33 +115,10 @@ export function useUserEvents() {
         void qc.invalidateQueries({ queryKey: callKeys.myNumber });
       }
     });
-    // Missed while offline: the inbox, its badge and the requests catch up.
-    const offReconnect = connection.onReconnect(() => {
-      void qc.invalidateQueries({ queryKey: keys.notifications(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
-      // The organization's standing may have changed meanwhile (the suspended screen), and so may the workspace's
-      // computer on its way, the computers and the agents' screens.
-      void qc.invalidateQueries({ queryKey: keys.me });
-      void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentDesktops(orgId) });
-      // The groups of agents someone changed meanwhile.
-      void qc.invalidateQueries({ queryKey: keys.agentGroups(orgId) });
-      // Boards and widgets that changed meanwhile.
-      void qc.invalidateQueries({ queryKey: keys.dashboards(orgId) });
-      // The Drive, the Wiki, the calendar, the routines and the invitations someone changed meanwhile.
-      for (const key of [
-        keys.artifacts(orgId),
-        keys.wiki(orgId),
-        keys.calendar(orgId),
-        keys.routines(orgId),
-        keys.invitations(orgId),
-      ])
-        void qc.invalidateQueries({ queryKey: key });
-    });
+    // Reconnect catch-up is already owned by `RealtimeProvider` (`catchUpWorkspace(queryClient, true)`), which marks
+    // cached workspace queries stale and refetches active ones with `{ cancelRefetch: false }` without duplicate storms.
     return () => {
       offUser();
-      offReconnect();
       // In the background, or another workspace: its notices go (the inbox keeps them).
       island.clear();
     };

@@ -18,6 +18,7 @@ import { removalLines } from "@dougbot/client/lib/removal";
 import { isBelow, leaves, removes } from "@dougbot/client/lib/roles";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -46,7 +47,8 @@ export function MembersPage() {
   const c = useColors();
   const meId = useMeId();
   const people = usePeople(orgId);
-  const roles = useRoles(orgId).data?.roles ?? [];
+  const rolesData = useRoles(orgId).data?.roles;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
   const invites = can(org, "invite_people");
   const list = people.data;
   const remove = useRemoveFlow();
@@ -54,18 +56,21 @@ export function MembersPage() {
   const toast = useToast();
   // "Bloquear" (docs/adr/doug-0120-report-and-block.md): no DM either way, nothing from them reaches the person.
   const blocked = useBlockedPeople(orgId).data;
+  const blockedIds = useMemo(() => (blocked ? new Set(blocked.map((b) => b.userId)) : null), [blocked]);
   const setBlocked = useBlockPerson(orgId);
   const viewer = { role: org?.role ?? "member", rank: org?.rank, userId: meId ?? "", permissions: org?.permissions };
   // Being deleted, inviting and removing are greyed out, as on the web; leaving stays (the server takes it then too).
   const frozen = settingsFrozen(org, "members");
   // Convites and Cargos are rows of Pessoas e agentes in both modes (Modo Dev adds Desenvolvedor, never moves these).
   const team = isPersonal(org) ? [] : simpleSections(org).team;
+  const hasGivableRole = useMemo(() => roles.some((r) => r.givable), [roles]);
+  const sortedList = useMemo(() => (list ? membersByName(list, i18n.language) : null), [list, i18n.language]);
   // Remover do workspace for whoever may, Sair on one's own row (not the last owner); the server checks it again.
   const removable = (m: Person) =>
     m.userId === meId ? leaves(viewer, list ?? []) : !frozen && removes(viewer, m, roles);
   // Their cargos (P11): who manages people, for someone below them (or themselves), with a cargo to give.
   const givesCargos = (m: Person) =>
-    !frozen && can(org, "manage_members") && isBelow(viewer, m, roles) && roles.some((r) => r.givable);
+    !frozen && can(org, "manage_members") && hasGivableRole && isBelow(viewer, m, roles);
 
   return (
     <Page
@@ -105,11 +110,11 @@ export function MembersPage() {
       ) : null}
 
       <GroupedHeader>{list ? `${t("members.people")} · ${list.length}` : t("members.people")}</GroupedHeader>
-      {list ? (
+      {sortedList ? (
         <Loaded>
           <GroupedList>
-            {membersByName(list, i18n.language).map((m) => {
-              const isBlocked = blocked ? blocked.some((b) => b.userId === m.userId) : null;
+            {sortedList.map((m) => {
+              const isBlocked = blockedIds ? blockedIds.has(m.userId) : null;
               const acts = memberActions(m.userId === meId, Boolean(removable(m)), givesCargos(m), isBlocked);
               const toggleBlock = (next: boolean) =>
                 setBlocked.mutate(
@@ -250,11 +255,11 @@ function Suggestions() {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const toast = useToast();
-  const people = usePeople(orgId).data ?? [];
-  const roles = useRoles(orgId).data?.roles ?? [];
+  const peopleData = usePeople(orgId).data;
+  const rolesData = useRoles(orgId).data?.roles;
   const waiting = useMySuggestions(orgId).data ?? [];
   const cancel = useCancelSuggestion(orgId);
-  const inviters = invitersOf(people, roles);
+  const inviters = useMemo(() => invitersOf(peopleData ?? [], rolesData ?? []), [peopleData, rolesData]);
 
   const cancelIt = async (id: string) => {
     try {

@@ -43,37 +43,108 @@ export function wikiHome(pages: WikiPageSummary[], folder = ""): WikiHome | null
     pinned: top ? pages.filter((p) => p.pinned).sort(byTitle) : [],
     recent:
       top && pages.length > RECENT_COUNT
-        ? [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_COUNT)
+        ? [...pages]
+            .sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0))
+            .slice(0, RECENT_COUNT)
         : [],
     folders: node.folders.map((f) => ({ name: f.name, path: f.path, count: countOf(f) })),
     pages: node.pages,
   };
 }
 
-const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => a.title.localeCompare(b.title);
+const defaultCollator = new Intl.Collator(undefined);
+const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => defaultCollator.compare(a.title, b.title);
 
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const NON_ASCII = /[^\x20-\x7e]/;
+const fold = (s: string) =>
+  NON_ASCII.test(s)
+    ? s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+    : s.toLowerCase();
+
+interface FoldedWikiPage {
+  title: string;
+  hay: string;
+  rawTitle: string;
+  rawFolder: string;
+  rawTags: readonly string[];
+  rawExcerpt: string | undefined;
+}
+
+const wikiFoldCache = new WeakMap<WikiPageSummary, FoldedWikiPage>();
+
+function foldedWikiOf(p: WikiPageSummary): FoldedWikiPage {
+  const cached = wikiFoldCache.get(p);
+  if (
+    cached &&
+    cached.rawTitle === p.title &&
+    cached.rawFolder === p.folder &&
+    cached.rawTags === p.tags &&
+    cached.rawExcerpt === p.excerpt
+  ) {
+    return cached;
+  }
+  const title = fold(p.title);
+  const folder = p.folder ? fold(p.folder) : "";
+  const tags = p.tags.length > 0 ? fold(p.tags.join(" ")) : "";
+  const excerpt = p.excerpt ? fold(p.excerpt) : "";
+  const entry: FoldedWikiPage = {
+    title,
+    hay: `${title} ${folder} ${tags} ${excerpt}`,
+    rawTitle: p.title,
+    rawFolder: p.folder,
+    rawTags: p.tags,
+    rawExcerpt: p.excerpt,
+  };
+  wikiFoldCache.set(p, entry);
+  return entry;
+}
 
 /** Pages whose title, folder, tags or opening text have every word typed (case and accents ignored). */
 export function searchWiki(pages: WikiPageSummary[], q: string): WikiPageSummary[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
-  const hay = (p: WikiPageSummary) => fold([p.title, p.folder, p.tags.join(" "), p.excerpt ?? ""].join(" "));
-  const titleHit = (p: WikiPageSummary) => words.every((w) => fold(p.title).includes(w));
-  return pages
-    .filter((p) => {
-      const h = hay(p);
-      return words.every((w) => h.includes(w));
-    })
-    .sort((a, b) => Number(titleHit(b)) - Number(titleHit(a)) || byTitle(a, b));
+  const hits: { page: WikiPageSummary; titleHit: number }[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i] as WikiPageSummary;
+    const f = foldedWikiOf(page);
+    let ok = true;
+    for (let j = 0; j < words.length; j++) {
+      if (!f.hay.includes(words[j] as string)) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    let titleHit = 1;
+    for (let j = 0; j < words.length; j++) {
+      if (!f.title.includes(words[j] as string)) {
+        titleHit = 0;
+        break;
+      }
+    }
+    hits.push({ page, titleHit });
+  }
+  hits.sort((a, b) => b.titleHit - a.titleHit || byTitle(a.page, b.page));
+  return hits.map((h) => h.page);
 }
 
 /** Pages whose title starts with (then contains) what follows `[[`, for the editor's suggestions. */
 export function suggestPages(pages: WikiPageSummary[], query: string, limit = 5): WikiPageSummary[] {
   const q = fold(query.trim());
-  const starts = pages.filter((p) => fold(p.title).startsWith(q));
-  const has = q ? pages.filter((p) => !fold(p.title).startsWith(q) && fold(p.title).includes(q)) : [];
-  return [...starts.sort(byTitle), ...has.sort(byTitle)].slice(0, limit);
+  const starts: WikiPageSummary[] = [];
+  const has: WikiPageSummary[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i] as WikiPageSummary;
+    const title = foldedWikiOf(page).title;
+    if (title.startsWith(q)) starts.push(page);
+    else if (q && title.includes(q)) has.push(page);
+  }
+  starts.sort(byTitle);
+  has.sort(byTitle);
+  return [...starts, ...has].slice(0, limit);
 }
 
 /** A run of a line: plain words (with the chat's marks), or a `[[link]]` with its target and label. */
@@ -184,7 +255,7 @@ export function wikiSlugOf(raw: unknown): string | null {
 
 /** The page's folders for "Nova página" and "Renomear ou mover": every folder path in use, sorted. */
 export const foldersIn = (pages: WikiPageSummary[]) =>
-  [...new Set(pages.map((p) => p.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  [...new Set(pages.map((p) => p.folder).filter(Boolean))].sort(defaultCollator.compare);
 
 /** How many pages "Continuar lendo" shows, and how many this phone remembers per workspace. */
 export const CONTINUE_COUNT = 3;

@@ -176,6 +176,31 @@ const oneLine = (text: string | null | undefined, max: number): string | null =>
 };
 
 /**
+ * Selects up to `WATCH_AGENTS_MAX` agents in watch priority order (the chosen default first, then right-hand agents,
+ * then the remaining agents in app order) in O(N) without sorting the entire list.
+ */
+export function selectWatchAgents<T extends Pick<WatchAgentInput, "id" | "rightHand">>(
+  agents: readonly T[],
+  defaultAgentId: string | null,
+): T[] {
+  const chosen: T[] = [];
+  const rightHands: T[] = [];
+  const rest: T[] = [];
+  for (let i = 0; i < agents.length; i++) {
+    const a = agents[i] as T;
+    if (a.id === defaultAgentId) chosen.push(a);
+    else if (a.rightHand) rightHands.push(a);
+    else if (rest.length < WATCH_AGENTS_MAX) rest.push(a);
+  }
+  const out: T[] = [];
+  for (const bucket of [chosen, rightHands, rest]) {
+    for (let i = 0; i < bucket.length && out.length < WATCH_AGENTS_MAX; i++) out.push(bucket[i] as T);
+    if (out.length >= WATCH_AGENTS_MAX) break;
+  }
+  return out;
+}
+
+/**
  * The agents as the watch lists them: the chosen one first, then the right hand, then the rest in the app's order,
  * at most `WATCH_AGENTS_MAX`, each with its conversation, unread count and where its work stands.
  */
@@ -185,30 +210,36 @@ export function watchAgentsOf(
   statuses: readonly WatchStatusInput[],
   defaultAgentId: string | null,
 ): WatchAgentPayload[] {
-  const dmOf = new Map(dms.filter((d) => d.with.type === "agent").map((d) => [d.with.id, d]));
-  const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
-  const rank = (a: WatchAgentInput) => (a.id === defaultAgentId ? 0 : a.rightHand ? 1 : 2);
-  return agents
-    .map((a, i) => ({ a, i }))
-    .sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i)
-    .slice(0, WATCH_AGENTS_MAX)
-    .map(({ a }) => {
-      const dm = dmOf.get(a.id);
-      const s = statusOf.get(a.id);
-      return {
-        id: a.id,
-        name: a.name,
-        handle: a.handle,
-        role: a.role ?? "",
-        color: /^#[0-9a-f]{6}$/i.test(a.color) ? a.color.toLowerCase() : "#9cfa05",
-        dmChannelId: dm?.channelId ?? null,
-        isRightHand: a.rightHand,
-        status: watchStatusOf(s),
-        statusLine: oneLine(s?.status?.text, WATCH_PREVIEW_MAX),
-        unreadCount: Math.max(0, dm?.unread ?? 0),
-        lastMessagePreview: oneLine(dm?.preview, WATCH_PREVIEW_MAX),
-      };
-    });
+  const picked = selectWatchAgents(agents, defaultAgentId);
+  if (picked.length === 0) return [];
+  const wanted = new Set(picked.map((a) => a.id));
+  const dmOf = new Map<string, WatchDmInput>();
+  for (let i = 0; i < dms.length; i++) {
+    const d = dms[i] as WatchDmInput;
+    if (d.with.type === "agent" && wanted.has(d.with.id)) dmOf.set(d.with.id, d);
+  }
+  const statusOf = new Map<string, WatchStatusInput>();
+  for (let i = 0; i < statuses.length; i++) {
+    const s = statuses[i] as WatchStatusInput;
+    if (wanted.has(s.agentId)) statusOf.set(s.agentId, s);
+  }
+  return picked.map((a) => {
+    const dm = dmOf.get(a.id);
+    const s = statusOf.get(a.id);
+    return {
+      id: a.id,
+      name: a.name,
+      handle: a.handle,
+      role: a.role ?? "",
+      color: /^#[0-9a-f]{6}$/i.test(a.color) ? a.color.toLowerCase() : "#9cfa05",
+      dmChannelId: dm?.channelId ?? null,
+      isRightHand: a.rightHand,
+      status: watchStatusOf(s),
+      statusLine: oneLine(s?.status?.text, WATCH_PREVIEW_MAX),
+      unreadCount: Math.max(0, dm?.unread ?? 0),
+      lastMessagePreview: oneLine(dm?.preview, WATCH_PREVIEW_MAX),
+    };
+  });
 }
 
 export interface WatchPayloadInput {

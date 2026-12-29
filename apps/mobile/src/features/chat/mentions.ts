@@ -8,8 +8,16 @@ import type { Agent } from "@dougbot/client";
 import { channelQuery, insertChannelRef } from "@dougbot/client/lib/channel-refs";
 import { mentionReaches } from "@dougbot/client/lib/right-hand";
 
+const NON_ASCII = /[^\x20-\x7e]/;
+
 /** Lowercase, accent-free: "João" → "joao" (same length for composed text). */
-export const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+export const fold = (s: string) =>
+  NON_ASCII.test(s)
+    ? s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+    : s.toLowerCase();
 
 /** "@que" right before the caret (start of text or after a space or bracket); null when not typing one. */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
@@ -53,12 +61,55 @@ export interface MentionOption {
 /** How many rows the picker shows (a phone's card above the keyboard). */
 export const MENTION_LIMIT = 6;
 
-const matchIn = (value: string, q: string) => {
-  if (!q) return -1;
-  const folded = fold(value);
-  // Only underline when folding kept the length (composed text); the match itself still counts.
-  return folded.length === value.length ? folded.indexOf(q) : -1;
-};
+const defaultCollator = new Intl.Collator(undefined);
+
+interface FoldedMention {
+  rawName: string;
+  rawHandle: string;
+  rawExtra: string;
+  name: string;
+  handle: string;
+  hay: string;
+  nameSameLen: boolean;
+  handleSameLen: boolean;
+}
+
+const mentionFoldCache = new WeakMap<object, FoldedMention>();
+
+function foldedMentionOf(source: object, name: string, handle: string, extra: string): FoldedMention {
+  const cached = mentionFoldCache.get(source);
+  if (cached && cached.rawName === name && cached.rawHandle === handle && cached.rawExtra === extra) return cached;
+  const fName = fold(name);
+  const fHandle = fold(handle);
+  const fExtra = extra ? fold(extra) : "";
+  const entry: FoldedMention = {
+    rawName: name,
+    rawHandle: handle,
+    rawExtra: extra,
+    name: fName,
+    handle: fHandle,
+    hay: `${fName} ${fHandle} ${fExtra}`,
+    nameSameLen: fName.length === name.length,
+    handleSameLen: fHandle.length === handle.length,
+  };
+  mentionFoldCache.set(source, entry);
+  return entry;
+}
+
+interface Candidate {
+  type: "agent" | "person";
+  id: string;
+  name: string;
+  handle: string;
+  role: string | null;
+  inChannel: boolean;
+  rank: number;
+  folded: FoldedMention;
+}
+
+function compareCandidates(a: Candidate, b: Candidate): number {
+  return Number(b.inChannel) - Number(a.inChannel) || a.rank - b.rank || defaultCollator.compare(a.name, b.name);
+}
 
 /**
  * Who "@<query>" can mean: agents I can talk to and the other people of the workspace, filtered by name,
@@ -74,47 +125,66 @@ export function mentionOptions(input: {
   members: ReadonlySet<string> | null;
   limit?: number;
 }): MentionOption[] {
+  const limit = input.limit ?? MENTION_LIMIT;
+  if (limit <= 0) return [];
   const q = fold(input.query);
-  const inChannel = (type: "agent" | "person", id: string) => !input.members || input.members.has(`${type}:${id}`);
-  type Ranked = MentionOption & { rank: number };
-  const rows: Ranked[] = [];
-  const push = (
+  const members = input.members;
+  const top: Candidate[] = [];
+  const consider = (
+    source: object,
     type: "agent" | "person",
     id: string,
     name: string,
     handle: string,
     role: string | null,
-    extra = "",
-    reached = false,
+    extra: string,
+    reached: boolean,
   ) => {
-    const hay = `${fold(name)} ${fold(handle)} ${fold(extra)}`;
-    if (q && !hay.includes(q)) return;
-    const n = matchIn(name, q);
-    const h = matchIn(handle, q);
-    const match =
-      n >= 0
-        ? { in: "name" as const, start: n, end: n + q.length }
-        : h >= 0
-          ? { in: "handle" as const, start: h, end: h + q.length }
-          : null;
-    const rank = fold(name).startsWith(q) || fold(handle).startsWith(q) ? 0 : 1;
-    rows.push({
-      key: `${type}:${id}`,
-      type,
-      id,
-      name,
-      handle,
-      role,
-      inChannel: reached || inChannel(type, id),
-      match,
-      rank,
-    });
+    const folded = foldedMentionOf(source, name, handle, extra);
+    if (q && !folded.hay.includes(q)) return;
+    const inChannel = reached || !members || members.has(`${type}:${id}`);
+    const rank = !q || folded.name.startsWith(q) || folded.handle.startsWith(q) ? 0 : 1;
+    const cand: Candidate = { type, id, name, handle, role, inChannel, rank, folded };
+    if (top.length === limit && compareCandidates(cand, top[limit - 1] as Candidate) >= 0) return;
+    let pos = top.length;
+    while (pos > 0 && compareCandidates(cand, top[pos - 1] as Candidate) < 0) pos--;
+    top.splice(pos, 0, cand);
+    if (top.length > limit) top.pop();
   };
-  for (const a of input.agents)
-    if (a.canTalk !== false) push("agent", a.id, a.name, a.handle, a.role || null, "", mentionReaches(a, "channel"));
-  for (const p of input.people) if (p.userId !== input.meId) push("person", p.userId, p.name, p.handle, null, p.email);
-  rows.sort((a, b) => Number(b.inChannel) - Number(a.inChannel) || a.rank - b.rank || a.name.localeCompare(b.name));
-  return rows.slice(0, input.limit ?? MENTION_LIMIT).map(({ rank: _rank, ...o }) => o);
+  for (let i = 0; i < input.agents.length; i++) {
+    const a = input.agents[i] as MentionAgent;
+    if (a.canTalk !== false) {
+      consider(a, "agent", a.id, a.name, a.handle, a.role || null, "", mentionReaches(a, "channel"));
+    }
+  }
+  for (let i = 0; i < input.people.length; i++) {
+    const p = input.people[i] as MentionPerson;
+    if (p.userId !== input.meId) {
+      consider(p, "person", p.userId, p.name, p.handle, null, p.email ?? "", false);
+    }
+  }
+  return top.map((c) => {
+    let match: MentionOption["match"] = null;
+    if (q) {
+      const n = c.folded.nameSameLen ? c.folded.name.indexOf(q) : -1;
+      if (n >= 0) {
+        match = { in: "name", start: n, end: n + q.length };
+      } else {
+        const h = c.folded.handleSameLen ? c.folded.handle.indexOf(q) : -1;
+        if (h >= 0) match = { in: "handle", start: h, end: h + q.length };
+      }
+    }
+    return {
+      key: `${c.type}:${c.id}`,
+      type: c.type,
+      id: c.id,
+      name: c.name,
+      handle: c.handle,
+      role: c.role,
+      inChannel: c.inChannel,
+      match,
+    };
+  });
 }
 
 /** The text with "@handle " in place of the "@que" being typed, and where the caret goes. */

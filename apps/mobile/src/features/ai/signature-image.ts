@@ -17,14 +17,22 @@ export function suggestedSignature(name: string) {
   const surface = Skia.Surface.Make(Math.ceil(bounds.width * scale) + 64, Math.ceil(bounds.height * scale) + 48);
   if (!surface) return null;
   const paint = Skia.Paint();
-  paint.setColor(Skia.Color(SIGNATURE_INK));
-  paint.setAntiAlias(true);
-  const canvas = surface.getCanvas();
-  canvas.translate(32, 24);
-  canvas.scale(scale, scale);
-  canvas.drawText(text, -bounds.x, -bounds.y, paint, font);
-  surface.flush();
-  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100) || null;
+  let snapshot: ReturnType<typeof surface.makeImageSnapshot> | null = null;
+  try {
+    paint.setColor(Skia.Color(SIGNATURE_INK));
+    paint.setAntiAlias(true);
+    const canvas = surface.getCanvas();
+    canvas.translate(32, 24);
+    canvas.scale(scale, scale);
+    canvas.drawText(text, -bounds.x, -bounds.y, paint, font);
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    return snapshot.encodeToBase64(ImageFormat.PNG, 100) || null;
+  } finally {
+    snapshot?.dispose();
+    paint.dispose();
+    surface.dispose();
+  }
 }
 
 export async function pickSignature() {
@@ -34,22 +42,27 @@ export async function pickSignature() {
   if (!file || (file.fileSize ?? 0) > 10_000_000) throw new Error("Invalid signature file");
   signatureSize(file.width, file.height);
   const data = await Skia.Data.fromURI(file.uri);
+  let image: ReturnType<typeof Skia.Image.MakeImageFromEncoded> = null;
+  let surface: ReturnType<typeof Skia.Surface.Make> = null;
+  let paint: ReturnType<typeof Skia.Paint> | null = null;
+  let snapshot: ReturnType<NonNullable<ReturnType<typeof Skia.Surface.Make>>["makeImageSnapshot"]> | null = null;
   try {
-    const image = Skia.Image.MakeImageFromEncoded(data);
+    image = Skia.Image.MakeImageFromEncoded(data);
     if (!image) throw new Error("Invalid image");
     const { width, height } = signatureSize(image.width(), image.height());
-    const surface = Skia.Surface.Make(width, height);
+    surface = Skia.Surface.Make(width, height);
     if (!surface) throw new Error("No surface");
+    paint = Skia.Paint();
     surface
       .getCanvas()
       .drawImageRect(
         image,
         Skia.XYWHRect(0, 0, image.width(), image.height()),
         Skia.XYWHRect(0, 0, width, height),
-        Skia.Paint(),
+        paint,
       );
     surface.flush();
-    const snapshot = surface.makeImageSnapshot();
+    snapshot = surface.makeImageSnapshot();
     const pixels = snapshot.readPixels(0, 0, {
       width,
       height,
@@ -59,6 +72,10 @@ export async function pickSignature() {
     if (!(pixels instanceof Uint8Array) || !visibleSignature(pixels)) throw new Error("Blank signature");
     return snapshot.encodeToBase64(ImageFormat.PNG, 100);
   } finally {
+    snapshot?.dispose();
+    paint?.dispose();
+    surface?.dispose();
+    image?.dispose();
     data.dispose();
   }
 }

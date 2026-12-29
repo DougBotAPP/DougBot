@@ -6,7 +6,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { managesChannel } from "@dougbot/client/lib/permissions";
 import { channelLeavers, isEveryone, roleLock, roleName, sortRoles } from "@dougbot/client/lib/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
@@ -61,7 +61,13 @@ export function RoleChannelsScreen({ roleId }: { roleId: string }) {
   const qc = useQueryClient();
   const [query, setQuery] = useState("");
   const title = t("mobile.roles.tabs.channels");
-  if (!data || !people || !channels.data)
+  const channelsList = channels.data;
+  const categoriesList = categories.data;
+  const groups = useMemo(
+    () => (channelsList ? channelGroups(channelsList, categoriesList ?? [], query) : []),
+    [channelsList, categoriesList, query],
+  );
+  if (!data || !people || !channelsList)
     return (
       <Waiting
         title={title}
@@ -78,8 +84,7 @@ export function RoleChannelsScreen({ roleId }: { roleId: string }) {
   const name = roleName(t, role);
   const locked = roleLock(org ?? { role: "member" }, role) !== null;
   const admin = !isEveryone(role) && role.permissions.includes("administrator");
-  const groups = channelGroups(channels.data, categories.data ?? [], query);
-  const onlyGeneral = channels.data.every(isGeneral);
+  const onlyGeneral = channelsList.every(isGeneral);
   const header = isEveryone(role) ? t("mobile.roles.channels.headerBase") : t("mobile.roles.channels.header", { name });
   const send = (channel: Channel, input: ChannelInput) =>
     save.mutate({ channelId: channel.id, input }, { onSuccess: () => successHaptic(), onError: fail });
@@ -223,6 +228,19 @@ export function ChannelWhoScreen({ roleId, channelId }: { roleId: string; channe
   const [edit, setEdit] = useState<Partial<WhoSees>>({});
   const [error, setError] = useState<unknown>(null);
   const title = t("mobile.roles.channels.whoSees");
+  const roleMemberCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!people) return counts;
+    for (let i = 0; i < people.length; i++) {
+      const roleIds = people[i]?.roleIds;
+      if (!roleIds) continue;
+      for (let j = 0; j < roleIds.length; j++) {
+        const id = roleIds[j] as string;
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [people]);
   const channel = channels.data?.find((c) => c.id === channelId);
   if (!data || !people || !channels.data)
     return (
@@ -287,7 +305,7 @@ export function ChannelWhoScreen({ roleId, channelId }: { roleId: string; channe
           <GroupedHeader>{t("settings.section.roles")}</GroupedHeader>
           <GroupedList>
             {roles.map((r) => {
-              const count = people.filter((p) => (p.roleIds ?? []).includes(r.id)).length;
+              const count = roleMemberCounts.get(r.id) ?? 0;
               return (
                 <GroupedRow
                   key={r.id}

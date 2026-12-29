@@ -1,7 +1,7 @@
 import { useVault, type VaultConnection, type VaultItem, type VaultOverview } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
 import { vaultNoAgents } from "@dougbot/client/lib/vault";
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -76,8 +76,8 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const data = vault.data;
+  const counts = useMemo(() => vaultCounts(data), [data]);
   const current = tab ?? (data ? (firstTab(data) === "personal" ? "personal" : "team") : "team");
-  const counts = vaultCounts(data);
   // A new item starts where the person is: the team's vault adds to the team when they may.
   const mayAdd = current === "personal" || (data?.canManageTeam ?? false);
   const newItem = () => router.push(vaultHref.create(current) as never);
@@ -231,9 +231,20 @@ function Home({
 }) {
   const { t } = useTranslation();
   const look = useVaultLook();
-  const items = data.items.filter((i) => i.scope === tab);
-  const favCount = items.filter((i) => favorites.has(i.id)).length;
-  if (items.length === 0 && data.connections.length === 0)
+  const summary = useMemo(() => {
+    let total = 0;
+    let favCount = 0;
+    const byKind = { login: 0, key: 0, contact: 0 };
+    for (let i = 0; i < data.items.length; i++) {
+      const item = data.items[i] as VaultItem;
+      if (item.scope !== tab) continue;
+      total++;
+      if (favorites.has(item.id)) favCount++;
+      byKind[item.kind]++;
+    }
+    return { total, favCount, byKind };
+  }, [data.items, tab, favorites]);
+  if (summary.total === 0 && data.connections.length === 0)
     return (
       <View style={styles.pad}>
         <FirstUse
@@ -252,7 +263,7 @@ function Home({
         tile={<StarGlyph color="#FFFFFF" />}
         color={CATEGORY_COLOR.favorites}
         label={t("mobile.vault.home.favorites")}
-        count={favCount}
+        count={summary.favCount}
         onPress={() => onView("favorites")}
       />
       <View style={[styles.card, { backgroundColor: look.card }]}>
@@ -263,7 +274,7 @@ function Home({
             tile={<Icon name={CATEGORY_ICON[k]} size={17} color="#FFFFFF" />}
             color={CATEGORY_COLOR[k]}
             label={t(`mobile.vault.kinds.${k}`)}
-            count={items.filter((x) => x.kind === k).length}
+            count={summary.byKind[k]}
             onPress={() => onView(k)}
           />
         ))}
@@ -360,7 +371,7 @@ function Items({
 }) {
   const { t } = useTranslation();
   const look = useVaultLook();
-  const shown = viewItems(data.items, tab, view, q, favorites);
+  const shown = useMemo(() => viewItems(data.items, tab, view, q, favorites), [data.items, tab, view, q, favorites]);
   if (shown.length === 0)
     return q.trim() ? (
       <EmptyState

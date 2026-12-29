@@ -36,7 +36,17 @@ import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useIsFocused } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -164,42 +174,30 @@ const KIND_ICONS: Record<string, IconName> = {
  */
 export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: string; chatId: string }) {
   const w = useWhatsAppWords();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const wa = useWa();
-  const simple = useSimpleMode();
-  const { colors, scheme } = useTheme();
-  const rim = glassLook(scheme, "card", simple);
+  const { colors } = useTheme();
   const orgId = useOrgId();
   const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
   const say = useWhatsAppSay();
   const dir = useDirectory();
   const me = useMe().data?.user.id ?? null;
   const when = useWhen();
   const insets = useSafeAreaInsets();
-  const keyboard = useReanimatedKeyboardAnimation();
   const overview = useWhatsApp(orgId);
   const account = overview.data?.accounts.find((a) => a.id === accountId);
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   useWhatsAppKeepFresh(keys.whatsappMessages(orgId, accountId, chatId), CHAT_FRESH_MS);
-  const send = useSendWhatsApp(orgId, accountId, { formatError: say });
   const retryLocal = useRetryLocalWhatsAppMessage(orgId, accountId, { formatError: say });
-  const sendSuggestion = useSendWhatsAppSuggestion(orgId, accountId);
-  const dismissSuggestion = useDismissWhatsAppSuggestion(orgId, accountId);
   const retry = useRetryWhatsAppMessage(orgId, accountId);
   const upload = useWhatsAppUpload(orgId, accountId);
   const read = useReadWhatsAppChat(orgId, accountId);
   const older = useWhatsAppOlderHistory(orgId, accountId);
-  const setAgent = useWhatsAppChatAgent(orgId, accountId);
   const setMeta = useUpdateWhatsAppChatMeta(orgId, accountId);
   const react = useReactWhatsApp(orgId, accountId);
   const remove = useDeleteWhatsAppMessage(orgId, accountId);
   const forward = useForwardWhatsApp(orgId, accountId);
-  const typing = useWhatsAppTyping(orgId, accountId, chatId);
-  const [text, setText] = useState("");
-  const [focused, setFocused] = useState(false);
-  const [stickers, setStickers] = useState(false);
   const [attach, setAttach] = useState(false);
   const [picked, setPicked] = useState<OutgoingFile[] | null>(null);
   const [replyTo, setReplyTo] = useState<WhatsAppQuote | null>(null);
@@ -207,7 +205,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const [forwarding, setForwarding] = useState<WhatsAppMessage | null>(null);
   const [seenId, setSeenId] = useState<string | null>(null);
   const [footH, setFootH] = useState(0);
-  const input = useRef<TextInputInstance | null>(null);
+  const composerRef = useRef<WhatsAppComposerHandle | null>(null);
   const list = useRef<FlatListInstance | null>(null);
   const chat = query.data?.pages[0]?.chat;
   const group = chat?.group ?? false;
@@ -236,16 +234,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   useEffect(() => {
     if (onScreen) return holdOpenConversation({ orgId, channelId: chatId });
   }, [onScreen, orgId, chatId]);
-  // Leaving with words in the field ends "typing…" on the other side (the hook's functions are new each render: the
-  // latest is read when the screen goes).
-  const typingNow = useRef(typing);
-  typingNow.current = typing;
-  useEffect(() => () => typingNow.current.stopped(), []);
 
-  // The safe area under the field gives way to the keyboard as it rises.
-  const foot = useAnimatedStyle(() => ({ paddingBottom: Math.max(8, insets.bottom * (1 - keyboard.progress.value)) }));
-
-  const failed = (e: unknown) => toast({ title: say(e), icon: "x" });
+  const failed = useCallback((e: unknown) => toast({ title: say(e), icon: "x" }), [toast, say]);
 
   // Files on their way: through the streamed upload (the phone reads them from disk as they go, never whole in
   // memory), with progress and a cancel. What WhatsApp made of one (a big video as a document) is said once it went.
@@ -260,33 +250,551 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     },
     [toast, w],
   );
-  const queue = (files: OutgoingFile[], caption = "", asDocument = false, voice = false) => {
-    const reply = replyTo?.id ?? null;
-    setReplyTo(null);
-    const send = files.length > 1 ? orderedUploads(sendFileNow) : sendFileNow;
-    files.forEach((file, i) => {
-      if (outgoingNote(file) === "too_large") {
-        toast({ title: w.errors.tooLarge, icon: "x" });
-        return;
-      }
-      startUpload(
-        {
-          accountId,
-          chatId,
-          file,
-          // One caption for the lot goes with the first, as WhatsApp's.
-          caption: i === 0 ? caption : "",
-          replyToId: i === 0 ? reply : null,
-          asDocument,
-          voice,
-        },
-        send,
-        { onSent: afterSent, onFailed: failed },
-      );
+  const replyToRef = useRef(replyTo);
+  replyToRef.current = replyTo;
+  const queue = useCallback(
+    (files: OutgoingFile[], caption = "", asDocument = false, voice = false) => {
+      const reply = replyToRef.current?.id ?? null;
+      setReplyTo(null);
+      const sendFn = files.length > 1 ? orderedUploads(sendFileNow) : sendFileNow;
+      files.forEach((file, i) => {
+        if (outgoingNote(file) === "too_large") {
+          toast({ title: w.errors.tooLarge, icon: "x" });
+          return;
+        }
+        startUpload(
+          {
+            accountId,
+            chatId,
+            file,
+            // One caption for the lot goes with the first, as WhatsApp's.
+            caption: i === 0 ? caption : "",
+            replyToId: i === 0 ? reply : null,
+            asDocument,
+            voice,
+          },
+          sendFn,
+          { onSent: afterSent, onFailed: failed },
+        );
+      });
+      // Back to the latest: the new bubbles are there.
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+    },
+    [accountId, chatId, sendFileNow, afterSent, failed, toast, w.errors.tooLarge],
+  );
+
+  // The pickers ask for what WhatsApp sends best: on an iPhone, a JPEG instead of a HEIC and an H.264 video instead of
+  // HEVC (`compatible`), which the server would otherwise have to make.
+  const pickMedia = useCallback(async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      allowsMultipleSelection: true,
+      selectionLimit: PICK_MAX,
+      orderedSelection: true,
+      quality: 0.85,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
-    // Back to the latest: the new bubbles are there.
-    list.current?.scrollToOffset({ offset: 0, animated: true });
+    if (res.canceled || res.assets.length === 0) return;
+    setPicked(res.assets.map((asset, i) => outgoingOf(asset, i)));
+  }, []);
+  const shoot = useCallback(async () => {
+    const allowed = await ImagePicker.requestCameraPermissionsAsync();
+    if (!allowed.granted) return;
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images", "videos"],
+      quality: 0.85,
+      videoMaxDuration: 0,
+    });
+    const asset = res.canceled ? null : res.assets[0];
+    if (asset) setPicked([outgoingOf(asset)]);
+  }, []);
+  const pickFile = useCallback(
+    async (audio: boolean) => {
+      const res = await DocumentPicker.getDocumentAsync({
+        copyToCacheDirectory: true,
+        multiple: !audio,
+        type: audio ? "audio/*" : "*/*",
+      });
+      if (res.canceled || res.assets.length === 0) return;
+      // A document goes as a document (WhatsApp's own choice for anything picked there); an audio file as a voice
+      // message would lose its name: it too goes as what it is.
+      queue(res.assets.map((asset, i) => outgoingOf(asset, i, true)));
+    },
+    [queue],
+  );
+  const choose = useCallback(
+    (choice: AttachChoice) => {
+      if (!connected) return;
+      if (choice === "camera") void shoot();
+      else if (choice === "gallery") void pickMedia();
+      else void pickFile(choice === "audio");
+    },
+    [connected, shoot, pickMedia, pickFile],
+  );
+
+  const title = chat ? chatTitle(chat, w) : "";
+  const ignoreLabel = group ? w.ignore.group : w.ignore.chat;
+  const toggleIgnored = () => {
+    const save = () => setMeta.mutate({ chatId, ignored: !chat?.ignored }, { onError: failed });
+    if (chat?.ignored) return save();
+    Alert.alert(ignoreLabel, w.ignore.detail, [
+      { text: t("mobile.common.cancel"), style: "cancel" },
+      { text: w.ignore.confirm, onPress: save },
+    ]);
   };
+  const sub = chat?.ignored
+    ? w.ignore.status
+    : chat
+      ? chat.group
+        ? w.group
+        : chat.name && chat.phone
+          ? showPhone(chat.phone)
+          : ""
+      : "";
+  const chatIdForPhoto = chat?.id;
+  const hasPhoto = chat?.photo === true;
+  const photo = useMemo(
+    () =>
+      hasPhoto && chatIdForPhoto
+        ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, { id: chatIdForPhoto, photo: true }, base) ?? "")
+        : null,
+    [hasPhoto, chatIdForPhoto, orgId, accountId],
+  );
+  const complete = !query.hasNextPage;
+  const phone = chat && !chat.group ? chat.phone : null;
+  const below = useMemo(() => newBelow(messages, seenId), [messages, seenId]);
+  const latestInboundId = useMemo(
+    () => messages.find((m) => !m.fromMe && m.status !== "failed")?.id ?? null,
+    [messages],
+  );
+
+  // Reading further up: where the person stopped is remembered, so what arrives below is counted.
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const away = e.nativeEvent.contentOffset.y > AWAY;
+      if (away && seenId === null) setSeenId(messages[0]?.id ?? null);
+      else if (!away && seenId !== null) setSeenId(null);
+    },
+    [seenId, messages],
+  );
+  const toLatest = useCallback(() => {
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+    setSeenId(null);
+  }, []);
+  const scrollToLatest = useCallback(() => {
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  const clearReply = useCallback(() => setReplyTo(null), []);
+  const openAttach = useCallback(() => setAttach(true), []);
+  const handleFootHeight = useCallback((h: number) => {
+    setFootH((prev) => (prev === h ? prev : h));
+  }, []);
+  // A quote's tap goes to the message it answers, when it is loaded.
+  const goTo = useCallback(
+    (messageId: string) => {
+      const index = rows.findIndex((row) =>
+        row.type === "one" ? row.message.id === messageId : row.messages.some((m) => m.id === messageId),
+      );
+      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    },
+    [rows],
+  );
+  const openMedia = useCallback(
+    (messageId: string) => openWhatsAppMedia(accountId, chatId, messageId),
+    [accountId, chatId],
+  );
+  const startReply = useCallback((m: WhatsAppMessage) => {
+    haptics.light();
+    setReplyTo(quoteOf(m));
+    composerRef.current?.focus();
+  }, []);
+  const openMenu = useCallback((m: WhatsAppMessage) => {
+    if (m.kind === "deleted") return;
+    if (isLocalWhatsAppMessage(m) && !m.body) return;
+    haptics.medium();
+    setMenuFor(m);
+  }, []);
+  const onAction = (m: WhatsAppMessage, action: MessageAction) => {
+    setMenuFor(null);
+    if (action === "reply") startReply(m);
+    else if (action === "copy") {
+      void Clipboard.setStringAsync(m.body).then(() => toast({ title: w.menu.copied, icon: "check" }));
+    } else if (action === "forward") setForwarding(m);
+    else if (action === "delete") remove.mutate(m.id, { onError: failed });
+  };
+  const onReact = (m: WhatsAppMessage, emoji: string) => {
+    setMenuFor(null);
+    haptics.light();
+    react.mutate({ messageId: m.id, emoji }, { onError: failed });
+  };
+  const keyExtractor = useCallback(
+    (row: ChatRow) => (row.type === "one" ? whatsappMessageKey(row.message) : row.id),
+    [],
+  );
+  const retryMutate = retry.mutate;
+  const retryPending = retry.isPending;
+  const retryVariables = retry.variables;
+  const renderItem = useCallback(
+    ({ item, index }: { item: ChatRow; index: number }) => {
+      const newest = rowMessage(item);
+      const day = startsDay(rowMessages, index, complete);
+      // A run is one sender's messages in a row within a day: its first says who, its last has the cut corner.
+      const { first, last } = runPlace(rowMessages, index, { group, me, complete });
+      return (
+        <View>
+          {day ? (
+            // The app's own day line: quiet words in the middle, no pill.
+            <Text variant="footnote" tone="faint" style={styles.day}>
+              {when.day(newest.at)}
+            </Text>
+          ) : null}
+          <Bubble
+            row={item}
+            accountId={accountId}
+            group={group}
+            first={first}
+            last={last}
+            me={me}
+            chat={chat ?? null}
+            title={title}
+            photo={photo}
+            onReply={startReply}
+            onMenu={openMenu}
+            onOpen={openMedia}
+            onQuote={goTo}
+          />
+          {item.type !== "album" && newest.fromMe && newest.status === "failed" ? (
+            <FailedLine
+              onRetry={
+                isLocalWhatsAppMessage(newest) && connected
+                  ? () =>
+                      void retryLocal(chatId, newest.id).then(
+                        (res) => {
+                          if (res?.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
+                        },
+                        (e) => failed(e),
+                      )
+                  : !isLocalWhatsAppMessage(newest) && canRetry && newest.kind === "text" && connected
+                    ? () => retryMutate(newest.id, { onError: failed })
+                    : undefined
+              }
+              busy={!isLocalWhatsAppMessage(newest) && retryPending && retryVariables === newest.id}
+              disabled={!isLocalWhatsAppMessage(newest) && retryPending}
+            />
+          ) : null}
+        </View>
+      );
+    },
+    [
+      rowMessages,
+      complete,
+      group,
+      me,
+      when,
+      accountId,
+      chat,
+      title,
+      photo,
+      startReply,
+      openMenu,
+      openMedia,
+      goTo,
+      connected,
+      retryLocal,
+      chatId,
+      toast,
+      w.tick.failed,
+      failed,
+      canRetry,
+      retryMutate,
+      retryPending,
+      retryVariables,
+    ],
+  );
+
+  return (
+    <View style={styles.screen}>
+      <Stack.Screen options={{ headerShown: false, title }} />
+      {/* The app's conversations' stage: the same soft lights, no texture. */}
+      <ChatBackdrop />
+      <View style={[styles.bar, { paddingTop: insets.top, borderBottomColor: colors.line }]}>
+        <IconButton
+          icon="back"
+          label={t("mobile.common.back")}
+          plate
+          onPress={() => goBack(`/whatsapp/${accountId}`)}
+        />
+        {chat ? <WaPhoto id={chat.id} title={title} size={38} photo={photo} /> : null}
+        <View style={styles.barText} accessible accessibilityRole="header">
+          <RNText numberOfLines={1} style={[styles.barName, { color: wa.ink }]}>
+            {title}
+          </RNText>
+          {sub ? (
+            <RNText numberOfLines={1} style={[styles.barSub, { color: wa.sub }]}>
+              {sub}
+            </RNText>
+          ) : null}
+        </View>
+        {account && !account.shared && chat?.ignored !== undefined ? (
+          <IconButton
+            icon={chat.ignored ? "undo" : "archive"}
+            label={chat.ignored ? w.ignore.restore : ignoreLabel}
+            disabled={setMeta.isPending}
+            onPress={toggleIgnored}
+          />
+        ) : null}
+        {group && !chat?.ignored ? <GroupAutopilotButton orgId={orgId} chatId={chatId} /> : null}
+        {phone ? (
+          <Pressable
+            onPress={() => openLink(`tel:+${phone}`)}
+            accessibilityRole="button"
+            accessibilityLabel={w.chat.call(title)}
+            hitSlop={8}
+            style={styles.barButton}
+          >
+            <WaGlyph name="phone" size={21} color={wa.ink} />
+          </Pressable>
+        ) : null}
+      </View>
+      <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+        {query.isLoading ? (
+          <View style={styles.wait}>
+            <ActivityIndicator color={wa.sub} />
+          </View>
+        ) : query.isError && !query.data ? (
+          <View style={styles.wait}>
+            <RNText style={[styles.waitText, { color: wa.sub }]}>{w.empty.failed}</RNText>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("mobile.common.retry")}
+              onPress={() => void query.refetch()}
+            />
+          </View>
+        ) : messages.length === 0 && sending.length === 0 ? (
+          <View style={styles.wait}>
+            <Text variant="footnote" tone="faint" style={styles.day}>
+              {w.empty.noMessages}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            ref={list}
+            inverted
+            data={rows}
+            keyExtractor={keyExtractor}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.list}
+            onEndReachedThreshold={0.6}
+            onEndReached={() => {
+              if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+            }}
+            onScroll={onScroll}
+            scrollEventThrottle={64}
+            initialNumToRender={14}
+            maxToRenderPerBatch={10}
+            windowSize={9}
+            removeClippedSubviews={Platform.OS === "android"}
+            onScrollToIndexFailed={(info) =>
+              list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })
+            }
+            // Inverted: the header sits at the bottom, under the latest message, where WhatsApp shows what is going.
+            ListHeaderComponent={
+              sending.length > 0 ? (
+                <View>
+                  {[...sending].reverse().map((u) => (
+                    <UploadBubble
+                      key={u.id}
+                      upload={u}
+                      onCancel={() => cancelUpload(u.id)}
+                      onRetry={() => retryUpload(u.id, { onSent: afterSent, onFailed: failed })}
+                    />
+                  ))}
+                </View>
+              ) : undefined
+            }
+            renderItem={renderItem}
+            ListFooterComponent={
+              query.isFetchingNextPage ? (
+                <ActivityIndicator color={wa.sub} style={styles.older} />
+              ) : complete && connected && !onMeta ? (
+                // Everything kept here is on screen: the phone may still have what came before.
+                <View style={styles.older}>
+                  <Pressable
+                    onPress={() =>
+                      older.mutate(chatId, { onSuccess: () => toast({ title: w.askedPhone }), onError: failed })
+                    }
+                    disabled={older.isPending}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                  >
+                    <Text variant="footnote" tone="muted" style={[styles.day, styles.askPhone]}>
+                      {w.askPhone}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : undefined
+            }
+          />
+        )}
+        {seenId !== null ? <JumpButton count={below} onPress={toLatest} bottom={footH + 12} /> : null}
+        <WhatsAppComposer
+          composerRef={composerRef}
+          orgId={orgId}
+          accountId={accountId}
+          chatId={chatId}
+          chat={chat}
+          title={title}
+          connected={connected}
+          canRetry={canRetry}
+          onMeta={onMeta}
+          hasAccount={Boolean(account)}
+          agentMode={account?.agentMode}
+          quietMinutes={account?.agentStyle.quietMinutes ?? 60}
+          agentId={agentId}
+          agentName={agentName}
+          latestInboundId={latestInboundId}
+          replyTo={replyTo}
+          onClearReply={clearReply}
+          onOpenAttach={openAttach}
+          onShoot={shoot}
+          onQueue={queue}
+          onScrollToLatest={scrollToLatest}
+          onFootHeight={handleFootHeight}
+          failed={failed}
+        />
+      </KeyboardAvoidingView>
+      <AttachSheet open={attach} onClose={() => setAttach(false)} onChoose={choose} />
+      <MediaPreview
+        files={picked}
+        onClose={() => setPicked(null)}
+        onSend={(files, caption, asDocument) => {
+          setPicked(null);
+          queue(files, caption, asDocument);
+        }}
+      />
+      <MessageMenu
+        message={menuFor}
+        onClose={() => setMenuFor(null)}
+        onReact={onReact}
+        onAction={onAction}
+        allowDelete={!onMeta}
+      />
+      <ForwardSheet
+        accountId={accountId}
+        message={forwarding}
+        busy={forward.isPending}
+        onClose={() => setForwarding(null)}
+        onSend={(chatIds) => {
+          const m = forwarding;
+          if (!m) return;
+          forward.mutate(
+            { messageId: m.id, chatIds },
+            {
+              onSuccess: (done) => {
+                setForwarding(null);
+                toast({ title: w.forward.sent(done.chatIds.length), icon: "check" });
+              },
+              onError: failed,
+            },
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+/** Imperative handle for focusing the composer from swipe-to-reply without lifting `text` state into the list screen. */
+interface WhatsAppComposerHandle {
+  focus: () => void;
+}
+
+/**
+ * Isolated bottom dock owning draft `text`, focus, emoji panel, and voice-note recorder state so typing or recording
+ * never re-renders the message `FlatList` or any mounted `Bubble`.
+ */
+const WhatsAppComposer = memo(function WhatsAppComposer({
+  composerRef,
+  orgId,
+  accountId,
+  chatId,
+  chat,
+  title,
+  connected,
+  canRetry,
+  onMeta,
+  hasAccount,
+  agentMode,
+  quietMinutes,
+  agentId,
+  agentName,
+  latestInboundId,
+  replyTo,
+  onClearReply,
+  onOpenAttach,
+  onShoot,
+  onQueue,
+  onScrollToLatest,
+  onFootHeight,
+  failed,
+}: {
+  composerRef: RefObject<WhatsAppComposerHandle | null>;
+  orgId: string;
+  accountId: string;
+  chatId: string;
+  chat: WhatsAppChat | undefined;
+  title: string;
+  connected: boolean;
+  canRetry: boolean;
+  onMeta: boolean;
+  hasAccount: boolean;
+  agentMode: string | undefined;
+  quietMinutes: number;
+  agentId: string | null;
+  agentName: string;
+  latestInboundId: string | null;
+  replyTo: WhatsAppQuote | null;
+  onClearReply: () => void;
+  onOpenAttach: () => void;
+  onShoot: () => Promise<void>;
+  onQueue: (files: OutgoingFile[], caption?: string, asDocument?: boolean, voice?: boolean) => void;
+  onScrollToLatest: () => void;
+  onFootHeight: (h: number) => void;
+  failed: (e: unknown) => void;
+}) {
+  const w = useWhatsAppWords();
+  const { i18n } = useTranslation();
+  const wa = useWa();
+  const simple = useSimpleMode();
+  const { colors, scheme } = useTheme();
+  const rim = glassLook(scheme, "card", simple);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const say = useWhatsAppSay();
+  const dir = useDirectory();
+  const insets = useSafeAreaInsets();
+  const keyboard = useReanimatedKeyboardAnimation();
+  const send = useSendWhatsApp(orgId, accountId, { formatError: say });
+  const sendSuggestion = useSendWhatsAppSuggestion(orgId, accountId);
+  const dismissSuggestion = useDismissWhatsAppSuggestion(orgId, accountId);
+  const setAgent = useWhatsAppChatAgent(orgId, accountId);
+  const typing = useWhatsAppTyping(orgId, accountId, chatId);
+  const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [stickers, setStickers] = useState(false);
+  const input = useRef<TextInputInstance | null>(null);
+
+  useImperativeHandle(composerRef, () => ({ focus: () => input.current?.focus() }), []);
+
+  // Leaving with words in the field ends "typing…" on the other side (the hook's functions are new each render: the
+  // latest is read when the screen goes).
+  const typingNow = useRef(typing);
+  typingNow.current = typing;
+  useEffect(() => () => typingNow.current.stopped(), []);
+
+  // The safe area under the field gives way to the keyboard as it rises.
+  const foot = useAnimatedStyle(() => ({ paddingBottom: Math.max(8, insets.bottom * (1 - keyboard.progress.value)) }));
 
   const take = useWhatsAppTake({
     onBlocked: () => toast({ title: w.chat.micBlocked, icon: "x" }),
@@ -383,7 +891,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     typing.stopped();
     setText("");
     const reply = replyTo;
-    setReplyTo(null);
+    onClearReply();
     void send
       .mutateAsync({
         chatId,
@@ -398,7 +906,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
         },
         (e) => failed(e),
       );
-    list.current?.scrollToOffset({ offset: 0, animated: true });
+    onScrollToLatest();
   };
   const addEmoji = (emoji: string) => {
     setText((now) => now + emoji);
@@ -411,7 +919,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
       toast({ title: w.chat.tooShort, icon: "x" });
       return;
     }
-    queue(
+    onQueue(
       [
         {
           uri: done.uri,
@@ -430,79 +938,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     );
   }
 
-  // The pickers ask for what WhatsApp sends best: on an iPhone, a JPEG instead of a HEIC and an H.264 video instead of
-  // HEVC (`compatible`), which the server would otherwise have to make.
-  const pickMedia = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      allowsMultipleSelection: true,
-      selectionLimit: PICK_MAX,
-      orderedSelection: true,
-      quality: 0.85,
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-    });
-    if (res.canceled || res.assets.length === 0) return;
-    setPicked(res.assets.map((asset, i) => outgoingOf(asset, i)));
-  };
-  const shoot = async () => {
-    const allowed = await ImagePicker.requestCameraPermissionsAsync();
-    if (!allowed.granted) return;
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images", "videos"],
-      quality: 0.85,
-      videoMaxDuration: 0,
-    });
-    const asset = res.canceled ? null : res.assets[0];
-    if (asset) setPicked([outgoingOf(asset)]);
-  };
-  const pickFile = async (audio: boolean) => {
-    const res = await DocumentPicker.getDocumentAsync({
-      copyToCacheDirectory: true,
-      multiple: !audio,
-      type: audio ? "audio/*" : "*/*",
-    });
-    if (res.canceled || res.assets.length === 0) return;
-    // A document goes as a document (WhatsApp's own choice for anything picked there); an audio file as a voice
-    // message would lose its name: it too goes as what it is.
-    queue(res.assets.map((asset, i) => outgoingOf(asset, i, true)));
-  };
-  const choose = (choice: AttachChoice) => {
-    if (!connected) return;
-    if (choice === "camera") void shoot();
-    else if (choice === "gallery") void pickMedia();
-    else void pickFile(choice === "audio");
-  };
-
-  const title = chat ? chatTitle(chat, w) : "";
-  const ignoreLabel = group ? w.ignore.group : w.ignore.chat;
-  const toggleIgnored = () => {
-    const save = () => setMeta.mutate({ chatId, ignored: !chat?.ignored }, { onError: failed });
-    if (chat?.ignored) return save();
-    Alert.alert(ignoreLabel, w.ignore.detail, [
-      { text: t("mobile.common.cancel"), style: "cancel" },
-      { text: w.ignore.confirm, onPress: save },
-    ]);
-  };
-  const sub = chat?.ignored
-    ? w.ignore.status
-    : chat
-      ? chat.group
-        ? w.group
-        : chat.name && chat.phone
-          ? showPhone(chat.phone)
-          : ""
-      : "";
-  const photo = chat?.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
-  const complete = !query.hasNextPage;
-  const phone = chat && !chat.group ? chat.phone : null;
-  const quietMinutes = account?.agentStyle.quietMinutes ?? 60;
   // While the agent answers automatically here, the field held by the person says what writing does.
-  const warn = focused && account?.agentMode !== "suggest" && agentStoppable(chat);
-  const below = newBelow(messages, seenId);
-  const latestInboundId = useMemo(
-    () => messages.find((m) => !m.fromMe && m.status !== "failed")?.id ?? null,
-    [messages],
-  );
+  const warn = focused && agentMode !== "suggest" && agentStoppable(chat);
   const suggestion = chat?.suggestion ?? null;
   const suggestionBusy = sendSuggestion.isPending || dismissSuggestion.isPending;
   const suggestionAuthor = suggestion?.agentId ? dir.nameOf({ type: "agent", id: suggestion.agentId }) : "";
@@ -510,561 +947,299 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     suggestion?.forMessageId && latestInboundId && latestInboundId !== suggestion.forMessageId,
   );
 
-  // Reading further up: where the person stopped is remembered, so what arrives below is counted.
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const away = e.nativeEvent.contentOffset.y > AWAY;
-    if (away && seenId === null) setSeenId(messages[0]?.id ?? null);
-    else if (!away && seenId !== null) setSeenId(null);
-  };
-  const toLatest = () => {
-    list.current?.scrollToOffset({ offset: 0, animated: true });
-    setSeenId(null);
-  };
-  // A quote's tap goes to the message it answers, when it is loaded.
-  const goTo = useCallback(
-    (messageId: string) => {
-      const index = rows.findIndex((row) =>
-        row.type === "one" ? row.message.id === messageId : row.messages.some((m) => m.id === messageId),
-      );
-      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    },
-    [rows],
-  );
-  const openMedia = useCallback(
-    (messageId: string) => openWhatsAppMedia(accountId, chatId, messageId),
-    [accountId, chatId],
-  );
-  const startReply = useCallback((m: WhatsAppMessage) => {
-    haptics.light();
-    setReplyTo(quoteOf(m));
-    input.current?.focus();
-  }, []);
-  const openMenu = useCallback((m: WhatsAppMessage) => {
-    if (m.kind === "deleted") return;
-    if (isLocalWhatsAppMessage(m) && !m.body) return;
-    haptics.medium();
-    setMenuFor(m);
-  }, []);
-  const onAction = (m: WhatsAppMessage, action: MessageAction) => {
-    setMenuFor(null);
-    if (action === "reply") startReply(m);
-    else if (action === "copy") {
-      void Clipboard.setStringAsync(m.body).then(() => toast({ title: w.menu.copied, icon: "check" }));
-    } else if (action === "forward") setForwarding(m);
-    else if (action === "delete") remove.mutate(m.id, { onError: failed });
-  };
-  const onReact = (m: WhatsAppMessage, emoji: string) => {
-    setMenuFor(null);
-    haptics.light();
-    react.mutate({ messageId: m.id, emoji }, { onError: failed });
-  };
-
   return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{ headerShown: false, title }} />
-      {/* The app's conversations' stage: the same soft lights, no texture. */}
-      <ChatBackdrop />
-      <View style={[styles.bar, { paddingTop: insets.top, borderBottomColor: colors.line }]}>
-        <IconButton
-          icon="back"
-          label={t("mobile.common.back")}
-          plate
-          onPress={() => goBack(`/whatsapp/${accountId}`)}
+    <Animated.View style={[styles.bottom, foot]} onLayout={(e) => onFootHeight(e.nativeEvent.layout.height)}>
+      {chat?.agent ? (
+        <AgentStrip
+          chat={chat}
+          agentId={agentId}
+          line={
+            warn
+              ? w.chat.takeOver(agentName, quietMinutes)
+              : chat.agent === "on"
+                ? agentMode === "suggest"
+                  ? w.chat.stripSuggest(agentName)
+                  : w.chat.strip(agentName)
+                : chat.agent === "quiet" && (chat.agentQuietUntil || chat.pausedUntil)
+                  ? w.chat.stripQuiet(
+                      agentName,
+                      formatClock(i18n.language, (chat.agentQuietUntil || chat.pausedUntil) as string),
+                    )
+                  : chat.agent === "quiet"
+                    ? w.chat.strip(agentName)
+                    : chat.agent === "off"
+                      ? w.chat.stripOff
+                      : handedLine(chat.agentNote, w)
+          }
+          action={agentStoppable(chat) ? w.chat.stop : chat.agent === "off" ? w.chat.turnOn : w.agent.giveBack}
+          busy={setAgent.isPending}
+          onPress={() => {
+            if (agentStoppable(chat) && chat.pausedUntil !== undefined) {
+              void pickOne({
+                title: w.pauseAi.title,
+                options: [
+                  {
+                    key: "60",
+                    label: w.pauseAi.hour,
+                    sub: w.pauseAi.hourLabel,
+                    leading: { kind: "icon" as const, name: "clock" as const },
+                  },
+                  {
+                    key: "720",
+                    label: w.pauseAi.half,
+                    sub: w.pauseAi.halfLabel,
+                    leading: { kind: "icon" as const, name: "clock" as const },
+                  },
+                  {
+                    key: "off",
+                    label: w.pauseAi.off,
+                    leading: { kind: "icon" as const, name: "x" as const },
+                  },
+                ],
+              }).then((pickedChoice) => {
+                if (!pickedChoice) return;
+                setAgent.mutate(
+                  { chatId, on: false, ...(pickedChoice !== "off" ? { pauseMinutes: Number(pickedChoice) } : {}) },
+                  { onError: failed },
+                );
+              });
+            } else {
+              setAgent.mutate({ chatId, on: !agentStoppable(chat) }, { onError: failed });
+            }
+          }}
+          wa={wa}
         />
-        {chat ? <WaPhoto id={chat.id} title={title} size={38} photo={photo} /> : null}
-        <View style={styles.barText} accessible accessibilityRole="header">
-          <RNText numberOfLines={1} style={[styles.barName, { color: wa.ink }]}>
-            {title}
+      ) : null}
+      {suggestion ? (
+        <View style={[styles.suggestionCard, { backgroundColor: wa.bar, borderColor: wa.stripEdge }]}>
+          <View style={styles.suggestionHead}>
+            <View style={styles.suggestionWho}>
+              {suggestion.agentId ? (
+                <Face who={{ type: "agent", id: suggestion.agentId }} size={18} live={false} />
+              ) : (
+                <Icon name="spark" size={16} color={wa.read} />
+              )}
+              <RNText numberOfLines={1} style={[styles.suggestionTitle, { color: wa.soft }]}>
+                {suggestionAuthor ? w.suggestion.titleFrom(suggestionAuthor) : w.suggestion.title}
+              </RNText>
+              {suggestionStale ? (
+                <RNText style={[styles.suggestionStale, { color: wa.danger }]}>{w.suggestion.stale}</RNText>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={() => dismissSuggestion.mutate(chatId, { onError: failed })}
+              disabled={suggestionBusy}
+              accessibilityRole="button"
+              accessibilityLabel={w.suggestion.dismiss}
+              hitSlop={8}
+              style={styles.suggestionClose}
+            >
+              <Icon name="x" size={16} color={wa.sub} />
+            </Pressable>
+          </View>
+          <RNText numberOfLines={6} style={[styles.suggestionText, { color: wa.ink }]}>
+            {suggestion.messages.join("\n\n")}
           </RNText>
-          {sub ? (
-            <RNText numberOfLines={1} style={[styles.barSub, { color: wa.sub }]}>
-              {sub}
+          {suggestion.note.trim() ? (
+            <RNText numberOfLines={2} style={[styles.suggestionNote, { color: wa.sub }]}>
+              {suggestion.note}
             </RNText>
           ) : null}
-        </View>
-        {account && !account.shared && chat?.ignored !== undefined ? (
-          <IconButton
-            icon={chat.ignored ? "undo" : "archive"}
-            label={chat.ignored ? w.ignore.restore : ignoreLabel}
-            disabled={setMeta.isPending}
-            onPress={toggleIgnored}
-          />
-        ) : null}
-        {group && !chat?.ignored ? <GroupAutopilotButton orgId={orgId} chatId={chatId} /> : null}
-        {phone ? (
-          <Pressable
-            onPress={() => openLink(`tel:+${phone}`)}
-            accessibilityRole="button"
-            accessibilityLabel={w.chat.call(title)}
-            hitSlop={8}
-            style={styles.barButton}
-          >
-            <WaGlyph name="phone" size={21} color={wa.ink} />
-          </Pressable>
-        ) : null}
-      </View>
-      <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-        {query.isLoading ? (
-          <View style={styles.wait}>
-            <ActivityIndicator color={wa.sub} />
-          </View>
-        ) : query.isError && !query.data ? (
-          <View style={styles.wait}>
-            <RNText style={[styles.waitText, { color: wa.sub }]}>{w.empty.failed}</RNText>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("mobile.common.retry")}
-              onPress={() => void query.refetch()}
-            />
-          </View>
-        ) : messages.length === 0 && sending.length === 0 ? (
-          <View style={styles.wait}>
-            <Text variant="footnote" tone="faint" style={styles.day}>
-              {w.empty.noMessages}
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            ref={list}
-            inverted
-            data={rows}
-            keyExtractor={(row) => (row.type === "one" ? whatsappMessageKey(row.message) : row.id)}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.list}
-            onEndReachedThreshold={0.6}
-            onEndReached={() => {
-              if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
-            }}
-            onScroll={onScroll}
-            scrollEventThrottle={64}
-            initialNumToRender={14}
-            maxToRenderPerBatch={10}
-            windowSize={9}
-            removeClippedSubviews={Platform.OS === "android"}
-            onScrollToIndexFailed={(info) =>
-              list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })
-            }
-            // Inverted: the header sits at the bottom, under the latest message, where WhatsApp shows what is going.
-            ListHeaderComponent={
-              sending.length > 0 ? (
-                <View>
-                  {[...sending].reverse().map((u) => (
-                    <UploadBubble
-                      key={u.id}
-                      upload={u}
-                      onCancel={() => cancelUpload(u.id)}
-                      onRetry={() => retryUpload(u.id, { onSent: afterSent, onFailed: failed })}
-                    />
-                  ))}
-                </View>
-              ) : undefined
-            }
-            renderItem={({ item, index }) => {
-              const newest = rowMessage(item);
-              const day = startsDay(rowMessages, index, complete);
-              // A run is one sender's messages in a row within a day: its first says who, its last has the cut corner.
-              const { first, last } = runPlace(rowMessages, index, { group, me, complete });
-              return (
-                <View>
-                  {day ? (
-                    // The app's own day line: quiet words in the middle, no pill.
-                    <Text variant="footnote" tone="faint" style={styles.day}>
-                      {when.day(newest.at)}
-                    </Text>
-                  ) : null}
-                  <Bubble
-                    row={item}
-                    accountId={accountId}
-                    group={group}
-                    first={first}
-                    last={last}
-                    me={me}
-                    chat={chat ?? null}
-                    title={title}
-                    photo={photo}
-                    onReply={startReply}
-                    onMenu={openMenu}
-                    onOpen={openMedia}
-                    onQuote={goTo}
-                  />
-                  {item.type !== "album" && newest.fromMe && newest.status === "failed" ? (
-                    <FailedLine
-                      onRetry={
-                        isLocalWhatsAppMessage(newest) && connected
-                          ? () =>
-                              void retryLocal(chatId, newest.id).then(
-                                (res) => {
-                                  if (res?.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
-                                },
-                                (e) => failed(e),
-                              )
-                          : !isLocalWhatsAppMessage(newest) && canRetry && newest.kind === "text" && connected
-                            ? () => retry.mutate(newest.id, { onError: failed })
-                            : undefined
-                      }
-                      busy={!isLocalWhatsAppMessage(newest) && retry.isPending && retry.variables === newest.id}
-                      disabled={!isLocalWhatsAppMessage(newest) && retry.isPending}
-                    />
-                  ) : null}
-                </View>
-              );
-            }}
-            ListFooterComponent={
-              query.isFetchingNextPage ? (
-                <ActivityIndicator color={wa.sub} style={styles.older} />
-              ) : complete && connected && !onMeta ? (
-                // Everything kept here is on screen: the phone may still have what came before.
-                <View style={styles.older}>
-                  <Pressable
-                    onPress={() =>
-                      older.mutate(chatId, { onSuccess: () => toast({ title: w.askedPhone }), onError: failed })
-                    }
-                    disabled={older.isPending}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                  >
-                    <Text variant="footnote" tone="muted" style={[styles.day, styles.askPhone]}>
-                      {w.askPhone}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : undefined
-            }
-          />
-        )}
-        {seenId !== null ? <JumpButton count={below} onPress={toLatest} bottom={footH + 12} /> : null}
-        <Animated.View style={[styles.bottom, foot]} onLayout={(e) => setFootH(e.nativeEvent.layout.height)}>
-          {chat?.agent ? (
-            <AgentStrip
-              chat={chat}
-              agentId={agentId}
-              line={
-                warn
-                  ? w.chat.takeOver(agentName, quietMinutes)
-                  : chat.agent === "on"
-                    ? account?.agentMode === "suggest"
-                      ? w.chat.stripSuggest(agentName)
-                      : w.chat.strip(agentName)
-                    : chat.agent === "quiet" && (chat.agentQuietUntil || chat.pausedUntil)
-                      ? w.chat.stripQuiet(
-                          agentName,
-                          formatClock(i18n.language, (chat.agentQuietUntil || chat.pausedUntil) as string),
-                        )
-                      : chat.agent === "quiet"
-                        ? w.chat.strip(agentName)
-                        : chat.agent === "off"
-                          ? w.chat.stripOff
-                          : handedLine(chat.agentNote, w)
-              }
-              action={agentStoppable(chat) ? w.chat.stop : chat.agent === "off" ? w.chat.turnOn : w.agent.giveBack}
-              busy={setAgent.isPending}
+          <View style={styles.suggestionActions}>
+            <Pressable
               onPress={() => {
-                if (agentStoppable(chat) && chat.pausedUntil !== undefined) {
-                  void pickOne({
-                    title: w.pauseAi.title,
-                    options: [
-                      {
-                        key: "60",
-                        label: w.pauseAi.hour,
-                        sub: w.pauseAi.hourLabel,
-                        leading: { kind: "icon" as const, name: "clock" as const },
-                      },
-                      {
-                        key: "720",
-                        label: w.pauseAi.half,
-                        sub: w.pauseAi.halfLabel,
-                        leading: { kind: "icon" as const, name: "clock" as const },
-                      },
-                      {
-                        key: "off",
-                        label: w.pauseAi.off,
-                        leading: { kind: "icon" as const, name: "x" as const },
-                      },
-                    ],
-                  }).then((picked) => {
-                    if (!picked) return;
-                    setAgent.mutate(
-                      { chatId, on: false, ...(picked !== "off" ? { pauseMinutes: Number(picked) } : {}) },
-                      { onError: failed },
-                    );
-                  });
-                } else {
-                  setAgent.mutate({ chatId, on: !agentStoppable(chat) }, { onError: failed });
-                }
-              }}
-              wa={wa}
-            />
-          ) : null}
-          {suggestion ? (
-            <View style={[styles.suggestionCard, { backgroundColor: wa.bar, borderColor: wa.stripEdge }]}>
-              <View style={styles.suggestionHead}>
-                <View style={styles.suggestionWho}>
-                  {suggestion.agentId ? (
-                    <Face who={{ type: "agent", id: suggestion.agentId }} size={18} live={false} />
-                  ) : (
-                    <Icon name="spark" size={16} color={wa.read} />
-                  )}
-                  <RNText numberOfLines={1} style={[styles.suggestionTitle, { color: wa.soft }]}>
-                    {suggestionAuthor ? w.suggestion.titleFrom(suggestionAuthor) : w.suggestion.title}
-                  </RNText>
-                  {suggestionStale ? (
-                    <RNText style={[styles.suggestionStale, { color: wa.danger }]}>{w.suggestion.stale}</RNText>
-                  ) : null}
-                </View>
-                <Pressable
-                  onPress={() => dismissSuggestion.mutate(chatId, { onError: failed })}
-                  disabled={suggestionBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={w.suggestion.dismiss}
-                  hitSlop={8}
-                  style={styles.suggestionClose}
-                >
-                  <Icon name="x" size={16} color={wa.sub} />
-                </Pressable>
-              </View>
-              <RNText numberOfLines={6} style={[styles.suggestionText, { color: wa.ink }]}>
-                {suggestion.messages.join("\n\n")}
-              </RNText>
-              {suggestion.note.trim() ? (
-                <RNText numberOfLines={2} style={[styles.suggestionNote, { color: wa.sub }]}>
-                  {suggestion.note}
-                </RNText>
-              ) : null}
-              <View style={styles.suggestionActions}>
-                <Pressable
-                  onPress={() => {
-                    if (!connected || suggestionBusy) return;
-                    sendSuggestion.mutate(
-                      { chatId, suggestionId: suggestion.id },
-                      {
-                        onSuccess: (res) => {
-                          if (res.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
-                        },
-                        onError: (e) => {
-                          failed(e);
-                          if (e instanceof ApiError && e.code === "whatsapp.suggestion_stale") {
-                            void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
-                          }
-                        },
-                      },
-                    );
-                  }}
-                  disabled={!connected || suggestionBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={w.suggestion.send}
-                  style={({ pressed }) => [
-                    styles.stripButton,
-                    { backgroundColor: wa.green, opacity: !connected || suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <RNText style={[styles.stripButtonText, { color: wa.onGreen }]}>
-                    {sendSuggestion.isPending ? w.suggestion.sending : w.suggestion.send}
-                  </RNText>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    if (suggestionBusy) return;
-                    const draft = suggestion.messages.join("\n\n");
-                    setText(draft);
-                    dismissSuggestion.mutate(chatId, { onError: failed });
-                    setTimeout(() => input.current?.focus(), 60);
-                  }}
-                  disabled={suggestionBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={w.suggestion.edit}
-                  style={({ pressed }) => [
-                    styles.stripButton,
-                    { backgroundColor: wa.stripButton, opacity: suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <RNText style={[styles.stripButtonText, { color: wa.stripButtonInk }]}>{w.suggestion.edit}</RNText>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-          {replyTo && connected ? <ReplyBar quote={replyTo} other={title} onCancel={() => setReplyTo(null)} /> : null}
-          {connected ? (
-            // One glass pill, as the app's own field (docs/adr/doug-0057-redesign-vidro-celular.md): "+", the words, the
-            // smiley and the camera, and at its end the mic or send in the green glass. Recording, the pill is the
-            // strip: the small red dot, the clock and the microphone's live wave in lime.
-            <View style={[styles.pill, rim.rim, { borderWidth: rim.rimWidth }]}>
-              <Glass liquid style={styles.pillGlass} />
-              {rec === "idle" ? (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      input.current?.blur();
-                      setStickers(false);
-                      setAttach(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={w.attach.title}
-                    hitSlop={6}
-                    style={styles.side}
-                  >
-                    <WaGlyph name="plus" size={22} color={colors.ink2} />
-                  </Pressable>
-                  {/* In a view: on the web the pill's glass, a positioned layer, would paint over a bare field. */}
-                  <View style={styles.inputBox}>
-                    <TextInput
-                      ref={input}
-                      value={text}
-                      onChangeText={(next) => {
-                        setText(next);
-                        if (next) typing.typing();
-                        else typing.stopped();
-                      }}
-                      onFocus={() => {
-                        setFocused(true);
-                        setStickers(false);
-                      }}
-                      onBlur={() => setFocused(false)}
-                      placeholder={w.composer.placeholder}
-                      placeholderTextColor={colors.faint}
-                      multiline
-                      // One line at first on the web too (its text area starts at two rows).
-                      {...(Platform.OS === "web" ? ({ rows: 1 } as object) : null)}
-                      style={[styles.input, { color: colors.ink }]}
-                      accessibilityLabel={w.composer.placeholder}
-                    />
-                  </View>
-                  <Pressable
-                    onPress={() => {
-                      // Open, the smiley is the keyboard: back to writing, as in WhatsApp.
-                      if (stickers) {
-                        setStickers(false);
-                        input.current?.focus();
-                        return;
+                if (!connected || suggestionBusy) return;
+                sendSuggestion.mutate(
+                  { chatId, suggestionId: suggestion.id },
+                  {
+                    onSuccess: (res) => {
+                      if (res.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
+                    },
+                    onError: (e) => {
+                      failed(e);
+                      if (e instanceof ApiError && e.code === "whatsapp.suggestion_stale") {
+                        void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
                       }
-                      input.current?.blur();
-                      setStickers(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      stickers ? w.chat.keyboard : onMeta ? w.chat.emoji : `${w.chat.emoji}, ${w.chat.stickers}`
-                    }
-                    accessibilityState={{ expanded: stickers }}
-                    hitSlop={6}
-                    style={styles.side}
-                  >
-                    <WaGlyph name={stickers ? "keyboard" : "smile"} size={21} color={colors.muted} />
-                  </Pressable>
-                  {text.trim() ? null : (
-                    <Pressable
-                      onPress={() => void shoot()}
-                      accessibilityRole="button"
-                      accessibilityLabel={w.chat.camera}
-                      hitSlop={6}
-                      style={styles.side}
-                    >
-                      <WaGlyph name="camera" size={21} color={colors.muted} />
-                    </Pressable>
-                  )}
-                </>
-              ) : (
-                <View style={styles.strip2} accessibilityLiveRegion="polite" accessibilityLabel={w.chat.recording}>
-                  {rec === "locked" ? (
-                    <GlassRound
-                      label={w.chat.deleteTake}
-                      onPress={dropLocked}
-                      icon="trash"
-                      ink={colors.danger}
-                      scheme={scheme}
-                    />
-                  ) : null}
-                  <View style={styles.lead}>
-                    <RecordingDot />
-                    <Text variant="subhead" style={[styles.recClock, { color: colors.ink }]} numberOfLines={1}>
-                      {clockOf(take.ms / 1000)}
-                    </Text>
-                  </View>
-                  <View style={styles.liveWave}>
-                    <LiveWave levels={take.levels} />
-                  </View>
-                  {rec === "hold" ? (
-                    <SlideHint dx={holdDx} reach={110}>
-                      <Icon name="left" size={14} color={colors.muted} />
-                      <Text variant="footnote" tone="muted" numberOfLines={1}>
-                        {w.chat.slideCancel}
-                      </Text>
-                    </SlideHint>
-                  ) : null}
-                </View>
-              )}
-              <View style={styles.micWrap}>
-                {rec === "hold" ? <LockPill dy={holdDy} /> : null}
-                {rec === "locked" ? (
-                  <RoundButton glyph="send" label={w.chat.sendTake} onPress={sendLocked} />
-                ) : text.trim() && rec === "idle" ? (
-                  <RoundButton glyph="send" label={w.chat.send} onPress={sendText} />
-                ) : (
-                  // The same mic from the first touch to the last: the hold's gesture lives on it.
-                  <MicButton
-                    label={`${w.chat.record}. ${w.chat.holdToRecord}`}
-                    holding={rec === "hold"}
-                    hold={hold}
-                    dx={holdDx}
-                    dy={holdDy}
-                  />
-                )}
+                    },
+                  },
+                );
+              }}
+              disabled={!connected || suggestionBusy}
+              accessibilityRole="button"
+              accessibilityLabel={w.suggestion.send}
+              style={({ pressed }) => [
+                styles.stripButton,
+                { backgroundColor: wa.green, opacity: !connected || suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
+              ]}
+            >
+              <RNText style={[styles.stripButtonText, { color: wa.onGreen }]}>
+                {sendSuggestion.isPending ? w.suggestion.sending : w.suggestion.send}
+              </RNText>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (suggestionBusy) return;
+                const draft = suggestion.messages.join("\n\n");
+                setText(draft);
+                dismissSuggestion.mutate(chatId, { onError: failed });
+                setTimeout(() => input.current?.focus(), 60);
+              }}
+              disabled={suggestionBusy}
+              accessibilityRole="button"
+              accessibilityLabel={w.suggestion.edit}
+              style={({ pressed }) => [
+                styles.stripButton,
+                { backgroundColor: wa.stripButton, opacity: suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
+              ]}
+            >
+              <RNText style={[styles.stripButtonText, { color: wa.stripButtonInk }]}>{w.suggestion.edit}</RNText>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      {replyTo && connected ? <ReplyBar quote={replyTo} other={title} onCancel={onClearReply} /> : null}
+      {connected ? (
+        // One glass pill, as the app's own field (docs/adr/doug-0057-redesign-vidro-celular.md): "+", the words, the
+        // smiley and the camera, and at its end the mic or send in the green glass. Recording, the pill is the
+        // strip: the small red dot, the clock and the microphone's live wave in lime.
+        <View style={[styles.pill, rim.rim, { borderWidth: rim.rimWidth }]}>
+          <Glass liquid style={styles.pillGlass} />
+          {rec === "idle" ? (
+            <>
+              <Pressable
+                onPress={() => {
+                  input.current?.blur();
+                  setStickers(false);
+                  onOpenAttach();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={w.attach.title}
+                hitSlop={6}
+                style={styles.side}
+              >
+                <WaGlyph name="plus" size={22} color={colors.ink2} />
+              </Pressable>
+              {/* In a view: on the web the pill's glass, a positioned layer, would paint over a bare field. */}
+              <View style={styles.inputBox}>
+                <TextInput
+                  ref={input}
+                  value={text}
+                  onChangeText={(next) => {
+                    setText(next);
+                    if (next) typing.typing();
+                    else typing.stopped();
+                  }}
+                  onFocus={() => {
+                    setFocused(true);
+                    setStickers(false);
+                  }}
+                  onBlur={() => setFocused(false)}
+                  placeholder={w.composer.placeholder}
+                  placeholderTextColor={colors.faint}
+                  multiline
+                  // One line at first on the web too (its text area starts at two rows).
+                  {...(Platform.OS === "web" ? ({ rows: 1 } as object) : null)}
+                  style={[styles.input, { color: colors.ink }]}
+                  accessibilityLabel={w.composer.placeholder}
+                />
               </View>
-            </View>
+              <Pressable
+                onPress={() => {
+                  // Open, the smiley is the keyboard: back to writing, as in WhatsApp.
+                  if (stickers) {
+                    setStickers(false);
+                    input.current?.focus();
+                    return;
+                  }
+                  input.current?.blur();
+                  setStickers(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  stickers ? w.chat.keyboard : onMeta ? w.chat.emoji : `${w.chat.emoji}, ${w.chat.stickers}`
+                }
+                accessibilityState={{ expanded: stickers }}
+                hitSlop={6}
+                style={styles.side}
+              >
+                <WaGlyph name={stickers ? "keyboard" : "smile"} size={21} color={colors.muted} />
+              </Pressable>
+              {text.trim() ? null : (
+                <Pressable
+                  onPress={() => void onShoot()}
+                  accessibilityRole="button"
+                  accessibilityLabel={w.chat.camera}
+                  hitSlop={6}
+                  style={styles.side}
+                >
+                  <WaGlyph name="camera" size={21} color={colors.muted} />
+                </Pressable>
+              )}
+            </>
           ) : (
-            <RNText style={[styles.offline, { color: wa.sub }]}>{account ? w.composer.offline : ""}</RNText>
+            <View style={styles.strip2} accessibilityLiveRegion="polite" accessibilityLabel={w.chat.recording}>
+              {rec === "locked" ? (
+                <GlassRound
+                  label={w.chat.deleteTake}
+                  onPress={dropLocked}
+                  icon="trash"
+                  ink={colors.danger}
+                  scheme={scheme}
+                />
+              ) : null}
+              <View style={styles.lead}>
+                <RecordingDot />
+                <Text variant="subhead" style={[styles.recClock, { color: colors.ink }]} numberOfLines={1}>
+                  {clockOf(take.ms / 1000)}
+                </Text>
+              </View>
+              <View style={styles.liveWave}>
+                <LiveWave levels={take.levels} />
+              </View>
+              {rec === "hold" ? (
+                <SlideHint dx={holdDx} reach={110}>
+                  <Icon name="left" size={14} color={colors.muted} />
+                  <Text variant="footnote" tone="muted" numberOfLines={1}>
+                    {w.chat.slideCancel}
+                  </Text>
+                </SlideHint>
+              ) : null}
+            </View>
           )}
-          {stickers && connected && rec === "idle" ? (
-            <ExpressionPanel
-              accountId={accountId}
-              chatId={chatId}
-              onEmoji={addEmoji}
-              onErase={eraseOne}
-              onSent={() => setStickers(false)}
-              stickersAllowed={!onMeta}
-            />
-          ) : null}
-        </Animated.View>
-      </KeyboardAvoidingView>
-      <AttachSheet open={attach} onClose={() => setAttach(false)} onChoose={choose} />
-      <MediaPreview
-        files={picked}
-        onClose={() => setPicked(null)}
-        onSend={(files, caption, asDocument) => {
-          setPicked(null);
-          queue(files, caption, asDocument);
-        }}
-      />
-      <MessageMenu
-        message={menuFor}
-        onClose={() => setMenuFor(null)}
-        onReact={onReact}
-        onAction={onAction}
-        allowDelete={!onMeta}
-      />
-      <ForwardSheet
-        accountId={accountId}
-        message={forwarding}
-        busy={forward.isPending}
-        onClose={() => setForwarding(null)}
-        onSend={(chatIds) => {
-          const m = forwarding;
-          if (!m) return;
-          forward.mutate(
-            { messageId: m.id, chatIds },
-            {
-              onSuccess: (done) => {
-                setForwarding(null);
-                toast({ title: w.forward.sent(done.chatIds.length), icon: "check" });
-              },
-              onError: failed,
-            },
-          );
-        }}
-      />
-    </View>
+          <View style={styles.micWrap}>
+            {rec === "hold" ? <LockPill dy={holdDy} /> : null}
+            {rec === "locked" ? (
+              <RoundButton glyph="send" label={w.chat.sendTake} onPress={sendLocked} />
+            ) : text.trim() && rec === "idle" ? (
+              <RoundButton glyph="send" label={w.chat.send} onPress={sendText} />
+            ) : (
+              // The same mic from the first touch to the last: the hold's gesture lives on it.
+              <MicButton
+                label={`${w.chat.record}. ${w.chat.holdToRecord}`}
+                holding={rec === "hold"}
+                hold={hold}
+                dx={holdDx}
+                dy={holdDy}
+              />
+            )}
+          </View>
+        </View>
+      ) : (
+        <RNText style={[styles.offline, { color: wa.sub }]}>{hasAccount ? w.composer.offline : ""}</RNText>
+      )}
+      {stickers && connected && rec === "idle" ? (
+        <ExpressionPanel
+          accountId={accountId}
+          chatId={chatId}
+          onEmoji={addEmoji}
+          onErase={eraseOne}
+          onSent={() => setStickers(false)}
+          stickersAllowed={!onMeta}
+        />
+      ) : null}
+    </Animated.View>
   );
-}
+});
 
 /** Why a message didn't leave, right below its bubble, with a tap to send it again when only words failed. */
 function FailedLine({ onRetry, busy, disabled }: { onRetry?: () => void; busy: boolean; disabled: boolean }) {

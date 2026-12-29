@@ -200,7 +200,15 @@ export function CodeText({
  * Copy; then the icon turns into a check and "Copiado" shows beside it for a moment. When the system refuses, a toast
  * says so (the button itself stays as it was). `label`: what it copies, to a screen reader (the code by default).
  */
-export function CopyButton({ text, plate = false, label }: { text: string; plate?: boolean; label?: string }) {
+export function CopyButton({
+  text,
+  plate = false,
+  label,
+}: {
+  text: string | (() => string);
+  plate?: boolean;
+  label?: string;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const toast = useToast();
@@ -209,7 +217,8 @@ export function CopyButton({ text, plate = false, label }: { text: string; plate
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
-    void copyText(text).then((ok) => {
+    const value = typeof text === "function" ? text() : text;
+    void copyText(value).then((ok) => {
       if (!ok) {
         toast({ title: t("mobile.app.failed"), icon: "x" });
         return;
@@ -245,10 +254,7 @@ export function CopyButton({ text, plate = false, label }: { text: string; plate
 export function CodeSheet() {
   const { t } = useTranslation();
   const c = useColors();
-  const insets = useSafeAreaInsets();
-  const [wrap, setWrap] = useState(false);
   const code = opened;
-  const lines = code ? highlightCode(code.text, code.lang) : [];
   if (!code) {
     return (
       <View style={[styles.sheet, styles.gone, { backgroundColor: c.grouped }]}>
@@ -258,6 +264,15 @@ export function CodeSheet() {
       </View>
     );
   }
+  return <CodeSheetBody code={code} />;
+}
+
+function CodeSheetBody({ code }: { code: { lang: string; text: string } }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [wrap, setWrap] = useState(false);
+  const lines = useMemo(() => highlightCode(code.text, code.lang), [code.text, code.lang]);
   return (
     <ScrollView
       stickyHeaderIndices={[0]}
