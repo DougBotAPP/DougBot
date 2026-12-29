@@ -60,6 +60,37 @@ export interface Gives {
   agentIds: readonly string[];
 }
 
+type ChannelEntry = Pick<Channel, "id" | "name">;
+type ChannelIndex = { byId: Map<string, ChannelEntry>; general: ChannelEntry | undefined };
+
+const channelIndexCache = new WeakMap<readonly ChannelEntry[], ChannelIndex>();
+const roleByIdCache = new WeakMap<readonly OrgRole[], Map<string, OrgRole>>();
+
+function indexChannels(channels: readonly ChannelEntry[]): ChannelIndex {
+  const cached = channelIndexCache.get(channels);
+  if (cached) return cached;
+  const byId = new Map<string, ChannelEntry>();
+  let general: ChannelEntry | undefined;
+  for (const c of channels) {
+    if (!byId.has(c.id)) byId.set(c.id, c);
+    if (!general && c.name === "general") general = c;
+  }
+  const index: ChannelIndex = { byId, general };
+  channelIndexCache.set(channels, index);
+  return index;
+}
+
+function indexRoles(roles: readonly OrgRole[]): Map<string, OrgRole> {
+  const cached = roleByIdCache.get(roles);
+  if (cached) return cached;
+  const byId = new Map<string, OrgRole>();
+  for (const r of roles) {
+    if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+  roleByIdCache.set(roles, byId);
+  return byId;
+}
+
 /**
  * "Suporte · #general e #suporte · Max": the cargos (when `roles`), the channels and the agents an invitation, a link
  * or a request's link gives, each part's names joined, the parts by "·". `general`: #general said first. A channel or
@@ -70,21 +101,30 @@ export function givesText(
   gives: Gives,
   look: {
     roles: readonly OrgRole[];
-    channels: readonly Pick<Channel, "id" | "name">[];
+    channels: readonly ChannelEntry[];
     agentName: (id: string) => string | undefined;
     general?: boolean;
     member?: boolean;
   },
 ) {
-  const cargos = sortRoles(look.roles.filter((r) => (gives.roleIds ?? []).includes(r.id))).map((r) => r.name);
-  const general = look.general ? look.channels.find((c) => c.name === "general") : undefined;
-  const channels = [
-    ...(general ? [`#${general.name}`] : []),
-    ...gives.channelIds.flatMap((id) => {
-      const c = look.channels.find((x) => x.id === id);
-      return c && c.id !== general?.id ? [heldWhole(`#${c.name}`)] : [];
-    }),
-  ];
+  let cargos: string[] = [];
+  if (gives.roleIds && gives.roleIds.length > 0) {
+    const roleById = indexRoles(look.roles);
+    const matched: OrgRole[] = [];
+    for (const id of new Set(gives.roleIds)) {
+      const role = roleById.get(id);
+      if (role) matched.push(role);
+    }
+    cargos = sortRoles(matched).map((r) => r.name);
+  }
+  const { byId: channelById, general: generalChannel } = indexChannels(look.channels);
+  const general = look.general ? generalChannel : undefined;
+  const channels: string[] = [];
+  if (general) channels.push(`#${general.name}`);
+  for (const id of gives.channelIds) {
+    const c = channelById.get(id);
+    if (c && c.id !== general?.id) channels.push(heldWhole(`#${c.name}`));
+  }
   const agents = gives.agentIds.flatMap((id) => look.agentName(id) ?? []);
   return [
     gives.roleIds ? (cargos.length ? joinNames(cargos, t) : look.member ? t("roles.member") : null) : null,

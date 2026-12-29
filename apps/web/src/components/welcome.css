@@ -27,7 +27,7 @@
   width: fit-content;
   max-width: 52ch;
 }
-.welcome-card:has(> .welcome-card__close) .welcome-card__text {
+.welcome-card[data-closable] .welcome-card__text {
   padding-right: 40px;
 }
 .welcome-card__title {

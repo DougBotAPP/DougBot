@@ -69,6 +69,7 @@ export class ScreenSession {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private switchTimer: ReturnType<typeof setTimeout> | undefined;
   private looking: ReturnType<typeof setInterval> | undefined;
+  private readonly pointerFrame = new Uint8Array(6);
 
   constructor(
     private readonly target: HTMLElement,
@@ -116,7 +117,14 @@ export class ScreenSession {
     if (this.session !== "control" || !this.channel) return;
     const px = Math.max(0, Math.min(0xffff, Math.round(x)));
     const py = Math.max(0, Math.min(0xffff, Math.round(y)));
-    this.channel.send(new Uint8Array([POINTER_EVENT, buttons & 0xff, px >> 8, px & 0xff, py >> 8, py & 0xff]));
+    const frame = this.pointerFrame;
+    frame[0] = POINTER_EVENT;
+    frame[1] = buttons & 0xff;
+    frame[2] = px >> 8;
+    frame[3] = px & 0xff;
+    frame[4] = py >> 8;
+    frame[5] = py & 0xff;
+    this.channel.send(frame);
   }
 
   key(name: ScreenKey) {
@@ -243,6 +251,7 @@ export class ScreenSession {
       this.deps.post({ type: "session", mode });
       const since = Date.now();
       const look = () => {
+        if (typeof document !== "undefined" && document.hidden) return;
         const canvas = liveCanvas(this.target);
         if (canvas && !showsPicture(canvas) && Date.now() - since < PICTURE_WAIT_MS) return;
         clearInterval(this.looking);

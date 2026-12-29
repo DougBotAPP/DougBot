@@ -15,7 +15,7 @@ import {
   RadioGroup,
   Select,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -28,6 +28,13 @@ export function BulkComputer({ batches, emptyLabel }: { batches: ComputerBatch[]
   const { org } = useOrg();
   const toast = useToast();
   const save = useAssignComputerBatch(org.id, batches);
+  const batchByMachineId = useMemo(() => {
+    const map = new Map<string, ComputerBatch>();
+    for (const batch of batches) {
+      if (!map.has(batch.machine.id)) map.set(batch.machine.id, batch);
+    }
+    return map;
+  }, [batches]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const prefix = useId();
   const title = t("computers.batch.all");
@@ -54,7 +61,7 @@ export function BulkComputer({ batches, emptyLabel }: { batches: ComputerBatch[]
   const { target, options, excluded } = draft;
   const selected = target.agents.filter((agent) => !excluded.has(agent.id));
   const plan = { ...target, agents: selected };
-  const current = batches.find((batch) => batch.machine.id === target.machine.id);
+  const current = batchByMachineId.get(target.machine.id);
   const valid = batchStillValid(plan, current);
   const computer = machineTitle(target.machine, host);
   const toggle = (id: string, checked: boolean) => {
@@ -111,9 +118,7 @@ export function BulkComputer({ batches, emptyLabel }: { batches: ComputerBatch[]
               onValueChange={choose}
             >
               {options.map(({ machine }) => {
-                const status = computerState(
-                  batches.find((batch) => batch.machine.id === machine.id)?.machine ?? machine,
-                );
+                const status = computerState(batchByMachineId.get(machine.id)?.machine ?? machine);
                 const id = `${prefix}-target-${machine.id}`;
                 return (
                   <label

@@ -6,7 +6,7 @@ import {
   useUpdateKanbanBoard,
 } from "@dougbot/client";
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, EmptyState, Field, Input, Select } from "@dougbot/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useKanbanFailed } from "./parts";
@@ -70,10 +70,14 @@ function FieldsInner({ board, onClose }: { board: KanbanBoard; onClose: () => vo
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState<KanbanFieldType>("text");
 
-  const typeOptions = FIELD_TYPES.map((value) => ({
-    value,
-    label: t(`kanban.fieldsEditor.types.${value}`),
-  }));
+  const typeOptions = useMemo(
+    () =>
+      FIELD_TYPES.map((value) => ({
+        value,
+        label: t(`kanban.fieldsEditor.types.${value}`),
+      })),
+    [t],
+  );
 
   const addDraft = () => {
     const clean = newName.trim();
@@ -93,21 +97,30 @@ function FieldsInner({ board, onClose }: { board: KanbanBoard; onClose: () => vo
   };
 
   const save = () => {
+    const existingById = new Map<string, KanbanFieldDef>();
+    for (const f of board.fields ?? []) {
+      if (f.id && !existingById.has(f.id)) existingById.set(f.id, f);
+    }
     const fields: KanbanFieldInput[] = drafts
       .filter((d) => d.name.trim())
       .map((d) => {
-        const existing = board.fields?.find((f) => f.id === d.id);
-        const options =
-          d.type === "select" || d.type === "multi_select"
-            ? d.optionsText
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean)
-                .map((label) => {
-                  const prev = existing?.options?.find((o) => o.label.toLowerCase() === label.toLowerCase());
-                  return { ...(prev?.id && { id: prev.id }), label, ...(prev?.color && { color: prev.color }) };
-                })
-            : undefined;
+        const existing = d.id ? existingById.get(d.id) : undefined;
+        let options: KanbanFieldInput["options"];
+        if (d.type === "select" || d.type === "multi_select") {
+          const prevOptionsByLabel = new Map<string, NonNullable<KanbanFieldDef["options"]>[number]>();
+          for (const o of existing?.options ?? []) {
+            const key = o.label.toLowerCase();
+            if (!prevOptionsByLabel.has(key)) prevOptionsByLabel.set(key, o);
+          }
+          options = d.optionsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((label) => {
+              const prev = prevOptionsByLabel.get(label.toLowerCase());
+              return { ...(prev?.id && { id: prev.id }), label, ...(prev?.color && { color: prev.color }) };
+            });
+        }
         return {
           ...(d.id && { id: d.id }),
           name: d.name.trim(),

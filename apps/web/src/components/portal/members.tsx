@@ -34,12 +34,20 @@ export function usePortalPeople() {
     who,
     /** The ones of `ids` the workspace knows, in their order. */
     known: (ids: readonly string[]): PortalWho[] => ids.flatMap((id) => who(id) ?? []),
-    choices: (on: readonly string[] = []): PortalWho[] => [
-      ...dir.members.map((m) => ({ type: "person" as const, id: m.userId, name: m.name })),
-      ...dir.agents
-        .filter((a) => listsAgent(org, a) || on.includes(a.id))
-        .map((a) => ({ type: "agent" as const, id: a.id, name: a.name })),
-    ],
+    choices: (on: readonly string[] = []): PortalWho[] => {
+      let onSet: Set<string> | null = null;
+      return [
+        ...dir.members.map((m) => ({ type: "person" as const, id: m.userId, name: m.name })),
+        ...dir.agents
+          .filter((a) => {
+            if (listsAgent(org, a)) return true;
+            if (on.length === 0) return false;
+            onSet ??= new Set(on);
+            return onSet.has(a.id);
+          })
+          .map((a) => ({ type: "agent" as const, id: a.id, name: a.name })),
+      ];
+    },
   };
 }
 

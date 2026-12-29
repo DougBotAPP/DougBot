@@ -8,7 +8,7 @@ import {
   type WhatsAppFunnelStage,
 } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Select, Spinner } from "@dougbot/ui";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useToast } from "@/lib/toast";
@@ -56,7 +56,10 @@ function StagesForm({ orgId, accountId, onClose, page }: Props & { page: WhatsAp
   const toast = useToast();
   const say = useWhatsAppError();
   const save = useSaveWhatsAppFunnelStages(orgId, accountId);
-  const boards = useKanbanBoards(orgId).data ?? [];
+  const [importing, setImporting] = useState(false);
+  const boardsQuery = useKanbanBoards(orgId, importing);
+  const boards = boardsQuery.data ?? [];
+  const boardOptions = useMemo(() => boards.map((board) => ({ value: board.id, label: board.name })), [boards]);
   // What it was as this opened: a refresh behind the form never changes what is being edited.
   const [before] = useState(page.funnel);
   const [stages, setStages] = useState(before.stages);
@@ -65,26 +68,61 @@ function StagesForm({ orgId, accountId, onClose, page }: Props & { page: WhatsAp
   const [moves, setMoves] = useState<Record<string, string>>({});
   const [boardId, setBoardId] = useState("");
 
-  const open = stages.filter((stage) => stage.kind === "open");
-  const closing = stages.filter((stage) => stage.kind !== "open");
+  const totalsByStage = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of page.totals) {
+      if (!map.has(item.stage)) map.set(item.stage, item.saved);
+    }
+    return map;
+  }, [page.totals]);
+
+  const open: WhatsAppFunnelStage[] = [];
+  const closing: WhatsAppFunnelStage[] = [];
+  const openIds = new Set<string>();
+  const currentIds = new Set<string>();
+  const nameCounts = new Map<string, number>();
+  for (const stage of stages) {
+    currentIds.add(stage.id);
+    if (stage.kind === "open") {
+      open.push(stage);
+      openIds.add(stage.id);
+    } else {
+      closing.push(stage);
+    }
+    const normalized = w.stageLabel(stage).trim().toLowerCase();
+    if (normalized) nameCounts.set(normalized, (nameCounts.get(normalized) ?? 0) + 1);
+  }
+
   const options = open.map((stage, i) => ({
     value: stage.id,
     label: w.stageLabel(stage).trim() || w.stageName(i + 1),
   }));
-  const isOpen = (id: string | undefined) => open.some((stage) => stage.id === id);
+  const isOpen = (id: string | undefined) => (id !== undefined ? openIds.has(id) : false);
   const enters = isOpen(entry) ? entry : (open[0]?.id ?? "");
   const answers = isOpen(replied) ? replied : enters;
   // Untouched contacts follow the entry by themselves: only the ones a person placed are asked about.
-  const leaving = before.stages.flatMap((stage) => {
-    const saved = page.totals.find((item) => item.stage === stage.id)?.saved ?? 0;
-    return saved > 0 && !stages.some((kept) => kept.id === stage.id) ? [{ stage, saved }] : [];
-  });
+  // Group each removed stage under the nearest preceding open stage from `before` in a single pass.
+  const leaving: { stage: WhatsAppFunnelStage; saved: number }[] = [];
+  const leavingAfter = new Map<string | undefined, { stage: WhatsAppFunnelStage; saved: number }[]>();
+  let lastOpenId: string | undefined;
+  for (const stage of before.stages) {
+    if (openIds.has(stage.id)) {
+      lastOpenId = stage.id;
+      continue;
+    }
+    const saved = totalsByStage.get(stage.id) ?? 0;
+    if (saved > 0 && !currentIds.has(stage.id)) {
+      const item = { stage, saved };
+      leaving.push(item);
+      const bucket = leavingAfter.get(lastOpenId);
+      if (bucket) bucket.push(item);
+      else leavingAfter.set(lastOpenId, [item]);
+    }
+  }
   const errorOf = (stage: WhatsAppFunnelStage) => {
     const name = w.stageLabel(stage).trim().toLowerCase();
     if (!name) return w.nameNeeded;
-    return stages.some((other) => other.id !== stage.id && w.stageLabel(other).trim().toLowerCase() === name)
-      ? w.nameTaken
-      : undefined;
+    return (nameCounts.get(name) ?? 0) > 1 ? w.nameTaken : undefined;
   };
   const invalid = stages.some(errorOf) || leaving.some(({ stage }) => !isOpen(moves[stage.id]));
 
@@ -145,23 +183,21 @@ function StagesForm({ orgId, accountId, onClose, page }: Props & { page: WhatsAp
     );
   /** Where a removed stage's contacts go, asked in its place: under the stage that stood before it (none: on top). */
   const moveFields = (after: string | undefined) =>
-    leaving
-      .filter(({ stage }) => {
-        const was = before.stages.slice(0, before.stages.indexOf(stage)).reverse();
-        return was.find((earlier) => isOpen(earlier.id))?.id === after;
-      })
-      .map(({ stage, saved }) => (
-        <Field key={stage.id} label={w.moveTo(saved, w.stageLabel(stage))}>
-          <Select
-            aria-label={w.moveTo(saved, w.stageLabel(stage))}
-            value={isOpen(moves[stage.id]) ? (moves[stage.id] ?? "") : ""}
-            placeholder={w.choose}
-            options={options}
-            disabled={save.isPending}
-            onValueChange={(to) => setMoves({ ...moves, [stage.id]: to })}
-          />
-        </Field>
-      ));
+    (leavingAfter.get(after) ?? []).map(({ stage, saved }) => (
+      <Field key={stage.id} label={w.moveTo(saved, w.stageLabel(stage))}>
+        <Select
+          aria-label={w.moveTo(saved, w.stageLabel(stage))}
+          value={isOpen(moves[stage.id]) ? (moves[stage.id] ?? "") : ""}
+          placeholder={w.choose}
+          options={options}
+          disabled={save.isPending}
+          onValueChange={(to) => setMoves({ ...moves, [stage.id]: to })}
+        />
+      </Field>
+    ));
+  const startBoardImport = (target: EventTarget | null) => {
+    if (!importing && target instanceof Element && target.closest('[role="combobox"]')) setImporting(true);
+  };
   const failure = !save.isError
     ? null
     : save.error instanceof ApiError && save.error.status === 409
@@ -174,17 +210,32 @@ function StagesForm({ orgId, accountId, onClose, page }: Props & { page: WhatsAp
     <>
       <DialogBody>
         <div className="wa-funnel">
-          {boards.length > 0 && (
-            <Field label={w.fromBoard} hint={{ name: w.boardHintName, text: w.boardHint }}>
-              <Select
-                aria-label={w.fromBoard}
-                value={boardId}
-                placeholder={w.chooseBoard}
-                disabled={save.isPending}
-                options={boards.map((board) => ({ value: board.id, label: board.name }))}
-                onValueChange={(id) => void copyBoard(id)}
-              />
-            </Field>
+          {(!importing || boardsQuery.isPending || boards.length > 0) && (
+            <div
+              onPointerDownCapture={(event) => startBoardImport(event.target)}
+              onClickCapture={(event) => startBoardImport(event.target)}
+              onKeyDownCapture={(event) => {
+                if (
+                  event.key === "Enter" ||
+                  event.key === " " ||
+                  event.key === "ArrowDown" ||
+                  event.key === "ArrowUp"
+                ) {
+                  startBoardImport(event.target);
+                }
+              }}
+            >
+              <Field label={w.fromBoard} hint={{ name: w.boardHintName, text: w.boardHint }}>
+                <Select
+                  aria-label={w.fromBoard}
+                  value={boardId}
+                  placeholder={w.chooseBoard}
+                  disabled={save.isPending}
+                  options={boardOptions}
+                  onValueChange={(id) => void copyBoard(id)}
+                />
+              </Field>
+            </div>
           )}
           <div className="wa-stages">
             {moveFields(undefined)}
