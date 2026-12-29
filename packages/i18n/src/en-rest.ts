@@ -7609,6 +7609,8 @@ export const enRest = {
       limited: "At limit",
       signed_out: "Signed out",
     },
+    queueNextFor: "Next in line only for {{origins}}",
+    queueOnlyFor: "Only for {{origins}}",
     roleIsolated: "Isolated only",
     rolePaused: "Paused here",
     ceilingLabel: "Usage ceiling inside app",

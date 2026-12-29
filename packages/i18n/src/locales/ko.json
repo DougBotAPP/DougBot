@@ -11415,6 +11415,8 @@
       "limited": "한도 도달",
       "signed_out": "로그아웃됨"
     },
+    "queueNextFor": "{{origins}}에만 다음 순서",
+    "queueOnlyFor": "{{origins}} 전용",
     "roleIsolated": "전용만 (자동 제외)",
     "rolePaused": "여기서 일시정지",
     "ceilingLabel": "앱 내 사용 상한",

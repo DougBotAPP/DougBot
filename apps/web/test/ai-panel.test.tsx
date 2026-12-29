@@ -547,6 +547,40 @@ test("surgical cockpit renders slot badges, guardrail inspector, escalation ladd
   });
 });
 
+test("the ladder says which work a chat-only account is next for", async () => {
+  await openCockpit([
+    accountRow("c1", { label: "Plus pessoal", useOrder: 1, policy: { allowedOrigins: ["chat"] } }),
+    accountRow("r1", { label: "Claude Reserva", useOrder: 2 }),
+  ]);
+  const ladder = screen().getByLabelText("Escada ativa da fila");
+  expect(ladder.textContent).toContain("Próxima só para Chat humano");
+  expect(ladder.textContent).toContain("Próxima só para Rotinas e crons e Repasses entre bots");
+  expect(ladder.textContent).not.toContain("Próxima na fila");
+});
+
+test("the reserves in Settings offer the models the agents' own settings do", async () => {
+  const state = seedState();
+  const api = createFakeApi(state);
+  fakeMachinesOf.get(api)?.setAiAccounts({ accounts: [accountRow("gpt", { kind: "codex" })], computers: [mac] });
+  const cockpit = await api.agents.aiCockpit(ORG_ID);
+  for (const agent of cockpit.agents)
+    for (const option of agent.options)
+      if (option.kind === "codex")
+        option.models = ["GPT-6 Sol", "GPT-6.1 Sol", "GPT-6.2 Astra"].map((label) => ({
+          value: label.toLowerCase().replaceAll(" ", "-"),
+          label,
+          modelId: label.toLowerCase().replaceAll(" ", "-"),
+        }));
+  state.aiCockpit = cockpit;
+  await renderApp(`/org/${ORG_ID}/settings/usage`, { api });
+  await settle(8);
+  await click(screen().getByRole("button", { name: "Regras" }));
+  const select = within(screen().getByTestId("slot-inspector-gpt")).getByRole("combobox", { name: /Modelo/ });
+  await act(async () => fireEvent.keyDown(select, { key: "Enter" }));
+  const options = within(screen().getByRole("listbox")).getAllByRole("option");
+  expect(options.map((o) => o.textContent)).toEqual(expect.arrayContaining(["GPT-6.1 Sol", "GPT-6.2 Astra"]));
+});
+
 test("deep-link ?agent= opens ChangeAiDialog setup wizard directly", async () => {
   await openCockpit(
     [accountRow("c1", { label: "Claude Principal", useOrder: 1 })],

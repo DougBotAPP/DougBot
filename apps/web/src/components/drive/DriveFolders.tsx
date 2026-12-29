@@ -187,8 +187,11 @@ export function FolderTiles({
   onOpen,
   actions,
   canChange,
+  view = "grid",
 }: {
   folders: DriveFolder[];
+  /** The Drive's own switch: cards, or one line a folder like the files under them. */
+  view?: "grid" | "list";
   folderId?: string | null;
   onOpen: (id: string) => void;
   actions: FolderActions;
@@ -196,6 +199,26 @@ export function FolderTiles({
 }) {
   const { t } = useTranslation();
   if (folders.length === 0) return null;
+  if (view === "list")
+    return (
+      <section className="drive-group">
+        <GroupHeading className="drive-group__head" title={t("drive.folders.title")} count={folders.length} />
+        <div className="drive-table">
+          <ul className="drive-list" aria-label={t("drive.folders.title")}>
+            {folders.map((f) => (
+              <FolderRow
+                key={f.id}
+                folder={f}
+                from={folderId}
+                onOpen={() => onOpen(f.id)}
+                actions={actions}
+                canChange={canChange}
+              />
+            ))}
+          </ul>
+        </div>
+      </section>
+    );
   return (
     <section className="drive-group">
       <GroupHeading className="drive-group__head" title={t("drive.folders.title")} count={folders.length} />
@@ -365,6 +388,88 @@ function FolderTile({
           </Menu>
         </span>
       )}
+    </li>
+  );
+}
+
+/** A folder on one line, in the columns of the files' list: its name and count, who made it and when it last changed. */
+function FolderRow({
+  folder,
+  from,
+  onOpen,
+  actions,
+  canChange,
+}: {
+  folder: DriveFolder;
+  from: string | null;
+  onOpen: () => void;
+  actions: FolderActions;
+  canChange: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const authorName = useAuthorName();
+  const drop = useDropTarget((ids) => actions.fileInto(ids, folder.id, from));
+  const menu = entityMenu(() => [{ kind: "header", label: folder.name }, ...actions.entries(folder)]);
+  const label = t("drive.folders.menu", { name: folder.name });
+  const by = authorName(folder.createdBy);
+  const when = relativeTime(t, i18n.language, folder.updatedAt);
+  return (
+    <li
+      className={cx("drive-row drive-row--folder", drop.over && "drive-row--selected")}
+      {...(canChange ? { ...drop.props, ...menu } : {})}
+    >
+      {/* The files' checkbox column: a folder is never selected. */}
+      <span aria-hidden="true" />
+      <span className="drive-row__name">
+        <span className="drive-pv drive-pv--sm drive-row__folder" aria-hidden="true">
+          <Icon name="folder" size={20} />
+        </span>
+        <span className="drive-row__text">
+          <button type="button" className="drive-row__title drive-hit" title={folder.name} onClick={onOpen}>
+            {folder.name}
+          </button>
+          <span className="drive-row__sub">
+            <span className="drive-row__subtext">
+              {t("drive.folders.files", { count: folder.files ?? 0 })}
+              <span className="drive-row__mobile">
+                {by && ` · ${by}`} · {when}
+              </span>
+            </span>
+          </span>
+        </span>
+      </span>
+      <span className="drive-row__who">
+        {by && (
+          <>
+            <ActorAvatar size="xs" actor={folder.createdBy} name={by} />
+            <span>{by}</span>
+          </>
+        )}
+      </span>
+      <span className="drive-row__where" />
+      <time className="drive-row__when tabular" dateTime={folder.updatedAt}>
+        {when}
+      </time>
+      <span className="drive-row__more">
+        {canChange && (
+          <Menu
+            align="end"
+            label={label}
+            trigger={
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="more"
+                aria-label={label}
+                title={t("drive.folders.menuShort")}
+              />
+            }
+          >
+            <MenuEntries entries={actions.entries(folder)} />
+          </Menu>
+        )}
+      </span>
     </li>
   );
 }

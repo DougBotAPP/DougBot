@@ -1163,6 +1163,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       connectMeta: (orgId, input) => request(`${org(orgId)}/whatsapp/accounts/meta`, { json: input }),
       funnel: (orgId, accountId, query) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/funnel`, { query }),
+      saveFunnelStages: (orgId, accountId, json) =>
+        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/funnel/stages`, { method: "PUT", json }),
       saveDeal: (orgId, accountId, chatId, json) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/deal`, { method: "PUT", json }),
       chatDetails: (orgId, accountId, chatId) =>

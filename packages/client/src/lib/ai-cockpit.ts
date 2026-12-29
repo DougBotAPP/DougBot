@@ -1,5 +1,20 @@
 import { PLAN_CRITICAL, planState, usageForModel } from "@dougbot/ui/plan-state";
-import type { AiAccounts, AiCockpitAgent, MachineAccount } from "../api/types";
+import type { AccountRunOrigin, AiAccounts, AiCockpit, AiCockpitAgent, MachineAccount } from "../api/types";
+
+export const ACCOUNT_ORIGINS: readonly AccountRunOrigin[] = ["chat", "routine", "handoff"];
+
+/** Where an account's rules let work come from: every origin when it sets none. */
+export const originsOf = (account: Pick<MachineAccount, "policy">): readonly AccountRunOrigin[] =>
+  account.policy?.allowedOrigins?.length ? account.policy.allowedOrigins : ACCOUNT_ORIGINS;
+
+/** The models each computer brain offers, from the agents' own choices: what a reserve can answer with. */
+export function modelOptionsByKind(cockpit: Pick<AiCockpit, "agents"> | undefined) {
+  const byKind: Partial<Record<string, { value: string; label: string }[]>> = {};
+  for (const agent of cockpit?.agents ?? [])
+    for (const { kind, models } of agent.options)
+      if (kind !== "model" && models.length > 0) byKind[kind] ??= models.map(({ value, label }) => ({ value, label }));
+  return byKind;
+}
 
 export const MAX_ASSIGNMENTS = 100;
 
@@ -112,6 +127,10 @@ export interface EscalationStep<T extends MachineAccount = MachineAccount> {
   usedPercent: number | null;
   ceilingPercent: number | null;
   state: "active" | "ceiling" | "near" | "limited" | "signed_out";
+  /** Where its rules let work come from (`originsOf`). */
+  origins: readonly AccountRunOrigin[];
+  /** The origins whose next account this is: a chat-only reserve is never next for a handoff. */
+  nextFor: readonly AccountRunOrigin[];
 }
 
 /**
@@ -122,6 +141,7 @@ export function escalationLadderSteps<T extends MachineAccount>(
   queue: readonly SlottedAccount<T>[],
   now = Date.now(),
 ): EscalationStep<T>[] {
+  const taken = new Set<AccountRunOrigin>();
   return queue.map((slot) => {
     const a = slot.account;
     const usage = a.usage && usageForModel(a.usage, a.kind, a.standInModel);
@@ -133,6 +153,9 @@ export function escalationLadderSteps<T extends MachineAccount>(
     else if (reading?.state === "limited") state = "limited";
     else if (ceiling !== null && used !== null && used >= ceiling) state = "ceiling";
     else if (used !== null && used >= PLAN_CRITICAL) state = "near";
+    const origins = originsOf(a);
+    const nextFor = state === "active" ? origins.filter((o) => !taken.has(o)) : [];
+    for (const o of nextFor) taken.add(o);
     return {
       account: a,
       queueSlot: slot.queueSlot ?? 1,
@@ -140,6 +163,8 @@ export function escalationLadderSteps<T extends MachineAccount>(
       usedPercent: used,
       ceilingPercent: ceiling,
       state,
+      origins,
+      nextFor,
     };
   });
 }

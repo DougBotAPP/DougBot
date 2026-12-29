@@ -111,6 +111,8 @@ import type {
   WhatsAppFileSent,
   WhatsAppFunnelPage,
   WhatsAppFunnelQuery,
+  WhatsAppFunnelStages,
+  WhatsAppFunnelStagesEdit,
   WhatsAppGroupConfig,
   WhatsAppGroupConfigInput,
   WhatsAppGroupInfo,
@@ -3906,6 +3908,7 @@ export interface ApiClient {
       },
     ): Promise<{ account: WhatsAppAccount; webhookPath: string; verifyToken: string }>;
     funnel?(orgId: string, accountId: string, options: WhatsAppFunnelQuery): Promise<WhatsAppFunnelPage>;
+    saveFunnelStages?(orgId: string, accountId: string, input: WhatsAppFunnelStagesEdit): Promise<WhatsAppFunnelStages>;
     saveDeal?(orgId: string, accountId: string, chatId: string, input: WhatsAppDealEdit): Promise<WhatsAppDeal>;
     /** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
     chatDetails?(orgId: string, accountId: string, chatId: string): Promise<WhatsAppChatDetails>;

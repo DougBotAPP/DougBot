@@ -2427,6 +2427,42 @@ test("one email in two of Claude's organizations is two accounts; a login that d
   expect(asBia.accounts.map((a) => a.providerOrgId)).toEqual([null, null, null, null]);
 });
 
+test("a personal ChatGPT plan and a Business seat of one email are two accounts", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine(CLAUDE_AUTH_PROTOCOL);
+  await addAccount(machineId, CLAUDE_ID, "codex", { label: "Business", plan: "team", shared: true });
+  const report = (id: string, plan: string, providerOrgId: string) => ({
+    id,
+    kind: "codex" as const,
+    loggedIn: true,
+    shared: true,
+    email: "ana@example.com",
+    plan,
+    providerOrgId,
+  });
+  await syncMachineAccounts({ db: f.db }, f.org.id, machineId, [report(CLAUDE_ID, "team", "acc-business")]);
+  const signInAs = async (plan: string, providerOrgId: string) => {
+    const account = {
+      kind: "codex" as const,
+      loggedIn: true,
+      email: "ana@example.com",
+      plan,
+      shared: true,
+      providerOrgId,
+    };
+    const runner = signingRunner(machineId, () => account);
+    const login = await beginAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, "codex");
+    // A device sign-in: finished on ChatGPT's page, no code sent back.
+    runner.codes.set(login.loginId, "done");
+    await accountLoginStatus(runner.deps, f.owner.id, f.org.id, machineId, login.loginId);
+    return accountRow(login.loginId);
+  };
+  expect(await signInAs("plus", "acc-plus")).toMatchObject({ status: "active", providerOrgId: "acc-plus" });
+  expect(await accountRow(CLAUDE_ID)).toMatchObject({ status: "active", providerOrgId: "acc-business" });
+  // The same ChatGPT account again is still a duplicate.
+  expect((await signInAs("plus", "acc-plus"))?.status).not.toBe("active");
+});
+
 test("hello keeps what a new Claude sign-in for all agents can use on the computer (protocol 50)", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });

@@ -5,7 +5,7 @@ import type {
   MachineAccount,
   MachineAccountRole,
 } from "@dougbot/client";
-import { keys, useAiAccounts, useApi, useSetAccountPolicy } from "@dougbot/client";
+import { keys, useAiAccounts, useAiCockpit, useApi, useSetAccountPolicy } from "@dougbot/client";
 import {
   accountTitle,
   breakableEmail,
@@ -14,9 +14,13 @@ import {
   stuckAtLimit,
 } from "@dougbot/client/lib/ai-accounts";
 import {
+  ACCOUNT_ORIGINS,
   canAssignAccount,
   ceilingReservedPercent,
+  type EscalationStep,
   escalationLadderSteps,
+  modelOptionsByKind as modelsOfCockpit,
+  originsOf,
   partitionAccountSlots,
   type SlottedAccount,
 } from "@dougbot/client/lib/ai-cockpit";
@@ -50,7 +54,6 @@ import "./account-slots.css";
 type SlottedMachineAccount = MachineAccount & { machineId: string; computer: string };
 
 const CEILING_PRESETS = [50, 70, 80, 90, 100] as const;
-const ALL_ORIGINS: readonly AccountRunOrigin[] = ["chat", "routine", "handoff"];
 const AUTO_VALUE = "__auto__";
 
 export type BrainModelChoiceList = Partial<Record<string, readonly { value: string; label: string }[]>>;
@@ -83,6 +86,7 @@ function reserveModelOptions(
         { value: "haiku", label: "Haiku" },
       ];
     } else if (account.kind === "codex") {
+      // Only until the workspace's own list answers (`modelsOfCockpit`).
       list = [
         { value: "gpt-6-sol", label: "GPT-6 Sol" },
         { value: "gpt-6-luna", label: "GPT-6 Luna" },
@@ -112,6 +116,18 @@ function originLabel(t: TFunction, origin: AccountRunOrigin): string {
   return t("aiCockpit.originHandoffs");
 }
 
+/** What a step of the ladder says after its name: how it stands, and which work it takes when its rules leave some out. */
+function stepNote(t: TFunction, language: string, step: EscalationStep<SlottedMachineAccount>): string | null {
+  const names = (origins: readonly AccountRunOrigin[]) =>
+    new Intl.ListFormat(language, { type: "conjunction" }).format(origins.map((o) => originLabel(t, o)));
+  if (step.state !== "active") return t(`aiCockpit.queueState.${step.state}`);
+  if (step.nextFor.length === ACCOUNT_ORIGINS.length) return t("aiCockpit.queueState.active");
+  if (step.nextFor.length > 0) return t("aiCockpit.queueNextFor", { origins: names(step.nextFor) });
+  return step.origins.length < ACCOUNT_ORIGINS.length
+    ? t("aiCockpit.queueOnlyFor", { origins: names(step.origins) })
+    : null;
+}
+
 /**
  * Surgical account slots card (`docs/adr/doug-0171-surgical-plan-control.md`): renders numbered queue slots
  * (`Conta #1 · Titular`, `Reserva #1..#N`), isolated/paused accounts, inline guardrail inspector, and live escalation
@@ -119,7 +135,7 @@ function originLabel(t: TFunction, origin: AccountRunOrigin): string {
  */
 export function AccountSlotsCard({
   data,
-  modelOptionsByKind,
+  modelOptionsByKind: givenModels,
   computerId = "all",
   onComputerChange,
 }: {
@@ -139,6 +155,9 @@ export function AccountSlotsCard({
   const hold = usePlanHold();
   const accountsQuery = useAiAccounts(org.id, !data);
   const policyMutation = useSetAccountPolicy(org.id);
+  // Settings shows this card with no list of its own: the same models the agents' own settings offer.
+  const cockpit = useAiCockpit(org.id, !givenModels);
+  const modelOptionsByKind = givenModels ?? modelsOfCockpit(cockpit.data);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -166,7 +185,6 @@ export function AccountSlotsCard({
   const visibleIds = partition.queue.filter((s) => s.account.mine).map((s) => s.account.id);
   const full = myQueueIds.length >= STAND_IN_ORDER_MAX;
   const ladder = escalationLadderSteps(partition.queue);
-  const firstActiveIdx = ladder.findIndex((s) => s.state === "active");
   const busy = reordering || policyMutation.isPending;
 
   const invalidateAll = () => qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
@@ -235,11 +253,8 @@ export function AccountSlotsCard({
     const canReorder = myIdx >= 0;
     const unplaced = account.mine && slot.role === "queue" && slot.queueSlot === null;
     const inlineLevels = canReorder ? standInLevels(account) : [];
-    const currentOrigins: AccountRunOrigin[] =
-      account.policy?.allowedOrigins && account.policy.allowedOrigins.length > 0
-        ? account.policy.allowedOrigins
-        : [...ALL_ORIGINS];
-    const originRestricted = currentOrigins.length < ALL_ORIGINS.length;
+    const currentOrigins = originsOf(account);
+    const originRestricted = currentOrigins.length < ACCOUNT_ORIGINS.length;
     const currentCeiling = account.policy?.maxWindowPercent ?? null;
     const blocker =
       account.usage && currentCeiling !== null
@@ -451,7 +466,7 @@ export function AccountSlotsCard({
             <div className="slots-inspector__block">
               <span className="slots-inspector__label">{t("aiCockpit.originsLabel")}</span>
               <div className="slots-inspector__checks">
-                {ALL_ORIGINS.map((origin) => {
+                {ACCOUNT_ORIGINS.map((origin) => {
                   const checked = currentOrigins.includes(origin);
                   const id = `origin-${account.id}-${origin}`;
                   return (
@@ -468,7 +483,7 @@ export function AccountSlotsCard({
                           void applyPolicy(account.id, {
                             policy: {
                               ...(account.policy ?? {}),
-                              allowedOrigins: updated.length === ALL_ORIGINS.length ? null : updated,
+                              allowedOrigins: updated.length === ACCOUNT_ORIGINS.length ? null : updated,
                             },
                           });
                         }}
@@ -579,8 +594,9 @@ export function AccountSlotsCard({
                   ? t("aiCockpit.primaryShort")
                   : t("aiCockpit.reserveBadge", { n: step.reserveIndex ?? i });
               const accountLabel = accountTitle({ ...step.account, label: slotAccountName(t, step.account) });
-              const isNextActive = i === firstActiveIdx;
+              const isNextActive = step.nextFor.length > 0;
               const isBlocked = step.state !== "active";
+              const note = stepNote(t, i18n.language, step);
               return (
                 <Fragment key={step.account.id}>
                   {i > 0 && (
@@ -600,7 +616,7 @@ export function AccountSlotsCard({
                     {step.ceilingPercent !== null
                       ? ` · ${t("aiCockpit.ceilingMarker", { pct: step.ceilingPercent })}`
                       : ""}
-                    {(isNextActive || isBlocked) && ` · ${t(`aiCockpit.queueState.${step.state}`)}`}
+                    {note && ` · ${note}`}
                   </span>
                 </Fragment>
               );

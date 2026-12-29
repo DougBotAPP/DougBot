@@ -899,6 +899,27 @@ describe("Drive", () => {
     expect(document.querySelector(".drive-card__where")?.textContent).toBe("Aurora");
     expect(screen().queryByRole("button", { name: /^Aurora/ })).toBeNull();
   });
+
+  test("the list view shows folders one a line, with their menu, and the choice is kept", async () => {
+    await goDrive();
+    await click(screen().getByRole("radio", { name: "Lista" }));
+    for (const name of ["Aurora", "Campanha de lançamento do segundo semestre com todos os materiais aprovados"]) {
+      await click(screen().getByRole("button", { name: "Nova pasta" }));
+      const made = screen().getByRole("dialog", { name: "Nova pasta" });
+      await type(within(made).getByRole("textbox", { name: "Nome" }), name);
+      await click(within(made).getByRole("button", { name: "Criar" }));
+      await settle(5);
+    }
+    expect(document.querySelector(".drive-folder")).toBeNull();
+    const rows = [...document.querySelectorAll(".drive-row--folder")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain("0 arquivos");
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: /Aurora/, expanded: false })).toBeTruthy();
+    await click(within(rows[0] as HTMLElement).getByRole("button", { name: "Aurora" }));
+    await settle(6);
+    const path = screen().getByRole("navigation", { name: "Caminho da pasta" });
+    expect(within(path).getByRole("button", { name: "Aurora" }).getAttribute("aria-current")).toBe("page");
+  });
 });
 
 describe("artifact helpers", () => {

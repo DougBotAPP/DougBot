@@ -5,7 +5,7 @@ import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
@@ -74,6 +74,7 @@ export function AttachmentTile({
   width,
   rowWidth,
   single = false,
+  player,
 }: {
   file: TileFile;
   detail: ArtifactDetail | undefined;
@@ -85,6 +86,8 @@ export function AttachmentTile({
   rowWidth?: number;
   /** Alone on its message: a taller cover. */
   single?: boolean;
+  /** A sound: its player, under the file's row (its name and kind still open the file). */
+  player?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
@@ -133,8 +136,9 @@ export function AttachmentTile({
   // Nothing to draw small (an HTML page, an archive, a file the server keeps no text of): one compact glass row, its
   // mark, its name and "type · size", never an empty box over it (the redesign's file row).
   const covered = picture || !content || content.kind !== "file" || Boolean(content.text);
-  if ((detail && !covered) || (!detail && gaveWay))
-    return (
+  const rowW = !detail && rowWidth ? Math.max(width, rowWidth) : width;
+  if (player || (detail && !covered) || (!detail && gaveWay)) {
+    const row = (
       <Pressable
         onPress={open}
         {...hold}
@@ -142,8 +146,7 @@ export function AttachmentTile({
         accessibilityLabel={`${name}, ${meta}`}
         style={({ pressed }) => [
           styles.compactFile,
-          glassSurface(scheme, simple),
-          { width: !detail && rowWidth ? Math.max(width, rowWidth) : width },
+          player ? null : [glassSurface(scheme, simple), { width: rowW }],
           pressed && styles.pressed,
         ]}
       >
@@ -160,6 +163,14 @@ export function AttachmentTile({
         </View>
       </Pressable>
     );
+    if (!player) return row;
+    return (
+      <View style={[styles.sound, glassSurface(scheme, simple), { width: rowW }]}>
+        {row}
+        {player}
+      </View>
+    );
+  }
   return (
     <Pressable
       onPress={open}
@@ -210,6 +221,8 @@ function fileIconOf(type: string | undefined): IconName {
   switch (type) {
     case "video":
       return "play";
+    case "audio":
+      return "sound";
     case "table":
       return "list";
     case "code":
@@ -428,6 +441,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.85 },
   compactFile: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16 },
+  sound: { borderRadius: 16 },
   fileMark: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   cover: { overflow: "hidden" },
   coverOverFoot: { borderBottomWidth: StyleSheet.hairlineWidth },

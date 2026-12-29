@@ -12263,6 +12263,8 @@
       "limited": "Limite atteinte",
       "signed_out": "Déconnecté"
     },
+    "queueNextFor": "Prochain dans la file uniquement pour : {{origins}}",
+    "queueOnlyFor": "Uniquement pour : {{origins}}",
     "roleIsolated": "Isolé uniquement",
     "rolePaused": "En pause ici",
     "ceilingLabel": "Plafond dans l’application",

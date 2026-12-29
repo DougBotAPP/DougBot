@@ -67,6 +67,16 @@ export function sortProposals(list: Proposal[]) {
   return [...list].sort((a, b) => place(a) - place(b) || (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/**
+ * The proposal that opens once `id` is decided: the next one waiting on me in the order shown, then the first above it;
+ * null when none is left. `list` is the order from before the decision, which sends a decided one to the end.
+ */
+export function nextToDecide(list: Proposal[], id: string): string | null {
+  const at = list.findIndex((p) => p.id === id);
+  const rest = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
+  return rest.find((p) => isOpen(p) && p.canDecide)?.id ?? null;
+}
+
 export interface ChangedLine {
   kind: "add" | "del";
   text: string;

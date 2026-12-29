@@ -64,3 +64,18 @@
   min-width: 0;
   max-width: 100%;
 }
+/* The stages being edited: a name, then its three buttons, all one height. */
+.wa-stages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.wa-stages > .ac-btn {
+  justify-self: start;
+}
+.wa-stages__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: var(--space-2);
+}

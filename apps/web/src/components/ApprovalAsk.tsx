@@ -1,4 +1,4 @@
-import { type Agent, type Approval, type Member, useApprovalsDeciding, useDecideApproval } from "@dougbot/client";
+import { type Agent, type Approval, type Member, useApprovalsDeciding } from "@dougbot/client";
 import {
   approvalLine,
   approvalRuns,
@@ -178,7 +178,6 @@ function OneApprovalAsk({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
-  const decide = useDecideApproval(org.id);
   // Past its deadline it has expired, even before the server's event says so.
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
@@ -223,8 +222,7 @@ function OneApprovalAsk({
       mine={approval.canDecide}
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       answer={pending ? undefined : approvalAnswer(t, i18n.language, approval, me.user.id, members)}
-      // The dock's ×: refused with no reason, the agent goes on without it.
-      onDismiss={() => decide.mutateAsync({ id: approval.id, decision: "refuse" })}
+      // No `onDismiss`: the dock's × only puts it away. The card stays here to decide, and only "Recusar" refuses.
       // No kind line: the title says what it asks.
       kindless
       heading={{

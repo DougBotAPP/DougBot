@@ -9,16 +9,17 @@ import { opensLive } from "../live-files/routes";
  */
 
 /**
- * How the app shows a file: inline picture or video, the document screen (Markdown, text, PDF), a live file's own
+ * How the app shows a file: inline picture, video or sound, the document screen (Markdown, text, PDF), a live file's own
  * screen (ADR 0196), a workbook or a deck as the server read it (ADR 0198; an old table in the same grid), or only its
  * card.
  */
-export type FileView = "image" | "video" | "markdown" | "text" | "pdf" | "live" | "sheet" | "deck" | "other";
+export type FileView = "image" | "video" | "audio" | "markdown" | "text" | "pdf" | "live" | "sheet" | "deck" | "other";
 
 /** The word under the name ("Imagem", "PDF", "Documento"…): `mobile.files.type.<key>`. */
 export type FileTypeKey =
   | "image"
   | "video"
+  | "audio"
   | "pdf"
   | "document"
   | "table"
@@ -54,6 +55,8 @@ const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/x-m4v", "vid
 export const VIDEO_EXT = new Set(["mp4", "mov", "m4v", "webm"]);
 /** Names that say "picture": while the details load, and when the stored type doesn't (an upload typed as bytes). */
 export const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "heif"]);
+/** Names that already say "sound" while the file's details load; the types are the web's (`previewKind`). */
+export const AUDIO_EXT = new Set(["mp3", "m4a", "aac", "wav", "ogg"]);
 const MARKDOWN_EXT = new Set(["md", "markdown", "mdx"]);
 const TEXT_EXT = new Set(["txt", "log", "csv", "tsv", "json", "yml", "yaml", "toml", "xml", "ini", "env"]);
 
@@ -131,6 +134,7 @@ export function fileInfo(a: Pick<ArtifactDetail, "kind" | "title" | "content">):
     let view: FileView = "other";
     if (IMAGE_TYPES.has(mime) || (untyped && IMAGE_EXT.has(ext))) view = "image";
     else if (VIDEO_TYPES.has(mime) || (untyped && VIDEO_EXT.has(ext))) view = "video";
+    else if (previewKind(mime, name) === "audio") view = "audio";
     else if (mime === "application/pdf" || ext === "pdf") view = "pdf";
     else if (office) view = office;
     else if (MARKDOWN_EXT.has(ext) || mime === "text/markdown") view = "markdown";
@@ -151,6 +155,7 @@ const OFFICE_VIEW: Record<string, FileView> = { "office-sheet": "sheet", "office
 function fileType(name: string, mime: string, view: FileView): FileTypeKey {
   if (view === "image") return "image";
   if (view === "video") return "video";
+  if (view === "audio") return "audio";
   if (view === "pdf") return "pdf";
   if (view === "markdown") return "document";
   const icon = fileIcon(name, mime);

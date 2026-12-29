@@ -383,3 +383,13 @@ could really lose the setting.
   is gone. Removing it stays a person's act.
 
 An agent that must never leave its account, backups or not, has "Só esta conta", as before.
+
+## Addendum 2026-12-29: one email, two ChatGPT accounts
+
+A personal ChatGPT plan and a Business seat may share an email. The runner said only the email and plan of a Codex
+sign-in, so the two read as one account: the second was taken for a duplicate, and neither stood in for the other. The
+runner now also says the ChatGPT account id, in `providerOrgId` as Claude's organization id, and logins that both know
+theirs are one account only when it is the same. A login that doesn't say it yet still matches by email.
+
+The queue also says whose turn is next by where the work comes from: an account kept to human chat is "next" for chat
+only, and the next account that takes handoffs is named for them.

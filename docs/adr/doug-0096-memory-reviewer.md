@@ -67,3 +67,11 @@ When a workspace sets `organization_settings.memory_review_interval > 0` (`10`, 
 - Memory and skill evolution becomes predictable, budgeted, auditable, and strictly non-destructive toward human-written rules and house skills.
 - `memory_review_state`, `skill_revisions`, and `memory_cleanup_proposals` are registered in `workspace-reset.ts` so workspace resets erase all org data cleanly.
 - Out of scope for v1: automatic team-channel review, automatic cross-agent skill sharing without owner action, and automatic application of legacy cleanup proposals.
+
+## Addendum 2026-12-29: a person's edit reaches every agent
+
+A person who edited a skill in the app saw the new version saved, while an agent that had learned a revision of its own
+(`agent_skills.installed_revision`) kept reading that one. Saving a skill by hand (`updateSkill`) now takes every agent
+off its revision, in the same transaction, as an accepted proposal already did for its agent: what the editor shows is
+what agents read. The revisions stay in `skill_revisions`, and an agent may learn a new one from the new text. An update
+from the skill's link or the Marketplace changes nobody's revision.

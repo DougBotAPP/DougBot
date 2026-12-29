@@ -12681,6 +12681,8 @@
       "limited": "Limit osiągnięty",
       "signed_out": "Wylogowano"
     },
+    "queueNextFor": "Następne w kolejce tylko dla: {{origins}}",
+    "queueOnlyFor": "Tylko dla: {{origins}}",
     "roleIsolated": "Tylko izolowane",
     "rolePaused": "Wstrzymane tutaj",
     "ceilingLabel": "Limit użycia w aplikacji",

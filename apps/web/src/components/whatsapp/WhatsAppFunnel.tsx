@@ -2,8 +2,8 @@ import {
   ApiError,
   useSaveWhatsAppDeal,
   useWhatsAppFunnel,
-  type WhatsAppDealStage,
   type WhatsAppFunnelQuery,
+  type WhatsAppFunnelStages,
   type WhatsAppLead,
 } from "@dougbot/client";
 import {
@@ -24,13 +24,17 @@ import { ErrorState } from "@/components/Loading";
 import { useToast } from "@/lib/toast";
 import { parsePixAmount } from "./composer-rules";
 import { useFunnelWords } from "./funnel-words";
+import { WhatsAppFunnelStagesDialog } from "./WhatsAppFunnelStages";
 import { useWhatsAppError } from "./whatsapp-errors";
 import { showPhone, useWords } from "./words";
 import "./whatsapp-funnel.css";
 
 type NumberProps = { orgId: string; accountId: string };
 type Words = ReturnType<typeof useFunnelWords>;
-const stageOptions = (w: Words) => Object.entries(w.stages).map(([value, label]) => ({ value, label }));
+const stageOptions = (w: Words, funnel: WhatsAppFunnelStages | undefined) =>
+  (funnel?.stages ?? []).map((stage) => ({ value: stage.id, label: w.stageLabel(stage) }));
+const kindOf = (funnel: WhatsAppFunnelStages | undefined, id: string) =>
+  funnel?.stages.find((stage) => stage.id === id)?.kind ?? "open";
 function origin(lead: WhatsAppLead, w: Words) {
   const ad = lead.adOrigin;
   if (!ad) return w.noAd;
@@ -43,16 +47,20 @@ export function WhatsAppFunnel({
   orgId,
   accountId,
   label,
+  manage,
   onOpen,
   onClose,
 }: NumberProps & {
   label: string;
+  /** May change the number's settings, its stages among them. */
+  manage: boolean;
   onOpen: (chat: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const w = useFunnelWords();
   const wa = useWords();
+  const [editing, setEditing] = useState(false);
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState<WhatsAppFunnelQuery>({});
   useEffect(() => {
@@ -62,12 +70,22 @@ export function WhatsAppFunnel({
   const query = useWhatsAppFunnel(orgId, accountId, options);
   const data = query.data;
   const totals = data?.totals ?? [];
-  const won = totals.find((item) => item.stage === "won");
-  const open = totals.reduce(
-    (sum, item) => (item.stage === "won" || item.stage === "lost" ? sum : sum + item.cents),
-    0,
-  );
+  const won = totals.find((item) => kindOf(data?.funnel, item.stage) === "won");
+  const open = totals.reduce((sum, item) => (kindOf(data?.funnel, item.stage) === "open" ? sum + item.cents : sum), 0);
   const offset = options.offset ?? 0;
+  if (editing)
+    return (
+      <WhatsAppFunnelStagesDialog
+        orgId={orgId}
+        accountId={accountId}
+        label={label}
+        onClose={() => {
+          setEditing(false);
+          // The stage it was filtered by may be gone.
+          setOptions((prev) => ({ q: prev.q }));
+        }}
+      />
+    );
   return (
     <Dialog
       open
@@ -95,7 +113,7 @@ export function WhatsAppFunnel({
                 { value: "all", label: w.all },
                 { value: "due", label: `${w.due} (${data?.due ?? 0})` },
                 { value: "ads", label: w.ads },
-                ...stageOptions(w).map(({ label, value }) => ({
+                ...stageOptions(w, data?.funnel).map(({ label, value }) => ({
                   value,
                   label: `${label} (${totals.find((item) => item.stage === value)?.count ?? 0})`,
                 })),
@@ -146,7 +164,7 @@ export function WhatsAppFunnel({
                         {lead.deal?.amountCents && <strong>{w.money(lead.deal.amountCents)}</strong>}
                       </span>
                       <span>
-                        {w.stages[lead.stage]}
+                        {w.stageLabel(data.funnel.stages.find((stage) => stage.id === lead.stage))}
                         {lead.adOrigin && ` · ${origin(lead, w)}`}
                       </span>
                       {lead.deal?.nextStep && <span>{lead.deal.nextStep}</span>}
@@ -163,14 +181,23 @@ export function WhatsAppFunnel({
           )}
         </div>
       </DialogBody>
-      {data && (offset > 0 || data.next !== null) && (
+      {data && (manage || offset > 0 || data.next !== null) && (
         <DialogFooter bar>
-          <Button disabled={!offset} onClick={() => setOptions({ ...options, offset: Math.max(0, offset - 40) })}>
-            {w.previous}
-          </Button>
-          <Button disabled={data.next === null} onClick={() => setOptions({ ...options, offset: data.next ?? 0 })}>
-            {w.next}
-          </Button>
+          {manage && (
+            <Button variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+              {w.edit}
+            </Button>
+          )}
+          {(offset > 0 || data.next !== null) && (
+            <>
+              <Button disabled={!offset} onClick={() => setOptions({ ...options, offset: Math.max(0, offset - 40) })}>
+                {w.previous}
+              </Button>
+              <Button disabled={data.next === null} onClick={() => setOptions({ ...options, offset: data.next ?? 0 })}>
+                {w.next}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       )}
     </Dialog>
@@ -208,10 +235,12 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
   if (!lead) return null;
   const form = draft ?? draftOf(lead);
   const change = (patch: Partial<typeof form>) => setDraft({ ...form, ...patch });
-  const closed = form.stage === "won" || form.stage === "lost";
+  const funnel = query.data?.funnel;
+  const kind = kindOf(funnel, form.stage);
+  const closed = kind !== "open";
   const parsed = parsePixAmount(form.amount);
   const amountCents = parsed ? Math.round(parsed * 100) : null;
-  const invalid = (form.stage === "won" || form.amount.trim() !== "") && (!amountCents || amountCents > 99999999999);
+  const invalid = (kind === "won" || form.amount.trim() !== "") && (!amountCents || amountCents > 99999999999);
   const conflict = save.error instanceof ApiError && save.error.status === 409;
   return (
     <form
@@ -247,10 +276,10 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
       <Field label={w.stage}>
         <Select
           aria-label={w.stage}
-          options={stageOptions(w)}
+          options={stageOptions(w, funnel)}
           value={form.stage}
           disabled={save.isPending}
-          onValueChange={(value) => change({ stage: value as WhatsAppDealStage })}
+          onValueChange={(value) => change({ stage: value })}
         />
       </Field>
       <Field label={w.amount} error={invalid ? w.invalidAmount : undefined}>

@@ -1419,11 +1419,13 @@ export function parseCursorStatus(status: number | null, output: string): Omit<R
 /**
  * Which ChatGPT account a Codex sign-in is (ADR doug-0003, addendum 2026-11-28): `codex login status` names none, so
  * the email and plan come from the claims of the `id_token` its `auth.json` keeps (`email`, and
- * `https://api.openai.com/auth`'s `chatgpt_plan_type`). Only those two words are read: the token itself is never
- * checked, kept or sent, and nothing here leaves the computer but them. Empty for anything else.
+ * `https://api.openai.com/auth`'s `chatgpt_plan_type`). One email may hold a personal plan and a Business seat, so the
+ * ChatGPT account id (`chatgpt_account_id`, else `tokens.account_id`) goes too, as Claude's organization id does. Only
+ * those words are read: the token itself is never checked, kept or sent, and nothing here leaves the computer but
+ * them. Empty for anything else.
  */
-export function codexIdentity(auth: unknown): { email?: string; plan?: string } {
-  const tokens = (auth as { tokens?: { id_token?: unknown } } | null)?.tokens;
+export function codexIdentity(auth: unknown): { email?: string; plan?: string; providerOrgId?: string } {
+  const tokens = (auth as { tokens?: { id_token?: unknown; account_id?: unknown } } | null)?.tokens;
   const jwt = typeof tokens?.id_token === "string" && tokens.id_token.length <= 16_000 ? tokens.id_token : null;
   const payload = jwt?.split(".")[1];
   if (!payload) return {};
@@ -1438,10 +1440,17 @@ export function codexIdentity(auth: unknown): { email?: string; plan?: string } 
     typeof claims.email === "string" && claims.email.length <= 254 && EMAIL.test(claims.email)
       ? claims.email
       : undefined;
-  const openai = claims["https://api.openai.com/auth"] as { chatgpt_plan_type?: unknown } | undefined;
+  const openai = claims["https://api.openai.com/auth"] as
+    | { chatgpt_plan_type?: unknown; chatgpt_account_id?: unknown }
+    | undefined;
   const raw = typeof openai?.chatgpt_plan_type === "string" ? openai.chatgpt_plan_type.toLowerCase() : undefined;
   const plan = raw && /^[a-z][\w.-]{0,39}$/.test(raw) && raw !== "free" ? raw : undefined;
-  return { ...(email ? { email } : {}), ...(plan ? { plan } : {}) };
+  const providerOrgId = providerOrgIdOf(openai?.chatgpt_account_id) ?? providerOrgIdOf(tokens?.account_id);
+  return {
+    ...(email ? { email } : {}),
+    ...(plan ? { plan } : {}),
+    ...(providerOrgId ? { providerOrgId } : {}),
+  };
 }
 
 /** `codex login status` (`Logged in using ChatGPT`, on either stream): signed in when it exits 0 and says so. */

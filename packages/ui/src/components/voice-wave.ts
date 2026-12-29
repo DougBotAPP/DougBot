@@ -35,7 +35,7 @@ const stillShape = (i: number, n: number) => 0.45 + 0.55 * Math.sin(((i + 0.5) /
 /**
  * Draws a recording's wave on a canvas in bars. Live: the newest bars at the right, quiet dots before the first sound,
  * so the line is never half empty. Still (for prefers-reduced-motion): bars that keep their places and only grow with
- * the latest level, nothing sliding. Otherwise the whole recording, played up to `progress`. Colors come from the
+ * the latest level, nothing sliding. Half: only the upper half, bars rising from a line. Otherwise the whole recording, played up to `progress`. Colors come from the
  * canvas's `--voice-on` and `--voice-off`.
  */
 export function drawVoiceWave(
@@ -46,7 +46,8 @@ export function drawVoiceWave(
     live = false,
     still = false,
     handle = false,
-  }: { progress?: number; live?: boolean; still?: boolean; handle?: boolean } = {},
+    half = false,
+  }: { progress?: number; live?: boolean; still?: boolean; handle?: boolean; half?: boolean } = {},
 ) {
   if (!canvas) return;
   const w = canvas.clientWidth;
@@ -89,10 +90,11 @@ export function drawVoiceWave(
   }
   data.forEach((v, i) => {
     const bar = Math.max(3, Math.min(h, v * h));
+    const top = half ? h - bar : (h - bar) / 2;
     g.fillStyle = live || x0 + i * (BAR + GAP) + BAR / 2 <= at ? on : off;
     g.beginPath();
-    if (g.roundRect) g.roundRect(x0 + i * (BAR + GAP), (h - bar) / 2, BAR, bar, 1.5);
-    else g.rect(x0 + i * (BAR + GAP), (h - bar) / 2, BAR, bar);
+    if (g.roundRect) g.roundRect(x0 + i * (BAR + GAP), top, BAR, bar, 1.5);
+    else g.rect(x0 + i * (BAR + GAP), top, BAR, bar);
     g.fill();
   });
   // Where the audio is, to grab and drag.

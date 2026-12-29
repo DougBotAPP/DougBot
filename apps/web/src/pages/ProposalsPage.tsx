@@ -6,6 +6,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   isOpen,
   memoryChange,
+  nextToDecide,
   proposalTarget,
   proposalTitle,
   proposalWhy,
@@ -79,7 +80,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
 
   const preferred = list.find((p) => p.agentId === agentId && p.status === "pending") ?? list[0];
   const current = list.find((p) => p.id === selected) ?? preferred;
-  // Pin the initial choice so deciding doesn't jump to another proposal.
+  // Pin the initial choice: a list that reorders on its own never changes what is open.
   useEffect(() => {
     if (!selected && preferred) setSelected(preferred.id);
   }, [selected, preferred]);
@@ -90,6 +91,20 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
     setEditing(false);
     setDraft(current?.after ?? "");
   }, [current?.id, current?.after]);
+
+  // Decided: the next one waiting on me opens in its place, unless another was opened meanwhile. One that failed stays.
+  const decideOpen = (p: Proposal, input: { decision: "accept" | "refuse"; text?: string }) => {
+    const next = nextToDecide(list, p.id);
+    decide.mutate(
+      { id: p.id, ...input },
+      {
+        onSuccess: () => {
+          if (next) setSelected((now) => (now === p.id ? next : now));
+        },
+        onError: onDecideError,
+      },
+    );
+  };
 
   const backAgent = agentId ? dir.agentById.get(agentId) : undefined;
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
@@ -308,9 +323,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                         size="sm"
                         disabled={decide.isPending}
                         loading={decide.isPending && decide.variables?.decision === "refuse"}
-                        onClick={() =>
-                          decide.mutate({ id: current.id, decision: "refuse" }, { onError: onDecideError })
-                        }
+                        onClick={() => decideOpen(current, { decision: "refuse" })}
                       >
                         {t("proposals.refuse")}
                       </Button>
@@ -319,14 +332,10 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                         variant="primary"
                         disabled={decide.isPending || (isText(current) && !draft.trim())}
                         onClick={() =>
-                          decide.mutate(
-                            {
-                              id: current.id,
-                              decision: "accept",
-                              text: editing && draft !== current.after ? draft : undefined,
-                            },
-                            { onError: onDecideError },
-                          )
+                          decideOpen(current, {
+                            decision: "accept",
+                            text: editing && draft !== current.after ? draft : undefined,
+                          })
                         }
                       >
                         {editing ? t("proposals.acceptEdited") : t("proposals.accept")}

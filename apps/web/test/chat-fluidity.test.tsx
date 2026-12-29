@@ -3,7 +3,7 @@ import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { MessageBody } from "@/chat/MessageBody";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -290,24 +290,26 @@ describe("a message's attachments", () => {
   const shape = (tile: HTMLElement) => ({
     tile: tile.classList.contains("artifact-tile"),
     media: tile.dataset.media ?? null,
-    kind: tile.dataset.kind === "video" ? "video" : null,
+    kind: ["video", "audio"].find((kind) => kind === tile.dataset.kind) ?? null,
     cover: [...tile.children].some((c) => c.classList.contains("artifact-tile__cover")),
-    name: tile.querySelector(".artifact-tile__foot .artifact-tile__title")?.textContent ?? null,
-    player: tile.querySelector(".ac-video--tile .ac-video__media") !== null,
+    name: tile.querySelector(".artifact-tile__title")?.textContent ?? null,
+    player: tile.querySelector(".ac-video--tile .ac-video__media, .artifact-tile__player .ac-audio") !== null,
   });
   const FILES: [string, string][] = [
     ["motor.zip", "application/zip"],
     ["tela.png", "image/png"],
     ["clipe.mp4", "video/mp4"],
     ["notas.pdf", "application/pdf"],
+    ["jingle.mp3", "audio/mpeg"],
   ];
 
-  test("each kind has its box before its details load: a file its cover and name, a picture its cover alone, a video its player's box", async () => {
-    const [zip, picture, video, pdf] = (await withFiles(FILES, true)).map(shape);
+  test("each kind has its box before its details load: a file its cover and name, a picture its cover alone, a video its player's box, a sound its name over its player", async () => {
+    const [zip, picture, video, pdf, sound] = (await withFiles(FILES, true)).map(shape);
     expect(zip).toEqual({ tile: true, media: null, kind: null, cover: true, name: "motor.zip", player: false });
     expect(picture).toEqual({ tile: true, media: "true", kind: null, cover: true, name: null, player: false });
     expect(video).toEqual({ tile: true, media: null, kind: "video", cover: false, name: null, player: true });
     expect(pdf).toEqual({ tile: true, media: null, kind: null, cover: true, name: "notas.pdf", player: false });
+    expect(sound).toEqual({ tile: true, media: null, kind: "audio", cover: false, name: "jingle.mp3", player: true });
     for (const tile of document.querySelectorAll(".artifact-cards > *")) {
       expect(tile.classList.contains("artifact-tile--loading")).toBe(true);
       expect(tile.getAttribute("aria-busy")).toBe("true");
@@ -330,6 +332,28 @@ describe("a message's attachments", () => {
     expect(marks()).toEqual(loading);
     expect(picture.dataset.loading).toBeUndefined();
     expect(document.querySelector(".ac-video")?.hasAttribute("data-ready")).toBe(false);
+  });
+
+  test("a sound plays on its message and in the viewer, Download beside it; one that can't play is a file's tile", async () => {
+    const [tile] = await withFiles([["jingle.mp3", "audio/mpeg"]]);
+    const sound = within(tile as HTMLElement);
+    expect(sound.getByRole("button", { name: "Tocar: jingle.mp3" })).toBeTruthy();
+    expect(sound.getByRole("slider", { name: "Posição do áudio" })).toBeTruthy();
+    expect(sound.getByRole("button", { name: /^Baixar/ })).toBeTruthy();
+    const media = tile?.querySelector("audio") as HTMLAudioElement;
+    expect(media.getAttribute("src")).toContain("version=1");
+    await act(async () => fireEvent.click(sound.getByRole("button", { name: "Abrir jingle.mp3" })));
+    await settle(6);
+    const inViewer = document.querySelector(".file-view--audio audio") as HTMLAudioElement;
+    expect(inViewer).not.toBeNull();
+    await act(async () => fireEvent.error(inViewer));
+    expect(document.querySelector(".file-view--audio")?.textContent).toBe(
+      "Sem prévia para este tipo de arquivo. Baixe para abrir.",
+    );
+    await act(async () => fireEvent.error(media));
+    const file = document.querySelector(".artifact-cards > *") as HTMLElement;
+    expect(shape(file)).toMatchObject({ cover: true, name: "jingle.mp3", player: false });
+    expect(file.querySelector(".artifact-tile__type")?.textContent).toBe("MP3");
   });
 
   test("a file whose name doesn't say what it is keeps a file's box, its name wrapping as it will", async () => {

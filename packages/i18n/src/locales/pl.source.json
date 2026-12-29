@@ -1,6 +1,12 @@
 {
   "shared": true,
   "changes": {
+    "aiCockpit.queueNextFor": {
+      "value": "Next in line only for {{origins}}"
+    },
+    "aiCockpit.queueOnlyFor": {
+      "value": "Only for {{origins}}"
+    },
     "chat.body.provider_failover_moved": {
       "value": "The {{from}} account ran into a provider error. I'm going on with the {{to}} account."
     },

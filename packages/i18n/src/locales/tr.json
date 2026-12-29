@@ -11829,6 +11829,8 @@
       "limited": "Sınırda",
       "signed_out": "Oturum kapalı"
     },
+    "queueNextFor": "Yalnızca şunlar için sırada: {{origins}}",
+    "queueOnlyFor": "Yalnızca şunlar için: {{origins}}",
     "roleIsolated": "Yalnızca yalıtılmış",
     "rolePaused": "Burada duraklatıldı",
     "ceilingLabel": "Uygulama içi kullanım tavanı",
