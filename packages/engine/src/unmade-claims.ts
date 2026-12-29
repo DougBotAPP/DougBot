@@ -5,6 +5,8 @@ import { type AppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { runAuthorityById } from "./authority";
 import { type LostInvitation, lostInvitations, stillTrying } from "./email/delivery";
 import { publishMessageCreated } from "./events";
+import { messageIdPartitionBounds, messageTimeFloorBound } from "./message-partition";
+import { messageAt } from "./message-place";
 import { messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { lineLocale } from "./requester";
@@ -1088,9 +1090,13 @@ export async function holdRefusedCheck(db: Executor, orgId: string, runId: strin
 export async function releaseHeldLine(deps: { db: Database; pubsub?: PubSub }, orgId: string, cardMessageId: string) {
   try {
     const [card] = await deps.db
-      .select({ runId: messages.agentRunId, card: sql<Card>`${messages.meta}->'actionCard'` })
+      .select({
+        runId: messages.agentRunId,
+        createdAt: messages.createdAt,
+        card: sql<Card>`${messages.meta}->'actionCard'`,
+      })
       .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, cardMessageId)));
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, cardMessageId), messageIdPartitionBounds(cardMessageId)));
     if (!card?.runId) return;
     if ((await unmadeOf(deps.db, orgId, card.runId)).waiting.size > 0) return;
     // The address a card just emailed again, and the mail server took.
@@ -1107,6 +1113,7 @@ export async function releaseHeldLine(deps: { db: Database; pubsub?: PubSub }, o
         and(
           eq(messages.orgId, orgId),
           eq(messages.agentRunId, card.runId),
+          messageTimeFloorBound(card.createdAt),
           isNull(messages.deletedAt),
           sql`not (${messages.meta} ? 'actionCard')`,
         ),
@@ -1127,7 +1134,7 @@ export async function releaseHeldLine(deps: { db: Database; pubsub?: PubSub }, o
       const [row] = await deps.db
         .update(messages)
         .set({ body })
-        .where(and(eq(messages.orgId, orgId), eq(messages.id, reply.id), eq(messages.body, reply.body)))
+        .where(and(eq(messages.orgId, orgId), messageAt(reply.id, reply.createdAt), eq(messages.body, reply.body)))
         .returning();
       if (row && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(row), { activity: false });
     }

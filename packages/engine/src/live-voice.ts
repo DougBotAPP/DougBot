@@ -81,6 +81,7 @@ import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wallet";
 import { runOfMessage } from "./message-answer";
+import { messageIdPartitionBounds } from "./message-partition";
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -2667,7 +2668,9 @@ export async function maybeAutoShareCallScreen(
   const [msg] = await deps.db
     .select({ meta: messages.meta })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, triggerMessageId)))
+    .where(
+      and(eq(messages.orgId, orgId), eq(messages.id, triggerMessageId), messageIdPartitionBounds(triggerMessageId)),
+    )
     .limit(1);
   if ((msg?.meta as { via?: unknown } | null | undefined)?.via !== "call") return { shared: false };
   if (requireBrowserOnDesktop && !(await browserOnDesktop(deps.db, orgId, agentId))) return { shared: false };

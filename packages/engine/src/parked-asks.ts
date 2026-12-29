@@ -32,6 +32,7 @@ import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
 import { cutText, fromNow, pgSafeJson, stringsOf } from "./format";
 import type { Judge } from "./judge";
+import { messageIdPartitionBounds } from "./message-partition";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { notifyCatchUpClosed, notifyCatchUpClosedAsker } from "./notification-producers";
 import { openRequestsOf } from "./open-requests";
@@ -784,7 +785,14 @@ export function createReleaseAsksToolSource(deps: { pubsub?: PubSub } = {}): Too
         const asks = await ctx.db
           .select({ id: messages.id, userId: messages.authorUserId })
           .from(messages)
-          .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, held), eq(messages.authorType, "person")));
+          .where(
+            and(
+              eq(messages.orgId, ctx.orgId),
+              inArray(messages.id, held),
+              messageIdPartitionBounds(held),
+              eq(messages.authorType, "person"),
+            ),
+          );
         const ids = asks.map((a) => a.id);
         if (ids.length === 0) continue;
         const askers = [...new Set(asks.flatMap((a) => (a.userId ? [a.userId] : [])))];

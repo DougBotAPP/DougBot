@@ -5,6 +5,7 @@ import type { BrainKind, SteerMessage, SteerReply } from "./brains/types";
 import { attachedLine, taskNotice } from "./context";
 import { publishChannelEvent } from "./events";
 import { hiddenInReport } from "./hidden-instructions";
+import { messageIdPartitionBounds } from "./message-partition";
 import { isHeadsUp, realReplyIds } from "./notices";
 import { hiddenInPageRef } from "./page-ref";
 import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
@@ -260,6 +261,7 @@ export async function returnToInbox(db: Database, pubsub: PubSub | undefined, ru
         and(
           eq(messages.orgId, run.orgId),
           inArray(messages.id, ids),
+          messageIdPartitionBounds(ids),
           sql`${messages.meta}->'stopOfRunIds' @> to_jsonb(${run.id}::text)`,
         ),
       );

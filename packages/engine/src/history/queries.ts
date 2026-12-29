@@ -24,6 +24,7 @@ import { runAuthorityForHeader, UUID } from "../authority";
 import { blockShows } from "../block-state";
 import { inSessionSql, type SessionWindow, sessionWindowAt } from "../conversation-sessions";
 import { isAgentOnlyDm } from "../dms";
+import { messageDatesPartitionBounds, messageIdPartitionBounds } from "../message-partition";
 import { quietNoticeSql } from "../notices";
 import { getMembership } from "../organizations";
 import { isRoutineRoomKey, routineRoomKey } from "../routine-brief";
@@ -418,11 +419,19 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
     if (!UUID.test(anchorId)) throw new HistoryReferenceUnavailable();
     // A direct read can check the id in its one scoped query. Check an agent-only DM's reader up front too.
     if (!singleMessage || scope.dmReads) {
+      const anchorBound = messageIdPartitionBounds(anchorId);
       [cursor] = await db
         .select({ id: messages.id, at: storedTime })
         .from(messages)
-        .where(and(allowed, eq(messages.id, anchorId)))
+        .where(and(allowed, eq(messages.id, anchorId), anchorBound))
         .limit(1);
+      if (!cursor && anchorBound) {
+        [cursor] = await db
+          .select({ id: messages.id, at: storedTime })
+          .from(messages)
+          .where(and(allowed, eq(messages.id, anchorId)))
+          .limit(1);
+      }
       if (!cursor || (scope.dmReads && !(await scope.dmReads.ofMessages([cursor.id]))))
         throw new HistoryReferenceUnavailable();
     }
@@ -448,29 +457,37 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
   const userNameMap = new Map<string, string>();
   const agentNameMap = new Map<string, string>();
   while (collected.length < targetCount) {
+    const singleBound =
+      selection.messageId !== undefined && !cursor ? messageIdPartitionBounds(selection.messageId) : undefined;
     const keyset =
       selection.messageId !== undefined
-        ? eq(messages.id, selection.messageId)
+        ? cursor
+          ? and(eq(messages.id, selection.messageId), sql`${messages.createdAt} = ${cursor.at}::timestamptz`)
+          : eq(messages.id, selection.messageId)
         : cursor
           ? sql`${messages.createdAt} <= ${cursor.at}::timestamptz and
               (${messages.createdAt}, ${messages.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
           : undefined;
-    const rows = await db
-      .select({ row: messages, at: storedTime, userName: users.name, agentName: agents.name, handle: agents.handle })
-      .from(messages)
-      .leftJoin(users, eq(users.id, messages.authorUserId))
-      .leftJoin(agents, and(eq(agents.orgId, messages.orgId), eq(agents.id, messages.authorAgentId)))
-      .where(
-        and(
-          allowed,
-          authorFilter,
-          selection.search?.after ? gte(messages.createdAt, sql`${selection.search.after}::timestamptz`) : undefined,
-          keyset,
-          selection.excludeIds?.length ? notInArray(messages.id, selection.excludeIds) : undefined,
-        ),
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(singleMessage ? 1 : batchSize);
+    const loadBatch = (bound: SQL | undefined) =>
+      db
+        .select({ row: messages, at: storedTime, userName: users.name, agentName: agents.name, handle: agents.handle })
+        .from(messages)
+        .leftJoin(users, eq(users.id, messages.authorUserId))
+        .leftJoin(agents, and(eq(agents.orgId, messages.orgId), eq(agents.id, messages.authorAgentId)))
+        .where(
+          and(
+            allowed,
+            authorFilter,
+            selection.search?.after ? gte(messages.createdAt, sql`${selection.search.after}::timestamptz`) : undefined,
+            keyset,
+            bound,
+            selection.excludeIds?.length ? notInArray(messages.id, selection.excludeIds) : undefined,
+          ),
+        )
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(singleMessage ? 1 : batchSize);
+    let rows = await loadBatch(singleBound);
+    if (singleBound && rows.length === 0) rows = await loadBatch(undefined);
 
     const readers = scope.dmReads;
     const checks = readers ? await Promise.all(rows.map(({ row }) => readers.ofMessages([row.id]))) : null;
@@ -641,7 +658,7 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
 export async function verifyEntriesUnchanged(
   db: Executor,
   scope: ConversationScope,
-  entries: readonly { id: string; body: string; editedAt: Date | null }[],
+  entries: readonly { id: string; body: string; editedAt: Date | null; createdAt?: Date }[],
 ): Promise<void> {
   const currentWindow = await sessionWindowAt(db, scope.orgId, scope.channelId, scope.runCreatedAt, scope.runId, {
     fresh: true,
@@ -653,10 +670,12 @@ export async function verifyEntriesUnchanged(
 
   const allowed = allowedMessagesSql({ ...scope, sessionWindow: currentWindow });
   const ids = entries.map((e) => e.id);
+  const entryDates = entries.every((e) => e.createdAt instanceof Date) ? entries.map((e) => e.createdAt as Date) : null;
+  const partitionBound = entryDates ? messageDatesPartitionBounds(entryDates) : undefined;
   const rows = await db
     .select({ id: messages.id, body: messages.body, editedAt: messages.editedAt })
     .from(messages)
-    .where(and(allowed, inArray(messages.id, ids)));
+    .where(and(allowed, inArray(messages.id, ids), partitionBound));
 
   if (rows.length !== entries.length) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);

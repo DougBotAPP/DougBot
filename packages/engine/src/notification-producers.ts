@@ -17,6 +17,7 @@ import { boardReadersAmong } from "./kanban-access";
 import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
+import { messageIdPartitionBounds, messageTimeFloorBound, threadRootPartitionBound } from "./message-partition";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
@@ -342,21 +343,31 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     here,
   );
   let threadLabel: string | undefined;
+  let threadFloor: Date | null = null;
   let rootRow: { authorUserId: string | null; body: string; meta: Record<string, unknown> } | null | undefined;
   const loadRoot = async () => {
     if (rootRow !== undefined) return rootRow;
-    const [r] = await db
+    const rootId = message.threadId as string;
+    const rootBound = !file ? messageIdPartitionBounds(rootId) : undefined;
+    let [r] = await db
       .select({ authorUserId: messages.authorUserId, body: messages.body, meta: messages.meta })
       .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, message.threadId as string)));
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, rootId), rootBound));
+    if (!r && rootBound) {
+      [r] = await db
+        .select({ authorUserId: messages.authorUserId, body: messages.body, meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, rootId)));
+    }
     rootRow = r ?? null;
     return rootRow;
   };
   if (message.threadId && !file) {
     const [t] = await db
-      .select({ title: threads.title })
+      .select({ title: threads.title, contextMoved: threads.contextMoved, contextFirstAt: threads.contextFirstAt })
       .from(threads)
       .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, message.threadId)));
+    if (t?.contextMoved && t.contextFirstAt) threadFloor = t.contextFirstAt;
     if (t?.title) {
       threadLabel = t.title;
     } else {
@@ -380,6 +391,9 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // A reply in a thread: the people in it (who started it or wrote in it).
   // A routine's answer reaches its creator as `routine_finished` instead.
   if (!message.threadId || meta.viaRoutine || saysNothingNew(meta)) return;
+  const replyPartitionBound = threadFloor
+    ? messageTimeFloorBound(threadFloor)
+    : threadRootPartitionBound(message.threadId);
   const [root, people, choices] = await Promise.all([
     loadRoot(),
     db
@@ -389,6 +403,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
         and(
           eq(messages.orgId, orgId),
           eq(messages.threadId, message.threadId),
+          replyPartitionBound,
           eq(messages.authorType, "person"),
           isNotNull(messages.authorUserId),
         ),
@@ -682,10 +697,30 @@ export async function rerouteApprovals(deps: NotificationDeps, orgId: string, us
         sql`(${approvals.ownerUserId} = ${userId} or ${approvals.approvers} -> 'userIds' @> to_jsonb(${userId}::text))`,
       ),
     );
+  // Distinct approval cards / standalone approvals touch disjoint notification groupKeys and can reroute concurrently;
+  // multiple pending approvals sharing one card keep their sequential order to avoid racing on the same groupKey.
+  const byGroup = new Map<string, ApprovalRow[]>();
   for (const row of rows) {
-    await resolveApprovalNotifications(deps, row);
-    await notifyNewcomers(deps, row);
+    const key = approvalGroupKey(row);
+    const group = byGroup.get(key);
+    if (group) group.push(row);
+    else byGroup.set(key, [row]);
   }
+  const groups = [...byGroup.values()];
+  let nextIndex = 0;
+  const concurrency = Math.min(8, groups.length);
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (nextIndex < groups.length) {
+        const group = groups[nextIndex++];
+        if (!group) break;
+        for (const row of group) {
+          await resolveApprovalNotifications(deps, row);
+          await notifyNewcomers(deps, row);
+        }
+      }
+    }),
+  );
 }
 
 /** Whoever is told about a waiting approval now (`notifiedIds`) and holds no item for its card yet gets one. */
@@ -723,6 +758,7 @@ async function issueFollowers(deps: NotificationDeps, issue: IssueRow) {
             and(
               eq(messages.orgId, issue.orgId),
               eq(messages.channelId, issue.conversationChannelId),
+              messageTimeFloorBound(issue.createdAt),
               isNotNull(messages.authorUserId),
             ),
           )

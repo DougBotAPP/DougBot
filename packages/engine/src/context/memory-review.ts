@@ -9,7 +9,8 @@ import { BudgetExceededError, ForbiddenError, NotFoundError, UsageCapExceededErr
 import { publishListChanged, publishMessageCreated } from "../events";
 import { checkGuardrailPause, formatGuardrailPauseMessage, GUARDRAIL_PAUSED_ERROR } from "../guardrails";
 import { isMemoryReviewLine } from "../learned-words";
-import { messagePosition, messagePositionOf } from "../message-place";
+import { messageIdPartitionBounds } from "../message-partition";
+import { messageAt, messagePosition, messagePositionOf } from "../message-place";
 import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -1230,6 +1231,7 @@ async function loadSkillSuggestionMessage(
       and(
         eq(messages.orgId, orgId),
         eq(messages.id, messageId),
+        messageIdPartitionBounds(messageId),
         eq(messages.authorType, "agent"),
         eq(messages.authorAgentId, agentId),
         isNull(messages.deletedAt),
@@ -1323,7 +1325,7 @@ export async function saveSkillSuggestion(
   await db
     .update(messages)
     .set({ meta: updatedMeta })
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, msg.id)));
+    .where(and(eq(messages.orgId, orgId), messageAt(msg.id, msg.createdAt)));
 
   const state = await ensureStateRow(db, { orgId, agentId, channelId: msg.channelId, threadId: msg.threadId });
   await postOrHoldNotice(
@@ -1361,7 +1363,7 @@ export async function dismissSkillSuggestion(
     await db
       .update(messages)
       .set({ meta: { ...meta, skillSuggestion: { ...sug, status: "dismissed" } } })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, msg.id)));
+      .where(and(eq(messages.orgId, orgId), messageAt(msg.id, msg.createdAt)));
   }
   return { dismissed: true };
 }
