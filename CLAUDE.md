@@ -19,7 +19,7 @@ There is one version of the app: `origin/main`, what production runs. A session 
 - Public code is AGPL-3.0-only except MIT `packages/setup`. Outside contributions require the same license and CLA. No `ee/` or cloud imports. Server modules must remain AGPL. Use env switches or separate services for Cloud (ADRs 0002, 0180).
 - Tenant tables have `org_id`. Keep keys server-side, encrypted per organization. Route model and MCP calls through the backend. Model calls use `packages/engine/src/gateway.ts` for budget enforcement and usage by org and agent (ADR 0007). The router never grants permissions.
 - Define env vars in `packages/config/src/schema.ts`, then `bun run docs:env`. Never edit committed migrations. Use `bun run db:generate <name>`.
-- Write an ADR for architecture changes. All files and comments are public. Cite ADRs or explain the reason directly. Omit private names, planning IDs and prototypes.
+- Write an ADR for architecture changes. All branches, commits, PRs, files and comments are public: use descriptive branch prefixes (`feat/`, `fix/`, `perf/`, `chore/`), cite ADRs or explain the reason directly, and omit internal tool/project names, planning IDs and prototypes.
 
 ## Verification
 

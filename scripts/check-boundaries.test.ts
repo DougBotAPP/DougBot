@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { agentGuideIssues, CLIENT_PACKAGES, clientImports, internalNotes, isPrivate } from "./check-boundaries";
+import {
+  agentGuideIssues,
+  CLIENT_PACKAGES,
+  clientImports,
+  internalNotes,
+  isPrivate,
+  publicBranchIssues,
+} from "./check-boundaries";
 
 test("only the listed docs, the prototypes and the team's rules are forbidden here", () => {
   for (const path of [
@@ -192,4 +199,12 @@ test("agent guides have a byte budget and lead to one searchable reference", () 
   files["GEMINI.md"] = "@old.md";
   files[".github/code-map.md"] = "";
   expect(check()).toHaveLength(3);
+});
+
+test("public PR branch names cannot contain internal tool or project names", () => {
+  const internal = new Set(["secrettool", "oldname"].map((w) => createHash("sha256").update(w).digest("hex")));
+  expect(publicBranchIssues("feat/lean-mcp-orchestration", internal)).toEqual([]);
+  expect(publicBranchIssues("secrettool/my-feature", internal)).toHaveLength(1);
+  expect(publicBranchIssues("feat/compare-oldname-speed", internal)).toHaveLength(1);
+  expect(publicBranchIssues("", internal)).toEqual([]);
 });
