@@ -18,6 +18,7 @@ import { audienceSql } from "./audience";
 import { fromMeeting, messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
+import { MAX_TASK_TURNS, taskLaneCapacity } from "./cli-session/lanes";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
 import { dmAgents, isAgentOnlyDm } from "./dms";
@@ -51,7 +52,7 @@ const { agentConsultations, agents, agentWorks, channelMembers, channels, agentR
 export const INBOX_JOB = "agent_inbox.deliver";
 
 /** Default concurrent non-main-person-DM runs per agent (docs/adr/doug-0090-agent-handoff-contract.md). */
-export const AGENT_TASK_LIMIT_DEFAULT = 4;
+export const AGENT_TASK_LIMIT_DEFAULT = MAX_TASK_TURNS;
 
 /** How often a parked wake looks whether its agent has left the computer's line. */
 export const INBOX_LOOK_MS = 30_000;
@@ -321,23 +322,8 @@ export async function startOrJoinRun(
   const isMainPersonDm = !options.background && !message.threadId && chan?.kind === "dm" && !isAgentOnlyDm(chan);
   if (!isMainPersonDm) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`task_limit:${message.orgId}:${agentId}`}))`);
-    const [limitRow] = rowsOf<{ task_limit: number | null; active_count: number }>(
-      await tx.execute(sql`select
-        (select a.task_limit from ${agents} a where a.org_id = ${message.orgId}::uuid and a.id = ${agentId}::uuid) as task_limit,
-        (select count(*)::int from ${agentRuns} r
-          join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
-          where r.org_id = ${message.orgId}::uuid
-            and r.agent_id = ${agentId}::uuid
-            and r.status in ('queued', 'running')
-            and not (
-              r.background = false
-              and c.kind = 'dm'
-              and coalesce(c.dm_key, '') like '%u:%'
-              and r.thread_root_id = r.trigger_message_id
-            )) as active_count`),
-    );
-    const taskLimit = Math.max(1, Number(limitRow?.task_limit ?? AGENT_TASK_LIMIT_DEFAULT));
-    if (Number(limitRow?.active_count ?? 0) >= taskLimit) {
+    const { available } = await taskLaneCapacity(tx, message.orgId, agentId);
+    if (available === 0) {
       const look = options.park ?? 1;
       await enqueue(tx, {
         orgId: message.orgId,

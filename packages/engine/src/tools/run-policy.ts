@@ -198,6 +198,9 @@ const ELSEWHERE = new Set([
   "ask_agent",
   "tell_agent",
   "interrupt_agent",
+  "delegate_task",
+  "steer_child",
+  "cancel_child",
   "retry_thread",
   "schedule_reminder",
   "schedule_once",
@@ -262,6 +265,9 @@ const ROUTINE_REACH = new Set([
   "ask_agent",
   "tell_agent",
   "interrupt_agent",
+  "delegate_task",
+  "steer_child",
+  "cancel_child",
   "retry_thread",
 ]);
 
@@ -375,6 +381,8 @@ const HERE = new Set([
 
 /** Reads under a scope that also writes, by name. */
 const READS = new Set([
+  "orchestrator_capabilities",
+  "task_status",
   // Where a changed value is still used (`impact-review.ts`): finds, changes nothing.
   "trace_change",
   // The house's audio bank: a list of recorded sounds and tracks, nothing written (docs/adr/doug-0136).

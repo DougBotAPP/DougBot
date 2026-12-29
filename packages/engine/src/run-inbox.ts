@@ -706,7 +706,14 @@ async function handOn(
           ),
         )
         .orderBy(asc(messages.createdAt))
-    ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
+    ).filter(
+      (m) =>
+        !(
+          betweenAgents &&
+          (m.meta.delegatedSteer === run.id ||
+            (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply")
+        ),
+    );
     // The trigger: the last person's message, else the last notice (a routine's report, another agent's
     // answer: events the agent must act on), else another agent's call. The agent's own fast reply
     // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by

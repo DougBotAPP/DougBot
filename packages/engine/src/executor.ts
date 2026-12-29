@@ -477,6 +477,8 @@ import {
   saysNothingNew,
 } from "./notification-producers";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
+import { resolveTarget, withOrchestratorTarget } from "./orchestrator/capabilities";
+import type { DelegationMetadata } from "./orchestrator/types";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
@@ -2900,8 +2902,20 @@ async function executeRunInner(
   // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
   const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
   const planned = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
+  // Only an agent-authored assignment in a dedicated task conversation can select a target.
+  const delegation =
+    channelRow?.dmKey?.includes("|native:") && triggerMessage?.authorType === "agent"
+      ? (triggerMessage.meta.delegation as DelegationMetadata | undefined)
+      : undefined;
+  let delegated: Agent | undefined;
+  if (planned && delegation?.target.brain) {
+    const person = (await runAuthority(db, run)).personId;
+    const target = await resolveTarget(db, planned, person, delegation.target).catch(() => null);
+    if (!target) return fail("Delegated AI target unavailable");
+    delegated = withOrchestratorTarget(planned, target);
+  }
   // A retry on another model or account (`retryRun`): that choice thinks for this run only.
-  const agent = withRetryChoice(planned, transcript?.retryWith);
+  const agent = delegated ?? withRetryChoice(planned, transcript?.retryWith);
   if (
     fresh &&
     needsContext &&
@@ -5019,6 +5033,7 @@ async function executeRunInner(
     });
   brainPlan = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
     mayResumeWith,
+    ...(delegated ? { thinker: delegated } : {}),
     asker,
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
