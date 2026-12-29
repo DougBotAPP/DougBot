@@ -358,16 +358,31 @@ test("query errors and transaction rollbacks propagate cleanly without poisoning
 
 test("slice budget resets after an idle event-loop turn so separate short bursts do not yield unnecessarily", async () => {
   const queryText = "select id, label from boot_items where org_id = $1 and id = $2";
-  // Two separate bursts of 10 fast reads separated by an idle turn: each stays within one slice (only the 1
-  // turn-end reset immediate per burst, zero mid-burst yield handoffs).
-  await nextTurn();
-  const burst1 = await countImmediates(async () => {
-    for (let i = 1; i <= 10; i++) await pg.query(queryText, ["org-1", i]);
-  });
-  await nextTurn();
-  const burst2 = await countImmediates(async () => {
-    for (let i = 11; i <= 20; i++) await pg.query(queryText, ["org-1", i]);
-  });
-  expect(burst1.immediates).toBeLessThanOrEqual(2);
-  expect(burst2.immediates).toBeLessThanOrEqual(2);
+  // Freeze performance.now so this test verifies the idle-turn op-counter reset deterministically without
+  // depending on CI runner CPU speed: two bursts of 10 reads separated by an idle turn each stay under
+  // MAX_OPS_BEFORE_YIELD (16) and schedule only the single unref'd turn-end reset immediate (0 mid-burst yields),
+  // whereas an unseparated burst of 20 crosses 16 and triggers a mid-burst yield.
+  const realNow = performance.now.bind(performance);
+  let clock = realNow();
+  performance.now = () => clock;
+  try {
+    await nextTurn();
+    const burst1 = await countImmediates(async () => {
+      for (let i = 1; i <= 10; i++) await pg.query(queryText, ["org-1", i]);
+    });
+    await nextTurn();
+    const burst2 = await countImmediates(async () => {
+      for (let i = 11; i <= 20; i++) await pg.query(queryText, ["org-1", i]);
+    });
+    await nextTurn();
+    const combined = await countImmediates(async () => {
+      for (let i = 1; i <= 20; i++) await pg.query(queryText, ["org-1", i]);
+    });
+    expect(burst1.immediates).toBe(1);
+    expect(burst2.immediates).toBe(1);
+    expect(combined.immediates).toBeGreaterThan(2);
+  } finally {
+    clock = realNow();
+    performance.now = realNow;
+  }
 });
