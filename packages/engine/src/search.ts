@@ -6,6 +6,7 @@ import {
   type SearchIndexResolver,
   type SearchKind,
   type SearchQuery,
+  type SearchRerankQuery,
   SearchTimeoutError,
 } from "@dougbot/adapters";
 import {
@@ -497,12 +498,39 @@ export async function searchVisible(
     sort: input.sort,
     signal: input.signal,
   };
-  // When `minTextRank` is set, vector matches outside full-text matches are discarded: run full-text first so 0 or 1
-  // text hits avoid paying for an external embedding API call + HNSW scan.
+  // When `minTextRank` is set, vector matches outside full-text matches are discarded: run full-text once (up to the
+  // full 50-row RRF pool) so 0 or 1 text hits skip embedding altogether, and >= 2 hits rerank those exact candidate
+  // IDs via PK lookup instead of repeating FTS and running a discarded org-wide HNSW scan.
   if (input.minTextRank && input.text.trim() && (input.sort ?? "relevance") === "relevance") {
     input.signal?.throwIfAborted();
-    const textOnly = await searchBounded(index, { ...queryBase, embedding: null });
-    if (textOnly.length <= 1) return textOnly;
+    const limit = Math.min(input.limit ?? 20, 100);
+    const textOnly = await searchBounded(index, { ...queryBase, limit: Math.max(limit, 50), embedding: null });
+    if (textOnly.length <= 1) return textOnly.slice(0, limit);
+    const embedded = await deps.gateway
+      .embed({
+        orgId: input.orgId,
+        texts: [input.text],
+        inputType: "query",
+        kinds: input.messages ? ["message"] : input.kinds,
+      })
+      .catch(() => null);
+    input.signal?.throwIfAborted();
+    const vector = embedded?.vectors[0];
+    if (!vector) return textOnly.slice(0, limit);
+    if (index.rerank) {
+      return searchBoundedRerank(index.rerank.bind(index), {
+        candidates: textOnly,
+        embedding: vector,
+        embeddingModel: embedded.model,
+        limit,
+        signal: input.signal,
+      });
+    }
+    return searchBounded(index, {
+      ...queryBase,
+      embedding: vector,
+      embeddingModel: embedded.model,
+    });
   }
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
   const embedded =
@@ -531,6 +559,19 @@ export async function searchVisible(
 async function searchBounded(index: SearchIndex, q: SearchQuery): Promise<SearchHit[]> {
   try {
     return await index.query(q);
+  } catch (e) {
+    if (e instanceof SearchTimeoutError)
+      throw new ValidationError("The search took too long. Try more specific words.", "search.timeout");
+    throw e;
+  }
+}
+
+async function searchBoundedRerank(
+  rerank: NonNullable<SearchIndex["rerank"]>,
+  q: SearchRerankQuery,
+): Promise<SearchHit[]> {
+  try {
+    return await rerank(q);
   } catch (e) {
     if (e instanceof SearchTimeoutError)
       throw new ValidationError("The search took too long. Try more specific words.", "search.timeout");

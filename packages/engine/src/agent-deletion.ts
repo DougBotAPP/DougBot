@@ -1,4 +1,4 @@
-import { and, type Executor, eq, inArray, isNull, like, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { deletedHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -169,10 +169,17 @@ export async function eraseAgent(
       agentBudgetPeriods,
       budgetReservations,
       usageCapHolds,
-      channelMembers,
     ]) {
       await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.agentId, agentId)));
     }
+    // Uses `channel_members_agent_id_index` and returns the agent's channel IDs so DM archiving uses PK lookup instead
+    // of a leading-wildcard `dm_key LIKE '%a:...%'` scan over `channels`.
+    const memberChannelIds = (
+      await tx
+        .delete(channelMembers)
+        .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId)))
+        .returning({ channelId: channelMembers.channelId })
+    ).map((row) => row.channelId);
     await tx
       .update(approvals)
       .set({ status: "canceled", decidedAt: now })
@@ -181,18 +188,21 @@ export async function eraseAgent(
       .update(browserHandoffs)
       .set({ status: "cancelled", resolvedAt: now })
       .where(and(eq(browserHandoffs.agentId, agentId), inArray(browserHandoffs.status, ["pending", "active"])));
-    const dms = await tx
-      .update(channels)
-      .set({ archivedAt: now })
-      .where(
-        and(
-          eq(channels.orgId, orgId),
-          eq(channels.kind, "dm"),
-          isNull(channels.archivedAt),
-          like(channels.dmKey, `%a:${agentId}%`),
-        ),
-      )
-      .returning({ id: channels.id });
+    const dms =
+      memberChannelIds.length > 0
+        ? await tx
+            .update(channels)
+            .set({ archivedAt: now })
+            .where(
+              and(
+                eq(channels.orgId, orgId),
+                eq(channels.kind, "dm"),
+                isNull(channels.archivedAt),
+                inArray(channels.id, memberChannelIds),
+              ),
+            )
+            .returning({ id: channels.id })
+        : [];
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),

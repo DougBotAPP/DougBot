@@ -10,6 +10,7 @@ import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger } from "./trace";
+import { W22_PG18_PERF_STATEMENTS } from "./w22-pg18-perf";
 
 /**
  * Driver-agnostic database handle. A Postgres server goes through postgres.js; native mode
@@ -3679,6 +3680,7 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  ...W22_PG18_PERF_STATEMENTS,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3690,12 +3692,20 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   if (folder) return createPgliteDatabase(folder);
   const client = postgres(options.url, {
     max: options.poolMax,
+    // Reclaim idle burst connections so replicas do not hold PG backends and ProcArray slots for 30–60 min.
+    idle_timeout: 20,
+    // Fail fast on dead TCP paths instead of hanging for the 30s driver default.
+    connect_timeout: 10,
     // Silence "relation already exists, skipping" notices from migrations.
     onnotice: () => {},
+    // Keep `fetch_types: true` (default) on the main pool so raw `db.execute` array queries (`uuid[]`, `text[]`,
+    // `int4[]`, etc.) retain postgres.js's native OID array parsers; disable it on `listenClient` and `lock` below.
     // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
     // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
     // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
-    connection: { jit: "off" },
+    // `idle_in_transaction_session_timeout` bounds leaked/stalled transactions so they cannot pin the global VACUUM
+    // `xmin` horizon indefinitely; URL query params still override it.
+    connection: { jit: "off", idle_in_transaction_session_timeout: 30_000 },
   });
   const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
   serializeDates(client);
@@ -3703,13 +3713,27 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     db: db as unknown as Database,
     client,
     // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
-    // when its own heartbeat stops coming back.
-    listenClient: () => postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} }),
+    // when its own heartbeat stops coming back. No array queries run here, so skip `pg_type` catalog fetching.
+    listenClient: () =>
+      postgres(options.url, {
+        max: 1,
+        max_lifetime: null,
+        connect_timeout: 10,
+        keep_alive: 30,
+        fetch_types: false,
+        onnotice: () => {},
+      }),
     migrate: async () => {
       // On a connection of its own: with a pool of one, the migrations need that one. Never closed for its age, as
       // postgres.js closes an idle connection after 30 to 60 minutes: the lock is its session's, and a migration that
       // builds an index concurrently can wait that long behind a dump.
-      const lock = postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} });
+      const lock = postgres(options.url, {
+        max: 1,
+        max_lifetime: null,
+        connect_timeout: 10,
+        fetch_types: false,
+        onnotice: () => {},
+      });
       try {
         // Asked for again and again, never waited for: a session waiting inside `pg_advisory_lock` holds a snapshot
         // until the lock is its own, and a concurrent index build, in the process that has the lock, ends only when
