@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { useMemo } from "react";
 import { useTheme } from "@/ui/theme";
 
 /** The fade between two screens on the stage: shorter than the logo's move, so the move is what's seen. */
@@ -11,14 +12,14 @@ const STAGE_FADE_MS = 220;
  */
 export default function AuthLayout() {
   const { colors } = useTheme();
-  return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: "fade",
-        animationDuration: STAGE_FADE_MS,
-        contentStyle: { backgroundColor: colors.bg },
-      }}
-    />
+  const screenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      animation: "fade" as const,
+      animationDuration: STAGE_FADE_MS,
+      contentStyle: { backgroundColor: colors.bg },
+    }),
+    [colors.bg],
   );
+  return <Stack screenOptions={screenOptions} />;
 }

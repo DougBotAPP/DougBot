@@ -33,14 +33,33 @@ const PaneContext = createContext<Given | null>(null);
 export function usePane(): Pane {
   const window = useWindowDimensions();
   const pane = useContext(PaneContext);
-  return pane
-    ? { ...pane, fontScale: window.fontScale, scale: window.scale }
-    : { ...window, form: "phone", part: "page", beside: false, x: 0, home: false, side: 0 };
+  const width = pane ? pane.width : window.width;
+  const height = pane ? pane.height : window.height;
+  return useMemo(
+    () =>
+      pane
+        ? { ...pane, fontScale: window.fontScale, scale: window.scale }
+        : {
+            width,
+            height,
+            fontScale: window.fontScale,
+            scale: window.scale,
+            form: "phone",
+            part: "page",
+            beside: false,
+            x: 0,
+            home: false,
+            side: 0,
+          },
+    [pane, width, height, window.fontScale, window.scale],
+  );
 }
 
-/** The device's form, without following the size: for what only shows or hides. */
+/** The device's form and layout flags, without following the size: for what only shows or hides. */
 export const useForm = () => useContext(PaneContext)?.form ?? "phone";
 export const usePanePart = () => useContext(PaneContext)?.part ?? "page";
+export const usePaneHome = () => useContext(PaneContext)?.home ?? false;
+export const usePaneBeside = () => useContext(PaneContext)?.beside ?? false;
 
 interface RoomProps {
   width: number;

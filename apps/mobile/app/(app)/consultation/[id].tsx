@@ -1,4 +1,5 @@
 import { type ErrorBoundaryProps, useLocalSearchParams } from "expo-router";
+import { useMemo } from "react";
 import { ConsultationScreen } from "@/features/chat/ConsultationScreen";
 import { isSafeId } from "@/features/shared/logic";
 import { ScreenError } from "@/features/shared/ScreenError";
@@ -14,12 +15,13 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
  */
 export default function ConsultationRoute() {
   const { id, channel, group } = useLocalSearchParams<{ id: string; channel?: string; group?: string }>();
+  const groupIds = useMemo(() => (typeof group === "string" ? group.split(",").filter(isSafeId) : undefined), [group]);
   return (
     <ConsultationScreen
       key={id}
       consultationId={isSafeId(id) ? id : ""}
       channelId={isSafeId(channel) ? channel : ""}
-      group={typeof group === "string" ? group.split(",").filter(isSafeId) : undefined}
+      group={groupIds}
     />
   );
 }

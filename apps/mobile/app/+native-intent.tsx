@@ -17,11 +17,20 @@ import { pressTalk, talkHref } from "@/features/shortcuts/pending";
  * (docs/adr/doug-0126-talk-from-the-button.md): any site can open that link, so only one with a proof made on this
  * phone starts by itself; any other opens the same screen waiting for a tap.
  */
+/**
+ * Zero-import entry guards keep Metro's `inlineRequires` from loading `shortcuts/logic`, `doug-central/logic` and
+ * `links/app-links` (and their transitive icon/portal modules) on normal launches or non-matching deep links.
+ */
+const TALK_HINT = /talk/i;
+const CENTRAL_HINT = /central/i;
+const HTTP_HINT = /^https?:\/\//i;
+
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string {
   try {
+    if (!path || path === "/") return path;
     // The share extension opens the app with `dougbot://dataUrl=…` (expo-share-intent, the first scheme): "Compartilhar com…".
     if (path.includes("dataUrl=")) return SHARE_ROUTE;
-    const talk = talkFromUrl(path);
+    const talk = TALK_HINT.test(path) ? talkFromUrl(path) : null;
     if (talk) {
       // The proof is spent here, before any screen: it never reaches the app's history.
       const proved = talk.proof !== null && talkEntry.consume(talk.proof);
@@ -31,12 +40,12 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     }
     // Doug Central (`dougbot://central?ws=…`, the website's `/central`): its screen, `ws` only when it is an id
     // (docs/adr/doug-0212-doug-central.md); signed out, after the sign-in.
-    const central = centralFromUrl(path);
+    const central = CENTRAL_HINT.test(path) ? centralFromUrl(path) : null;
     if (central) {
       rememberLink(central);
       return central;
     }
-    const link = appLinkFromUrl(path);
+    const link = HTTP_HINT.test(path.trim()) ? appLinkFromUrl(path) : null;
     if (!link) return path;
     if ("web" in link) {
       openOwnPage(path);

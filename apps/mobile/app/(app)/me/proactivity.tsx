@@ -1,1 +1,5 @@
-export { ProactivityPage as default } from "@/features/me/ProactivityPage";
+import { ProactivityPage } from "@/features/me/ProactivityPage";
+
+export default function ProactivityRoute() {
+  return <ProactivityPage />;
+}

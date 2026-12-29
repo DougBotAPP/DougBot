@@ -170,12 +170,21 @@ function objectValue(shapes: Map<string, Shape>, body: string, depth: number): R
   return out;
 }
 
-/** The fields of a type, an interface's parents' included; null for what isn't an object type. */
-export function fieldsOf(
-  shapes: Map<string, Shape>,
-  type: string,
-  depth = 0,
-): Map<string, { type: string; optional: boolean }> | null {
+type FieldMap = Map<string, { type: string; optional: boolean }>;
+
+const fieldsCache = new WeakMap<Map<string, Shape>, Map<string, FieldMap | null>>();
+const elementCache = new WeakMap<Map<string, Shape>, Map<string, string | null>>();
+
+function cachedMap<V>(cache: WeakMap<Map<string, Shape>, Map<string, V>>, shapes: Map<string, Shape>): Map<string, V> {
+  let map = cache.get(shapes);
+  if (!map) {
+    map = new Map<string, V>();
+    cache.set(shapes, map);
+  }
+  return map;
+}
+
+function computeFieldsOf(shapes: Map<string, Shape>, type: string, depth: number): FieldMap | null {
   const t = type.trim().replace(/^readonly\s+/, "");
   if (depth > 6) return null;
   const union = splitTop(t, "|").filter((u) => u !== "null" && u !== "undefined");
@@ -184,28 +193,50 @@ export function fieldsOf(
   const inter = splitTop(one, "&");
   if (inter.length > 1) {
     const out = new Map<string, { type: string; optional: boolean }>();
-    for (const part of inter) for (const [k, v] of fieldsOf(shapes, part, depth + 1) ?? []) out.set(k, v);
+    for (const part of inter) for (const [k, v] of computeFieldsOf(shapes, part, depth + 1) ?? []) out.set(k, v);
     return out;
   }
   if (one.startsWith("{")) return fieldsOfBody(one);
   const shape = shapes.get(one.replace(/<[\s\S]*>$/, ""));
   if (!shape) return null;
-  if (shape.kind === "alias") return fieldsOf(shapes, shape.body, depth + 1);
+  if (shape.kind === "alias") return computeFieldsOf(shapes, shape.body, depth + 1);
   const out = new Map<string, { type: string; optional: boolean }>();
-  for (const parent of shape.extendsList) for (const [k, v] of fieldsOf(shapes, parent, depth + 1) ?? []) out.set(k, v);
+  for (const parent of shape.extendsList)
+    for (const [k, v] of computeFieldsOf(shapes, parent, depth + 1) ?? []) out.set(k, v);
   for (const [k, v] of fieldsOfBody(shape.body)) out.set(k, v);
   return out;
 }
 
-/** The element type of a list type (`X[]`, `Array<X>`), or null. */
-function elementOf(shapes: Map<string, Shape>, type: string): string | null {
+/** The fields of a type, an interface's parents' included; null for what isn't an object type. */
+export function fieldsOf(shapes: Map<string, Shape>, type: string, depth = 0): FieldMap | null {
+  if (depth === 0) {
+    const map = cachedMap(fieldsCache, shapes);
+    if (map.has(type)) return map.get(type) ?? null;
+    const computed = computeFieldsOf(shapes, type, 0);
+    map.set(type, computed);
+    return computed;
+  }
+  return computeFieldsOf(shapes, type, depth);
+}
+
+function computeElementOf(shapes: Map<string, Shape>, type: string, depth: number): string | null {
+  if (depth > 6) return null;
   const t = splitTop(type.trim().replace(/^readonly\s+/, ""), "|").filter((u) => u !== "null" && u !== "undefined")[0];
   if (!t) return null;
   if (t.endsWith("[]")) return t.slice(0, -2).replace(/^\((.*)\)$/, "$1");
   const m = t.match(/^(?:Readonly)?Array<([\s\S]+)>$/);
   if (m) return m[1] ?? null;
   const shape = shapes.get(t);
-  return shape?.kind === "alias" ? elementOf(shapes, shape.body) : null;
+  return shape?.kind === "alias" ? computeElementOf(shapes, shape.body, depth + 1) : null;
+}
+
+/** The element type of a list type (`X[]`, `Array<X>`), or null. */
+function elementOf(shapes: Map<string, Shape>, type: string): string | null {
+  const map = cachedMap(elementCache, shapes);
+  if (map.has(type)) return map.get(type) ?? null;
+  const computed = computeElementOf(shapes, type, 0);
+  map.set(type, computed);
+  return computed;
 }
 
 /**

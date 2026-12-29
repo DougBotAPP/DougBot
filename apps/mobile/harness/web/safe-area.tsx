@@ -5,7 +5,7 @@
  * its camera at one side). Never
  * in a build (metro.config.js `HARNESS_WEB`).
  */
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Dimensions } from "react-native";
 // Resolved to the library itself: the alias skips what is imported from harness/.
 import {
@@ -26,12 +26,15 @@ export const HARNESS_INSETS = {
   right: Number(query?.get("right")) || 0,
 };
 
+const HARNESS_CORNER_INSETS = { vertical: HARNESS_INSETS, horizontal: HARNESS_INSETS };
+
 export function SafeAreaProvider({ children }: { children?: ReactNode }) {
   const { width, height } = Dimensions.get("window");
+  const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height]);
   return (
-    <SafeAreaFrameContext.Provider value={{ x: 0, y: 0, width, height }}>
+    <SafeAreaFrameContext.Provider value={frame}>
       <SafeAreaInsetsContext.Provider value={HARNESS_INSETS}>
-        <SafeAreaCornerAdaptedInsetsContext.Provider value={{ vertical: HARNESS_INSETS, horizontal: HARNESS_INSETS }}>
+        <SafeAreaCornerAdaptedInsetsContext.Provider value={HARNESS_CORNER_INSETS}>
           {children}
         </SafeAreaCornerAdaptedInsetsContext.Provider>
       </SafeAreaInsetsContext.Provider>
