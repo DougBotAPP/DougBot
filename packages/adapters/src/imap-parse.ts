@@ -4,7 +4,7 @@
  * mapping. No sockets here, so all of it is unit-tested without a server.
  */
 import type { MessageStructureObject, SearchObject } from "imapflow";
-import { type AddressObject, type EmailAddress, simpleParser } from "mailparser";
+import type { AddressObject, EmailAddress, ParsedMail, SimpleParserOptions, Source } from "mailparser";
 import { htmlToText } from "./html-text";
 import {
   type MailAddress,
@@ -17,6 +17,13 @@ import {
   type MailSummary,
   type MailTestError,
 } from "./mail";
+
+let cachedSimpleParser: typeof import("mailparser").simpleParser | undefined;
+
+async function simpleParser(source: Source, options?: SimpleParserOptions): Promise<ParsedMail> {
+  cachedSimpleParser ??= (await import("mailparser")).simpleParser;
+  return cachedSimpleParser(source, options);
+}
 
 /** Parsed text is capped here (a model never needs more of one message). */
 export const MAX_TEXT_CHARS = 200_000;

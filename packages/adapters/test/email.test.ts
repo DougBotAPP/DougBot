@@ -257,15 +257,26 @@ describe("SMTP sender", () => {
     }
   });
 
-  test("smtp:// requires STARTTLS unless the URL opts out", () => {
-    const created = spyOn(nodemailer, "createTransport");
-    try {
-      createSmtpEmailSender({ url: "smtp://u:p@smtp.example.com:587", from: "f@x.y" });
-      createSmtpEmailSender({ url: "smtp://relay.internal:25?requireTLS=false", from: "f@x.y" });
-      const requireTLS = created.mock.results.map(
-        (r) =>
-          (r.value as unknown as { transporter: { options: { requireTLS?: boolean } } }).transporter.options.requireTLS,
+  test("smtp:// requires STARTTLS unless the URL opts out", async () => {
+    const realCreateTransport = nodemailer.createTransport.bind(nodemailer);
+    const requireTLS: (boolean | undefined)[] = [];
+    const created = spyOn(nodemailer, "createTransport").mockImplementation(((
+      ...args: Parameters<typeof nodemailer.createTransport>
+    ) => {
+      const transport = realCreateTransport(...args);
+      requireTLS.push(
+        (transport as unknown as { transporter: { options: { requireTLS?: boolean } } }).transporter.options.requireTLS,
       );
+      transport.sendMail = (async () => ({ messageId: "<stub@example.com>" })) as typeof transport.sendMail;
+      return transport;
+    }) as typeof nodemailer.createTransport);
+    try {
+      const tlsSender = createSmtpEmailSender({ url: "smtp://u:p@smtp.example.com:587", from: "f@x.y" });
+      await tlsSender.send(msg);
+      // Subsequent sends reuse the cached transport.
+      await tlsSender.send(msg);
+      await createSmtpEmailSender({ url: "smtp://relay.internal:25?requireTLS=false", from: "f@x.y" }).send(msg);
+      expect(created).toHaveBeenCalledTimes(2);
       expect(requireTLS).toEqual([true, false]);
     } finally {
       created.mockRestore();

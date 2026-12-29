@@ -91,6 +91,35 @@ const NOT_A_MODEL = new Set([EXTRA_USAGE_LABEL, "OAuth apps"]);
 /** A model's own quota: an `other` window named for a model or a group of them (Claude's `model_scoped`, Antigravity's groups). */
 const modelOwn = (w: { kind: string; label?: string }) => w.kind === "other" && !!w.label && !NOT_A_MODEL.has(w.label);
 
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** Parses a trailing `\s*·\s*(5h|7d)$` suffix in O(trailing whitespace) without regex backtracking. */
+function parseQuotaSuffix(label: string): { prefixEnd: number; kind: "five_hour" | "seven_day" } | null {
+  let kind: "five_hour" | "seven_day";
+  if (label.endsWith("5h")) kind = "five_hour";
+  else if (label.endsWith("7d")) kind = "seven_day";
+  else return null;
+  let i = label.length - 2;
+  while (i > 0 && isWsCode(label.charCodeAt(i - 1))) i--;
+  if (i === 0 || label.charCodeAt(i - 1) !== 0x00b7) return null;
+  i--;
+  while (i > 0 && isWsCode(label.charCodeAt(i - 1))) i--;
+  return { prefixEnd: i, kind };
+}
+
 /**
  * A model group's own quota as the runner names it (`<group> · 5h|7d`, the Antigravity CLI's groups): the group
  * ("Claude and GPT models" → "Claude and GPT") and the window it is. Null for any other window, a model's own week
@@ -101,9 +130,38 @@ export function modelQuota(w: { kind: string; label?: string }): {
   kind: "five_hour" | "seven_day";
 } | null {
   if (!modelOwn(w) || !w.label) return null;
-  const named = /^(.+?)\s*·\s*(5h|7d)$/.exec(w.label);
-  const group = named?.[1]?.replace(/\s+models?$/i, "").trim();
-  return group ? { group, kind: named?.[2] === "5h" ? "five_hour" : "seven_day" } : null;
+  const label = w.label;
+  const suffix = parseQuotaSuffix(label);
+  if (!suffix || suffix.prefixEnd === 0) return null;
+  for (let i = 0; i < suffix.prefixEnd; i++) {
+    const c = label.charCodeAt(i);
+    if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) return null;
+  }
+  let end = suffix.prefixEnd;
+  if (
+    end > 6 &&
+    (label.charCodeAt(end - 1) | 32) === 115 &&
+    (label.charCodeAt(end - 2) | 32) === 108 &&
+    (label.charCodeAt(end - 3) | 32) === 101 &&
+    (label.charCodeAt(end - 4) | 32) === 100 &&
+    (label.charCodeAt(end - 5) | 32) === 111 &&
+    (label.charCodeAt(end - 6) | 32) === 109 &&
+    isWsCode(label.charCodeAt(end - 7))
+  ) {
+    end -= 6;
+  } else if (
+    end > 5 &&
+    (label.charCodeAt(end - 1) | 32) === 108 &&
+    (label.charCodeAt(end - 2) | 32) === 101 &&
+    (label.charCodeAt(end - 3) | 32) === 100 &&
+    (label.charCodeAt(end - 4) | 32) === 111 &&
+    (label.charCodeAt(end - 5) | 32) === 109 &&
+    isWsCode(label.charCodeAt(end - 6))
+  ) {
+    end -= 5;
+  }
+  const group = label.slice(0, end).trim();
+  return group ? { group, kind: suffix.kind } : null;
 }
 
 /**
@@ -111,14 +169,17 @@ export function modelQuota(w: { kind: string; label?: string }): {
  * model it names (`Claude and GPT models · 7d` → claude, gpt; `Gemini 4 Argon · 7d` → gemini-4-argon; `Fable`)
  * found in the model's id.
  */
-const quotaOfModel = (label: string, model: string) =>
-  label
-    .toLowerCase()
-    .replace(/\s*·\s*(?:5h|7d)$/, "")
+const quotaOfModel = (label: string, model: string) => {
+  const lower = label.toLowerCase();
+  const suffix = parseQuotaSuffix(lower);
+  const base = suffix ? lower.slice(0, suffix.prefixEnd) : lower;
+  return base
     .replace(/\bmodels?\b/g, "")
-    .split(/\s+and\s+|,|\//)
-    .map((name) => name.trim().replace(/\s+/g, "-"))
+    .replace(/\s+/g, " ")
+    .split(/ and |,|\//)
+    .map((name) => name.trim().replaceAll(" ", "-"))
     .some((name) => name !== "" && model.includes(name));
+};
 const passed = (iso: string | undefined, now: number) => iso !== undefined && Date.parse(iso) <= now;
 
 /**

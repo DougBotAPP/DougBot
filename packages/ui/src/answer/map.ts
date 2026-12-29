@@ -18,18 +18,32 @@ export function mercator(lat: number, lng: number, z: number): { x: number; y: n
 /** The view that shows every place in a `width` × `height` box with room around them: its center and zoom. */
 export function fitView(places: readonly { lat: number; lng: number }[], width: number, height: number) {
   const pad = 56;
+  let minUx = Number.POSITIVE_INFINITY;
+  let maxUx = Number.NEGATIVE_INFINITY;
+  let minUy = Number.POSITIVE_INFINITY;
+  let maxUy = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i] as { lat: number; lng: number };
+    const ux = (p.lng + 180) / 360;
+    const clampedLat = p.lat < -85 ? -85 : p.lat > 85 ? 85 : p.lat;
+    const s = Math.sin((clampedLat * Math.PI) / 180);
+    const uy = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+    if (ux < minUx || Number.isNaN(ux)) minUx = ux;
+    if (ux > maxUx || Number.isNaN(ux)) maxUx = ux;
+    if (uy < minUy || Number.isNaN(uy)) minUy = uy;
+    if (uy > maxUy || Number.isNaN(uy)) maxUy = uy;
+  }
+  const maxW = width - 2 * pad;
+  const maxH = height - 2 * pad;
   let zoom = MAX_ZOOM;
   for (; zoom > 1; zoom--) {
-    const pts = places.map((p) => mercator(p.lat, p.lng, zoom));
-    const xs = pts.map((p) => p.x);
-    const ys = pts.map((p) => p.y);
-    if (Math.max(...xs) - Math.min(...xs) <= width - 2 * pad && Math.max(...ys) - Math.min(...ys) <= height - 2 * pad)
-      break;
+    const scale = TILE * 2 ** zoom;
+    if (maxUx * scale - minUx * scale <= maxW && maxUy * scale - minUy * scale <= maxH) break;
   }
   if (places.length === 1) zoom = Math.min(zoom, 15);
-  const pts = places.map((p) => mercator(p.lat, p.lng, zoom));
-  const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
-  const cy = (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2;
+  const scale = TILE * 2 ** zoom;
+  const cx = (minUx * scale + maxUx * scale) / 2;
+  const cy = (minUy * scale + maxUy * scale) / 2;
   return { zoom, cx, cy };
 }
 

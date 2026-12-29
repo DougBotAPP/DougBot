@@ -346,11 +346,57 @@ export function missionSetupOf(meta: Message["meta"]): MissionSetupMeta | null {
   };
 }
 
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** First non-blank line starting at or after `from` in a non-empty `trimEnd()`-ed string. */
+function skipLeadingBlankLines(trimmed: string, from: number): string {
+  let i = from;
+  while (i < trimmed.length && isWsCode(trimmed.charCodeAt(i))) i++;
+  if (i >= trimmed.length) return "";
+  const nl = trimmed.lastIndexOf("\n", i - 1);
+  return trimmed.slice(nl < from ? from : nl + 1);
+}
+
 /** The last `n` non-empty lines of an error's output (the setup card shows only the end). */
 export function lastLines(text: string | null | undefined, n = 8): string {
-  const lines = (text ?? "").replace(/\s+$/, "").split("\n");
-  while (lines.length > 0 && !lines[0]?.trim()) lines.shift();
-  return lines.slice(-n).join("\n");
+  if (!text) return "";
+  const trimmed = text.trimEnd();
+  if (!trimmed) return "";
+  const count = Math.trunc(n);
+  if (count < 0) {
+    const lines = trimmed.split("\n");
+    while (lines.length > 0 && !lines[0]?.trim()) lines.shift();
+    return lines.slice(-count).join("\n");
+  }
+  if (count === 0 || !Number.isFinite(count)) return skipLeadingBlankLines(trimmed, 0);
+  let pos = trimmed.length;
+  let newlines = 0;
+  let cut = 0;
+  while (newlines < count) {
+    const nl = trimmed.lastIndexOf("\n", pos - 1);
+    if (nl < 0) return skipLeadingBlankLines(trimmed, 0);
+    newlines++;
+    cut = nl + 1;
+    pos = nl;
+  }
+  // If any non-whitespace character sits before `cut`, leading blank lines ended before the last `n` lines.
+  let probe = cut - 1;
+  while (probe >= 0 && isWsCode(trimmed.charCodeAt(probe))) probe--;
+  if (probe >= 0) return trimmed.slice(cut);
+  return skipLeadingBlankLines(trimmed, cut);
 }
 
 /** A commit as people may see it: the first 7 characters ("a1b2c3d"). */

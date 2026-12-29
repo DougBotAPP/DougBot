@@ -54,13 +54,22 @@ export function wrapSelection(value: string, start: number, end: number, marker:
     return { value: value.slice(0, start) + inner + value.slice(end), start, end: start + inner.length };
   }
   // Spaces around the selection stay outside the markers ("**word** ", never "**word **").
-  const lead = /^\s*/.exec(selected)?.[0] ?? "";
-  const trail = selected.trim() ? (/\s*$/.exec(selected)?.[0] ?? "") : "";
-  const core = selected.trim() ? selected.slice(lead.length, selected.length - trail.length) : placeholder;
-  const before = value.slice(0, start) + (selected.trim() ? lead : selected);
-  const next = `${before}${marker}${core}${marker}${trail}${value.slice(end)}`;
+  const trimStart = selected.trimStart();
+  const trimmed = trimStart.trimEnd();
+  if (!trimmed) {
+    const before = value.slice(0, start) + selected;
+    const next = `${before}${marker}${placeholder}${marker}${value.slice(end)}`;
+    const s = before.length + m;
+    return { value: next, start: s, end: s + placeholder.length };
+  }
+  const leadLen = selected.length - trimStart.length;
+  const trailLen = trimStart.length - trimmed.length;
+  const lead = leadLen > 0 ? selected.slice(0, leadLen) : "";
+  const trail = trailLen > 0 ? selected.slice(selected.length - trailLen) : "";
+  const before = value.slice(0, start) + lead;
+  const next = `${before}${marker}${trimmed}${marker}${trail}${value.slice(end)}`;
   const s = before.length + m;
-  return { value: next, start: s, end: s + core.length };
+  return { value: next, start: s, end: s + trimmed.length };
 }
 
 /** A fenced code block around the selection (on lines of its own), or the fences removed. */

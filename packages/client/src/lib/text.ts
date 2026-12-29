@@ -177,13 +177,94 @@ export function splitAtNames(text: string, names: readonly string[]): (string | 
 /** Where a shortened text may stop with nothing added: a sentence's end, or a line's. */
 const STOPS = /[.!?…](?=\s)|\n/g;
 
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function trimExcerptTail(s: string): string {
+  let e = s.length;
+  while (e > 0) {
+    const c = s.charCodeAt(e - 1);
+    if (c === 44 || c === 59 || c === 58 || isWsCode(c)) e--;
+    else break;
+  }
+  return e === s.length ? s : s.slice(0, e);
+}
+
+/**
+ * Finds a blank-line boundary outside fenced code at or after `minLen` so `excerpt` can skip parsing
+ * the rest of a long Markdown document. Mirrors `parseMarkdown`'s fence rules.
+ */
+function safeBlockBoundary(text: string, minLen: number): number {
+  let inFence = false;
+  let pos = 0;
+  const n = text.length;
+  while (pos < n) {
+    const nl = text.indexOf("\n", pos);
+    const end = nl < 0 ? n : nl;
+    let i = pos;
+    while (i < end && isWsCode(text.charCodeAt(i))) i++;
+    if (i === end) {
+      if (!inFence && end >= minLen) return end;
+    } else if (
+      i + 2 < end &&
+      text.charCodeAt(i) === 96 &&
+      text.charCodeAt(i + 1) === 96 &&
+      text.charCodeAt(i + 2) === 96
+    ) {
+      if (inFence) {
+        let j = i + 3;
+        while (j < end && isWsCode(text.charCodeAt(j))) j++;
+        if (j === end) inFence = false;
+      } else {
+        let hasTick = false;
+        for (let j = i + 3; j < end; j++) {
+          if (text.charCodeAt(j) === 96) {
+            hasTick = true;
+            break;
+          }
+        }
+        if (!hasTick) inFence = true;
+      }
+    }
+    if (nl < 0) break;
+    pos = nl + 1;
+  }
+  return -1;
+}
+
 /**
  * The start of a Markdown text in plain words (`plainLines`), in at most `lines` lines and `max` characters:
  * whole lines and sentences while they fit, so a full stop is never followed by an ellipsis. A first sentence
  * longer than that is cut at a word, with "…".
  */
 export function excerpt(text: string, max: number, lines = 3) {
-  const whole = plainLines(text).slice(0, lines).join("\n");
+  let extracted: string[] | null = null;
+  if (lines >= 0 && Number.isFinite(max) && text.length > Math.max(max * 8, 2048)) {
+    const cutAt = safeBlockBoundary(text, Math.max(max * 6, 1024));
+    if (cutAt > 0 && cutAt < text.length) {
+      const candidate = plainLines(text.slice(0, cutAt));
+      if (candidate.length >= lines) {
+        extracted = candidate;
+      } else {
+        let joinedLen = 0;
+        for (let i = 0; i < candidate.length; i++) joinedLen += (candidate[i]?.length ?? 0) + (i > 0 ? 1 : 0);
+        if (joinedLen > max) extracted = candidate;
+      }
+    }
+  }
+  const whole = (extracted ?? plainLines(text)).slice(0, lines).join("\n");
   if (whole.length <= max) return whole;
   let end = 0;
   for (const stop of whole.matchAll(STOPS)) {
@@ -194,7 +275,7 @@ export function excerpt(text: string, max: number, lines = 3) {
   if (end > 0) return whole.slice(0, end).trimEnd();
   const cut = whole.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
-  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
+  return `${trimExcerptTail(space > 0 ? cut.slice(0, space) : cut)}…`;
 }
 
 /** A name as a person types it to confirm: NFKC, without Unicode format characters (Cf), spaces collapsed, lower case. */
@@ -217,27 +298,18 @@ export const matchesName = (typed: string, name: string) => typedForm(typed) ===
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Controls, zero-width, bidi and tag characters: they change how text looks without being seen. */
-const INVISIBLE: readonly [from: number, to: number][] = [
-  [0x0, 0x1f],
-  [0x7f, 0x9f],
-  [0xad, 0xad],
-  [0x61c, 0x61c],
-  [0x180e, 0x180e],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2060, 0x206f],
-  [0xfeff, 0xfeff],
-  [0xe0000, 0xe007f],
-];
+const INVISIBLE_TEST_RE =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally matches C0/C1 control chars to make them visible
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/u;
+const INVISIBLE_REPL_RE =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally matches C0/C1 control chars to make them visible
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
 
 /** Text with every invisible character written out as `\u{…}`, so an address can't pass for another. */
 export const visibleText = (text: string) =>
-  [...text]
-    .map((c) => {
-      const code = c.codePointAt(0) ?? 0;
-      return INVISIBLE.some(([from, to]) => code >= from && code <= to) ? `\\u{${code.toString(16)}}` : c;
-    })
-    .join("");
+  INVISIBLE_TEST_RE.test(text)
+    ? text.replace(INVISIBLE_REPL_RE, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`)
+    : text;
 
 const oneSpaced = (text: string) => text.replace(/\s+/g, " ").trim();
 

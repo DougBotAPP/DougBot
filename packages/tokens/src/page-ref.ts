@@ -155,14 +155,82 @@ const positiveInt = (value: unknown, max = 1_000_000): number | undefined => {
   return Math.min(max, Math.floor(value));
 };
 
+const INPUT_FAST_RE = /<input/i;
+const INPUT_TAG_RE = /<input(?=[\s/>]|$)(?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)/gi;
+
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** Linear-time quote-aware attribute scanner that redacts `value=...` on an `<input>` tag. */
+function redactInputTag(tag: string): string {
+  const n = tag.length;
+  let out = "";
+  let last = 0;
+  let i = 0;
+  while (i < n) {
+    const c = tag.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      const close = tag.indexOf(c === 34 ? '"' : "'", i + 1);
+      i = close < 0 ? n : close + 1;
+      continue;
+    }
+    if (isWsCode(c)) {
+      const wsStart = i;
+      while (i < n && isWsCode(tag.charCodeAt(i))) i++;
+      if (
+        i + 5 <= n &&
+        (tag.charCodeAt(i) | 32) === 118 &&
+        (tag.charCodeAt(i + 1) | 32) === 97 &&
+        (tag.charCodeAt(i + 2) | 32) === 108 &&
+        (tag.charCodeAt(i + 3) | 32) === 117 &&
+        (tag.charCodeAt(i + 4) | 32) === 101
+      ) {
+        let j = i + 5;
+        while (j < n && isWsCode(tag.charCodeAt(j))) j++;
+        if (j < n && tag.charCodeAt(j) === 61) {
+          j++;
+          while (j < n && isWsCode(tag.charCodeAt(j))) j++;
+          if (j < n) {
+            const vc = tag.charCodeAt(j);
+            let valEnd = j;
+            if (vc === 34 || vc === 39) {
+              const close = tag.indexOf(vc === 34 ? '"' : "'", j + 1);
+              valEnd = close < 0 ? n : close + 1;
+            } else {
+              while (valEnd < n && !isWsCode(tag.charCodeAt(valEnd)) && tag.charCodeAt(valEnd) !== 62) valEnd++;
+            }
+            if (valEnd > j) {
+              out += `${tag.slice(last, wsStart)} value="[redacted]"`;
+              last = valEnd;
+              i = valEnd;
+              continue;
+            }
+          }
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return last === 0 ? tag : out + tag.slice(last);
+}
+
 /** A snippet may already end inside the input's value. Honor quoted > signs and redact through a missing end. */
 export function sanitizeOuterHtmlSnippet(raw: string): string {
-  return raw.replace(/<input(?=[\s/>]|$)(?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)/gi, (tag) =>
-    tag.replace(
-      /"[^"]*(?:"|$)|'[^']*(?:'|$)|(\s+value\s*=\s*)(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]+)/gi,
-      (match, attr) => (attr ? ' value="[redacted]"' : match),
-    ),
-  );
+  if (raw.length < 6 || !raw.includes("<") || !INPUT_FAST_RE.test(raw)) return raw;
+  return raw.replace(INPUT_TAG_RE, redactInputTag);
 }
 
 export function cleanViewport(raw: unknown, origin: Origin = "panel"): PageViewport | undefined {

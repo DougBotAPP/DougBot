@@ -4,10 +4,17 @@
  * signature both sides make, and the raw message read into what the engine keeps. No sockets, no database.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { type AddressObject, type EmailAddress, simpleParser } from "mailparser";
+import type { AddressObject, EmailAddress, ParsedMail, SimpleParserOptions, Source } from "mailparser";
 import { htmlToText } from "./html-text";
 import { MAX_TEXT_CHARS, snippetOf, toAddress } from "./imap-parse";
 import type { MailAddress } from "./mail";
+
+let cachedSimpleParser: typeof import("mailparser").simpleParser | undefined;
+
+async function simpleParser(source: Source, options?: SimpleParserOptions): Promise<ParsedMail> {
+  cachedSimpleParser ??= (await import("mailparser")).simpleParser;
+  return cachedSimpleParser(source, options);
+}
 
 /** The headers the Worker sends with each message. */
 export const AGENT_MAIL_HEADERS = {
