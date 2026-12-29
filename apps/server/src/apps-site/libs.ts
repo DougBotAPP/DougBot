@@ -8,14 +8,45 @@ import threeModule from "../../node_modules/three/build/three.module.js" with { 
  * as text so every build has them, the one with no `node_modules` too. An app's page runs at an opaque origin, so
  * reading them takes CORS, and they hold nothing: any origin may.
  */
-const FILES: Record<string, () => string> = {
-  [APP_LIBRARY_FILES.threeGlobal]: () => threeFiles().global,
+const FILES: Record<string, () => string | Promise<string>> = {
+  [APP_LIBRARY_FILES.threeGlobal]: () => minifyThreeGlobal(),
   [APP_LIBRARY_FILES.threeModule]: () => threeFiles().module,
   [APP_LIBRARY_FILES.chartGlobal]: () => chartGlobal.replace(/\n\/\/# sourceMappingURL=\S+\s*$/, "\n"),
   // The package's ES module is split over files and imports a second package: the global one already holds it all.
   [APP_LIBRARY_FILES.chartModule]: () =>
     "const Chart = globalThis.Chart;\nexport default Chart;\nexport { Chart };\nexport const { registerables, defaults } = Chart;\n",
 };
+
+/**
+ * Minifies Three.js's global bundle in memory via `Bun.build` (preserving exact `globalThis.THREE` exports without
+ * leaking globals), falling back to `threeFiles().global` if minification fails.
+ */
+export async function minifyThreeGlobal(
+  core = threeCore,
+  module = threeModule,
+  builder: typeof Bun.build = Bun.build,
+): Promise<string> {
+  try {
+    const built = await builder({
+      entrypoints: ["/virtual/three.global.js"],
+      files: {
+        "/virtual/three.global.js": 'import * as THREE from "./three.module.js"; globalThis.THREE = { ...THREE };',
+        "/virtual/three.module.js": module,
+        "/virtual/three.core.js": core,
+      },
+      minify: true,
+      target: "browser",
+      format: "iife",
+    });
+    if (built.success && built.outputs[0]) {
+      const minified = await built.outputs[0].text();
+      if (minified.length > 0) return minified;
+    }
+  } catch {
+    // Fall back to the unminified wrapper if bundling is unavailable or fails.
+  }
+  return threeFiles(core, module).global;
+}
 
 /**
  * Three.js comes as two ES modules and no script that sets a global, which is what an app's plain `<script>` needs. The
@@ -69,14 +100,10 @@ const HEADERS = {
 };
 /** Each made when first asked for and kept: most servers never serve the larger one. */
 const texts = new Map<string, string>();
+const pending = new Map<string, Promise<string>>();
 const gzipped = new Map<string, Uint8Array<ArrayBuffer>>();
 
-/** The library file at `name` (what follows `/_doug/lib/`), or null: there is no other. */
-export function appLibrary(name: string, acceptEncoding: string | null): Response | null {
-  const make = Object.hasOwn(FILES, name) ? FILES[name] : undefined;
-  if (!make) return null;
-  const text = texts.get(name) ?? make();
-  texts.set(name, text);
+function respond(name: string, text: string, acceptEncoding: string | null): Response {
   if (!/\bgzip\b/.test(acceptEncoding ?? "")) return new Response(text, { headers: HEADERS });
   let body = gzipped.get(name);
   if (!body) {
@@ -84,4 +111,29 @@ export function appLibrary(name: string, acceptEncoding: string | null): Respons
     gzipped.set(name, body);
   }
   return new Response(body, { headers: { ...HEADERS, "content-encoding": "gzip" } });
+}
+
+/** The library file at `name` (what follows `/_doug/lib/`), or null: there is no other. */
+export function appLibrary(name: string, acceptEncoding: string | null): Response | Promise<Response> | null {
+  const make = Object.hasOwn(FILES, name) ? FILES[name] : undefined;
+  if (!make) return null;
+  const cached = texts.get(name);
+  if (cached !== undefined) return respond(name, cached, acceptEncoding);
+  const inFlight = pending.get(name);
+  if (inFlight) return inFlight.then((text) => respond(name, text, acceptEncoding));
+  const made = make();
+  if (typeof made === "string") {
+    texts.set(name, made);
+    return respond(name, made, acceptEncoding);
+  }
+  const promise = made
+    .then((text) => {
+      texts.set(name, text);
+      return text;
+    })
+    .finally(() => {
+      if (pending.get(name) === promise) pending.delete(name);
+    });
+  pending.set(name, promise);
+  return promise.then((text) => respond(name, text, acceptEncoding));
 }

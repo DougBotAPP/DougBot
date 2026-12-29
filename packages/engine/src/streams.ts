@@ -151,8 +151,8 @@ interface OpenStream extends Stream {
   /** Bytes the person sent in the current second. */
   second: { start: number; bytes: number };
   timer?: ReturnType<typeof setTimeout>;
-  pinger?: ReturnType<typeof setInterval>;
-  checker?: ReturnType<typeof setInterval>;
+  /** Periodic access recheck currently in flight on this stream. */
+  checking: boolean;
 }
 
 /**
@@ -173,10 +173,66 @@ const PREVIEW_YIELD_RETRY_MS = 500;
 export function createStreamBroker(deps: StreamBrokerDeps) {
   const limits: Limits = { ...STREAM_LIMITS, ...deps.limits };
   const streams = new Map<string, OpenStream>();
+  /** Ready streams (paired with a runner data socket), served by the shared ping and access-recheck sweep timers. */
+  const readyStreams = new Set<OpenStream>();
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let recheckTimer: ReturnType<typeof setInterval> | null = null;
   /** Data sockets that haven't named their stream yet. */
   const waiting = new Set<RunnerLink>();
   /** Data sockets another part of the server took (`claim`). */
   const claimed = new Set<RunnerLink>();
+
+  const stopSweepTimers = () => {
+    if (pingTimer) clearInterval(pingTimer);
+    if (recheckTimer) clearInterval(recheckTimer);
+    pingTimer = null;
+    recheckTimer = null;
+  };
+
+  const ensureSweepTimers = () => {
+    if (readyStreams.size === 0) return;
+    if (!pingTimer) {
+      pingTimer = setInterval(() => {
+        if (readyStreams.size === 0) return stopSweepTimers();
+        for (const s of readyStreams) {
+          if (s.closed || !s.runner) continue;
+          quietly(() => s.viewer.ping?.());
+          quietly(() => s.runner?.ping?.());
+        }
+      }, limits.pingMs);
+      pingTimer.unref?.();
+    }
+    const recheck = deps.recheck;
+    if (recheck && !recheckTimer) {
+      recheckTimer = setInterval(() => {
+        if (readyStreams.size === 0) return stopSweepTimers();
+        for (const s of [...readyStreams]) {
+          if (s.closed) continue;
+          // An unresponsive store cannot leave a private stream open indefinitely.
+          if (s.checking) {
+            close(s, STREAM_CLOSE.internal, "access unavailable");
+            continue;
+          }
+          s.checking = true;
+          void Promise.resolve()
+            .then(() => recheck(s))
+            .then(
+              (lost) => {
+                if (lost) close(s, lost.refused, lost.reason);
+              },
+              (error) => {
+                deps.log?.warn("stream recheck failed", { agentId: s.agentId, error: String(error) });
+                close(s, STREAM_CLOSE.internal, "access unavailable");
+              },
+            )
+            .finally(() => {
+              s.checking = false;
+            });
+        }
+      }, limits.accessRecheckMs);
+      recheckTimer.unref?.();
+    }
+  };
 
   const quietly = (fn: () => void) => {
     try {
@@ -198,10 +254,10 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
     const s = streams.get(stream.id);
     if (!s) return;
     streams.delete(s.id);
+    readyStreams.delete(s);
+    if (readyStreams.size === 0) stopSweepTimers();
     s.closed = true;
     clearTimeout(s.timer);
-    clearInterval(s.pinger);
-    clearInterval(s.checker);
     quietly(() => s.viewer.close(code, reason));
     const runner = s.runner;
     if (runner) quietly(() => runner.close(code, reason));
@@ -367,35 +423,8 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
     s.runner = link.socket;
     s.readyAt = Date.now();
     clearTimeout(s.timer);
-    s.pinger = setInterval(() => {
-      quietly(() => s.viewer.ping?.());
-      quietly(() => link.socket.ping?.());
-    }, limits.pingMs);
-    const recheck = deps.recheck;
-    if (recheck) {
-      // Access can end while it's open (removed from the org, someone else took control…).
-      let checking = false;
-      s.checker = setInterval(() => {
-        if (s.closed) return;
-        // An unresponsive store cannot leave a private stream open indefinitely.
-        if (checking) return close(s, STREAM_CLOSE.internal, "access unavailable");
-        checking = true;
-        void Promise.resolve()
-          .then(() => recheck(s))
-          .then(
-            (lost) => {
-              if (lost) close(s, lost.refused, lost.reason);
-            },
-            (error) => {
-              deps.log?.warn("stream recheck failed", { agentId: s.agentId, error: String(error) });
-              close(s, STREAM_CLOSE.internal, "access unavailable");
-            },
-          )
-          .finally(() => {
-            checking = false;
-          });
-      }, limits.accessRecheckMs);
-    }
+    readyStreams.add(s);
+    ensureSweepTimers();
     quietly(() => link.socket.send(JSON.stringify({ type: "stream.ready" })));
     // Before any of the computer's bytes: the viewer keeps this socket when the mode changes.
     const request = s.request;
@@ -485,6 +514,7 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
         queue: [],
         queued: 0,
         second: { start: 0, bytes: 0 },
+        checking: false,
       };
       streams.set(s.id, s);
       s.timer = setTimeout(() => {
@@ -656,6 +686,8 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
     /** Ends every stream and data socket (the server restarts: viewers open again on the next one). */
     stop() {
       for (const s of [...streams.values()]) close(s, STREAM_CLOSE.restarting, "server restarting");
+      readyStreams.clear();
+      stopSweepTimers();
       for (const link of [...waiting]) endLink(link, STREAM_CLOSE.restarting, "server restarting");
       for (const link of [...claimed]) {
         claimed.delete(link);

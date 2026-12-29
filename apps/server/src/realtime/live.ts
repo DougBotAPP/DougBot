@@ -118,7 +118,9 @@ export interface LiveSocketData {
   checkAgain: boolean;
   /** An access check due soon (`eventRecheckMs`). */
   soon: ReturnType<typeof setTimeout> | null;
-  timers: ReturnType<typeof setInterval>[];
+  /** Next shared-timer ping and jittered periodic access recheck timestamps. */
+  nextPingAt: number;
+  nextAccessCheckAt: number;
   /** The workspace's events, and the file's conversation's (`channelOff`). */
   listeners: Unsubscribe[];
   channelOff: Unsubscribe | null;
@@ -154,6 +156,8 @@ const sharingKey = (a: { share: string; shareUserIds: string[]; shareRoleIds: st
 const PING = "ping";
 /** The least time between two pongs (the apps wait as long between pings). */
 const PONG_GAP_MS = 1000;
+/** Max unique session tokens checked per batched database query. */
+const SESSION_BATCH_SIZE = 500;
 
 /** Strict base64 (the alphabet, whole quads, padding only at the end): a text frame's bytes, or null. */
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -175,11 +179,118 @@ export function createLiveSockets(deps: LiveSocketDeps) {
   /** Workspaces whose Drive changed, with their check due (`filesChangedMs`). */
   const drives = new Map<string, ReturnType<typeof setTimeout>>();
   let stopping = false;
+  let sessionTimer: ReturnType<typeof setInterval> | null = null;
+  let maintenanceTimer: ReturnType<typeof setInterval> | null = null;
+  let sessionSweepInFlight = false;
+  let sessionSweepStartedAt = 0;
+  /** ±25% jitter on periodic access checks so sockets opened together don't stampede the database. */
+  const jitteredAccessMs = () => Math.max(1, Math.round(limits.accessRecheckMs * (0.75 + Math.random() * 0.5)));
+  const maintenanceIntervalMs = Math.max(
+    1,
+    Math.min(Math.max(10, Math.floor(limits.pingMs / 4)), Math.max(10, Math.floor(limits.accessRecheckMs / 4))),
+  );
   // Pub/sub was deaf for a while (ADR 0010): an event that changed someone's access may have been missed, so every
   // socket reads its access again now instead of at its next period. The documents catch up on their own (`LiveDocs`).
   const resumed = deps.pubsub.subscribe(listenResumedTopic, () => {
     for (const ws of sockets) soon(ws);
   });
+
+  function stopHubTimers() {
+    if (sessionTimer) clearInterval(sessionTimer);
+    if (maintenanceTimer) clearInterval(maintenanceTimer);
+    sessionTimer = null;
+    maintenanceTimer = null;
+  }
+
+  /**
+   * Batched periodic session sweep across all joined sockets: deduplicates session tokens and validates them in
+   * `SESSION_BATCH_SIZE` chunks via one query per chunk instead of one query per open socket.
+   */
+  async function sweepSessions() {
+    if (sessionSweepInFlight) {
+      if (Date.now() - sessionSweepStartedAt >= limits.sessionRecheckMs) {
+        for (const ws of [...sockets]) {
+          if (!ws.data.ended && ws.readyState === 1 && ws.data.session !== null) {
+            shut(ws, LIVE_CLOSE.internal, "session unavailable");
+          }
+        }
+      }
+      return;
+    }
+    const active = [...sockets].filter((ws) => !ws.data.ended && ws.readyState === 1 && ws.data.session !== null);
+    if (active.length === 0) {
+      if (sockets.size === 0) stopHubTimers();
+      return;
+    }
+    sessionSweepInFlight = true;
+    sessionSweepStartedAt = Date.now();
+    try {
+      const tokens = [...new Set(active.map((ws) => ws.data.sessionToken))];
+      const rowsByToken = new Map<string, { userId: string; expiresAt: Date }>();
+      for (let i = 0; i < tokens.length; i += SESSION_BATCH_SIZE) {
+        const batch = tokens.slice(i, i + SESSION_BATCH_SIZE);
+        const rows = await deps.db
+          .select({
+            token: schema.sessions.token,
+            userId: schema.sessions.userId,
+            expiresAt: schema.sessions.expiresAt,
+          })
+          .from(schema.sessions)
+          .where(inArray(schema.sessions.token, batch));
+        for (const row of rows) rowsByToken.set(row.token, { userId: row.userId, expiresAt: row.expiresAt });
+      }
+      const now = Date.now();
+      const nowDate = new Date(now);
+      for (const ws of active) {
+        const d = ws.data;
+        if (d.ended || ws.readyState !== 1) continue;
+        const found = rowsByToken.get(d.sessionToken);
+        if (!found || found.userId !== d.userId || found.expiresAt <= nowDate) {
+          shut(ws, LIVE_CLOSE.forbidden, "session revoked");
+        } else {
+          d.sessionValidatedAt = now;
+        }
+      }
+    } catch {
+      for (const ws of active) shut(ws, LIVE_CLOSE.internal, "session unavailable");
+    } finally {
+      sessionSweepInFlight = false;
+      sessionSweepStartedAt = 0;
+    }
+  }
+
+  /** Shared ping and jittered periodic access recheck sweep for all joined sockets. */
+  function sweepMaintenance() {
+    if (sockets.size === 0) {
+      stopHubTimers();
+      return;
+    }
+    const now = Date.now();
+    for (const ws of [...sockets]) {
+      const d = ws.data;
+      if (d.ended || ws.readyState !== 1 || d.session === null) continue;
+      if (now >= d.nextPingAt) {
+        d.nextPingAt = now + limits.pingMs;
+        ws.ping();
+      }
+      if (now >= d.nextAccessCheckAt) {
+        d.nextAccessCheckAt = now + jitteredAccessMs();
+        void recheck(ws, true);
+      }
+    }
+  }
+
+  function ensureHubTimers() {
+    if (stopping) return;
+    if (!sessionTimer) {
+      sessionTimer = setInterval(() => void sweepSessions(), limits.sessionRecheckMs);
+      sessionTimer.unref?.();
+    }
+    if (!maintenanceTimer) {
+      maintenanceTimer = setInterval(sweepMaintenance, maintenanceIntervalMs);
+      maintenanceTimer.unref?.();
+    }
+  }
 
   /** Closes the socket (once): nothing more is read or sent; `close` cleans up. */
   function shut(ws: Socket, code: number, reason: string) {
@@ -589,7 +700,8 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         checkStartedAt: 0,
         checkAgain: false,
         soon: null,
-        timers: [],
+        nextPingAt: 0,
+        nextAccessCheckAt: 0,
         listeners: [],
         channelOff: null,
         counted: false,
@@ -629,13 +741,10 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         if (!d.ended) refusedJoin(ws, error);
         return;
       }
-      d.timers.push(
-        setInterval(() => void liveSession(ws, true), limits.sessionRecheckMs),
-        setInterval(() => void recheck(ws, true), limits.accessRecheckMs),
-        setInterval(() => {
-          if (ws.readyState === 1) ws.ping();
-        }, limits.pingMs),
-      );
+      const readyAt = Date.now();
+      d.nextPingAt = readyAt + limits.pingMs;
+      d.nextAccessCheckAt = readyAt + jitteredAccessMs();
+      ensureHubTimers();
       void pump(ws);
     },
 
@@ -662,13 +771,12 @@ export function createLiveSockets(deps: LiveSocketDeps) {
       if (d.cleaned) return;
       d.cleaned = true;
       sockets.delete(ws);
+      if (sockets.size === 0) stopHubTimers();
       if (d.counted) {
         const left = (perPerson.get(d.userId) ?? 1) - 1;
         if (left > 0) perPerson.set(d.userId, left);
         else perPerson.delete(d.userId);
       }
-      for (const timer of d.timers) clearInterval(timer);
-      d.timers = [];
       if (d.wake) clearTimeout(d.wake);
       if (d.soon) clearTimeout(d.soon);
       d.wake = null;
@@ -698,6 +806,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     stop() {
       if (stopping) return;
       stopping = true;
+      stopHubTimers();
       resumed();
       for (const timer of drives.values()) clearTimeout(timer);
       drives.clear();
