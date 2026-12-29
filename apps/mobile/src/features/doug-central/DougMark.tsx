@@ -1,30 +1,29 @@
 import { memo, useId, useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { PresenceBadge, Text, useTheme } from "@/ui";
 import { scopeSvgIds } from "@/ui/DougLogo";
 import { dougLogoXml } from "./logic";
 
-/**
- * A workspace's Doug as Doug Central draws it (docs/adr/doug-0212-doug-central.md, addendum of the phone): the app
- * icon's peeking Doug in that workspace's color (`iconSvg`, the same drawing as the logo), and while it works a
- * presence dot in the corner above its head, never over its eyes (docs/adr/doug-0057-redesign-vidro-celular.md, rule
- * 7). Decorative: the row around it says who it is and what it does in words.
- */
-export const DougFace = memo(function DougFace({
-  color,
-  size,
-  live = false,
-  ring,
-}: {
+interface DougFaceMarkProps {
   color: unknown;
   size: number;
   live?: boolean;
   /** The surface behind the dot (the card's), drawn as its ring. */
   ring?: string | null;
+}
+
+function DougFaceMark({
+  xml,
+  size,
+  live = false,
+  ring,
+}: {
+  xml: string;
+  size: number;
+  live?: boolean;
+  ring?: string | null;
 }) {
-  const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const xml = useMemo(() => scopeSvgIds(dougLogoXml(color), scope), [color, scope]);
   // The dot is 11 cells with its ring: about a third of a small face, never larger than the system's own badges.
   const cell = Math.min(1.1, Math.max(0.7, size / 32));
   return (
@@ -43,7 +42,25 @@ export const DougFace = memo(function DougFace({
       ) : null}
     </View>
   );
+}
+
+const DougFaceWeb = memo(function DougFaceWeb({ color, size, live = false, ring }: DougFaceMarkProps) {
+  const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const xml = useMemo(() => scopeSvgIds(dougLogoXml(color), scope), [color, scope]);
+  return <DougFaceMark xml={xml} size={size} live={live} ring={ring} />;
 });
+
+const DougFaceNative = memo(function DougFaceNative({ color, size, live = false, ring }: DougFaceMarkProps) {
+  return <DougFaceMark xml={dougLogoXml(color)} size={size} live={live} ring={ring} />;
+});
+
+/**
+ * A workspace's Doug as Doug Central draws it (docs/adr/doug-0212-doug-central.md, addendum of the phone): the app
+ * icon's peeking Doug in that workspace's color (`iconSvg`, the same drawing as the logo), and while it works a
+ * presence dot in the corner above its head, never over its eyes (docs/adr/doug-0057-redesign-vidro-celular.md, rule
+ * 7). Decorative: the row around it says who it is and what it does in words.
+ */
+export const DougFace = Platform.OS === "web" ? DougFaceWeb : DougFaceNative;
 
 /**
  * A Doug's face, its name and, very small under it, its workspace's name: the one look of every Doug in Doug Central

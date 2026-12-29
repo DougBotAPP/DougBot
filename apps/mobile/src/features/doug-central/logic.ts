@@ -88,13 +88,23 @@ export function initiativeHref(orgId: string, { channelId, messageId }: Pick<Ini
 export const taskHref = (task: Pick<DougCentralTask, "orgId" | "channelId" | "threadId">) =>
   workspaceHref(task.orgId, chatHref(task.channelId, task.threadId));
 
+const DOUG_COLOR_SET: ReadonlySet<string> = new Set(DOUG_COLORS);
+const dougLogoXmlCache = new Map<DougColor, string>();
+
 /** A color the app's drawer knows: the server's, else the brand's green. */
 export const dougColorOf = (color: unknown): DougColor =>
-  DOUG_COLORS.includes(color as DougColor) ? (color as DougColor) : "green";
+  typeof color === "string" && DOUG_COLOR_SET.has(color) ? (color as DougColor) : "green";
 
-/** The Doug's peeking logo in a workspace's color: the app icon's own drawing (`iconSvg`). */
-export const dougLogoXml = (color: unknown) =>
-  iconSvg({ ground: "day", color: dougColorOf(color), face: "normal", pose: "peek" });
+/** The Doug's peeking logo in a workspace's color: the app icon's own drawing (`iconSvg`), cached across the 8 colors. */
+export function dougLogoXml(color: unknown): string {
+  const c = dougColorOf(color);
+  let xml = dougLogoXmlCache.get(c);
+  if (xml === undefined) {
+    xml = iconSvg({ ground: "day", color: c, face: "normal", pose: "peek" });
+    dougLogoXmlCache.set(c, xml);
+  }
+  return xml;
+}
 
 /** The color's own hex, for a swatch and a card's edge. */
 export const dougHex = (color: unknown) => ICON_HEX[dougColorOf(color)];

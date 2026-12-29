@@ -1,8 +1,11 @@
+import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl } from "react-native";
 import { SkeletonList } from "@/ui";
 import { ConversationRowView } from "../chats/ConversationRowView";
-import { threadRows, threadSections } from "../chats/logic";
+import { type ConversationRow, threadRows, threadSections } from "../chats/logic";
+import { ChatsRowEnvHost } from "../chats/row-env-host";
 import { usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useConversations } from "../shared/queries";
@@ -10,6 +13,10 @@ import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
+/** Estimated mission row height (includes "Missão · #canal" over-line). */
+const MISSION_ROW_HEIGHT = 76;
+
+const keyOf = (r: ConversationRow) => r.key;
 
 /**
  * Missões, pushed from Tarefas (ADR doug-0018): a mission is a task an agent runs with a plan, so it lives with the
@@ -20,22 +27,47 @@ const LIVE_ROWS = 8;
 export function MissionsScreen() {
   const { t } = useTranslation();
   const list = useConversations();
-  const rows = threadSections(threadRows(list.rows)).find((s) => s.key === "missions")?.rows ?? [];
+  const rows = useMemo(
+    () => threadSections(threadRows(list.rows)).find((s) => s.key === "missions")?.rows ?? [],
+    [list.rows],
+  );
   const pull = usePullRefresh(() => list.refetch());
+  const renderRow = useCallback(
+    ({ item, index }: LegendListRenderItemProps<ConversationRow>) => (
+      <ConversationRowView row={item} live={index < LIVE_ROWS} />
+    ),
+    [],
+  );
+  const data = list.loading || (list.failed && rows.length === 0) ? [] : rows;
   return (
     <PushedLargeTitle
       title={t("missions.title")}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
-      {list.loading ? (
-        <SkeletonList convo rows={3} />
-      ) : list.failed && rows.length === 0 ? (
-        <RetryLine onRetry={() => void list.refetch()} />
-      ) : rows.length === 0 ? (
-        <TeamSkyEmpty title={t("mobile.missions.emptyTitle")} text={t("mobile.missions.emptyText")} />
-      ) : (
-        rows.map((r, i) => <ConversationRowView key={r.key} row={r} live={i < LIVE_ROWS} />)
+      renderContent={({ header, onScroll, contentContainerStyle }) => (
+        <ChatsRowEnvHost>
+          <LegendList
+            data={data}
+            keyExtractor={keyOf}
+            renderItem={renderRow}
+            estimatedItemSize={MISSION_ROW_HEIGHT}
+            recycleItems
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            contentInsetAdjustmentBehavior="automatic"
+            refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+            contentContainerStyle={contentContainerStyle}
+            ListHeaderComponent={header}
+            ListEmptyComponent={
+              list.loading ? (
+                <SkeletonList convo rows={3} />
+              ) : list.failed && rows.length === 0 ? (
+                <RetryLine onRetry={() => void list.refetch()} />
+              ) : (
+                <TeamSkyEmpty title={t("mobile.missions.emptyTitle")} text={t("mobile.missions.emptyText")} />
+              )
+            }
+          />
+        </ChatsRowEnvHost>
       )}
-    </PushedLargeTitle>
+    />
   );
 }

@@ -11,7 +11,7 @@ import {
   targetOrgIds,
 } from "@dougbot/client/lib/doug-central-view";
 import type { Href } from "expo-router";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -57,7 +57,8 @@ export function GlobalCommand({
   const [prefill, setPrefill] = useState<{ text: string; at: number; replace: true } | null>(null);
   const route = useDougCentralRoute();
   const dispatch = useDispatchDougCentral();
-  const one = target.mode === "one" ? workspaces.find((w) => w.orgId === target.orgId) : undefined;
+  const workspaceById = useMemo(() => new Map(workspaces.map((w) => [w.orgId, w])), [workspaces]);
+  const one = target.mode === "one" ? workspaceById.get(target.orgId) : undefined;
   // A send that didn't go gives the words back to the field, never lost.
   const giveBack = (body: string) => setPrefill({ text: body, at: Date.now(), replace: true });
 
@@ -108,10 +109,11 @@ export function GlobalCommand({
 
   // Live voice: in this workspace the call starts here; another's opens its Doug's conversation, where it starts.
   const hereVoice = useRef<(() => void) | null>(null);
-  const hereDoug = workspaces.find((w) => w.orgId === here && w.doug?.dmChannelId);
+  const hereCandidate = here ? workspaceById.get(here) : undefined;
+  const hereDoug = hereCandidate?.doug?.dmChannelId ? hereCandidate : undefined;
   const voice = () => {
     const orgId = voiceOrg(target, workspaces);
-    const w = orgId ? workspaces.find((x) => x.orgId === orgId) : undefined;
+    const w = orgId ? workspaceById.get(orgId) : undefined;
     if (!w) {
       toast({ title: t("dougCentral.composer.voicePick"), icon: "info" });
       setPicking(true);
@@ -239,6 +241,7 @@ export function DispatchResults({
 }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const workspaceById = useMemo(() => new Map(workspaces.map((w) => [w.orgId, w])), [workspaces]);
   return (
     <GlassCard radius={20} style={styles.results}>
       <View style={styles.resultsHead}>
@@ -253,7 +256,7 @@ export function DispatchResults({
       <Notice icon="lock" text={t("dougCentral.composer.results.isolation")} />
       <View style={styles.resultList} accessibilityLiveRegion="polite">
         {shown.results.map((r) => {
-          const w = workspaces.find((x) => x.orgId === r.orgId);
+          const w = workspaceById.get(r.orgId);
           return (
             <View key={r.orgId} style={styles.result}>
               <DougFace color={w?.color} size={22} />

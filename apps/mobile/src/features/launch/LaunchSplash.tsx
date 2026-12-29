@@ -1,6 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
-import { Canvas, Fill, ImageShader, Shader, type SkImage } from "@shopify/react-native-skia";
+import { Canvas, Fill, ImageShader, Shader, type SkImage, type SkRuntimeEffect } from "@shopify/react-native-skia";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   ReduceMotion,
+  type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -22,7 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
 import { TAB_LOGO, TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
-import { DougFace } from "@/ui/motion/DougFace";
+import { type DougDrive, DougFace } from "@/ui/motion/DougFace";
 import { playEntrance, useLightMotion } from "@/ui/motion/light";
 import { VIDRO_ORB_REFRACT_SHADER, VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
@@ -71,6 +72,244 @@ export interface LaunchSplashProps {
   backdropRef?: BackdropViewRef;
   /** A press of a button outside the app waits (docs/adr/doug-0155-iphone-action-button-dictation.md): leave at once. */
   hurry?: boolean;
+}
+
+/**
+ * Skia orb-morph curtain branch: isolated in its own component so its 5 UI-thread worklets (`orbFrame`, `orbUniforms`,
+ * `orbRefractUniforms`, `orbHeadStyle`, `orbStatusStyle`) are never registered under `CALM` / reduced motion.
+ */
+function LaunchOrbCurtain({
+  width,
+  height,
+  dockX,
+  dockY,
+  dockSize,
+  reduced,
+  isDark,
+  asking,
+  sleepyFace,
+  dougDrive,
+  bottomInset,
+  statusColor,
+  shownStatus,
+  exitProgress,
+  gradientIn,
+  lineIn,
+  orbEffect,
+  orbRefractEffect,
+  bgImage,
+}: {
+  width: number;
+  height: number;
+  dockX: number;
+  dockY: number;
+  dockSize: number;
+  reduced: boolean;
+  isDark: number;
+  asking: boolean;
+  sleepyFace: boolean;
+  dougDrive: DougDrive;
+  bottomInset: number;
+  statusColor: string;
+  shownStatus: string;
+  exitProgress: SharedValue<number>;
+  gradientIn: SharedValue<number>;
+  lineIn: SharedValue<number>;
+  orbEffect: SkRuntimeEffect;
+  orbRefractEffect: SkRuntimeEffect | null;
+  bgImage: SkImage | null;
+}) {
+  const orbFrame = useDerivedValue(() =>
+    launchOrbFrame(exitProgress.value, width, height, dockX, dockY, dockSize, reduced),
+  );
+  const orbUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
+    uRadius: orbFrame.value.radius,
+    uCornerRatio: orbFrame.value.cornerRatio,
+    uDark: isDark,
+    uOpacity: orbFrame.value.orbOpacity,
+    uHandover: gradientIn.value,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
+  const orbRefractUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
+    uRadius: orbFrame.value.radius,
+    uCornerRatio: orbFrame.value.cornerRatio,
+    uGlassBody: orbFrame.value.glassBody,
+    uRefraction: 1.0,
+    uChroma: 1.0,
+    uSquash: orbFrame.value.squash,
+    uDark: isDark,
+    uOpacity: orbFrame.value.orbOpacity,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
+  const orbHeadStyle = useAnimatedStyle(() => ({
+    opacity: orbFrame.value.dougOpacity,
+    transform: [
+      { translateX: orbFrame.value.dougTranslateX },
+      { translateY: orbFrame.value.dougTranslateY },
+      { rotate: `${orbFrame.value.peekDeg}deg` },
+      { scale: orbFrame.value.dougScale },
+    ],
+  }));
+  const orbStatusStyle = useAnimatedStyle(() => ({
+    opacity: lineIn.value * orbFrame.value.statusOpacity,
+  }));
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Fill>
+          {bgImage && orbRefractEffect ? (
+            <Shader source={orbRefractEffect} uniforms={orbRefractUniforms}>
+              <ImageShader image={bgImage} fit="fill" rect={{ x: 0, y: 0, width, height }} />
+            </Shader>
+          ) : (
+            <Shader source={orbEffect} uniforms={orbUniforms} />
+          )}
+        </Fill>
+      </Canvas>
+      <Animated.View
+        style={[styles.orbHead, { left: (width - SPLASH_HEAD) / 2, top: (height - SPLASH_HEAD) / 2 }, orbHeadStyle]}
+      >
+        <SectionErrorBoundary component="DougWalkStage" silent>
+          <DougFace
+            art="head"
+            size={SPLASH_HEAD}
+            surface={asking ? "auto" : "light"}
+            alive={!reduced}
+            drive={dougDrive}
+            face={sleepyFace ? "sleeping" : "idle"}
+          />
+        </SectionErrorBoundary>
+      </Animated.View>
+      <Animated.View style={[styles.statusWrap, { bottom: bottomInset + 28 }, orbStatusStyle]} pointerEvents="none">
+        <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
+          {shownStatus}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Flat / CALM curtain branch: GPU `translateY` + opacity fade with zero orb shaders or orb worklets. */
+function LaunchFlatCurtain({
+  height,
+  curtainTotalHeight,
+  heroTargetH,
+  hasUpdateHero,
+  reduced,
+  dougMinCenterY,
+  raise,
+  asking,
+  sleepyFace,
+  dougDrive,
+  baseColor,
+  gradientColors,
+  statusColor,
+  shownStatus,
+  bottomInset,
+  exitProgress,
+  up,
+  gradientIn,
+  lineIn,
+  waiting,
+}: {
+  height: number;
+  curtainTotalHeight: number;
+  heroTargetH: number;
+  hasUpdateHero: boolean;
+  reduced: boolean;
+  dougMinCenterY: number;
+  raise: number;
+  asking: boolean;
+  sleepyFace: boolean;
+  dougDrive: DougDrive;
+  baseColor: string;
+  gradientColors: readonly [string, string, string];
+  statusColor: string;
+  shownStatus: string;
+  bottomInset: number;
+  exitProgress: SharedValue<number>;
+  up: SharedValue<number>;
+  gradientIn: SharedValue<number>;
+  lineIn: SharedValue<number>;
+  waiting?: ReactNode;
+}) {
+  const frame = useDerivedValue(() =>
+    curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY, raise * up.value),
+  );
+  const curtainStyle = useAnimatedStyle(() => ({
+    opacity: frame.value.curtainOpacity,
+    transform: [{ translateY: frame.value.curtainTranslateY }],
+  }));
+  const gradientStyle = useAnimatedStyle(() => ({
+    opacity: gradientIn.value,
+  }));
+  const brandStackStyle = useAnimatedStyle(() => ({
+    opacity: frame.value.contentOpacity,
+    transform: [{ translateY: frame.value.dougTranslateY }, { scale: frame.value.dougScale }],
+  }));
+  const statusStyle = useAnimatedStyle(() => ({
+    opacity: lineIn.value * frame.value.statusOpacity,
+  }));
+  const panelStyle = useAnimatedStyle(() => ({
+    opacity: up.value * frame.value.curtainOpacity,
+  }));
+
+  return (
+    <>
+      <Animated.View
+        style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
+        pointerEvents="none"
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={gradientColors}
+            locations={[0, 0.52, 1]}
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+        <View style={[styles.stage, { height }]}>
+          <Animated.View style={brandStackStyle}>
+            <SectionErrorBoundary component="DougWalkStage" silent>
+              <DougFace
+                art="head"
+                size={SPLASH_HEAD}
+                surface={asking ? "auto" : "light"}
+                alive={!reduced}
+                drive={dougDrive}
+                face={sleepyFace ? "sleeping" : "idle"}
+              />
+            </SectionErrorBoundary>
+          </Animated.View>
+          <Animated.View style={[styles.statusWrap, { bottom: bottomInset + 28 }, statusStyle]} pointerEvents="none">
+            <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
+              {shownStatus}
+            </Text>
+          </Animated.View>
+        </View>
+        <View
+          style={[
+            styles.specularRim,
+            { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
+          ]}
+        />
+      </Animated.View>
+      {waiting ? (
+        <Animated.View
+          style={[styles.panel, { paddingBottom: bottomInset + 24 }, panelStyle]}
+          pointerEvents={asking ? "auto" : "none"}
+        >
+          {waiting}
+        </Animated.View>
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -144,7 +383,8 @@ export function LaunchSplash({
   const dockX = toHeader ? 16 + HEADER_LOGO / 2 : width / 2;
   const dockY = toHeader ? headerLogoY + HEADER_LOGO / 2 : height * 0.5;
   const dockSize = toHeader ? HEADER_LOGO : LOGO_SIDE;
-  const useOrbMorph = Boolean(orbEffect) && !asking && !reduced && !hurry && !hasUpdateHero && width > 0 && height > 0;
+  const useOrbMorph =
+    Boolean(orbEffect) && !waiting && !asking && !reduced && !hurry && !hasUpdateHero && width > 0 && height > 0;
   const orbMorphRef = useRef(useOrbMorph);
   orbMorphRef.current = useOrbMorph;
   const hurryRef = useRef(hurry);
@@ -342,72 +582,7 @@ export function LaunchSplash({
     return () => cancelAnimationFrame(rafExit);
   }, [leaving, reduced, exitProgress, finish]);
 
-  const frame = useDerivedValue(() =>
-    curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY, raise * up.value),
-  );
-  const orbFrame = useDerivedValue(() =>
-    launchOrbFrame(exitProgress.value, width, height, dockX, dockY, dockSize, reduced),
-  );
   const isDark = scheme === "dark" ? 1 : 0;
-  const orbUniforms = useDerivedValue(() => ({
-    uSize: [width, height],
-    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
-    uRadius: orbFrame.value.radius,
-    uCornerRatio: orbFrame.value.cornerRatio,
-    uDark: isDark,
-    uOpacity: orbFrame.value.orbOpacity,
-    uHandover: gradientIn.value,
-    uTint: [0.612, 0.98, 0.02] as [number, number, number],
-  }));
-  const orbRefractUniforms = useDerivedValue(() => ({
-    uSize: [width, height],
-    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
-    uRadius: orbFrame.value.radius,
-    uCornerRatio: orbFrame.value.cornerRatio,
-    uGlassBody: orbFrame.value.glassBody,
-    uRefraction: 1.0,
-    uChroma: 1.0,
-    uSquash: orbFrame.value.squash,
-    uDark: isDark,
-    uOpacity: orbFrame.value.orbOpacity,
-    uTint: [0.612, 0.98, 0.02] as [number, number, number],
-  }));
-
-  const curtainStyle = useAnimatedStyle(() => ({
-    opacity: frame.value.curtainOpacity,
-    transform: [{ translateY: frame.value.curtainTranslateY }],
-  }));
-
-  const gradientStyle = useAnimatedStyle(() => ({
-    opacity: gradientIn.value,
-  }));
-
-  const brandStackStyle = useAnimatedStyle(() => ({
-    opacity: frame.value.contentOpacity,
-    transform: [{ translateY: frame.value.dougTranslateY }, { scale: frame.value.dougScale }],
-  }));
-
-  const orbHeadStyle = useAnimatedStyle(() => ({
-    opacity: orbFrame.value.dougOpacity,
-    transform: [
-      { translateX: orbFrame.value.dougTranslateX },
-      { translateY: orbFrame.value.dougTranslateY },
-      { rotate: `${orbFrame.value.peekDeg}deg` },
-      { scale: orbFrame.value.dougScale },
-    ],
-  }));
-
-  const orbStatusStyle = useAnimatedStyle(() => ({
-    opacity: lineIn.value * orbFrame.value.statusOpacity,
-  }));
-
-  const statusStyle = useAnimatedStyle(() => ({
-    opacity: lineIn.value * frame.value.statusOpacity,
-  }));
-
-  const panelStyle = useAnimatedStyle(() => ({
-    opacity: up.value * frame.value.curtainOpacity,
-  }));
 
   const shownOnce = useRef(false);
   const onLayout = () => {
@@ -426,6 +601,7 @@ export function LaunchSplash({
 
   const baseColor = asking ? (scheme === "dark" ? "#0B0D0B" : "#EEF0EC") : "#B8FA32";
   const statusColor = asking ? c.muted : "rgba(33, 66, 0, 0.78)";
+  const statusBottom = insets.bottom + 28;
 
   return (
     <View
@@ -437,94 +613,51 @@ export function LaunchSplash({
       accessibilityLiveRegion="polite"
     >
       {useOrbMorph && orbEffect ? (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Fill>
-              {bgImage && orbRefractEffect ? (
-                <Shader source={orbRefractEffect} uniforms={orbRefractUniforms}>
-                  <ImageShader image={bgImage} fit="fill" rect={{ x: 0, y: 0, width, height }} />
-                </Shader>
-              ) : (
-                <Shader source={orbEffect} uniforms={orbUniforms} />
-              )}
-            </Fill>
-          </Canvas>
-          <Animated.View
-            style={[styles.orbHead, { left: (width - SPLASH_HEAD) / 2, top: (height - SPLASH_HEAD) / 2 }, orbHeadStyle]}
-          >
-            <SectionErrorBoundary component="DougWalkStage" silent>
-              <DougFace
-                art="head"
-                size={SPLASH_HEAD}
-                surface={asking ? "auto" : "light"}
-                alive={!reduced}
-                drive={dougDrive}
-                face={sleepyFace ? "sleeping" : "idle"}
-              />
-            </SectionErrorBoundary>
-          </Animated.View>
-          <Animated.View
-            style={[styles.statusWrap, { bottom: insets.bottom + 28 }, orbStatusStyle]}
-            pointerEvents="none"
-          >
-            <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
-              {shownStatus}
-            </Text>
-          </Animated.View>
-        </View>
+        <LaunchOrbCurtain
+          width={width}
+          height={height}
+          dockX={dockX}
+          dockY={dockY}
+          dockSize={dockSize}
+          reduced={reduced}
+          isDark={isDark}
+          asking={asking}
+          sleepyFace={sleepyFace}
+          dougDrive={dougDrive}
+          bottomInset={statusBottom - 28}
+          statusColor={statusColor}
+          shownStatus={shownStatus}
+          exitProgress={exitProgress}
+          gradientIn={gradientIn}
+          lineIn={lineIn}
+          orbEffect={orbEffect}
+          orbRefractEffect={orbRefractEffect}
+          bgImage={bgImage}
+        />
       ) : (
-        <Animated.View
-          style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
-          pointerEvents="none"
-        >
-          <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
-            <LinearGradient
-              colors={gradientColors}
-              locations={[0, 0.52, 1]}
-              start={{ x: 0.15, y: 0 }}
-              end={{ x: 0.85, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
-          <View style={[styles.stage, { height }]}>
-            <Animated.View style={brandStackStyle}>
-              <SectionErrorBoundary component="DougWalkStage" silent>
-                <DougFace
-                  art="head"
-                  size={SPLASH_HEAD}
-                  surface={asking ? "auto" : "light"}
-                  alive={!reduced}
-                  drive={dougDrive}
-                  face={sleepyFace ? "sleeping" : "idle"}
-                />
-              </SectionErrorBoundary>
-            </Animated.View>
-            <Animated.View
-              style={[styles.statusWrap, { bottom: insets.bottom + 28 }, statusStyle]}
-              pointerEvents="none"
-            >
-              <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
-                {shownStatus}
-              </Text>
-            </Animated.View>
-          </View>
-          <View
-            style={[
-              styles.specularRim,
-              { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
-            ]}
-          />
-        </Animated.View>
+        <LaunchFlatCurtain
+          height={height}
+          curtainTotalHeight={curtainTotalHeight}
+          heroTargetH={heroTargetH}
+          hasUpdateHero={hasUpdateHero}
+          reduced={reduced}
+          dougMinCenterY={dougMinCenterY}
+          raise={raise}
+          asking={asking}
+          sleepyFace={sleepyFace}
+          dougDrive={dougDrive}
+          baseColor={baseColor}
+          gradientColors={gradientColors}
+          statusColor={statusColor}
+          shownStatus={shownStatus}
+          bottomInset={insets.bottom}
+          exitProgress={exitProgress}
+          up={up}
+          gradientIn={gradientIn}
+          lineIn={lineIn}
+          waiting={waiting}
+        />
       )}
-
-      {waiting ? (
-        <Animated.View
-          style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}
-          pointerEvents={asking ? "auto" : "none"}
-        >
-          {waiting}
-        </Animated.View>
-      ) : null}
     </View>
   );
 }

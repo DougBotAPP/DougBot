@@ -16,6 +16,7 @@ import { FocusLive, PushedHeader } from "../shared/parts";
 import { useConversations, useWorkingNow } from "../shared/queries";
 import { ConversationRowView } from "./ConversationRowView";
 import { type ConversationRow, type ListKind, rowsOfKind, withoutQuietGeneral, withRightHand } from "./logic";
+import { ChatsRowEnvHost } from "./row-env-host";
 import { useAgentRowStates } from "./useHomeNow";
 import { useHidesQuietGeneral } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
@@ -84,27 +85,30 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <PushedHeader title={title} solid={false} />
       <FocusLive>
-        {/* Virtualized: only the rows on screen and a few past it are drawn, however many conversations there are. */}
-        <LegendList
-          data={list.loading || (list.failed && rows.length === 0) ? [] : rows}
-          keyExtractor={(r) => r.key}
-          renderItem={renderRow}
-          estimatedItemSize={ROW_HEIGHT}
-          extraData={agentStates}
-          contentInsetAdjustmentBehavior="automatic"
-          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-          contentContainerStyle={{ paddingTop: 4, paddingBottom: insets.bottom + 24 }}
-          ListEmptyComponent={
-            list.loading ? (
-              // The quiet rows of the list, the same height as the ones that replace them.
-              <SkeletonList convo rows={6} />
-            ) : list.failed ? (
-              <LoadFailed onRetry={() => void list.refetch()} />
-            ) : (
-              <FirstUse {...firstStep} />
-            )
-          }
-        />
+        <ChatsRowEnvHost org={org ?? null} dir={dir}>
+          {/* Virtualized: only the rows on screen and a few past it are drawn, however many conversations there are. */}
+          <LegendList
+            data={list.loading || (list.failed && rows.length === 0) ? [] : rows}
+            keyExtractor={(r) => r.key}
+            renderItem={renderRow}
+            estimatedItemSize={ROW_HEIGHT}
+            recycleItems
+            extraData={agentStates}
+            contentInsetAdjustmentBehavior="automatic"
+            refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+            contentContainerStyle={{ paddingTop: 4, paddingBottom: insets.bottom + 24 }}
+            ListEmptyComponent={
+              list.loading ? (
+                // The quiet rows of the list, the same height as the ones that replace them.
+                <SkeletonList convo rows={6} />
+              ) : list.failed ? (
+                <LoadFailed onRetry={() => void list.refetch()} />
+              ) : (
+                <FirstUse {...firstStep} />
+              )
+            }
+          />
+        </ChatsRowEnvHost>
       </FocusLive>
     </View>
   );

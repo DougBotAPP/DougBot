@@ -1,10 +1,13 @@
+import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { type EventSubscription, requireOptionalNativeModule } from "expo";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { Keyboard, Platform, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { Icon, PressScale, SkeletonList, Text } from "@/ui";
 import { ConversationRowView } from "../chats/ConversationRowView";
+import type { ConversationRow } from "../chats/logic";
+import { ChatsRowEnvHost } from "../chats/row-env-host";
 import { useColors } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { useConversations } from "../shared/queries";
@@ -107,6 +110,8 @@ export function useFoldMenu(openDoug?: () => void) {
   return { choice, label, pick };
 }
 
+const FOLD_ROW_HEIGHT = 62;
+
 export function FoldList({
   channelId,
   threadId,
@@ -119,35 +124,52 @@ export function FoldList({
   const { t } = useTranslation();
   const c = useColors();
   const list = useConversations();
-  const rows = list.rows.filter((r) => !missions || r.kind === "mission");
+  const rows = useMemo(() => list.rows.filter((r) => !missions || r.kind === "mission"), [list.rows, missions]);
+  const extraData = useMemo(
+    () => ({ channelId, threadId, greenText: c.greenText, line: c.line }),
+    [channelId, threadId, c.greenText, c.line],
+  );
+  const renderRow = useCallback(
+    ({ item: row, index: i }: LegendListRenderItemProps<ConversationRow>) => {
+      const selected = row.channelId === channelId && ("threadId" in row ? row.threadId : null) === threadId;
+      return (
+        <View
+          accessibilityState={{ selected }}
+          style={{
+            borderLeftWidth: 4,
+            borderLeftColor: selected ? c.greenText : "transparent",
+            backgroundColor: selected ? c.line : "transparent",
+          }}
+          pointerEvents={selected ? "none" : "auto"}
+        >
+          <ConversationRowView row={row} live={i < 8} />
+        </View>
+      );
+    },
+    [channelId, threadId, c.greenText, c.line],
+  );
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
-      {list.loading ? (
-        <SkeletonList convo rows={3} />
-      ) : list.failed ? (
-        <RetryLine onRetry={() => void list.refetch()} />
-      ) : rows.length === 0 ? (
-        <Text style={{ padding: 16 }}>{t("mobile.missions.emptyTitle")}</Text>
-      ) : (
-        rows.map((row, i) => {
-          const selected = row.channelId === channelId && ("threadId" in row ? row.threadId : null) === threadId;
-          return (
-            <View
-              key={row.key}
-              accessibilityState={{ selected }}
-              style={{
-                borderLeftWidth: 4,
-                borderLeftColor: selected ? c.greenText : "transparent",
-                backgroundColor: selected ? c.line : "transparent",
-              }}
-              pointerEvents={selected ? "none" : "auto"}
-            >
-              <ConversationRowView row={row} live={i < 8} />
-            </View>
-          );
-        })
-      )}
-    </ScrollView>
+    <ChatsRowEnvHost>
+      <LegendList
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
+        data={list.loading || list.failed ? [] : rows}
+        keyExtractor={(r) => r.key}
+        renderItem={renderRow}
+        estimatedItemSize={FOLD_ROW_HEIGHT}
+        recycleItems
+        extraData={extraData}
+        ListEmptyComponent={
+          list.loading ? (
+            <SkeletonList convo rows={3} />
+          ) : list.failed ? (
+            <RetryLine onRetry={() => void list.refetch()} />
+          ) : (
+            <Text style={{ padding: 16 }}>{t("mobile.missions.emptyTitle")}</Text>
+          )
+        }
+      />
+    </ChatsRowEnvHost>
   );
 }
 

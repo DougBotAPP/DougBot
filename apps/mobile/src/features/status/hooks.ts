@@ -1,6 +1,7 @@
 import {
   type AgentStatus,
   type AgentWork,
+  type Channel,
   type MemberPresence,
   type MemberStatus,
   type Person,
@@ -11,7 +12,6 @@ import {
 } from "@dougbot/client";
 import { WORK_TICK_MS, type WorkLine, workDetail, workLine } from "@dougbot/client/lib/agent-work";
 import { lowerFirst } from "@dougbot/client/lib/format";
-import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import {
   type AgentFace,
   agentFaceOf,
@@ -63,21 +63,54 @@ type PresenceInputs = [
 
 const presences = new Map<string, { inputs: PresenceInputs; presence: PresenceOf }>();
 
+const channelByIdCache = new WeakMap<readonly Channel[], ReadonlyMap<string, Channel>>();
+function channelMapOf(channels: readonly Channel[] | undefined): ReadonlyMap<string, Channel> | null {
+  if (!channels) return null;
+  let map = channelByIdCache.get(channels);
+  if (!map) {
+    map = new Map(channels.map((c) => [c.id, c]));
+    channelByIdCache.set(channels, map);
+  }
+  return map;
+}
+
+const personByIdCache = new WeakMap<readonly Person[], ReadonlyMap<string, Person>>();
+function personMapOf(people: readonly Person[] | undefined): ReadonlyMap<string, Person> | null {
+  if (!people) return null;
+  let map = personByIdCache.get(people);
+  if (!map) {
+    map = new Map(people.map((p) => [p.userId, p]));
+    personByIdCache.set(people, map);
+  }
+  return map;
+}
+
 function buildPresence([, peopleData, agentsData, aiData, t, language]: PresenceInputs): PresenceOf {
   const byUser = new Map((peopleData ?? []).map((p) => [p.userId, p]));
   const byAgent = new Map((agentsData ?? []).map((a) => [a.agentId, a]));
+  const byAiState = aiData ? new Map(aiData.agents.map((a) => [a.agentId, a.state])) : null;
+  const personCache = new Map<string, { presence: MemberPresence; status: MemberStatus | null } | null>();
+  const agentCache = new Map<string, AgentShown>();
   return {
     person: (userId) => {
+      const hit = personCache.get(userId);
+      if (hit !== undefined) return hit;
       const p = byUser.get(userId);
-      return p ? { presence: p.presence, status: p.status } : null;
+      const entry = p ? { presence: p.presence, status: p.status } : null;
+      personCache.set(userId, entry);
+      return entry;
     },
     agent: (agentId) => {
       if (!agentsData) return null;
+      const hit = agentCache.get(agentId);
+      if (hit !== undefined) return hit;
       const status = byAgent.get(agentId);
-      const { presence, noAi } = agentFaceOf(status, aiStateOf(aiData, agentId));
+      const { presence, noAi } = agentFaceOf(status, byAiState?.get(agentId));
       // Without an AI it does nothing: no line either.
       const line = !noAi && status?.status ? agentStatusText(t, status.status, language) : null;
-      return { presence, work: status?.work ?? null, line, status, noAi };
+      const entry: AgentShown = { presence, work: status?.work ?? null, line, status, noAi };
+      agentCache.set(agentId, entry);
+      return entry;
     },
   };
 }
@@ -115,6 +148,7 @@ export function useAgentWorkLine(agentId: string | null | undefined, here?: stri
   const orgId = useOrgId();
   const dir = useDirectory();
   const channels = useChannels(orgId).data;
+  const channelById = channelMapOf(channels);
   const work = usePresenceOf().agent(agentId ?? "")?.work ?? null;
   const now = useNow(WORK_TICK_MS);
   return agentId
@@ -124,7 +158,7 @@ export function useAgentWorkLine(agentId: string | null | undefined, here?: stri
         work,
         {
           agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
+          channelName: (id) => channelById?.get(id)?.name,
           here: here ?? null,
         },
         now,
@@ -137,7 +171,7 @@ export function useMyPerson(): Person | undefined {
   const orgId = useOrgId();
   const meId = useMeId();
   const people = usePeople(orgId);
-  return meId ? people.data?.find((p) => p.userId === meId) : undefined;
+  return meId ? personMapOf(people.data)?.get(meId) : undefined;
 }
 
 /**
@@ -186,6 +220,7 @@ export function useAgentProfileStatus(agentId: string, name: string): AgentProfi
   const orgId = useOrgId();
   const dir = useDirectory();
   const channels = useChannels(orgId).data;
+  const channelById = channelMapOf(channels);
   const shown = usePresenceOf().agent(agentId);
   if (!shown) return null;
   const key = agentWhyKey(shown.presence, shown.noAi);
@@ -196,7 +231,7 @@ export function useAgentProfileStatus(agentId: string, name: string): AgentProfi
         shown.work,
         {
           agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
+          channelName: (id) => channelById?.get(id)?.name,
         },
         i18n.language,
       );

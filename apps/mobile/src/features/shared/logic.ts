@@ -7,7 +7,10 @@
 import { isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import { AGENT_FIGURES, AGENT_MATERIALS, type AgentFigure, type AgentMaterial } from "@dougbot/tokens/look";
-import { type AgentColorName, isHexColor } from "@dougbot/ui/agent/engine";
+import type { AgentColorName } from "@dougbot/ui/agent/engine";
+
+/** Whether `v` is a custom agent color: "#rrggbb". Inlined to avoid eagerly loading `@dougbot/ui/agent/engine`. */
+const isHexColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 
 /** The preset colors; a custom "#rrggbb" ("Personalizar") is a color too. */
 export const AGENT_COLORS = ["sky", "indigo", "violet", "rose", "amber", "green", "teal", "graphite"] as const;
@@ -58,12 +61,22 @@ export interface AgentLook {
   material?: AgentMaterial;
 }
 
-const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
-  typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+const AGENT_COLOR_SET: ReadonlySet<string> = new Set(AGENT_COLORS);
+const AGENT_EYE_SET: ReadonlySet<string> = new Set(AGENT_EYES);
+const ALL_ACCESSORY_SET: ReadonlySet<string> = new Set(ALL_ACCESSORIES);
+const AGENT_SHAPE_SET: ReadonlySet<string> = new Set(AGENT_SHAPES);
+const AGENT_FIGURE_SET: ReadonlySet<string> = new Set(AGENT_FIGURES);
+const AGENT_MATERIAL_SET: ReadonlySet<string> = new Set(AGENT_MATERIALS);
+
+const pick = <T extends string>(set: ReadonlySet<string>, v: unknown): T | undefined =>
+  typeof v === "string" && set.has(v) ? (v as T) : undefined;
 
 /** A stored color the engine can draw: a preset or a custom "#rrggbb" (lowercased), else undefined. */
 export const colorOf = (v: unknown): AgentColor | undefined =>
-  pick(AGENT_COLORS, v) ?? (isHexColor(v) ? (v.toLowerCase() as AgentColor) : undefined);
+  pick<AgentColor>(AGENT_COLOR_SET, v) ?? (isHexColor(v) ? (v.toLowerCase() as AgentColor) : undefined);
+
+const DEFAULT_AGENT_LOOK: AgentLook = Object.freeze({ color: "sky", eyes: "round" });
+const agentLookCache = new WeakMap<object, AgentLook>();
 
 /** The look the engine draws: only known values (the backend's allow-list), else the default agent. */
 export function agentLook(
@@ -81,23 +94,26 @@ export function agentLook(
     | null
     | undefined,
 ): AgentLook {
-  const raw = agent?.appearance;
+  if (!agent || typeof agent !== "object") return DEFAULT_AGENT_LOOK;
+  const cached = agentLookCache.get(agent);
+  if (cached) return cached;
+  const raw = agent.appearance;
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const accessory = pick(ALL_ACCESSORIES, o.accessory);
-  const shape = pick(AGENT_SHAPES, o.shape);
-  const figure = pick(AGENT_FIGURES, o.figure);
-  const material = pick(AGENT_MATERIALS, o.material);
+  const accessory = pick<AgentAccessory>(ALL_ACCESSORY_SET, o.accessory);
+  const shape = pick<AgentShape>(AGENT_SHAPE_SET, o.shape);
+  const figure = pick<AgentFigure>(AGENT_FIGURE_SET, o.figure);
+  const material = pick<AgentMaterial>(AGENT_MATERIAL_SET, o.material);
   const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-  const id = text(agent?.id);
-  const name = text(agent?.name);
-  const handle = text(agent?.handle);
-  const role = text(agent?.role);
-  const builtin = text(agent?.builtin);
-  const photo = text(agent?.photo);
-  const moods = photo && agent?.photoMoods && typeof agent.photoMoods === "object" ? agent.photoMoods : null;
-  return {
+  const id = text(agent.id);
+  const name = text(agent.name);
+  const handle = text(agent.handle);
+  const role = text(agent.role);
+  const builtin = text(agent.builtin);
+  const photo = text(agent.photo);
+  const moods = photo && agent.photoMoods && typeof agent.photoMoods === "object" ? agent.photoMoods : null;
+  const look: AgentLook = {
     color: colorOf(o.color) ?? "sky",
-    eyes: pick(AGENT_EYES, o.eyes) ?? "round",
+    eyes: pick<AgentEyes>(AGENT_EYE_SET, o.eyes) ?? "round",
     ...(accessory && accessory !== "none" ? { accessory } : {}),
     ...(id ? { id } : {}),
     ...(name ? { name } : {}),
@@ -110,6 +126,8 @@ export function agentLook(
     ...(figure ? { figure } : {}),
     ...(material ? { material } : {}),
   };
+  agentLookCache.set(agent, look);
+  return look;
 }
 
 /** Which grammar keys to use with a name (`mobile.grammar.*F` / `*M`), by the web's rule. */
@@ -171,26 +189,40 @@ export const previewOf = plainLine;
 /** Words kept as written inside a name when it is shouted ("JOÃO (SEO)" → "João (SEO)"). */
 const KEPT = /^\(.*\)$/;
 
+const DISPLAY_CASE_CACHE_MAX = 256;
+const displayCaseCache = new Map<string, string>();
+
 /**
  * An agent's name as people write it, wherever it is shown: one typed in capitals ("ROSA", "JUNIN") reads "Rosa",
  * "Junin"; one typed all in lower case ("junin") gets its capital ("Junin"); a name already in mixed case, a short
  * acronym ("QA", "IA") and what is in parentheses stay as they are. Display only: what is stored never changes.
  */
 export function displayCase(name: string): string {
+  const cached = displayCaseCache.get(name);
+  if (cached !== undefined) return cached;
+  let result: string;
   const letters = name.replace(/[^\p{L}]/gu, "");
-  if (letters.length <= 2) return name;
-  if (letters === letters.toLocaleLowerCase()) return name.charAt(0).toLocaleUpperCase() + name.slice(1);
-  if (letters !== letters.toLocaleUpperCase()) return name;
-  let inParens = false;
-  return name
-    .split(/(\s+)/)
-    .map((w) => {
-      if (w.startsWith("(")) inParens = true;
-      const keep = inParens || KEPT.test(w);
-      if (w.endsWith(")")) inParens = false;
-      if (keep || !/\p{L}/u.test(w)) return w;
-      const lower = w.toLocaleLowerCase();
-      return lower.charAt(0).toLocaleUpperCase() + lower.slice(1);
-    })
-    .join("");
+  if (letters.length <= 2) {
+    result = name;
+  } else if (letters === letters.toLocaleLowerCase()) {
+    result = name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  } else if (letters !== letters.toLocaleUpperCase()) {
+    result = name;
+  } else {
+    let inParens = false;
+    result = name
+      .split(/(\s+)/)
+      .map((w) => {
+        if (w.startsWith("(")) inParens = true;
+        const keep = inParens || KEPT.test(w);
+        if (w.endsWith(")")) inParens = false;
+        if (keep || !/\p{L}/u.test(w)) return w;
+        const lower = w.toLocaleLowerCase();
+        return lower.charAt(0).toLocaleUpperCase() + lower.slice(1);
+      })
+      .join("");
+  }
+  if (displayCaseCache.size >= DISPLAY_CASE_CACHE_MAX) displayCaseCache.clear();
+  displayCaseCache.set(name, result);
+  return result;
 }

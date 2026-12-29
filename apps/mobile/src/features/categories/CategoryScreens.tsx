@@ -10,7 +10,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, TextInput } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -33,12 +33,30 @@ import { arrangesCategories, categoryHrefs, channelSteps, movesChannel, stepBefo
 /** Names are at most this long (the server's CATEGORY_NAME_MAX). */
 const NAME_MAX = 40;
 
-/** The other channels of a category, for the line under it ("bugs, tech, deploys"). */
-function channelLine(channels: Channel[], categoryId: string | null, except?: string) {
-  return channels
-    .filter((c) => (c.categoryId ?? null) === categoryId && c.id !== except)
-    .map((c) => c.name)
-    .join(", ");
+/** Single-pass map of each category's other channel names ("bugs, tech, deploys"). */
+function channelLinesByCategory(channels: readonly Channel[], except?: string): ReadonlyMap<string, string> {
+  const grouped = new Map<string, string[]>();
+  for (const c of channels) {
+    if (!c.categoryId || c.id === except) continue;
+    let names = grouped.get(c.categoryId);
+    if (!names) {
+      names = [];
+      grouped.set(c.categoryId, names);
+    }
+    names.push(c.name);
+  }
+  const lines = new Map<string, string>();
+  for (const [id, names] of grouped) lines.set(id, names.join(", "));
+  return lines;
+}
+
+/** Single-pass count of channels per category id. */
+function channelCountsByCategory(channels: readonly Channel[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const c of channels) {
+    if (c.categoryId) counts.set(c.categoryId, (counts.get(c.categoryId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**
@@ -58,7 +76,8 @@ export function PickCategoryScreen({ channelId }: { channelId: string }) {
   const channel = channels.data?.find((c) => c.id === channelId);
   const current = channel?.categoryId ?? null;
   const all = channels.data ?? [];
-  const order = channelSteps(all, channelId);
+  const linesByCategory = useMemo(() => channelLinesByCategory(all, channelId), [all, channelId]);
+  const order = useMemo(() => channelSteps(all, channelId), [all, channelId]);
   const step = (move: typeof order.up) => {
     if (move) place.mutate(move, { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) });
   };
@@ -98,7 +117,7 @@ export function PickCategoryScreen({ channelId }: { channelId: string }) {
           <GroupedRow
             key={c.id}
             label={c.name}
-            sub={channelLine(all, c.id, channelId) || t("channelCategories.moveEmptyCategory")}
+            sub={linesByCategory.get(c.id) || t("channelCategories.moveEmptyCategory")}
             checked={current === c.id}
             disabled={place.isPending}
             onPress={() => pick(c.id, c.name)}
@@ -153,7 +172,7 @@ export function NewCategoryScreen({ channelId }: { channelId?: string }) {
   const create = useCreateChannelCategory(orgId);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => new Set(channelId ? [channelId] : []));
-  const categoryName = new Map((categories.data ?? []).map((x) => [x.id, x.name]));
+  const categoryName = useMemo(() => new Map((categories.data ?? []).map((x) => [x.id, x.name])), [categories.data]);
   const taken = useHeldWhile(
     (categories.data ?? []).some((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase()),
     create.isPending || create.isSuccess,
@@ -237,13 +256,14 @@ export function CategoriesScreen() {
   const channels = useChannels(orgId);
   const categories = useChannelCategories(orgId);
   const list = categories.data ?? [];
+  const countByCategory = useMemo(() => channelCountsByCategory(channels.data ?? []), [channels.data]);
   return (
     <SettingsPage title={t("mobile.categories.title")}>
       <Gap />
       {list.length > 0 ? (
         <GroupedList>
           {list.map((x) => {
-            const n = (channels.data ?? []).filter((c) => c.categoryId === x.id).length;
+            const n = countByCategory.get(x.id) ?? 0;
             return (
               <GroupedRow
                 key={x.id}

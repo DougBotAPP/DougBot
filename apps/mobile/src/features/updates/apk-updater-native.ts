@@ -33,7 +33,7 @@ export interface ApkUpdaterNative {
   canInstall(): boolean;
   openInstallPermissionSettings(): boolean;
   cancelDownload(): boolean;
-  clearDownloaded(): boolean;
+  clearDownloaded(): Promise<boolean> | boolean;
   probeRemoteApk(url: string): Promise<NativeRemoteApk | null>;
   downloadAndVerify(url: string, expectedVersionCode: number): Promise<NativeDownloadedApk>;
   installDownloaded(path: string): "launched" | "needs_permission";
