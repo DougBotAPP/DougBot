@@ -7,6 +7,7 @@
  * The page never names a path: it gets a token for the file, and "Show in folder" names the token back.
  */
 import { randomUUID } from "node:crypto";
+import { api } from "./api";
 
 /** How many finished downloads "Show in folder" still finds. */
 export const DOWNLOADS_KEPT = 20;
@@ -32,12 +33,11 @@ export const downloadPath = (token: string): string | null => kept.get(token) ??
 
 /** The page's toast for a finished download (a fixed name, JSON-quoted words): true only where the page showed it. */
 export const downloadToastScript = (token: string, name: string, folder: string): string =>
-  `window.__agentesDownloaded?.(${[token, name, folder].map((a) => JSON.stringify(a)).join(",")}) === true`;
+  `window.__agentesDownloaded?.(${JSON.stringify(token)},${JSON.stringify(name)},${JSON.stringify(folder)}) === true`;
 
 /** The file in its folder (Explorer, Finder, the file manager), selected. */
 export async function revealDownload(token: string): Promise<void> {
   const path = downloadPath(token);
   if (!path) throw "unknown download";
-  const { shell } = await import("electron");
-  shell.showItemInFolder(path);
+  api().shell.showItemInFolder(path);
 }

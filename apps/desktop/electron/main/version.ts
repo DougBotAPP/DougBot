@@ -14,9 +14,13 @@ export function appVersion(): string {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(appRoot(), "package.json"), "utf8"));
     const read = (parsed as { version?: unknown }).version;
-    if (typeof read === "string") return read;
+    if (typeof read === "string") {
+      if (read) version = read;
+      return read;
+    }
   } catch {
     // No package.json beside the code.
   }
-  return "0.0.0";
+  version = "0.0.0";
+  return version;
 }

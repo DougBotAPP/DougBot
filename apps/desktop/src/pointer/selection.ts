@@ -24,28 +24,65 @@ export function contains(rect: ScreenHitRect, point: Point): boolean {
 }
 
 export function inView(point: Point, panel: Size, viewport: Size): Point {
-  const fit = (value: number, room: number) => Math.round(Math.max(EDGE, Math.min(value, room - EDGE)));
-  return { x: fit(point.x, viewport.width - panel.width), y: fit(point.y, viewport.height - panel.height) };
+  return {
+    x: Math.round(Math.max(EDGE, Math.min(point.x, viewport.width - panel.width - EDGE))),
+    y: Math.round(Math.max(EDGE, Math.min(point.y, viewport.height - panel.height - EDGE))),
+  };
 }
 
 export function placePanel(targets: ScreenHitRect[], panel: Size, viewport: Size): Point {
-  const anchor = targets.at(-1);
-  if (!anchor) return inView({ x: (viewport.width - panel.width) / 2, y: viewport.height * 0.22 }, panel, viewport);
-  const centerX = anchor.x + (anchor.width - panel.width) / 2;
-  const centerY = anchor.y + (anchor.height - panel.height) / 2;
-  const choices = [
-    { x: centerX, y: anchor.y + anchor.height + GAP },
-    { x: centerX, y: anchor.y - panel.height - GAP },
-    { x: anchor.x + anchor.width + GAP, y: centerY },
-    { x: anchor.x - panel.width - GAP, y: centerY },
-  ];
-  const overlap = (point: Point) =>
-    targets.reduce((area, rect) => {
-      const width = Math.min(point.x + panel.width, rect.x + rect.width + GAP) - Math.max(point.x, rect.x - GAP);
-      const height = Math.min(point.y + panel.height, rect.y + rect.height + GAP) - Math.max(point.y, rect.y - GAP);
-      return area + Math.max(0, width) * Math.max(0, height);
-    }, 0);
-  return choices
-    .map((point) => inView(point, panel, viewport))
-    .reduce((best, point) => (overlap(point) < overlap(best) ? point : best));
+  const anchor = targets[targets.length - 1];
+  if (!anchor) {
+    return inView({ x: (viewport.width - panel.width) / 2, y: viewport.height * 0.22 }, panel, viewport);
+  }
+  const panelW = panel.width;
+  const panelH = panel.height;
+  const maxX = viewport.width - panelW - EDGE;
+  const maxY = viewport.height - panelH - EDGE;
+  const centerX = Math.round(Math.max(EDGE, Math.min(anchor.x + (anchor.width - panelW) / 2, maxX)));
+  const centerY = Math.round(Math.max(EDGE, Math.min(anchor.y + (anchor.height - panelH) / 2, maxY)));
+
+  let bestX = 0;
+  let bestY = 0;
+  let bestArea = Number.POSITIVE_INFINITY;
+
+  for (let c = 0; c < 4; c += 1) {
+    let px: number;
+    let py: number;
+    if (c === 0) {
+      px = centerX;
+      py = Math.round(Math.max(EDGE, Math.min(anchor.y + anchor.height + GAP, maxY)));
+    } else if (c === 1) {
+      px = centerX;
+      py = Math.round(Math.max(EDGE, Math.min(anchor.y - panelH - GAP, maxY)));
+    } else if (c === 2) {
+      px = Math.round(Math.max(EDGE, Math.min(anchor.x + anchor.width + GAP, maxX)));
+      py = centerY;
+    } else {
+      px = Math.round(Math.max(EDGE, Math.min(anchor.x - panelW - GAP, maxX)));
+      py = centerY;
+    }
+
+    let area = 0;
+    const pRight = px + panelW;
+    const pBottom = py + panelH;
+    for (const rect of targets) {
+      const width = Math.min(pRight, rect.x + rect.width + GAP) - Math.max(px, rect.x - GAP);
+      if (width <= 0) continue;
+      const height = Math.min(pBottom, rect.y + rect.height + GAP) - Math.max(py, rect.y - GAP);
+      if (height > 0) {
+        area += width * height;
+        if (area >= bestArea) break;
+      }
+    }
+
+    if (c === 0 || area < bestArea) {
+      bestArea = area;
+      bestX = px;
+      bestY = py;
+      if (area === 0) break;
+    }
+  }
+
+  return { x: bestX, y: bestY };
 }

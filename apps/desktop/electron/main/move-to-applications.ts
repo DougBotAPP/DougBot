@@ -6,7 +6,7 @@
  * itself (`app.moveToApplicationsFolder`, which moves the bundle and opens it again from there). "Not now" holds the
  * offer for a week (`move-to-applications.json` in the app's data folder).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { api } from "./api";
 import { logLine } from "./cover";
@@ -40,18 +40,18 @@ export function needsMove(p: Placement): boolean {
 /** Whether a "Not now" at `heldAt` still holds at `now`. */
 export const held = (heldAt: number | null, now: number): boolean => heldAt !== null && now - heldAt < HOLD_MS;
 
-function readHeld(dir: string): number | null {
+async function readHeld(dir: string): Promise<number | null> {
   try {
-    const at = (JSON.parse(readFileSync(join(dir, FILE), "utf8")) as { notNowAt?: unknown }).notNowAt;
+    const at = (JSON.parse(await readFile(join(dir, FILE), "utf8")) as { notNowAt?: unknown }).notNowAt;
     return typeof at === "number" && Number.isFinite(at) ? at : null;
   } catch {
     return null;
   }
 }
 
-function writeHeld(dir: string, at: number): void {
+async function writeHeld(dir: string, at: number): Promise<void> {
   try {
-    writeFileSync(join(dir, FILE), JSON.stringify({ notNowAt: at }));
+    await writeFile(join(dir, FILE), JSON.stringify({ notNowAt: at }));
   } catch {
     // Asked again at the next start: nothing else depends on it.
   }
@@ -76,13 +76,21 @@ export async function offerMove(
   dir: string = appDataDir(),
 ): Promise<"not-needed" | "waiting" | "held" | "moved" | "declined" | "failed"> {
   if (asked) return "not-needed";
+  if (process.platform !== "darwin" || process.env.DOUGBOT_MOVE_OFFER === "off") {
+    asked = true;
+    return "not-needed";
+  }
   const { app, dialog } = api();
+  if (!app.isPackaged) {
+    asked = true;
+    return "not-needed";
+  }
   const placement: Placement = {
     platform: process.platform,
-    packaged: app.isPackaged,
+    packaged: true,
     inApplications: app.isInApplicationsFolder(),
     execPath: process.execPath,
-    offerOff: process.env.DOUGBOT_MOVE_OFFER === "off",
+    offerOff: false,
   };
   if (!needsMove(placement)) {
     asked = true;
@@ -91,7 +99,7 @@ export async function offerMove(
   const texts = moveTexts(labels);
   if (!texts) return "waiting";
   asked = true;
-  if (held(readHeld(dir), now)) return "held";
+  if (held(await readHeld(dir), now)) return "held";
   const answer = await dialog.showMessageBox({
     type: "info",
     message: texts.moveTitle,
@@ -102,7 +110,7 @@ export async function offerMove(
     noLink: true,
   });
   if (answer.response !== 0) {
-    writeHeld(dir, now);
+    await writeHeld(dir, now);
     return "declined";
   }
   try {

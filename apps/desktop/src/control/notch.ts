@@ -1,5 +1,4 @@
 import type { ActivitySaid, ControlBrowser, ControlJob } from "@dougbot/adapters/runner-control";
-import { browserRowState, browsersOf } from "./browser";
 import type { Home } from "./store";
 
 /** Preference: show the agents in the MacBook's notch (Preferências → Geral). */
@@ -59,23 +58,39 @@ export interface NotchState {
 /** A brain job's `using` counts this long after its last tool that used the computer or a browser. */
 export const USING_MS = 60_000;
 
+const ISO_CACHE_MAX = 512;
+const isoMsCache = new Map<string, number>();
+
+function parseIsoMs(iso: string): number {
+  const cached = isoMsCache.get(iso);
+  if (cached !== undefined) return cached;
+  const parsed = Date.parse(iso);
+  if (isoMsCache.size >= ISO_CACHE_MAX) isoMsCache.clear();
+  isoMsCache.set(iso, parsed);
+  return parsed;
+}
+
 const usingNow = (j: ControlJob, now: number): NotchUse | null => {
   if (!j.using || !j.usingAt) return null;
-  const at = Date.parse(j.usingAt);
+  const at = parseIsoMs(j.usingAt);
   return Number.isFinite(at) && now - at < USING_MS ? j.using : null;
 };
 
-const jobWork = (h: NotchHome, j: ControlJob, now: number): NotchWork => ({
-  key: `${h.homeId}:${j.id}`,
-  homeId: h.homeId,
-  ...(j.agent ? { agent: j.agent } : {}),
-  summary: j.summary,
-  ...(j.said ? { said: j.said } : {}),
-  ...(j.where ? { where: j.where } : {}),
-  ...(j.command ? { command: j.command } : {}),
-  startedAt: j.startedAt,
-  ...(usingNow(j, now) ? { use: usingNow(j, now) as NotchUse } : {}),
-});
+const jobWork = (h: NotchHome, j: ControlJob, now: number): NotchWork => {
+  const item: NotchWork = {
+    key: `${h.homeId}:${j.id}`,
+    homeId: h.homeId,
+    summary: j.summary,
+    startedAt: j.startedAt,
+  };
+  if (j.agent) item.agent = j.agent;
+  if (j.said) item.said = j.said;
+  if (j.where) item.where = j.where;
+  if (j.command) item.command = j.command;
+  const use = usingNow(j, now);
+  if (use) item.use = use;
+  return item;
+};
 
 /**
  * A browser counts as work this long after the agent's last command (it thinks between steps). Open
@@ -85,15 +100,22 @@ export const BROWSER_BUSY_MS = 90_000;
 
 const browserBusy = (b: ControlBrowser, now: number) => {
   if (b.handoff || b.mode === "control" || !b.actedAt) return true;
-  const at = Date.parse(b.actedAt);
+  const at = parseIsoMs(b.actedAt);
   return !Number.isFinite(at) || now - at < BROWSER_BUSY_MS;
 };
+
+const AGENT_MAP_THRESHOLD = 16;
 
 export function notchStateOf(homes: readonly NotchHome[], now = Date.now()): NotchState {
   const work: NotchWork[] = [];
   const help: NotchHelp[] = [];
-  for (const h of homes) {
-    const macDesktop = h.status?.macDesktop;
+  let paused = false;
+  for (let hi = 0; hi < homes.length; hi += 1) {
+    const h = homes[hi];
+    if (!h) continue;
+    const status = h.status;
+    if (status?.paused.paused) paused = true;
+    const macDesktop = status?.macDesktop;
     if (macDesktop?.active) {
       work.push({
         key: `${h.homeId}:macDesktop:${macDesktop.agentId}`,
@@ -105,40 +127,88 @@ export function notchStateOf(homes: readonly NotchHome[], now = Date.now()): Not
         use: "computer",
       });
     }
-    const browsers = browsersOf(h.status).filter((b) => browserBusy(b, now));
-    const inBrowser = new Set(browsers.map((b) => b.agentId));
-    for (const b of browsers) {
-      const state = browserRowState(b);
-      const key = `${h.homeId}:browser:${b.agentId}`;
-      if (state.kind === "needs") {
-        help.push({
-          key: `${key}:${state.request ?? ""}`,
-          homeId: h.homeId,
-          agentId: b.agentId,
-          ...(state.request ? { request: state.request } : {}),
-          ...(state.link ? { link: state.link } : {}),
-          ...(b.host ? { host: b.host } : {}),
-        });
-      } else {
-        const agent = h.status?.agents.find((a) => a.id === b.agentId);
-        work.push({
-          key,
-          homeId: h.homeId,
-          agent: { id: b.agentId, name: agent?.name ?? "" },
-          summary: "",
-          ...(b.host ? { where: b.host } : {}),
-          browser: true,
-          use: "browser",
-        });
+    const rawBrowsers = status?.browsers;
+    let inBrowser: Set<string> | null = null;
+    let singleBrowserAgentId: string | null = null;
+    if (rawBrowsers && rawBrowsers.length > 0) {
+      const agents = status?.agents;
+      let agentNames: Map<string, string> | null = null;
+      for (let bi = 0; bi < rawBrowsers.length; bi += 1) {
+        const b = rawBrowsers[bi];
+        if (!b || (!b.open && !b.handoff)) continue;
+        if (!browserBusy(b, now)) continue;
+        if (singleBrowserAgentId === null) {
+          singleBrowserAgentId = b.agentId;
+        } else if (singleBrowserAgentId !== b.agentId) {
+          if (inBrowser === null) {
+            inBrowser = new Set<string>();
+            inBrowser.add(singleBrowserAgentId);
+          }
+          inBrowser.add(b.agentId);
+        }
+        const key = `${h.homeId}:browser:${b.agentId}`;
+        const handoff = b.handoff;
+        if (handoff?.status === "pending") {
+          const link = handoff.link ?? b.link;
+          const item: NotchHelp = {
+            key: `${key}:${handoff.request ?? ""}`,
+            homeId: h.homeId,
+            agentId: b.agentId,
+          };
+          if (handoff.request) item.request = handoff.request;
+          if (link) item.link = link;
+          if (b.host) item.host = b.host;
+          help.push(item);
+        } else {
+          let name = "";
+          if (agents && agents.length > 0) {
+            if (agents.length >= AGENT_MAP_THRESHOLD) {
+              if (agentNames === null) {
+                agentNames = new Map<string, string>();
+                for (let ai = 0; ai < agents.length; ai += 1) {
+                  const a = agents[ai];
+                  if (a && !agentNames.has(a.id)) agentNames.set(a.id, a.name);
+                }
+              }
+              name = agentNames.get(b.agentId) ?? "";
+            } else {
+              for (let ai = 0; ai < agents.length; ai += 1) {
+                const a = agents[ai];
+                if (a && a.id === b.agentId) {
+                  name = a.name;
+                  break;
+                }
+              }
+            }
+          }
+          const item: NotchWork = {
+            key,
+            homeId: h.homeId,
+            agent: { id: b.agentId, name },
+            summary: "",
+            browser: true,
+            use: "browser",
+          };
+          if (b.host) item.where = b.host;
+          work.push(item);
+        }
       }
     }
     // An agent in its browser shows once, as its browser (its thinking is what drives it), as in the popover.
-    for (const j of h.jobs) {
-      if (j.kind === "brain" && j.agent && inBrowser.has(j.agent.id)) continue;
+    const jobs = h.jobs;
+    for (let ji = 0; ji < jobs.length; ji += 1) {
+      const j = jobs[ji];
+      if (!j) continue;
+      if (
+        j.kind === "brain" &&
+        j.agent &&
+        (inBrowser !== null ? inBrowser.has(j.agent.id) : singleBrowserAgentId === j.agent.id)
+      ) {
+        continue;
+      }
       work.push(jobWork(h, j, now));
     }
   }
-  const paused = homes.some((h) => h.status?.paused.paused);
   const kind = help.length > 0 ? "needs" : work.length === 0 ? "idle" : paused ? "paused" : "working";
   return { kind, work, help };
 }
@@ -159,7 +229,7 @@ export function finishedOf(
   let best: { work: NotchWork; ms: number } | null = null;
   for (const w of before) {
     if (!w.agent || !w.startedAt) continue;
-    const ms = now - Date.parse(w.startedAt);
+    const ms = now - parseIsoMs(w.startedAt);
     if (Number.isFinite(ms) && ms >= DONE_MIN_MS && (!best || ms > best.ms)) best = { work: w, ms };
   }
   return best;
@@ -169,7 +239,7 @@ export function finishedOf(
 export function oldestStart(work: readonly NotchWork[]): number | null {
   let oldest: number | null = null;
   for (const w of work) {
-    const at = w.startedAt ? Date.parse(w.startedAt) : Number.NaN;
+    const at = w.startedAt ? parseIsoMs(w.startedAt) : Number.NaN;
     if (Number.isFinite(at) && (oldest === null || at < oldest)) oldest = at;
   }
   return oldest;
