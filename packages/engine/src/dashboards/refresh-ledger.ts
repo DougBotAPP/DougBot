@@ -233,8 +233,13 @@ async function settleWidget(deps: LedgerDeps, widget: WidgetRow, board: Dashboar
 }
 
 /** What the run cost and how many tokens it used, written on the update it made (known only once it ended). */
-async function recordUpdateCost(db: Executor, orgId: string, routineRunId: string, agentRunId: string | null) {
-  if (!agentRunId) return;
+async function recordUpdateCost(
+  db: Executor,
+  orgId: string,
+  widgetId: string,
+  routineRunId: string,
+  agentRunId: string,
+): Promise<{ status: string } | undefined> {
   const [used] = await db
     .select({
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
@@ -242,10 +247,18 @@ async function recordUpdateCost(db: Executor, orgId: string, routineRunId: strin
     })
     .from(usageRecords)
     .where(and(eq(usageRecords.orgId, orgId), eq(usageRecords.runId, agentRunId)));
-  await db
+  const [updated] = await db
     .update(dashboardWidgetUpdates)
     .set({ costNanoUsd: Number(used?.cost ?? 0), tokens: Number(used?.tokens ?? 0), agentRunId })
-    .where(and(eq(dashboardWidgetUpdates.orgId, orgId), eq(dashboardWidgetUpdates.routineRunId, routineRunId)));
+    .where(
+      and(
+        eq(dashboardWidgetUpdates.orgId, orgId),
+        eq(dashboardWidgetUpdates.widgetId, widgetId),
+        eq(dashboardWidgetUpdates.routineRunId, routineRunId),
+      ),
+    )
+    .returning({ status: dashboardWidgetUpdates.status });
+  return updated;
 }
 
 /** Ends that say something is in the way of the widget's agent (not the routine failing): shown, never counted. */
@@ -294,14 +307,21 @@ export async function widgetRoutineEnded(
       .from(routineRuns)
       .where(and(eq(routineRuns.id, end.routineRunId), eq(routineRuns.orgId, end.orgId)));
     const agentRunId = end.agentRunId ?? rr?.agentRunId ?? null;
-    await recordUpdateCost(db, end.orgId, end.routineRunId, agentRunId);
-    const [applied] = await db
-      .select({ status: dashboardWidgetUpdates.status })
-      .from(dashboardWidgetUpdates)
-      .where(
-        and(eq(dashboardWidgetUpdates.orgId, end.orgId), eq(dashboardWidgetUpdates.routineRunId, end.routineRunId)),
-      )
-      .limit(1);
+    const applied = agentRunId
+      ? await recordUpdateCost(db, end.orgId, widget.id, end.routineRunId, agentRunId)
+      : (
+          await db
+            .select({ status: dashboardWidgetUpdates.status })
+            .from(dashboardWidgetUpdates)
+            .where(
+              and(
+                eq(dashboardWidgetUpdates.orgId, end.orgId),
+                eq(dashboardWidgetUpdates.widgetId, widget.id),
+                eq(dashboardWidgetUpdates.routineRunId, end.routineRunId),
+              ),
+            )
+            .limit(1)
+        )[0];
     if (applied && widget.draft) {
       // The test's cost is known only now: its creator's preview reads it again ("This test cost …", ADR 0135 §16).
       const [current] = await db

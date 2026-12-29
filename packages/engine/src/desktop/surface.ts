@@ -61,7 +61,14 @@ export function pickApp(named: string, apps: DesktopApp[]): { id: string } | { e
     normalizeWords(s)
       .split(/[^\p{L}\p{N}]+/u)
       .filter((t) => t.length > 1);
-  const asked = termsOf(named.replace(/^\s*(the|o|a)\s+/i, "").replace(/\s+app\s*$/i, ""));
+  const stripped = named.trim().replace(/^(?:the|o|a)\s+/i, "");
+  const withoutApp =
+    stripped.length >= 4 &&
+    stripped.slice(-3).toLowerCase() === "app" &&
+    /\s/.test(stripped.charAt(stripped.length - 4))
+      ? stripped.slice(0, -3).trimEnd()
+      : stripped;
+  const asked = termsOf(withoutApp);
   const entry = (a: DesktopApp) => a.id.replace(/\.desktop$/, "");
   const same = (s: string) => asked.length > 0 && termsOf(s).join(" ") === asked.join(" ");
   const one = (list: DesktopApp[]) => (list.length === 1 ? { id: (list[0] as DesktopApp).id } : null);

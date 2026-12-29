@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { inflateZlib } from "./inflate";
 
 export const ZERO_OID = "0".repeat(40);
+const DECODER = new TextDecoder();
+const ENCODER = new TextEncoder();
 
 /** One ref update a `git push` asks for. */
 export interface RefCommand {
@@ -25,17 +27,16 @@ export function parseReceivePackRequest(body: Uint8Array): {
   let pos = 0;
   let pushOptions = false;
   let capabilities: string[] = [];
-  const text = new TextDecoder();
   for (;;) {
     if (pos + 4 > body.length) throw new Error("truncated push request");
-    const len = Number.parseInt(text.decode(body.subarray(pos, pos + 4)), 16);
+    const len = Number.parseInt(DECODER.decode(body.subarray(pos, pos + 4)), 16);
     if (Number.isNaN(len)) throw new Error("bad pkt-line");
     if (len === 0) {
       pos += 4;
       break;
     }
     if (len < 4 || pos + len > body.length) throw new Error("bad pkt-line length");
-    let line = text.decode(body.subarray(pos + 4, pos + len));
+    let line = DECODER.decode(body.subarray(pos + 4, pos + len));
     pos += len;
     const nul = line.indexOf("\0");
     if (nul >= 0) {
@@ -57,7 +58,7 @@ export function parseReceivePackRequest(body: Uint8Array): {
   if (pushOptions) {
     for (;;) {
       if (pos + 4 > body.length) break;
-      const len = Number.parseInt(text.decode(body.subarray(pos, pos + 4)), 16);
+      const len = Number.parseInt(DECODER.decode(body.subarray(pos, pos + 4)), 16);
       pos += len === 0 ? 4 : len;
       if (len === 0) break;
     }
@@ -78,7 +79,9 @@ export function readPack(
 ) {
   if (data.length - start === 0) return { objects: 0, commits: [] as PackCommit[] };
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (new TextDecoder().decode(data.subarray(start, start + 4)) !== "PACK") throw new Error("not a pack");
+  if (data[start] !== 0x50 || data[start + 1] !== 0x41 || data[start + 2] !== 0x43 || data[start + 3] !== 0x4b) {
+    throw new Error("not a pack");
+  }
   const version = view.getUint32(start + 4);
   if (version !== 2 && version !== 3) throw new Error("unsupported pack version");
   const count = view.getUint32(start + 8);
@@ -116,9 +119,9 @@ export function readPack(
     inflatedTotal += inflated.size;
     pos = inflated.end;
     if (isCommit && inflated.data) {
-      const header = new TextEncoder().encode(`commit ${inflated.data.length}\0`);
+      const header = ENCODER.encode(`commit ${inflated.data.length}\0`);
       const oid = createHash("sha1").update(header).update(inflated.data).digest("hex");
-      const head = new TextDecoder().decode(inflated.data.subarray(0, Math.min(inflated.data.length, 64 * 1024)));
+      const head = DECODER.decode(inflated.data.subarray(0, Math.min(inflated.data.length, 64 * 1024)));
       // Parents as git reads them (`parse_commit_buffer`): only the `parent` lines right after the `tree` line. Git
       // ignores a `parent` line anywhere else, so counting it would pass a root commit off as a fast-forward.
       const lines = head.split("\n");
@@ -161,6 +164,6 @@ export function walkToOld(commits: PackCommit[], oldOid: string, newOid: string)
 
 /** pkt-line encoding (for error replies). */
 export const pkt = (line: string) => {
-  const bytes = new TextEncoder().encode(line);
+  const bytes = ENCODER.encode(line);
   return `${(bytes.length + 4).toString(16).padStart(4, "0")}${line}`;
 };

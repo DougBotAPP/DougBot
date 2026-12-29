@@ -12,6 +12,7 @@ import { mayHaveRows } from "../org-rows";
 import { requirePermission } from "../organizations";
 import { approvalsLevelOf } from "../tools/run-policy";
 import type { ToolContext } from "../tools/types";
+import { withoutTrailingSlashes } from "../url-text";
 
 const { agentRepositories: table, agents } = schema;
 
@@ -29,12 +30,12 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** "owner/name", "owner/*", a GitHub URL or "owner/name.git" → "owner/name" or "owner/*"; null when it isn't one. */
 export function normalizeRepoEntry(input: string): string | null {
-  const s = input
-    .trim()
-    .replace(/^https?:\/\/github\.com\//i, "")
-    .replace(/^git@github\.com:/i, "")
-    .replace(/\/+$/, "")
-    .replace(/\.git$/i, "");
+  const s = withoutTrailingSlashes(
+    input
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, "")
+      .replace(/^git@github\.com:/i, ""),
+  ).replace(/\.git$/i, "");
   const [owner, name, ...rest] = s.split("/");
   if (rest.length > 0 || !owner || !name || !NAME.test(owner)) return null;
   if (name === "*") return `${owner}/*`;

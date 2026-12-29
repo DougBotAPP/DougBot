@@ -1,3 +1,4 @@
+import { and, eq, inArray, schema } from "@dougbot/db";
 import { z } from "zod";
 import type { Agent } from "../agents";
 import { canTalkTo, speakerOf, talkError } from "../audience";
@@ -14,10 +15,12 @@ import {
   listDevProjects,
   openDevPull,
 } from "../dev";
+import { cachedLiveExternalSession } from "../dev/bridge";
 import { devBusy } from "../dev/folder";
 import { openDm } from "../dms";
 import { ConflictError } from "../errors";
 import { allowFolderCommand, outsideOwnFolder } from "../machine-access";
+import { liveTaskWhere } from "../machine-tasks";
 import { getMissionAi } from "../mission-ai";
 import { MISSION_LIMITS } from "../mission-limits";
 import {
@@ -133,8 +136,56 @@ export function registerDevTools(deps: AppsToolDeps, p: AppPrincipal, tool: Regi
     );
 
   const stateNow = async (view: MissionView) => {
+    if (view.status === "canceled" || view.status === "done") return view.status;
     const row = await getMissionRow(deps.db, view.id);
     return devStateOf(view, row ? await devBusy(dev, row) : false);
+  };
+
+  const statesNow = async (views: readonly MissionView[]): Promise<DevState[]> => {
+    const openIds = views.filter((v) => v.status !== "canceled" && v.status !== "done").map((v) => v.id);
+    if (openIds.length === 0) return views.map((v) => devStateOf(v, false));
+    const rows = await deps.db
+      .select({
+        id: schema.missions.id,
+        threadRootId: schema.missions.threadRootId,
+        agentId: schema.missions.agentId,
+      })
+      .from(schema.missions)
+      .where(inArray(schema.missions.id, openIds));
+    const rowById = new Map(rows.map((r) => [r.id, r]));
+    const presentIds = rows.map((r) => r.id);
+    const threadIds = [...new Set(rows.map((r) => r.threadRootId))];
+    const [liveTasks, liveTurns] =
+      presentIds.length > 0
+        ? await Promise.all([
+            dev.missions.db
+              .select({ missionId: schema.machineTasks.missionId })
+              .from(schema.machineTasks)
+              .where(
+                and(
+                  inArray(schema.machineTasks.missionId, presentIds),
+                  eq(schema.machineTasks.mode, "write"),
+                  liveTaskWhere(),
+                ),
+              ),
+            dev.missions.db
+              .select({ threadRootId: schema.agentRuns.threadRootId, agentId: schema.agentRuns.agentId })
+              .from(schema.agentRuns)
+              .where(and(inArray(schema.agentRuns.threadRootId, threadIds), eq(schema.agentRuns.status, "running"))),
+          ])
+        : [[], []];
+    const liveTaskSet = new Set(liveTasks.map((t) => t.missionId));
+    const liveTurnSet = new Set(liveTurns.map((r) => `${r.threadRootId}:${r.agentId}`));
+    return views.map((v) => {
+      if (v.status === "canceled" || v.status === "done") return v.status;
+      const row = rowById.get(v.id);
+      const busy = row
+        ? liveTaskSet.has(row.id) ||
+          liveTurnSet.has(`${row.threadRootId}:${row.agentId}`) ||
+          Boolean(cachedLiveExternalSession(row.id))
+        : false;
+      return devStateOf(v, busy);
+    });
   };
 
   const detail = async (id: string) => {
@@ -393,7 +444,8 @@ export function registerDevTools(deps: AppsToolDeps, p: AppPrincipal, tool: Regi
         }),
         agentsById(),
       ]);
-      return { requests: await Promise.all(found.map(async (m) => summary(m, await stateNow(m), agents))) };
+      const states = await statesNow(found);
+      return { requests: found.map((m, i) => summary(m, states[i] as DevState, agents)) };
     },
   );
 

@@ -1,4 +1,5 @@
-import { diffObservations, type ScreenObservation } from "./observation";
+import { withoutTrailingSlashes } from "../url-text";
+import { diffObservations, type ScreenChanges, type ScreenObservation } from "./observation";
 
 /**
  * Reading the same page again (`browser_read`, `person_browser_read`): the agent already holds what it was given
@@ -51,19 +52,37 @@ export function sameDocument(a: string | null, b: string | null): boolean {
     try {
       const u = new URL(url);
       u.hash = "";
-      const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : u.pathname;
+      const path = u.pathname.length > 1 ? withoutTrailingSlashes(u.pathname) : u.pathname;
       return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}`;
     } catch {
-      return url.replace(/#.*$/, "").replace(/\/+$/, "");
+      const hash = url.indexOf("#");
+      return withoutTrailingSlashes(hash === -1 ? url : url.slice(0, hash));
     }
   };
   const x = norm(a);
   return x !== null && x === norm(b);
 }
 
-const REF = /\s*\[ref=e\d+\]/g;
-/** A line without its element number: the same element read again whose number moved. */
-const withoutRef = (line: string) => line.replace(REF, "").trim();
+const REF_TAG = /\[ref=e\d+\]/g;
+/**
+ * A line without its element number: the same element read again whose number moved.
+ * Scans `[ref=e\d+]` and trims preceding whitespace linearly so long runs of spaces never backtrack.
+ */
+function withoutRef(line: string): string {
+  if (!line.includes("[ref=e")) return line.trim();
+  REF_TAG.lastIndex = 0;
+  let out = "";
+  let last = 0;
+  let m = REF_TAG.exec(line);
+  while (m !== null) {
+    let cut = m.index;
+    while (cut > last && /\s/.test(line.charAt(cut - 1))) cut--;
+    out += line.slice(last, cut);
+    last = m.index + m[0].length;
+    m = REF_TAG.exec(line);
+  }
+  return (last === 0 ? line : out + line.slice(last)).trim();
+}
 
 export interface PageDelta {
   /** Lines new on the page. */
@@ -74,14 +93,10 @@ export interface PageDelta {
   unchanged: number;
 }
 
-/**
- * What changed between the page the agent was given and the page now, as lines: an element whose `ref` moved
- * (`e7` → `e9`) on an otherwise identical line is `changed`, given whole, so the agent never acts on a stale number.
- */
-export function pageDelta(before: ScreenObservation, after: ScreenObservation): PageDelta {
-  const d = diffObservations(before, after);
+function pageDeltaFromDiff(d: ScreenChanges, afterLines: number): PageDelta {
+  const removedKeys = d.removed.map(withoutRef);
   const removedByText = new Map<string, number>();
-  for (const l of d.removed) removedByText.set(withoutRef(l), (removedByText.get(withoutRef(l)) ?? 0) + 1);
+  for (const k of removedKeys) removedByText.set(k, (removedByText.get(k) ?? 0) + 1);
   const pairedText = new Map<string, number>();
   const added: string[] = [];
   const changed: string[] = [];
@@ -95,13 +110,21 @@ export function pageDelta(before: ScreenObservation, after: ScreenObservation): 
     } else added.push(l);
   }
   const removed: string[] = [];
-  for (const l of d.removed) {
-    const k = withoutRef(l);
+  for (let i = 0; i < d.removed.length; i++) {
+    const k = removedKeys[i] as string;
     const n = pairedText.get(k) ?? 0;
     if (n > 0) pairedText.set(k, n - 1);
-    else removed.push(l);
+    else removed.push(d.removed[i] as string);
   }
-  return { added, changed, removed, unchanged: after.lines.length - d.added.length };
+  return { added, changed, removed, unchanged: afterLines - d.added.length };
+}
+
+/**
+ * What changed between the page the agent was given and the page now, as lines: an element whose `ref` moved
+ * (`e7` → `e9`) on an otherwise identical line is `changed`, given whole, so the agent never acts on a stale number.
+ */
+export function pageDelta(before: ScreenObservation, after: ScreenObservation): PageDelta {
+  return pageDeltaFromDiff(diffObservations(before, after), after.lines.length);
 }
 
 /** The delta as the agent reads it. */
@@ -140,8 +163,9 @@ export function readAsDelta(choice: ReadChoice): { lead: string; body: string; d
   const { before, page, fullText } = choice;
   if (!before || choice.full || choice.narrowed) return null;
   if (!sameDocument(before.url, page.url)) return null;
-  if (diffObservations(before, page).newPage) return null;
-  const delta = pageDelta(before, page);
+  const diff = diffObservations(before, page);
+  if (diff.newPage) return null;
+  const delta = pageDeltaFromDiff(diff, page.lines.length);
   const lead = deltaLead(delta.unchanged);
   const body = deltaText(delta);
   return lead.length + body.length < fullText.length ? { lead, body, delta } : null;

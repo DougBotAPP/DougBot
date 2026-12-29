@@ -15,6 +15,8 @@ type Entry = {
 
 const IDENTIFIER = /^[a-z]{2,16}-[0-9]{3,12}$/i;
 const HEADING = /^[\p{L}][\p{L}\p{M}\p{N} _-]{0,47}$/u;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects C0/C1 control characters except tab, LF and CR without copying body
+const DISALLOWED_CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
 
 // A field, quantity or direct comparison of named records. Keep the whole
 // report for actions, open-ended analysis and questions about all the rows.
@@ -61,12 +63,7 @@ export function tableLookup<T extends Entry>(question: string, history: readonly
   )
     return;
   const body = source.body;
-  if (
-    SECRET_WORDS.test(body) ||
-    /["<>\p{Cf}\p{Zl}\p{Zp}]|\r(?!\n)/u.test(body) ||
-    /\p{Cc}/u.test(body.replace(/[\t\r\n]/g, ""))
-  )
-    return;
+  if (SECRET_WORDS.test(body) || /["<>\p{Cf}\p{Zl}\p{Zp}]|\r(?!\n)/u.test(body) || DISALLOWED_CTRL.test(body)) return;
   const lines = body.replace(/\r?\n$/, "").split(/\r?\n/);
   if (lines.length < 17) return;
   const selected = parts?.[1] ? oneRow(lines, parts[1], key) : keyedRows(lines, keys, quantity);
