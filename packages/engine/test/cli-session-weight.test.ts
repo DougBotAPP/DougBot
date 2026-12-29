@@ -319,9 +319,11 @@ const CEILING = {
   // on 2026-12-17; 15.400 keeps 53.
   // Direct tool promotion for `read_skill_file`, `run_skill_script`, and `import_file` adds ~2.05k on computer/browser
   // runs and ~0.41k without a computer.
+  // The check-back in hand and what the lines on the way are for (docs/adr/doug-0256-agent-rhythm.md): 25.839 and 20.015
+  // measured on 2026-12-29.
   // Both delegation schemas add 464 characters. Shorter guidance saves 94 across the two tools.
-  agent: { system: 15_400, tools: 25_770 },
-  noComputer: { tools: 19_770 },
+  agent: { system: 15_400, tools: 25_900 },
+  noComputer: { tools: 20_070 },
   browser: { tools: 31_470 },
-  doug: { system: 22_000, tools: 25_770 },
+  doug: { system: 22_000, tools: 25_900 },
 };

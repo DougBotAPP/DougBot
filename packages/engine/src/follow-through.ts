@@ -510,7 +510,7 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
     {
       name: FOLLOW_UP_TOOL,
       description:
-        "Schedule a self-wake in this conversation (`minutes` or ISO 8601 `at` with offset, ≤24h). Use it instead of promising to come back. `note`: instructions for yourself; `about`: short label shown to people. Tell them briefly when you'll return.",
+        "Schedule a self-wake in this conversation (`minutes` or ISO 8601 `at` with offset, ≤24h). Use it instead of promising to come back, and on your own when what you delivered waits on a reply, a payment or a date within that time. `note`: instructions for yourself; `about`: short label shown to people. Tell them briefly when you'll return.",
       scope: "",
       inputSchema: {
         type: "object",

@@ -19,6 +19,7 @@ import {
   type ToolSource,
 } from "../src";
 import { continuationVerdict, decideTurnEnd, type TurnEnd, withGoal } from "../src/continuation";
+import { asksSeveralSteps } from "../src/run-goal";
 import { toolPolicy } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -193,7 +194,7 @@ describe("in a run", () => {
       .returning();
     if (!run) throw new Error("no run");
     const [goalTool] = await createGoalToolSource().tools({ runId: run.id } as never);
-    expect(goalTool?.description).toContain("before work of more than two steps");
+    expect(goalTool?.description).toContain("work of more than two steps");
     expect(goalTool?.description).toContain("Never for a quick answer");
     const withGoalOpt = await buildRunContext(fx.db, run, fx.agent, {
       maxMessages: 30,
@@ -258,7 +259,7 @@ describe("in a run", () => {
     expect(sent).toEqual(["ana"]);
     // The tool's description spoke of it, and the nudge after the first answer carried its checks.
     const setGoalDef = fx.provider.calls[0]?.request.tools?.find((t) => t.name === SET_GOAL_TOOL);
-    expect(setGoalDef?.description).toContain("before work of more than two steps");
+    expect(setGoalDef?.description).toContain("work of more than two steps");
     const nudged = (fx.provider.calls[2]?.request.messages ?? []).map((m) => textOf(m.content)).join("\n");
     expect(nudged).toContain(goalReminder(KEPT));
     // Setting the goal is no work done: the reply's card counts the send only.
@@ -273,4 +274,11 @@ describe("in a run", () => {
       (fx.context.judge as ReturnType<typeof createFakeJudge>).calls.some((c) => c.kind === "follow_through"),
     ).toBe(true);
   });
+});
+
+test("a request of several steps is told apart by its length, its list or its order words", () => {
+  for (const body of ["Oi", "Quanto é 12% de 350?", "me manda o link do vídeo"])
+    expect(asksSeveralSteps(body)).toBe(false);
+  for (const body of ["- baixa o arquivo\n- soma", "Baixa a planilha, depois soma e me diz", "x".repeat(160)])
+    expect(asksSeveralSteps(body)).toBe(true);
 });

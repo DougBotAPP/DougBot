@@ -231,6 +231,21 @@ export function describeWhen(at: Date, timezone: string, now = new Date()) {
 const ISO = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?$/;
 
 /**
+ * A plain duration from now, whole ("daqui a 5 minutos", "in 2 hours", "dentro de 1 hora"): exact arithmetic that needs
+ * no model and still works while none answers. Days are left to the reader: a day has a time of day to keep.
+ */
+const FROM_NOW =
+  /^(?:daqui (?:a|à)|em|en|in|dentro de|within|after)\s+(\d{1,4}|um|uma|un|una|an?|one)\s*(min(?:uto|ute)?s?|h|hrs?|horas?|hours?)(?:\s+from now)?\.?$/i;
+
+function fromNow(text: string, now: Date): Date | null {
+  const m = FROM_NOW.exec(text);
+  if (!m) return null;
+  const count = /^\d/.test(m[1] ?? "") ? Number(m[1]) : 1;
+  if (count < 1) return null;
+  return new Date(now.getTime() + count * (/^h/i.test(m[2] ?? "") ? 3_600_000 : 60_000));
+}
+
+/**
  * A one-off time in `timezone`: ISO 8601 as it is (with an offset or Z:
  * exact; without: local wall time), else what the reader answers ("amanhã às
  * 9h", "in 2 hours", "vendredi à 15h"). Needs a time of day; the past is refused.
@@ -257,6 +272,8 @@ export async function parseWhen(
       momentReading(local, input.timezone, now, Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, "0"))),
     );
   }
+  const relative = fromNow(raw, now);
+  if (relative) return done(checkMoment(relative, now));
   const reading = reader
     ? await reader
         .readMoment({ orgId: input.orgId, text: raw.slice(0, 300), timezone: input.timezone, now })

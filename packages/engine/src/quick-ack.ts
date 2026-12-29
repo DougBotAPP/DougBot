@@ -549,6 +549,22 @@ export function pickAckLine(
   return line;
 }
 
+/** Things made or fetched with tools, as people name them; a text to write back is none of them. */
+const TOOL_WORK = word(
+  "planilhas?|excel|csv|pdf|slides?|apresenta[cç][aã]o|p[aá]ginas?|sites?|html|gr[aá]ficos?|pesquis(?:a|e|ar)|baix(?:a|e|ar)|spreadsheets?|charts?|web ?sites?|search|download|browse",
+);
+export const asksForTools = (body: string) => TOOL_WORK.test(body);
+
+/**
+ * What fills a silence while the agent still thinks (docs/adr/doug-0256-agent-rhythm.md): a line of the lists, in the
+ * person's language. Null where the lists don't have it: another language hears the agent's own first words, later.
+ */
+export function silenceLine(agentId: string, locale: string | null | undefined, body: string): string | null {
+  const language = ackLanguage(locale, body);
+  if (language === "en" && !locale?.toLowerCase().startsWith("en")) return null;
+  return pickAckLine(agentId, language, body);
+}
+
 /** The meta of the line: the run it opened. Silent (no notification), routes nobody, read by nobody's context. */
 export const ackMeta = (runId: string) => ({ ack: { runId } });
 

@@ -255,6 +255,8 @@ export const STEER_CAPABILITY = "msg_lifecycle_v1";
  * it an urgent message is `unsupported` (the engine stops and restarts the turn).
  */
 export const STEER_NOW_CAPABILITY = "interrupt_send_now_v1";
+/** How far into a turn with no call yet a message's answer may think less than the turn (`hasten`). */
+export const HASTEN_AFTER_MS = 5_000;
 /** A result came while steered messages were still queued: how long the CLI's next turn (which reads them) may take to start. */
 export const STEER_FOLLOW_UP_MS = 30_000;
 /**
@@ -465,6 +467,12 @@ export class ClaudeStreamParser {
   compacting = false;
   /** Blocks of the main conversation's answer that started streaming and haven't ended (`content_block_start`). */
   openBlocks = 0;
+  /**
+   * What a person's message finds the model on: writing `text`, which a cut would lose and which may be the answer;
+   * `closing`, its answer written and the turn about to end; else thinking, writing a call's input or waited for, all of
+   * which a message may cut.
+   */
+  writing: "text" | "closing" | null = null;
 
   private tools = new Map<string, InFlightTool>();
   private sawDelta = false;
@@ -502,6 +510,7 @@ export class ClaudeStreamParser {
     this.tools.clear();
     this.compacting = false;
     this.openBlocks = 0;
+    this.writing = null;
     this.sawDelta = false;
     this.streamedMessage = null;
     this.limited = false;
@@ -577,7 +586,18 @@ export class ClaudeStreamParser {
         const e = isObj(ev.event) ? ev.event : {};
         const delta = isObj(e.delta) ? e.delta : {};
         if (main && (e.type === "message_start" || e.type === "message_stop")) this.openBlocks = 0;
-        if (main && e.type === "content_block_start") this.openBlocks++;
+        // A text block that ended says nothing yet: a call may follow it, or the end of the answer.
+        if (main && e.type === "message_start") this.writing = null;
+        if (main && e.type === "message_delta" && str(delta.stop_reason))
+          this.writing = delta.stop_reason === "tool_use" ? null : "closing";
+        if (main && e.type === "content_block_start") {
+          this.openBlocks++;
+          const block = isObj(e.content_block) ? e.content_block : {};
+          this.writing = block.type === "text" ? "text" : null;
+          // A long input (a whole file) streams for many seconds before the call is known: what it wrote is whole now.
+          if (block.type === "tool_use" && str(block.name))
+            return { events: [{ type: "call_writing", name: str(block.name).slice(0, BRAIN_LIMITS.toolName) }] };
+        }
         if (main && e.type === "content_block_stop") this.openBlocks = Math.max(0, this.openBlocks - 1);
         if (main && e.type === "message_start")
           this.streamedMessage = isObj(e.message) ? str(e.message.id) || null : null;
@@ -718,9 +738,36 @@ export class ClaudeStreamParser {
     return parsed;
   }
 
+  /** What `modelUsage` had added up at the last result: it grows for as long as the process lives. */
+  private spent = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+
+  /** What this result's turn spent, from `modelUsage`: a turn a message cut says zero in its own `usage`. */
+  private spentSince(modelUsage: unknown) {
+    const now = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    for (const m of isObj(modelUsage) ? Object.values(modelUsage) : []) {
+      if (!isObj(m)) continue;
+      now.input_tokens += num(m.inputTokens);
+      now.output_tokens += num(m.outputTokens);
+      now.cache_read_input_tokens += num(m.cacheReadInputTokens);
+      now.cache_creation_input_tokens += num(m.cacheCreationInputTokens);
+    }
+    const before = this.spent;
+    this.spent = now;
+    return {
+      input_tokens: Math.max(0, now.input_tokens - before.input_tokens),
+      output_tokens: Math.max(0, now.output_tokens - before.output_tokens),
+      cache_read_input_tokens: Math.max(0, now.cache_read_input_tokens - before.cache_read_input_tokens),
+      cache_creation_input_tokens: Math.max(0, now.cache_creation_input_tokens - before.cache_creation_input_tokens),
+    };
+  }
+
   private resultInner(ev: Record<string, unknown>): ParsedBrainLine {
     const events: WireBrainEvent[] = [];
-    const usage = isObj(ev.usage) ? ev.usage : {};
+    const said = isObj(ev.usage) ? ev.usage : {};
+    const since = this.spentSince(ev.modelUsage);
+    const cut =
+      str(ev.terminal_reason).startsWith("aborted_") && num(said.output_tokens) + num(said.input_tokens) === 0;
+    const usage: Record<string, unknown> = cut ? since : said;
     const cacheRead = num(usage.cache_read_input_tokens);
     const cacheWrite = num(usage.cache_creation_input_tokens);
     const input = num(usage.input_tokens) + cacheRead + cacheWrite;
@@ -1890,6 +1937,12 @@ export function runTurnOnProcess(
      */
     interrupt?: boolean;
     interruptWaitMs?: number;
+    /**
+     * A person's message cuts in: the next model call answers it, so it thinks little (`true`), and the work after it
+     * thinks as before (`false`). High effort can think for half a minute before its first word
+     * (docs/adr/doug-0256-agent-rhythm.md).
+     */
+    hasten?: (on: boolean) => void;
     /** An urgent message came: a delegated tool's call answers now, so the CLI reaches its boundary. */
     onUrgent?: () => void;
     /** One-shot: stdin closes after the prompt. */
@@ -1934,6 +1987,16 @@ export function runTurnOnProcess(
     const outstanding = new Set<string>();
     /** Priority-"now" steers written to this turn and not yet confirmed via `steer_read`. */
     const untakenNowSteers = new Set<string>();
+    const turnAt = Date.now();
+    /** A person's messages that came while it wrote text: they go in once it is known what that text was. */
+    let heldSteers: SteerMessage[] = [];
+    /** The model call that answers a message that cut in is still to end (`hasten`). */
+    let hastened = false;
+    const slowAgain = () => {
+      if (!hastened) return;
+      hastened = false;
+      opts.hasten?.(false);
+    };
     let turnStartedEmitted = false;
     const emitTurnStarted = () => {
       if (turnStartedEmitted) return;
@@ -1999,32 +2062,56 @@ export function runTurnOnProcess(
         if (urgentRequested && proc.personRequests === 0 && !support.now && !opts.onUrgent) {
           return { status: "unsupported", reason: `Claude Code ${version()} can't take an urgent message mid-turn` };
         }
-        let triggeredNow = false;
-        const hasInFlightTools = proc.parser.inFlight().length > 0;
+        const later: typeof messages = [];
+        const go: typeof messages = [];
         for (const m of messages) {
-          const human = m.waitsForRunningTools !== true;
-          const useNow = human && proc.personRequests === 0 && support.now && (m.urgent === true || hasInFlightTools);
-          const priority = useNow ? "now" : "next";
-          proc.write(
-            userMessageLine(input(m.text), {
-              uuid: m.uuid,
-              priority,
-              ...(human ? { origin: { kind: "human" } } : {}),
-            }),
-          );
-          outstanding.add(m.uuid);
-          if (useNow) {
-            untakenNowSteers.add(m.uuid);
-            triggeredNow = true;
-          }
+          const waits = support.now && m.waitsForRunningTools !== true && m.urgent !== true;
+          (waits && proc.parser.writing === "text" ? later : go).push(m);
         }
-        if ((triggeredNow || urgentRequested) && proc.personRequests === 0) opts.onUrgent?.();
+        for (const m of later) outstanding.add(m.uuid);
+        heldSteers.push(...later);
+        if (go.length) writeSteers(go, support.now, urgentRequested);
         return { status: "accepted", accepted: messages.map((m) => m.uuid) };
       },
       task: (t) => {
         noteTask(t);
         movedOver();
       },
+    };
+    const writeSteers = (messages: SteerMessage[], now: boolean, urgentRequested = false) => {
+      let triggeredNow = false;
+      const inFlight = proc.parser.inFlight().length > 0;
+      for (const m of messages) {
+        const human = m.waitsForRunningTools !== true;
+        const useNow =
+          human && proc.personRequests === 0 && now && (m.urgent === true || inFlight || proc.parser.writing === null);
+        // A message right after the request belongs to it: that answer keeps its effort.
+        if (useNow && opts.hasten && !hastened && (proc.parser.worked || Date.now() - turnAt >= HASTEN_AFTER_MS)) {
+          hastened = true;
+          opts.hasten(true);
+        }
+        const priority = useNow ? "now" : "next";
+        proc.write(
+          userMessageLine(input(m.text), {
+            uuid: m.uuid,
+            priority,
+            ...(human ? { origin: { kind: "human" } } : {}),
+          }),
+        );
+        outstanding.add(m.uuid);
+        if (useNow) {
+          untakenNowSteers.add(m.uuid);
+          triggeredNow = true;
+        }
+      }
+      if ((triggeredNow || urgentRequested) && proc.personRequests === 0) opts.onUrgent?.();
+    };
+    /** What the text was is known now: a call or a thought follows it, or the answer is done. */
+    const releaseSteers = () => {
+      if (!heldSteers.length || proc.parser.writing === "text") return;
+      const messages = heldSteers;
+      heldSteers = [];
+      writeSteers(messages, true);
     };
     /** Sends the text so far; a batch (`whole` false) keeps back its last `hold` characters for the next one. */
     const flush = (whole = true) => {
@@ -2062,6 +2149,7 @@ export function runTurnOnProcess(
     const finish = (out: TurnOutcome) => {
       if (settled) return;
       settled = true;
+      slowAgain();
       if (followUp) clearTimeout(followUp);
       if (backgroundWait) clearTimeout(backgroundWait);
       if (watch) clearInterval(watch);
@@ -2129,9 +2217,12 @@ export function runTurnOnProcess(
           if (!timer) timer = setTimeout(() => flush(false), deltaMs);
           continue;
         }
+        // It answered and goes on to a call: the work thinks as before from the next model call on.
+        if (e.type === "call_writing" && untakenNowSteers.size === 0) slowAgain();
         flush();
         opts.emit(clean(e));
       }
+      releaseSteers();
       const final = parsed.final;
       if (!final) return;
       // The interrupted turn's result: the turn ends canceled, its process kept for the next one.
@@ -2161,10 +2252,9 @@ export function runTurnOnProcess(
             }),
           );
         }
-        if (final.type === "done") {
-          if (final.text) held.push(final.text);
-          heldFinal = final;
-        }
+        // What it wrote before the call or the thought that was cut led up to it: streamed already, never part of the
+        // answer the next turn brings (docs/adr/doug-0256-agent-rhythm.md).
+        if (final.type === "done") heldFinal = { ...final, text: "" };
         between = true;
         unheard = 0;
         proc.parser.beginTurn();
@@ -3312,6 +3402,25 @@ export class BrainManager {
     return true;
   }
 
+  /** Its effort can change live, and there is some to take away. */
+  private canHasten(live: Live): boolean {
+    return (
+      live.persistent &&
+      live.appliedEffort !== "low" &&
+      !this.liveSettersUnsupported.has(live.proc.cliVersion ?? "unknown")
+    );
+  }
+
+  /** Written in the order the CLI reads its input, so the message that follows is answered at the new effort. */
+  private hasten(live: Live, on: boolean) {
+    const effort = live.appliedEffort;
+    const settings = { effortLevel: on ? ("low" as const) : effort };
+    void live.proc.sendControl({ subtype: "apply_flag_settings", settings }).then((res) => {
+      // Left at low: the next turn sees it isn't what it wants and sets it again (`applyLiveSettings`).
+      if (!on && !res.ok && !live.proc.exited) live.appliedEffort = "low";
+    });
+  }
+
   private async runTurn(
     key: string,
     session: string,
@@ -3727,6 +3836,7 @@ export class BrainManager {
           : {}),
         endInput: !live.persistent,
         ...(req.interruptOnCancel ? { interrupt: true } : {}),
+        ...(this.canHasten(live) ? { hasten: (on: boolean) => this.hasten(live, on) } : {}),
         onRateLimit: (info) => this.opts.accounts?.noteRateLimit?.(usageKey, info),
         ...(ctx.planKey
           ? { refused: "The plan refused its key. Paste a new key in AI accounts." }

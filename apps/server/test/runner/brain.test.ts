@@ -1601,8 +1601,8 @@ test.if(posix)(
       });
       expect([ra.status, rb.status]).toEqual(["accepted", "accepted"]);
       const [fa, fb] = await Promise.all([a, b]);
-      expect(fa.final).toMatchObject({ type: "done", text: "echo 1: STEER first +next/human: more 1" });
-      expect(fb.final).toMatchObject({ type: "done", text: "echo 1: STEER second +next/human: more 2" });
+      expect(fa.final).toMatchObject({ type: "done", text: "echo 1: STEER first +now/human: more 1" });
+      expect(fb.final).toMatchObject({ type: "done", text: "echo 1: STEER second +now/human: more 2" });
       // The one used last stays warm; the other closed with its turn.
       expect(m.size).toBe(1);
     });
@@ -2760,7 +2760,7 @@ test("steering: capabilities (not versions), the stdin line, and what the parser
 });
 
 test.if(posix)(
-  "a message steered mid-turn is read at the next tool boundary: accepted, steer_read, one answer",
+  "a person's message mid-turn cuts in while the model is waited for: accepted, steer_read, one answer",
   async () => {
     await withCli(NOW_CLI, async () => {
       const { m, turn } = setup();
@@ -2768,8 +2768,8 @@ test.if(posix)(
       const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "also the docs" }]);
       expect(reply).toEqual({ status: "accepted", accepted: [U(1)] });
       const { final, events } = await pending;
-      // At the next tool boundary, from a person.
-      expect(final).toMatchObject({ type: "done", text: "echo 1: STEER work +next/human: also the docs" });
+      // At once (docs/adr/doug-0256-agent-rhythm.md): no answer was being written yet.
+      expect(final).toMatchObject({ type: "done", text: "echo 1: STEER work +now/human: also the docs" });
       // Read once: the lifecycle's `started` and the result's list are the same read.
       expect(events.filter((e) => e.type === "steer_read")).toEqual([{ type: "steer_read", uuids: [U(1)] }]);
       expect(events.findIndex((e) => e.type === "steer_read")).toBeLessThan(events.findIndex((e) => e.type === "done"));
@@ -2847,11 +2847,11 @@ test.if(posix)(
 );
 
 test.if(posix)(
-  "steer policy: person steer with no tool in flight uses priority next; non-human steer waits for running tools",
+  "steer policy: person steer cuts in with no tool in flight too; non-human steer waits for running tools",
   async () => {
     await withCli(NOW_CLI, async () => {
       const { m, turn } = setup();
-      // No tool in flight yet when `STEER` waits: normal human steer gets priority "next".
+      // No tool in flight and no text being written while `STEER` waits: a person's message gets priority "now".
       const idle = turn(1, "STEER no-tool");
       expect(await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "nota rapida" }])).toEqual({
         status: "accepted",
@@ -2859,7 +2859,7 @@ test.if(posix)(
       });
       const r1 = await idle;
       expect(r1.events.some((e) => e.type === "turn_started")).toBe(true);
-      expect(r1.final).toMatchObject({ text: "echo 1: STEER no-tool +next/human: nota rapida" });
+      expect(r1.final).toMatchObject({ text: "echo 1: STEER no-tool +now/human: nota rapida" });
 
       // Tool in flight, but `waitsForRunningTools: true` (agent/routine): never "now", no human origin.
       const busy = turn(2, "STEERINFLIGHT teammate");

@@ -376,6 +376,7 @@ import {
   type ChannelEvent,
   holdStepWords,
   type MemoryUpdate,
+  onCallStarting,
   publishChannelEvent,
   publishMessageCreated,
   STEP_HELD_MAX,
@@ -492,6 +493,7 @@ import {
   ackLanguage,
   ackMeta,
   answersAgentQuestion,
+  asksForTools,
   asksForWork,
   isGoAheadWord,
   isSmallTalk,
@@ -499,6 +501,7 @@ import {
   plainGreeting,
   quickAckNote,
   recallQuery,
+  silenceLine,
 } from "./quick-ack";
 import { scheduleReads } from "./read-plan";
 import {
@@ -542,7 +545,15 @@ import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
 import { learnScript, type RoutineScript, runScript, SCRIPT_STALE_MS, SCRIPT_TITLE, scriptFor } from "./routine-script";
-import { type RunGoal, SET_GOAL_TOOL } from "./run-goal";
+import {
+  asksSeveralSteps,
+  GOAL_AFTER_CALLS,
+  GOAL_REMARK,
+  GOAL_TURN_NOTE,
+  isSetGoal,
+  type RunGoal,
+  SET_GOAL_TOOL,
+} from "./run-goal";
 import {
   inboxNow,
   personAmong,
@@ -625,7 +636,16 @@ import {
   transitionRun,
 } from "./runs";
 import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
-import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
+import {
+  isSayNow,
+  linesSaid,
+  SAY_NOW_TOOL,
+  type SaidNow,
+  sayNowApplies,
+  sayNowText,
+  sayOnTheWay,
+  withoutSaidNow,
+} from "./say-now";
 import { secretResult } from "./secrets";
 import { foldLateReply } from "./session-compaction";
 import { extractSkillMentions } from "./skill-mentions";
@@ -647,6 +667,7 @@ import {
   spillPlan,
   spillTarget,
 } from "./spill";
+import { createSpokenNarration } from "./spoken-narration";
 import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
 import { unansweredNote, withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
@@ -4114,6 +4135,14 @@ async function executeRunInner(
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
     if (control) system.push({ turn: true, text: CONTROL_CONTEXT });
+    if (
+      !control &&
+      !run.background &&
+      trigger?.authorType === "person" &&
+      asksSeveralSteps(trigger.body) &&
+      tools.some((t) => isSetGoal(t.name))
+    )
+      system.push({ turn: true, text: GOAL_TURN_NOTE });
     if (contextDeps && context.stats.truncated) {
       // Long thread: the summary stands in for what didn't fit. One already written is read as it is and rewritten
       // beside the run (what it misses is the newest messages, which the run reads whole). A thread's first one is
@@ -8464,6 +8493,41 @@ async function executeRunInner(
           return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
         },
       });
+      // What it writes right before a call reaches the person at two moments only (docs/adr/doug-0256-agent-rhythm.md):
+      // the work's opening, and the answer to a message read mid-work. Every other narration stays on the steps.
+      const aloud = createSpokenNarration({
+        since: claimedAt,
+        words: () => deltas.stretch(),
+        ...(run.turns === 0 && trigger?.authorType === "person" && !smallTalkWords && !chatOnly
+          ? {
+              toolWork: needsLocalTools(trigger.body) || asksForTools(trigger.body),
+              silent: async () => {
+                const [person] = await db
+                  .select({ locale: schema.users.locale })
+                  .from(schema.users)
+                  .where(eq(schema.users.id, trigger.authorUserId ?? ""));
+                return silenceLine(run.agentId, person?.locale, trigger.body);
+              },
+            }
+          : {}),
+        skip: run.background || transcript.checkClaims === true || Boolean(transcript.saidNow?.length),
+        say: async (text, only) => {
+          if (copiesHouseMaterial(text)) return true;
+          const t = transcript;
+          const outcome = await sayOnTheWay({ db, pubsub: deps.pubsub }, run, text, { only });
+          if (outcome.kind === "posted" && t) {
+            const from = t.saidNow?.length ?? 0;
+            absorbToolData(t, { saidNow: outcome.said });
+            heardSaidNow(t, from);
+          }
+          // Refused for its words: the next narration may still open the work.
+          return outcome.kind !== "words" && outcome.kind !== "empty";
+        },
+      });
+      const offCalls = onCallStarting(run.id, aloud.callStarts);
+      /** Its calls of work this turn, and whether it set a goal or was asked for one. */
+      let workCalls = 0;
+      let goalAsked = false;
       const reasoning = createReasoningStream(deps.pubsub, where, {
         quiet: run.background,
         scrub: isRightHand(agent),
@@ -9178,6 +9242,7 @@ async function executeRunInner(
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),
             onStarted: (call) => {
               stepTold.add(call.id);
+              if (!isSayNow(call.name)) aloud.callStarts();
               ownStep(call);
             },
             onExecuted: (call) => {
@@ -9186,6 +9251,20 @@ async function executeRunInner(
               progress?.step(call);
               // A brain that tells its calls only once they ended (Codex, an older runner) says the step now.
               if (!stepTold.delete(call.id)) ownStep(call);
+              if (!isSayNow(call.name)) aloud.callStarts();
+              if (isSetGoal(call.name)) goalAsked = true;
+              else if (
+                !goalAsked &&
+                !transcript.goal &&
+                !run.background &&
+                WORK_CALL(call.name) &&
+                ++workCalls >= GOAL_AFTER_CALLS
+              ) {
+                goalAsked = true;
+                later(async () => {
+                  if (await live.remark(GOAL_REMARK)) await addRunStep(db, run, "context", { goalAsked: workCalls });
+                });
+              }
               // The text it streams next is another model call's: never one reply with what it wrote before.
               deltas.toolEnded();
               reasoning.breakTurn();
@@ -9226,6 +9305,7 @@ async function executeRunInner(
             },
             onSteerRead: (uuids) => {
               deltas.messageRead();
+              aloud.messageRead();
               // A new call on the same stream must see the correction. Ordinary
               // text can keep streaming while its receipt is written.
               const selected =
@@ -9235,6 +9315,9 @@ async function executeRunInner(
             },
             onTurnStarted: () => {
               live.turnStarted();
+            },
+            onCallWriting: (name) => {
+              if (!isSayNow(name)) aloud.callStarts();
             },
             onSpeedFallback: (message) => {
               transcript.speedFallback = true;
@@ -9250,8 +9333,11 @@ async function executeRunInner(
           },
           // Before anything reads the inbox again (the next step, a failure's redispatch): what the turn
           // was handed and never confirmed reading goes back there.
-        ).finally(() => {
+        ).finally(async () => {
           reasoning.end();
+          offCalls();
+          // A line already on its way out lands before the reply it must never follow.
+          await aloud.end();
           return live.endTurn();
         });
         recordConversationBrain(run, {
@@ -10042,6 +10128,7 @@ async function executeRunInner(
         /** Mission tools' own waits (a blocking decision, a review): their ids. */
         const waits: string[] = [];
         // What it wrote before these calls is the first one's step line (`takeStepWords`), never posted.
+        if (turnText && lines.length === 0) await aloud.narrated(turnText);
         if (!run.background) holdStepWords(run.id, isRightHand(agent) ? scrubSignIns(turnText, "••••").text : turnText);
         // Its line on the way (`say_now`, ADR 0207) goes out before the work it announces, whatever order it wrote them in.
         const saidBefore = transcript.saidNow?.length ?? 0;
@@ -11661,6 +11748,8 @@ async function thinkOnce(
     onSteerRead?(uuids: string[]): Promise<void> | void;
     /** The computer brain's turn started and can accept live steers now. */
     onTurnStarted?(): void;
+    /** It began writing a call's input: the text before it is whole. */
+    onCallWriting?(name: string): void;
     /** The brain's first event that isn't an error: a computer had room for the turn. Done before that event is read. */
     onTaken?(): void | Promise<void>;
     /** Fast failed and the turn answered at standard speed. */
@@ -11758,6 +11847,7 @@ async function thinkOnce(
       );
     } else if (event.type === "steer_read") await hooks.onSteerRead?.(event.uuids);
     else if (event.type === "turn_started") hooks.onTurnStarted?.();
+    else if (event.type === "call_writing") hooks.onCallWriting?.(event.name);
     else if (event.type === "file") hooks.onFile?.(event.path);
     else if (event.type === "speed_fallback") hooks.onSpeedFallback?.(event.message);
     else if (event.type === "compaction") hooks.onCompaction?.(event);
@@ -12032,6 +12122,11 @@ export async function executeToolForRun(
 
 const hasToolUse = (m: Transcript["messages"][number]) =>
   typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use");
+
+/** A call that does the work itself: not talk, a look for tools or skills, or the plan it keeps. */
+const NOT_WORK =
+  /^(?:mcp__\w+?__)?(?:say_now|react|pass|set_status|set_goal|finish_stage|load_skill|tool_search|tool_describe|find_tools|ToolSearch|TodoWrite|update_plan|permission_prompt|search_context)$/;
+const WORK_CALL = (name: string) => !NOT_WORK.test(name);
 
 /**
  * What it told them on the way (`say_now`, ADR 0207) since `from`: the line is the last words people saw from it (an
@@ -12407,6 +12502,8 @@ function createTurnText(
      * calls set apart as paragraphs.
      */
     text: () => stretches().join("\n\n"),
+    /** What it has written since its last call ended, with how far into the turn that text reaches. */
+    stretch: () => ({ text: all.slice(openAt), from: openAt, to: all.length }),
     /** What a stopped reply shows: the stretches read as the answer and the one it was on, none a call ended. */
     answer: () => showable(true),
     /**

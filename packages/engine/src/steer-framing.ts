@@ -10,9 +10,16 @@ export const STEER_NOTE_START = "<dougbot_steer>";
 export const STEER_NOTE_END = "</dougbot_steer>";
 
 export const STEER_NOTE_BODY =
-  "It adds to your current work and does not cancel it. If it asks a question, answer the question first in a short line. If it changes or corrects the work, apply the change from this point. Then continue the unfinished work; do not start it again. Stop the current work only when the message tells you to stop or to do different work.";
+  "It adds to your current work and does not cancel it. If it asks a question, write the answer first in a short line, before your next tool call: that line reaches them at once, so leave it out of your final reply. If it changes or corrects the work, apply the change from this point. Then continue the unfinished work; do not start it again. Stop the current work only when the message tells you to stop or to do different work.";
 
 export type SteerSender = "user" | "teammate" | "other";
+
+/**
+ * What a person's message mid-turn says after it, where the CLI frames the message itself (no `steerNote`): the words
+ * before the next call are posted at once (docs/adr/doug-0256-agent-rhythm.md).
+ */
+export const ANSWER_ON_THE_WAY =
+  "[If this asks something, write the answer in one short line right now, before your next tool call: it reaches them at once, so leave it out of your final reply. If it changes the work, say in one short line what changes, then go on with the work.]";
 
 /** Brains whose CLI natively frames live mid-turn user messages when steered on stdin. */
 const LIVE_NATIVE_STEER_BRAINS: ReadonlySet<BrainKind> = new Set(["claude_code", "grok"]);
@@ -54,6 +61,10 @@ export function steerNoteFor(
   if (sender === "user" && body.trimStart().startsWith("/")) return null;
   return steerNote(sender);
 }
+
+/** A live message the CLI frames itself, that a person wrote and isn't a command of the CLI's. */
+export const answersOnTheWay = (brain: BrainKind | undefined, body: string) =>
+  brain !== undefined && LIVE_NATIVE_STEER_BRAINS.has(brain) && !body.trimStart().startsWith("/");
 
 /**
  * Natural teammate framing for Claude Code live steers so a colleague's mid-turn message reads as a message from a
