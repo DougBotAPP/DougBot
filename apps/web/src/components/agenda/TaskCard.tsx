@@ -4,7 +4,7 @@ import { shortDay } from "@dougbot/client/lib/calendar";
 import { dateOnly, formatTime, toYmd } from "@dougbot/client/lib/format";
 import { Button, DatePicker, Icon, Menu, MenuItem } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type HTMLAttributes, type ReactNode, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -63,6 +63,13 @@ export function TaskCheck({ task, done = false, actions }: { task: AgendaTask; d
   const { t } = useTranslation();
   // Filled on the press, a moment before the task leaves: the hand sees what it did.
   const [pressed, setPressed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
   return (
     <button
       type="button"
@@ -73,8 +80,10 @@ export function TaskCheck({ task, done = false, actions }: { task: AgendaTask; d
       aria-label={t(done ? "agenda.day.uncheck" : "agenda.day.check", { title: task.title })}
       onClick={() => {
         if (done) return actions.finish(task, false);
+        if (timer.current !== null) return;
         setPressed(true);
-        window.setTimeout(() => {
+        timer.current = setTimeout(() => {
+          timer.current = null;
           setPressed(false);
           actions.finish(task, true);
         }, 180);

@@ -1,6 +1,6 @@
 import type { CalItem } from "@dougbot/client/lib/calendar";
 import { Popover, RunLane } from "@dougbot/ui";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
 import { botWhoOf, lookOf } from "@/lib/look";
@@ -36,8 +36,11 @@ export function RoutineBand({
   const cadence = useCadence()(item);
   const agent = actors.dir.agentById.get(item.agentId ?? "");
   const look = lookOf(agent);
-  const past = (item.pastRuns ?? []).filter((r) => r.at >= item.start && r.at <= now);
-  const future = (item.runs ?? []).filter((r) => r > now);
+  const past = useMemo(
+    () => (item.pastRuns ?? []).filter((r) => r.at >= item.start && r.at <= now),
+    [item.pastRuns, item.start, now],
+  );
+  const future = useMemo(() => (item.runs ?? []).filter((r) => r > now), [item.runs, now]);
   return (
     <Popover
       open={open}
@@ -81,7 +84,7 @@ export function RoutineBand({
         </button>
       }
     >
-      {details}
+      {open && details}
     </Popover>
   );
 }

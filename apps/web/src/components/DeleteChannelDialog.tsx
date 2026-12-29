@@ -22,6 +22,19 @@ export function DeleteChannelDialog({
   onClose: () => void;
   onDeleted?: () => void;
 }) {
+  if (!channel) return null;
+  return <DeleteChannelDialogInner key={channel.id} channel={channel} onClose={onClose} onDeleted={onDeleted} />;
+}
+
+function DeleteChannelDialogInner({
+  channel,
+  onClose,
+  onDeleted,
+}: {
+  channel: Pick<Channel, "id" | "name" | "visibility">;
+  onClose: () => void;
+  onDeleted?: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -29,15 +42,15 @@ export function DeleteChannelDialog({
   const router = useRouter();
   const remove = useDeleteChannel(org.id);
   const [typed, setTyped] = useState("");
-  const name = channel?.name ?? "";
-  const ready = Boolean(channel) && matchesName(typed.replace(/^#/, ""), name);
+  const name = channel.name;
+  const ready = matchesName(typed.replace(/^#/, ""), name);
   const close = () => {
     setTyped("");
     remove.reset();
     onClose();
   };
   const confirm = () => {
-    if (!channel || !ready || remove.isPending) return;
+    if (!ready || remove.isPending) return;
     remove.mutate(
       { channelId: channel.id, name: typed },
       {
@@ -53,7 +66,7 @@ export function DeleteChannelDialog({
   };
   return (
     <Dialog
-      open={channel !== null}
+      open
       onOpenChange={(open) => !open && close()}
       title={t("channel.deleteTitle", { channel: name })}
       closeLabel={t("common.close")}
@@ -72,7 +85,7 @@ export function DeleteChannelDialog({
                 <Icon name="trash" size={16} />
                 <span>{t("channel.deleteGoes")}</span>
               </li>
-              {channel?.visibility === "private" && (
+              {channel.visibility === "private" && (
                 <li className="ac-iconline">
                   <Icon name="issues" size={16} />
                   <span>{t("channel.deleteIssues")}</span>

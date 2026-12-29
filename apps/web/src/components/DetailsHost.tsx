@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { type DetailsItem, OpenDetailsContext } from "@/components/details-link";
 
 const RoutineDetailsDialog = lazy(() =>
@@ -13,6 +13,16 @@ const RoutineAlertDialog = lazy(() =>
 );
 const UsageQueueDialog = lazy(() => import("@/components/UsageQueue").then((m) => ({ default: m.UsageQueueDialog })));
 
+/** Subscribes to location changes only while a details dialog is open so closed navigations never re-render `DetailsHost`. */
+function CloseOnNavigate({ onClose }: { onClose: () => void }) {
+  const href = useRouterState({ select: (s) => s.location.href });
+  const openedAt = useRef(href);
+  useEffect(() => {
+    if (href !== openedAt.current) onClose();
+  }, [href, onClose]);
+  return null;
+}
+
 /**
  * One details dialog for the workspace, over the page the person is on: a `DetailsLink` opens it in place and
  * the page underneath keeps its place. Like the agent panel, it lives outside the URL; any navigation closes it,
@@ -21,12 +31,10 @@ const UsageQueueDialog = lazy(() => import("@/components/UsageQueue").then((m) =
 export function DetailsHost({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<DetailsItem | null>(null);
   const close = useCallback(() => setItem(null), []);
-  const href = useRouterState({ select: (s) => s.location.href });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on every navigation
-  useEffect(() => setItem(null), [href]);
   return (
     <OpenDetailsContext.Provider value={setItem}>
       {children}
+      {item && <CloseOnNavigate onClose={close} />}
       <Suspense fallback={null}>
         {item?.kind === "routine" && <RoutineDetailsDialog key={item.id} routineId={item.id} onClose={close} />}
         {item?.kind === "approval" && <ApprovalDetailsDialog key={item.id} approvalId={item.id} onClose={close} />}
