@@ -5,7 +5,7 @@ import { Spinner } from "./Spinner";
 
 export type { ButtonProps, ButtonVariant };
 
-export const Button = createButton(Icon, Spinner);
+export const Button = /* @__PURE__ */ createButton(Icon, Spinner);
 
 /**
  * A button's words that take turns ("Copiar link", then "Copiado"), each with its icon (in place of the button's own

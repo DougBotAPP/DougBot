@@ -102,17 +102,22 @@ export function napFrame(ms: number, wokeAt: number | null, reduced = false): Na
   "worklet";
   if (wokeAt === null || ms < wokeAt) {
     const breath = reduced ? 0 : Math.sin((ms / NAP.breathMs) * 2 * Math.PI) * 0.012;
-    const zz = reduced
-      ? []
-      : [0, 1, 2].map((i) => {
-          const k = (ms / NAP.zzMs + i / 3) % 1;
-          return {
-            x: 0.86 + k * 0.27,
-            y: 0.2 - k * 0.42,
-            size: 0.11 + k * 0.08,
-            opacity: Math.sin(k * Math.PI) * 0.85,
-          };
-        });
+    let zz: NapFrame["zz"];
+    if (reduced) {
+      zz = [];
+    } else {
+      const base = ms / NAP.zzMs;
+      zz = new Array(3);
+      for (let i = 0; i < 3; i++) {
+        const k = (base + i / 3) % 1;
+        zz[i] = {
+          x: 0.86 + k * 0.27,
+          y: 0.2 - k * 0.42,
+          size: 0.11 + k * 0.08,
+          opacity: Math.sin(k * Math.PI) * 0.85,
+        };
+      }
+    }
     return { tileOpacity: 0.55, glow: 0, doug: { ...PEEK, y: PEEK.y + breath }, eyes: eyes("sleeping"), zz, still: 0 };
   }
   const t = ms - wokeAt;
@@ -238,6 +243,17 @@ export interface ReadyFrame {
   words: number;
 }
 
+const READY_CONFETTI = Array.from({ length: 26 }, (_, i) => {
+  const a = (i / 26) * Math.PI * 2 + i;
+  const v = 0.62 + ((i * 37) % 50) / 96;
+  return {
+    vx: Math.cos(a) * v,
+    vy: Math.sin(a) * v,
+    baseTurn: (i * 53) % 360,
+    light: i % 3 === 0,
+  };
+});
+
 export function readyFrame(ms: number, reduced = false): ReadyFrame {
   "worklet";
   const R = READY;
@@ -247,21 +263,27 @@ export function readyFrame(ms: number, reduced = false): ReadyFrame {
   const tileTurn = Math.max(0.05, Math.abs(Math.cos(easeInOut(turn) * Math.PI)));
   const doug =
     ms < R.turnFrom ? { ...FRONT, y: FRONT.y + (1 - easeOut(seg(ms, 0, R.rise))) * 0.9 } : theirs ? null : FRONT;
-  const confetti: ReadyFrame["confetti"] = [];
+  let confetti: ReadyFrame["confetti"];
   if (ms > R.confettiFrom && ms < R.confettiTo) {
     const u = (ms - R.confettiFrom) / 1000;
     const fade = 1 - seg(ms, R.confettiTo - 700, R.confettiTo);
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2 + i;
-      const v = 0.62 + ((i * 37) % 50) / 96;
-      confetti.push({
-        x: 0.5 + Math.cos(a) * v * u,
-        y: 0.5 + Math.sin(a) * v * u + 0.62 * u * u,
-        turn: ((i * 53) % 360) + u * 360,
+    const gravity = 0.62 * u * u;
+    const spin = u * 360;
+    const count = READY_CONFETTI.length;
+    confetti = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const p = READY_CONFETTI[i];
+      if (!p) continue;
+      confetti[i] = {
+        x: 0.5 + p.vx * u,
+        y: 0.5 + p.vy * u + gravity,
+        turn: p.baseTurn + spin,
         opacity: fade,
-        light: i % 3 === 0,
-      });
+        light: p.light,
+      };
     }
+  } else {
+    confetti = [];
   }
   return {
     tileTurn: doug && ms < R.turnFrom ? 1 : tileTurn,
@@ -437,6 +459,17 @@ export interface ApproveFrame {
   still: number;
 }
 
+const APPROVE_CONFETTI = Array.from({ length: 16 }, (_, i) => {
+  const a = (i / 16) * Math.PI * 2 + i;
+  const v = 40 + ((i * 37) % 36);
+  return {
+    vx: Math.cos(a) * v,
+    vy: Math.sin(a) * v,
+    baseTurn: (i * 53) % 360,
+    light: i % 3 === 0,
+  };
+});
+
 /**
  * `ms` since the card showed waiting; `decidedAt` when it was decided (null while it waits), `approved` how. Waiting he
  * peeks over the edge looking at its buttons; approved he smiles and hops (with confetti when `celebrate`); either way
@@ -471,21 +504,28 @@ export function approveFrame(
   const stay = approved ? A.stay : 0;
   const hop = approved ? -Math.sin(seg(t, 0, A.hop) * Math.PI) * 8 : 0;
   const sink = easeInOut(seg(t, stay, stay + A.sink));
-  const confetti: ApproveFrame["confetti"] = [];
+  let confetti: ApproveFrame["confetti"];
   if (approved && celebrate && t < A.confetti) {
     const u = t / 1000;
     const fade = 1 - seg(t, A.confetti - 400, A.confetti);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + i;
-      const v = 40 + ((i * 37) % 36);
-      confetti.push({
-        x: x + Math.cos(a) * v * u,
-        y: up - 6 + Math.sin(a) * v * u + 60 * u * u,
-        turn: ((i * 53) % 360) + u * 360,
+    const yBase = up - 6;
+    const gravity = 60 * u * u;
+    const spin = u * 360;
+    const count = APPROVE_CONFETTI.length;
+    confetti = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const p = APPROVE_CONFETTI[i];
+      if (!p) continue;
+      confetti[i] = {
+        x: x + p.vx * u,
+        y: yBase + p.vy * u + gravity,
+        turn: p.baseTurn + spin,
         opacity: fade,
-        light: i % 3 === 0,
-      });
+        light: p.light,
+      };
     }
+  } else {
+    confetti = [];
   }
   return {
     doug: pose(x, lerp(up, low, sink) + hop, A.size),

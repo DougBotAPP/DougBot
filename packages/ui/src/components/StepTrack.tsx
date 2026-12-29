@@ -43,44 +43,61 @@ export function StepTrack({
   const [picked, setPicked] = useState<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
   const folded = steps.length > max;
-  const head = folded ? steps.slice(0, 2) : steps;
-  const tail = folded ? steps.slice(steps.length - (max - 3)) : [];
-  const hidden = steps.length - head.length - tail.length;
-  const fold: StepTrackStep = { key: MORE, icon: null, label: more ? more(hidden) : `+${hidden}` };
-  const shown = folded ? [...head, fold, ...tail] : head;
-  const told =
-    shown.find((s) => s.key === peek) ??
-    shown.find((s) => s.key === picked) ??
-    shown.find((s) => s.state === "now") ??
-    shown.at(-1);
+  let hidden = 0;
+  let shown = steps;
+  if (folded) {
+    const head = steps.slice(0, 2);
+    const tail = steps.slice(steps.length - (max - 3));
+    hidden = steps.length - head.length - tail.length;
+    const fold: StepTrackStep = { key: MORE, icon: null, label: more ? more(hidden) : `+${hidden}` };
+    shown = [...head, fold, ...tail];
+  }
+  let peekStep: StepTrackStep | undefined;
+  let pickedStep: StepTrackStep | undefined;
+  let nowStep: StepTrackStep | undefined;
+  for (let i = 0; i < shown.length; i++) {
+    const s = shown[i];
+    if (!s) continue;
+    if (peek !== null && s.key === peek) {
+      peekStep = s;
+      break;
+    }
+    if (picked !== null && !pickedStep && s.key === picked) pickedStep = s;
+    if (!nowStep && s.state === "now") nowStep = s;
+  }
+  const told = peekStep ?? pickedStep ?? nowStep ?? shown[shown.length - 1];
   return (
     <div className={cx("ac-track", className)}>
       <ol className="ac-track__steps" style={{ "--n": shown.length } as CSSProperties} {...rest}>
-        {shown.map((s) => (
-          <li key={s.key} className={cx("ac-track__step", s.key === MORE ? "is-more" : s.state && `is-${s.state}`)}>
-            <button
-              type="button"
-              className="ac-track__node"
-              aria-label={[s.title ?? s.label, s.time].filter(Boolean).join(" · ")}
-              // The waiting step is the current one, whichever the line tells: a focused node always tells itself.
-              aria-current={s.state === "now" ? "step" : undefined}
-              data-told={s === told ? "" : undefined}
-              onMouseEnter={() => setPeek(s.key)}
-              onMouseLeave={() => setPeek(null)}
-              onFocus={() => setPeek(s.key)}
-              onBlur={() => setPeek(null)}
-              onClick={() => (s.key === MORE && onMore ? onMore() : setPicked(s.key))}
-            >
-              {s.key === MORE ? (
-                `+${hidden}`
-              ) : typeof s.icon === "string" ? (
-                <Icon name={s.icon as IconName} size={14} />
-              ) : (
-                s.icon
-              )}
-            </button>
-          </li>
-        ))}
+        {shown.map((s) => {
+          const name = s.title ?? s.label;
+          const ariaLabel = name && s.time ? `${name} · ${s.time}` : name || s.time || "";
+          return (
+            <li key={s.key} className={cx("ac-track__step", s.key === MORE ? "is-more" : s.state && `is-${s.state}`)}>
+              <button
+                type="button"
+                className="ac-track__node"
+                aria-label={ariaLabel}
+                // The waiting step is the current one, whichever the line tells: a focused node always tells itself.
+                aria-current={s.state === "now" ? "step" : undefined}
+                data-told={s === told ? "" : undefined}
+                onMouseEnter={() => setPeek(s.key)}
+                onMouseLeave={() => setPeek(null)}
+                onFocus={() => setPeek(s.key)}
+                onBlur={() => setPeek(null)}
+                onClick={() => (s.key === MORE && onMore ? onMore() : setPicked(s.key))}
+              >
+                {s.key === MORE ? (
+                  `+${hidden}`
+                ) : typeof s.icon === "string" ? (
+                  <Icon name={s.icon as IconName} size={14} />
+                ) : (
+                  s.icon
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ol>
       {told && (
         <p className={cx("ac-track__line", told.state && `is-${told.state}`)}>

@@ -85,7 +85,7 @@ export function OptionList<V extends string>({
       {!cards && !tiles && o.side && <span className="ac-optrow__side">{o.side}</span>}
     </RRadioGroup.Item>
   );
-  const chosen = options.find((o) => o.value === value);
+  const chosen = cards ? options.find((o) => o.value === value) : undefined;
   return (
     <RRadioGroup.Root
       className={cx(
