@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { publishChannelEvent } from "../events";
@@ -64,6 +65,7 @@ const EDIT_TOOLS: Record<string, string[]> = {
   canvas: ["edit_canvas", "generate_image"],
   document: ["edit_document"],
 };
+const ALL_EDIT_TOOLS = [...new Set(Object.values(EDIT_TOOLS).flat())];
 
 /** A comment changed: everyone with the conversation open sees its state. */
 async function announce(
@@ -92,49 +94,68 @@ export async function settleRunComments(
 ): Promise<string[]> {
   const ids = [...new Set(messageIds)];
   if (ids.length === 0) return [];
-  const file = await fileOfConversation(deps.db, run.orgId, run.channelId);
+  if (cachesEnabled()) {
+    const ch = caches.channels.get(`${run.orgId}:${run.channelId}`) as { kind?: string } | null | undefined;
+    if (ch && ch.kind !== "file") return [];
+    if (caches.orgResources.get(`${run.orgId}:fileChannels`) === false) return [];
+  }
+  const [file, rows, editedTools] = await Promise.all([
+    fileOfConversation(deps.db, run.orgId, run.channelId),
+    deps.db
+      .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId, meta: messages.meta })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, run.orgId),
+          eq(messages.channelId, run.channelId),
+          inArray(messages.id, ids),
+          isNull(messages.deletedAt),
+          sql`${messages.meta}->'comment'->>'state' = 'open'`,
+        ),
+      ),
+    deps.db
+      .selectDistinct({ name: sql<string>`${agentRunSteps.data}->>'name'` })
+      .from(agentRunSteps)
+      .where(
+        and(
+          eq(agentRunSteps.runId, run.id),
+          eq(agentRunSteps.kind, "tool_result"),
+          inArray(sql`${agentRunSteps.data}->>'name'`, ALL_EDIT_TOOLS),
+          sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
+        ),
+      ),
+  ]);
   const tools = file ? EDIT_TOOLS[file.kind] : undefined;
   if (!file || file.deletedAt || !tools) return [];
-  const rows = await deps.db
-    .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId, meta: messages.meta })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, run.channelId),
-        inArray(messages.id, ids),
-        isNull(messages.deletedAt),
-        sql`${messages.meta}->'comment'->>'state' = 'open'`,
-      ),
-    );
   const open = rows.filter((r) => fileCommentOf(r.meta)?.state === "open" && liveRefOf(r.meta)?.artifactId === file.id);
   if (open.length === 0) return [];
-  const [edited] = await deps.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(agentRunSteps)
-    .where(
-      and(
-        eq(agentRunSteps.runId, run.id),
-        eq(agentRunSteps.kind, "tool_result"),
-        sql`${agentRunSteps.data}->>'name' in (${sql.join(
-          tools.map((t) => sql`${t}`),
-          sql`, `,
-        )})`,
-        sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
-      ),
-    );
-  if (!edited || Number(edited.n) === 0) return [];
+  if (!editedTools.some((t) => tools.includes(t.name))) return [];
   const done: FileComment = {
     state: "done",
     doneAt: new Date().toISOString(),
     doneBy: { type: "agent", id: run.agentId },
   };
+  const changed = await deps.db
+    .update(messages)
+    .set({ meta: sql`jsonb_set(${messages.meta}, '{comment}', ${JSON.stringify(done)}::jsonb, true)` })
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        inArray(
+          messages.id,
+          open.map((r) => r.id),
+        ),
+        isNull(messages.deletedAt),
+        sql`${messages.meta}->'comment'->>'state' = 'open'`,
+      ),
+    )
+    .returning({ id: messages.id });
+  const changedIds = new Set(changed.map((c) => c.id));
   const closed: string[] = [];
   for (const row of open) {
-    if (await writeComment(deps.db, run.orgId, row.id, done, "open")) {
-      closed.push(row.id);
-      await announce(deps.pubsub, row, done);
-    }
+    if (!changedIds.has(row.id)) continue;
+    closed.push(row.id);
+    await announce(deps.pubsub, row, done);
   }
   return closed;
 }

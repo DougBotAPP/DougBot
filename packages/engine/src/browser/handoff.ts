@@ -58,6 +58,7 @@ import {
   remindBrowserHandoffNotifications,
   resolveBrowserHandoffNotifications,
 } from "../notification-producers";
+import { resolveNotificationGroups } from "../notifications";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { isRightHand, isRightHandId } from "../right-hand";
@@ -782,6 +783,13 @@ export async function getHandoff(db: Database, userId: string, orgId: string, ha
 
 // ── Card, events, notifications ───────────────────────────────────────────────
 
+/** Card view when `shared` (right-hand shared seat) is already known, avoiding extra DB reads. */
+const cardViewWith = (row: BrowserHandoffRow, shared: boolean): BrowserHandoffView => ({
+  ...handoffView(row),
+  ...(shared ? { seat: SHARED_SEAT } : {}),
+  note: row.status === "failed" ? row.note : null,
+});
+
 /**
  * The handoff as everyone in its conversation gets it (the card, its events): the note only on
  * "Não consegui", which the card shows. The agent reads every note (`handoffResultText`).
@@ -843,26 +851,17 @@ export function openHandoffsOfMachine(db: Executor, machineId: string) {
 /** The agent's page with its computer open (`?computer=1`; older links' `?browser=1` and `?desktop=1` open it too). */
 export const agentBrowserLink = (orgId: string, agentId: string) => `/org/${orgId}/agents/${agentId}?computer=1`;
 
-/**
- * An open handoff as the computer's desktop app shows it (`browser.handoff`):
- * waiting or in control, who is in control, what was asked, where its card is.
- */
-export async function handoffInfo(db: Executor, row: BrowserHandoffRow): Promise<BrowserHandoffInfo | null> {
-  if (!OPEN.includes(row.status)) return null;
-  const [person] = row.controllerUserId
-    ? await db.select({ name: users.name }).from(users).where(eq(users.id, row.controllerUserId))
-    : [];
-  const where = await handoffPlace(db, row);
-  // A DM has no channel page of its own (`/c/<id>` says it doesn't exist): the web opens it by the agent.
-  const [conversation] =
-    where && !where.threadId
-      ? await db.select({ kind: channels.kind }).from(channels).where(eq(channels.id, where.channelId))
-      : [];
+function buildHandoffInfo(
+  row: BrowserHandoffRow,
+  controllerName: string | undefined,
+  where: { channelId: string; threadId: string | null } | null,
+  channelKind: string | undefined,
+): BrowserHandoffInfo {
   // The conversation holding its card (an ask's message, a take over's run), else the agent's page with its browser open.
   const link = where
     ? where.threadId
       ? `/org/${row.orgId}/threads/${where.threadId}`
-      : conversation?.kind === "dm"
+      : channelKind === "dm"
         ? `/org/${row.orgId}/dm/agent/${row.agentId}`
         : row.kind === "ask"
           ? `/org/${row.orgId}/c/${where.channelId}?m=${row.id}`
@@ -870,10 +869,108 @@ export async function handoffInfo(db: Executor, row: BrowserHandoffRow): Promise
     : agentBrowserLink(row.orgId, row.agentId);
   return {
     status: row.status === "active" && row.controllerUserId ? "active" : "pending",
-    ...(person?.name ? { controller: person.name } : {}),
+    ...(controllerName ? { controller: controllerName } : {}),
     ...(row.instructions ? { request: row.instructions.slice(0, 300) } : {}),
     link,
   };
+}
+
+/**
+ * Batched `handoffInfo` for multiple handoffs (e.g. machine reconnect resync): loads controller names and ask card
+ * messages + channel kinds concurrently in one wave instead of N+1 per-row queries.
+ */
+export async function handoffInfos(
+  db: Executor,
+  rows: readonly BrowserHandoffRow[],
+): Promise<Map<string, BrowserHandoffInfo | null>> {
+  const result = new Map<string, BrowserHandoffInfo | null>();
+  if (rows.length === 0) return result;
+  const openRows = rows.filter((row) => OPEN.includes(row.status));
+  if (openRows.length === 0) {
+    for (const row of rows) result.set(row.id, null);
+    return result;
+  }
+  const controllerIds = [...new Set(openRows.flatMap((r) => (r.controllerUserId ? [r.controllerUserId] : [])))];
+  const askRows = openRows.filter((r) => r.kind === "ask");
+  const takeoverWithRun = openRows.filter((r) => r.kind !== "ask" && r.runId !== null);
+
+  const [people, askCards, takeoverPlaces] = await Promise.all([
+    controllerIds.length > 0
+      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, controllerIds))
+      : Promise.resolve<{ id: string; name: string }[]>([]),
+    askRows.length > 0
+      ? db
+          .select({
+            id: messages.id,
+            orgId: messages.orgId,
+            channelId: messages.channelId,
+            threadId: messages.threadId,
+            channelKind: channels.kind,
+          })
+          .from(messages)
+          .leftJoin(channels, eq(channels.id, messages.channelId))
+          .where(
+            inArray(
+              messages.id,
+              askRows.map((r) => r.id),
+            ),
+          )
+      : Promise.resolve<
+          { id: string; orgId: string; channelId: string; threadId: string | null; channelKind: string | null }[]
+        >([]),
+    takeoverWithRun.length > 0
+      ? Promise.all(takeoverWithRun.map(async (r) => [r.id, await runPlace(db, r.orgId, r.runId)] as const))
+      : Promise.resolve<(readonly [string, { channelId: string; threadId: string | null } | null])[]>([]),
+  ]);
+
+  const userNameById = new Map(people.map((u) => [u.id, u.name]));
+  const askCardByKey = new Map(askCards.map((c) => [`${c.orgId}:${c.id}`, c]));
+  const takeoverPlaceById = new Map(takeoverPlaces);
+  const channelKindById = new Map<string, string>();
+  for (const c of askCards) {
+    if (c.channelKind) channelKindById.set(c.channelId, c.channelKind);
+  }
+  // A DM has no channel page of its own (`/c/<id>` says it doesn't exist): resolve channel kind for takeovers too.
+  const missingChannelIds = [
+    ...new Set(
+      takeoverPlaces.flatMap(([, where]) =>
+        where && !where.threadId && !channelKindById.has(where.channelId) ? [where.channelId] : [],
+      ),
+    ),
+  ];
+  if (missingChannelIds.length > 0) {
+    const extraChannels = await db
+      .select({ id: channels.id, kind: channels.kind })
+      .from(channels)
+      .where(inArray(channels.id, missingChannelIds));
+    for (const c of extraChannels) channelKindById.set(c.id, c.kind);
+  }
+
+  for (const row of rows) {
+    if (!OPEN.includes(row.status)) {
+      result.set(row.id, null);
+      continue;
+    }
+    const controllerName = row.controllerUserId ? userNameById.get(row.controllerUserId) : undefined;
+    if (row.kind === "ask") {
+      const card = askCardByKey.get(`${row.orgId}:${row.id}`);
+      const where = card ? { channelId: card.channelId, threadId: card.threadId } : null;
+      result.set(row.id, buildHandoffInfo(row, controllerName, where, card?.channelKind ?? undefined));
+    } else {
+      const where = row.runId ? (takeoverPlaceById.get(row.id) ?? null) : null;
+      const kind = where && !where.threadId ? channelKindById.get(where.channelId) : undefined;
+      result.set(row.id, buildHandoffInfo(row, controllerName, where, kind));
+    }
+  }
+  return result;
+}
+
+/**
+ * An open handoff as the computer's desktop app shows it (`browser.handoff`):
+ * waiting or in control, who is in control, what was asked, where its card is.
+ */
+export async function handoffInfo(db: Executor, row: BrowserHandoffRow): Promise<BrowserHandoffInfo | null> {
+  return (await handoffInfos(db, [row])).get(row.id) ?? null;
 }
 
 /**
@@ -1729,16 +1826,116 @@ export async function setControlDeadline(db: Executor, handoffId: string, userId
  * that failed earlier): resuming is idempotent, so nothing is lost.
  */
 export async function expireBrowserHandoffs(deps: HandoffDeps, now = new Date()) {
-  const expired = await deps.db.transaction(async (tx) => {
+  const { rows: expired, rightHandKeys } = await deps.db.transaction(async (tx) => {
     const rows = await tx
       .update(browserHandoffs)
       .set({ status: "expired", resolvedAt: now })
       .where(and(inArray(browserHandoffs.status, OPEN), lt(browserHandoffs.expiresAt, now)))
       .returning();
-    for (const row of rows) await syncCard(tx, row);
-    return rows;
+    const rightHandKeys = new Set<string>();
+    if (rows.length === 0) return { rows, rightHandKeys };
+    const needRightHandIds = [...new Set(rows.filter((r) => r.seatUserId === null).map((r) => r.agentId))];
+    if (needRightHandIds.length > 0) {
+      const agentRows = await tx
+        .select({ id: agents.id, orgId: agents.orgId, builtin: agents.builtin })
+        .from(agents)
+        .where(inArray(agents.id, needRightHandIds));
+      for (const a of agentRows) {
+        if (isRightHand(a)) rightHandKeys.add(`${a.orgId}:${a.id}`);
+      }
+    }
+    const askRows = rows.filter((r) => r.kind === "ask");
+    const CHUNK = 200;
+    for (let i = 0; i < askRows.length; i += CHUNK) {
+      const chunk = askRows.slice(i, i + CHUNK);
+      const values = sql.join(
+        chunk.map((r) => {
+          const shared = r.seatUserId === null && rightHandKeys.has(`${r.orgId}:${r.agentId}`);
+          const view = cardViewWith(r, shared);
+          return sql`(${r.id}::uuid, ${r.orgId}::uuid, ${JSON.stringify(view)}::jsonb)`;
+        }),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        update ${messages} as m
+        set meta = jsonb_set(m.meta, '{browserHandoff}', v.view)
+        from (values ${values}) as v(id, org_id, view)
+        where m.id = v.id and m.org_id = v.org_id
+      `);
+    }
+    return { rows, rightHandKeys };
   });
-  for (const row of expired) await settle(deps, row);
+  if (expired.length > 0) {
+    for (const row of expired) {
+      await noteControlEnded(deps, row).catch(() => {});
+      await resumeWaitingRun(deps, row, endedResult(row)).catch(() => {});
+    }
+    const askRows = expired.filter((r) => r.kind === "ask");
+    const takeoverWithRun = expired.filter((r) => r.kind !== "ask" && r.runId !== null);
+    const [askCards, takeoverPlaces] = await Promise.all([
+      askRows.length > 0
+        ? deps.db
+            .select({
+              id: messages.id,
+              orgId: messages.orgId,
+              channelId: messages.channelId,
+              threadId: messages.threadId,
+            })
+            .from(messages)
+            .where(
+              inArray(
+                messages.id,
+                askRows.map((r) => r.id),
+              ),
+            )
+            .catch(() => [] as { id: string; orgId: string; channelId: string; threadId: string | null }[])
+        : Promise.resolve<{ id: string; orgId: string; channelId: string; threadId: string | null }[]>([]),
+      takeoverWithRun.length > 0
+        ? Promise.all(
+            takeoverWithRun.map(
+              async (r) => [r.id, await runPlace(deps.db, r.orgId, r.runId).catch(() => null)] as const,
+            ),
+          )
+        : Promise.resolve<(readonly [string, { channelId: string; threadId: string | null } | null])[]>([]),
+    ]);
+    const askPlaceByKey = new Map(askCards.map((m) => [`${m.orgId}:${m.id}`, m]));
+    const takeoverPlaceById = new Map(takeoverPlaces);
+    for (const row of expired) {
+      try {
+        deps.live?.changed(row);
+      } catch {}
+      await deps.pubsub
+        ?.publish(BROWSER_HANDOFF_TOPIC, {
+          type: "browser.handoff.changed",
+          orgId: row.orgId,
+          agentId: row.agentId,
+          handoffId: row.id,
+          machineId: row.machineId,
+          screen: row.screen,
+          seatUserId: row.seatUserId,
+        })
+        .catch(() => {});
+      const where =
+        row.kind === "ask"
+          ? (askPlaceByKey.get(`${row.orgId}:${row.id}`) ?? null)
+          : row.runId
+            ? (takeoverPlaceById.get(row.id) ?? null)
+            : null;
+      if (where) {
+        const shared = row.seatUserId === null && rightHandKeys.has(`${row.orgId}:${row.agentId}`);
+        await publishChannelEvent(deps.pubsub, {
+          type: "browser.handoff.updated",
+          channelId: where.channelId,
+          threadId: where.threadId,
+          handoff: cardViewWith(row, shared),
+        }).catch(() => {});
+      }
+    }
+    await resolveNotificationGroups(
+      deps,
+      expired.map((row) => ({ orgId: row.orgId, groupKey: `browser_handoff:${row.id}` })),
+    ).catch(() => {});
+  }
   const stranded = await deps.db
     .select({ handoff: browserHandoffs })
     .from(browserHandoffs)

@@ -33,6 +33,7 @@ import {
   type HandoffDeps,
   type HandoffLiveHooks,
   handoffInfo,
+  handoffInfos,
   handoffView,
   openElsewhere,
   openHandoffOf,
@@ -1406,10 +1407,11 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
         for (const [agentId, state] of live) if (state.machineId === machineId) void restartStream(agentId, state);
         void openHandoffsOfMachine(deps.db, machineId)
           .then(async (rows) => {
-            for (const row of rows) {
-              if (!ofBrowser(row.screen)) continue;
-              const info = await handoffInfo(deps.db, row);
-              deps.hub.sendBrowserHandoff?.(machineId, row.agentId, info);
+            const browserRows = rows.filter((row) => ofBrowser(row.screen));
+            if (browserRows.length === 0) return;
+            const infos = await handoffInfos(deps.db, browserRows);
+            for (const row of browserRows) {
+              deps.hub.sendBrowserHandoff?.(machineId, row.agentId, infos.get(row.id) ?? null);
             }
           })
           .catch((error) => deps.log?.warn("browser handoffs resync failed", { machineId, error: String(error) }));

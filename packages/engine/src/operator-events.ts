@@ -198,16 +198,21 @@ export async function recordWakeWanted(
   await recordOperatorEvent(db, { type: "machine.wake_wanted", orgId, data });
 }
 
-/** `task.finished`: a task on a computer ended (done, failed, canceled, or interrupted for good). */
-export const recordTaskFinished = (
-  db: Executor,
-  task: Pick<typeof schema.machineTasks.$inferSelect, "id" | "orgId" | "agentId" | "executor" | "status">,
-) =>
-  recordOperatorEvent(db, {
-    type: "task.finished",
-    orgId: task.orgId,
-    data: { taskId: task.id, agentId: task.agentId, executor: task.executor, status: task.status },
-  });
+type FinishedTaskEvent = Pick<
+  typeof schema.machineTasks.$inferSelect,
+  "id" | "orgId" | "agentId" | "executor" | "status"
+>;
+
+/** `task.finished`: one or more tasks on a computer ended (done, failed, canceled, or interrupted for good). */
+export const recordTaskFinished = (db: Executor, ...tasks: FinishedTaskEvent[]) =>
+  recordOperatorEvent(
+    db,
+    ...tasks.map((task) => ({
+      type: "task.finished" as const,
+      orgId: task.orgId,
+      data: { taskId: task.id, agentId: task.agentId, executor: task.executor, status: task.status },
+    })),
+  );
 
 const EventCursor = z.tuple([z.string().regex(/^\d{1,20}$/), z.uuid()]);
 
