@@ -1,4 +1,5 @@
-import { useKanbanBoards } from "@dougbot/client";
+import { type KanbanBoardSummary, useKanbanBoards } from "@dougbot/client";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { Button, EmptyState, GroupedList, GroupedRow, IconButton, SkeletonList } from "@/ui";
@@ -6,6 +7,24 @@ import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { openKanban, openNewKanban } from "./nav";
+
+const BoardRow = memo(function BoardRow({ board }: { board: KanbanBoardSummary }) {
+  const { t } = useTranslation();
+  const handlePress = useCallback(() => openKanban(board.id), [board.id]);
+  const sub = useMemo(
+    () =>
+      [
+        board.kind === "crm" ? t("mobile.kanban.crmBadge") : null,
+        board.audience && board.audience.mode !== "everyone" ? t("mobile.kanban.privateBadge") : null,
+        t("mobile.kanban.cards", { count: board.cards }),
+        t("mobile.kanban.doneCount", { count: board.done }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    [board.kind, board.audience, board.cards, board.done, t],
+  );
+  return <GroupedRow icon="list" label={board.name} labelLines={2} sub={sub} chevron onPress={handlePress} />;
+});
 
 /**
  * Quadros on the phone (docs/adr/doug-0050-boards.md), pushed from the home's tools: every board of the workspace, the
@@ -15,8 +34,11 @@ export function BoardsScreen() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const boards = useKanbanBoards(orgId);
-  const pull = usePullRefresh(() => boards.refetch());
-  const list = [...(boards.data ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const pull = usePullRefresh(boards.refetch);
+  const list = useMemo(
+    () => [...(boards.data ?? [])].sort((a, b) => (b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0)),
+    [boards.data],
+  );
   return (
     <PushedLargeTitle
       title={t("mobile.kanban.title")}
@@ -40,22 +62,7 @@ export function BoardsScreen() {
         ) : (
           <GroupedList>
             {list.map((b) => (
-              <GroupedRow
-                key={b.id}
-                icon="list"
-                label={b.name}
-                labelLines={2}
-                sub={[
-                  b.kind === "crm" ? t("mobile.kanban.crmBadge") : null,
-                  b.audience && b.audience.mode !== "everyone" ? t("mobile.kanban.privateBadge") : null,
-                  t("mobile.kanban.cards", { count: b.cards }),
-                  t("mobile.kanban.doneCount", { count: b.done }),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                chevron
-                onPress={() => openKanban(b.id)}
-              />
+              <BoardRow key={b.id} board={b} />
             ))}
           </GroupedList>
         )}

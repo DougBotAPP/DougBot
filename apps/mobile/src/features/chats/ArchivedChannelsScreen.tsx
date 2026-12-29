@@ -1,6 +1,7 @@
 import { type ArchivedChannel, useArchivedChannels, useUnarchiveChannel } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate } from "@dougbot/client/lib/format";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button, EmptyState, GroupedList, GroupedRow, Text, useToast } from "@/ui";
@@ -10,6 +11,33 @@ import { chooseAction } from "../settings/parts";
 import { useColors, useOrgId } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { successHaptic } from "../shared/parts";
+
+const ArchivedChannelRow = memo(function ArchivedChannelRow({
+  ch,
+  language,
+  disabled,
+  onAsk,
+}: {
+  ch: ArchivedChannel;
+  language: string;
+  disabled: boolean;
+  onAsk: (ch: ArchivedChannel) => void;
+}) {
+  const { t } = useTranslation();
+  const date = useMemo(() => formatShortDate(language, ch.archivedAt), [language, ch.archivedAt]);
+  const handlePress = useCallback(() => onAsk(ch), [onAsk, ch]);
+  return (
+    <GroupedRow
+      icon={ch.visibility === "private" ? "lock" : "hash"}
+      label={`#${ch.name}`}
+      labelLines={3}
+      sub={t("channel.archivedOn", { date })}
+      media
+      disabled={disabled}
+      onPress={handlePress}
+    />
+  );
+});
 
 /**
  * "Canais arquivados", as the web's: the archived channels this person may bring back (their creator or who manages
@@ -23,25 +51,28 @@ export function ArchivedChannelsScreen() {
   const list = useArchivedChannels(orgId);
   const restore = useUnarchiveChannel(orgId);
   const channels = list.data ?? [];
-  const ask = (ch: ArchivedChannel) =>
-    chooseAction(
-      `#${ch.name}`,
-      [
-        {
-          label: t("channel.restore"),
-          onPress: () =>
-            restore.mutate(ch.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("channel.restored", { channel: ch.name }), icon: "check" });
-                router.replace(chatHref(ch.id));
-              },
-              onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
-            }),
-        },
-      ],
-      t("common.cancel"),
-    );
+  const ask = useCallback(
+    (ch: ArchivedChannel) =>
+      chooseAction(
+        `#${ch.name}`,
+        [
+          {
+            label: t("channel.restore"),
+            onPress: () =>
+              restore.mutate(ch.id, {
+                onSuccess: () => {
+                  successHaptic();
+                  toast({ title: t("channel.restored", { channel: ch.name }), icon: "check" });
+                  router.replace(chatHref(ch.id));
+                },
+                onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
+              }),
+          },
+        ],
+        t("common.cancel"),
+      ),
+    [t, restore, toast, i18n.language],
+  );
   return (
     <PushedLargeTitle title={t("channel.archivedTitle")} grouped>
       {list.isLoading ? <ActivityIndicator color={c.muted} style={styles.loading} /> : null}
@@ -56,15 +87,12 @@ export function ArchivedChannelsScreen() {
         <View style={styles.in}>
           <GroupedList>
             {channels.map((ch) => (
-              <GroupedRow
+              <ArchivedChannelRow
                 key={ch.id}
-                icon={ch.visibility === "private" ? "lock" : "hash"}
-                label={`#${ch.name}`}
-                labelLines={3}
-                sub={t("channel.archivedOn", { date: formatShortDate(i18n.language, ch.archivedAt) })}
-                media
+                ch={ch}
+                language={i18n.language}
                 disabled={restore.isPending}
-                onPress={() => ask(ch)}
+                onAsk={ask}
               />
             ))}
           </GroupedList>

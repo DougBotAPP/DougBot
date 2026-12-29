@@ -1,9 +1,9 @@
 import { PORTAL_SCHEDULE_ZONES, PORTAL_ZONE, portalSendDate, portalWhen, zoneWall } from "@dougbot/client/lib/portal";
 import { browserTimezone, isTimeZone, timezoneName } from "@dougbot/client/lib/routines";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { readValueSync, writeValueSync } from "@/lib/storage";
+import { readValueSync, writeValue } from "@/lib/storage";
 import { Filters, Text } from "@/ui";
 import { usePortalWords } from "./hooks";
 
@@ -19,11 +19,13 @@ const zoneKey = (orgId: string, client: string) => `portal.zone.${orgId}.${clien
 
 /** The zone this client was last scheduled in on this phone, and the call that remembers a new one. */
 export function useScheduleZone(orgId: string, client: string) {
+  const key = zoneKey(orgId, client);
   const [zone] = useState(() => {
-    const kept = readValueSync(zoneKey(orgId, client));
+    const kept = readValueSync(key);
     return kept && isTimeZone(kept) ? kept : PORTAL_ZONE;
   });
-  return { zone, remember: (next: string) => writeValueSync(zoneKey(orgId, client), next) };
+  const remember = useCallback((next: string) => void writeValue(key, next), [key]);
+  return useMemo(() => ({ zone, remember }), [zone, remember]);
 }
 
 /** The zones offered: the portal's and the clients' usual ones, this phone's own, and the one picked, each once. */
@@ -46,17 +48,17 @@ export function ScheduleZone({
   const w = usePortalWords();
   const { i18n } = useTranslation();
   const mine = browserTimezone();
+  const items = useMemo(
+    () => zoneChoices(value).map((z) => ({ key: z, label: timezoneName(z, i18n.language) })),
+    [value, i18n.language],
+  );
   const local = at && mine && mine !== value ? zoneWall(at, mine) : null;
   return (
     <View style={styles.zone}>
       <Text variant="footnote" tone="muted">
         {w.scheduleZone}
       </Text>
-      <Filters
-        items={zoneChoices(value).map((z) => ({ key: z, label: timezoneName(z, i18n.language) }))}
-        value={value}
-        onChange={onChange}
-      />
+      <Filters items={items} value={value} onChange={onChange} />
       {local ? (
         <Text variant="footnote" tone="muted">
           {w.scheduleYours(portalWhen(i18n.language, portalSendDate(local.day, local.time)) ?? "")}

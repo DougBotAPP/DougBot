@@ -810,6 +810,10 @@ export const hangsUnder = (
 
 // ── Pins ─────────────────────────────────────────────────────────────────────
 
+/** Fast lexicographical order for ISO-8601 timestamps (avoids Hermes ICU `localeCompare` overhead). */
+const compareIsoAsc = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const compareIsoDesc = (a: string, b: string) => (b < a ? -1 : b > a ? 1 : 0);
+
 /** "Fixadas": one entry per message, the latest pin first (the server's order, kept even if events raced). */
 export function orderPins(pins: MessagePin[]): MessagePin[] {
   const latest = new Map<string, MessagePin>();
@@ -819,8 +823,8 @@ export function orderPins(pins: MessagePin[]): MessagePin[] {
   }
   return [...latest.values()].sort((a, b) =>
     a.pinnedAt === b.pinnedAt
-      ? b.message.createdAt.localeCompare(a.message.createdAt)
-      : b.pinnedAt.localeCompare(a.pinnedAt),
+      ? compareIsoDesc(a.message.createdAt, b.message.createdAt)
+      : compareIsoDesc(a.pinnedAt, b.pinnedAt),
   );
 }
 
@@ -1215,10 +1219,80 @@ export const BLOCKS_KEPT = 400;
 const BLOCKS_KEPT_CHARS = 20_000;
 const blocksKept = new Map<string, Block[]>();
 
+const FENCE_LINE_RE = /^\s*```/;
+const FENCE_PAIR_RE = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g;
+const LEADING_BLANK_LINE_RE = /^[ \t\r]*\n/;
+const INNER_BLANK_LINE_RE = /\n[ \t\r]*\n/;
+
+interface StreamBlockCacheEntry {
+  /** Committed immutable prefix ending right after a safe blank line. */
+  prefix: string;
+  /** Parsed blocks for `prefix`, reused by reference across streaming deltas so completed blocks skip re-render. */
+  prefixBlocks: readonly Block[];
+  /** Most recent full body parsed on this stream, evicted from `blocksKept` when extended in place. */
+  lastBody: string;
+}
+
+const STREAM_CACHE_MAX = 8;
+const STREAM_MAX_CHARS = 100_000;
+const streamBlockCache: StreamBlockCacheEntry[] = [];
+
+/**
+ * Largest offset in `text` immediately after a completed blank line outside any open fenced code block or `<details>`
+ * block. `parseBlocks(text.slice(0, cut))` is invariant under arbitrary appends after `cut`.
+ */
+function findSafeBlockSplit(text: string): number {
+  if (!text.includes("\n")) return 0;
+  if (!LEADING_BLANK_LINE_RE.test(text) && !INNER_BLANK_LINE_RE.test(text)) return 0;
+  const lines = text.split("\n");
+  if (lines.length < 2) return 0;
+  let cut = 0;
+  let offset = 0;
+  let plainStart = 0;
+  let fence = false;
+  // Stop before the final element: it has no trailing `\n`, so a trailing empty string is not a blank line.
+  for (let n = 0; n < lines.length - 1; n++) {
+    const line = lines[n] ?? "";
+    const nextOffset = offset + line.length + 1;
+    if (line.includes("```") && FENCE_LINE_RE.test(line)) fence = !fence;
+    const found = !fence && line.includes("<") ? detailsAt(lines, n) : null;
+    if (found) {
+      // Unclosed `<details>` extends to EOF: nothing inside it is safe to commit yet.
+      if (found.next >= lines.length) return cut;
+      let jumped = nextOffset;
+      for (let k = n + 1; k < found.next; k++) jumped += (lines[k] ?? "").length + 1;
+      offset = jumped;
+      plainStart = jumped;
+      n = found.next - 1;
+      continue;
+    }
+    if (!fence && line.trim() === "") {
+      const segment = text.slice(plainStart, nextOffset);
+      if (!segment.includes("```") || !segment.replace(FENCE_PAIR_RE, "").includes("```")) cut = nextOffset;
+    }
+    offset = nextOffset;
+  }
+  return cut;
+}
+
+function findStreamEntry(body: string): number {
+  let best = -1;
+  let bestLen = 0;
+  for (let i = 0; i < streamBlockCache.length; i++) {
+    const entry = streamBlockCache[i] as StreamBlockCacheEntry;
+    if (entry.prefix.length > bestLen && body.startsWith(entry.prefix)) {
+      best = i;
+      bestLen = entry.prefix.length;
+    }
+  }
+  return best;
+}
+
 /**
  * `parseBlocks`, kept for the texts read lately (read only: nothing changes them). The conversation's list mounts a row
- * again each time it comes back into view, and each mount parsed its text again. Bounded: past `BLOCKS_KEPT` the text
- * read longest ago goes first.
+ * again each time it comes back into view, and each mount parsed its text again. While a reply is streaming, completed
+ * prefix blocks stay cached by reference so each delta only parses the unfinished tail. Bounded: past `BLOCKS_KEPT`
+ * the text read longest ago goes first.
  */
 export function blocksOf(body: string): Block[] {
   const hit = blocksKept.get(body);
@@ -1227,7 +1301,44 @@ export function blocksOf(body: string): Block[] {
     blocksKept.set(body, hit);
     return hit;
   }
-  const blocks = parseBlocks(body);
+  let blocks: Block[];
+  const idx = findStreamEntry(body);
+  if (idx >= 0) {
+    const entry = streamBlockCache[idx] as StreamBlockCacheEntry;
+    if (idx > 0) {
+      streamBlockCache.splice(idx, 1);
+      streamBlockCache.unshift(entry);
+    }
+    const extendsLast = entry.lastBody.length > 0 && body.startsWith(entry.lastBody);
+    const tail = body.slice(entry.prefix.length);
+    const relCut = entry.prefix.length + tail.length <= STREAM_MAX_CHARS ? findSafeBlockSplit(tail) : 0;
+    if (relCut > 0) {
+      const committed = parseBlocks(tail.slice(0, relCut));
+      entry.prefix = body.slice(0, entry.prefix.length + relCut);
+      if (committed.length > 0) entry.prefixBlocks = [...entry.prefixBlocks, ...committed];
+      const rest = tail.slice(relCut);
+      const tailBlocks = rest ? parseBlocks(rest) : [];
+      blocks = [...entry.prefixBlocks, ...tailBlocks];
+    } else {
+      const tailBlocks = tail ? parseBlocks(tail) : [];
+      blocks = [...entry.prefixBlocks, ...tailBlocks];
+    }
+    if (extendsLast) blocksKept.delete(entry.lastBody);
+    entry.lastBody = body;
+  } else {
+    const cut = body.length <= STREAM_MAX_CHARS ? findSafeBlockSplit(body) : 0;
+    if (cut > 0) {
+      const prefix = body.slice(0, cut);
+      const prefixBlocks = parseBlocks(prefix);
+      const rest = body.slice(cut);
+      const tailBlocks = rest ? parseBlocks(rest) : [];
+      blocks = [...prefixBlocks, ...tailBlocks];
+      streamBlockCache.unshift({ prefix, prefixBlocks, lastBody: body });
+      if (streamBlockCache.length > STREAM_CACHE_MAX) streamBlockCache.pop();
+    } else {
+      blocks = parseBlocks(body);
+    }
+  }
   if (body.length > BLOCKS_KEPT_CHARS) return blocks;
   blocksKept.set(body, blocks);
   if (blocksKept.size > BLOCKS_KEPT) {
@@ -1429,7 +1540,7 @@ export function offersOptions(meta: Message["meta"] | null | undefined): boolean
  * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
 export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const sorted = [...messages].sort((a, b) => compareIsoAsc(a.createdAt, b.createdAt));
   for (let i = sorted.length - 1; i >= 0; i--) {
     const m = sorted[i] as (typeof sorted)[number];
     if (m.author.type === "person") return null;
@@ -1518,4 +1629,47 @@ export function endsInText(body: string): boolean {
   const blocks = blocksOf(body);
   const kind = blocks[blocks.length - 1]?.kind;
   return kind === "paragraph" || kind === "heading" || kind === "bullet" || kind === "quote";
+}
+
+/** Full-screen code sheet windowing constants: avoids mounting thousands of hidden RNText nodes for long blocks. */
+export const CODE_WINDOW_THRESHOLD = 120;
+const CODE_WINDOW_STEP = 20;
+const CODE_WINDOW_OVERSCAN = 30;
+
+/**
+ * Splits a streaming code block into its total line count and the preview prefix to highlight.
+ * Once a block exceeds `limit + 2` lines, `head` stays identical across trailing streaming appends so `highlightCode`
+ * is skipped until the first `limit` lines themselves change.
+ */
+export function codePreviewSlice(text: string, limit: number): { count: number; head: string } {
+  let count = 1;
+  let end = -1;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) {
+    if (count === limit) end = at;
+    count++;
+  }
+  return { count, head: count > limit + 2 ? text.slice(0, end) : text };
+}
+
+/**
+ * Visible line range `[start, end)` for a non-wrapped full-screen code sheet, quantized in `CODE_WINDOW_STEP` bands
+ * so normal scrolling rarely triggers React updates while capping mounted `<RNText>` nodes on multi-thousand-line files.
+ */
+export function codeWindowRange(
+  totalLines: number,
+  scrollY: number,
+  viewportHeight: number,
+  lineHeight: number,
+  overscan = CODE_WINDOW_OVERSCAN,
+): { start: number; end: number } {
+  if (totalLines <= CODE_WINDOW_THRESHOLD) return { start: 0, end: totalLines };
+  const safeLine = Math.max(1, lineHeight);
+  const safeViewport = Math.max(safeLine * 20, viewportHeight);
+  const firstVisible = Math.max(0, Math.floor(Math.max(0, scrollY) / safeLine));
+  const visibleCount = Math.ceil(safeViewport / safeLine);
+  const rawStart = Math.max(0, firstVisible - overscan);
+  const start = Math.floor(rawStart / CODE_WINDOW_STEP) * CODE_WINDOW_STEP;
+  const rawEnd = Math.min(totalLines, firstVisible + visibleCount + overscan);
+  const end = Math.min(totalLines, Math.ceil(rawEnd / CODE_WINDOW_STEP) * CODE_WINDOW_STEP);
+  return { start, end: Math.max(start, end) };
 }

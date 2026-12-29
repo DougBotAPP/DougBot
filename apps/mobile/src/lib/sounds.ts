@@ -61,6 +61,8 @@ const FILES: Record<SoundStyle, Record<SoundName, number>> = {
 
 const VOLUME = 0.45;
 const REPEAT_MS = 150;
+/** At most one active style's sound cues (7 cues) live at once; switching styles or turning sounds off releases prior native players. */
+export const MAX_SOUND_PLAYERS = 7;
 
 const read = (): SoundChoice => {
   const saved = readValueSync(STORED.sounds);
@@ -76,25 +78,53 @@ const current = () => choice;
 
 export const useSoundChoice = () => useSyncExternalStore(subscribe, current, current);
 
-/** Saves the choice and lets the person hear the new style. */
+const players = new Map<string, AudioPlayer>();
+const lastPlayed = new Map<SoundName, number>();
+
+function disposePlayer(player: AudioPlayer) {
+  try {
+    player.remove();
+  } catch {
+    // Player already disposed natively.
+  }
+}
+
+function releasePlayers(keepPrefix?: string) {
+  for (const [key, player] of players) {
+    if (keepPrefix && key.startsWith(keepPrefix)) continue;
+    disposePlayer(player);
+    players.delete(key);
+  }
+}
+
+/** Saves the choice, releases native players from any previous style (or all when off), and lets the person hear it. */
 export function setSoundChoice(next: SoundChoice) {
   choice = next;
+  releasePlayers(next === "off" ? undefined : `${next}/`);
   void writeValue(STORED.sounds, next);
   for (const cb of listeners) cb();
   play("mention");
 }
 
-const players = new Map<string, AudioPlayer>();
-const lastPlayed = new Map<SoundName, number>();
-
 function playerFor(style: SoundStyle, name: SoundName) {
-  const key = `${style}/${name}`;
+  const prefix = `${style}/`;
+  const key = `${prefix}${name}`;
   let player = players.get(key);
-  if (!player) {
-    player = createAudioPlayer(FILES[style][name]);
-    player.volume = VOLUME;
+  if (player) {
+    players.delete(key);
     players.set(key, player);
+    return player;
   }
+  releasePlayers(prefix);
+  while (players.size >= MAX_SOUND_PLAYERS) {
+    const oldest = players.entries().next();
+    if (oldest.done) break;
+    disposePlayer(oldest.value[1]);
+    players.delete(oldest.value[0]);
+  }
+  player = createAudioPlayer(FILES[style][name]);
+  player.volume = VOLUME;
+  players.set(key, player);
   return player;
 }
 
@@ -121,6 +151,9 @@ export function useSounds() {
       shouldPlayInBackground: false,
     }).catch(() => {});
     setSoundPlayer(play);
-    return () => setSoundPlayer(null);
+    return () => {
+      setSoundPlayer(null);
+      releasePlayers();
+    };
   }, []);
 }

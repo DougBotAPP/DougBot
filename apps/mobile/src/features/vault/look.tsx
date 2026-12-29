@@ -1,10 +1,10 @@
 import type { VaultItem } from "@dougbot/client";
 import * as Clipboard from "expo-clipboard";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { memo, useCallback, useMemo, useSyncExternalStore } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
-import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useTheme } from "@/ui/theme";
 import { CLIPBOARD_CLEAR_MS, itemTile, parseFavorites, stillOurs, toggleFavorite } from "./logic";
 
@@ -66,7 +66,15 @@ export const vaultText = {
 } as const;
 
 /** The star of Favoritos (filled when the item is one). */
-export function StarGlyph({ color, size = 17, filled = false }: { color: string; size?: number; filled?: boolean }) {
+export const StarGlyph = memo(function StarGlyph({
+  color,
+  size = 17,
+  filled = false,
+}: {
+  color: string;
+  size?: number;
+  filled?: boolean;
+}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
       <Path
@@ -78,10 +86,16 @@ export function StarGlyph({ color, size = 17, filled = false }: { color: string;
       />
     </Svg>
   );
-}
+});
 
 /** An item's tile: two letters of its site on its color, rounded like an app icon. */
-export function ItemTile({ item, size }: { item: Pick<VaultItem, "title" | "website">; size: number }) {
+export const ItemTile = memo(function ItemTile({
+  item,
+  size,
+}: {
+  item: Pick<VaultItem, "title" | "website">;
+  size: number;
+}) {
   const tile = itemTile(item);
   return (
     <View
@@ -95,7 +109,7 @@ export function ItemTile({ item, size }: { item: Pick<VaultItem, "title" | "webs
       </RNText>
     </View>
   );
-}
+});
 
 // ── Copy, then take it back ─────────────────────────────────────────────────────────────────────────────────
 
@@ -124,13 +138,31 @@ export async function copyForAMinute(text: string): Promise<boolean> {
 // ── Favorites on this phone ─────────────────────────────────────────────────────────────────────────────────
 
 const listeners = new Set<() => void>();
-let raw: string | null | undefined;
-const read = () => {
-  if (raw === undefined) raw = readValueSync(STORED.vaultFavorites);
-  return raw;
+let raw: string | null = null;
+let hydrated = false;
+let hydrating = false;
+let dirty = false;
+
+const notify = () => {
+  for (const fn of listeners) fn();
 };
+
+function hydrateFavorites() {
+  if (hydrated || hydrating) return;
+  hydrating = true;
+  void readValue(STORED.vaultFavorites).then((saved) => {
+    hydrated = true;
+    hydrating = false;
+    if (dirty || saved === raw) return;
+    raw = saved;
+    notify();
+  });
+}
+
+const read = () => raw;
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
+  hydrateFavorites();
   return () => listeners.delete(fn);
 };
 
@@ -140,9 +172,10 @@ export function useVaultFavorites(orgId: string) {
   const ids = useMemo(() => new Set(parseFavorites(current, orgId)), [current, orgId]);
   const toggle = useCallback(
     (itemId: string) => {
-      raw = toggleFavorite(read(), orgId, itemId);
-      writeValueSync(STORED.vaultFavorites, raw);
-      for (const fn of listeners) fn();
+      dirty = true;
+      raw = toggleFavorite(raw, orgId, itemId);
+      void writeValue(STORED.vaultFavorites, raw);
+      notify();
     },
     [orgId],
   );

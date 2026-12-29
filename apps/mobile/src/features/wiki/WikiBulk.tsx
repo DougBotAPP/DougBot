@@ -1,9 +1,10 @@
 import { useWikiBulk, useWikiTrash, type WikiBulkTarget } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { useState } from "react";
+import { LegendList } from "@legendapp/list/react-native";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import { Button, Card, EmptyState, Icon, Locked, Row, SCREEN_X, Text, useToast } from "@/ui";
@@ -60,6 +61,91 @@ export function useWikiBulkDelete() {
   return { ask, pending: bulk.isPending };
 }
 
+const TrashPageRow = memo(function TrashPageRow({
+  id,
+  title,
+  folder,
+  deletedAt,
+  divider,
+  picked,
+  writes,
+  language,
+  inkColor,
+  faintColor,
+  onToggle,
+}: {
+  id: string;
+  title: string;
+  folder: string | null | undefined;
+  deletedAt: string | null | undefined;
+  divider: boolean;
+  picked: boolean;
+  writes: boolean;
+  language: string;
+  inkColor: string;
+  faintColor: string;
+  onToggle: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const subtitle = useMemo(
+    () =>
+      [
+        folder || t("wiki.root"),
+        deletedAt ? t("wiki.trash.deletedWhen", { when: relativeTime(t, language, deletedAt) }) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    [folder, deletedAt, language, t],
+  );
+  const handlePress = useCallback(() => onToggle(id), [onToggle, id]);
+  return (
+    <Row
+      divider={divider}
+      leading={<Tile icon="file" />}
+      title={title}
+      subtitle={subtitle}
+      {...(writes
+        ? {
+            meta: <Icon name={picked ? "checkc" : "circle"} size={20} color={picked ? inkColor : faintColor} />,
+            onPress: handlePress,
+          }
+        : {})}
+    />
+  );
+});
+
+const WikiAgentRow = memo(function WikiAgentRow({
+  id,
+  name,
+  divider,
+  picked,
+  inkColor,
+  faintColor,
+  onToggle,
+}: {
+  id: string;
+  name: string;
+  divider: boolean;
+  picked: boolean;
+  inkColor: string;
+  faintColor: string;
+  onToggle: (id: string) => void;
+}) {
+  const who = useMemo(() => ({ type: "agent" as const, id }), [id]);
+  const handlePress = useCallback(() => onToggle(id), [onToggle, id]);
+  return (
+    <Row
+      divider={divider}
+      leading={<Face who={who} size={30} live={false} />}
+      title={name}
+      meta={<Icon name={picked ? "checkc" : "circle"} size={20} color={picked ? inkColor : faintColor} />}
+      onPress={handlePress}
+    />
+  );
+});
+
+const EMPTY_AGENTS: readonly { id: string; name: string }[] = [];
+
 /**
  * The Lixeira: pages deleted in the last 30 days. A tap chooses a page; the bar restores the chosen ones or deletes
  * them for good, and "Esvaziar" empties it, each after an alert that says how many.
@@ -74,15 +160,17 @@ export function WikiTrashScreen() {
   const trash = useWikiTrash(orgId);
   const bulk = useWikiBulk(orgId);
   const writes = can(org, "edit_wiki");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const pages = trash.data ?? [];
   const busy = bulk.isPending;
-  const toggle = (id: string) => {
-    const next = new Set(picked);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setPicked(next);
-  };
+  const toggle = useCallback((id: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const restore = () =>
     bulk.mutate(
       { type: "restore", ids: [...picked] },
@@ -140,31 +228,22 @@ export function WikiTrashScreen() {
         {pages.length > 0 ? (
           <Locked when={busy}>
             <Card>
-              {pages.map((p, i) => {
-                const on = picked.has(p.id);
-                return (
-                  <Row
-                    key={p.id}
-                    divider={i > 0}
-                    leading={<Tile icon="file" />}
-                    title={p.title}
-                    subtitle={[
-                      p.folder || t("wiki.root"),
-                      p.deletedAt
-                        ? t("wiki.trash.deletedWhen", { when: relativeTime(t, i18n.language, p.deletedAt) })
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {...(writes
-                      ? {
-                          meta: <Icon name={on ? "checkc" : "circle"} size={20} color={on ? c.ink : c.faint} />,
-                          onPress: () => toggle(p.id),
-                        }
-                      : {})}
-                  />
-                );
-              })}
+              {pages.map((p, i) => (
+                <TrashPageRow
+                  key={p.id}
+                  id={p.id}
+                  title={p.title}
+                  folder={p.folder}
+                  deletedAt={p.deletedAt}
+                  divider={i > 0}
+                  picked={picked.has(p.id)}
+                  writes={writes}
+                  language={i18n.language}
+                  inkColor={c.ink}
+                  faintColor={c.faint}
+                  onToggle={toggle}
+                />
+              ))}
             </Card>
             {writes ? (
               <View style={styles.empty}>
@@ -208,7 +287,15 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
   const failed = useFailed();
   const bulk = useWikiBulk(orgId);
   const [all, setAll] = useState(true);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const toggleAgent = useCallback((id: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const save = () =>
     bulk.mutate(
       { type: "agents", ids, agentIds: all ? null : [...picked] },
@@ -221,6 +308,18 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
         onError: failed,
       },
     );
+  const agents = all ? EMPTY_AGENTS : dir.agents;
+  const lastIndex = agents.length - 1;
+  const header = (
+    <View style={styles.agentsHeader}>
+      <Text variant="footnote" tone="faint" style={styles.lead}>
+        {t("wiki.bulk.agentsText")}
+      </Text>
+      <ActionList
+        items={[{ key: "all", label: t("wiki.audienceAgentsAll"), checked: all, onPress: () => setAll((v) => !v) }]}
+      />
+    </View>
+  );
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader
@@ -228,38 +327,38 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
         solid={false}
         action={{ label: t("common.save"), onPress: save, disabled: bulk.isPending }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <Locked when={bulk.isPending}>
-          <Text variant="footnote" tone="faint" style={styles.lead}>
-            {t("wiki.bulk.agentsText")}
-          </Text>
-          <ActionList
-            items={[{ key: "all", label: t("wiki.audienceAgentsAll"), checked: all, onPress: () => setAll(!all) }]}
-          />
-          {!all ? (
-            <Card>
-              {dir.agents.map((a, i) => {
-                const on = picked.has(a.id);
-                return (
-                  <Row
-                    key={a.id}
-                    divider={i > 0}
-                    leading={<Face who={{ type: "agent", id: a.id }} size={30} live={false} />}
-                    title={a.name}
-                    meta={<Icon name={on ? "checkc" : "circle"} size={20} color={on ? c.ink : c.faint} />}
-                    onPress={() => {
-                      const next = new Set(picked);
-                      if (on) next.delete(a.id);
-                      else next.add(a.id);
-                      setPicked(next);
-                    }}
-                  />
-                );
-              })}
-            </Card>
-          ) : null}
-        </Locked>
-      </ScrollView>
+      <Locked when={bulk.isPending} style={styles.fill}>
+        <LegendList
+          data={agents}
+          keyExtractor={(a) => a.id}
+          recycleItems
+          estimatedItemSize={60}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={header}
+          extraData={picked}
+          renderItem={({ item: a, index }) => (
+            <View
+              style={[
+                styles.agentRow,
+                { backgroundColor: c.raised, borderColor: c.line },
+                index === 0 ? styles.agentFirst : null,
+                index === lastIndex ? styles.agentLast : null,
+              ]}
+            >
+              <WikiAgentRow
+                id={a.id}
+                name={a.name}
+                divider={index > 0}
+                picked={picked.has(a.id)}
+                inkColor={c.ink}
+                faintColor={c.faint}
+                onToggle={toggleAgent}
+              />
+            </View>
+          )}
+        />
+      </Locked>
     </View>
   );
 }
@@ -270,7 +369,11 @@ const styles = StyleSheet.create({
   lead: { paddingHorizontal: SCREEN_X, paddingBottom: 8 },
   loading: { marginVertical: 24 },
   center: { alignItems: "center", gap: 12, paddingVertical: 48, paddingHorizontal: 24 },
-  content: { paddingTop: 8, paddingBottom: 40, gap: 12 },
+  content: { paddingTop: 8, paddingBottom: 40 },
+  agentsHeader: { gap: 12, marginBottom: 12 },
+  agentRow: { marginHorizontal: SCREEN_X, borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden" },
+  agentFirst: { borderTopWidth: 1, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  agentLast: { borderBottomWidth: 1, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   empty: { alignItems: "center", paddingTop: 16 },
   bar: {
     position: "absolute",

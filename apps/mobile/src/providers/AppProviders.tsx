@@ -37,6 +37,19 @@ const i18n = setupI18n();
 const SNAPSHOT_EVERY_MS = 30_000;
 /** Restored lists not read again by then are asked for, after the first screen's own reads and initial settle (ms). */
 const REVALIDATE_RESTORED_MS = 8_000;
+/** Bounded iOS SDImageCache limits (`expo-image` defaults to 0 = unbounded decoded RAM and disk growth). */
+export const IOS_IMAGE_CACHE_CONFIG = {
+  maxMemoryCost: 80 * 1024 * 1024,
+  maxMemoryCount: 150,
+  maxDiskSize: 250 * 1024 * 1024,
+} as const;
+
+let iosImageCacheConfigured = false;
+function configureIosImageCache() {
+  if (iosImageCacheConfigured || Platform.OS !== "ios" || typeof ExpoImage.configureCache !== "function") return;
+  iosImageCacheConfigured = true;
+  ExpoImage.configureCache(IOS_IMAGE_CACHE_CONFIG);
+}
 
 /**
  * Everything the screens rely on, outermost first: gestures, safe areas, the keyboard (its height and
@@ -118,6 +131,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     };
   }, [scope]);
   useEffect(() => {
+    configureIosImageCache();
     frameClock.setPaused(AppState.currentState !== "active");
     const sub = AppState.addEventListener("change", (s) => frameClock.setPaused(s !== "active"));
     return () => sub.remove();

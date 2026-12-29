@@ -2,25 +2,36 @@ import {
   type CodeToken,
   type CodeTokenKind,
   codeLabel,
-  codePreview,
   formatJson,
   highlightCode,
   isJsonLang,
 } from "@dougbot/client/lib/code";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconButton, PressScale, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors } from "../shared/hooks";
 import { copyText, MONO } from "../shared/parts";
-import { CHAT_TEXT_MAX_SCALE, chatCodeOf } from "./logic";
+import { CHAT_TEXT_MAX_SCALE, CODE_WINDOW_THRESHOLD, chatCodeOf, codePreviewSlice, codeWindowRange } from "./logic";
 import { useRowLook } from "./look";
 
 /** Lines a card shows in the conversation; the rest open in full screen. */
 const SHOWN = 14;
+const CODE_WRAP_CHUNK = 32;
+const CODE_LINE_HEIGHT = 20;
+const DEFAULT_CODE_VIEWPORT = 800;
 
 /** The token colors (the web's, both themes). */
 const TOKEN = {
@@ -50,7 +61,8 @@ export const CodeCard = memo(function CodeCard({ lang, text }: { lang: string; t
   const [raw, setRaw] = useState(false);
   const pretty = formatted !== null && !raw;
   const code = pretty ? formatted : text;
-  const { shown, count } = useMemo(() => codePreview(code, lang, SHOWN), [code, lang]);
+  const { count, head } = useMemo(() => codePreviewSlice(code, SHOWN), [code]);
+  const shown = useMemo(() => highlightCode(head, lang), [head, lang]);
   return (
     <View style={[styles.card, { backgroundColor: c.sunken, borderColor: c.line }]}>
       <View style={styles.top}>
@@ -140,14 +152,18 @@ export function RawToggle({ on, onPress }: { on: boolean; onPress: () => void })
   );
 }
 
-export function CodeText({
+export const CodeText = memo(function CodeText({
   lines,
   numbered = false,
   wrap = false,
+  startLine = 0,
+  totalLines,
 }: {
   lines: CodeToken[][];
   numbered?: boolean;
   wrap?: boolean;
+  startLine?: number;
+  totalLines?: number;
 }) {
   const c = useColors();
   const { scheme } = useTheme();
@@ -166,7 +182,7 @@ export function CodeText({
             : kind === "deleted"
               ? c.danger
               : colors[kind];
-  const gutter = String(lines.length).length;
+  const gutter = String(totalLines ?? startLine + lines.length).length;
   return (
     <RNText
       selectable
@@ -176,7 +192,9 @@ export function CodeText({
       {lines.map((line, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one block, in order
         <RNText key={i}>
-          {numbered ? <RNText style={{ color: c.faint }}>{`${String(i + 1).padStart(gutter, " ")}  `}</RNText> : null}
+          {numbered ? (
+            <RNText style={{ color: c.faint }}>{`${String(startLine + i + 1).padStart(gutter, " ")}  `}</RNText>
+          ) : null}
           {line.map((tok, j) => (
             <RNText
               // biome-ignore lint/suspicious/noArrayIndexKey: the tokens of one line, in order
@@ -194,7 +212,7 @@ export function CodeText({
       ))}
     </RNText>
   );
-}
+});
 
 /**
  * Copy; then the icon turns into a check and "Copiado" shows beside it for a moment. When the system refuses, a toast
@@ -246,9 +264,36 @@ export function CodeSheet() {
   const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const [wrap, setWrap] = useState(false);
-  const code = opened;
-  const lines = code ? highlightCode(code.text, code.lang) : [];
+  const [code] = useState(() => opened);
+  const lines = useMemo(() => (code ? highlightCode(code.text, code.lang) : []), [code]);
+  const lineHeight = Math.max(CODE_LINE_HEIGHT, Math.round(CODE_LINE_HEIGHT * fontScale));
+  const [viewportHeight, setViewportHeight] = useState(DEFAULT_CODE_VIEWPORT);
+  const [range, setRange] = useState(() => codeWindowRange(lines.length, 0, DEFAULT_CODE_VIEWPORT, lineHeight));
+  useEffect(() => {
+    setRange(codeWindowRange(lines.length, 0, viewportHeight, lineHeight));
+  }, [lines.length, viewportHeight, lineHeight]);
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (lines.length <= CODE_WINDOW_THRESHOLD) return;
+      const next = codeWindowRange(lines.length, e.nativeEvent.contentOffset.y, viewportHeight, lineHeight);
+      setRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
+    },
+    [lines.length, viewportHeight, lineHeight],
+  );
+  const wrapChunks = useMemo(() => {
+    if (!wrap || lines.length <= CODE_WINDOW_THRESHOLD) return null;
+    const chunks: { start: number; lines: CodeToken[][] }[] = [];
+    for (let start = 0; start < lines.length; start += CODE_WRAP_CHUNK) {
+      chunks.push({ start, lines: lines.slice(start, start + CODE_WRAP_CHUNK) });
+    }
+    return chunks;
+  }, [wrap, lines]);
+  const visibleLines = useMemo(
+    () => (lines.length > CODE_WINDOW_THRESHOLD ? lines.slice(range.start, range.end) : lines),
+    [lines, range.start, range.end],
+  );
   if (!code) {
     return (
       <View style={[styles.sheet, styles.gone, { backgroundColor: c.grouped }]}>
@@ -258,42 +303,81 @@ export function CodeSheet() {
       </View>
     );
   }
+  const sheetHeader = (
+    <View style={[styles.sheetBar, { backgroundColor: c.grouped }]}>
+      <View style={styles.sheetTop}>
+        <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => router.back()} />
+        <Text variant="title" style={styles.sheetTitle} numberOfLines={1}>
+          {codeLabel(code.lang) || t("mobile.code.label")}
+        </Text>
+        <CopyButton text={code.text} plate />
+      </View>
+      <View style={styles.sheetTools}>
+        <PressScale
+          onPress={() => setWrap((w) => !w)}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: wrap }}
+          style={[styles.pill, { backgroundColor: wrap ? c.ink : c.plate }]}
+          contentStyle={styles.center}
+        >
+          <Text variant="label" style={{ color: wrap ? c.bg : c.ink2 }}>
+            {t("mobile.code.wrap")}
+          </Text>
+        </PressScale>
+      </View>
+    </View>
+  );
+  if (wrapChunks) {
+    return (
+      <FlatList
+        data={wrapChunks}
+        keyExtractor={(item) => String(item.start)}
+        ListHeaderComponent={sheetHeader}
+        stickyHeaderIndices={[0]}
+        style={[styles.fill, { backgroundColor: c.grouped }]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews
+        renderItem={({ item }) => (
+          <View style={styles.sheetBody}>
+            <CodeText lines={item.lines} startLine={item.start} totalLines={lines.length} numbered wrap />
+          </View>
+        )}
+      />
+    );
+  }
+  const topSpacer = lines.length > CODE_WINDOW_THRESHOLD ? range.start * lineHeight : 0;
+  const bottomSpacer = lines.length > CODE_WINDOW_THRESHOLD ? Math.max(0, lines.length - range.end) * lineHeight : 0;
   return (
     <ScrollView
       stickyHeaderIndices={[0]}
       style={[styles.fill, { backgroundColor: c.grouped }]}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
+      scrollEventThrottle={32}
+      onScroll={onScroll}
+      onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)}
     >
-      <View style={[styles.sheetBar, { backgroundColor: c.grouped }]}>
-        <View style={styles.sheetTop}>
-          <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => router.back()} />
-          <Text variant="title" style={styles.sheetTitle} numberOfLines={1}>
-            {codeLabel(code.lang) || t("mobile.code.label")}
-          </Text>
-          <CopyButton text={code.text} plate />
-        </View>
-        <View style={styles.sheetTools}>
-          <PressScale
-            onPress={() => setWrap((w) => !w)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: wrap }}
-            style={[styles.pill, { backgroundColor: wrap ? c.ink : c.plate }]}
-            contentStyle={styles.center}
-          >
-            <Text variant="label" style={{ color: wrap ? c.bg : c.ink2 }}>
-              {t("mobile.code.wrap")}
-            </Text>
-          </PressScale>
-        </View>
-      </View>
+      {sheetHeader}
       {wrap ? (
         <View style={styles.sheetBody}>
           <CodeText lines={lines} numbered wrap />
         </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
-          <CodeText lines={lines} numbered />
+          <View>
+            {topSpacer > 0 ? <View style={{ height: topSpacer }} /> : null}
+            <CodeText
+              lines={visibleLines}
+              startLine={lines.length > CODE_WINDOW_THRESHOLD ? range.start : 0}
+              totalLines={lines.length}
+              numbered
+            />
+            {bottomSpacer > 0 ? <View style={{ height: bottomSpacer }} /> : null}
+          </View>
         </ScrollView>
       )}
     </ScrollView>
