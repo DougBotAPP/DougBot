@@ -10,6 +10,7 @@ import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger } from "./trace";
+import { W21_PG18_INDEXES } from "./w21-pg18-indexes";
 
 /**
  * Driver-agnostic database handle. A Postgres server goes through postgres.js; native mode
@@ -3679,6 +3680,7 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  ...W21_PG18_INDEXES,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
