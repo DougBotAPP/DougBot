@@ -25,6 +25,7 @@ import {
 import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/static-assets";
 import { Artifact } from "./artifacts";
 import {
   type AppDeps,
@@ -459,9 +460,13 @@ export function liveRoutes(deps: AppDeps) {
     const assetId = c.req.param("assetId");
     const notFound = () => apiError(c, 404, "artifact.not_found", "Picture not found");
     if (!isUuid(orgId) || !isUuid(artifactId) || !isUuid(assetId)) return notFound();
-    const asset = await getAsset(liveDeps(), person(c.get("user").id), orgId, artifactId, assetId);
+    const ifNoneMatch = c.req.header("if-none-match");
+    const asset = await getAsset(liveDeps(), person(c.get("user").id), orgId, artifactId, assetId, { ifNoneMatch });
     const svg = asset?.contentType === SVG_ASSET;
-    if (!asset || !(ASSET_TYPES.has(asset.contentType) || svg)) return notFound();
+    if (!asset || !(ASSET_TYPES.has(asset.contentType) || svg)) {
+      if (asset && "stream" in asset) void asset.stream.cancel().catch(() => undefined);
+      return notFound();
+    }
     const etag = `"${asset.sha256}"`;
     const headers: Record<string, string> = {
       "content-type": asset.contentType,
@@ -470,7 +475,10 @@ export function liveRoutes(deps: AppDeps) {
       "cache-control": "private, max-age=31536000, immutable",
       etag,
     };
-    if (c.req.header("if-none-match") === etag) return new Response(null, { status: 304, headers });
+    if (("notModified" in asset && asset.notModified) || matchesIfNoneMatch(ifNoneMatch, etag)) {
+      if ("stream" in asset) void asset.stream.cancel().catch(() => undefined);
+      return new Response(null, { status: 304, headers });
+    }
     const bytes = "bytes" in asset ? asset.bytes : undefined;
     if (bytes) {
       return new Response(bytes as Uint8Array<ArrayBuffer>, {

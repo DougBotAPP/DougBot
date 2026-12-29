@@ -190,9 +190,6 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
     if (c.get("at").origin.startsWith("https:")) missing("strict-transport-security", "max-age=63072000");
   });
 
-  // Who is asking, read anew every time: a member who left or a session that was ended is nobody at once.
-  const who = async (c: Ctx) =>
-    resolveAppSession({ db }, c.get("app"), readCookie(c.req.header("cookie") ?? null, c.get("at").cookies.session));
   site.use("*", async (c, next) => {
     c.set("ip", requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES));
     if (c.get("app").closed) {
@@ -201,6 +198,31 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       const locale = pageLocale(c);
       return c.html(sitePage(locale, siteWords(locale).closed), 403, { "content-security-policy": SHELL_CSP });
     }
+    await next();
+  });
+
+  // Public immutable libraries, shell assets, and static crawler 404s never read the visitor's session.
+  site.get(`${APP_LIB_PATH}/*`, (c) => serveAppLibrary(c, c.req.path) ?? c.text("Not found", 404));
+  if (webDir) {
+    const files = createPrecompressedStatic({
+      root: webDir,
+      revalidateMs: config.NODE_ENV === "production" ? 60_000 : 0,
+    });
+    site.get("/assets/:name", async (c) => {
+      const res = (await shellAssets(webDir)).has(c.req.param("name")) ? await files(c, async () => {}) : null;
+      if (!res) return c.text("Not found", 404);
+      res.headers.set("cache-control", "public, max-age=31536000, immutable");
+      return res;
+    });
+  }
+  site.all("/assets/*", (c) => c.text("Not found", 404));
+  for (const path of ["/robots.txt", "/sitemap.xml", "/favicon.ico", "/sw.js"])
+    site.all(path, (c) => c.text("Not found", 404));
+
+  // Who is asking, read anew every time: a member who left or a session that was ended is nobody at once.
+  const who = async (c: Ctx) =>
+    resolveAppSession({ db }, c.get("app"), readCookie(c.req.header("cookie") ?? null, c.get("at").cookies.session));
+  site.use("*", async (c, next) => {
     c.set("principal", await who(c));
     await next();
   });
@@ -248,8 +270,6 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       "cache-control": "private, no-store",
     });
   });
-
-  site.get(`${APP_LIB_PATH}/*`, (c) => serveAppLibrary(c, c.req.path) ?? c.text("Not found", 404));
 
   // ── Signing in ─────────────────────────────────────────────────────────────
 
@@ -496,19 +516,6 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   site.all("/api", (c) => apiError(c, 404, "not_found", "Not found"));
 
   // ── Our page around it ─────────────────────────────────────────────────────
-
-  if (webDir) {
-    const files = createPrecompressedStatic({ root: webDir });
-    site.get("/assets/:name", async (c) => {
-      const res = (await shellAssets(webDir)).has(c.req.param("name")) ? await files(c, async () => {}) : null;
-      if (!res) return c.text("Not found", 404);
-      res.headers.set("cache-control", "public, max-age=31536000, immutable");
-      return res;
-    });
-  }
-  site.all("/assets/*", (c) => c.text("Not found", 404));
-  for (const path of ["/robots.txt", "/sitemap.xml", "/favicon.ico", "/sw.js"])
-    site.all(path, (c) => c.text("Not found", 404));
 
   site.get("/*", async (c) => {
     const [app, at, principal] = [c.get("app"), c.get("at"), c.get("principal")];

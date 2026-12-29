@@ -11,11 +11,13 @@ import {
   artifactFile,
   artifactFileRange,
   artifactPicture,
+  artifactRef,
   artifactsMadeByDay,
   artifactThumbnail,
   attachmentDisposition,
   BLOCK_REPLY_CHARS,
   BLOCK_STATE_KEYS,
+  caches,
   countByFolder,
   createArtifact,
   createFileArtifact,
@@ -29,6 +31,7 @@ import {
   exportPanorama,
   FILE_BATCH_MAX,
   fileArtifacts,
+  fileContentType,
   generationOfArtifact,
   getArtifact,
   getBlockState,
@@ -71,6 +74,7 @@ import {
   type StreamedUpload,
   UploadTooLarge,
 } from "../../http/multipart-stream";
+import { matchesIfNoneMatch } from "../../http/static-assets";
 import {
   type AppDeps,
   body,
@@ -85,6 +89,7 @@ import {
 } from "./context";
 
 const tags = ["Drive"];
+const RASTER_PICTURE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 /** ffmpeg, found the first time a carousel is exported (null when this server has none). */
 let cutPicture: CutPicture | null | undefined;
 const Kind = z.enum([
@@ -1024,19 +1029,50 @@ export function artifactRoutes(deps: AppDeps) {
       });
     }
     const size = c.req.query("size") === "view" ? "view" : "tile";
-    const picture = await artifactPicture(
-      artifacts(),
-      c.get("user").id,
-      c.req.param("orgId"),
-      c.req.param("artifactId"),
-      {
-        version,
-        size,
-      },
-    );
-    const etag = `"${c.req.param("artifactId")}-v${picture.version}-${size}"`;
+    const orgId = c.req.param("orgId");
+    const artifactId = c.req.param("artifactId");
+    const userId = c.get("user").id;
+    const ifNoneMatch = c.req.header("if-none-match");
     const cacheControl = version ? "private, max-age=31536000, immutable" : "private, no-cache";
-    if (c.req.header("if-none-match") === etag) {
+    if (ifNoneMatch) {
+      const ref = await artifactRef(artifacts(), { type: "person", userId }, orgId, artifactId, version);
+      if (ref.kind === "file") {
+        const etag = `"${artifactId}-v${ref.version}-${size}"`;
+        if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+          const cachedVersion = caches.artifactVersions.get(`${orgId}:${artifactId}:${ref.version}`) as
+            | { fileName?: string | null; contentType?: string | null }
+            | undefined;
+          const v =
+            cachedVersion ??
+            (
+              await db
+                .select({
+                  fileName: schema.artifactVersions.fileName,
+                  contentType: schema.artifactVersions.contentType,
+                })
+                .from(schema.artifactVersions)
+                .where(
+                  and(
+                    eq(schema.artifactVersions.orgId, orgId),
+                    eq(schema.artifactVersions.artifactId, artifactId),
+                    eq(schema.artifactVersions.version, ref.version),
+                  ),
+                )
+            )[0];
+          const baseType =
+            fileContentType(v?.fileName ?? "file.bin", v?.contentType)
+              .split(";")[0]
+              ?.trim()
+              .toLowerCase() ?? "";
+          if (RASTER_PICTURE_TYPES.has(baseType)) {
+            return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+          }
+        }
+      }
+    }
+    const picture = await artifactPicture(artifacts(), userId, orgId, artifactId, { version, size });
+    const etag = `"${artifactId}-v${picture.version}-${size}"`;
+    if (matchesIfNoneMatch(ifNoneMatch, etag)) {
       return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
     }
     return new Response(picture.body, {

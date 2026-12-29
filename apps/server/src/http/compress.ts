@@ -28,42 +28,71 @@ const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
  * downloads, a socket's upgrade) and what is already encoded pass as they are, and so does an answer marked
  * `no-transform` (ADR 0268).
  */
+function mutableHeaders(headers: Headers): Headers {
+  try {
+    // Fast check: Hono's `c.json()` always creates mutable headers, avoiding a `new Headers()` clone.
+    headers.set("x-doug-m", "1");
+    headers.delete("x-doug-m");
+    return headers;
+  } catch {
+    return new Headers(headers);
+  }
+}
+
+function setVaryHeader(headers: Headers, value: string): Headers {
+  try {
+    headers.set("vary", value);
+    return headers;
+  } catch {
+    const copy = new Headers(headers);
+    copy.set("vary", value);
+    return copy;
+  }
+}
+
 export const compressJson = createMiddleware(async (c, next) => {
   await next();
   const res = c.res;
-  if (c.req.method === "HEAD" || res.status === 101 || res.status === 204 || res.status === 206 || res.status === 304)
-    return;
-  if (!res.body || res.headers.has("content-encoding") || res.headers.has("transfer-encoding")) return;
-  const type = res.headers.get("content-type") ?? "";
-  if (!/^application\/(?:[\w.+-]+\+)?json\b/i.test(type)) return;
-  const cacheControl = res.headers.get("cache-control");
+  const status = res.status;
+  if (c.req.method === "HEAD" || status === 101 || status === 204 || status === 206 || status === 304) return;
+  const resHeaders = res.headers;
+  if (!res.body || resHeaders.has("content-encoding") || resHeaders.has("transfer-encoding")) return;
+  const type = resHeaders.get("content-type");
+  if (!type || (!type.startsWith("application/json") && !/^application\/(?:[\w.+-]+\+)?json\b/i.test(type))) return;
+  const cacheControl = resHeaders.get("cache-control");
   if (cacheControl && NO_TRANSFORM.test(cacheControl)) return;
   // The answer depends on the request's header from here on, compressed or not: a cache in front keeps both.
-  const vary = res.headers.get("vary");
+  const vary = resHeaders.get("vary");
   const varies = vary === "*" || (vary !== null && VARY_ACCEPT_ENCODING.test(vary));
   const withVary = varies ? null : vary ? `${vary}, Accept-Encoding` : "Accept-Encoding";
-  const encoding = pickEncoding(c.req.header("accept-encoding"), JSON_ENCODINGS);
+  const accept = c.req.header("accept-encoding");
+  const encoding = accept ? pickEncoding(accept, JSON_ENCODINGS) : null;
   if (!encoding) {
-    if (withVary) c.res.headers.set("vary", withVary);
+    if (withVary) setVaryHeader(resHeaders, withVary);
     return;
   }
-  const declared = Number(res.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared < COMPRESS_MIN_BYTES) {
-    if (withVary) c.res.headers.set("vary", withVary);
-    return;
+  const rawLength = resHeaders.get("content-length");
+  if (rawLength !== null) {
+    const declared = Number(rawLength);
+    if (Number.isFinite(declared) && declared < COMPRESS_MIN_BYTES) {
+      if (withVary) setVaryHeader(resHeaders, withVary);
+      return;
+    }
   }
-  // A JSON answer is already whole in memory (`c.json`): read, it tells its size without guessing.
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const headers = new Headers(res.headers);
-  if (withVary) headers.set("vary", withVary);
+  // A JSON answer is already whole in memory (`c.json`): `Bun.peek(res.bytes())` reads it synchronously with no await.
+  const pending = res.bytes();
+  const peeked = Bun.peek(pending);
+  const bytes = (peeked instanceof Uint8Array ? peeked : await pending) as Uint8Array<ArrayBuffer>;
+  const headers = withVary ? setVaryHeader(resHeaders, withVary) : resHeaders;
   if (bytes.byteLength < COMPRESS_MIN_BYTES) {
     c.res = undefined;
-    c.res = new Response(bytes, { status: res.status, statusText: res.statusText, headers });
+    c.res = new Response(bytes, { status, statusText: res.statusText, headers });
     return;
   }
-  headers.set("content-encoding", encoding);
-  const etag = headers.get("etag");
-  if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`);
+  const outHeaders = headers === resHeaders ? mutableHeaders(resHeaders) : headers;
+  outHeaders.set("content-encoding", encoding);
+  const etag = outHeaders.get("etag");
+  if (etag && !etag.startsWith("W/")) outHeaders.set("etag", `W/${etag}`);
   let body: Uint8Array | ReadableStream<Uint8Array>;
   if (encoding === "zstd") {
     if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
@@ -72,15 +101,19 @@ export const compressJson = createMiddleware(async (c, next) => {
       const compressed = await zstdAsync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL } });
       body = new Uint8Array(compressed.buffer, compressed.byteOffset, compressed.byteLength);
     }
-    headers.set("content-length", String(body.byteLength));
+    outHeaders.set("content-length", String(body.byteLength));
   } else if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
     body = Bun.gzipSync(bytes, { level: GZIP_LEVEL });
-    headers.set("content-length", String(body.byteLength));
+    outHeaders.set("content-length", String(body.byteLength));
   } else {
-    body = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
-    headers.delete("content-length");
+    body = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("gzip"));
+    outHeaders.delete("content-length");
   }
   // Unset first: Hono's setter would copy the old answer's headers (its length among them) over these.
   c.res = undefined;
-  c.res = new Response(body, { status: res.status, statusText: res.statusText, headers });
+  c.res = new Response(body as Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>, {
+    status,
+    statusText: res.statusText,
+    headers: outHeaders,
+  });
 });

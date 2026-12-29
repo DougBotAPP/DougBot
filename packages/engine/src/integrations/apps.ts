@@ -5,6 +5,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { randomBase62 } from "../apps/urls";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { TtlCache } from "../cache";
 import { openSecret, type SealedSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { assertPublicHttpsUrl, type ResolveHost } from "../net-guard";
@@ -287,18 +288,20 @@ export async function updateIntegrationApp(
       fields: Object.keys(input).filter((k) => input[k as keyof IntegrationInput] !== undefined),
     });
   });
+  forgetIntegrationToken(deps.db, row.tokenHash, appId);
   return { app: await viewById(deps.db, orgId, appId), webhookSecret };
 }
 
 /** A new token for the app: the old one stops working at once. Shown once. */
 export async function rotateIntegrationToken(deps: IntegrationDeps, actorId: string, orgId: string, appId: string) {
   await requireChangePermission(deps.db, actorId, orgId, "manage_connectors");
-  await appRow(deps.db, orgId, appId);
+  const row = await appRow(deps.db, orgId, appId);
   const token = newToken();
   await deps.db
     .update(integrationApps)
     .set({ tokenHash: sha256(token), tokenHint: token.slice(-4), tokenCreatedAt: new Date(), updatedAt: new Date() })
     .where(eq(integrationApps.id, appId));
+  forgetIntegrationToken(deps.db, row.tokenHash, appId);
   await audit(deps.db, orgId, actorId, "integration_app.token_created", appId, { hint: token.slice(-4) });
   return { app: await viewById(deps.db, orgId, appId), token };
 }
@@ -311,6 +314,7 @@ export async function revokeIntegrationToken(deps: IntegrationDeps, actorId: str
     .update(integrationApps)
     .set({ tokenHash: null, tokenHint: null, tokenCreatedAt: null, updatedAt: new Date() })
     .where(eq(integrationApps.id, appId));
+  forgetIntegrationToken(deps.db, row.tokenHash, appId);
   await audit(deps.db, orgId, actorId, "integration_app.token_revoked", appId, { hint: row.tokenHint });
   return viewById(deps.db, orgId, appId);
 }
@@ -334,6 +338,7 @@ export async function deleteIntegrationApp(deps: IntegrationDeps, actorId: strin
   await requireChangePermission(deps.db, actorId, orgId, "manage_connectors");
   const row = await appRow(deps.db, orgId, appId);
   await deps.db.delete(integrationApps).where(eq(integrationApps.id, appId));
+  forgetIntegrationToken(deps.db, row.tokenHash, appId);
   await audit(deps.db, orgId, actorId, "integration_app.deleted", appId, { name: row.name });
 }
 
@@ -357,9 +362,43 @@ export const isIntegrationPrincipal = (p: object): p is IntegrationPrincipal =>
 export const isIntegrationBearer = (header: string | undefined | null) =>
   /^Bearer\s+agi_\S+$/i.test(header?.trim() ?? "");
 
+const INTEGRATION_AUTH_CACHE_TTL_MS = 5_000;
+const INTEGRATION_AUTH_CACHE_MAX = 1000;
+
+interface IntegrationAuthCache {
+  byHash: TtlCache<IntegrationPrincipal | null>;
+  hashByAppId: Map<string, string>;
+}
+
+const integrationAuthCaches = new WeakMap<Database, IntegrationAuthCache>();
+
+function authCacheFor(db: Database): IntegrationAuthCache {
+  let entry = integrationAuthCaches.get(db);
+  if (!entry) {
+    entry = {
+      byHash: new TtlCache<IntegrationPrincipal | null>(INTEGRATION_AUTH_CACHE_TTL_MS, INTEGRATION_AUTH_CACHE_MAX),
+      hashByAppId: new Map(),
+    };
+    integrationAuthCaches.set(db, entry);
+  }
+  return entry;
+}
+
+function forgetIntegrationToken(db: Database, tokenHash: string | null, appId: string) {
+  const entry = integrationAuthCaches.get(db);
+  if (!entry) return;
+  if (tokenHash) entry.byHash.delete(tokenHash);
+  const tracked = entry.hashByAppId.get(appId);
+  if (tracked) {
+    if (tracked !== tokenHash) entry.byHash.delete(tracked);
+    entry.hashByAppId.delete(appId);
+  }
+}
+
 /**
  * The app a bearer token names, alive (not revoked), with its channels; null for anything else (a 401). Never reads
- * cookies. Its use is recorded at most once a minute.
+ * cookies. Its use is recorded at most once a minute. Valid lookups are cached per process for 5 s when engine caches
+ * are enabled and invalidated immediately on update, rotation, revocation or deletion.
  */
 export async function authenticateIntegrationApp(
   db: Database,
@@ -367,27 +406,45 @@ export async function authenticateIntegrationApp(
 ): Promise<IntegrationPrincipal | null> {
   const raw = /^Bearer\s+(\S+)$/i.exec(header?.trim() ?? "")?.[1] ?? "";
   if (!raw.startsWith(INTEGRATION_TOKEN_PREFIX) || raw.length > 128) return null;
-  const [row] = await db
-    .select()
-    .from(integrationApps)
-    .where(eq(integrationApps.tokenHash, sha256(raw)));
-  if (!row) return null;
-  await db
-    .update(integrationApps)
-    .set({ lastUsedAt: new Date() })
-    .where(
-      and(
-        eq(integrationApps.id, row.id),
-        or(isNull(integrationApps.lastUsedAt), lt(integrationApps.lastUsedAt, new Date(Date.now() - 60_000))),
-      ),
-    );
-  const list = (await channelsOf(db, [row.id])).get(row.id) ?? [];
-  return {
-    kind: "integration",
-    appId: row.id,
-    orgId: row.orgId,
-    name: row.name,
-    color: row.color,
-    channels: new Map(list.map((c) => [c.channelId, { canPost: c.canPost }])),
-  };
+  const hash = sha256(raw);
+  const cache = authCacheFor(db);
+  return cache.byHash.getOrLoad(
+    hash,
+    async () => {
+      const [row] = await db.select().from(integrationApps).where(eq(integrationApps.tokenHash, hash));
+      if (!row) return null;
+      const now = Date.now();
+      const shouldTouch = !row.lastUsedAt || now - row.lastUsedAt.getTime() >= 60_000;
+      const [channelsMap] = await Promise.all([
+        channelsOf(db, [row.id]),
+        ...(shouldTouch
+          ? [
+              db
+                .update(integrationApps)
+                .set({ lastUsedAt: new Date(now) })
+                .where(
+                  and(
+                    eq(integrationApps.id, row.id),
+                    or(isNull(integrationApps.lastUsedAt), lt(integrationApps.lastUsedAt, new Date(now - 60_000))),
+                  ),
+                ),
+            ]
+          : []),
+      ]);
+      const list = channelsMap.get(row.id) ?? [];
+      if (cache.hashByAppId.size >= INTEGRATION_AUTH_CACHE_MAX && !cache.hashByAppId.has(row.id)) {
+        cache.hashByAppId.clear();
+      }
+      cache.hashByAppId.set(row.id, hash);
+      return {
+        kind: "integration",
+        appId: row.id,
+        orgId: row.orgId,
+        name: row.name,
+        color: row.color,
+        channels: new Map(list.map((c) => [c.channelId, { canPost: c.canPost }])),
+      };
+    },
+    (principal) => principal !== null,
+  );
 }

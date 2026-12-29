@@ -62,11 +62,47 @@ export function targetOf(method: string, target: string): { host: string; port: 
   };
 }
 
+const CRLF2 = Buffer.from("\r\n\r\n");
+
 /** The head's lines, the request line first; null until the head is complete. */
 function splitHead(buffer: Buffer): { lines: string[]; rest: Buffer } | null {
-  const end = buffer.indexOf("\r\n\r\n");
+  const end = buffer.indexOf(CRLF2);
   if (end < 0) return null;
   return { lines: buffer.subarray(0, end).toString("latin1").split("\r\n"), rest: buffer.subarray(end + 4) };
+}
+
+/** Checks whether `\r\n\r\n` appears inside `chunk` or across the 3-byte seam with previous chunks. */
+function hasHeaderEnd(tail: Uint8Array, tailLen: number, chunk: Buffer): boolean {
+  if (tailLen > 0) {
+    const take = Math.min(3, chunk.length);
+    const total = tailLen + take;
+    if (total >= 4) {
+      const byteAt = (i: number) => (i < tailLen ? (tail[i] as number) : (chunk[i - tailLen] as number));
+      for (let i = 0; i <= total - 4; i++) {
+        if (byteAt(i) === 13 && byteAt(i + 1) === 10 && byteAt(i + 2) === 13 && byteAt(i + 3) === 10) {
+          return true;
+        }
+      }
+    }
+  }
+  return chunk.indexOf(CRLF2) >= 0;
+}
+
+/** Keeps the last up to 3 bytes received so a header terminator split across chunks is always detected. */
+function updateTail(tail: Uint8Array, tailLen: number, chunk: Buffer): number {
+  const len = chunk.length;
+  if (len >= 3) {
+    tail[0] = chunk[len - 3] as number;
+    tail[1] = chunk[len - 2] as number;
+    tail[2] = chunk[len - 1] as number;
+    return 3;
+  }
+  if (len === 0) return tailLen;
+  const keep = Math.min(tailLen, 3 - len);
+  const drop = tailLen - keep;
+  for (let i = 0; i < keep; i++) tail[i] = tail[drop + i] as number;
+  for (let i = 0; i < len; i++) tail[keep + i] = chunk[i] as number;
+  return keep + len;
 }
 
 const header = (lines: string[], name: string) => {
@@ -130,15 +166,38 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
   const server = createServer((client) => {
     client.setTimeout(IDLE_MS, () => client.destroy());
     client.on("error", () => client.destroy());
-    let buffer = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    const tail = new Uint8Array(3);
+    let tailLen = 0;
     const onData = (chunk: Buffer) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.length > HEAD_MAX) {
+      totalBytes += chunk.length;
+      if (totalBytes > HEAD_MAX) {
         client.off("data", onData);
+        chunks.length = 0;
         answer(client, "431 Request Header Fields Too Large");
         return;
       }
-      const head = splitHead(buffer);
+      if (chunks.length === 0) {
+        const head = splitHead(chunk);
+        if (head) {
+          client.off("data", onData);
+          client.pause();
+          void handle(client, head.lines, head.rest);
+          return;
+        }
+        chunks.push(chunk);
+        tailLen = updateTail(tail, tailLen, chunk);
+        return;
+      }
+      chunks.push(chunk);
+      if (!hasHeaderEnd(tail, tailLen, chunk)) {
+        tailLen = updateTail(tail, tailLen, chunk);
+        return;
+      }
+      const combined = Buffer.concat(chunks, totalBytes);
+      chunks.length = 0;
+      const head = splitHead(combined);
       if (!head) return;
       client.off("data", onData);
       client.pause();

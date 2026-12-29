@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -244,8 +245,13 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     "--json",
   ];
 
+  /** Sessions whose profile/download directories have already been created. */
+  const ensuredSessions = new Set<string>();
+  let pagesDirReady = false;
+
   async function closeSession(session: string) {
     open.delete(session);
+    ensuredSessions.delete(session);
     await spawn(["--session", session, "--json", "close"], env, 15_000).catch(() => undefined);
   }
 
@@ -260,8 +266,13 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   }
 
   async function run(session: string, command: string, args: string[], seconds: number): Promise<Answer> {
-    mkdirSync(path.join(dir, "profiles", session), { recursive: true, mode: 0o700 });
-    mkdirSync(path.join(dir, "downloads", session), { recursive: true, mode: 0o700 });
+    if (!ensuredSessions.has(session)) {
+      await Promise.all([
+        mkdir(path.join(dir, "profiles", session), { recursive: true, mode: 0o700 }),
+        mkdir(path.join(dir, "downloads", session), { recursive: true, mode: 0o700 }),
+      ]);
+      ensuredSessions.add(session);
+    }
     await touch(session);
     const timeoutMs = Math.min(COMMAND_MAX_SECONDS, Math.max(1, seconds)) * 1000 + 5000;
     return spawn([...flags(session), command, ...args], env, timeoutMs);
@@ -293,8 +304,10 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
         [file, "--annotate", "--screenshot-format", "jpeg", "--screenshot-quality", "70"],
         20,
       );
-      if (!shot.success || !existsSync(file)) return null;
-      const bytes = new Uint8Array(readFileSync(file));
+      if (!shot.success) return null;
+      const buf = await readFile(file).catch(() => null);
+      if (!buf) return null;
+      const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       const size = jpegSize(bytes);
       // What Jev takes: each side 280 to 1568 pixels.
       if (!size || size.width < 280 || size.height < 280 || size.width > 1568 || size.height > 1568) return null;
@@ -304,7 +317,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
       options.log?.warn("server browser: capture failed", { error: String(error).slice(0, 200) });
       return null;
     } finally {
-      rmSync(file, { force: true });
+      await rm(file, { force: true }).catch(() => undefined);
     }
   }
 
@@ -317,13 +330,16 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   async function workOnce<T>(work: (page: PageWork) => Promise<T>): Promise<T | null> {
     const session = sessionOf(PAGE_KEY);
     const pagesDir = path.join(dir, "pages");
-    mkdirSync(pagesDir, { recursive: true, mode: 0o700 });
+    if (!pagesDirReady) {
+      await mkdir(pagesDir, { recursive: true, mode: 0o700 });
+      pagesDirReady = true;
+    }
     const files: string[] = [];
     const page: PageWork = {
       async open(html, scripts) {
         const file = path.join(pagesDir, `${randomUUID()}.html`);
         files.push(file);
-        writeFileSync(file, withoutNetwork(html, scripts), { mode: 0o600 });
+        await writeFile(file, withoutNetwork(html, scripts), { mode: 0o600 });
         const opened = await run(session, "open", [pathToFileURL(file).href], 60);
         if (!opened.success) {
           options.log?.warn("server browser: a piece didn't open", { error: opened.error?.slice(0, 200) });
@@ -339,8 +355,9 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
         const file = path.join(pagesDir, `${randomUUID()}.png`);
         files.push(file);
         const r = await run(session, "screenshot", [selector, file], 30);
-        if (!r.success || !existsSync(file)) return null;
-        return new Uint8Array(readFileSync(file));
+        if (!r.success) return null;
+        const buf = await readFile(file).catch(() => null);
+        return buf ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : null;
       },
     };
     try {
@@ -349,7 +366,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
       options.log?.warn("server browser: work on a piece failed", { error: String(error).slice(0, 200) });
       return null;
     } finally {
-      for (const file of files) rmSync(file, { force: true });
+      await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => undefined)));
       await closeSession(session);
     }
   }

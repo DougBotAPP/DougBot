@@ -349,7 +349,9 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
     }
   };
 
-  app.post("/meetings/sessions/:id/speak/start", async (c) => {
+  // Match `start` through `:turnId` so Hono compiles `RegExpRouter` without static-vs-param sibling conflicts.
+  app.post("/meetings/sessions/:id/speak/:turnId", async (c, next) => {
+    if (c.req.param("turnId") !== "start") return next();
     const media = deps.services?.meetings?.bridge.media;
     const row = await mine(c);
     if (!row) return notFound(c);
@@ -416,7 +418,9 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
     }
   });
 
-  app.post("/meetings/sessions/:id/screen/start", async (c) => {
+  // Match `start` through `:shareId` so Hono compiles `RegExpRouter` without static-vs-param sibling conflicts.
+  app.post("/meetings/sessions/:id/screen/:shareId", async (c, next) => {
+    if (c.req.param("shareId") !== "start") return next();
     const media = deps.services?.meetings?.bridge.media;
     const row = await mine(c);
     if (!row) return notFound(c);

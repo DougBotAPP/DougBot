@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
-import { type Agent, getAgent } from "./agents";
+import { type Agent, getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { isComputerBrain } from "./brains/types";
@@ -261,7 +261,7 @@ export const listsAgentTo = (a: AgentAccessFields, userId: string, membership: V
 /** The agent, for someone who sees how it works (`seesAgentDetails`); 403 `agent.details_hidden` for anyone else. */
 export async function requireAgentDetails(db: Database, userId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, userId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const agent = await getAgentCached(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!seesAgentDetails(agent, userId, membership)) {
     throw new ForbiddenError(`Only who talks to ${agent.name} sees how it works`, "agent.details_hidden", {
@@ -436,7 +436,7 @@ export async function notifyBlocked(
 ) {
   const out: { agentId: string; text: string; code: string; params: Record<string, unknown> }[] = [];
   for (const agentId of input.agentIds) {
-    const agent = await getAgent(deps.db, orgId, agentId);
+    const agent = await getAgentCached(deps.db, orgId, agentId);
     if (!agent) continue;
     const { code, english: text } = TALKS_TO_NONE;
     const params = { agentId, agentName: agent.name };
