@@ -20,6 +20,12 @@ export async function startFirecrawlLocal(
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
   },
+  options: {
+    /** Pre-resolved Firecrawl Chrome executable (skips wrapper and system discovery). */
+    chrome?: string | null;
+    /** Pre-resolved default Chrome (or lazy resolver) reused when Firecrawl's override and wrapper are absent. */
+    fallbackChrome?: string | null | (() => string | null);
+  } = {},
 ): Promise<FirecrawlLocal | null> {
   if (config.FIRECRAWL_LOCAL === "off") {
     log.info("firecrawl local off", { set: "FIRECRAWL_LOCAL" });
@@ -30,7 +36,10 @@ export async function startFirecrawlLocal(
     log.info("firecrawl local off: firecrawl-local not found", { set: "FIRECRAWL_LOCAL_BIN" });
     return null;
   }
-  const chrome = findFirecrawlChrome(config.FIRECRAWL_CHROME_PATH);
+  const chrome =
+    options.chrome !== undefined
+      ? options.chrome
+      : findFirecrawlChrome(config.FIRECRAWL_CHROME_PATH, options.fallbackChrome);
   try {
     const local = await createFirecrawlLocal({
       bin,

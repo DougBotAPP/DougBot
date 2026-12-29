@@ -165,6 +165,7 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAppsSite } from "./apps-site";
 import { createAuth } from "./auth";
+import { findChromeExecutable } from "./chrome-path";
 import { clientVitals } from "./client-vitals";
 import {
   type DougTextsFromRelay,
@@ -195,6 +196,7 @@ import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
 import { tunnelService } from "./routes/tunnel-relay/service";
 import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
+import { runnerBundleSha256Async } from "./runner-bundle";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
@@ -420,6 +422,85 @@ export async function installationKeyWrappers(o: {
   return [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
 }
 
+/**
+ * Runs independent post-migration boot tasks concurrently (`retireHostTokens`, `preparePublicTunnel`, and
+ * Postgres pub/sub initialization) and cleans up whichever already started if another step rejects.
+ */
+export async function startPostMigrationBoot<
+  TTunnel extends { stop(): Promise<void> },
+  TPubSub extends { close?(): Promise<void> },
+>(deps: {
+  retireTokens: () => Promise<void>;
+  prepareTunnel: () => Promise<TTunnel | null>;
+  initPubSub: () => Promise<TPubSub>;
+}): Promise<{ publicTunnel: TTunnel | null; pubsub: TPubSub }> {
+  const [retireRes, tunnelRes, pubsubRes] = await Promise.allSettled([
+    deps.retireTokens(),
+    deps.prepareTunnel(),
+    deps.initPubSub(),
+  ]);
+  const tunnel = tunnelRes.status === "fulfilled" ? tunnelRes.value : null;
+  const pubsub = pubsubRes.status === "fulfilled" ? pubsubRes.value : null;
+  for (const res of [retireRes, tunnelRes, pubsubRes]) {
+    if (res.status === "rejected") {
+      await Promise.allSettled([tunnel?.stop().catch(() => undefined), pubsub?.close?.()?.catch(() => undefined)]);
+      throw res.reason;
+    }
+  }
+  return {
+    publicTunnel: tunnel,
+    pubsub: (pubsubRes as PromiseFulfilledResult<TPubSub>).value,
+  };
+}
+
+/**
+ * Runs independent pre-engine cold-boot I/O concurrently (model feed, restored operator events, email art,
+ * runner bundle hash, server browser, and Firecrawl Local). If any step rejects, any already-started browser
+ * or Firecrawl process is closed before rethrowing.
+ */
+export async function startPreEngineBoot<
+  TEmailArt,
+  TServerBrowser extends { close(): Promise<void> },
+  TFirecrawl extends { close(): Promise<void> },
+>(deps: {
+  loadModelFeed: () => Promise<void>;
+  adoptOperatorEvents: () => Promise<number>;
+  loadEmailArt: () => Promise<TEmailArt>;
+  hashRunnerBundle: () => Promise<string | null>;
+  startBrowser: () => Promise<TServerBrowser | null>;
+  startFirecrawl: () => Promise<TFirecrawl | null>;
+}): Promise<{
+  adoptedOperatorEvents: number;
+  emailArt: TEmailArt;
+  runnerSha256: string | null;
+  serverBrowser: TServerBrowser | null;
+  firecrawlLocal: TFirecrawl | null;
+}> {
+  const [feedRes, adoptedRes, artRes, shaRes, browserRes, firecrawlRes] = await Promise.allSettled([
+    deps.loadModelFeed(),
+    deps.adoptOperatorEvents(),
+    deps.loadEmailArt(),
+    deps.hashRunnerBundle(),
+    deps.startBrowser(),
+    deps.startFirecrawl(),
+  ]);
+  const browser = browserRes.status === "fulfilled" ? browserRes.value : null;
+  const firecrawl = firecrawlRes.status === "fulfilled" ? firecrawlRes.value : null;
+  for (const res of [feedRes, adoptedRes, artRes, shaRes, browserRes, firecrawlRes]) {
+    if (res.status === "rejected") {
+      await Promise.allSettled([browser?.close().catch(() => undefined), firecrawl?.close().catch(() => undefined)]);
+      throw res.reason;
+    }
+  }
+  return {
+    adoptedOperatorEvents: (adoptedRes as PromiseFulfilledResult<number>).value,
+    emailArt: (artRes as PromiseFulfilledResult<TEmailArt>).value,
+    runnerSha256: (shaRes as PromiseFulfilledResult<string | null>).value,
+    serverBrowser: browser,
+    firecrawlLocal: firecrawl,
+  };
+}
+
 /** Everything of the boot after the config, so `startServer` can report what fails in it. */
 async function boot(
   { edition, modules = [], ownHostsOnly = false }: StartOptions,
@@ -508,17 +589,39 @@ async function boot(
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
   await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT);
-  // Best effort: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false) still starts.
-  await retireHostTokens(database.db, config.HOST_COMPUTER_TOKEN).then(
-    (retired) =>
-      retired > 0 && log.info("this server's computer: tokens of an earlier HOST_COMPUTER_TOKEN retired", { retired }),
-    (error: unknown) => log.warn("couldn't check this server's computer's tokens", { error: String(error) }),
-  );
-
   // Browser push's VAPID key is sealed with the installation's key wrappers, read once modules had their
   // say (`resolved`, ADR 0071).
   const localKeyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
-  const publicTunnel = await preparePublicTunnel({ db: database.db, config, key: localKeyWrapper, log });
+  // Best effort for host tokens: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false)
+  // still starts. Host token retirement, public tunnel setup, and Postgres pub/sub initialization are mutually
+  // independent; downstream adapters run after this barrier so they observe the finalized `config.PUBLIC_URL`.
+  const { publicTunnel, pubsub } = await startPostMigrationBoot({
+    retireTokens: () =>
+      retireHostTokens(database.db, config.HOST_COMPUTER_TOKEN).then(
+        (retired) => {
+          if (retired > 0)
+            log.info("this server's computer: tokens of an earlier HOST_COMPUTER_TOKEN retired", { retired });
+        },
+        (error: unknown) => log.warn("couldn't check this server's computer's tokens", { error: String(error) }),
+      ),
+    prepareTunnel: () => preparePublicTunnel({ db: database.db, config, key: localKeyWrapper, log }),
+    initPubSub: () =>
+      // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's
+      // live updates, so it is reported as an error (ADR 0104), and its end says how long it lasted (ADR 0010).
+      database.client
+        ? createPostgresPubSub(postgresJsNotifier(database.client, database.listenClient), {
+            onTrouble: (kind, detail) => {
+              if (kind === "resumed") log.warn("realtime events reach their subscribers again", { kind, ...detail });
+              else
+                log.error("realtime events stopped reaching their subscribers", {
+                  kind,
+                  ...detail,
+                  error: detail.error ?? kind,
+                });
+            },
+          })
+        : Promise.resolve(createMemoryPubSub()),
+  });
   let resolved: Adapters | null = null;
   // The push relay's credentials are sealed the same way (ADR 0152).
   const keyWrappers = () => [resolved?.keyWrapper ?? localKeyWrapper, ...(resolved?.legacyKeyWrappers ?? [])];
@@ -572,21 +675,7 @@ async function boot(
   }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
-    // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
-    // updates, so it is reported as an error (ADR 0104), and its end says how long it lasted (ADR 0010).
-    pubsub: database.client
-      ? await createPostgresPubSub(postgresJsNotifier(database.client, database.listenClient), {
-          onTrouble: (kind, detail) => {
-            if (kind === "resumed") log.warn("realtime events reach their subscribers again", { kind, ...detail });
-            else
-              log.error("realtime events stopped reaching their subscribers", {
-                kind,
-                ...detail,
-                error: detail.error ?? kind,
-              });
-          },
-        })
-      : createMemoryPubSub(),
+    pubsub,
     presence: createMemoryPresence(),
     rateLimiter: createMemoryRateLimiter(),
     keyWrapper: localKeyWrapper,
@@ -809,20 +898,52 @@ async function boot(
   enableOpenRouterModels(fetch);
   // The newest model list read before this start, before anything asks for a model (docs/adr/doug-0225-model-list-feed.md).
   const modelFeed = modelFeedSourceOf(config);
-  if (modelFeed) {
-    await loadModelFeed(database.db, modelFeed.publicKey).catch((error) =>
-      log.warn("model list not loaded", { error: String(error) }),
-    );
-  }
   applyBootSwitches(config);
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
-  if (config.OPERATOR_API_TOKEN) {
-    // Before the API serves a page: a caller restarting after a restore must find these rows first.
-    const adopted = await adoptRestoredOperatorEvents(database.db);
-    if (adopted > 0) log.info("operator events from a restored dump moved to the front of the feed", { adopted });
-  }
   const webDir = resolve(config.WEB_DIR);
-  const emailArt = await emailArtFor(config.PUBLIC_URL, existsSync(webDir) ? webDir : undefined, config.EMAIL_ART);
+  const webDirExists = existsSync(webDir);
+  // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
+  // Its pages may leave through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), read once the engine exists.
+  let fixedIpOf: ReturnType<typeof buildEngine>["fixedIp"] | null = null;
+  // Probe Chrome at most once across both server browser and Firecrawl Local (when its own wrapper is absent).
+  let probedChrome: string | null | undefined;
+  const sharedChrome = () => {
+    if (probedChrome === undefined) probedChrome = findChromeExecutable();
+    return probedChrome;
+  };
+  const { adoptedOperatorEvents, emailArt, runnerSha256, serverBrowser, firecrawlLocal } = await startPreEngineBoot({
+    loadModelFeed: () =>
+      modelFeed
+        ? loadModelFeed(database.db, modelFeed.publicKey)
+            .then(() => undefined)
+            .catch((error) => log.warn("model list not loaded", { error: String(error) }))
+        : Promise.resolve(),
+    adoptOperatorEvents: () =>
+      // Before the API serves a page: a caller restarting after a restore must find these rows first.
+      config.OPERATOR_API_TOKEN ? adoptRestoredOperatorEvents(database.db) : Promise.resolve(0),
+    loadEmailArt: () => emailArtFor(config.PUBLIC_URL, webDirExists ? webDir : undefined, config.EMAIL_ART),
+    hashRunnerBundle: () => (webDirExists ? runnerBundleSha256Async(webDir) : Promise.resolve(null)),
+    startBrowser: () =>
+      startServerBrowser(
+        config,
+        log,
+        {
+          upstream: async (orgId) => (fixedIpOf ? fixedIpOf.upstream(orgId) : null),
+          failing: (orgId) => void fixedIpOf?.failing(orgId).catch(() => undefined),
+        },
+        { chrome: sharedChrome },
+      ).catch((error: unknown) => {
+        log.warn("server browser didn't start", { error: String(error) });
+        return null;
+      }),
+    // Firecrawl Local for agents' web reading (docs/adr/doug-0113-firecrawl-local.md): off without its program.
+    startFirecrawl: () => startFirecrawlLocal(config, log, { fallbackChrome: sharedChrome }),
+  });
+  if (adoptedOperatorEvents > 0) {
+    log.info("operator events from a restored dump moved to the front of the feed", {
+      adopted: adoptedOperatorEvents,
+    });
+  }
   const because = {
     attach: "EMAIL_ART=attach",
     blocked: "PUBLIC_URL's host is private",
@@ -840,18 +961,6 @@ async function boot(
   if (missing.length > 0) {
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
-  // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
-  // Its pages may leave through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), read once the engine exists.
-  let fixedIpOf: ReturnType<typeof buildEngine>["fixedIp"] | null = null;
-  const serverBrowser = await startServerBrowser(config, log, {
-    upstream: async (orgId) => (fixedIpOf ? fixedIpOf.upstream(orgId) : null),
-    failing: (orgId) => void fixedIpOf?.failing(orgId).catch(() => undefined),
-  }).catch((error: unknown) => {
-    log.warn("server browser didn't start", { error: String(error) });
-    return null;
-  });
-  // Firecrawl Local for agents' web reading (docs/adr/doug-0113-firecrawl-local.md): off without its program.
-  const firecrawlLocal = await startFirecrawlLocal(config, log);
   const engine = buildEngine({
     db: database.db,
     config,
@@ -859,6 +968,7 @@ async function boot(
     modelProviders,
     serverBrowser,
     firecrawlLocal,
+    runnerSha256,
     onTiming: (name, ms, attrs) => log.info("latency", { metric: name, ms, ...attrs }),
     onRunProfile: (p) => log.debug("run profile", p),
     emailArt,
@@ -867,9 +977,15 @@ async function boot(
   });
   fixedIpOf = engine.fixedIp;
   // The saved Jev key, before anything calls Jev (vision reads it synchronously); the saved GitHub App likewise.
-  await engine.jevKey.ready();
-  await engine.githubApp.ready();
-  await engine.speech.ready();
+  try {
+    await Promise.all([engine.jevKey.ready(), engine.githubApp.ready(), engine.speech.ready()]);
+  } catch (error) {
+    await Promise.allSettled([
+      serverBrowser?.close().catch(() => undefined),
+      firecrawlLocal?.close().catch(() => undefined),
+    ]);
+    throw error;
+  }
   log.info("voice messages", { engines: engine.speech.chain().map((e) => e.id) });
   // Off the boot path: it calls MillionSend once per mailbox left from the withdrawn path (ADR 0102).
   void retireMillionSendMailboxes({ db: database.db, keyWrappers: engine.mail.keyWrappers })

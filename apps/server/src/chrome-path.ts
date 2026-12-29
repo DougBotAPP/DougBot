@@ -13,6 +13,8 @@ export interface FindChromeOptions {
   override?: string | undefined;
   /** Firecrawl Local's own first: `FIRECRAWL_CHROME_PATH`, then the image's wrapper. */
   preferFirecrawlWrapper?: boolean;
+  /** Pre-resolved Chrome executable (or lazy resolver) reused when override and Firecrawl wrapper are absent. */
+  fallbackChrome?: string | null | (() => string | null);
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
@@ -91,12 +93,16 @@ export function findChromeExecutable(options: FindChromeOptions = {}): string | 
     return null;
   };
 
-  const set = first([
+  const priority = first([
     options.override,
     ...(options.preferFirecrawlWrapper ? [env.FIRECRAWL_CHROME_PATH, FIRECRAWL_CHROMIUM_WRAPPER] : []),
-    env.AGENT_BROWSER_EXECUTABLE_PATH,
   ]);
-  if (set) return set;
+  if (priority) return priority;
+  if (options.fallbackChrome !== undefined) {
+    return typeof options.fallbackChrome === "function" ? options.fallbackChrome() : options.fallbackChrome;
+  }
+  const fromEnv = first([env.AGENT_BROWSER_EXECUTABLE_PATH]);
+  if (fromEnv) return fromEnv;
   if (platform === "darwin") return first(macPlaces(home)) ?? onPath(LINUX_NAMES);
   if (platform === "win32") return first(windowsPlaces(env)) ?? onPath(["chrome.exe", "msedge.exe"]);
   return onPath(LINUX_NAMES) ?? first(LINUX_PLACES);

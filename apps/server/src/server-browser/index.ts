@@ -16,6 +16,10 @@ export async function startServerBrowser(
   },
   /** The workspaces' fixed IP (docs/adr/doug-0075-ip-fixo.md). */
   fixedIp: Pick<BrowserProxyOptions, "upstream" | "failing"> = {},
+  options: {
+    /** Pre-resolved Chrome executable (or lazy resolver) shared across boot subsystems. */
+    chrome?: string | null | (() => string | null);
+  } = {},
 ): Promise<(ServerBrowser & { close(): Promise<void> }) | null> {
   if (config.SERVER_BROWSER === "off") return null;
   const bin = findAgentBrowser(config.SERVER_BROWSER_BIN);
@@ -23,7 +27,12 @@ export async function startServerBrowser(
     log.info("server browser off: agent-browser not found", { set: "SERVER_BROWSER_BIN" });
     return null;
   }
-  const chrome = findChromeExecutable();
+  const chrome =
+    options.chrome !== undefined
+      ? typeof options.chrome === "function"
+        ? options.chrome()
+        : options.chrome
+      : findChromeExecutable();
   if (!chrome) {
     log.info("server browser off: no Chrome found", { set: "AGENT_BROWSER_EXECUTABLE_PATH" });
     return null;
