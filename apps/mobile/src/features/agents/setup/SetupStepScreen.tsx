@@ -439,38 +439,49 @@ function HowStep({ agent }: { agent: Agent }) {
   const { orgId, org } = useOrg();
   const c = useColors();
   const update = useUpdateAgent(orgId, agent.id);
+  const detail = useAgentDetail(orgId, agent.id);
   const modelLabel = useModelLabel();
   const { busy, run } = useStepSave(agent, "how");
   const g = agentGrammar(agent.name);
   const onApi = !agent.brain || agent.brain.kind === "model";
   // Money is for who sees it (admins): the agent's own limit, else the workspace's.
   const seesBudget = onApi && managesAgent(agent) && agent.monthlyBudgetUsd !== undefined;
-  const [instructions, setInstructions] = useState(agent.instructions);
+  const savedInstructions = detail.data?.instructions ?? (agent.instructionsTruncated ? undefined : agent.instructions);
+  const loadingInstructions = savedInstructions === undefined;
+  const [editedInstructions, setEditedInstructions] = useState<string | null>(null);
+  const instructions = editedInstructions ?? savedInstructions ?? "";
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const typed = budget.trim().replace(",", ".");
   const amount = typed === "" ? null : Number(typed);
   const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
   const save = () =>
     run(async () => {
+      if (loadingInstructions) return;
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
-      if (instructions !== agent.instructions) patch.instructions = instructions;
+      if (instructions !== savedInstructions) patch.instructions = instructions;
       if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
     });
   return (
     <SettingsPage
       title={t("agentSetup.how.title", g)}
-      action={{ label: t("common.save"), onPress: () => void save(), disabled: busy || !budgetOk }}
+      action={{
+        label: t("common.save"),
+        onPress: () => void save(),
+        disabled: busy || !budgetOk || loadingInstructions,
+      }}
     >
       <GroupedHeader>{t("agentSetup.how.instructions")}</GroupedHeader>
       <TextArea
         value={instructions}
-        onChangeText={setInstructions}
+        onChangeText={(next) => {
+          if (!loadingInstructions) setEditedInstructions(next);
+        }}
         placeholder={t("newAgent.instructionsPlaceholder")}
         accessibilityLabel={t("agentSetup.how.instructions")}
         minHeight={180}
         scrollEnabled={false}
-        editable={!busy}
+        editable={!busy && !loadingInstructions}
       />
       <GroupedFooter>{t(modeKey(org, "agentSetup.how.desc"))}</GroupedFooter>
       {seesBudget ? (

@@ -195,9 +195,27 @@ describe("older pages", () => {
     expect(atConversationStart({ length: 100, served: true, page }, true)).toBe(true);
   });
 
+  test("30-message prefetched pages paginate seamlessly even after local deletions or snapshot reloads", () => {
+    const prefetched = 30;
+    // Full 30-message prefetched page allows scroll-up and is not at conversation start.
+    expect(olderStep({ length: 30, served: true, page: prefetched, hasMore: true }, false)).toBe("fetch");
+    expect(atConversationStart({ length: 30, served: true, page: prefetched, hasMore: true }, false)).toBe(false);
+    // Deleting a message drops length to 29, yet hasMore keeps scroll-up enabled.
+    expect(olderStep({ length: 29, served: true, page: prefetched, hasMore: true }, false)).toBe("fetch");
+    expect(atConversationStart({ length: 29, served: true, page: prefetched, hasMore: true }, false)).toBe(false);
+    // Short channel (< 30 messages) prefetched is immediately at conversation start.
+    expect(olderStep({ length: 12, served: true, page: prefetched, hasMore: false }, false)).toBe("start");
+    expect(atConversationStart({ length: 12, served: true, page: prefetched, hasMore: false }, false)).toBe(true);
+    // Restored 30-message disk snapshot waits for server refetch instead of locking at conversation start.
+    expect(olderStep({ length: 30, served: false, page, hasMore: false }, false)).toBe("wait");
+    expect(atConversationStart({ length: 30, served: false, page, hasMore: false }, false)).toBe(false);
+  });
+
   test("the screen asks the rule, never the page's length alone", () => {
     expect(screen).not.toMatch(/top\.data\.length < MESSAGES_PAGE/);
     expect(screen).toContain("olderStep(");
+    expect(screen).toContain("messagesPageLimit(");
+    expect(screen).toContain("messagesPageHasMore(");
   });
 });
 

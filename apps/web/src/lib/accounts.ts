@@ -1,4 +1,4 @@
-import type { ApiClient } from "@dougbot/client";
+import { type ApiClient, clearEtagCache } from "@dougbot/client/boot";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
 /**
@@ -15,6 +15,7 @@ export const AS_PARAM = "as";
 
 /** Loads `to` again, as whoever the browser's session is now; the browser's other tabs follow. */
 export function loadAs(to: string) {
+  clearEtagCache();
   announceAccountChange();
   sessionStore.set(STORAGE_KEYS.accountMoved, "1");
   window.location.assign(to);
@@ -25,6 +26,7 @@ export function loadAs(to: string) {
  * an account added): the session cookie is the browser's, so a tab left as it was would ask as the wrong person.
  */
 export function announceAccountChange() {
+  clearEtagCache();
   storage.set(STORAGE_KEYS.accountChanged, String(Date.now()));
 }
 
@@ -43,6 +45,7 @@ export function followAccountChanges() {
 
 /** Moves this browser to `userId`, signed in on it already, and opens `to` as them. */
 export async function switchAccount(api: ApiClient, userId: string, to = "/") {
+  clearEtagCache();
   await api.account.switchDeviceAccount(userId);
   loadAs(to);
 }

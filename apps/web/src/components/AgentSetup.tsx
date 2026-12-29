@@ -162,7 +162,7 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   const own = agent.role.trim();
   // Made from its card (ADR 0164): it says what it said there, in its own voice.
   const hello = agent.setup?.hello?.trim() || null;
-  const asked = hello || role || own ? null : askedLine(agent.instructions);
+  const asked = hello || role || own || agent.instructionsTruncated ? null : askedLine(agent.instructions);
   const roleName = role
     ? roleInSentence(t(`newAgent.roles.${role}.name`), i18n.language)
     : own
@@ -868,7 +868,10 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const manages = managesAgent(agent);
   const seesBudget = onApi && manages && agent.monthlyBudgetUsd !== undefined;
   const picksModel = onApi && (manages || agent.ownerUserId === me.user.id);
-  const [instructions, setInstructions] = useState(agent.instructions);
+  const savedInstructions = detail.data?.instructions ?? (agent.instructionsTruncated ? undefined : agent.instructions);
+  const loadingInstructions = savedInstructions === undefined;
+  const [editedInstructions, setEditedInstructions] = useState<string | null>(null);
+  const instructions = editedInstructions ?? savedInstructions ?? "";
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const [model, setModel] = useState(agent.model);
   const { busy, run } = useStepSave(agent, "how", onSaved);
@@ -882,8 +885,9 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   );
   const save = () =>
     run(async () => {
+      if (loadingInstructions) return;
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
-      if (instructions !== agent.instructions) patch.instructions = instructions;
+      if (instructions !== savedInstructions) patch.instructions = instructions;
       if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
       if (picksModel && model !== agent.model) patch.model = model;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
@@ -895,7 +899,7 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
       description={t(modeKey(org, "agentSetup.how.desc"))}
       ok={t("common.save")}
       busy={busy}
-      okDisabled={!budgetOk}
+      okDisabled={!budgetOk || loadingInstructions}
       onOk={() => void save()}
       onClose={onClose}
     >
@@ -903,8 +907,11 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
         <Textarea
           className="setup-dlg__instr"
           rows={6}
+          disabled={loadingInstructions}
           value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
+          onChange={(e) => {
+            if (!loadingInstructions) setEditedInstructions(e.target.value);
+          }}
         />
       </Field>
       {seesBudget && (

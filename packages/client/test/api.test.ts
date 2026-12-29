@@ -764,7 +764,7 @@ test("agent DMs use the same surface at boot, on refresh and when opening a tab"
   for (const surface of ["chrome"] as const) {
     const path = "/api/app/organizations/org";
     const { fetch, calls } = fakeFetch({
-      [`${path}/boot?surface=${surface}`]: { status: 200, body: { parts: {} } },
+      [`${path}/boot?surface=${surface}&summary=1`]: { status: 200, body: { parts: {} } },
       [`${path}/dms?surface=${surface}`]: { status: 200, body: { dms: [] } },
       [`${path}/dms/agent/tabs?surface=${surface}`]: { status: 200, body: { tabs: [] } },
       [`POST ${path}/dms`]: { status: 200, body: { channelId: "channel" } },

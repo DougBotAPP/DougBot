@@ -10,6 +10,7 @@ import "./styles.css";
 import "./extension.css";
 import {
   authConfigQuery,
+  clearEtagCache,
   createApiClient,
   createSnapshot,
   instanceQuery,
@@ -212,7 +213,10 @@ snapshot.start();
 // Another of the browser's accounts took this tab (ADR 0183), by the workspace menu or by the address the desktop app
 // opened (`?as=`): what the one before saved or left waiting to send stays behind.
 const asAccount = asAccountEarly;
-if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
+if (accountMoved || (asAccount && inDesktopApp())) {
+  clearEtagCache();
+  sessionStore.remove(STORAGE_KEYS.outbox);
+}
 // In the browser extension's side panel: load extension bridge only when embedded inside an extension frame.
 if (
   typeof window !== "undefined" &&

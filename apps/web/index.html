@@ -67,7 +67,7 @@
           const orgMatch = !isPublic && !hasAs ? /^\/org\/([^/?#]+)/.exec(location.pathname) : null;
           if (orgMatch) {
             const orgId = orgMatch[1];
-            const boot = `/api/app/organizations/${orgId}/boot`;
+            const boot = `/api/app/organizations/${orgId}/boot?summary=1`;
             if (window.parent === window) fire(boot);
             // A direct conversation is addressed by who it is with: its messages leave as soon as the boot says which it
             // is, not once the app has loaded and run (the same address the app asks, `fastMessagesQuery`).

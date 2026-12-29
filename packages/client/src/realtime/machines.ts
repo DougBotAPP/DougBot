@@ -1,4 +1,5 @@
 import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import { clearEtagCache } from "../api/http";
 import { invalidate, keys } from "../api/keys";
 import type {
   Agent,
@@ -541,6 +542,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   }
   if (event.type === "org.reset") {
     // An owner reset the workspace: everything in it went, so every list reads again and its owner's onboarding opens.
+    clearEtagCache();
     void qc.invalidateQueries();
     return true;
   }

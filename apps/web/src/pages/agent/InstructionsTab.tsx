@@ -31,6 +31,8 @@ export function InstructionsTab() {
   const area = useRef<HTMLTextAreaElement>(null);
   const limit = useTextLimit(FIELD_LIMITS.instructions);
   const editable = can("instructions");
+  const loadingInstructions = saved.instructions === undefined;
+  const shownInstructions = saved.instructions ?? agent.instructions;
   const canToggleCommon = can("skipCommonInstructions");
   const changed = Boolean(changeOf("instructions"));
   const skipChanged = Boolean(changeOf("skipCommonInstructions"));
@@ -133,6 +135,7 @@ export function InstructionsTab() {
                   className="newag__textarea agp-instructions"
                   rows={14}
                   limit={limit}
+                  disabled={loadingInstructions}
                   aria-label={t("agent.instructions")}
                   placeholder={t("newAgent.instructionsPlaceholder")}
                   value={draft.instructions}
@@ -159,14 +162,14 @@ export function InstructionsTab() {
                     {showDiff && (
                       <ProseDiff
                         label={t("agentPage.instructions.diff")}
-                        lines={diffLines(saved.instructions.split("\n"), draft.instructions.split("\n"))}
+                        lines={diffLines((saved.instructions ?? "").split("\n"), draft.instructions.split("\n"))}
                       />
                     )}
                   </div>
                 )}
               </>
-            ) : agent.instructions.trim() ? (
-              <Markdown source={agent.instructions} variant="message" className="agp-prose" />
+            ) : shownInstructions.trim() ? (
+              <Markdown source={shownInstructions} variant="message" className="agp-prose" />
             ) : agent.houseInstructions ? null : (
               <p className="muted">{t("agent.noInstructions", g)}</p>
             )}
@@ -179,6 +182,7 @@ export function InstructionsTab() {
               <InstructionTips
                 helper={helper}
                 onAdd={(line) => {
+                  if (loadingInstructions) return;
                   const v = draft.instructions;
                   set("instructions", (v.trim() ? `${v.replace(/\s+$/, "")}\n` : "") + line);
                   setTimeout(() => {
