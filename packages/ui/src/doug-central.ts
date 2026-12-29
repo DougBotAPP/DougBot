@@ -39,9 +39,27 @@ export interface DougCentralDecisionOrder {
   createdAt: string;
 }
 
-const time = (iso: string | null) => {
-  const t = iso ? Date.parse(iso) : Number.NaN;
-  return Number.isFinite(t) ? t : null;
+const RISK_RANK: Record<DougCentralRisk, number> = { high: 0, medium: 1, low: 2 };
+const riskRank = (risk: DougCentralRisk): number => {
+  const rank = RISK_RANK[risk];
+  return typeof rank === "number" ? rank : -1;
+};
+
+const TIME_CACHE_MAX = 2048;
+const timeCache = new Map<string, number | null>();
+
+const time = (iso: string | null): number | null => {
+  if (!iso) return null;
+  const cached = timeCache.get(iso);
+  if (cached !== undefined) return cached;
+  const parsed = Date.parse(iso);
+  const value = Number.isFinite(parsed) ? parsed : null;
+  if (timeCache.size >= TIME_CACHE_MAX) {
+    const oldest = timeCache.keys().next().value;
+    if (oldest !== undefined) timeCache.delete(oldest);
+  }
+  timeCache.set(iso, value);
+  return value;
 };
 
 /**
@@ -49,19 +67,25 @@ const time = (iso: string | null) => {
  * waiting longest; the key settles the rest, so every device shows the same order.
  */
 export function compareDougCentralDecisions(a: DougCentralDecisionOrder, b: DougCentralDecisionOrder): number {
-  const da = time(a.dueAt);
-  const db = time(b.dueAt);
-  if (da !== db) {
-    if (da === null) return 1;
-    if (db === null) return -1;
-    return da - db;
+  if (a.dueAt !== b.dueAt) {
+    const da = time(a.dueAt);
+    const db = time(b.dueAt);
+    if (da !== db) {
+      if (da === null) return 1;
+      if (db === null) return -1;
+      return da - db;
+    }
   }
-  const ra = DOUG_CENTRAL_RISKS.indexOf(a.risk);
-  const rb = DOUG_CENTRAL_RISKS.indexOf(b.risk);
-  if (ra !== rb) return ra - rb;
-  const ca = time(a.createdAt) ?? 0;
-  const cb = time(b.createdAt) ?? 0;
-  if (ca !== cb) return ca - cb;
+  if (a.risk !== b.risk) {
+    const ra = riskRank(a.risk);
+    const rb = riskRank(b.risk);
+    if (ra !== rb) return ra - rb;
+  }
+  if (a.createdAt !== b.createdAt) {
+    const ca = time(a.createdAt) ?? 0;
+    const cb = time(b.createdAt) ?? 0;
+    if (ca !== cb) return ca - cb;
+  }
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 

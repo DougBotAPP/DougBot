@@ -41,6 +41,33 @@ export {
   setDocumentSource,
   writeDocument,
 } from "./ops";
-export * from "./schema";
-export * from "./types";
+export {
+  DOC_BLOCKS,
+  DOC_BODY,
+  DOC_MARKS,
+  DOC_MAX_HEADING,
+  DOC_SCHEMA_SPEC,
+  type DocAttrSpec,
+  type DocBlockName,
+  type DocMarkName,
+  type DocMarkSpec,
+  type DocNodeSpec,
+  type DocSchemaSpec,
+  isDocBlockName,
+} from "./schema";
+export type {
+  DocBlock,
+  DocCell,
+  DocCode,
+  DocHeading,
+  DocHeadingLevel,
+  DocImage,
+  DocParagraph,
+  DocQuote,
+  DocRule,
+  DocRun,
+  DocTable,
+  DocumentPreview,
+  DocumentSource,
+} from "./types";
 export { blockElement, readBlockNode, readBlocks, writeBlocks } from "./yjs";
