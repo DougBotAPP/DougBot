@@ -1,4 +1,5 @@
 import { type Database, eq, schema } from "@dougbot/db";
+import { cachesEnabled } from "./cache";
 import { changesBetween, UPDATE_COMMAND, type UpdateHowTo, updateGuideUrl, updateHowTo } from "./server-update";
 
 /**
@@ -58,9 +59,51 @@ export async function serverLatest(input: {
 
 type Row = typeof schema.instanceServerUpdate.$inferSelect;
 
-async function storedRow(db: Database): Promise<Row | null> {
+const STORED_ROW_TTL_MS = 60_000;
+
+type StoredRowCacheState = {
+  entry?: { row: Row | null; at: number };
+  inFlight?: Promise<Row | null>;
+  version: number;
+};
+
+const storedRowCache = new WeakMap<Database, StoredRowCacheState>();
+
+function cacheStateFor(db: Database): StoredRowCacheState {
+  let state = storedRowCache.get(db);
+  if (!state) {
+    state = { version: 0 };
+    storedRowCache.set(db, state);
+  }
+  return state;
+}
+
+async function loadStoredRow(db: Database): Promise<Row | null> {
   const [row] = await db.select().from(schema.instanceServerUpdate).where(eq(schema.instanceServerUpdate.id, 1));
   return row ?? null;
+}
+
+async function storedRow(db: Database): Promise<Row | null> {
+  if (!cachesEnabled() || "rollback" in db) return loadStoredRow(db);
+  const state = cacheStateFor(db);
+  if (state.entry && Date.now() - state.entry.at < STORED_ROW_TTL_MS) return state.entry.row;
+  if (state.inFlight) return state.inFlight;
+  const version = state.version;
+  const promise = loadStoredRow(db).then(
+    (row) => {
+      if (state.inFlight === promise) state.inFlight = undefined;
+      if (state.version === version && cachesEnabled()) {
+        state.entry = { row, at: Date.now() };
+      }
+      return row;
+    },
+    (error) => {
+      if (state.inFlight === promise) state.inFlight = undefined;
+      throw error;
+    },
+  );
+  state.inFlight = promise;
+  return promise;
 }
 
 /** Whether the daily check is due: never asked, a day since, or this server changed commit since it asked. */
@@ -131,10 +174,19 @@ export async function checkServerLatest(
         command: latest.howTo.command,
       }
     : checked;
-  await db
+  const [saved] = await db
     .insert(schema.instanceServerUpdate)
     .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: schema.instanceServerUpdate.id, set: values });
+    .onConflictDoUpdate({ target: schema.instanceServerUpdate.id, set: values })
+    .returning();
+  const state = storedRowCache.get(db);
+  if (state) {
+    state.version += 1;
+    state.inFlight = undefined;
+    state.entry = cachesEnabled() && !("rollback" in db) && saved ? { row: saved, at: Date.now() } : undefined;
+  } else if (cachesEnabled() && !("rollback" in db) && saved) {
+    storedRowCache.set(db, { entry: { row: saved, at: Date.now() }, version: 1 });
+  }
   return latest ? "stored" : "failed";
 }
 

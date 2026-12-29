@@ -41,6 +41,55 @@ export class ForbiddenSignatureError extends Error {
   }
 }
 
+type WebhookEndpointRow = typeof webhookEndpoints.$inferSelect;
+
+async function insertWebhookEndpoint(
+  deps: WebhookDeps,
+  actorId: string,
+  orgId: string,
+  provider: WebhookProvider,
+): Promise<{ row: WebhookEndpointRow; secret: string }> {
+  const wrapper = deps.keyWrappers[0];
+  if (!wrapper) throw new Error("no key wrapper");
+  const id = crypto.randomUUID();
+  const secret = randomToken(32);
+  const sealed = await sealSecret(wrapper, secret, aadFor(orgId, id));
+  const [inserted] = await deps.db
+    .insert(webhookEndpoints)
+    .values({
+      id,
+      orgId,
+      provider,
+      secretCiphertext: sealed.ciphertext,
+      wrappedDataKey: sealed.wrappedDataKey,
+      kekId: sealed.kekId,
+      createdByUserId: actorId,
+    })
+    .returning();
+  await recordAudit(deps.db, {
+    orgId,
+    ...actingFor(actorId),
+    action: "webhook.created",
+    target: { type: "webhook_endpoint", id },
+    details: { provider },
+  });
+  const row: WebhookEndpointRow = inserted ?? {
+    id,
+    orgId,
+    provider,
+    secretCiphertext: sealed.ciphertext,
+    wrappedDataKey: sealed.wrappedDataKey,
+    kekId: sealed.kekId,
+    createdByUserId: actorId,
+    createdAt: new Date(),
+    revokedAt: null,
+    lastDeliveryAt: null,
+    lastRefusedAt: null,
+    secretSetAt: null,
+  };
+  return { row, secret };
+}
+
 /**
  * A new incoming webhook for the org (admins). The secret is shown once, to
  * paste into GitHub; Sentry and Frame.io sign with their own, pasted here.
@@ -54,28 +103,8 @@ export async function createWebhookEndpoint(
 ) {
   await requirePermission(deps.db, actorId, orgId, "manage_connectors");
   if (!WEBHOOK_PROVIDERS.includes(provider)) throw new ValidationError("Unknown provider");
-  const wrapper = deps.keyWrappers[0];
-  if (!wrapper) throw new Error("no key wrapper");
-  const id = crypto.randomUUID();
-  const secret = randomToken(32);
-  const sealed = await sealSecret(wrapper, secret, aadFor(orgId, id));
-  await deps.db.insert(webhookEndpoints).values({
-    id,
-    orgId,
-    provider,
-    secretCiphertext: sealed.ciphertext,
-    wrappedDataKey: sealed.wrappedDataKey,
-    kekId: sealed.kekId,
-    createdByUserId: actorId,
-  });
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "webhook.created",
-    target: { type: "webhook_endpoint", id },
-    details: { provider },
-  });
-  return { id, provider, url: webhookUrl(publicUrl, provider, id), secret };
+  const { row, secret } = await insertWebhookEndpoint(deps, actorId, orgId, provider);
+  return { id: row.id, provider, url: webhookUrl(publicUrl, provider, row.id), secret };
 }
 
 const webhookUrl = (publicUrl: string, provider: string, id: string) =>
@@ -123,6 +152,51 @@ const providerOf = (provider: unknown): WebhookProvider => {
   return provider as WebhookProvider;
 };
 
+async function liveOrCreateEndpoint(
+  deps: WebhookDeps,
+  actorId: string,
+  orgId: string,
+  provider: WebhookProvider,
+): Promise<{ row: WebhookEndpointRow; secret?: string }> {
+  const existing = await liveEndpoint(deps.db, orgId, provider);
+  if (existing) return { row: existing };
+  return insertWebhookEndpoint(deps, actorId, orgId, provider);
+}
+
+async function buildWebhookSetup(
+  deps: WebhookDeps,
+  orgId: string,
+  provider: WebhookProvider,
+  publicUrl: string,
+  canManage: boolean,
+  row: WebhookEndpointRow | null,
+  knownSecret?: string | null,
+): Promise<WebhookSetup> {
+  const [secret, oneClick] = await Promise.all([
+    row && canManage && provider === "github"
+      ? knownSecret !== undefined
+        ? Promise.resolve(knownSecret)
+        : openSecret(
+            deps.keyWrappers,
+            { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
+            aadFor(orgId, row.id),
+          )
+      : Promise.resolve(null),
+    canManage && provider === "github" ? githubReaches(deps, orgId) : Promise.resolve(false),
+  ]);
+  return {
+    provider,
+    id: row?.id ?? null,
+    url: row && canManage ? webhookUrl(publicUrl, provider, row.id) : null,
+    secret,
+    receivedAt: row?.lastDeliveryAt?.toISOString() ?? null,
+    refusedAt: row?.lastRefusedAt?.toISOString() ?? null,
+    secretSet: Boolean(row?.secretSetAt),
+    canManage,
+    oneClick,
+  };
+}
+
 /** A service's webhook for this workspace as the routine form shows it; its address and secret only to who sets it up. */
 export async function webhookSetup(
   deps: WebhookDeps,
@@ -134,25 +208,7 @@ export async function webhookSetup(
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
   const canManage = can(membership, "manage_connectors");
   const row = await liveEndpoint(deps.db, orgId, providerOf(provider));
-  const secret =
-    row && canManage && provider === "github"
-      ? await openSecret(
-          deps.keyWrappers,
-          { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
-          aadFor(orgId, row.id),
-        )
-      : null;
-  return {
-    provider,
-    id: row?.id ?? null,
-    url: row && canManage ? webhookUrl(publicUrl, provider, row.id) : null,
-    secret,
-    receivedAt: row?.lastDeliveryAt?.toISOString() ?? null,
-    refusedAt: row?.lastRefusedAt?.toISOString() ?? null,
-    secretSet: Boolean(row?.secretSetAt),
-    canManage,
-    oneClick: canManage && provider === "github" && (await githubReaches(deps, orgId)),
-  };
+  return buildWebhookSetup(deps, orgId, provider, publicUrl, canManage, row);
 }
 
 async function githubReaches(deps: WebhookDeps, orgId: string) {
@@ -170,10 +226,9 @@ export async function ensureWebhookEndpoint(
   publicUrl: string,
 ): Promise<WebhookSetup> {
   await requirePermission(deps.db, actorId, orgId, "manage_connectors");
-  if (!(await liveEndpoint(deps.db, orgId, providerOf(provider)))) {
-    await createWebhookEndpoint(deps, actorId, orgId, provider, publicUrl);
-  }
-  return webhookSetup(deps, actorId, orgId, provider, publicUrl);
+  const normalized = providerOf(provider);
+  const { row, secret } = await liveOrCreateEndpoint(deps, actorId, orgId, normalized);
+  return buildWebhookSetup(deps, orgId, normalized, publicUrl, true, row, secret);
 }
 
 /**
@@ -193,18 +248,20 @@ export async function setWebhookSecret(
   if (!/^[\x21-\x7e]{8,200}$/.test(value)) {
     throw new ValidationError("Paste the whole secret: 8 to 200 characters, no spaces", "webhook.invalid_secret");
   }
-  await ensureWebhookEndpoint(deps, actorId, orgId, provider, publicUrl);
-  const row = await liveEndpoint(deps.db, orgId, provider);
+  await requirePermission(deps.db, actorId, orgId, "manage_connectors");
+  const normalized = providerOf(provider);
+  const { row } = await liveOrCreateEndpoint(deps, actorId, orgId, normalized);
   const wrapper = deps.keyWrappers[0];
-  if (!row || !wrapper) throw new NotFoundError("Webhook not found");
+  if (!wrapper) throw new NotFoundError("Webhook not found");
   const sealed = await sealSecret(wrapper, value, aadFor(orgId, row.id));
+  const now = new Date();
   await deps.db
     .update(webhookEndpoints)
     .set({
       secretCiphertext: sealed.ciphertext,
       wrappedDataKey: sealed.wrappedDataKey,
       kekId: sealed.kekId,
-      secretSetAt: new Date(),
+      secretSetAt: now,
       lastRefusedAt: null,
     })
     .where(eq(webhookEndpoints.id, row.id));
@@ -213,9 +270,24 @@ export async function setWebhookSecret(
     ...actingFor(actorId),
     action: "webhook.secret_set",
     target: { type: "webhook_endpoint", id: row.id },
-    details: { provider },
+    details: { provider: normalized },
   });
-  return webhookSetup(deps, actorId, orgId, provider, publicUrl);
+  return buildWebhookSetup(
+    deps,
+    orgId,
+    normalized,
+    publicUrl,
+    true,
+    {
+      ...row,
+      secretCiphertext: sealed.ciphertext,
+      wrappedDataKey: sealed.wrappedDataKey,
+      kekId: sealed.kekId,
+      secretSetAt: now,
+      lastRefusedAt: null,
+    },
+    normalized === "github" ? value : null,
+  );
 }
 
 /**
@@ -388,7 +460,15 @@ export async function handleWebhook(
   rawBody: string,
 ): Promise<{ fired: number; event: RoutineEvent | null }> {
   const [endpoint] = await deps.db
-    .select()
+    .select({
+      id: webhookEndpoints.id,
+      orgId: webhookEndpoints.orgId,
+      secretCiphertext: webhookEndpoints.secretCiphertext,
+      wrappedDataKey: webhookEndpoints.wrappedDataKey,
+      kekId: webhookEndpoints.kekId,
+      secretSetAt: webhookEndpoints.secretSetAt,
+      createdByUserId: webhookEndpoints.createdByUserId,
+    })
     .from(webhookEndpoints)
     .where(
       and(

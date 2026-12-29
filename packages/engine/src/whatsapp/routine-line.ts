@@ -16,11 +16,6 @@ export async function whatsappRoutineLine(
   text: string,
 ): Promise<string | null> {
   if (!MENTIONS_WHATSAPP.test(text) || !fedByRoutine(await runAuthorityById(db, run.orgId, run.id))) return null;
-  const { whatsappAccounts } = schema;
-  const all = await db
-    .select({ id: whatsappAccounts.id })
-    .from(whatsappAccounts)
-    .where(eq(whatsappAccounts.orgId, run.orgId));
   const seen = await whatsappNumbersFor({ db, orgId: run.orgId, agentId: run.agentId, runId: run.id });
   const ready = seen.filter((n) => n.status === "connected");
   const named = (numbers: typeof seen) => numbers.map((n) => `"${n.label}"`).join(", ");
@@ -28,10 +23,20 @@ export async function whatsappRoutineLine(
   if (ready.length > 0) {
     return `${head}\nYou send with whatsapp_send, from ${named(ready)}. Each send opens a card a person approves, even if you never ask for anything else, until they choose "Sempre nesta tarefa que se repete" ("Always in this recurring task") on it: call it with the message ready and your reason.`;
   }
+  let hasAny = false;
+  if (seen.length === 0) {
+    const { whatsappAccounts } = schema;
+    const [anyAccount] = await db
+      .select({ id: whatsappAccounts.id })
+      .from(whatsappAccounts)
+      .where(eq(whatsappAccounts.orgId, run.orgId))
+      .limit(1);
+    hasAny = Boolean(anyAccount);
+  }
   const why =
     seen.length > 0
       ? `${named(seen)} isn't connected now: someone reconnects it on the app's WhatsApp page.`
-      : all.length > 0
+      : hasAny
         ? "The workspace has WhatsApp numbers connected, but none is yours nor of this routine's creator: someone who manages the number makes you its agent, or adds the creator to its people, on the app's WhatsApp page."
         : "The workspace has no WhatsApp number: someone connects one on the app's WhatsApp page.";
   return `${head}\nYou can't send on WhatsApp in this run. ${why} ${WHATSAPP_NOT_SENT}`;

@@ -36,7 +36,21 @@ export async function tellPeopleOfMessage(
 ) {
   if (account.people.length === 0 || on.byRule) return;
   if (message.group && !(await on.calls())) return;
-  const [chat] = await deps.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+  const chats = schema.whatsappChats;
+  const [chat] = await deps.db
+    .select({
+      jid: chats.jid,
+      name: chats.name,
+      group: chats.group,
+      ignored: chats.ignored,
+      agentOff: chats.agentOff,
+      needsPerson: chats.needsPerson,
+      personAt: chats.personAt,
+      pausedUntil: chats.pausedUntil,
+      memberUserId: chats.memberUserId,
+    })
+    .from(chats)
+    .where(eq(chats.id, chatId));
   if (!chat || chat.ignored) return;
   if (on.answering) {
     const state = on.groupConfig

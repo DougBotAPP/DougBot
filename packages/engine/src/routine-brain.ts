@@ -284,10 +284,17 @@ type RoutineRow = typeof schema.routines.$inferSelect;
 
 async function managedRoutine(db: Database, userId: string, orgId: string, routineId: string) {
   const membership = await requirePermission(db, userId, orgId, "read");
+  const routines = schema.routines;
   const [row] = await db
-    .select()
-    .from(schema.routines)
-    .where(and(eq(schema.routines.orgId, orgId), eq(schema.routines.id, routineId), isNull(schema.routines.deletedAt)));
+    .select({
+      id: routines.id,
+      orgId: routines.orgId,
+      agentId: routines.agentId,
+      createdByUserId: routines.createdByUserId,
+      brain: routines.brain,
+    })
+    .from(routines)
+    .where(and(eq(routines.orgId, orgId), eq(routines.id, routineId), isNull(routines.deletedAt)));
   if (!row) throw new NotFoundError("Routine not found");
   const agent = await getAgent(db, orgId, row.agentId);
   if (!agent || agent.archivedAt) throw new ConflictError("The routine's agent is archived", "routine.agent_archived");
@@ -401,11 +408,14 @@ async function brainView(
   row: Pick<RoutineRow, "orgId" | "brain">,
   agent: Agent,
   fullAccess: boolean,
+  existingBase?: AgentBrainView,
 ): Promise<RoutineBrainView> {
   const setting = routineBrainOf(row.brain);
-  const base = fullAccess
-    ? await getAgentBrain({ db }, userId, row.orgId, agent.id)
-    : await restrictedBaseView(db, userId, row.orgId, agent);
+  const base =
+    existingBase ??
+    (fullAccess
+      ? await getAgentBrain({ db }, userId, row.orgId, agent.id)
+      : await restrictedBaseView(db, userId, row.orgId, agent));
   const thinker = await routineThinkerResolved(db, agent, setting);
   const brain = brainOf(thinker.brain);
   const lines = await agentBrainSummaries(db, userId, row.orgId, [thinker]).catch(() => new Map());
@@ -498,12 +508,7 @@ async function assertOrgApiModelAvailable(
   throw new ForbiddenError("That API model has no key in this workspace", "brain.model_unavailable");
 }
 
-/**
- * Validates and resolves a `RoutineBrainInput` into a `RoutineBrainSetting` for `agent`, enforcing the two-tier
- * permission rules (`ownsOrManagesAgent` vs `managesRoutinesOf`). Used by `setRoutineBrain`, `createRoutine`,
- * `updateRoutine` and schedule tools.
- */
-export async function resolveRoutineBrainInput(
+async function resolveRoutineBrainWithBase(
   deps: Pick<RoutineBrainDeps, "db" | "gateway">,
   userId: string,
   orgId: string,
@@ -511,7 +516,7 @@ export async function resolveRoutineBrainInput(
   membership: Membership,
   currentSetting: RoutineBrainSetting | null,
   input: RoutineBrainInput,
-): Promise<RoutineBrainSetting> {
+): Promise<{ setting: RoutineBrainSetting; base?: AgentBrainView }> {
   const fullAccess = ownsOrManagesAgent(agent, userId, membership);
   const current = currentSetting ?? fromAgent(agent);
   const asked = input.brain ?? {};
@@ -539,11 +544,13 @@ export async function resolveRoutineBrainInput(
       throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
     }
     return {
-      brain: "model",
-      model: rawModel,
-      account: null,
-      effort: effort as BrainEffortSetting | null,
-      ...(rawCred ? { credentialId: rawCred } : {}),
+      setting: {
+        brain: "model",
+        model: rawModel,
+        account: null,
+        effort: effort as BrainEffortSetting | null,
+        ...(rawCred ? { credentialId: rawCred } : {}),
+      },
     };
   }
 
@@ -563,10 +570,12 @@ export async function resolveRoutineBrainInput(
       throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
     }
     return {
-      brain: kind,
-      model,
-      account: agent.brainAccountId,
-      effort: effort as BrainEffortSetting | null,
+      setting: {
+        brain: kind,
+        model,
+        account: agent.brainAccountId,
+        effort: effort as BrainEffortSetting | null,
+      },
     };
   }
 
@@ -644,11 +653,31 @@ export async function resolveRoutineBrainInput(
     throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
   }
   return {
-    brain: kind,
-    model,
-    account: account as string | null,
-    effort: effort as BrainEffortSetting | null,
+    setting: {
+      brain: kind,
+      model,
+      account: account as string | null,
+      effort: effort as BrainEffortSetting | null,
+    },
+    base,
   };
+}
+
+/**
+ * Validates and resolves a `RoutineBrainInput` into a `RoutineBrainSetting` for `agent`, enforcing the two-tier
+ * permission rules (`ownsOrManagesAgent` vs `managesRoutinesOf`). Used by `setRoutineBrain`, `createRoutine`,
+ * `updateRoutine` and schedule tools.
+ */
+export async function resolveRoutineBrainInput(
+  deps: Pick<RoutineBrainDeps, "db" | "gateway">,
+  userId: string,
+  orgId: string,
+  agent: Agent,
+  membership: Membership,
+  currentSetting: RoutineBrainSetting | null,
+  input: RoutineBrainInput,
+): Promise<RoutineBrainSetting> {
+  return (await resolveRoutineBrainWithBase(deps, userId, orgId, agent, membership, currentSetting, input)).setting;
 }
 
 /**
@@ -698,12 +727,19 @@ export async function setRoutineBrain(
 ): Promise<RoutineBrainView> {
   const { row, agent, membership, fullAccess } = await managedRoutine(deps.db, userId, orgId, routineId);
   const from = routineBrainOf(row.brain);
-  const next = await resolveRoutineBrainInput(deps, userId, orgId, agent, membership, from, input);
-  const [saved] = await deps.db
+  const { setting: next, base } = await resolveRoutineBrainWithBase(
+    deps,
+    userId,
+    orgId,
+    agent,
+    membership,
+    from,
+    input,
+  );
+  await deps.db
     .update(schema.routines)
     .set({ brain: next, updatedAt: new Date() })
-    .where(eq(schema.routines.id, row.id))
-    .returning();
+    .where(eq(schema.routines.id, row.id));
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
@@ -712,7 +748,7 @@ export async function setRoutineBrain(
     details: { agentId: agent.id, from, to: next },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");
-  return brainView(deps.db, userId, saved ?? { ...row, brain: next }, agent, fullAccess);
+  return brainView(deps.db, userId, { ...row, brain: next }, agent, fullAccess, base);
 }
 
 /** `DELETE …/routines/{routineId}/brain`: the routine thinks with its agent's own AI again. Audited. */

@@ -24,25 +24,32 @@ export interface PersonHere {
  * the memberships: `announceMembers`, called after every change of who is here or of a role, forgets it.
  */
 export async function peopleHere(db: Database, orgId: string): Promise<PersonHere[]> {
-  return (await caches.membership.getOrLoad(`${orgId}:people-here`, async () => {
+  const load = async (): Promise<PersonHere[]> => {
+    const memberRoles = db
+      .select({
+        userId: organizationMemberRoles.userId,
+        roles: sql<{ name: string; admin: boolean }[]>`jsonb_agg(
+          jsonb_build_object('name', ${orgRoles.name}, 'admin', 'administrator' = any(${orgRoles.permissions}))
+          order by ${orgRoles.position} desc, ${orgRoles.name}
+        )`.as("roles"),
+      })
+      .from(organizationMemberRoles)
+      .innerJoin(orgRoles, eq(orgRoles.id, organizationMemberRoles.roleId))
+      .where(and(eq(organizationMemberRoles.orgId, orgId), eq(orgRoles.kind, "custom")))
+      .groupBy(organizationMemberRoles.userId)
+      .as("member_roles");
     const rows = await db
       .select({
         userId: users.id,
         name: users.name,
         handle: organizationMembers.handle,
         role: organizationMembers.role,
-        roles: sql<
-          { name: string; admin: boolean }[]
-        >`coalesce((select jsonb_agg(jsonb_build_object('name', ${orgRoles.name},
-          'admin', 'administrator' = any(${orgRoles.permissions})) order by ${orgRoles.position} desc, ${orgRoles.name})
-          from ${organizationMemberRoles} join ${orgRoles} on ${orgRoles.id} = ${organizationMemberRoles.roleId}
-          where ${organizationMemberRoles.orgId} = ${organizationMembers.orgId}
-            and ${organizationMemberRoles.userId} = ${organizationMembers.userId}
-            and ${orgRoles.kind} = 'custom'), '[]'::jsonb)`,
+        roles: sql<{ name: string; admin: boolean }[]>`coalesce(${memberRoles.roles}, '[]'::jsonb)`,
       })
       .from(organizationMembers)
       .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .where(and(eq(organizationMembers.orgId, orgId)))
+      .leftJoin(memberRoles, eq(memberRoles.userId, organizationMembers.userId))
+      .where(eq(organizationMembers.orgId, orgId))
       .orderBy(asc(organizationMembers.createdAt), asc(users.id));
     const people = rows.map(
       (r): PersonHere => ({
@@ -56,7 +63,9 @@ export async function peopleHere(db: Database, orgId: string): Promise<PersonHer
     );
     const rank = (p: PersonHere) => (p.owner ? 0 : p.administrator ? 1 : p.roles.length > 0 ? 2 : 3);
     return people.sort((a, b) => rank(a) - rank(b));
-  })) as PersonHere[];
+  };
+  if ("rollback" in db) return load();
+  return (await caches.membership.getOrLoad(`${orgId}:people-here`, load)) as PersonHere[];
 }
 
 /** What a person is here, in the words agents read: an owner is the boss, anyone with no role is on the team. */

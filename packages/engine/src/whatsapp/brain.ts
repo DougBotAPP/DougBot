@@ -121,12 +121,21 @@ export interface WhatsAppBrainView extends AgentBrainView {
   line: AgentBrainSummary | null;
 }
 
+type ManagedNumberRow = Pick<WhatsAppAccountRow, "id" | "orgId" | "agentId" | "brain" | "people">;
+
 async function managedNumber(db: Database, userId: string, orgId: string, accountId: string) {
   await requirePermission(db, userId, orgId, "manage_connectors");
+  const accounts = schema.whatsappAccounts;
   const [row] = await db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.orgId, orgId), eq(schema.whatsappAccounts.id, accountId)));
+    .select({
+      id: accounts.id,
+      orgId: accounts.orgId,
+      agentId: accounts.agentId,
+      brain: accounts.brain,
+      people: accounts.people,
+    })
+    .from(accounts)
+    .where(and(eq(accounts.orgId, orgId), eq(accounts.id, accountId)));
   if (!row) throw new NotFoundError("WhatsApp number not found");
   if (!row.agentId) throw new ConflictError("Choose the number's agent first", "whatsapp.no_agent");
   const agent = await getAgent(db, orgId, row.agentId);
@@ -137,12 +146,13 @@ async function managedNumber(db: Database, userId: string, orgId: string, accoun
 async function brainView(
   db: Database,
   userId: string,
-  row: WhatsAppAccountRow,
+  row: Pick<ManagedNumberRow, "orgId" | "brain">,
   agent: Agent,
+  existingBase?: AgentBrainView,
 ): Promise<WhatsAppBrainView> {
   // The agent's own view first: it is also the check that the caller may choose what thinks for this agent (an admin
   // or its owner), and it names the accounts and kinds its computer offers.
-  const base = await getAgentBrain({ db }, userId, row.orgId, agent.id);
+  const base = existingBase ?? (await getAgentBrain({ db }, userId, row.orgId, agent.id));
   const setting = whatsappBrainOf(row.brain);
   const thinker = whatsappThinker(agent, setting);
   const brain = brainOf(thinker.brain);
@@ -254,11 +264,7 @@ export async function setWhatsAppBrain(
     }
     next = { brain: kind, model, account: account as string | null, effort: effort as BrainEffortSetting | null };
   }
-  const [saved] = await deps.db
-    .update(schema.whatsappAccounts)
-    .set({ brain: next })
-    .where(eq(schema.whatsappAccounts.id, row.id))
-    .returning();
+  await deps.db.update(schema.whatsappAccounts).set({ brain: next }).where(eq(schema.whatsappAccounts.id, row.id));
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
@@ -267,7 +273,7 @@ export async function setWhatsAppBrain(
     details: { agentId: agent.id, from: whatsappBrainOf(row.brain), to: next },
   });
   await publishWhatsAppChanged(deps, row, { also: [userId] });
-  return brainView(deps.db, userId, saved ?? { ...row, brain: next }, agent);
+  return brainView(deps.db, userId, { ...row, brain: next }, agent, base);
 }
 
 /** `DELETE …/whatsapp/accounts/{id}/brain`: the number answers with its agent's own AI again. Audited. */

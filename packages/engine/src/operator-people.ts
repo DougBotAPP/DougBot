@@ -1,10 +1,10 @@
 import { and, asc, type Database, desc, eq, gte, inArray, lt, schema, sql } from "@dougbot/db";
 import { canTalkTo, speakerOf } from "./audience";
-import { decodeCursor } from "./cursor";
+import { decodeCursor, encodeCursor } from "./cursor";
 import { audienceAllows, machineRule, mayUseDevice } from "./devices";
 import { getOrMake } from "./format";
 import { jobOf, selectJobs } from "./operator-jobs";
-import { codeOf, ms, olderThan, orgExists, type PageQuery, pageOf, UuidCursor, wordOf } from "./operator-paging";
+import { codeOf, micros, olderThan, orgExists, type PageQuery, UuidCursor, wordOf } from "./operator-paging";
 import { can, getMembership, type Membership } from "./organizations";
 import { MAX_PUSH_DEVICES } from "./push";
 import { readRefusal } from "./standing";
@@ -55,7 +55,6 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
     orgExists(db, orgId),
   ]);
   if (person.length === 0 || !known) return null;
-  const at = ms(notifications.createdAt);
   const [rows, devices] = await Promise.all([
     db
       .select({
@@ -71,7 +70,8 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
         doneAt: notifications.doneAt,
         doneByUser: notifications.doneByUser,
         snoozedUntil: notifications.snoozedUntil,
-        createdAt: at,
+        createdAt: notifications.createdAt,
+        storedAt: micros(notifications.createdAt),
         updatedAt: notifications.updatedAt,
       })
       .from(notifications)
@@ -82,10 +82,10 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
           query.kind ? eq(notifications.kind, query.kind) : undefined,
           query.from ? gte(notifications.createdAt, query.from) : undefined,
           query.to ? lt(notifications.createdAt, query.to) : undefined,
-          olderThan(at, notifications.id, after),
+          olderThan(notifications.createdAt, notifications.id, after),
         ),
       )
-      .orderBy(desc(at), desc(notifications.id))
+      .orderBy(desc(notifications.createdAt), desc(notifications.id))
       .limit(query.limit + 1),
     // Never `token` nor `webKeys`: what a push is sent to.
     db
@@ -99,11 +99,13 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
       .orderBy(desc(pushDevices.lastSeenAt))
       .limit(MAX_PUSH_DEVICES),
   ]);
-  const page = pageOf(rows, query.limit, (n) => [n.createdAt, n.id]);
+  const items = rows.slice(0, query.limit);
+  const last = items.at(-1);
+  const next = last && rows.length > query.limit ? encodeCursor([last.storedAt, last.id]) : null;
   // ponytail: a notification's first push and the one held back while its person was looking are found by their
   // exact names, which the index on a job's name serves. A reminder's and a snooze's push are named by a time:
   // `GET /jobs?kind=push.send` lists them.
-  const names = page.items.flatMap((n) => [`${PUSH_JOB}:${n.id}`, `${PUSH_JOB}:${n.id}:held`]);
+  const names = items.flatMap((n) => [`${PUSH_JOB}:${n.id}`, `${PUSH_JOB}:${n.id}:held`]);
   const sent =
     names.length === 0
       ? []
@@ -112,7 +114,7 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
   for (const job of sent) getOrMake(pushes, job.dedupe?.split(":")[1] ?? "", () => []).push(jobOf(job));
 
   return {
-    notifications: page.items.map(({ source, actors, ...n }) => ({
+    notifications: items.map(({ storedAt: _storedAt, source, actors, ...n }) => ({
       ...n,
       kind: codeOf(n.kind),
       group: codeOf(n.group),
@@ -124,7 +126,7 @@ export async function operatorNotifications(db: Database, orgId: string, query: 
       push: pushes.get(n.id) ?? [],
     })),
     devices: devices.map((d) => ({ ...d, platform: codeOf(d.platform) })),
-    next: page.next,
+    next,
   };
 }
 

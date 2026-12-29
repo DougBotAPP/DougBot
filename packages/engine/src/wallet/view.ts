@@ -73,13 +73,17 @@ export interface WalletView {
  * Prices of the services that exist today, from the wallet's catalog (§3): the house voice by the minute, the house AI
  * by a million tokens (input; the output's is the catalog's too), the fixed IP by the month. Media has its catalog.
  */
-const LIST_PRICES: PerService<(deps: WalletViewDeps, orgId: string) => Promise<WalletPrice | null>> = {
-  "house-voice": async ({ wallet }) => {
-    const perMinute = (await wallet.media.catalog()).calls?.["qwen-live"]?.creditsPerMinute;
+type WalletCatalog = Awaited<ReturnType<DougWallet["media"]["catalog"]>>;
+
+const LIST_PRICES: PerService<
+  (deps: WalletViewDeps, orgId: string, catalog: WalletCatalog | null) => Promise<WalletPrice | null>
+> = {
+  "house-voice": async (_deps, _orgId, catalog) => {
+    const perMinute = catalog?.calls?.["qwen-live"]?.creditsPerMinute;
     return typeof perMinute === "number" ? { unit: "minute", credits: perMinute } : null;
   },
-  "house-ai": async ({ wallet }) => {
-    const perMillion = (await wallet.media.catalog()).ai?.["deepseek-flash"]?.creditsPerMillionTokens.input;
+  "house-ai": async (_deps, _orgId, catalog) => {
+    const perMillion = catalog?.ai?.["deepseek-flash"]?.creditsPerMillionTokens.input;
     return typeof perMillion === "number" ? { unit: "million_tokens", credits: perMillion } : null;
   },
   "fixed-ip": async ({ wallet }, orgId) => {
@@ -106,6 +110,10 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
   // A top-up seen here re-arms the low and empty notices and closes them (addendum 2026-12-06); only a service's use
   // tells them, so a workspace that never spends from the wallet never hears of it.
   if (balance !== null && walletLevel(balance) === "ok") wallet.observe(orgId, balance);
+  const usageByService = new Map<string, (typeof usage.services)[number]>();
+  for (const s of usage.services) {
+    if (!usageByService.has(s.service)) usageByService.set(s.service, s);
+  }
   const services = await Promise.all(
     WALLET_SERVICES.map(async (id): Promise<WalletServiceView> => {
       const [served, on, own, platform] = await Promise.all([
@@ -117,15 +125,16 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
       const hook = deps.price?.[id];
       const list = LIST_PRICES[id];
       const price = served
-        ? await quietly(hook ? hook(pricing, orgId) : list ? list(deps, orgId) : Promise.resolve(null), null)
+        ? await quietly(hook ? hook(pricing, orgId) : list ? list(deps, orgId, catalog) : Promise.resolve(null), null)
         : null;
+      const used = usageByService.get(id);
       return {
         id,
         served,
         on,
         paidBy: own ? "own" : platform ? "platform" : served && on ? "wallet" : "none",
-        monthCredits: usage.services.find((s) => s.service === id)?.credits ?? 0,
-        monthCalls: usage.services.find((s) => s.service === id)?.calls ?? 0,
+        monthCredits: used?.credits ?? 0,
+        monthCalls: used?.calls ?? 0,
         price,
       };
     }),

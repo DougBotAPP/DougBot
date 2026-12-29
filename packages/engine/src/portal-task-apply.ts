@@ -69,6 +69,15 @@ export async function resolveIssueIdForReview(
   review: { taskId?: string | null; portalCard?: string | null; channelId?: string | null },
 ): Promise<string | null> {
   if (review.taskId) return review.taskId;
+  // Probe the unique `conversation_channel_id` index before falling back to the unindexed JSONB `source->>'cardId'` scan.
+  if (review.channelId) {
+    const [byChannel] = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, review.channelId)))
+      .limit(1);
+    if (byChannel) return byChannel.id;
+  }
   if (review.portalCard) {
     const [byCard] = await db
       .select({ id: issues.id })
@@ -82,14 +91,6 @@ export async function resolveIssueIdForReview(
       )
       .limit(1);
     if (byCard) return byCard.id;
-  }
-  if (review.channelId) {
-    const [byChannel] = await db
-      .select({ id: issues.id })
-      .from(issues)
-      .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, review.channelId)))
-      .limit(1);
-    if (byChannel) return byChannel.id;
   }
   return null;
 }

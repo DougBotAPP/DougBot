@@ -123,11 +123,13 @@ export async function backupCardFiles(
   return rows;
 }
 
+const DEFAULT_BACKUP_LIST_LIMIT = 500;
+
 /** Lists recoverable backups for a workspace, optionally filtered by card or client (newest first). */
 export async function listCardFileBackups(
   db: Executor,
   orgId: string,
-  filter?: { cardId?: string; client?: string },
+  filter?: { cardId?: string; client?: string; limit?: number },
 ): Promise<PortalCardFileBackupRecord[]> {
   const conditions = [eq(portalCardFileBackups.orgId, orgId)];
   if (filter?.cardId) conditions.push(eq(portalCardFileBackups.cardId, filter.cardId));
@@ -136,7 +138,8 @@ export async function listCardFileBackups(
     .select()
     .from(portalCardFileBackups)
     .where(and(...conditions))
-    .orderBy(desc(portalCardFileBackups.createdAt));
+    .orderBy(desc(portalCardFileBackups.createdAt))
+    .limit(Math.max(1, filter?.limit ?? DEFAULT_BACKUP_LIST_LIMIT));
 }
 
 const VALID_TYPES = new Set<PortalType>(["reel", "carousel", "image", "story"]);
@@ -152,9 +155,21 @@ export async function restoreCardFiles(
   cardId: string,
   by?: string,
 ): Promise<{ card: PortalCard; restoredCount: number } | null> {
-  const backups = await listCardFileBackups(db, orgId, { cardId });
+  // Omit the heavy `cardSnapshot` JSONB from the bulk scan; fetch it only for `latest.id` if recreating a deleted card.
+  const backups = await db
+    .select({
+      id: portalCardFileBackups.id,
+      client: portalCardFileBackups.client,
+      cardTitle: portalCardFileBackups.cardTitle,
+      cardType: portalCardFileBackups.cardType,
+      artifactId: portalCardFileBackups.artifactId,
+      fileName: portalCardFileBackups.fileName,
+    })
+    .from(portalCardFileBackups)
+    .where(and(eq(portalCardFileBackups.orgId, orgId), eq(portalCardFileBackups.cardId, cardId)))
+    .orderBy(desc(portalCardFileBackups.createdAt));
   if (backups.length === 0) return null;
-  const latest = backups[0] as PortalCardFileBackupRecord;
+  const latest = backups[0] as (typeof backups)[number];
   const uniqueFiles = new Map<string, { id: string; name: string }>();
   for (const row of backups) {
     if (!uniqueFiles.has(row.artifactId)) {
@@ -174,7 +189,12 @@ export async function restoreCardFiles(
         ? await portal.updateCard(existing.id, { files: [...existing.files, ...missing] }, by)
         : existing;
   } else {
-    const snap = latest.cardSnapshot;
+    const [snapRow] = await db
+      .select({ cardSnapshot: portalCardFileBackups.cardSnapshot })
+      .from(portalCardFileBackups)
+      .where(and(eq(portalCardFileBackups.orgId, orgId), eq(portalCardFileBackups.id, latest.id)))
+      .limit(1);
+    const snap = snapRow?.cardSnapshot ?? {};
     const rawType = typeof snap.type === "string" ? snap.type : latest.cardType;
     const type: PortalType = VALID_TYPES.has(rawType as PortalType) ? (rawType as PortalType) : "image";
     card = await portal.createCard(
@@ -225,9 +245,13 @@ export async function safeDeleteCard(
   orgId: string,
   cardId: string,
   by?: string,
+  preloaded?: { card?: PortalCard | null; client?: string },
 ): Promise<void> {
   if (db) {
-    const existing = (await portal.cards().catch(() => [])).find((c) => c.id === cardId);
+    const existing =
+      preloaded && preloaded.card !== undefined
+        ? preloaded.card
+        : (await portal.cards(preloaded?.client).catch(() => [])).find((c) => c.id === cardId);
     if (existing && existing.files.length > 0) {
       await backupCardFiles(db, orgId, { card: existing, files: existing.files, reason: "card_deleted", by });
     }

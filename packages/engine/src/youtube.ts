@@ -53,6 +53,14 @@ function holder<T>() {
 
 const videos = holder<YouTubeVideo>();
 const pictures = holder<YouTubePicture>();
+const videoInFlight = new Map<string, Promise<YouTubeVideo | null>>();
+const pictureInFlight = new Map<string, Promise<YouTubePicture | null>>();
+let sharedOutboundFetch: typeof fetch | undefined;
+
+function defaultOutboundFetch(): typeof fetch {
+  sharedOutboundFetch ??= outboundFetch();
+  return sharedOutboundFetch;
+}
 
 /** Text from YouTube's answer, made plain and short: it is outside data shown as text. */
 function plain(raw: unknown, max: number): string | null {
@@ -88,25 +96,34 @@ export async function youtubeVideo(id: string, deps: WebPictureDeps = {}): Promi
   if (!YOUTUBE_VIDEO_ID.test(id)) return null;
   const held = videos.get(id);
   if (held) return held.value;
-  let video: YouTubeVideo | null = null;
-  try {
-    const open = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
-    const watch = `https://www.youtube.com/watch?v=${id}`;
-    const res = await open(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
-      headers: { accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-    });
-    if (res.ok) {
-      const body = (await readJson(res)) as { title?: unknown; author_name?: unknown } | null;
-      const title = plain(body?.title, TITLE_MAX);
-      if (title) video = { title, channel: plain(body?.author_name, CHANNEL_MAX) };
-    } else await res.body?.cancel().catch(() => undefined);
-  } catch {
-    video = null;
-  }
-  videos.set(id, video);
-  return video;
+  const running = videoInFlight.get(id);
+  if (running) return running;
+  const promise = (async (): Promise<YouTubeVideo | null> => {
+    let video: YouTubeVideo | null = null;
+    try {
+      const open =
+        deps.fetch ?? (deps.resolveHost ? outboundFetch({ resolveHost: deps.resolveHost }) : defaultOutboundFetch());
+      const watch = `https://www.youtube.com/watch?v=${id}`;
+      const res = await open(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
+        headers: { accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+      if (res.ok) {
+        const body = (await readJson(res)) as { title?: unknown; author_name?: unknown } | null;
+        const title = plain(body?.title, TITLE_MAX);
+        if (title) video = { title, channel: plain(body?.author_name, CHANNEL_MAX) };
+      } else await res.body?.cancel().catch(() => undefined);
+    } catch {
+      video = null;
+    }
+    videos.set(id, video);
+    return video;
+  })().finally(() => {
+    if (videoInFlight.get(id) === promise) videoInFlight.delete(id);
+  });
+  videoInFlight.set(id, promise);
+  return promise;
 }
 
 /** The video's picture (YouTube's 480×360), or null; kept like the title. */
@@ -114,19 +131,29 @@ export async function youtubePicture(id: string, deps: WebPictureDeps = {}): Pro
   if (!YOUTUBE_VIDEO_ID.test(id)) return null;
   const held = pictures.get(id);
   if (held) return held.value;
-  let picture: YouTubePicture | null = null;
-  try {
-    const got = await fetchWebPicture(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`, deps);
-    if (got.contentType !== "image/svg+xml") picture = { bytes: got.bytes, contentType: got.contentType };
-  } catch {
-    picture = null;
-  }
-  pictures.set(id, picture);
-  return picture;
+  const running = pictureInFlight.get(id);
+  if (running) return running;
+  const promise = (async (): Promise<YouTubePicture | null> => {
+    let picture: YouTubePicture | null = null;
+    try {
+      const got = await fetchWebPicture(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`, deps);
+      if (got.contentType !== "image/svg+xml") picture = { bytes: got.bytes, contentType: got.contentType };
+    } catch {
+      picture = null;
+    }
+    pictures.set(id, picture);
+    return picture;
+  })().finally(() => {
+    if (pictureInFlight.get(id) === promise) pictureInFlight.delete(id);
+  });
+  pictureInFlight.set(id, promise);
+  return promise;
 }
 
 /** Test seam. */
 export function forgetYouTube() {
   videos.clear();
   pictures.clear();
+  videoInFlight.clear();
+  pictureInFlight.clear();
 }

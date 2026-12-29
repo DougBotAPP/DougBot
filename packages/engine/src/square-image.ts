@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 /**
@@ -18,7 +18,7 @@ export function loadResvg(): Promise<ResvgModule | null> {
     try {
       const mod = await import("@resvg/resvg-wasm");
       const require = createRequire(import.meta.url);
-      await mod.initWasm(readFileSync(require.resolve("@resvg/resvg-wasm/index_bg.wasm"))).catch((error: unknown) => {
+      await mod.initWasm(await readFile(require.resolve("@resvg/resvg-wasm/index_bg.wasm"))).catch((error: unknown) => {
         // Loaded before by `enableSvgRasterizer`: the module is ready all the same.
         if (!String(error).includes("Already initialized")) throw error;
       });

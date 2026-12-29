@@ -2,13 +2,14 @@ import type { ApprovalPortal } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, lte, schema, sql } from "@dougbot/db";
 import type { AgendaTone } from "@dougbot/ui/blocks/spec";
 import { approvalActionTitle } from "../approval-action-title";
-import { portalColumnOf, portalToSchedule } from "../approval-portal";
+import { portalColumnOf } from "../approval-portal";
 import { listApprovals } from "../approvals";
 import { listProposals } from "../context/proposals";
 import { cutText } from "../format";
 import { assignedSql } from "../issue-assignees";
+import { getMembership } from "../organizations";
+import { readRefusal } from "../standing";
 import { taskSeenSql } from "../task-access";
-import { listVideoReviews } from "../video-reviews";
 import { whatsappAgentState } from "../whatsapp/agent";
 import { CALENDAR_EVENTS, type CalendarReader, type DayEvent, dayBounds } from "./google-calendar";
 import { type CardWords, cardLang } from "./words";
@@ -88,13 +89,40 @@ export function sectorDay(at: Date, zone: string) {
 
 /** WhatsApp: the new messages on the numbers the person answers, and the conversation that needs them most. */
 async function whatsapp(q: SectorInput): Promise<SectorCard | null> {
-  const accounts = (
-    await q.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, q.orgId))
-  ).filter((a) => a.people.includes(q.personId));
+  const waAccounts = schema.whatsappAccounts;
+  const accounts = await q.db
+    .select({
+      id: waAccounts.id,
+      label: waAccounts.label,
+      agentId: waAccounts.agentId,
+      agentOn: waAccounts.agentOn,
+      agentMode: waAccounts.agentMode,
+      agentQuietMinutes: waAccounts.agentQuietMinutes,
+      teamDoug: waAccounts.teamDoug,
+    })
+    .from(waAccounts)
+    .where(and(eq(waAccounts.orgId, q.orgId), sql`${q.personId} = any(${waAccounts.people})`));
   if (accounts.length === 0) return null;
   const chats = schema.whatsappChats;
   const rows = await q.db
-    .select()
+    .select({
+      id: chats.id,
+      accountId: chats.accountId,
+      jid: chats.jid,
+      name: chats.name,
+      group: chats.group,
+      lastAt: chats.lastAt,
+      lastText: chats.lastText,
+      lastFromMe: chats.lastFromMe,
+      unread: chats.unread,
+      ignored: chats.ignored,
+      agentOff: chats.agentOff,
+      needsPerson: chats.needsPerson,
+      personAt: chats.personAt,
+      agentNote: chats.agentNote,
+      memberUserId: chats.memberUserId,
+      pausedUntil: chats.pausedUntil,
+    })
     .from(chats)
     .where(
       and(
@@ -111,7 +139,8 @@ async function whatsapp(q: SectorInput): Promise<SectorCard | null> {
     .limit(50);
   const total = rows.reduce((n, r) => n + r.unread, 0);
   if (total === 0) return null;
-  const accountOf = (id: string) => accounts.find((a) => a.id === id);
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const accountOf = (id: string) => accountById.get(id);
   // The one nobody is answering: no agent on it, or the agent off, quiet or handed to a person.
   const waiting = rows.find((r) => {
     const account = accountOf(r.accountId);
@@ -349,9 +378,33 @@ async function tasks(q: SectorInput): Promise<SectorCard | null> {
 
 /** Revisão: pieces the agents sent that wait for the team's review. */
 async function review(q: SectorInput): Promise<SectorCard | null> {
-  const list = (await listVideoReviews({ db: q.db }, q.personId, q.orgId)).filter(
-    (r) => r.status === "in_review" && r.sender?.id !== q.personId && !r.dismissed,
-  );
+  const membership = await getMembership(q.db, q.personId, q.orgId);
+  if (!membership || readRefusal(membership.standing) !== null) return null;
+  const { videoReviews, videoReviewDismissals } = schema;
+  const list = await q.db
+    .select({
+      id: videoReviews.id,
+      title: videoReviews.title,
+      version: videoReviews.version,
+      updatedAt: videoReviews.updatedAt,
+    })
+    .from(videoReviews)
+    .where(
+      and(
+        eq(videoReviews.orgId, q.orgId),
+        eq(videoReviews.status, "in_review"),
+        sql`${videoReviews.senderUserId} is distinct from ${q.personId}`,
+        sql`not exists (
+          select 1 from ${videoReviewDismissals} d
+          where d.org_id = ${videoReviews.orgId}
+            and d.user_id = ${q.personId}
+            and d.review_id = ${videoReviews.id}
+            and d.version = ${videoReviews.version}
+        )`,
+      ),
+    )
+    .orderBy(desc(videoReviews.updatedAt))
+    .limit(200);
   if (list.length === 0) return null;
   const w = q.words;
   const first = list[0];
@@ -361,7 +414,7 @@ async function review(q: SectorInput): Promise<SectorCard | null> {
     title: w.review,
     count: list.length,
     key: `newest:${first.id}:${first.version}`,
-    urgent: new Date(first.updatedAt) > q.since,
+    urgent: first.updatedAt > q.since,
     spec: {
       parts: [
         source("review", w.review, w.waitingCount(list.length)),
@@ -377,7 +430,8 @@ async function review(q: SectorInput): Promise<SectorCard | null> {
 async function portal(q: SectorInput): Promise<SectorCard | null> {
   // Resolved per workspace by `cards.ts` (`portalOf`, ADR doug-0214).
   if (!q.portal) return null;
-  const [toSchedule, items] = await Promise.all([portalToSchedule(q.portal), q.portal.items()]);
+  const items = await q.portal.items();
+  const toSchedule = items.filter((item) => item.status === "approved" && !item.released);
   const adjusting = items.filter((i) => portalColumnOf(i) === "adjusting");
   const count = toSchedule.length + adjusting.length;
   if (count === 0) return null;

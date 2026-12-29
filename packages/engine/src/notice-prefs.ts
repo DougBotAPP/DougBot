@@ -1,5 +1,5 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import type { NotificationKind } from "./notifications";
 import { requirePermission } from "./organizations";
 
@@ -69,13 +69,25 @@ export const NOTICE_DEFAULTS: Record<NoticeCategory, boolean> = {
 
 export type NoticePrefs = Partial<Record<NoticeCategory, boolean>>;
 
+const NOTICE_CATEGORY_SET: ReadonlySet<string> = new Set(NOTICE_CATEGORIES);
+
+const KIND_TO_CATEGORY: ReadonlyMap<string, NoticeCategory> = (() => {
+  const map = new Map<string, NoticeCategory>();
+  for (const category of NOTICE_CATEGORIES) {
+    for (const kind of NOTICE_KINDS[category]) {
+      if (!map.has(kind)) map.set(kind, category);
+    }
+  }
+  return map;
+})();
+
 const isCategory = (value: unknown): value is NoticeCategory =>
-  typeof value === "string" && (NOTICE_CATEGORIES as readonly string[]).includes(value);
+  typeof value === "string" && NOTICE_CATEGORY_SET.has(value);
 
 /** The category a notification falls in; null for kinds that never notify a device (the inbox shows them). */
 export function noticeCategoryOf(kind: string, waiting: boolean): NoticeCategory | null {
   if (waiting) return "waiting";
-  return NOTICE_CATEGORIES.find((c) => (NOTICE_KINDS[c] as readonly string[]).includes(kind)) ?? null;
+  return KIND_TO_CATEGORY.get(kind) ?? null;
 }
 
 /** Whether this notification reaches the person's devices, given their choices. */
@@ -92,12 +104,25 @@ export function noticePrefsOf(raw: unknown): NoticePrefs {
   return out;
 }
 
-export async function readNoticePrefs(db: Database, orgId: string, userId: string): Promise<NoticePrefs> {
+/** Shared cache payload shape with `notifications.ts` under `${orgId}:noticePrefs:${userId}`. */
+type CachedNoticePrefs = { ok: true; prefs: unknown } | { ok: false };
+
+async function loadNoticePrefsRow(db: Database, orgId: string, userId: string): Promise<CachedNoticePrefs> {
   const [row] = await db
     .select({ prefs: organizationMembers.noticePrefs })
     .from(organizationMembers)
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  return noticePrefsOf(row?.prefs);
+  return row ? { ok: true, prefs: row.prefs } : { ok: false };
+}
+
+export async function readNoticePrefs(db: Database, orgId: string, userId: string): Promise<NoticePrefs> {
+  const entry =
+    cachesEnabled() && !("rollback" in db)
+      ? ((await caches.orgResources.getOrLoad(`${orgId}:noticePrefs:${userId}`, () =>
+          loadNoticePrefsRow(db, orgId, userId),
+        )) as CachedNoticePrefs)
+      : await loadNoticePrefsRow(db, orgId, userId);
+  return entry.ok ? noticePrefsOf(entry.prefs) : {};
 }
 
 export interface NoticePrefsView {
@@ -106,17 +131,21 @@ export interface NoticePrefsView {
   phones: number;
 }
 
-/** The person's choices in this workspace, every category in order, and how many phones they have. */
-export async function noticePrefsView(db: Database, orgId: string, userId: string): Promise<NoticePrefsView> {
-  await requirePermission(db, userId, orgId, "read");
-  const prefs = await readNoticePrefs(db, orgId, userId);
+async function countUserPhones(db: Database, userId: string): Promise<number> {
   const [phones] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(pushDevices)
     .where(and(eq(pushDevices.userId, userId), sql`${pushDevices.platform} <> 'web'`));
+  return phones?.n ?? 0;
+}
+
+/** The person's choices in this workspace, every category in order, and how many phones they have. */
+export async function noticePrefsView(db: Database, orgId: string, userId: string): Promise<NoticePrefsView> {
+  await requirePermission(db, userId, orgId, "read");
+  const [prefs, phones] = await Promise.all([readNoticePrefs(db, orgId, userId), countUserPhones(db, userId)]);
   return {
     categories: NOTICE_CATEGORIES.map((id) => ({ id, on: prefs[id] ?? NOTICE_DEFAULTS[id] })),
-    phones: phones?.n ?? 0,
+    phones,
   };
 }
 
@@ -129,12 +158,20 @@ export async function setNoticePref(
   on: boolean,
 ): Promise<NoticePrefsView> {
   await requirePermission(db, userId, orgId, "read");
-  await db
-    .update(organizationMembers)
-    .set({
-      noticePrefs: sql`${organizationMembers.noticePrefs} || jsonb_build_object(${category}::text, ${on}::boolean)`,
-    })
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
+  const [[updated], phones] = await Promise.all([
+    db
+      .update(organizationMembers)
+      .set({
+        noticePrefs: sql`${organizationMembers.noticePrefs} || jsonb_build_object(${category}::text, ${on}::boolean)`,
+      })
+      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
+      .returning({ prefs: organizationMembers.noticePrefs }),
+    countUserPhones(db, userId),
+  ]);
   caches.orgResources.delete(`${orgId}:noticePrefs:${userId}`);
-  return noticePrefsView(db, orgId, userId);
+  const prefs = noticePrefsOf(updated?.prefs);
+  return {
+    categories: NOTICE_CATEGORIES.map((id) => ({ id, on: prefs[id] ?? NOTICE_DEFAULTS[id] })),
+    phones,
+  };
 }
