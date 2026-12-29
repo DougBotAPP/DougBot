@@ -169,8 +169,27 @@ export class AskStore {
 
   /** The screen's look: which waiting requests are out of view (their cards outside the band, or not drawn). */
   setHidden(ids: Iterable<string>) {
+    if (this.measured && this.hidden.size === 0 && Array.isArray(ids) && ids.length === 0) return;
+    if (this.measured && ids instanceof Set && ids.size === this.hidden.size) {
+      let same = true;
+      for (const id of ids) {
+        if (!this.hidden.has(id)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
     const next = new Set(ids);
-    const same = this.measured && next.size === this.hidden.size && [...next].every((id) => this.hidden.has(id));
+    let same = this.measured && next.size === this.hidden.size;
+    if (same) {
+      for (const id of next) {
+        if (!this.hidden.has(id)) {
+          same = false;
+          break;
+        }
+      }
+    }
     this.measured = true;
     if (same) return;
     this.hidden = next;
@@ -187,11 +206,16 @@ export class AskStore {
   }
 
   private update() {
-    const out = this.measured
-      ? [...this.asks.values()].filter((a) => this.hidden.has(a.id)).sort((a, b) => a.order - b.order)
-      : [];
-    const first = out[0];
-    const next = first ? { ask: first, more: out.length - 1 } : null;
+    let best: PendingAsk | undefined;
+    let count = 0;
+    if (this.measured && this.hidden.size > 0) {
+      for (const a of this.asks.values()) {
+        if (!this.hidden.has(a.id)) continue;
+        count += 1;
+        if (!best || a.order < best.order) best = a;
+      }
+    }
+    const next = best ? { ask: best, more: count - 1 } : null;
     const prev = this.away;
     const same =
       prev === next ||
@@ -211,24 +235,23 @@ export class AskStore {
 
 // ── What a message asks ──────────────────────────────────────────────────────
 
-/** The keys of `meta` a request comes in (what they hold is the probes' to read). */
-const ASK_KEYS = [
-  "approvalId",
-  "question",
-  "secretRequest",
-  "browserHandoff",
-  "actionCard",
-  "proposalId",
-  "memoryUpdates",
-] as const;
-
 /**
  * Whether a message may carry a request, by its keys alone: cheap enough to run over every loaded message whenever
  * the list changes.
  */
 export function mayAsk(m: Pick<Message, "author" | "meta">): boolean {
+  if (m.author.type !== "agent") return false;
   const meta = m.meta;
-  return m.author.type === "agent" && meta !== undefined && ASK_KEYS.some((key) => Boolean(meta[key]));
+  if (!meta) return false;
+  return Boolean(
+    meta.approvalId ||
+      meta.question ||
+      meta.secretRequest ||
+      meta.browserHandoff ||
+      meta.actionCard ||
+      meta.proposalId ||
+      meta.memoryUpdates,
+  );
 }
 
 export { secretRequestOf } from "@dougbot/client/lib/secret-requests";

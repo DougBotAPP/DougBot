@@ -8,6 +8,9 @@ import { useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { usePortalFailed, usePortalWords } from "./hooks";
 
+/** Raw byte limit corresponding to `PHOTO_MAX_BASE64`, checked before reading large files into JS base64 heap. */
+export const PHOTO_MAX_BYTES = Math.floor((PHOTO_MAX_BASE64 * 3) / 4);
+
 /**
  * Changing a portal client's logo from the phone ("Trocar logo"): from the photo library with the system's square
  * crop preview, or a picture from Files (the server cuts it square, `squareLogo`), or taking it away. Every way says
@@ -60,7 +63,13 @@ export function useClientLogo(client: string) {
       });
       const asset = res.canceled ? null : res.assets[0];
       if (!asset) return;
-      const base64 = await new File(asset.uri).base64();
+      const file = new File(asset.uri);
+      const bytes = asset.size ?? file.size;
+      if (typeof bytes === "number" && bytes > PHOTO_MAX_BYTES) {
+        toast({ title: e.pictureTooBig, icon: "x" });
+        return;
+      }
+      const base64 = await file.base64();
       await send(base64, photoContentType(asset.mimeType, asset.name, base64));
     } catch (error) {
       fail(error);

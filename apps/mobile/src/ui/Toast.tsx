@@ -1,6 +1,15 @@
 import { toastNod } from "@dougbot/ui/motion/micro";
 import { LinearGradient } from "expo-linear-gradient";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -95,24 +104,63 @@ export function useToast(): ToastFn {
   return useContext(ToastContext) ?? noop;
 }
 
+type ToastItem = ToastInput & { key: number };
+
+interface ToastStore {
+  show: ToastFn;
+  dismiss: (key: number) => void;
+  getSnapshot: () => ToastItem | null;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createToastStore(): ToastStore {
+  let current: ToastItem | null = null;
+  let counter = 0;
+  const listeners = new Set<() => void>();
+  const emit = () => {
+    for (const listener of listeners) listener();
+  };
+  return {
+    show(input) {
+      counter += 1;
+      current = { ...input, key: counter };
+      emit();
+    },
+    dismiss(key) {
+      if (current?.key !== key) return;
+      current = null;
+      emit();
+    },
+    getSnapshot: () => current,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/** Isolated leaf overlay: only this subtree re-renders when a toast shows or leaves, never `ToastHost` or `{children}`. */
+function ToastOverlay({ store }: { store: ToastStore }) {
+  const current = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const key = current?.key;
+  const onDone = useCallback(() => {
+    if (key !== undefined) store.dismiss(key);
+  }, [store, key]);
+  if (!current) return null;
+  return <ToastView key={current.key} item={current} onDone={onDone} />;
+}
+
 /** Provides `useToast` and draws the toast above everything (place it once, near the root). */
 export function ToastHost({ children }: { children?: ReactNode }) {
-  const [current, setCurrent] = useState<(ToastInput & { key: number }) | null>(null);
-  const counter = useRef(0);
-  const toast = useCallback<ToastFn>((input) => {
-    counter.current += 1;
-    setCurrent({ ...input, key: counter.current });
-  }, []);
+  const storeRef = useRef<ToastStore | null>(null);
+  if (!storeRef.current) storeRef.current = createToastStore();
+  const store = storeRef.current;
   return (
-    <ToastContext.Provider value={toast}>
+    <ToastContext.Provider value={store.show}>
       {children}
-      {current ? (
-        <ToastView
-          key={current.key}
-          item={current}
-          onDone={() => setCurrent((prev) => (prev?.key === current.key ? null : prev))}
-        />
-      ) : null}
+      <ToastOverlay store={store} />
     </ToastContext.Provider>
   );
 }
