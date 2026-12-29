@@ -87,6 +87,11 @@ const defaultTimers: Timers = {
 };
 
 export const BACKOFF_MS = [500, 1000, 2000, 5000, 10_000];
+/**
+ * Share (±) of each reconnect and subscribe-retry wait randomized so clients dropped together by a restart or pub/sub
+ * gap don't reconnect in lockstep (matching `LIVE_BACKOFF_JITTER`).
+ */
+export const BACKOFF_JITTER = 0.25;
 /** How long after a notification its message's own `message.created` may still come (it is normally first). */
 export const MISSED_MESSAGE_GRACE_MS = 3000;
 /** How many `message.created` ids are remembered for that check. */
@@ -191,6 +196,8 @@ export class RealtimeConnection {
   /** Channels the server confirmed on this socket. */
   private readonly confirmed = new Set<string>();
   private readonly retries = new Map<string, { timer: unknown; attempt: number }>();
+  /** Pending `checkHeard` grace timers keyed by messageId, cleared when heard or on socket loss / `stop()`. */
+  private readonly heardTimers = new Map<string, unknown>();
   /** Recent `message.created` ids, oldest first. */
   private readonly heard = new Set<string>();
   private everOpened = false;
@@ -206,6 +213,13 @@ export class RealtimeConnection {
       /** How long after a ping with nothing heard back the socket counts as dead and is replaced. */
       pongTimeoutMs?: number;
       backoffMs?: number[];
+      /**
+       * Share (±) of each backoff wait randomized (`BACKOFF_JITTER` by default; `0` when custom `backoffMs` is passed
+       * without an explicit `backoffJitter`, keeping deterministic timer tests exact).
+       */
+      backoffJitter?: number;
+      /** Random source in [0, 1) for backoff jitter; `Math.random` by default. */
+      random?: () => number;
       /**
        * Watched browsers' pictures as bytes on a frame socket each (ADR 0040 §7.1); default true. The phone says no:
        * React Native hands binary messages to JS as base64 decoded in JS, and its image view takes the server's
@@ -674,6 +688,11 @@ export class RealtimeConnection {
     } else if (frame.type === "event") {
       if (frame.event.type === "message.created") {
         this.heard.add(frame.event.messageId);
+        const pendingHeard = this.heardTimers.get(frame.event.messageId);
+        if (pendingHeard !== undefined) {
+          this.timers.clearTimeout(pendingHeard);
+          this.heardTimers.delete(frame.event.messageId);
+        }
         if (this.heard.size > HEARD_LIMIT) this.heard.delete(this.heard.values().next().value as string);
       }
       // "lê na próxima pausa" / "leu" under your messages: one store for every screen (`useSteerState`).
@@ -705,13 +724,38 @@ export class RealtimeConnection {
     if (event.type !== "notification.upserted" || !("notification" in event)) return;
     const { source, readAt } = event.notification;
     const { channelId, messageId } = source;
-    if (!channelId || !messageId || readAt || !this.listeners.has(channelId) || this.heard.has(messageId)) return;
-    this.timers.setTimeout(() => {
-      if (this.heard.has(messageId) || !this.listeners.has(channelId)) return;
+    if (
+      !channelId ||
+      !messageId ||
+      readAt ||
+      !this.listeners.has(channelId) ||
+      this.heard.has(messageId) ||
+      this.heardTimers.has(messageId)
+    )
+      return;
+    let fired = false;
+    const timer = this.timers.setTimeout(() => {
+      fired = true;
+      this.heardTimers.delete(messageId);
+      if (this.stopped || this.heard.has(messageId) || !this.listeners.has(channelId)) return;
       this.confirmed.delete(channelId);
       this.send({ type: "unsubscribe", channelId });
       this.send({ type: "subscribe", channelId });
     }, MISSED_MESSAGE_GRACE_MS);
+    if (!fired) this.heardTimers.set(messageId, timer);
+  }
+
+  private jittered(base: number): number {
+    if (base <= 0) return 0;
+    const jitter =
+      this.options.backoffJitter !== undefined
+        ? Math.min(1, Math.max(0, this.options.backoffJitter))
+        : this.options.backoffMs !== undefined
+          ? 0
+          : BACKOFF_JITTER;
+    if (jitter === 0) return base;
+    const rand = (this.options.random ?? Math.random)();
+    return Math.max(1, Math.round(base * (1 + jitter * (rand * 2 - 1))));
   }
 
   private clearRetry(channelId: string) {
@@ -729,10 +773,13 @@ export class RealtimeConnection {
     const backoff = this.options.backoffMs ?? BACKOFF_MS;
     if (attempt >= backoff.length) return;
     const entry = { attempt: attempt + 1, timer: null as unknown };
-    entry.timer = this.timers.setTimeout(() => {
-      entry.timer = null;
-      if (this.listeners.has(channelId)) this.send({ type: "subscribe", channelId });
-    }, backoff[attempt] ?? 10_000);
+    entry.timer = this.timers.setTimeout(
+      () => {
+        entry.timer = null;
+        if (this.listeners.has(channelId)) this.send({ type: "subscribe", channelId });
+      },
+      this.jittered(backoff[attempt] ?? 10_000),
+    );
     this.retries.set(channelId, entry);
   }
 
@@ -742,7 +789,7 @@ export class RealtimeConnection {
 
   private scheduleReconnect() {
     const backoff = this.options.backoffMs ?? BACKOFF_MS;
-    const delay = backoff[Math.min(this.attempt, backoff.length - 1)] ?? 10_000;
+    const delay = this.jittered(backoff[Math.min(this.attempt, backoff.length - 1)] ?? 10_000);
     this.attempt++;
     this.setStatus("reconnecting");
     this.retryTimer = this.timers.setTimeout(() => {
@@ -766,6 +813,8 @@ export class RealtimeConnection {
     this.pongTimer = null;
     for (const retry of this.retries.values()) if (retry.timer !== null) this.timers.clearTimeout(retry.timer);
     this.retries.clear();
+    for (const timer of this.heardTimers.values()) this.timers.clearTimeout(timer);
+    this.heardTimers.clear();
   }
 
   private setStatus(status: ConnectionStatus) {

@@ -36,8 +36,20 @@ export interface EnqueueInput {
   maxAttempts?: number;
 }
 
+type OutboxEnqueueListener = (kind: string, immediate: boolean) => void;
+const enqueueListeners = new Set<OutboxEnqueueListener>();
+
+/** Subscribes to newly enqueued outbox rows in this process so workers wake local or peer pumps immediately. */
+export function subscribeOutboxEnqueue(listener: OutboxEnqueueListener): () => void {
+  enqueueListeners.add(listener);
+  return () => {
+    enqueueListeners.delete(listener);
+  };
+}
+
 /** Answers whether the row was written: a job whose key another one already holds is not (`false`). */
 export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolean> {
+  const runAt = input.runAt ?? new Date();
   const rows = await db
     .insert(outbox)
     .values({
@@ -45,11 +57,21 @@ export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolea
       kind: input.kind,
       payload: input.payload,
       dedupeKey: input.dedupeKey,
-      nextAttemptAt: input.runAt ?? new Date(),
+      nextAttemptAt: runAt,
       maxAttempts: input.maxAttempts ?? 8,
     })
     .onConflictDoNothing()
     .returning({ id: outbox.id });
+  if (rows.length > 0 && enqueueListeners.size > 0) {
+    const immediate = !input.runAt || runAt.getTime() <= Date.now() + 50;
+    for (const listener of enqueueListeners) {
+      try {
+        listener(input.kind, immediate);
+      } catch {
+        // A broken wake listener must never abort the caller's enqueue.
+      }
+    }
+  }
   return rows.length > 0;
 }
 
@@ -607,9 +629,21 @@ export async function processOutbox(db: Database, handlers: JobHandlers, options
   return jobs.length;
 }
 
+export interface SlotFreeInfo {
+  kind: string;
+  long: boolean;
+  background: boolean;
+  /** True when the pump or this job's lane was at capacity right before this slot freed. */
+  wasFull: boolean;
+}
+
 export interface OutboxPump {
   /** Claims as many due jobs as there are free slots and starts them; returns how many it started. */
   pump(): Promise<number>;
+  /** True if the most recent `pump()` may have left additional claimable work behind (e.g. expired-attempt drops). */
+  mayHaveMore(): boolean;
+  /** True when local slots for `kind` (or any lane when omitted) are currently saturated. */
+  saturated(kind?: string): boolean;
   /** Jobs running now. */
   inFlight(): number;
   /** Long jobs (`LONG_JOB_KINDS`) running now, background ones included. */
@@ -831,7 +865,7 @@ export function createOutboxPump(
     memoryBytes?: number;
     /** What counts against `memoryBytes` now (a container's whole use); null or absent: this process's own memory. */
     memoryHeld?: () => number | null;
-    onSlotFree?: () => void;
+    onSlotFree?: (info: SlotFreeInfo) => void;
     /**
      * While true, no long job is claimed (`LONG_JOB_KINDS`): a server about to restart leaves agents' work to the
      * next instance and only finishes what it holds (ADR doug-0005). Quick jobs go on.
@@ -852,6 +886,7 @@ export function createOutboxPump(
     : limits.lanes.long;
   let importing = 0;
   let claiming = false;
+  let lastMayHaveMore = false;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
   const peak: LaneSlots = { quick: 0, long: 0 };
@@ -860,18 +895,46 @@ export function createOutboxPump(
     if (name === "queue_wait_ms") waits[attrs.background ? "background" : attrs.long ? "long" : "quick"].push(ms);
     options.onTiming?.(name, ms, attrs);
   };
+  const isSaturated = (kind?: string): boolean => {
+    const quickRunning = running.size - longRunning;
+    const totalFull = slots.quick + slots.long - quickRunning - Math.min(longRunning, slots.long) <= 0;
+    if (totalFull) return true;
+    if (!kind) {
+      return (
+        quickRunning >= limits.lanes.quick ||
+        longRunning >= slots.long ||
+        backgroundRunning >= backgroundSlotsOf(slots.long) ||
+        options.holdLong?.() === true
+      );
+    }
+    if (LONG_KINDS.has(kind)) {
+      if (options.holdLong?.() === true || longRunning >= slots.long) return true;
+      if (kind === TEAM_IMPORT && importing >= importLimit) return true;
+      if (BACKGROUND_KINDS.has(kind) && backgroundRunning >= backgroundSlotsOf(slots.long)) return true;
+      return false;
+    }
+    return quickRunning >= limits.lanes.quick;
+  };
   return {
     async pump() {
       const quickRunning = running.size - longRunning;
       // Runs the long lane shed while they ran (`MEMORY_SHED_AT`) hold none of the quick lane's slots.
       const free = slots.quick + slots.long - quickRunning - Math.min(longRunning, slots.long);
-      if (free <= 0 || claiming) return 0;
+      if (free <= 0 || claiming) {
+        lastMayHaveMore = false;
+        return 0;
+      }
       const held = options.holdLong?.() === true;
       let jobs: ClaimedJob[];
+      let droppedExpired = 0;
       claiming = true;
       try {
         jobs = await claimJobs(db, {
           ...options,
+          onError: (job, error, outcome) => {
+            if (outcome === "failed" && error instanceof Error && error.message === LEASE_LOST) droppedExpired++;
+            options.onError?.(job, error, outcome);
+          },
           onTiming,
           batchSize: free,
           maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
@@ -882,6 +945,7 @@ export function createOutboxPump(
       } finally {
         claiming = false;
       }
+      lastMayHaveMore = jobs.length > 0 && (jobs.length >= free || droppedExpired > 0);
       for (const job of jobs) {
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
@@ -889,11 +953,18 @@ export function createOutboxPump(
         const p: Promise<void> = runJob(db, handlers, job, options)
           .then(() => undefined)
           .finally(() => {
+            const curQuick = running.size - longRunning;
+            const wasFull =
+              slots.quick + slots.long - curQuick - Math.min(longRunning, slots.long) <= 0 ||
+              (job.long && longRunning >= slots.long) ||
+              (job.background && backgroundRunning >= backgroundSlotsOf(slots.long)) ||
+              (!job.long && curQuick >= limits.lanes.quick) ||
+              (job.kind === TEAM_IMPORT && importing >= importLimit);
             running.delete(p);
             if (job.long) longRunning--;
             if (job.background) backgroundRunning--;
             if (job.kind === TEAM_IMPORT) importing--;
-            options.onSlotFree?.();
+            options.onSlotFree?.({ kind: job.kind, long: job.long, background: job.background, wasFull });
           });
         running.add(p);
       }
@@ -901,6 +972,8 @@ export function createOutboxPump(
       peak.long = Math.max(peak.long, longRunning);
       return jobs.length;
     },
+    mayHaveMore: () => lastMayHaveMore,
+    saturated: isSaturated,
     inFlight: () => running.size,
     longInFlight: () => longRunning,
     async idle() {

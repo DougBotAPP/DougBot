@@ -115,29 +115,34 @@ export function useUserEvents() {
         void qc.invalidateQueries({ queryKey: callKeys.myNumber });
       }
     });
-    // Missed while offline: the inbox, its badge and the requests catch up.
+    // Missed while offline: `RealtimeProvider` already runs `catchUpWorkspace(qc, true)` on reconnect (marking every
+    // query stale and refetching `/boot` + active screens). Only invalidate keys not already marked stale or fetching
+    // so reconnects don't cancel in-flight catch-up reads or fire 13 overlapping invalidations.
     const offReconnect = connection.onReconnect(() => {
-      void qc.invalidateQueries({ queryKey: keys.notifications(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
-      // The organization's standing may have changed meanwhile (the suspended screen), and so may the workspace's
-      // computer on its way, the computers and the agents' screens.
-      void qc.invalidateQueries({ queryKey: keys.me });
-      void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentDesktops(orgId) });
-      // The groups of agents someone changed meanwhile.
-      void qc.invalidateQueries({ queryKey: keys.agentGroups(orgId) });
-      // Boards and widgets that changed meanwhile.
-      void qc.invalidateQueries({ queryKey: keys.dashboards(orgId) });
-      // The Drive, the Wiki, the calendar, the routines and the invitations someone changed meanwhile.
-      for (const key of [
+      const reconnectKeys = [
+        keys.notifications(orgId),
+        keys.approvals(orgId),
+        keys.me,
+        keys.computerSetup(orgId),
+        keys.machines(orgId),
+        keys.agentDesktops(orgId),
+        keys.agentGroups(orgId),
+        keys.dashboards(orgId),
         keys.artifacts(orgId),
         keys.wiki(orgId),
         keys.calendar(orgId),
         keys.routines(orgId),
         keys.invitations(orgId),
-      ])
-        void qc.invalidateQueries({ queryKey: key });
+      ];
+      for (const queryKey of reconnectKeys) {
+        void qc.invalidateQueries(
+          {
+            queryKey,
+            predicate: (q) => !q.state.isInvalidated && q.state.fetchStatus !== "fetching",
+          },
+          { cancelRefetch: false },
+        );
+      }
     });
     return () => {
       offUser();

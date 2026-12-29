@@ -946,6 +946,12 @@ export function chatRoutes(deps: AppDeps) {
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       const started = performance.now();
       let message: MessageView;
+      let woke = false;
+      const wakeOnce = () => {
+        if (woke) return;
+        woke = true;
+        deps.wakeWorkers?.();
+      };
       try {
         message = await postPersonMessage(
           {
@@ -962,6 +968,8 @@ export function chatRoutes(deps: AppDeps) {
             ...(fromExtensionPanel(c.req.raw.headers) ? { fromBrowser: true } : {}),
             origin: "app",
           },
+          // Wake workers right after the DB commit instead of waiting behind post-commit awaits.
+          { onCommitted: wakeOnce },
         );
       } catch (error) {
         // A GIF or sticker that can't go (ADR 0091): the request was fine, what it names can't be sent.
@@ -970,8 +978,8 @@ export function chatRoutes(deps: AppDeps) {
         }
         throw error;
       }
-      // Wake the workers now (router, runs, indexing) instead of waiting for the poll.
-      deps.wakeWorkers?.();
+      // Fallback when `postPersonMessage` returned without invoking `onCommitted` (no-op if already woken).
+      wakeOnce();
       // post → `message.created` published (the commit and the event happen inside postPersonMessage).
       c.header("server-timing", `created;dur=${(performance.now() - started).toFixed(1)}`);
       return c.json(message, 201);

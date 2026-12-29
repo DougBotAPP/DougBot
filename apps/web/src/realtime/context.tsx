@@ -542,6 +542,31 @@ export function budgetAlert(t: TFunction, locale: string, event: BudgetEvent, ag
     : t("budget.warning", { name: agentName, percent: formatPercent(locale, event.percent) });
 }
 
+/** Window after a workspace-wide reconnect `catchUpWorkspace` during which `onSubscribed` skips duplicate HTTP list fetches. */
+const RECONNECT_CATCHUP_COALESCE_MS = 2_000;
+/** Timestamp of the most recent reconnect `catchUpWorkspace` triggered on each `RealtimeConnection`. */
+const lastReconnectCatchUpAt = new WeakMap<RealtimeConnection, number>();
+/** In-flight whole-channel `reconcileChannelRuns` promises keyed by `orgId:channelId` so channel + thread share one read. */
+const inFlightReconcile = new Map<string, Promise<boolean>>();
+
+function channelRefreshedByReconnect(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  channelId: string,
+  reconnectAt: number,
+): boolean {
+  if (reconnectAt <= 0 || Date.now() - reconnectAt >= RECONNECT_CATCHUP_COALESCE_MS) return false;
+  const queries = qc.getQueryCache().findAll({
+    queryKey: ["org", orgId, "channel", channelId],
+    type: "active",
+    predicate: (q) => q.queryKey[4] === "messages" || q.queryKey[4] === "thread",
+  });
+  if (queries.length === 0) return false;
+  return queries.every(
+    (q) => q.state.status !== "error" && (q.state.fetchStatus === "fetching" || q.state.dataUpdatedAt >= reconnectAt),
+  );
+}
+
 function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams: StreamsStore) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -567,6 +592,8 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       countReconnect();
       // Reactions heard live may be stale now: the refetched message lists carry them again.
       qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
+      // Record reconnect catch-up timestamp so `useChannelRealtime`'s `onSubscribed` skips duplicating open list reads.
+      lastReconnectCatchUpAt.set(conn, Date.now());
       // Nothing sent while the socket was down reached this tab: what is on screen reads again now (the first-screen
       // lists in one `boot`), the rest when it is shown.
       void catchUpWorkspace(qc, true);
@@ -1020,41 +1047,53 @@ export async function reconcileChannelRuns(
   runIds?: string[],
   qc?: ReturnType<typeof useQueryClient>,
 ): Promise<boolean> {
-  const live = runsInChannel(store.get().streams, channelId).filter(
-    (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
-  );
-  const askedAt = Date.now();
-  const active = await api.agents.activeRuns(orgId, channelId).catch(() => undefined);
-  if (active === undefined) return false;
-  if (active) {
-    if (runIds) {
-      const known = new Set(active.map((a) => a.runId));
-      for (const r of live) if (!known.has(r.runId)) store.dismiss(r.runId);
-      for (const r of live) if (known.has(r.runId)) store.touch(r.runId);
-    } else store.reconcile(channelId, active, askedAt);
-    const worksClosed = qc ? await reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt) : false;
-    return live.some((r) => !active.some((a) => a.runId === r.runId)) || worksClosed;
+  const coalesceKey = !runIds ? `${orgId}:${channelId}` : null;
+  if (coalesceKey) {
+    const existing = inFlightReconcile.get(coalesceKey);
+    if (existing) return existing;
   }
-  // No endpoint yet: ask about each live run.
-  let dropped = false;
-  await Promise.all(
-    live.map(async (r) => {
-      try {
-        const { run } = await api.agents.run(orgId, r.runId);
-        if (isActiveStatus(run.status)) store.touch(r.runId);
-        else {
-          store.dismiss(r.runId);
-          dropped = true;
+  const run = (async (): Promise<boolean> => {
+    const live = runsInChannel(store.get().streams, channelId).filter(
+      (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
+    );
+    const askedAt = Date.now();
+    const active = await api.agents.activeRuns(orgId, channelId).catch(() => undefined);
+    if (active === undefined) return false;
+    if (active) {
+      if (runIds) {
+        const known = new Set(active.map((a) => a.runId));
+        for (const r of live) if (!known.has(r.runId)) store.dismiss(r.runId);
+        for (const r of live) if (known.has(r.runId)) store.touch(r.runId);
+      } else store.reconcile(channelId, active, askedAt);
+      const worksClosed = qc ? await reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt) : false;
+      return live.some((r) => !active.some((a) => a.runId === r.runId)) || worksClosed;
+    }
+    // No endpoint yet: ask about each live run.
+    let dropped = false;
+    await Promise.all(
+      live.map(async (r) => {
+        try {
+          const { run: fetched } = await api.agents.run(orgId, r.runId);
+          if (isActiveStatus(fetched.status)) store.touch(r.runId);
+          else {
+            store.dismiss(r.runId);
+            dropped = true;
+          }
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            store.dismiss(r.runId);
+            dropped = true;
+          }
         }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          store.dismiss(r.runId);
-          dropped = true;
-        }
-      }
-    }),
-  );
-  return dropped;
+      }),
+    );
+    return dropped;
+  })();
+  if (!coalesceKey) return run;
+  inFlightReconcile.set(coalesceKey, run);
+  return run.finally(() => {
+    if (inFlightReconcile.get(coalesceKey) === run) inFlightReconcile.delete(coalesceKey);
+  });
 }
 
 /**
@@ -1162,7 +1201,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     const offReconnect = connection.onReconnect(() => {
       sawDisconnect = true;
     });
-    const resync = (initial = false) => {
+    const resync = (initial = false, fromSubscribed = false) => {
       if (
         !initial ||
         sawDisconnect ||
@@ -1172,6 +1211,10 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       ) {
         void reconcileChannelRuns(api, streams, orgId, channelId, undefined, qc);
       }
+      // On reconnect, `catchUpWorkspace(qc, true)` already refetched open channel/thread lists and active queue
+      // queries; avoid firing a duplicate `GET /messages` + `machines/queue` wave when `subscribed` arrives right after.
+      const reconnectAt = fromSubscribed && sawDisconnect ? (lastReconnectCatchUpAt.get(connection) ?? 0) : 0;
+      if (channelRefreshedByReconnect(qc, orgId, channelId, reconnectAt)) return;
       catchUpLists(api, qc, streams, orgId, channelId);
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.
       void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
@@ -1180,7 +1223,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (id !== channelId) return;
       const initial = !firstSubscribeHandled;
       firstSubscribeHandled = true;
-      resync(initial);
+      resync(initial, true);
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).

@@ -443,8 +443,11 @@ export async function createPostgresPubSub(
 type PostgresJsClient = {
   listen(channel: string, fn: (payload: string) => void, onlisten?: () => void): Promise<{ unlisten(): Promise<void> }>;
   notify(channel: string, payload: string): Promise<unknown>;
-  unsafe?(query: string, params: string[]): Promise<unknown>;
+  unsafe?(query: string, params: (string | string[])[], options?: { prepare?: boolean }): Promise<unknown>;
 };
+
+/** Single stable parameterized statement for batched NOTIFY (avoids building distinct SQL strings per batch size). */
+const NOTIFY_MANY_SQL = "select pg_notify($1, x) from unnest($2::text[]) as x";
 
 /**
  * Adapts a postgres.js client (`createDatabase().client`). With `listenClient` (`createDatabase().listenClient`) the
@@ -476,8 +479,7 @@ export function postgresJsNotifier(
         for (const p of payloads) await client.notify(channel, p);
         return;
       }
-      const calls = payloads.map((_, i) => `pg_notify($1, $${i + 2})`).join(", ");
-      await client.unsafe(`select ${calls}`, [channel, ...payloads]);
+      await client.unsafe(NOTIFY_MANY_SQL, [channel, payloads], { prepare: true });
     },
   };
 }
