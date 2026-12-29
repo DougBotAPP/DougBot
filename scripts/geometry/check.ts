@@ -430,7 +430,12 @@ function writeReport(file: string, hits: Hit[], states: number, fresh: string[])
   const byScreen = new Map<string, Map<string, Hit>>();
   for (const h of hits) {
     const key = keyOf(h.finding, h.width);
-    byKey.set(key, [...(byKey.get(key) ?? []), h]);
+    let list = byKey.get(key);
+    if (!list) {
+      list = [];
+      byKey.set(key, list);
+    }
+    list.push(h);
     const screen = byScreen.get(h.screen) ?? new Map<string, Hit>();
     screen.set(key, h);
     byScreen.set(h.screen, screen);
@@ -447,11 +452,12 @@ function writeReport(file: string, hits: Hit[], states: number, fresh: string[])
     `## By offender`,
     ``,
   ];
+  const freshSet = new Set(fresh);
   for (const [key, list] of [...byKey].sort(([a], [b]) => a.localeCompare(b))) {
     const screens = [...new Set(list.map((h) => h.screen))];
     const first = list[0] as Hit;
     lines.push(
-      `- ${fresh.includes(key) ? "**new** " : ""}\`${key}\` x${list.length}: ${detail(first)}. On ${screens.slice(0, 4).join(", ")}${screens.length > 4 ? ` and ${screens.length - 4} more` : ""}`,
+      `- ${freshSet.has(key) ? "**new** " : ""}\`${key}\` x${list.length}: ${detail(first)}. On ${screens.slice(0, 4).join(", ")}${screens.length > 4 ? ` and ${screens.length - 4} more` : ""}`,
     );
   }
   lines.push(``, `## By screen`, ``);
@@ -494,7 +500,8 @@ async function main() {
     Array.from({ length: BROWSERS }, (_, i) => launch(findChrome(), join(out, `profile-${i}`))),
   );
   try {
-    const frames = writeFrame(out, await bundleCss(out), await bundleCss(out, "reverse"));
+    const [css, reverse] = await Promise.all([bundleCss(out), bundleCss(out, "reverse")]);
+    const frames = writeFrame(out, css, reverse);
     // Each browser lays a screen out twice: in the app's CSS order and in the reverse one, for `cascadeorder`.
     const pairs = await Promise.all(
       browsers.map(async (b) => [await openTab(b.send, frames.url), await openTab(b.send, frames.reverse)] as const),

@@ -7,10 +7,32 @@
 # amd64 server builds the arm64 image without Bun under QEMU, which crashes (only apt runs emulated).
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /app
+# Copy workspace manifests and patches first so Docker reuses the dependency layer across source-only edits.
+COPY package.json bun.lock bunfig.toml ./
+COPY patches/ patches/
+COPY apps/desktop/package.json apps/desktop/
+COPY apps/extension/package.json apps/extension/
+COPY apps/mobile/package.json apps/mobile/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY clients/package.json clients/
+COPY packages/adapters/package.json packages/adapters/
+COPY packages/cli/package.json packages/cli/
+COPY packages/client/package.json packages/client/
+COPY packages/config/package.json packages/config/
+COPY packages/db/package.json packages/db/
+COPY packages/engine/package.json packages/engine/
+COPY packages/i18n/package.json packages/i18n/
+COPY packages/live/package.json packages/live/
+COPY packages/modules/package.json packages/modules/
+COPY packages/providers/package.json packages/providers/
+COPY packages/setup/package.json packages/setup/
+COPY packages/tokens/package.json packages/tokens/
+COPY packages/ui/package.json packages/ui/
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY . .
 # The commit's export for the source offer is read by its own stage below and never ships as it is.
 RUN rm -rf .source-offer \
- && bun install --frozen-lockfile \
  && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
@@ -26,11 +48,17 @@ RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
 # carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
-# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
-# would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# The packages again, only when cross-building for another platform (amd64 → x64, arm64 → arm64). No install scripts:
+# they would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+ARG BUILDOS
+ARG BUILDARCH
+ARG TARGETOS
 ARG TARGETARCH
-RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+ if [ "${TARGETARCH:-$BUILDARCH}" != "$BUILDARCH" ] || [ "${TARGETOS:-$BUILDOS}" != "$BUILDOS" ]; then \
+   find . -name node_modules -type d -prune -exec rm -rf {} + \
+   && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"; \
+ fi
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't

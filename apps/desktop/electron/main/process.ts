@@ -8,6 +8,10 @@ import { type ChildProcess, spawn } from "node:child_process";
 
 /** A program's output is kept up to this much each (stdout and stderr). */
 const OUTPUT_MAX = 1024 * 1024;
+/** Rolling tail kept for `watch(soFar)` so large outputs never grow or re-scan unboundedly. */
+const WATCH_TAIL_MAX = 256 * 1024;
+/** Minimum interval between chunk-triggered `watch` checks; `close` always runs a final check. */
+const WATCH_THROTTLE_MS = 50;
 
 export type Cut = "tooLong" | "stopped";
 
@@ -65,14 +69,20 @@ export function runWatched(
     let out = "";
     let err = "";
     let soFar = "";
+    const needsOutput = watch.length > 0;
     const take = (which: "out" | "err") => (chunk: Buffer) => {
       const text = chunk.toString("utf8");
-      soFar += text;
+      if (needsOutput) {
+        if (text.length >= WATCH_TAIL_MAX) {
+          soFar = text.slice(text.length - WATCH_TAIL_MAX);
+        } else {
+          soFar += text;
+          if (soFar.length > WATCH_TAIL_MAX) soFar = soFar.slice(soFar.length - WATCH_TAIL_MAX);
+        }
+      }
       if (which === "out" && out.length < OUTPUT_MAX) out += text;
       if (which === "err" && err.length < OUTPUT_MAX) err += text;
     };
-    child.stdout?.on("data", take("out"));
-    child.stderr?.on("data", take("err"));
     const started = Date.now();
     let deadline = waitMs;
     let cut: Cut | null = null;
@@ -80,6 +90,8 @@ export function runWatched(
     let spawned = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+    let watchTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastWatchAt = 0;
     const clearTimers = () => {
       if (timer !== null) {
         clearInterval(timer);
@@ -88,6 +100,10 @@ export function runWatched(
       if (timeoutTimer !== null) {
         clearTimeout(timeoutTimer);
         timeoutTimer = null;
+      }
+      if (watchTimer !== null) {
+        clearTimeout(watchTimer);
+        watchTimer = null;
       }
     };
     const armDeadline = (ms: number) => {
@@ -98,13 +114,38 @@ export function runWatched(
         if (!ended && !cut) kill("tooLong");
       }, remaining);
     };
-    const checkWatch = () => {
+    const runWatch = () => {
       if (ended || cut) return;
+      lastWatchAt = Date.now();
       const next = watch(soFar);
       if (next.kind === "stop") return kill("stopped");
       if (next.kind === "waitUpTo") {
         const wanted = Math.max(waitMs, next.ms);
         if (wanted > deadline) armDeadline(wanted);
+      }
+    };
+    const checkWatch = (force = false) => {
+      if (ended || cut) return;
+      if (force) {
+        if (watchTimer !== null) {
+          clearTimeout(watchTimer);
+          watchTimer = null;
+        }
+        runWatch();
+        return;
+      }
+      const elapsed = Date.now() - lastWatchAt;
+      if (elapsed >= WATCH_THROTTLE_MS) {
+        if (watchTimer !== null) {
+          clearTimeout(watchTimer);
+          watchTimer = null;
+        }
+        runWatch();
+      } else if (watchTimer === null) {
+        watchTimer = setTimeout(() => {
+          watchTimer = null;
+          runWatch();
+        }, WATCH_THROTTLE_MS - elapsed);
       }
     };
     const finish = (code: number | null) => {
@@ -119,16 +160,17 @@ export function runWatched(
       clearTimers();
       child.kill("SIGKILL");
     };
-    const takeChunk = (which: "out" | "err") => (chunk: Buffer) => {
-      take(which)(chunk);
-      checkWatch();
+    const takeChunk = (which: "out" | "err") => {
+      const collect = take(which);
+      return (chunk: Buffer) => {
+        collect(chunk);
+        checkWatch(false);
+      };
     };
-    child.stdout?.removeAllListeners("data");
-    child.stderr?.removeAllListeners("data");
     child.stdout?.on("data", takeChunk("out"));
     child.stderr?.on("data", takeChunk("err"));
     armDeadline(waitMs);
-    timer = setInterval(checkWatch, 200);
+    timer = setInterval(() => checkWatch(true), 200);
     child.once("spawn", () => {
       spawned = true;
     });
@@ -138,6 +180,9 @@ export function runWatched(
       clearTimers();
       reject(error);
     });
-    child.once("close", (code) => finish(code));
+    child.once("close", (code) => {
+      checkWatch(true);
+      finish(code);
+    });
   });
 }

@@ -261,6 +261,16 @@ describe("Dockerfile for every platform", () => {
     expect(build).toContain('bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$(');
   });
 
+  test("the build stage copies every workspace package.json before bun install", () => {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { workspaces: string[] };
+    const beforeInstall = build.split("bun install --frozen-lockfile")[0] ?? "";
+    for (const pat of pkg.workspaces) {
+      for (const manifest of new Bun.Glob(`${pat}/package.json`).scanSync(root)) {
+        expect(beforeInstall).toContain(`COPY ${manifest} `);
+      }
+    }
+  });
+
   test("the image's stage copies the build and runs no Bun while building", () => {
     expect(image).toContain("COPY --from=build /app /app");
     const runs = image.match(/^RUN .*$/gm) ?? [];

@@ -357,7 +357,170 @@ function pairBuilt(name: string, usage: Usage): boolean {
   return false;
 }
 
+const IS_WORD_CHAR = new Uint8Array(128);
+for (let c = 48; c <= 57; c++) IS_WORD_CHAR[c] = 1; // 0-9
+for (let c = 65; c <= 90; c++) IS_WORD_CHAR[c] = 1; // A-Z
+for (let c = 97; c <= 122; c++) IS_WORD_CHAR[c] = 1; // a-z
+IS_WORD_CHAR[36] = 1; // $
+IS_WORD_CHAR[45] = 1; // -
+IS_WORD_CHAR[95] = 1; // _
+
+function fnv1aAscii(word: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < word.length; i++) h = Math.imul(h ^ word.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+
+/**
+ * Indexes only the target words `report()` actually queries into a flat open-addressed `Uint32Array` FNV-1a table,
+ * scanning every source file via ASCII charCodes with zero `text.slice()` allocations unless matching a target slot.
+ */
+function indexedUsageOf(
+  files: SourceFile[],
+  targetWords: Set<string>,
+  targetAnyWords: Set<string>,
+  built: RegExp[],
+  pairs: string[],
+): Usage {
+  const words = new Map<string, Set<string>>();
+  const anyWords = new Map<string, Set<string>>();
+  const targetList: string[] = [];
+  const flagsList: number[] = [];
+  const seenTarget = new Map<string, number>();
+  for (const w of targetWords) {
+    if (!w) continue;
+    seenTarget.set(w, targetList.length);
+    targetList.push(w);
+    flagsList.push(1);
+  }
+  for (const w of targetAnyWords) {
+    if (!w) continue;
+    const existing = seenTarget.get(w);
+    if (existing !== undefined) {
+      flagsList[existing] = (flagsList[existing] as number) | 2;
+    } else {
+      seenTarget.set(w, targetList.length);
+      targetList.push(w);
+      flagsList.push(2);
+    }
+  }
+  const count = targetList.length;
+  if (count === 0) return { words, built, pairs, anyWords };
+
+  let cap = 16;
+  while (cap < count * 4) cap <<= 1;
+  const mask = cap - 1;
+  const slotIdx = new Uint32Array(cap);
+  const slotHash = new Uint32Array(cap);
+  const targetLen = new Uint32Array(count);
+  const targetFlags = new Uint8Array(count);
+  const targetWordSets: (Set<string> | null)[] = new Array(count).fill(null);
+  const targetAnySets: (Set<string> | null)[] = new Array(count).fill(null);
+  const lastWordFile = new Int32Array(count).fill(-1);
+  const lastAnyFile = new Int32Array(count).fill(-1);
+
+  for (let i = 0; i < count; i++) {
+    const w = targetList[i] as string;
+    const h = fnv1aAscii(w);
+    targetLen[i] = w.length;
+    targetFlags[i] = flagsList[i] as number;
+    let slot = h & mask;
+    while (slotIdx[slot] !== 0) slot = (slot + 1) & mask;
+    slotIdx[slot] = i + 1;
+    slotHash[slot] = h;
+  }
+
+  const hasAnyTargets = targetAnyWords.size > 0;
+  for (let fileIdx = 0; fileIdx < files.length; fileIdx++) {
+    const file = files[fileIdx] as SourceFile;
+    if (SELF.has(file.path)) continue;
+    const css = file.path.endsWith(".css");
+    if (css && !hasAnyTargets) continue;
+    const text = file.text;
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      let c = text.charCodeAt(i);
+      if (c >= 128 || IS_WORD_CHAR[c] === 0) {
+        i++;
+        continue;
+      }
+      const start = i;
+      let h = 0x811c9dc5;
+      let prevH = h;
+      while (i < n) {
+        c = text.charCodeAt(i);
+        if (c >= 128 || IS_WORD_CHAR[c] === 0) break;
+        prevH = h;
+        h = Math.imul(h ^ c, 16777619) >>> 0;
+        i++;
+      }
+      let end = i;
+      // `chip${on ? " is-on" : ""}` names the class `chip`: the `$` before the brace is the template's, not the word's.
+      if (end > start && text.charCodeAt(end - 1) === 36 && end < n && text.charCodeAt(end) === 123) {
+        end--;
+        h = prevH;
+      }
+      const len = end - start;
+      if (len === 0) continue;
+      let slot = h & mask;
+      while (true) {
+        const idx = slotIdx[slot] as number;
+        if (idx === 0) break;
+        const ti = idx - 1;
+        if (slotHash[slot] === h && targetLen[ti] === len) {
+          const target = targetList[ti] as string;
+          let eq = true;
+          for (let k = 0; k < len; k++) {
+            if (text.charCodeAt(start + k) !== target.charCodeAt(k)) {
+              eq = false;
+              break;
+            }
+          }
+          if (eq) {
+            const flags = targetFlags[ti] as number;
+            if ((flags & 2) !== 0 && lastAnyFile[ti] !== fileIdx) {
+              lastAnyFile[ti] = fileIdx;
+              let s = targetAnySets[ti];
+              if (!s) {
+                s = new Set<string>();
+                targetAnySets[ti] = s;
+                anyWords.set(target, s);
+              }
+              s.add(file.path);
+            }
+            if (!css && (flags & 1) !== 0 && lastWordFile[ti] !== fileIdx) {
+              lastWordFile[ti] = fileIdx;
+              let s = targetWordSets[ti];
+              if (!s) {
+                s = new Set<string>();
+                targetWordSets[ti] = s;
+                words.set(target, s);
+              }
+              s.add(file.path);
+            }
+            break;
+          }
+        }
+        slot = (slot + 1) & mask;
+      }
+    }
+  }
+  return { words, built, pairs, anyWords };
+}
+
 export type ClassVerdict = "live" | "dead" | "dynamic" | "library";
+
+const builtRegexCache = new WeakMap<RegExp[], RegExp | null>();
+
+function combinedBuilt(patterns: RegExp[]): RegExp | null | undefined {
+  if (patterns.length === 0) return null;
+  if (builtRegexCache.has(patterns)) return builtRegexCache.get(patterns);
+  if (!patterns.every((p) => p.flags === "")) return undefined;
+  const combined = new RegExp(patterns.map((p) => `(?:${p.source})`).join("|"));
+  builtRegexCache.set(patterns, combined);
+  return combined;
+}
 
 export function classVerdict(name: string, usage: Usage, cache = new Map<string, ClassVerdict>()): ClassVerdict {
   const known = cache.get(name);
@@ -365,7 +528,11 @@ export function classVerdict(name: string, usage: Usage, cache = new Map<string,
   let verdict: ClassVerdict = "dead";
   if (usage.words.has(name)) verdict = "live";
   else if (LIBRARY_CLASSES.some((p) => p.test(name))) verdict = "library";
-  else if (usage.built.some((p) => p.test(name)) || pairBuilt(name, usage)) verdict = "dynamic";
+  else {
+    const combined = combinedBuilt(usage.built);
+    const matchesBuilt = combined === undefined ? usage.built.some((p) => p.test(name)) : Boolean(combined?.test(name));
+    if (matchesBuilt || pairBuilt(name, usage)) verdict = "dynamic";
+  }
   cache.set(name, verdict);
   return verdict;
 }
@@ -387,7 +554,36 @@ export type CssFinding = {
 
 type Edit = { start: number; end: number; text: string };
 
-const lineOf = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
+function lineIndex(text: string): number[] {
+  const newlines: number[] = [];
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) newlines.push(at);
+  return newlines;
+}
+
+function lineAt(newlines: number[], offset: number): number {
+  let lo = 0;
+  let hi = newlines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((newlines[mid] as number) < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo + 1;
+}
+
+function countLines(text: string, start = 0, end = text.length): number {
+  let n = 1;
+  for (let at = text.indexOf("\n", start); at >= 0 && at < end; at = text.indexOf("\n", at + 1)) n++;
+  return n;
+}
+
+function countOccurrences(text: string, needle: string): number {
+  if (!needle) return Math.max(0, text.length - 1);
+  let n = 0;
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) n++;
+  return n;
+}
+
 const squash = (s: string) =>
   s
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -395,8 +591,14 @@ const squash = (s: string) =>
     .trim();
 
 /** What is dead in one stylesheet, and the edits that take it out. */
-export function cssFindings(file: string, text: string, usage: Usage): CssFinding & { edits: Edit[] } {
-  const tree = parseCss(text);
+export function cssFindings(
+  file: string,
+  text: string,
+  usage: Usage,
+  preParsed?: CssNode[],
+): CssFinding & { edits: Edit[] } {
+  const tree = preParsed ?? parseCss(text);
+  const newlines = lineIndex(text);
   const cache = new Map<string, ClassVerdict>();
   const finding: CssFinding & { edits: Edit[] } = {
     dead: [],
@@ -414,10 +616,10 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
       if (node.kind === "at") {
         if (/keyframes$/.test(node.name)) {
           const name = node.prelude.trim();
-          const uses = text.split(name).length - 1;
+          const uses = countOccurrences(text, name);
           const elsewhere = [...(usage.anyWords.get(name) ?? [])].some((p) => p !== file);
           if (uses <= 1 && !elsewhere) {
-            finding.deadKeyframes.push({ file, line: lineOf(text, node.start), name });
+            finding.deadKeyframes.push({ file, line: lineAt(newlines, node.start), name });
             removed.add(node);
           }
           continue;
@@ -434,7 +636,7 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
           dynamic: classes.filter(([, v]) => v === "dynamic").map(([c]) => c),
         };
       });
-      const line = lineOf(text, node.start);
+      const line = lineAt(newlines, node.start);
       for (const v of verdicts) {
         if (v.dead.length) finding.dead.push({ file, line, selector: v.text, dead: v.dead });
         else if (v.dynamic.length) finding.dynamic.push({ file, line, selector: v.text, dead: v.dynamic });
@@ -453,14 +655,15 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
           text: alive.map((v) => v.text).join(`,\n${indent}`),
         });
       }
-      const key = `${context}${squash(node.selector)}{${squash(text.slice(node.start + node.selector.length, node.end))}`;
+      const squashedSel = squash(node.selector);
+      const key = `${context}${squashedSel}{${squash(text.slice(node.start + node.selector.length, node.end))}`;
       const earlier = seen.get(key);
       if (earlier && !removed.has(earlier)) {
-        finding.duplicates.push({ file, line: lineOf(text, earlier.start), selector: squash(node.selector) });
+        finding.duplicates.push({ file, line: lineAt(newlines, earlier.start), selector: squashedSel });
         removed.add(earlier);
       }
       seen.set(key, node);
-      visit(node.children, `${context}${squash(node.selector)}{`);
+      visit(node.children, `${context}${squashedSel}{`);
     }
   };
   visit(tree, "");
@@ -507,9 +710,15 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
   };
   takeOut(tree);
 
-  const outer = [...removed].filter(
-    (node) => ![...removed].some((other) => other !== node && other.start <= node.start && other.end >= node.end),
-  );
+  const sortedRemoved = [...removed].sort((a, b) => a.start - b.start || b.end - a.end);
+  const outer: CssNode[] = [];
+  let maxEnd = -1;
+  for (const node of sortedRemoved) {
+    if (node.end <= maxEnd) continue;
+    outer.push(node);
+    maxEnd = node.end;
+  }
+  const outerEdits: Edit[] = [];
   for (const node of outer) {
     // The node with its own line: the indentation before it and the line break after it.
     let start = node.start;
@@ -517,8 +726,13 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
     let end = node.end;
     while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
     if (text[end] === "\n") end++;
-    finding.edits = finding.edits.filter((e) => e.start < start || e.end > end);
-    finding.edits.push({ start, end, text: "" });
+    outerEdits.push({ start, end, text: "" });
+  }
+  if (outerEdits.length) {
+    if (finding.edits.length) {
+      finding.edits = finding.edits.filter((e) => !outerEdits.some((o) => e.start >= o.start && e.end <= o.end));
+    }
+    finding.edits.push(...outerEdits);
   }
   return finding;
 }
@@ -543,16 +757,24 @@ type Resolver = (from: string, spec: string) => string | null;
 
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".jsx", ".d.ts", ".css", ".json"];
 
-function makeResolver(files: Set<string>): Resolver {
-  const packages = new Map<string, { dir: string; exports: unknown; main?: string }>();
-  for (const path of files) {
+type PackageMeta = { path: string; dir: string; name?: string; exports?: unknown; main?: string };
+
+function readPackages(pkgPaths: string[], fileByPath?: Map<string, SourceFile>): PackageMeta[] {
+  const out: PackageMeta[] = [];
+  for (const path of pkgPaths) {
     if (!path.endsWith("package.json") || path.split("/").length !== 3) continue;
-    const json = JSON.parse(readFileSync(join(ROOT, path), "utf8")) as {
-      name?: string;
-      exports?: unknown;
-      main?: string;
-    };
-    if (json.name) packages.set(json.name, { dir: dirname(path), exports: json.exports, main: json.main });
+    const raw = fileByPath?.get(path)?.text ?? readFileSync(join(ROOT, path), "utf8");
+    const json = JSON.parse(raw) as { name?: string; exports?: unknown; main?: string };
+    out.push({ path, dir: dirname(path), name: json.name, exports: json.exports, main: json.main });
+  }
+  return out;
+}
+
+function makeResolver(files: Set<string>, pkgMeta?: PackageMeta[], fileByPath?: Map<string, SourceFile>): Resolver {
+  const packages = new Map<string, { dir: string; exports: unknown; main?: string }>();
+  const list = pkgMeta ?? readPackages([...files], fileByPath);
+  for (const pkg of list) {
+    if (pkg.name) packages.set(pkg.name, { dir: pkg.dir, exports: pkg.exports, main: pkg.main });
   }
   const tryFile = (base: string): string | null => {
     const clean = base.replace(/^\.\//, "");
@@ -607,31 +829,34 @@ function makeResolver(files: Set<string>): Resolver {
   };
 }
 
-const SPECIFIERS = [
-  /\bfrom\s*["']([^"']+)["']/g,
-  /\bimport\s*["']([^"']+)["']/g,
-  /\bimport\s*\(\s*["'`]([^"'`$]+)["'`]/g,
-  /\brequire\s*\(\s*["']([^"']+)["']/g,
-  /\bmock\.module\s*\(\s*["']([^"']+)["']/g,
-  /new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url/g,
-  /\bsrc=["']([^"']+\.(?:tsx?|jsx?|mjs))["']/g,
-  /@import\s+(?:url\()?["']([^"']+)["']/g,
-];
+const CSS_IMPORT = /@import\s+(?:url\()?["']([^"']+)["']/g;
+const HTML_IMPORT =
+  /\bsrc=["']([^"']+\.(?:tsx?|jsx?|mjs))["']|\b(?:from|import)\s*["']([^"']+)["']|\bimport\s*\(\s*["'`]([^"'`$]+)["'`]|@import\s+(?:url\()?["']([^"']+)["']/g;
+const SCRIPT_IMPORT =
+  /\b(?:from|import)\s*["']([^"']+)["']|\bimport\s*\(\s*["'`]([^"'`$]+)["'`]|\b(?:require|mock\.module)\s*\(\s*["']([^"']+)["']|new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url|\bsrc=["']([^"']+\.(?:tsx?|jsx?|mjs))["']|@import\s+(?:url\()?["']([^"']+)["']/g;
 
 /** Who imports whom, over every file read. */
-export function importGraph(files: SourceFile[]): Map<string, Set<string>> {
+export function importGraph(
+  files: SourceFile[],
+  pkgMeta?: PackageMeta[],
+  fileByPath?: Map<string, SourceFile>,
+): Map<string, Set<string>> {
   const paths = new Set(files.map((f) => f.path));
-  for (const extra of listedPackageJsons()) paths.add(extra);
-  const resolver = makeResolver(paths);
+  const pkgs = pkgMeta ?? readPackages(listedPackageJsons(), fileByPath);
+  for (const pkg of pkgs) paths.add(pkg.path);
+  const resolver = makeResolver(paths, pkgs, fileByPath);
   const importedBy = new Map<string, Set<string>>();
   for (const file of files) {
-    if (!(SCRIPT.test(file.path) || file.path.endsWith(".html") || file.path.endsWith(".css"))) continue;
-    for (const pattern of SPECIFIERS) {
-      for (const m of file.text.matchAll(pattern)) {
-        const to = resolver(file.path, m[1] as string);
-        if (!to || to === file.path) continue;
-        addTo(importedBy, to, file.path);
-      }
+    let pattern: RegExp | null = null;
+    if (SCRIPT.test(file.path)) pattern = SCRIPT_IMPORT;
+    else if (file.path.endsWith(".css")) pattern = CSS_IMPORT;
+    else if (file.path.endsWith(".html")) pattern = HTML_IMPORT;
+    if (!pattern) continue;
+    for (const m of file.text.matchAll(pattern)) {
+      const spec = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6]) as string;
+      const to = resolver(file.path, spec);
+      if (!to || to === file.path) continue;
+      addTo(importedBy, to, file.path);
     }
   }
   return importedBy;
@@ -645,12 +870,12 @@ function listedPackageJsons(): string[] {
 }
 
 /** Files a tool loads by itself: package entries, route files, configs, HTML pages, declarations. */
-function entries(files: SourceFile[]): Set<string> {
+function entries(files: SourceFile[], pkgMeta?: PackageMeta[], fileByPath?: Map<string, SourceFile>): Set<string> {
   const out = new Set<string>();
   const paths = new Set(files.map((f) => f.path));
-  for (const pj of listedPackageJsons()) {
-    const dir = dirname(pj);
-    const json = JSON.parse(readFileSync(join(ROOT, pj), "utf8")) as { exports?: unknown; main?: string };
+  const pkgs = pkgMeta ?? readPackages(listedPackageJsons(), fileByPath);
+  for (const pkg of pkgs) {
+    const dir = pkg.dir;
     const walk = (v: unknown) => {
       if (typeof v === "string") {
         const p = join(dir, v).replace(/^\.\//, "");
@@ -660,8 +885,8 @@ function entries(files: SourceFile[]): Set<string> {
         } else out.add(p);
       } else if (v && typeof v === "object") for (const x of Object.values(v)) walk(x);
     };
-    walk(json.exports);
-    if (json.main) walk(json.main);
+    walk(pkg.exports);
+    if (pkg.main) walk(pkg.main);
   }
   for (const path of paths) {
     if (
@@ -681,21 +906,29 @@ function entries(files: SourceFile[]): Set<string> {
 export type ModuleFinding = { orphans: string[]; namedSomewhere: { file: string; by: string[] }[] };
 
 /** Front-end modules nothing imports. One whose file name another file writes as a word is only listed. */
-export function orphanModules(files: SourceFile[], usage: Usage, graph = importGraph(files)): ModuleFinding {
-  const entry = entries(files);
+export function orphanModules(
+  files: SourceFile[],
+  usage: Usage,
+  graph?: Map<string, Set<string>>,
+  precomputed?: { entry: Set<string>; fileByPath: Map<string, SourceFile> },
+): ModuleFinding {
+  const fileByPath = precomputed?.fileByPath ?? new Map(files.map((f) => [f.path, f]));
+  const pkgs = precomputed ? undefined : readPackages(listedPackageJsons(), fileByPath);
+  const resolvedGraph = graph ?? importGraph(files, pkgs, fileByPath);
+  const entry = precomputed?.entry ?? entries(files, pkgs, fileByPath);
   const orphans: string[] = [];
   const namedSomewhere: { file: string; by: string[] }[] = [];
   for (const file of files) {
     if (!FRONT_END.some((d) => file.path.startsWith(d))) continue;
     if (!(SCRIPT.test(file.path) || file.path.endsWith(".css"))) continue;
-    if (entry.has(file.path) || graph.has(file.path)) continue;
+    if (entry.has(file.path) || resolvedGraph.has(file.path)) continue;
     // Its name as a path piece (`"./Profile"`, `profile.css`): a build step or a dynamic import may load it.
     const name = file.path.split("/").pop() as string;
     const stem = name.replace(/\.(d\.)?[^.]+$/, "");
     const esc = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const piece = new RegExp(`/${esc}(\\.[\\w.]+)?["'\`]|\\b${esc}\\.(tsx?|jsx?|mjs|css)\\b`);
     const by = [...(usage.words.get(stem) ?? [])].filter(
-      (p) => p !== file.path && piece.test(files.find((f) => f.path === p)?.text ?? ""),
+      (p) => p !== file.path && piece.test(fileByPath.get(p)?.text ?? ""),
     );
     if (by.length) namedSomewhere.push({ file: file.path, by: by.slice(0, 5) });
     else orphans.push(file.path);
@@ -714,13 +947,15 @@ export function unusedExports(files: SourceFile[], usage: Usage): ExportFinding[
   for (const file of files) {
     if (!FRONT_END.some((d) => file.path.startsWith(d)) || !SCRIPT.test(file.path)) continue;
     if (/\.d\.ts$/.test(file.path) || /\/routes\//.test(file.path)) continue;
+    let newlines: number[] | null = null;
     for (const m of file.text.matchAll(EXPORTED)) {
       const name = m[1] as string;
       if (name === "Route") continue;
       const users = usage.words.get(name);
       if (users && [...users].some((p) => p !== file.path)) continue;
+      newlines ??= lineIndex(file.text);
       const own = file.text.split(new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`)).length - 1;
-      out.push({ file: file.path, line: lineOf(file.text, m.index ?? 0), name, usedInFile: own > 1 });
+      out.push({ file: file.path, line: lineAt(newlines, m.index ?? 0), name, usedInFile: own > 1 });
     }
   }
   return out;
@@ -732,18 +967,17 @@ export function unusedExports(files: SourceFile[], usage: Usage): ExportFinding[
 export type InventoryItem = { area: string; why: string; files: string[]; lines: number; count: number };
 
 /** Lines of the rules of a stylesheet whose every selector passes `keep`. */
-function ruleLines(text: string, keep: (selector: string) => boolean): number {
+function ruleLines(text: string, keep: (selector: string) => boolean, preParsed?: CssNode[]): number {
   let n = 0;
   const walk = (nodes: CssNode[]) => {
     for (const node of nodes) {
       if (node.kind === "at" && node.children) walk(node.children);
       if (node.kind !== "rule") continue;
-      if (splitSelectors(node.selector).every((sel) => keep(sel.text)))
-        n += text.slice(node.start, node.end).split("\n").length;
+      if (splitSelectors(node.selector).every((sel) => keep(sel.text))) n += countLines(text, node.start, node.end);
       else walk(node.children);
     }
   };
-  walk(parseCss(text));
+  walk(preParsed ?? parseCss(text));
   return n;
 }
 
@@ -751,9 +985,16 @@ function ruleLines(text: string, keep: (selector: string) => boolean): number {
  * Large blocks still live in code (or kept out of this check), held until someone decides their feature or file goes:
  * the files each one holds, its lines, and how many findings it counts.
  */
-export function inventory(files: SourceFile[], css: Report["css"], exportOnly: ExportFinding[]): InventoryItem[] {
-  const text = (path: string) => files.find((f) => f.path === path)?.text ?? "";
-  const lines = (path: string) => text(path).split("\n").length;
+export function inventory(
+  files: SourceFile[],
+  css: Report["css"],
+  exportOnly: ExportFinding[],
+  fileByPath?: Map<string, SourceFile>,
+  parsedCss?: Map<string, CssNode[]>,
+): InventoryItem[] {
+  const byPath = fileByPath ?? new Map(files.map((f) => [f.path, f]));
+  const text = (path: string) => byPath.get(path)?.text ?? "";
+  const lines = (path: string) => countLines(text(path));
   const front = (f: SourceFile) => FRONT_END.some((d) => f.path.startsWith(d)) && !f.path.endsWith(".test.ts");
   const item = (area: string, why: string, paths: string[], extra = 0, count = paths.length): InventoryItem => ({
     area,
@@ -763,10 +1004,14 @@ export function inventory(files: SourceFile[], css: Report["css"], exportOnly: E
     count,
   });
   const matching = (test: (f: SourceFile) => boolean) => files.filter((f) => front(f) && test(f)).map((f) => f.path);
-  const sidebarRules = ruleLines(text("apps/web/src/layout.css"), (sel) => {
-    const classes = requiredClasses(sel);
-    return classes.length > 0 && classes.every((c) => c.startsWith("sidebar"));
-  });
+  const sidebarRules = ruleLines(
+    text("apps/web/src/layout.css"),
+    (sel) => {
+      const classes = requiredClasses(sel);
+      return classes.length > 0 && classes.every((c) => c.startsWith("sidebar"));
+    },
+    parsedCss?.get("apps/web/src/layout.css"),
+  );
   const pixelFlag = files.filter((f) => front(f) && /\bPIXEL_ART\b/.test(f.text)).length;
   const dynamicSheets = Object.entries(css).filter(([, f]) => f.dynamic.length > 0);
   return [
@@ -822,12 +1067,77 @@ export type Report = {
 };
 
 export function report(files = readSources(), opts: { fix?: boolean } = {}): Report {
-  const usage = usageOf(files);
-  const css: Report["css"] = {};
-  const sheets = files.filter((f) => f.path.endsWith(".css") && FRONT_END.some((d) => f.path.startsWith(d)));
+  const fileByPath = new Map<string, SourceFile>();
+  for (const file of files) fileByPath.set(file.path, file);
+  const pkgs = readPackages(listedPackageJsons(), fileByPath);
+  const graph = importGraph(files, pkgs, fileByPath);
+  const entry = entries(files, pkgs, fileByPath);
+
+  const builtSet = new Set<string>();
+  const targetWords = new Set<string>();
+  const targetAnyWords = new Set<string>();
+  const sheets: SourceFile[] = [];
+  const parsedCss = new Map<string, CssNode[]>();
+
+  for (const file of files) {
+    if (SELF.has(file.path)) continue;
+    if (buildsClasses(file.path)) for (const p of builtClasses(file.text)) builtSet.add(p);
+    if (!FRONT_END.some((d) => file.path.startsWith(d))) continue;
+    if (file.path.endsWith(".css")) {
+      sheets.push(file);
+    } else if (SCRIPT.test(file.path) && !/\.d\.ts$/.test(file.path) && !/\/routes\//.test(file.path)) {
+      for (const m of file.text.matchAll(EXPORTED)) {
+        const name = m[1] as string;
+        if (name !== "Route") targetWords.add(name);
+      }
+    }
+    if ((SCRIPT.test(file.path) || file.path.endsWith(".css")) && !entry.has(file.path) && !graph.has(file.path)) {
+      const name = file.path.split("/").pop() as string;
+      const stem = name.replace(/\.(d\.)?[^.]+$/, "");
+      if (stem) targetWords.add(stem);
+    }
+  }
+
+  const pairs = [...new Set([...builtSet].filter((p) => p.startsWith("^PAIR")).map((p) => p.slice("^PAIR".length)))];
+  const patterns = [...builtSet].filter((p) => !p.startsWith("^PAIR")).map((p) => new RegExp(p));
+
+  const collectCssTargets = (nodes: CssNode[]) => {
+    for (const node of nodes) {
+      if (node.kind === "comment") continue;
+      if (node.kind === "at") {
+        if (/keyframes$/.test(node.name)) {
+          const name = node.prelude.trim();
+          if (name) targetAnyWords.add(name);
+        } else if (node.children) {
+          collectCssTargets(node.children);
+        }
+        continue;
+      }
+      for (const sel of splitSelectors(node.selector)) {
+        for (const cls of requiredClasses(sel.text)) {
+          targetWords.add(cls);
+          for (const sep of pairs) {
+            for (let at = cls.indexOf(sep); at > 0; at = cls.indexOf(sep, at + 1)) {
+              targetWords.add(cls.slice(0, at));
+              targetWords.add(cls.slice(at + sep.length));
+            }
+          }
+        }
+      }
+      collectCssTargets(node.children);
+    }
+  };
   for (const sheet of sheets) {
-    const { edits, ...rest } = cssFindings(sheet.path, sheet.text, usage);
-    css[sheet.path] = { ...rest, lines: sheet.text.split("\n").length };
+    const tree = parseCss(sheet.text);
+    parsedCss.set(sheet.path, tree);
+    collectCssTargets(tree);
+  }
+
+  const usage = indexedUsageOf(files, targetWords, targetAnyWords, patterns, pairs);
+  const css: Report["css"] = {};
+  for (const sheet of sheets) {
+    const { edits, ...rest } = cssFindings(sheet.path, sheet.text, usage, parsedCss.get(sheet.path));
+    css[sheet.path] = { ...rest, lines: countLines(sheet.text) };
     if (opts.fix && edits.length) {
       writeFileSync(join(ROOT, sheet.path), applyEdits(sheet.text, edits));
     }
@@ -836,9 +1146,9 @@ export function report(files = readSources(), opts: { fix?: boolean } = {}): Rep
   const exportOnly = exported.filter((e) => e.usedInFile);
   return {
     css,
-    modules: orphanModules(files, usage),
+    modules: orphanModules(files, usage, graph, { entry, fileByPath }),
     exports: { unused: exported.length, deadDeclarations: exported.filter((e) => !e.usedInFile), exportOnly },
-    inventory: inventory(files, css, exportOnly),
+    inventory: inventory(files, css, exportOnly, fileByPath, parsedCss),
   };
 }
 

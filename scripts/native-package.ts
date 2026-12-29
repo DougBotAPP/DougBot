@@ -23,11 +23,15 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  linkSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -120,9 +124,30 @@ const ENTRY = `import { main } from "./lib/native.js";
 process.exit(await main(process.argv.slice(2)));
 `;
 
-function sh(command: string[], cwd = ROOT) {
-  const r = Bun.spawnSync(command, { cwd, stdout: "inherit", stderr: "inherit" });
-  if (r.exitCode !== 0) throw new Error(`${command.join(" ")} failed (${r.exitCode})`);
+async function shAsync(command: string[], cwd = ROOT) {
+  const proc = Bun.spawn(command, { cwd, stdout: "inherit", stderr: "inherit" });
+  const exitCode = await proc.exited;
+  if (exitCode !== 0) throw new Error(`${command.join(" ")} failed (${exitCode})`);
+}
+
+/** Clones a directory tree using hardlinks where supported (zero-copy staging for parallel tar). */
+function linkTree(src: string, dst: string) {
+  mkdirSync(dst, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const from = join(src, entry.name);
+    const to = join(dst, entry.name);
+    if (entry.isDirectory()) {
+      linkTree(from, to);
+    } else if (entry.isSymbolicLink()) {
+      symlinkSync(readlinkSync(from), to);
+    } else {
+      try {
+        linkSync(from, to);
+      } catch {
+        cpSync(from, to);
+      }
+    }
+  }
 }
 
 /** Where `name` resolves from `from`, as Node finds it: the closest node_modules up the tree. */
@@ -182,34 +207,38 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   rmSync(base, { recursive: true, force: true });
   mkdirSync(base, { recursive: true });
 
-  sh(["bun", "run", "--filter", "@dougbot/web", "build"]);
-  cpSync(join(ROOT, "apps/web/dist"), join(base, "web"), runtimeOnly);
-  // The program that connects a computer, which every server offers for download (as the image does).
-  const runner = await Bun.build({
-    entrypoints: [join(ROOT, "apps/server/runner/main.ts")],
-    target: "node",
-    banner: "#!/usr/bin/env node",
-    outdir: join(base, "web/runner"),
-    naming: "agentes-runner.mjs",
-    metafile: true,
-  });
-  if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
-  // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
-  cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
-  // The `doug` command (docs/adr/doug-0220-local-folder-and-cli.md): served by the server here, and what the desktop
-  // app installs from its own resources.
-  const doug = await Bun.build({
-    entrypoints: [join(ROOT, "packages/cli/src/index.ts")],
-    target: "node",
-    banner: "#!/usr/bin/env node",
-    outdir: join(base, "web/install"),
-    naming: "doug.js",
-    metafile: true,
-  });
-  if (!doug.success) throw new AggregateError(doug.logs, "the doug command didn't bundle");
-
   const server = join(base, "server");
-  const built = await Bun.build({
+  // Build the web app and the server bundle concurrently; once web dist is copied, bundle the runner and `doug` CLI in parallel.
+  const webAndTools = shAsync(["bun", "run", "--filter", "@dougbot/web", "build"]).then(async () => {
+    cpSync(join(ROOT, "apps/web/dist"), join(base, "web"), runtimeOnly);
+    // The program that connects a computer, which every server offers for download (as the image does),
+    // and the `doug` command (docs/adr/doug-0220-local-folder-and-cli.md): served by the server and bundled by desktop.
+    const [runner, doug] = await Promise.all([
+      Bun.build({
+        entrypoints: [join(ROOT, "apps/server/runner/main.ts")],
+        target: "node",
+        banner: "#!/usr/bin/env node",
+        outdir: join(base, "web/runner"),
+        naming: "agentes-runner.mjs",
+        metafile: true,
+      }),
+      Bun.build({
+        entrypoints: [join(ROOT, "packages/cli/src/index.ts")],
+        target: "node",
+        banner: "#!/usr/bin/env node",
+        outdir: join(base, "web/install"),
+        naming: "doug.js",
+        metafile: true,
+      }),
+    ]);
+    if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
+    // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
+    cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
+    if (!doug.success) throw new AggregateError(doug.logs, "the doug command didn't bundle");
+    return { runner, doug };
+  });
+
+  const serverBuild = Bun.build({
     // The freeze watch's thread is a file of its own, loaded beside `native.js` (`startFreezeWatch`).
     entrypoints: [join(ROOT, "apps/server/src/native.ts"), join(ROOT, "apps/server/src/freeze-watch-worker.ts")],
     target: "bun",
@@ -217,6 +246,8 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
     external: EXTERNAL,
     metafile: true,
   });
+
+  const [{ runner, doug }, built] = await Promise.all([webAndTools, serverBuild]);
   if (!built.success) throw new AggregateError(built.logs, "the server didn't bundle");
   writeFileSync(join(server, "native.js"), ENTRY);
   // Read beside the bundle, as from the packages' own folders (`../migrations`, `../assets`).
@@ -251,30 +282,49 @@ export async function buildPackages(out: string, version: string, targets: Targe
   const { version: bunVersion, sha256: pins } = bunPins(readFileSync(join(ROOT, "install.sh"), "utf8"));
   const manifest: NativeManifest = { version, ...builtDatabase(base), files: {} };
   const work = join(out, "work");
+  mkdirSync(work, { recursive: true });
   for (const target of targets) {
     const bunTarget = TARGETS[target];
-    const pin = pins[bunTarget];
-    if (!pin) throw new Error(`install.sh pins no Bun for ${bunTarget}`);
-    const zip = join(work, `bun-${bunTarget}.zip`);
-    if (!existsSync(zip) || (await sha256(zip)) !== pin) {
-      mkdirSync(work, { recursive: true });
-      const url = `https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-${bunTarget}.zip`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`${url}: ${res.status}`);
-      await Bun.write(zip, res);
-      if ((await sha256(zip)) !== pin) throw new Error(`${url} isn't the Bun install.sh pins (SHA-256)`);
-    }
-    rmSync(join(work, `bun-${bunTarget}`), { recursive: true, force: true });
-    sh(["unzip", "-q", "-o", zip, "-d", work]);
-    rmSync(join(base, "runtime"), { recursive: true, force: true });
-    mkdirSync(join(base, "runtime"));
-    cpSync(join(work, `bun-${bunTarget}`, "bun"), join(base, "runtime/bun"));
-    chmodSync(join(base, "runtime/bun"), 0o755);
-    const name = packageName(version, target);
-    sh(["tar", "-czf", join(out, name), "-C", out, packageFolder(version)]);
-    manifest.files[target] = { name, sha256: await sha256(join(out, name)), size: statSync(join(out, name)).size };
-    console.log(`${name}: ${(statSync(join(out, name)).size / 1e6).toFixed(1)} MB`);
+    if (!pins[bunTarget]) throw new Error(`install.sh pins no Bun for ${bunTarget}`);
   }
+  const builtTargets = await Promise.all(
+    targets.map(async (target) => {
+      const bunTarget = TARGETS[target];
+      const pin = pins[bunTarget] as string;
+      const zip = join(work, `bun-${bunTarget}.zip`);
+      if (!existsSync(zip) || (await sha256(zip)) !== pin) {
+        const url = `https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-${bunTarget}.zip`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`${url}: ${res.status}`);
+        await Bun.write(zip, res);
+        if ((await sha256(zip)) !== pin) throw new Error(`${url} isn't the Bun install.sh pins (SHA-256)`);
+      }
+      const unzipDir = join(work, `unzip-${target}`);
+      const stage = join(work, `stage-${target}`);
+      const stageBase = join(stage, packageFolder(version));
+      rmSync(unzipDir, { recursive: true, force: true });
+      rmSync(stage, { recursive: true, force: true });
+      mkdirSync(unzipDir, { recursive: true });
+      try {
+        await shAsync(["unzip", "-q", "-o", zip, "-d", unzipDir]);
+        linkTree(base, stageBase);
+        mkdirSync(join(stageBase, "runtime"), { recursive: true });
+        cpSync(join(unzipDir, `bun-${bunTarget}`, "bun"), join(stageBase, "runtime/bun"));
+        chmodSync(join(stageBase, "runtime/bun"), 0o755);
+        const name = packageName(version, target);
+        const archive = join(out, name);
+        await shAsync(["tar", "-czf", archive, "-C", stage, packageFolder(version)]);
+        const size = statSync(archive).size;
+        const entry = { name, sha256: await sha256(archive), size };
+        console.log(`${name}: ${(size / 1e6).toFixed(1)} MB`);
+        return [target, entry] as const;
+      } finally {
+        rmSync(stage, { recursive: true, force: true });
+        rmSync(unzipDir, { recursive: true, force: true });
+      }
+    }),
+  );
+  for (const [target, entry] of builtTargets) manifest.files[target] = entry;
   rmSync(join(base, "runtime"), { recursive: true, force: true });
   writeFileSync(join(out, "native.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;

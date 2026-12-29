@@ -29,6 +29,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -759,6 +760,7 @@ export function resetLocalServer(): void {
   erasingFlag = false;
   if (nightlyTimer) clearInterval(nightlyTimer);
   nightlyTimer = null;
+  invalidateStatusCaches();
 }
 
 export const cancelled = (): boolean => cancelFlag;
@@ -967,7 +969,7 @@ export function serverVersions(
   ready: { version?: unknown } | null,
   now: Phase,
 ): [string | null, string | null] {
-  const installedVersion = f ? currentVersion(f) : null;
+  const installedVersion = f ? currentVersionCached(f) : null;
   const server = now === "running" && typeof ready?.version === "string" ? ready.version : null;
   return [installedVersion, server];
 }
@@ -977,6 +979,60 @@ const today = (): string => localStamp().slice(0, 10);
 /** A start, an update or the exit watcher may be copying or moving its files with no server process to stop. */
 export function filesMoving(launching: boolean, pid: number | null, now: Phase | null): boolean {
   return launching || (pid === null && (now === "updating" || now === "restarting"));
+}
+
+const STATUS_TTL_MS = 2000;
+
+interface FileStatKey {
+  path: string;
+  mtimeMs: number;
+  ino: number;
+  size: number;
+}
+
+let envCache: (FileStatKey & { value: string }) | null = null;
+let readyCache: (FileStatKey & { value: { version?: unknown; url?: unknown } | null }) | null = null;
+let versionCache: (FileStatKey & { value: string | null }) | null = null;
+let backupsCache: { dir: string; mtimeMs: number; ino: number; value: Array<{ path: string; at: number }> } | null =
+  null;
+let erasedFolderCache: { home: string; date: string; at: number; value: string | null } | null = null;
+let folderServerCache: { folderPath: string; file: string; at: number; value: number | null } | null = null;
+
+function invalidateStatusCaches(): void {
+  envCache = null;
+  readyCache = null;
+  versionCache = null;
+  backupsCache = null;
+  erasedFolderCache = null;
+  folderServerCache = null;
+}
+
+function statKey(path: string, link = false): FileStatKey | null {
+  try {
+    const st = link ? lstatSync(path) : statSync(path);
+    return { path, mtimeMs: st.mtimeMs, ino: st.ino, size: st.size };
+  } catch {
+    return null;
+  }
+}
+
+const sameStat = (cached: FileStatKey | null, next: FileStatKey): boolean =>
+  cached !== null &&
+  cached.path === next.path &&
+  cached.mtimeMs === next.mtimeMs &&
+  cached.ino === next.ino &&
+  cached.size === next.size;
+
+function readEnvCached(f: Folder): string {
+  const key = statKey(f.env());
+  if (!key) {
+    envCache = null;
+    return "";
+  }
+  if (sameStat(envCache, key)) return (envCache as FileStatKey & { value: string }).value;
+  const value = readEnv(f);
+  envCache = { ...key, value };
+  return value;
 }
 
 /** What `server.json` says (the server writes it once it listens). */
@@ -989,10 +1045,81 @@ function readReady(f: Folder): { version?: unknown; url?: unknown } | null {
   }
 }
 
+function readReadyCached(f: Folder): { version?: unknown; url?: unknown } | null {
+  const key = statKey(f.ready());
+  if (!key) {
+    readyCache = null;
+    return null;
+  }
+  if (sameStat(readyCache, key))
+    return (readyCache as FileStatKey & { value: { version?: unknown; url?: unknown } | null }).value;
+  const value = readReady(f);
+  readyCache = { ...key, value };
+  return value;
+}
+
+function currentVersionCached(f: Folder): string | null {
+  const key = statKey(f.current(), true);
+  if (!key) {
+    versionCache = null;
+    return null;
+  }
+  if (sameStat(versionCache, key)) return (versionCache as FileStatKey & { value: string | null }).value;
+  const value = currentVersion(f);
+  versionCache = { ...key, value };
+  return value;
+}
+
+function backupFilesCached(dir: string): Array<{ path: string; at: number }> {
+  let st: { mtimeMs: number; ino: number };
+  try {
+    st = statSync(dir);
+  } catch {
+    backupsCache = null;
+    return [];
+  }
+  if (backupsCache && backupsCache.dir === dir && backupsCache.mtimeMs === st.mtimeMs && backupsCache.ino === st.ino) {
+    return backupsCache.value;
+  }
+  const value = backupFiles(dir).map(({ at, path }) => ({ path, at: Math.round(at) }));
+  backupsCache = { dir, mtimeMs: st.mtimeMs, ino: st.ino, value };
+  return value;
+}
+
+function erasedFolderCached(home: string, date: string): string | null {
+  const now = Date.now();
+  if (
+    erasedFolderCache &&
+    erasedFolderCache.home === home &&
+    erasedFolderCache.date === date &&
+    now - erasedFolderCache.at < STATUS_TTL_MS
+  ) {
+    return erasedFolderCache.value;
+  }
+  const value = erasedFolder(home, date, taken);
+  erasedFolderCache = { home, date, at: now, value };
+  return value;
+}
+
+function folderServerCached(f: Folder, file: string, slowOk: boolean): number | null {
+  const now = Date.now();
+  if (
+    folderServerCache &&
+    folderServerCache.folderPath === f.path &&
+    folderServerCache.file === file &&
+    now - folderServerCache.at < STATUS_TTL_MS
+  ) {
+    return folderServerCache.value;
+  }
+  const value = folderServer(f, file, slowOk);
+  folderServerCache = { folderPath: f.path, file, at: now, value };
+  return value;
+}
+
 export function status(welcome: boolean): LocalServerStatus {
   const here = inner.here;
   const f = folder();
-  const env = readEnv(f);
+  const env = readEnvCached(f);
   const kind = installed(f);
   const run = here.run && kind === "app";
   const port = Number(envGet(env, "PORT"));
@@ -1001,8 +1128,8 @@ export function status(welcome: boolean): LocalServerStatus {
   const pub = configured ? originOf(configured) : null;
   const publicTunnel = tunnelEnabled(env) ? inner.tunnelStatus : null;
   const reach = publicTunnel !== null || !!pub?.startsWith("https://");
-  const ready = readReady(f);
-  const serving = welcome && kind === "terminal" && folderServer(f, f.ready(), false) !== null;
+  const ready = readReadyCached(f);
+  const serving = welcome && kind === "terminal" && folderServerCached(f, f.ready(), false) !== null;
   // Only while its own server holds the port: anything else listening there must never see the claim.
   let claim: string | null = null;
   if (serving) {
@@ -1039,12 +1166,12 @@ export function status(welcome: boolean): LocalServerStatus {
     tailnetDown: !publicTunnel && inner.tailnetDown && reach,
     backups: {
       nightly: here.nightly ?? true,
-      files: backupFiles(f.backups()).map(({ at, path }) => ({ path, at: Math.round(at) })),
+      files: backupFilesCached(f.backups()),
       copyTo: here.backup_copy ?? null,
       problem: inner.backupProblem,
     },
     awake: inner.awake !== null,
-    eraseTo: kind === "app" && !welcome ? erasedFolder(dirname(f.path), today(), taken) : null,
+    eraseTo: kind === "app" && !welcome ? erasedFolderCached(dirname(f.path), today()) : null,
     erased: kind === "none" ? inner.erased : null,
     otherBuild: inner.otherBuild,
     keptDb: inner.keptDb,
@@ -1129,6 +1256,7 @@ async function startNow(): Promise<void> {
   const dir = bundle();
   if (!dir) throw new Error("this build doesn't carry the server");
   const copied = await installVersionAsync(f, dir, version);
+  invalidateStatusCaches();
   const from = updateFromAfter(copied, inner.here.updating_from ?? null, version, (v) => existsSync(f.entry(v)));
   setUpdateFrom(from);
   await spawnServer(from !== null ? "updating" : "starting");
@@ -1308,6 +1436,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       let back: string | null = null;
       try {
         goBack(f, from, next.to);
+        invalidateStatusCaches();
       } catch (error) {
         back = errorText(error);
       }
@@ -1386,6 +1515,7 @@ async function movePort(f: Folder, old: number): Promise<number> {
   const entries: Array<[string, string]> = [["PORT", String(port)]];
   if (!reach) entries.push(["PUBLIC_URL", loopbackUrl(port)]);
   writeEnv(f, entries);
+  invalidateStatusCaches();
   if (reach) {
     // Its share still leads to the old port: it goes now, and comes back on the new one once the server answers there (`ensureServed`).
     await unserveHere();
@@ -1439,6 +1569,7 @@ async function syncTunnel(): Promise<void> {
         if (old !== result.url) {
           try {
             setAddress(dir, result.url, true);
+            invalidateStatusCaches();
           } catch {
             inner.served = false;
             inner.tunnelStatus = "unavailable";
@@ -1624,6 +1755,7 @@ export function load(): void {
   inner.here = here;
   // Before anything reads it: the app's own server out of the folder it shared with the agentes.chat app.
   folderPath = settleServerFolder(ownServerFolder(), legacyServerFolder(), here.run || here.owner, note);
+  invalidateStatusCaches();
   // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
   if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
   nightly();
@@ -1825,6 +1957,7 @@ async function install(choice: LocalChoice): Promise<void> {
     try {
       await prepare(f, choice.usage, freePort);
       first = await installVersionAsync(f, dir, version);
+      invalidateStatusCaches();
     } catch (error) {
       return fail("database", `setting up ${f.path}: ${errorText(error)}`);
     }
@@ -2042,6 +2175,7 @@ async function managedReach(): Promise<string> {
       () => (cancelFlag ? stop(false) : restart()),
       () => tunnelCheck(dir),
     );
+    invalidateStatusCaches();
     if (result.ok) {
       inner.tunnelStatus = "ready";
       inner.served = true;
@@ -2097,6 +2231,7 @@ async function reachOn(mode: Exclude<ReachChoice, false>): Promise<string> {
 async function moveAddress(f: Folder, old: string | null, next: string): Promise<boolean> {
   try {
     setAddress(f, next, false);
+    invalidateStatusCaches();
   } catch {
     return false;
   }
@@ -2110,6 +2245,7 @@ async function moveAddress(f: Folder, old: string | null, next: string): Promise
   if (old) {
     try {
       setAddress(f, old, false);
+      invalidateStatusCaches();
     } catch {
       // The restart below says whether it answers.
     }
@@ -2131,6 +2267,7 @@ async function addressHere(f: Folder): Promise<string> {
   const old = publicUrl();
   const via = reachMode();
   setAddress(f, local, false);
+  invalidateStatusCaches();
   if (old && via === "tailscale") await tailscale.unserve(old);
   if (old && old !== local) servers.replace(old, local);
   inner.served = false;
@@ -2196,6 +2333,7 @@ export async function backup(): Promise<string> {
   }
   if (process.platform !== "win32") chmodSync(out, 0o600);
   pruneBackups(f.backups());
+  invalidateStatusCaches();
   inner.backupProblem = copyOut(out) ? null : "copy";
   emitStatus();
   return out;
@@ -2296,6 +2434,7 @@ async function restore(file: string): Promise<void> {
     moveParts(f.path, aside);
     moveParts(unpacked, f.path);
     writeEnv(f, kept);
+    invalidateStatusCaches();
   } catch (error) {
     swapped = errorText(error);
   }
@@ -2413,6 +2552,7 @@ async function eraseInOrderHere(
   let to: string;
   try {
     to = moveAway(f.path, home, today());
+    invalidateStatusCaches();
   } catch (error) {
     return { ok: false, error: "move", cause: errorText(error) };
   }
@@ -2656,6 +2796,7 @@ export function stopReach(): void {
 export function setUsage(on: boolean): Promise<void> {
   return busy.run(async () => {
     writeEnv(folder(), [["TELEMETRY", on ? "on" : "off"]]);
+    invalidateStatusCaches();
     const running = inner.pid !== null;
     try {
       if (running) await restart();

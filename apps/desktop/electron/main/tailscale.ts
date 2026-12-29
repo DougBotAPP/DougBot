@@ -138,10 +138,21 @@ export function httpsPort(serve: Record<string, unknown> | null, device: string,
   return taken ? 8443 : 443;
 }
 
+const ADMIN_URL_PREFIX = "https://login.tailscale.com/";
+
 /** The tailnet's admin page `serve` named, where HTTPS (or Serve) is allowed. */
 export function adminUrl(out: string): string | null {
-  const word = out.split(/\s+/).find((w) => w.startsWith("https://login.tailscale.com/"));
-  return word ? word.replace(/[.,)]+$/, "") : null;
+  let from = 0;
+  while (true) {
+    const at = out.indexOf(ADMIN_URL_PREFIX, from);
+    if (at < 0) return null;
+    if (at === 0 || /\s/.test(out[at - 1] as string)) {
+      let end = at + ADMIN_URL_PREFIX.length;
+      while (end < out.length && !/\s/.test(out[end] as string)) end++;
+      return out.slice(at, end).replace(/[.,)]+$/, "");
+    }
+    from = at + 1;
+  }
 }
 
 /** Why `serve` failed, from what it printed. */

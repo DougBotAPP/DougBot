@@ -204,6 +204,8 @@ function makePrivateDir(dir: string): void {
 
 interface Runner {
   dir: string;
+  /** Cached result of `pairedHome(dir)`, refreshed on rescan/spawn/hello/restart/remove. */
+  paired: boolean;
   child: ChildProcess | null;
   running: boolean;
   hello: unknown | null;
@@ -260,13 +262,15 @@ export class Runners {
 
   /** Whether any home is signed in to an organization (its config holds a token). */
   anyPaired(): boolean {
-    return [...this.map.values()].some((r) => pairedHome(r.dir));
+    for (const r of this.map.values()) if (r.paired) return true;
+    return false;
   }
 
   /** Whether any paired runner child is live right now (drives the app's App Nap suspension guard). */
   private anyRunningPaired(): boolean {
     if (this.quitting) return false;
-    return [...this.map.values()].some((r) => r.running && r.child !== null && pairedHome(r.dir));
+    for (const r of this.map.values()) if (r.running && r.child !== null && r.paired) return true;
+    return false;
   }
 
   private syncKeepAlive(): void {
@@ -332,9 +336,9 @@ export class Runners {
    * On macOS, when "Keep this Mac available in the background" is enabled, hand off paired homes to LaunchAgents so
    * the runner stays connected after the desktop app quits.
    */
-  handoffToBackground(): void {
+  async handoffToBackground(): Promise<void> {
     if (!backgroundServiceEnabled()) return;
-    startBackgroundLaunchAgents();
+    await startBackgroundLaunchAgents();
   }
 
   /**
@@ -354,10 +358,15 @@ export class Runners {
     }
     const added: string[] = [];
     for (const [name, dir] of homes) {
-      if (this.map.has(name)) continue;
+      const existing = this.map.get(name);
+      if (existing) {
+        existing.paired = pairedHome(existing.dir);
+        continue;
+      }
       this.map.set(name, newRunner(dir));
       added.push(name);
     }
+    this.syncKeepAlive();
     for (const id of added) {
       try {
         this.spawn(id);
@@ -370,8 +379,10 @@ export class Runners {
 
   /** Stops a home's runner and starts it again (its connection's token changed on disk). */
   async restart(homeId: string): Promise<void> {
-    if (!this.has(homeId)) return;
+    const runner = this.map.get(homeId);
+    if (!runner) return;
     await this.stop(homeId);
+    runner.paired = pairedHome(runner.dir);
     try {
       this.spawn(homeId);
     } catch (error) {
@@ -405,6 +416,7 @@ export class Runners {
     runner.generation += 1;
     runner.child = child;
     runner.running = true;
+    runner.paired = pairedHome(runner.dir);
     runner.hello = null;
     runner.asks?.forget();
     runner.asks = new RunnerAsks((line) => this.send(homeId, line));
@@ -450,6 +462,7 @@ export class Runners {
             if (runner && runner.generation === generation) {
               runner.hello = value;
               // A freshly paired home writes config.json before hello arrives: turn on App Nap guard now.
+              runner.paired = pairedHome(runner.dir);
               this.syncKeepAlive();
             }
           } else if (msg.type === "reply" && typeof msg.id === "string") {
@@ -585,6 +598,7 @@ export class Runners {
       const root = orgsRoot();
       if (dir.startsWith(root) && dir !== root) rmSync(dir, { recursive: true, force: true });
     }
+    this.syncKeepAlive();
     emitState(homeId, false, true);
   }
 
@@ -607,6 +621,7 @@ export class Runners {
 function newRunner(dir: string): Runner {
   return {
     dir,
+    paired: pairedHome(dir),
     child: null,
     running: false,
     hello: null,
@@ -860,7 +875,7 @@ function removeBackgroundLaunchAgents(): void {
   });
 }
 
-function startBackgroundLaunchAgents(): void {
+async function startBackgroundLaunchAgents(): Promise<void> {
   if (!isMac()) return;
   let plists: Array<[string, string]>;
   try {
@@ -868,10 +883,15 @@ function startBackgroundLaunchAgents(): void {
   } catch {
     return;
   }
-  for (const [label, plistPath] of plists) {
-    spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
-    const bootstrapped =
-      spawnSync("launchctl", ["bootstrap", `gui/${uid()}`, plistPath], { stdio: "ignore" }).status === 0;
-    if (!bootstrapped) spawnSync("launchctl", ["load", "-w", plistPath], { stdio: "ignore" });
-  }
+  const domain = `gui/${uid()}`;
+  await Promise.all(
+    plists.map(async ([label, plistPath]) => {
+      await execFileAsync("launchctl", ["bootout", `${domain}/${label}`]).catch(() => {});
+      try {
+        await execFileAsync("launchctl", ["bootstrap", domain, plistPath]);
+      } catch {
+        await execFileAsync("launchctl", ["load", "-w", plistPath]).catch(() => {});
+      }
+    }),
+  );
 }

@@ -213,7 +213,10 @@ declare namespace chrome {
     ): Promise<string>;
     function sendMessage<T = unknown>(tabId: number, message: unknown): Promise<T>;
     const onCreated: { addListener(cb: (tab: Tab) => void): void };
-    const onRemoved: { addListener(cb: (tabId: number) => void): void };
+    const onRemoved: {
+      addListener(cb: (tabId: number) => void): void;
+      removeListener(cb: (tabId: number) => void): void;
+    };
     const onActivated: { addListener(cb: (info: { tabId: number; windowId: number }) => void): void };
     const onAttached: { addListener(cb: (tabId: number, info: { newWindowId: number }) => void): void };
     const onUpdated: {

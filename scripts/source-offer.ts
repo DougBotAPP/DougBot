@@ -118,11 +118,13 @@ const FORBIDDEN_FILES = [
   /^\.DS_Store$/,
 ];
 
+const INCLUDED_SET = new Set(INCLUDED);
+
 /** Why a path of the commit (`apps/server/src/main.ts`) stays out of the archive; null when it goes in. */
 export function leftOut(path: string): string | null {
   const parts = path.split("/");
   const top = parts[0] as string;
-  if (!INCLUDED.includes(top)) return "not part of the source offered";
+  if (!INCLUDED_SET.has(top)) return "not part of the source offered";
   if (LEFT_OUT_FOLDERS.some((folder) => path.startsWith(folder))) return "design boards";
   if (top === "clients" && parts.length > 1 && !CLIENTS_KEPT.has(parts[1] as string)) return "a client's folder";
   if (parts.slice(0, -1).some((p) => FORBIDDEN_FOLDERS.has(p))) return "forbidden folder";
@@ -173,16 +175,27 @@ export interface Finding {
   fingerprint: string;
 }
 
+/** Single-pass prefilter covering every prefix in `SECRETS` so clean files skip 13 regex scans. */
+const SECRET_PREFILTER =
+  /-----BEGIN |\b(?:AKIA|gh[pousr]_|github_pat_|sk-|xox[abprs]-|AIza|GOCSPX-|[sr]k_live_|re_|npm_)|\d{8}:AA/;
+
+function lineNumberAt(text: string, offset: number): number {
+  let line = 1;
+  for (let at = text.indexOf("\n"); at >= 0 && at < offset; at = text.indexOf("\n", at + 1)) line++;
+  return line;
+}
+
 /** The keys a file's bytes hold that are no known fixture. */
 export function secretsIn(bytes: Buffer): Finding[] {
   // latin1 keeps every byte as one character, so a binary file is searched like any other.
   const text = bytes.toString("latin1");
+  if (!SECRET_PREFILTER.test(text)) return [];
   const found: Finding[] = [];
   for (const [kind, re] of SECRETS)
     for (const match of text.matchAll(re)) {
       const fingerprint = createHash("sha256").update(match[0], "latin1").digest("hex").slice(0, 16);
       if (KNOWN_FIXTURES.has(fingerprint)) continue;
-      found.push({ kind, line: text.slice(0, match.index).split("\n").length, fingerprint });
+      found.push({ kind, line: lineNumberAt(text, match.index ?? 0), fingerprint });
     }
   return found;
 }
