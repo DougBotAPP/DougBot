@@ -16,6 +16,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError, domainErrorResponse, errorResponse, validationHook } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
@@ -96,6 +97,7 @@ export function registerIntegrationApi(api: OpenAPIHono, deps: AppDeps) {
     description: "An integration app's token (`agi_…`), made in Settings › Integrations.",
   });
   const v1 = new OpenAPIHono<Env>({ defaultHook: validationHook<Env>() });
+  v1.use("*", compressJson);
   v1.use(
     "*",
     cors({

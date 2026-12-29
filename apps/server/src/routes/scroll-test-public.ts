@@ -12,6 +12,7 @@ import {
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { z } from "zod";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
@@ -44,6 +45,7 @@ const Answer = z
  * A revoked link, a file its maker can't read any more and a closed workspace all answer `404`.
  */
 export function registerScrollTestPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
+  app.use("/f/api/*", compressJson);
   const { db, adapters, config } = deps;
   const limited = async (c: { req: { raw: Request } }, rule: { limit: number; windowMs: number }, key: string) => {
     const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);

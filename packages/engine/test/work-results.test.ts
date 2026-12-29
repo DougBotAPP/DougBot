@@ -159,3 +159,118 @@ test("one task despite two closures and multiple runs, paid spend only, no leake
   expect((await workResults(db, owner.id, org.id, now)).agents[0]?.tasks).toBe(0);
   expect((await workResults(db, owner.id, org.id, new Date(Date.UTC(2026, 2, 1)))).agents).toEqual([]);
 });
+
+test("continuity deduplicates switched failed/waiting runs, excludes canceled, and caps 20 per state with exact totals", async () => {
+  f = await setup();
+  const { db, org, owner, agent, general } = f;
+  const start = new Date(Date.UTC(2026, 1, 7, 10, 0, 0));
+  const now = new Date(Date.UTC(2026, 1, 9, 10, 0, 0));
+
+  async function seedRun(
+    status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
+    offsetSec: number,
+  ) {
+    const id = crypto.randomUUID();
+    const createdAt = new Date(start.getTime() + offsetSec * 1000);
+    const updatedAt = new Date(createdAt.getTime() + 90_000);
+    const [row] = await db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: org.id,
+        agentId: agent.id,
+        channelId: general.id,
+        status,
+        trigger: "mention",
+        hop: 1,
+        threadRootId: id,
+        triggerMessageId: id,
+        createdAt,
+        updatedAt,
+        finishedAt: status === "done" ? updatedAt : null,
+      })
+      .returning();
+    if (!row) throw new Error("missing run");
+    return row;
+  }
+
+  // A failed run that ALSO had two failover steps must appear once (no duplicate) with its latest switch's post-switch model.
+  const switchedFailed = await seedRun("failed", 1);
+  await db.insert(schema.agentRunSteps).values([
+    {
+      orgId: org.id,
+      runId: switchedFailed.id,
+      seq: 1,
+      kind: "context",
+      data: { modelFailover: { from: "a", to: "b" } },
+      createdAt: new Date(switchedFailed.createdAt.getTime() + 10_000),
+    },
+    {
+      orgId: org.id,
+      runId: switchedFailed.id,
+      seq: 2,
+      kind: "context",
+      data: { customFallback: { from: "b", to: "c" } },
+      createdAt: new Date(switchedFailed.createdAt.getTime() + 30_000),
+    },
+  ]);
+  await db.insert(schema.usageRecords).values([
+    {
+      orgId: org.id,
+      agentId: agent.id,
+      runId: switchedFailed.id,
+      provider: "test",
+      model: "before-second-switch",
+      requestedModel: "a",
+      inputTokens: 10,
+      outputTokens: 10,
+      costNanoUsd: 1,
+      billedTo: "org",
+      createdAt: new Date(switchedFailed.createdAt.getTime() + 20_000),
+    },
+    {
+      orgId: org.id,
+      agentId: agent.id,
+      runId: switchedFailed.id,
+      provider: "test",
+      model: "after-second-switch",
+      requestedModel: "c",
+      inputTokens: 10,
+      outputTokens: 10,
+      costNanoUsd: 1,
+      billedTo: "org",
+      createdAt: new Date(switchedFailed.createdAt.getTime() + 40_000),
+    },
+  ]);
+
+  // A canceled run with a switch step must be excluded completely.
+  const canceledSwitched = await seedRun("canceled", 2);
+  await addRunStep(db, canceledSwitched, "context", { brainFallback: { to: "backup" } });
+  await db
+    .update(schema.agentRunSteps)
+    .set({ createdAt: new Date(canceledSwitched.createdAt.getTime() + 5_000) })
+    .where(eq(schema.agentRunSteps.runId, canceledSwitched.id));
+
+  // 23 resumed runs -> total resumed = 23, returned resumed events capped at 20.
+  for (let i = 0; i < 23; i++) {
+    const r = await seedRun("done", 10 + i);
+    await db.insert(schema.agentRunSteps).values({
+      orgId: org.id,
+      runId: r.id,
+      seq: 1,
+      kind: "context",
+      data: { accountMove: { to: "backup" } },
+      createdAt: new Date(r.createdAt.getTime() + 30_000),
+    });
+  }
+
+  const res = await workResults(db, owner.id, org.id, now);
+  expect(res.continuity.resumed).toBe(23);
+  expect(res.continuity.attention).toBe(1);
+  const failedEvents = res.continuity.events.filter((e) => e.runId === switchedFailed.id);
+  expect(failedEvents).toHaveLength(1);
+  expect(failedEvents[0]).toMatchObject({ state: "failed", model: "after-second-switch", durationSeconds: null });
+  expect(res.continuity.events.some((e) => e.runId === canceledSwitched.id)).toBe(false);
+  expect(res.continuity.events.filter((e) => e.state === "resumed")).toHaveLength(20);
+  // Every resumed event has 60s duration (90s finished - 30s switch).
+  expect(res.continuity.events.find((e) => e.state === "resumed")?.durationSeconds).toBe(60);
+});

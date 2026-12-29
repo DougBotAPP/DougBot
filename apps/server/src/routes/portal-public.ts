@@ -35,6 +35,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { z } from "zod";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
@@ -111,6 +112,7 @@ const Decision = z
 export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   // A workspace on a bridge keeps that portal's page: this one is of the portals kept in this server.
   if (!deps.adapters.approvalPortalEmbedded || !deps.adapters.approvalPortal) return;
+  app.use("/p/api/*", compressJson);
   const { db, adapters, config } = deps;
   const blobs = { db, blobs: adapters.platformBlobs };
   const limited = async (c: { req: { raw: Request } }, rule: { limit: number; windowMs: number }, key: string) => {

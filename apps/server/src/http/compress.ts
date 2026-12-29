@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
-import { constants, zstdCompress } from "node:zlib";
+import { constants, zstdCompress, zstdCompressSync } from "node:zlib";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { pickEncoding } from "./static-assets";
 
@@ -84,3 +86,66 @@ export const compressJson = createMiddleware(async (c, next) => {
   c.res = undefined;
   c.res = new Response(body, { status: res.status, statusText: res.statusText, headers });
 });
+
+/** Pre-encoded representations of a cached JSON response (built once per refresh, served directly from RAM). */
+export interface PreencodedJson {
+  raw: Uint8Array<ArrayBuffer>;
+  gzip: Uint8Array<ArrayBuffer>;
+  zstd: Uint8Array<ArrayBuffer>;
+  etag: string;
+}
+
+const PREENCODE_GZIP_LEVEL = 6;
+const PREENCODE_ZSTD_LEVEL = 6;
+
+function toOwnedBytes(buf: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(buf.byteLength);
+  out.set(buf);
+  return out;
+}
+
+/** Encodes a cached JSON payload once into raw, gzip, and zstd buffers plus a weak ETag. */
+export function preencodeJson(value: unknown): PreencodedJson {
+  const raw = new TextEncoder().encode(JSON.stringify(value));
+  const gzip = toOwnedBytes(Bun.gzipSync(raw, { level: PREENCODE_GZIP_LEVEL }));
+  const zstd = toOwnedBytes(
+    zstdCompressSync(raw, { params: { [constants.ZSTD_c_compressionLevel]: PREENCODE_ZSTD_LEVEL } }),
+  );
+  const hash = createHash("sha256").update(raw).digest("base64url").slice(0, 27);
+  return { raw, gzip, zstd, etag: `W/"${hash}"` };
+}
+
+function stripWeakTag(tag: string): string {
+  return tag.startsWith("W/") ? tag.slice(2) : tag;
+}
+
+/** RFC 9110 §13.1.2 weak comparison for `If-None-Match` (handles `*`, weak/strong tags, and comma lists). */
+export function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (trimmed === "*") return true;
+  const target = stripWeakTag(etag);
+  for (const part of trimmed.split(",")) {
+    const candidate = part.trim();
+    if (!candidate) continue;
+    if (candidate === "*" || stripWeakTag(candidate) === target) return true;
+  }
+  return false;
+}
+
+/** Serves a pre-encoded JSON response with `304 Not Modified`, `ETag`, `Vary: Accept-Encoding`, and negotiated encoding. */
+export function servePreencodedJson(c: Context, encoded: PreencodedJson, cacheControl: string): Response {
+  c.header("cache-control", cacheControl);
+  c.header("etag", encoded.etag);
+  c.header("vary", "Accept-Encoding");
+  if (matchesIfNoneMatch(c.req.header("if-none-match"), encoded.etag)) {
+    return c.newResponse(null, 304);
+  }
+  const encoding = pickEncoding(c.req.header("accept-encoding"), JSON_ENCODINGS);
+  const body = encoding === "zstd" ? encoded.zstd : encoding === "gzip" ? encoded.gzip : encoded.raw;
+  c.header("content-type", "application/json; charset=utf-8");
+  if (encoding) c.header("content-encoding", encoding);
+  c.header("content-length", String(body.byteLength));
+  if (c.req.method === "HEAD") return c.newResponse(null, 200);
+  return c.newResponse(body, 200);
+}
