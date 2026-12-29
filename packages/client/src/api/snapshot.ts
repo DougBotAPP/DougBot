@@ -336,11 +336,14 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     },
 
     /** Invalidates queries hydrated under `revalidate: "stale"` that have not been refetched since restore. */
-    revalidateRestored(): Promise<void> {
+    revalidateRestored(predicate?: (query: Query) => boolean): Promise<void> {
       const hashes = restored;
       restored = new Set();
       if (hashes.size === 0) return Promise.resolve();
-      return qc.invalidateQueries({ predicate: (q) => hashes.has(q.queryHash) }, { cancelRefetch: false });
+      return qc.invalidateQueries(
+        { predicate: (q) => hashes.has(q.queryHash) && (predicate ? predicate(q) : true) },
+        { cancelRefetch: false },
+      );
     },
 
     /**

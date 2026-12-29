@@ -44,7 +44,7 @@ import {
   useNow,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useDevices, useUpdateComputer } from "@/components/devices/queries";
@@ -53,7 +53,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useLive, useLiveSlice } from "@/realtime/context";
+import { useLiveSlice, useStreamsStructural } from "@/realtime/context";
 import { useAgentMachineId, useAgentsMachineId } from "./computer/agent-machine";
 import "./computer-queue.css";
 
@@ -354,16 +354,23 @@ export function QueuedWords({ message, fallback }: { message: Message; fallback:
   return <span>{next ? queuedNextText(t, next) : fallback}</span>;
 }
 
-const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
-  a.length === b.length && a.every((w, i) => w.agentId === b[i]?.agentId && w.runId === b[i]?.runId);
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
  * Where "thinking" shows, at the end of the conversation, for each run of these messages that waits in line for its
  * computer: one turn per run, whatever number of messages went into it. It lives as long as the receipts say the run
- * waits, and its computer's line only adds to it.
+ * waits, and its computer's line only adds to it. Subscribes only to `receipts` and structural run-id presence so
+ * 60fps streaming tokens never wake it to re-scan `messages`.
  */
 export function QueueWaitTurns({ channelId, messages }: { channelId: string; messages: readonly Message[] }) {
-  const waits = useLive((s) => conversationWaits(messages, s.receipts, (id) => id in s.streams.runs), sameWaits);
+  const receipts = useLiveSlice("receipts", (r) => r);
+  const runIds = useStreamsStructural((s) => Object.keys(s.runs), sameIds);
+  const waits = useMemo(() => {
+    if (messages.length === 0) return [];
+    const active = new Set(runIds);
+    return conversationWaits(messages, receipts, (id) => active.has(id));
+  }, [messages, receipts, runIds]);
   return (
     <>
       {waits.map((w) => (

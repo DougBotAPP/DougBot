@@ -18,7 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -112,18 +112,22 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     setWriting({ title, folder });
     setNavOpen(false);
   };
-  // N: a new page (when not typing).
+  // N: a new page (when not typing). Use a ref so the listener binds once per mount instead of churning every render.
+  const keyShortcutRef = useRef({ writes, writing, importing, folder: current?.folder ?? "" });
+  keyShortcutRef.current = { writes, writing, importing, folder: current?.folder ?? "" };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "n" || e.metaKey || e.ctrlKey || e.altKey || typingInField(document.activeElement))
         return;
-      if (writing || importing) return;
+      const { writes: canWrite, writing: isWriting, importing: isImporting, folder } = keyShortcutRef.current;
+      if (!canWrite || isWriting || isImporting) return;
       e.preventDefault();
-      startNew();
+      setWriting({ title: "", folder });
+      setNavOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
   const drop = useVaultDrop((files) => setImporting({ files }), writes && importing === null && writing === null);
 
   let center: ReactNode;
@@ -302,10 +306,20 @@ function WikiNav({
     [pages, query, tag],
   );
   const root = useMemo(() => wikiTree(shown), [shown]);
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const walk = (f: WikiFolder<WikiPageSummary>): number => {
+      let total = f.pages.length;
+      for (const sub of f.folders) total += walk(sub);
+      counts.set(f.path, total);
+      return total;
+    };
+    walk(root);
+    return counts;
+  }, [root]);
   const tags = useMemo(() => [...new Set(pages.flatMap((p) => p.tags))].sort(), [pages]);
-  const pinned = pages.filter((p) => p.pinned);
-  const count = (f: WikiFolder<WikiPageSummary>): number =>
-    f.pages.length + f.folders.reduce((n, sub) => n + count(sub), 0);
+  const pinned = useMemo(() => pages.filter((p) => p.pinned), [pages]);
+  const count = (f: WikiFolder<WikiPageSummary>): number => folderCounts.get(f.path) ?? 0;
 
   const pageRow = (p: WikiPageSummary, inTree = true) =>
     selecting ? (

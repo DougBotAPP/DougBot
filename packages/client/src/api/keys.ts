@@ -222,8 +222,8 @@ export const keys = {
   /** An app's consent (`/autorizar?req=`): not under an organization, it is picked on that page. */
   appConsent: (requestId: string) => ["app-consent", requestId] as const,
   desktopLatest: (target: string, arch: string) => ["desktop-latest", target, arch] as const,
-  artifactBlob: (orgId: string, id: string, version: number) =>
-    ["org", orgId, "artifacts", "blob", id, version] as const,
+  /** Outside `artifacts`: version bytes are immutable (`staleTime: Infinity`), so Drive invalidations never re-download them. */
+  artifactBlob: (orgId: string, id: string, version: number) => ["org", orgId, "artifact-blob", id, version] as const,
   skills: (orgId: string) => ["org", orgId, "skills"] as const,
   marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,

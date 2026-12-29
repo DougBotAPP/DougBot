@@ -404,6 +404,8 @@ export const useCompanyRequests = (query: { status?: string; q?: string } = {}) 
     queryFn: ({ pageParam }) => api.system.companyRequests({ ...query, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last?.next ?? undefined,
+    maxPages: 8,
+    staleTime: 15_000,
   });
 };
 
@@ -1965,8 +1967,16 @@ export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgI
     predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
   });
   // A task's conversation: its count and last line on the task's dialog.
-  if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
-    invalidate(qc, keys.issues(orgId));
+  if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task") {
+    void qc.invalidateQueries({
+      queryKey: keys.issues(orgId),
+      predicate: (q) =>
+        q.queryKey[3] === undefined ||
+        q.queryKey[3] === "list" ||
+        q.queryKey[3] === "one" ||
+        q.queryKey[3] === "unread",
+    });
+  }
 }
 
 /**
@@ -3082,7 +3092,7 @@ export function useSetRonda(orgId: string, agentId: string) {
         ...(sources !== undefined ? { sources } : {}),
       }),
     onSuccess: (ronda) => qc.setQueryData(keys.ronda(orgId, agentId), ronda),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.routines(orgId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true }),
   }));
 }
 
@@ -3248,6 +3258,7 @@ export function useAudit(orgId: string, query: AuditQuery, enabled = true) {
     initialPageParam: "",
     getNextPageParam: (page) => page.next ?? undefined,
     placeholderData: (prev) => prev,
+    maxPages: 8,
     staleTime: 15_000,
   });
 }
@@ -3454,7 +3465,7 @@ export const useActOnTeamWeek = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ messageId, act }: { messageId: string; act: TeamWeekAct }) =>
       api.orgs.actOnTeamWeek(orgId, messageId, act),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.routines(orgId) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true }),
   }));
 
 /** The agent's "Uso" tab: its month by account and day, and the account it thinks with now. */
@@ -4471,6 +4482,8 @@ export function useArtifacts(orgId: string, filters: ArtifactFilters, enabled = 
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
+    maxPages: 8,
+    staleTime: 15_000,
   });
   const pages = query.data?.pages;
   // A file that moved to another page while the next one loaded comes once, where it came first.
@@ -4543,7 +4556,11 @@ export const useAnswerChoices = (orgId: string, id: string) =>
 export const useKeepBlock = (orgId: string, id: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.artifacts.keep(orgId, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSuccess: () =>
+      qc.invalidateQueries({
+        queryKey: keys.artifacts(orgId),
+        predicate: (q) => q.queryKey[3] === "list" || q.queryKey[3] === "trash" || q.queryKey[4] === id,
+      }),
   }));
 
 export const useBlockReply = (orgId: string, id: string) => {
@@ -4757,7 +4774,10 @@ export function useExportPanorama(orgId: string, id: string, version: number) {
     meta: { silent: true },
     onSuccess: (res) => {
       qc.setQueryData<BlockState>(keys.blockState(orgId, id, version), (old) => newerBlockState(old, res.block));
-      invalidate(qc, keys.artifacts(orgId));
+      void qc.invalidateQueries({
+        queryKey: keys.artifacts(orgId),
+        predicate: (q) => q.queryKey[3] === "list" || q.queryKey[4] === id,
+      });
     },
   }));
 }
@@ -4808,7 +4828,14 @@ export function useSaveArtifact(orgId: string, id: string) {
       api.artifacts.update(orgId, id, input),
     // The viewer explains a stale version (409) itself.
     meta: { silent: true },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSettled: () =>
+      qc.invalidateQueries({
+        queryKey: keys.artifacts(orgId),
+        predicate: (q) =>
+          q.queryKey[3] === "list" ||
+          q.queryKey[3] === "unread" ||
+          (q.queryKey[4] === id && !(q.queryKey[3] === "one" && typeof q.queryKey[5] === "number")),
+      }),
   }));
 }
 
@@ -4824,7 +4851,11 @@ export function useDriveFolders(orgId: string) {
 export function useDriveOrganize(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const settled = () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) });
+  const settled = () =>
+    qc.invalidateQueries({
+      queryKey: keys.artifacts(orgId),
+      predicate: (q) => q.queryKey[3] === "list" || q.queryKey[3] === "trash" || q.queryKey[3] === "unread",
+    });
   const opts = { meta: { silent: true }, onSettled: settled };
   return {
     createFolder: useMutation({
@@ -4852,7 +4883,13 @@ export function useSetArtifactSharing(orgId: string) {
     mutationFn: (input: { id: string; sharing: Parameters<typeof api.artifacts.setSharing>[2] }) =>
       api.artifacts.setSharing(orgId, input.id, input.sharing),
     meta: { silent: true },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSettled: (_data, _error, input) =>
+      qc.invalidateQueries({
+        queryKey: keys.artifacts(orgId),
+        predicate: (q) =>
+          q.queryKey[3] === "list" ||
+          (q.queryKey[4] === input.id && !(q.queryKey[3] === "one" && typeof q.queryKey[5] === "number")),
+      }),
   }));
 }
 
@@ -4870,7 +4907,15 @@ export function useUploadFile(orgId: string) {
         ? api.artifacts.uploadVersion(orgId, input.artifactId, input.file, { note: input.note })
         : api.artifacts.upload(orgId, input.file, { title: input.title, channelId: input.channelId }),
     meta: { silent: true },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSettled: (_data, _error, input) =>
+      qc.invalidateQueries({
+        queryKey: keys.artifacts(orgId),
+        predicate: (q) =>
+          q.queryKey[3] === "list" ||
+          (Boolean(input.artifactId) &&
+            q.queryKey[4] === input.artifactId &&
+            !(q.queryKey[3] === "one" && typeof q.queryKey[5] === "number")),
+      }),
   }));
 }
 
@@ -4896,6 +4941,7 @@ export function useThreadList(orgId: string, filters: ThreadFilters, enabled = t
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
+    maxPages: 8,
     staleTime: 15_000,
   });
 }
@@ -5197,6 +5243,7 @@ export function useNotifications(orgId: string, filter: NotificationFilter) {
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
+    maxPages: 8,
     staleTime: 30_000,
   });
 }
@@ -5713,7 +5760,10 @@ export function useNotificationReply(orgId: string) {
         case "issue":
           await api.issues.comment(orgId, target.issueId, text);
           void qc.invalidateQueries({ queryKey: keys.issueActivity(orgId, target.issueId) });
-          void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+          void qc.invalidateQueries({
+            queryKey: keys.issues(orgId),
+            predicate: (q) => q.queryKey[3] === "list" || q.queryKey[3] === "one" || q.queryKey[3] === "unread",
+          });
           return { kind: "issue" as const };
         case "question":
           return {
@@ -6061,14 +6111,38 @@ export function applyIssueEvent(
     if (isIssue(event.issue)) {
       writeIssueIntoLists(qc, orgId, event.issue);
       writeIssueToOne(qc, orgId, event.issue);
-    } else readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    } else
+      readOncePerBurst(
+        `${orgId}:issues`,
+        () =>
+          void qc.invalidateQueries({
+            queryKey: keys.issues(orgId),
+            predicate: (q) =>
+              q.queryKey[3] === "list" ||
+              q.queryKey[3] === "one" ||
+              q.queryKey[3] === "unread" ||
+              q.queryKey[3] === "agenda" ||
+              q.queryKey[3] === "projects",
+          }),
+      );
     refreshBoardReads(qc, orgId);
   } else if (event.type === "issue.deleted" && typeof event.issueId === "string") {
     dropIssueFromLists(qc, orgId, event.issueId);
     refreshBoardReads(qc, orgId);
   } else if (event.type === "issue.audience" || event.type === "issue.queue")
-    // Who sees it changed, or it moved in someone's queue (ADR doug-0022): the board reads, its lists included.
-    readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    // Who sees it changed, or it moved in someone's queue (ADR doug-0022): refresh lists, detail, unread, and agenda.
+    readOncePerBurst(
+      `${orgId}:issues`,
+      () =>
+        void qc.invalidateQueries({
+          queryKey: keys.issues(orgId),
+          predicate: (q) =>
+            q.queryKey[3] === "list" ||
+            q.queryKey[3] === "one" ||
+            q.queryKey[3] === "unread" ||
+            q.queryKey[3] === "agenda",
+        }),
+    );
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
     // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
     readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));

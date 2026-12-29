@@ -130,6 +130,8 @@ export function useWhatsAppChats(
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
+    maxPages: 8,
+    staleTime: 15_000,
     enabled: Boolean(orgId) && Boolean(accountId) && Boolean(api.whatsapp),
   });
 }
@@ -170,6 +172,8 @@ export function useWhatsAppMessages(
     select,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
+    maxPages: 8,
+    staleTime: 15_000,
     enabled: Boolean(orgId) && Boolean(accountId) && Boolean(chatId) && Boolean(api.whatsapp),
   });
 }

@@ -193,7 +193,8 @@ void instanceAnswer.then(
   () => {},
 );
 
-// The last lists and chats saved on this device show at once; everything revalidates as usual.
+// The last lists and chats saved on this device show at once with their saved timestamps (`revalidate: "stale"`),
+// avoiding immediate redundant refetches for queries within `staleTime`; remaining restored queries revalidate gently after boot.
 const bootSnapshotStore = earlySnapshotRead
   ? {
       ...snapshotStore,
@@ -207,7 +208,7 @@ const bootSnapshotStore = earlySnapshotRead
       },
     }
   : snapshotStore;
-const snapshot = createSnapshot(queryClient, bootSnapshotStore);
+const snapshot = createSnapshot(queryClient, bootSnapshotStore, { revalidate: "stale" });
 snapshot.start();
 // Another of the browser's accounts took this tab (ADR 0183), by the workspace menu or by the address the desktop app
 // opened (`?as=`): what the one before saved or left waiting to send stays behind.
@@ -242,6 +243,8 @@ document.addEventListener("visibilitychange", () => {
 });
 /** Opening never waits longer than this for the snapshot (a slow disk loads from the server instead). */
 const SNAPSHOT_WAIT_MS = 300;
+/** Restored queries not yet updated by boot or live traffic revalidate after first paint settles (ms). */
+const REVALIDATE_RESTORED_MS = 8_000;
 
 const pageScroll = pageScrollReset();
 const router = createRouter({
@@ -360,6 +363,7 @@ if (!accountMoved && !asAccount && !hasSavedSnapshot) {
   startEarlyBoot();
 }
 const restoreStartedAt = performance.now();
+let restoredAt = 0;
 let revalidatedMe = false;
 const restored = arrived
   .then(() =>
@@ -378,6 +382,7 @@ const restored = arrived
       return;
     }
     outbox.show(queryClient);
+    restoredAt = Date.now();
     const recheckMe = () => {
       if (readEarlyMe && !revalidatedMe) {
         revalidatedMe = true;
@@ -462,9 +467,16 @@ void arrived
       if (!paintsFromCriticalCss(window.location.pathname)) fire();
     };
     const schedulePostBoot = () => {
-      afterBoot(
-        () => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient })),
-      );
+      afterBoot(() => {
+        if (restoredAt > 0) {
+          const mark = restoredAt;
+          setTimeout(
+            () => void snapshot.revalidateRestored((q) => q.state.dataUpdatedAt <= mark),
+            REVALIDATE_RESTORED_MS,
+          );
+        }
+        void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient }));
+      });
     };
     if (document.readyState === "complete") {
       scheduleDeferredCss();

@@ -1,4 +1,4 @@
-import { authConfigQuery, hasWallet, walletUnreached } from "@dougbot/client/boot";
+import { authConfigQuery, hasWallet, useAuthConfig, walletUnreached } from "@dougbot/client/boot";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { WalletRouteView } from "@/pages/WalletPage";
@@ -9,9 +9,11 @@ import { WalletRouteView } from "@/pages/WalletPage";
  * that has a wallet to come and hasn't reached it: its page says so.
  */
 export const Route = createFileRoute("/org/$orgId/wallet")({
-  loader: async ({ context }) => {
-    const config = await context.queryClient.ensureQueryData(authConfigQuery(context.api));
-    if (!hasWallet(config) && !walletUnreached(config)) throw notFound();
+  loader: ({ context }) => {
+    const options = authConfigQuery(context.api);
+    const cached = context.queryClient.getQueryData(options.queryKey);
+    if (cached && !hasWallet(cached) && !walletUnreached(cached)) throw notFound();
+    void context.queryClient.prefetchQuery(options);
     return null;
   },
   validateSearch: (search: Record<string, unknown>): { topup?: string; add?: 1 } => ({
@@ -22,6 +24,8 @@ export const Route = createFileRoute("/org/$orgId/wallet")({
 });
 
 function Wallet() {
+  const { data: config } = useAuthConfig();
+  if (!config || (!hasWallet(config) && !walletUnreached(config))) return null;
   return (
     <Main>
       <WalletRouteView />

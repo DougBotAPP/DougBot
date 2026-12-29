@@ -1,4 +1,4 @@
-import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
 import { invalidate, keys } from "../api/keys";
 import type {
   Agent,
@@ -348,6 +348,19 @@ export function applyMembershipEvent(qc: QueryClient, orgId: string, event: Chan
   return true;
 }
 
+/** Collapses multi-page infinite queries matching `filters` to page 0 before invalidation so refetches stay 1-page. */
+function trimMultiPageInfinite(qc: QueryClient, filters: InvalidateQueryFilters): void {
+  for (const q of qc.getQueryCache().findAll(filters)) {
+    const data = q.state.data as InfiniteData<unknown, unknown> | undefined;
+    if (data && Array.isArray(data.pages) && Array.isArray(data.pageParams) && data.pages.length > 1) {
+      qc.setQueryData<InfiniteData<unknown, unknown>>(q.queryKey, {
+        pages: [data.pages[0]],
+        pageParams: [data.pageParams[0]],
+      });
+    }
+  }
+}
+
 /**
  * What the open conversation says about lists shown elsewhere too: a file saved, changed or deleted there (its cards,
  * the open viewer, the Drive; a deleted one's cards say so, from the conversation read again), and an agent changing its
@@ -358,19 +371,29 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
   if (type === "artifact.created" || type === "artifact.updated" || type === "artifact.deleted") {
     const e = event as { artifact?: { id?: unknown }; artifactId?: unknown };
     const id = typeof e.artifact?.id === "string" ? e.artifact.id : e.artifactId;
-    // That file's own queries (its card, versions, bytes) and the lists it may sit in. Not every other file on the
-    // screen: each save used to read all their cards again and download all their previews again.
-    void qc.invalidateQueries(
+    const isDelete = type === "artifact.deleted";
+    // That file's own queries (its card, versions) and the lists it may sit in. Never immutable versioned views
+    // (`one` with numeric version) on create/update, and collapse multi-page Drive lists to page 0 before refetching.
+    const filters: InvalidateQueryFilters =
       typeof id === "string"
         ? {
             predicate: ({ queryKey: k }) =>
               k[0] === "org" &&
               k[1] === orgId &&
               k[2] === "artifacts" &&
-              (k[3] === "list" || k[3] === "trash" || k[4] === id),
+              (k[3] === "list" ||
+                k[3] === "trash" ||
+                (k[4] === id && (isDelete || !(k[3] === "one" && typeof k[5] === "number")))),
           }
-        : { queryKey: keys.artifacts(orgId) },
-    );
+        : {
+            predicate: ({ queryKey: k }) =>
+              k[0] === "org" &&
+              k[1] === orgId &&
+              k[2] === "artifacts" &&
+              (isDelete || !(k[3] === "one" && typeof k[5] === "number")),
+          };
+    trimMultiPageInfinite(qc, filters);
+    void qc.invalidateQueries(filters);
     const channelId = (event as { channelId?: unknown }).channelId;
     if (type === "artifact.deleted" && typeof channelId === "string") {
       // Keep the conversation's loaded lists in place and flip only the removed file's attachment ref, matching what
@@ -467,19 +490,21 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     // Who is in which channel follows who is in the workspace (a newcomer joins #general and the invited channels).
     refreshChannelMembers(qc, orgId);
     // Roles decide whom an agent answers: its `canTalk` and the routines shown follow them.
-    for (const key of [
-      keys.people(orgId),
-      keys.members(orgId),
-      keys.overview(orgId),
-      keys.roles(orgId),
-      keys.me,
-      keys.agents(orgId),
-      keys.routines(orgId),
-      keys.channels(orgId),
+    // Pace bursts with `readList` and narrow exact list keys so `routines`, `channels`, and `agents` subtrees aren't nuked.
+    for (const [bucket, filters] of [
+      [`${orgId}:people`, { queryKey: keys.people(orgId), exact: true }],
+      [`${orgId}:members-list`, { queryKey: keys.members(orgId) }],
+      [`${orgId}:overview`, { queryKey: keys.overview(orgId), exact: true }],
+      [`${orgId}:roles`, { queryKey: keys.roles(orgId), exact: true }],
+      [`${orgId}:me`, { queryKey: keys.me, exact: true }],
+      [`${orgId}:agents`, { queryKey: keys.agents(orgId), exact: true }],
+      [`${orgId}:routines`, { queryKey: keys.routines(orgId), exact: true }],
+      [`${orgId}:channels`, { queryKey: keys.channels(orgId), exact: true }],
       // Under `invitations`: the ones sent (one accepted leaves them) and the requests to join.
-      keys.invitations(orgId),
-    ])
-      void qc.invalidateQueries({ queryKey: key });
+      [`${orgId}:invitations`, { queryKey: keys.invitations(orgId) }],
+    ] as const) {
+      readList(qc, bucket, filters);
+    }
     const agents = (event as { agents?: unknown }).agents;
     if (Array.isArray(agents) && agents.length) {
       for (const id of agents.filter((a): a is string => typeof a === "string")) {
@@ -572,9 +597,25 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
     return true;
   }
-  // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.
-  if (event.type === "routine.runs" || event.type === "routines.changed") {
-    invalidate(qc, keys.routines(orgId));
+  // A routine's run was queued, started or ended: only the routines list, that routine's run history, and its webhook calls.
+  if (event.type === "routine.runs") {
+    const routineId = (event as { routineId?: unknown }).routineId;
+    void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
+    if (typeof routineId === "string" && routineId) {
+      void qc.invalidateQueries({ queryKey: keys.routineRuns(orgId, routineId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.routineHook(orgId, routineId), exact: true });
+    } else {
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "routines", "runs"] });
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "routines", "hook"] });
+    }
+    return true;
+  }
+  // A routine was made, changed or deleted: list, ronda, brain and hook (not unrelated runs or MCP logs).
+  if (event.type === "routines.changed") {
+    void qc.invalidateQueries({
+      queryKey: keys.routines(orgId),
+      predicate: ({ queryKey: k }) => k.length === 3 || k[3] === "ronda" || k[3] === "brain" || k[3] === "hook",
+    });
     return true;
   }
   // Someone changed a board (docs/adr/doug-0050-boards.md) or CRM entity (doug-0088).
@@ -583,14 +624,31 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (applyLocalAppsEvent(qc, orgId, event)) return true;
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
-    readList(qc, `${orgId}:drive`, {
+    const driveFilters: InvalidateQueryFilters = {
       predicate: ({ queryKey: k }) =>
         k[0] === "org" && k[1] === orgId && k[2] === "artifacts" && (k[3] === "list" || k[3] === "trash"),
-    });
+    };
+    trimMultiPageInfinite(qc, driveFilters);
+    readList(qc, `${orgId}:drive`, driveFilters);
     return true;
   }
   if (event.type === "wiki.page.updated") {
-    readList(qc, `${orgId}:wiki`, { queryKey: keys.wiki(orgId) });
+    const e = event as { action?: unknown; page?: { slug?: unknown } };
+    const slug = typeof e.page?.slug === "string" && e.page.slug ? e.page.slug : null;
+    if (slug) {
+      const action = typeof e.action === "string" ? e.action : "";
+      const affectsTrash = action === "deleted" || action === "restored" || action === "purged";
+      readList(qc, `${orgId}:wiki:${slug}`, {
+        queryKey: keys.wiki(orgId),
+        predicate: ({ queryKey: k }) =>
+          k[3] === "tree" ||
+          k[3] === "graph" ||
+          (affectsTrash && k[3] === "trash") ||
+          ((k[3] === "page" || k[3] === "history") && k[4] === slug),
+      });
+    } else {
+      readList(qc, `${orgId}:wiki`, { queryKey: keys.wiki(orgId) });
+    }
     return true;
   }
   // Someone changed it, I was invited, or an agent proposes me an event.

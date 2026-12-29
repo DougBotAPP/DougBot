@@ -3,12 +3,13 @@ import { isLiveFileKind } from "@dougbot/client";
 import { KIND_ICON } from "@dougbot/client/lib/artifacts";
 import { fileIcon } from "@dougbot/client/lib/files";
 import { relativeTime } from "@dougbot/client/lib/format";
-import { Checkbox, cx, Icon, type IconName } from "@dougbot/ui";
-import type { DragEvent, MouseEvent } from "react";
+import { Button, Checkbox, cx, Icon, type IconName, Menu } from "@dougbot/ui";
+import { type DragEvent, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
-import { ArtifactMoreMenu, useArtifactEntries } from "@/components/artifacts/ArtifactActions";
+import { useArtifactEntries } from "@/components/artifacts/ArtifactActions";
 import { useAuthorName } from "@/components/artifacts/ArtifactViewer";
+import { MenuEntries } from "@/components/DesktopMenus";
 import { entityMenu } from "@/lib/entity-menu";
 import { DrivePreview } from "./DrivePreview";
 
@@ -103,15 +104,7 @@ export function DriveCard({
             >
               {a.title}
             </button>
-            <span className="drive-card__more">
-              <ArtifactMoreMenu
-                artifact={a}
-                onOpen={() => onOpen(a)}
-                onDelete={() => onDelete(a)}
-                onMove={onMove && (() => onMove(a))}
-                onKeep={onKeep && (() => onKeep(a))}
-              />
-            </span>
+            <span className="drive-card__more">{menu.more}</span>
           </div>
           <DraftMark a={a} />
           <span className="drive-card__meta">
@@ -137,8 +130,9 @@ export function DriveCard({
 }
 
 /**
- * A card's or row's right click and menu key: the same actions as its "…", with open and download first. `dialog`
- * (its share dialog) goes beside the item, so the dialog's keys never reach the item's own.
+ * A card's or row's right click, menu key, and "…" button, sharing a single `useArtifactEntries()` hook tree instead
+ * of mounting one for the context menu and a second inside `ArtifactMoreMenu`. Entries for "…" are computed lazily
+ * only when the dropdown opens. `dialog` (its share dialog) goes beside the item so its keys never reach the item's.
  */
 function useItemMenu(
   a: Artifact,
@@ -147,7 +141,10 @@ function useItemMenu(
   onMove?: (a: Artifact) => void,
   onKeep?: (a: Artifact) => void,
 ) {
+  const { t } = useTranslation();
   const entries = useArtifactEntries();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const label = t("artifacts.more", { title: a.title });
   const props = entityMenu(() => [
     { kind: "header", label: a.title },
     ...entries(a, {
@@ -158,7 +155,29 @@ function useItemMenu(
       onKeep: onKeep && (() => onKeep(a)),
     }),
   ]);
-  return { props, dialog: entries.dialog };
+  const more = (
+    <Menu
+      align="end"
+      label={label}
+      open={moreOpen}
+      onOpenChange={setMoreOpen}
+      trigger={
+        <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
+      }
+    >
+      {moreOpen ? (
+        <MenuEntries
+          entries={entries(a, {
+            onOpen: () => onOpen(a),
+            onDelete: () => onDelete(a),
+            onMove: onMove && (() => onMove(a)),
+            onKeep: onKeep && (() => onKeep(a)),
+          })}
+        />
+      ) : null}
+    </Menu>
+  );
+  return { props, more, dialog: entries.dialog };
 }
 
 /** A list row: checkbox, small preview + title, who, where, when, "…". */
@@ -226,15 +245,7 @@ export function DriveRow({
         <time className="drive-row__when tabular" dateTime={a.updatedAt}>
           {when}
         </time>
-        <span className="drive-row__more">
-          <ArtifactMoreMenu
-            artifact={a}
-            onOpen={() => onOpen(a)}
-            onDelete={() => onDelete(a)}
-            onMove={onMove && (() => onMove(a))}
-            onKeep={onKeep && (() => onKeep(a))}
-          />
-        </span>
+        <span className="drive-row__more">{menu.more}</span>
       </li>
       {menu.dialog}
     </>
