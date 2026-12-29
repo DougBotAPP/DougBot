@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { View } from "react-native";
 import { GroupedHeader, type IconName, Text } from "@/ui";
 import { ActionList } from "./parts";
@@ -22,7 +22,7 @@ export interface AccessListRow<L extends string = string> {
  * Who has access to something, the phone's `AccessDialog`: a row per person, role or agent with its level on the right.
  * It knows nothing of what it guards: the caller gives the rows and their levels.
  */
-export function AccessList<L extends string>({
+function AccessListInner<L extends string>({
   title,
   rows,
   levelName,
@@ -31,26 +31,31 @@ export function AccessList<L extends string>({
   rows: AccessListRow<L>[];
   levelName: (level: L) => string;
 }) {
+  const items = useMemo(
+    () =>
+      rows.map((r) => ({
+        key: r.key,
+        icon: r.icon,
+        ...(r.leading ? { leading: r.leading } : {}),
+        label: r.label,
+        ...(r.hint ? { hint: r.hint } : {}),
+        trailing: (
+          <Text variant="subhead" tone="faint">
+            {r.action ?? levelName(r.level)}
+          </Text>
+        ),
+        onPress: () => r.onChange(r.levels[(r.levels.indexOf(r.level) + 1) % r.levels.length] ?? r.level),
+      })),
+    [rows, levelName],
+  );
   if (rows.length === 0) return null;
   return (
     // A settings group on the grouped gray: its header as every group's, then the rows.
     <View style={{ paddingHorizontal: 16 }}>
       {title ? <GroupedHeader>{title}</GroupedHeader> : null}
-      <ActionList
-        items={rows.map((r) => ({
-          key: r.key,
-          icon: r.icon,
-          ...(r.leading ? { leading: r.leading } : {}),
-          label: r.label,
-          ...(r.hint ? { hint: r.hint } : {}),
-          trailing: (
-            <Text variant="subhead" tone="faint">
-              {r.action ?? levelName(r.level)}
-            </Text>
-          ),
-          onPress: () => r.onChange(r.levels[(r.levels.indexOf(r.level) + 1) % r.levels.length] ?? r.level),
-        }))}
-      />
+      <ActionList items={items} />
     </View>
   );
 }
+
+export const AccessList = memo(AccessListInner) as typeof AccessListInner;

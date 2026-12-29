@@ -1,6 +1,6 @@
 import { whatsappFileUrl } from "@dougbot/client";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -39,7 +39,10 @@ export function WhatsAppPhotoScreen({
   const [chrome, setChrome] = useState(true);
   const close = () => goBack();
   useAndroidBackDismiss(close);
-  const file = ownFile((base) => whatsappFileUrl(orgId, accountId, messageId, base));
+  const file = useMemo(
+    () => ownFile((base) => whatsappFileUrl(orgId, accountId, messageId, base)),
+    [orgId, accountId, messageId],
+  );
   const backdrop = useAnimatedStyle(() => ({ opacity: 1 - Math.min(Math.abs(drag.value) / (height * 0.6), 0.85) }));
   const bar = useAnimatedStyle(() => ({ opacity: (chrome ? 1 : 0) * (1 - Math.min(Math.abs(drag.value) / 80, 1)) }));
   return (

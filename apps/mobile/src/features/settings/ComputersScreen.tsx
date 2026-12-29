@@ -1,4 +1,4 @@
-import type { OrgSummary } from "@dougbot/client";
+import type { Agent, OrgSummary } from "@dougbot/client";
 import {
   useAgents,
   useAssignComputerBatch,
@@ -30,7 +30,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { helpUrl } from "@dougbot/client/lib/server";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
-import { useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
@@ -143,20 +143,31 @@ export function AgentComputers() {
   const agents = useAgents(orgId);
   const machines = useMachines(orgId);
   const setupQ = useComputerSetup(orgId);
-  const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
-  const list = (agents.data ?? []).filter((agent) => !isRightHand(agent));
-  const rows = list.map((agent) => ({
-    agent,
-    pick: agentComputerPick({
-      agent,
-      meId,
-      administrator: can(org, "administrator"),
-      edition: computerEdition(setupQ.data),
-      machines: machines.data ?? [],
-      setup,
-    }),
-  }));
-  const batches = computerBatches(rows);
+  const setup = useMemo(() => setupView(setupQ.data, setupQ.dataUpdatedAt), [setupQ.data, setupQ.dataUpdatedAt]);
+  const edition = useMemo(() => computerEdition(setupQ.data), [setupQ.data]);
+  const administrator = can(org, "administrator");
+  const list = useMemo(() => (agents.data ?? []).filter((agent) => !isRightHand(agent)), [agents.data]);
+  const rows = useMemo(
+    () =>
+      list.map((agent) => ({
+        agent,
+        pick: agentComputerPick({
+          agent,
+          meId,
+          administrator,
+          edition,
+          machines: machines.data ?? [],
+          setup,
+        }),
+      })),
+    [list, meId, administrator, edition, machines.data, setup],
+  );
+  const batches = useMemo(() => computerBatches(rows), [rows]);
+  const hasMixedBatch = useMemo(
+    () =>
+      batches.some((batch) => batch.agents.some((agent) => agent.from) && batch.agents.some((agent) => !agent.from)),
+    [batches],
+  );
   const save = useAssignComputerBatch(orgId, batches);
   const latest = useRef({ orgId, batches });
   latest.current = { orgId, batches };
@@ -205,7 +216,7 @@ export function AgentComputers() {
       },
     });
   };
-  const local = computerEdition(setupQ.data) === "selfhost";
+  const local = edition === "selfhost";
   return (
     <>
       <GroupedHeader>{t("computers.agents.title")}</GroupedHeader>
@@ -230,9 +241,7 @@ export function AgentComputers() {
               onPress={() => (local ? router.push("/settings/computers/all") : void assign(batches))}
             />
           )}
-          {batches.some(
-            (batch) => batch.agents.some((agent) => agent.from) && batch.agents.some((agent) => !agent.from),
-          ) && (
+          {hasMixedBatch && (
             <GroupedRow
               icon="agent"
               label={t("computers.batch.unassigned")}
@@ -257,28 +266,42 @@ export function AgentComputers() {
               onPress={() => save.retryBatch && void assign([save.retryBatch])}
             />
           )}
-          {rows.map(({ agent: a, pick }) => {
-            return (
-              <GroupedRow
-                key={a.id}
-                leading={<AgentFace agentId={a.id} size={30} live={false} />}
-                label={a.name}
-                value={choiceName(t, org ?? null, pick, pick.value)}
-                disabled={save.isPending}
-                chevron={pick.canPick}
-                {...(pick.canPick
-                  ? {
-                      onPress: () => router.push({ pathname: "/settings/computers/agent", params: { agentId: a.id } }),
-                    }
-                  : {})}
-              />
-            );
-          })}
+          {rows.map(({ agent: a, pick }) => (
+            <AgentComputerRow key={a.id} agent={a} pick={pick} org={org ?? null} disabled={save.isPending} />
+          ))}
         </GroupedList>
       )}
     </>
   );
 }
+
+const AgentComputerRow = memo(function AgentComputerRow({
+  agent: a,
+  pick,
+  org,
+  disabled,
+}: {
+  agent: Agent;
+  pick: AgentComputerPick;
+  org: OrgSummary | null;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <GroupedRow
+      leading={<AgentFace agentId={a.id} size={30} live={false} />}
+      label={a.name}
+      value={choiceName(t, org, pick, pick.value)}
+      disabled={disabled}
+      chevron={pick.canPick}
+      {...(pick.canPick
+        ? {
+            onPress: () => router.push({ pathname: "/settings/computers/agent", params: { agentId: a.id } }),
+          }
+        : {})}
+    />
+  );
+});
 
 /**
  * "Computador de Dev", pushed from "Qual computador cada agente usa": the computers this person may pick for the

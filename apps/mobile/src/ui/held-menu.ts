@@ -22,17 +22,15 @@ function follow(listener: () => void) {
   };
 }
 
+const isReading = () => reading;
+
 /**
  * Whether a row's native menu is drawn: from the first touch on the row (put `hold` on `onTouchStart`), or from the
  * start with a screen reader on, which opens a menu with no touch. iOS reads a menu's actions only as it opens it,
  * about half a second after the finger lands, so a list draws none of them until then.
  */
 export function useHeldMenu(): [boolean, () => void] {
-  const spoken = useSyncExternalStore(
-    follow,
-    () => reading,
-    () => reading,
-  );
+  const spoken = useSyncExternalStore(follow, isReading, isReading);
   const [touched, setTouched] = useState(false);
   const hold = useCallback(() => setTouched(true), []);
   return [touched || spoken, hold];

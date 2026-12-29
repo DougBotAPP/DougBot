@@ -4,7 +4,7 @@ import { storyboardFrames } from "@dougbot/ui/studio-frames";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useIsFocused, usePreventRemove } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 import { Button, Chip, GroupedHeader, Locked, SkeletonList, Text, useToast } from "@/ui";
@@ -42,11 +42,17 @@ function Master({ output, review }: { output: StudioOutput; review: StudioProjec
     void qc.invalidateQueries({ queryKey: ["org", orgId, "video-reviews", reviewId], exact: true });
   }, [qc, orgId, reviewId]);
   const status = review?.status;
+  const coverSource = useMemo(
+    () => (coverId ? ownSource(api.artifacts.pictureUrl(orgId, coverId, { size: "tile" })) : null),
+    [api, orgId, coverId],
+  );
   return (
     <GlassCard style={styles.panel}>
-      {coverId && !failed ? (
+      {coverSource && coverId && !failed ? (
         <Image
-          source={ownSource(api.artifacts.pictureUrl(orgId, coverId, { size: "tile" }))}
+          source={coverSource}
+          recyclingKey={coverId}
+          transition={0}
           contentFit="contain"
           style={{ width: "100%", aspectRatio: 16 / 9 }}
           onError={() => setFailed(true)}
@@ -112,8 +118,14 @@ export function StudioProduction({
     queryFn: () => studio.get(orgId, id),
     enabled: focused,
     staleTime: 0,
-    refetchInterval: (q) =>
-      q.state.data && working(q.state.data.stage) ? 3000 : q.state.data?.review ? 15_000 : false,
+    refetchInterval: (q) => {
+      if (!focused) return false;
+      const data = q.state.data;
+      if (!data) return false;
+      if (working(data.stage)) return 3000;
+      const status = data.review?.status;
+      return status && status !== "approved" && status !== "archived" ? 15_000 : false;
+    },
   });
   const action = useMutation({
     retry: false,

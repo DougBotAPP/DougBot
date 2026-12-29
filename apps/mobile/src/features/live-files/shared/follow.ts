@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * Whom this phone follows in each open live file (ADR 0196 §5), by the awareness client id the file's people list
@@ -29,6 +29,6 @@ function subscribe(listener: () => void) {
 
 /** The client id this phone follows in a file, or null. */
 export function useFollowing(fileId: string): number | null {
-  const read = () => followingIn(fileId);
+  const read = useCallback(() => followingIn(fileId), [fileId]);
   return useSyncExternalStore(subscribe, read, read);
 }

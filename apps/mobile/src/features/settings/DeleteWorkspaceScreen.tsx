@@ -4,7 +4,7 @@ import { deletionProof, proofToSend } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { typedCode } from "@dougbot/client/lib/join-requests";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -73,9 +73,6 @@ export function DeleteWorkspaceScreen({
   // Why the proof was refused, under its field.
   const [refused, setRefused] = useState<string | null>(null);
   const proof = deletionProof(config, me?.user.hasPassword);
-  const left = sent ? Math.max(0, sent.resendAt - Date.now()) : 0;
-  // A repaint every second while the countdown runs; the time itself is read just above.
-  useNow(left > 0 ? 1000 : 60_000);
   const toSend = proofToSend(proof, { sent: sent !== null, code, password });
   const name = org?.name ?? "";
   const busy = remove.isPending;
@@ -180,14 +177,7 @@ export function DeleteWorkspaceScreen({
             <Text variant="small" tone="muted">
               {t("proof.sent", { email: sent.email })}
             </Text>
-            <Button
-              variant="ghost"
-              size="sm"
-              label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
-              disabled={left > 0 || busy}
-              loading={sending}
-              onPress={() => void sendCode()}
-            />
+            <ResendCodeButton resendAt={sent.resendAt} busy={busy} sending={sending} onResend={() => void sendCode()} />
           </>
         ) : null}
         {proof === "password" ? (
@@ -256,6 +246,62 @@ export function DeleteWorkspaceScreen({
     <SettingsPage title={title} locked={busy}>
       {body}
     </SettingsPage>
+  );
+}
+
+/** Isolated resend countdown leaf: ticks at 1s only while cooling down, zero timers once ready. */
+function ResendCodeButton({
+  resendAt,
+  busy,
+  sending,
+  onResend,
+}: {
+  resendAt: number;
+  busy: boolean;
+  sending: boolean;
+  onResend: () => void;
+}) {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState(() => resendAt > Date.now());
+  useEffect(() => {
+    setWaiting(resendAt > Date.now());
+  }, [resendAt]);
+  if (waiting) {
+    return (
+      <ResendCodeTick resendAt={resendAt} sending={sending} onResend={onResend} onDone={() => setWaiting(false)} />
+    );
+  }
+  return (
+    <Button variant="ghost" size="sm" label={t("proof.resend")} disabled={busy} loading={sending} onPress={onResend} />
+  );
+}
+
+function ResendCodeTick({
+  resendAt,
+  sending,
+  onResend,
+  onDone,
+}: {
+  resendAt: number;
+  sending: boolean;
+  onResend: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  const left = Math.max(0, resendAt - now);
+  useEffect(() => {
+    if (left === 0) onDone();
+  }, [left, onDone]);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
+      disabled
+      loading={sending}
+      onPress={onResend}
+    />
   );
 }
 

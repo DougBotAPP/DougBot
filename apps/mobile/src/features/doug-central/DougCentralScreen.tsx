@@ -1,6 +1,7 @@
 import { ApiError, useCentralFollowUps, useDougCentral, useDougCentralActivity } from "@dougbot/client";
 import { mergeDougCentralOverviews } from "@dougbot/client/lib/doug-central";
 import { dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
+import { useIsFocused } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
@@ -47,14 +48,16 @@ function AccountCentral({ ws }: { ws: string | null }) {
   const insets = useSafeAreaInsets();
   const { width, height } = usePane();
   const { setOrgId } = useOrg();
-  const overview = useDougCentral({ enabled: true });
-  const activity = useDougCentralActivity(true);
+  const focused = useIsFocused();
+  const overview = useDougCentral({ enabled: focused });
+  const activity = useDougCentralActivity(focused);
   const [chat, setChat] = useState<string | null>(ws);
   const [panel, setPanel] = useState<Panel>("overview");
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollTop = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   const [tab, setTab] = useState<TriageTab>("decisions");
   const [shown, setShown] = useState<DispatchShown | null>(null);
+  const [briefingMounted, setBriefingMounted] = useState(false);
   const [listening, setListening] = useState(false);
   const [picking, setPicking] = useState(false);
   const [actionsFor, setActionsFor] = useState<string | null>(null);
@@ -105,7 +108,14 @@ function AccountCentral({ ws }: { ws: string | null }) {
           <Icon name="down" size={14} color={colors.muted} />
         </PressScale>
       }
-      right={<RondaButton onOpen={() => setListening(true)} />}
+      right={
+        <RondaButton
+          onOpen={() => {
+            setBriefingMounted(true);
+            setListening(true);
+          }}
+        />
+      }
     />
   );
 
@@ -229,7 +239,7 @@ function AccountCentral({ ws }: { ws: string | null }) {
       <KeyboardAvoidingView behavior="padding" style={styles.grow}>
         {main}
       </KeyboardAvoidingView>
-      <BriefingSheet open={listening} onClose={() => setListening(false)} onGoTo={talk} />
+      {briefingMounted ? <BriefingSheet open={listening} onClose={() => setListening(false)} onGoTo={talk} /> : null}
       <WorkspacesPickSheet open={picking} workspaces={workspaces} onEnter={enter} onClose={() => setPicking(false)} />
       <DougActionsSheet
         w={actionsFor ? (workspaces.find((w) => w.orgId === actionsFor) ?? null) : null}

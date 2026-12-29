@@ -1,5 +1,5 @@
 import { type DiffKind, type DiffLine, diffBlocks } from "@dougbot/ui/diff";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { withAlpha } from "./palette";
 import { useSystemText } from "./Text";
@@ -11,7 +11,7 @@ import { fonts, useTheme } from "./theme";
  * words in Markdown: each run of lines drawn as one block by `render` (told which kind, so a removed one reads muted),
  * long unchanged runs folded to the line beside each change, `folded` saying how many.
  */
-export function DiffView({
+export const DiffView = memo(function DiffView({
   lines,
   prose = false,
   render,
@@ -25,16 +25,19 @@ export function DiffView({
   const { colors } = useTheme();
   // Words (a proposed change to a text) are the footnote on the scale, grown with the person's text size; code keeps mono.
   const words = useSystemText("footnote");
-  const band = (kind: DiffKind) =>
-    kind === "add"
-      ? { backgroundColor: withAlpha(colors.ok, 0.12) }
-      : kind === "del"
-        ? { backgroundColor: withAlpha(colors.danger, 0.1) }
-        : null;
-  if (render && folded) {
+  const bands = useMemo(
+    () => ({
+      add: { backgroundColor: withAlpha(colors.ok, 0.12) },
+      del: { backgroundColor: withAlpha(colors.danger, 0.1) },
+    }),
+    [colors.ok, colors.danger],
+  );
+  const blocks = useMemo(() => (render && folded ? diffBlocks(lines) : null), [render, folded, lines]);
+  const band = (kind: DiffKind) => (kind === "add" ? bands.add : kind === "del" ? bands.del : null);
+  if (render && folded && blocks) {
     return (
       <View style={[styles.diff, { borderColor: colors.line }]}>
-        {diffBlocks(lines).map((b, i) =>
+        {blocks.map((b, i) =>
           b.kind === "fold" ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional
             <RNText key={i} style={[words, styles.fold, { color: colors.muted, backgroundColor: colors.sunken }]}>
@@ -70,7 +73,7 @@ export function DiffView({
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   diff: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },

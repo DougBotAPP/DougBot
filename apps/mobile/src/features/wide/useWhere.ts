@@ -7,12 +7,9 @@ import { type Where, whereOf } from "./where";
 /** One word of where the person is (`whereOf`), kept up to date; only a change of that word draws again. */
 export function useWhere<T extends string | number | boolean | null>(pick: (where: Where) => T): T {
   const container = useNavigationContainerRef();
-  const read = () => pick(whereOf(rootOf(container)));
-  return useSyncExternalStore(
-    useCallback((notify) => container.addListener("state", notify), [container]),
-    read,
-    read,
-  );
+  const subscribe = useCallback((notify: () => void) => container.addListener("state", notify), [container]);
+  const read = useCallback(() => pick(whereOf(rootOf(container))), [container, pick]);
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 const never = () => () => {};
@@ -22,10 +19,10 @@ const no = () => false;
 export function useOnPage(channelId: string | null | undefined, threadId: string | null): boolean {
   const container = useNavigationContainerRef();
   const column = useInColumn();
-  const read = () => {
+  const read = useCallback(() => {
     const where = whereOf(rootOf(container));
     return Boolean(channelId) && where.channelId === channelId && where.threadId === threadId;
-  };
+  }, [container, channelId, threadId]);
   const follow = useCallback((notify: () => void) => container.addListener("state", notify), [container]);
   return useSyncExternalStore(column ? follow : never, column ? read : no, no);
 }

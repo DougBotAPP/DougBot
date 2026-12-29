@@ -17,7 +17,7 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentVoiceOf, VOICE_FIELD, voiceLabelOf } from "@dougbot/client/lib/live-voices";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -88,6 +88,7 @@ export function VoiceSettingsScreen() {
     setNotesDraft(savedNotes);
   }, [savedNotes]);
 
+  const team = useMemo(() => (agents.data ?? []).filter((a) => !a.former), [agents.data]);
   const title = t("settings.section.voice");
 
   if (!view) {
@@ -112,7 +113,6 @@ export function VoiceSettingsScreen() {
   const on = view.state === "ok" || wallet === "pays";
   const walletPrice = walletService ? priceWords(t, walletService.price, i18n.language) : null;
   const editable = view.editable;
-  const team = (agents.data ?? []).filter((a) => !a.former);
 
   const closeSteps = () => {
     setSteps(false);
@@ -490,7 +490,7 @@ export function VoiceSettingsScreen() {
 }
 
 /** Configurações › Voz › Ligações por telefone (docs/adr/doug-0035-phone-calls.md): line status and call voice choice. */
-function PhoneLineSection() {
+const PhoneLineSection = memo(function PhoneLineSection() {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const view = usePhoneLine(orgId).data;
@@ -569,9 +569,9 @@ function PhoneLineSection() {
       )}
     </>
   );
-}
+});
 
-function AgentVoiceRow({ agent, engine }: { agent: Agent; engine: LiveVoiceEngine }) {
+const AgentVoiceRow = memo(function AgentVoiceRow({ agent, engine }: { agent: Agent; engine: LiveVoiceEngine }) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const meId = useMeId();
@@ -605,7 +605,7 @@ function AgentVoiceRow({ agent, engine }: { agent: Agent; engine: LiveVoiceEngin
       onPress={mayEdit ? () => void choose() : undefined}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   loading: { marginTop: 32 },

@@ -33,16 +33,15 @@ export function closeAgentPick() {
   set(null);
 }
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
 export const agentPickNow = (): AgentPick | null => current;
 
 export function useAgentPick(): AgentPick | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+  return useSyncExternalStore(subscribe, agentPickNow, agentPickNow);
 }

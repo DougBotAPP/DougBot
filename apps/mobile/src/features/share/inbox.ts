@@ -72,4 +72,6 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-export const useShared = (): Shared | null => useSyncExternalStore(subscribe, () => current);
+const getCurrent = (): Shared | null => current;
+
+export const useShared = (): Shared | null => useSyncExternalStore(subscribe, getCurrent, getCurrent);

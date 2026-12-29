@@ -1,5 +1,5 @@
 import type { LiveRef, LiveSelection } from "@dougbot/client";
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /*
  * What travels between a live file's screen and its conversation's (ADR 0199), which a route can't carry: the part
@@ -41,7 +41,10 @@ export function revealOnOpen(fileId: string, selection: LiveSelection, messageId
 }
 
 /** What waits to be shown on `fileId`, live: the file's screen takes it once it is in view (`takeReveal`). */
-export const useRevealFor = (fileId: string) => useSyncExternalStore(subscribe, () => reveals.get(fileId) ?? null);
+export function useRevealFor(fileId: string) {
+  const getSnapshot = useCallback(() => reveals.get(fileId) ?? null, [fileId]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 export function takeReveal(fileId: string): void {
   if (!reveals.delete(fileId)) return;

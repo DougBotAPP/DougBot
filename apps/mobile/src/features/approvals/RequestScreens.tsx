@@ -57,14 +57,12 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const now = useNow();
   const channels = useChannels(orgId);
   const nameOf = useConnectorNamer(a);
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const agent = dir.agentById.get(a.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const channel = channels.data?.find((x) => x.id === a.channelId);
-  const pending = a.status === "pending" && new Date(a.expiresAt).getTime() > now;
   // Through which service, then the values it runs with, whole; a built-in tool's action in words.
   const facts = approvalTable(a, Number.POSITIVE_INFINITY, nameOf, true);
   const detail = !a.connector && !a.email ? approvalDetail(a) : null;
@@ -82,6 +80,7 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
     .filter(Boolean)
     .join(" · ");
   const origin = approvalOriginWords(a);
+  const originLabel = origin ? tt(origin.key, origin.values) : null;
   return (
     <>
       {detail || facts.length > 0 ? (
@@ -104,27 +103,64 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
       ) : null}
       <View>
         <GroupedHeader>{t("mobile.approval.details.from")}</GroupedHeader>
-        <GroupedList>
-          {asked.length > SHORT_VALUE ? (
-            <GroupedRow key="asked" label={t("mobile.approval.details.asked")} sub={asked} subLines={2} />
-          ) : (
-            <GroupedRow key="asked" label={t("mobile.approval.details.asked")} value={asked} />
-          )}
-          {/* Asked by a routine, or while nobody watched (ADR 0053 §8). */}
-          {origin ? <GroupedRow key="origin" label={tt(origin.key, origin.values)} labelLines={3} /> : null}
-          {pending ? (
-            <GroupedRow key="deciders" label={t("approvals.panel.deciders")} sub={deciders} subLines={4} />
-          ) : null}
-          {pending ? (
-            <GroupedRow
-              key="until"
-              label={t("approval.validUntil", { when: upcomingAt(t, i18n.language, a.expiresAt) })}
-              labelLines={2}
-            />
-          ) : null}
-        </GroupedList>
+        {a.status === "pending" ? (
+          <PendingRequestFromList approval={a} asked={asked} originLabel={originLabel} deciders={deciders} />
+        ) : (
+          <RequestFromList approval={a} asked={asked} originLabel={originLabel} deciders={deciders} pending={false} />
+        )}
       </View>
     </>
+  );
+}
+
+function PendingRequestFromList({
+  approval: a,
+  asked,
+  originLabel,
+  deciders,
+}: {
+  approval: Approval;
+  asked: string;
+  originLabel: string | null;
+  deciders: string;
+}) {
+  const now = useNow();
+  const pending = new Date(a.expiresAt).getTime() > now;
+  return <RequestFromList approval={a} asked={asked} originLabel={originLabel} deciders={deciders} pending={pending} />;
+}
+
+function RequestFromList({
+  approval: a,
+  asked,
+  originLabel,
+  deciders,
+  pending,
+}: {
+  approval: Approval;
+  asked: string;
+  originLabel: string | null;
+  deciders: string;
+  pending: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <GroupedList>
+      {asked.length > SHORT_VALUE ? (
+        <GroupedRow key="asked" label={t("mobile.approval.details.asked")} sub={asked} subLines={2} />
+      ) : (
+        <GroupedRow key="asked" label={t("mobile.approval.details.asked")} value={asked} />
+      )}
+      {/* Asked by a routine, or while nobody watched (ADR 0053 §8). */}
+      {originLabel ? <GroupedRow key="origin" label={originLabel} labelLines={3} /> : null}
+      {pending ? <GroupedRow key="deciders" label={t("approvals.panel.deciders")} sub={deciders} subLines={4} /> : null}
+      {pending ? (
+        <GroupedRow
+          key="until"
+          label={t("approval.validUntil", { when: upcomingAt(t, i18n.language, a.expiresAt) })}
+          labelLines={2}
+        />
+      ) : null}
+    </GroupedList>
   );
 }
 

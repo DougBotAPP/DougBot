@@ -3,7 +3,7 @@ import type { StudioBoard, StudioProject, StudioScene } from "@dougbot/ui/app-ap
 import { storyboardFrames } from "@dougbot/ui/studio-frames";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { Button, Chip, GroupedList, GroupedRow, IconButton, Text } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -203,6 +203,11 @@ export function StudioStoryboard({
   const focused = useIsFocused();
   const { width } = usePane();
   const clip = !edited && board.scenes[index]?.sourceIndex === undefined ? project.clips[index] : undefined;
+  const clipSource = useMemo(() => (clip ? ownSource(api.artifacts.fileUrl(orgId, clip)) : null), [api, orgId, clip]);
+  const frameSource = useMemo(
+    () => (frame ? ownSource(api.artifacts.pictureUrl(orgId, frame, { size: "tile" })) : null),
+    [api, orgId, frame],
+  );
   const scene = board.scenes[index];
   if (!scene) return null;
   const file = scene.sourceIndex !== undefined ? project.sources[scene.sourceIndex] : null;
@@ -251,16 +256,18 @@ export function StudioStoryboard({
           };
         })}
       />
-      {clip && focused && !editing ? (
+      {clip && clipSource && focused && !editing ? (
         <VideoPlayer
           key={clip}
           name={scene.label}
-          source={ownSource(api.artifacts.fileUrl(orgId, clip))}
+          source={clipSource}
           width={Math.min(width, READING_WIDTH) - 2 * SCREEN_X}
         />
-      ) : frame ? (
+      ) : frame && frameSource ? (
         <Image
-          source={ownSource(api.artifacts.pictureUrl(orgId, frame, { size: "tile" }))}
+          source={frameSource}
+          recyclingKey={frame}
+          transition={0}
           contentFit="contain"
           style={{
             width: "100%",

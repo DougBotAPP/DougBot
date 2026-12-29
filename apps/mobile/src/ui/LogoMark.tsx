@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { memo, useId, useMemo } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { svgDoBot } from "@/brand/bots";
@@ -7,7 +7,7 @@ import { svgDoBot } from "@/brand/bots";
  * DougBot's mark: the Doug, close up, drawn by the identity's code (`dougbot-avatar.js`), never an image file. A
  * workspace without a logo of its own wears it. No light on the floor: a mark sits on any ground.
  */
-export function LogoMark({ size }: { size: number }) {
+export const LogoMark = memo(function LogoMark({ size }: { size: number }) {
   const id = `m${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const xml = useMemo(() => svgDoBot({ bot: "doug", tamanho: size, perto: true, brilho: false, id }), [size, id]);
   return (
@@ -15,4 +15,4 @@ export function LogoMark({ size }: { size: number }) {
       <SvgXml xml={xml} width={size} height={size} />
     </View>
   );
-}
+});

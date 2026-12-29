@@ -4,7 +4,7 @@ import { digestCounts, digestGroups, digestRows } from "@dougbot/client/lib/appr
 import { approvalDetail } from "@dougbot/client/lib/approval-review";
 import { digestLine } from "@dougbot/client/lib/approval-words";
 import { errorText } from "@dougbot/client/lib/errors";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -26,7 +26,7 @@ import { OfferShell } from "./OfferShell";
  * that read the same on one row with how many, the first rows only until "Ver os outros"), one action that approves
  * them all as whoever taps (the server decides only the ones it still calls routine), and the way to read each.
  */
-export function OfferApprovals({ card }: { card: ApprovalsCard }) {
+export const OfferApprovals = memo(function OfferApprovals({ card }: { card: ApprovalsCard }) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const toast = useToast();
@@ -34,9 +34,10 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
   const approvals = useApprovals(orgId);
   const decide = useDecideApprovals(orgId);
   const [all, setAll] = useState(false);
-  const rows = card.approvalIds.map((id) => approvals.data?.find((a) => a.id === id));
-  const listed = rows.flatMap((a) => a ?? []);
-  const routine = card.digest ? digestGroups(listed).routine : [];
+  const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
+  const rows = useMemo(() => card.approvalIds.map((id) => approvalById.get(id)), [card.approvalIds, approvalById]);
+  const listed = useMemo(() => rows.flatMap((a) => (a ? [a] : [])), [rows]);
+  const routine = useMemo(() => (card.digest ? digestGroups(listed).routine : []), [card.digest, listed]);
   const sourceOf = useApprovalSources(routine);
   const next = rows.find((a) => a?.status === "pending");
   const open = () => router.push(`/approval/${next?.id ?? ""}` as never);
@@ -136,7 +137,7 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
       blocked=""
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Each request and its line read as one, apart from the next.

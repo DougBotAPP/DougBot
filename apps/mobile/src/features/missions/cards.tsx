@@ -14,6 +14,7 @@ import {
 } from "@dougbot/client";
 import { plainInline } from "@dougbot/client/lib/markdown";
 import { lastLines } from "@dougbot/client/lib/missions";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import {
@@ -50,7 +51,7 @@ import { missionTrack, planProgress, recommendedOption, waitingCount } from "./l
 // ── The mission card ─────────────────────────────────────────────────────────
 
 /** By mission id or by its thread (the root of a `missionStart`). */
-export function MissionCard({
+export const MissionCard = memo(function MissionCard({
   missionId,
   threadId,
   pinned = false,
@@ -65,9 +66,15 @@ export function MissionCard({
   const m = byId.data ?? byThread.data ?? null;
   if (!m) return null;
   return <MissionCardView mission={m} pinned={pinned} />;
-}
+});
 
-export function MissionCardView({ mission: m, pinned = false }: { mission: Mission; pinned?: boolean }) {
+export const MissionCardView = memo(function MissionCardView({
+  mission: m,
+  pinned = false,
+}: {
+  mission: Mission;
+  pinned?: boolean;
+}) {
   const ownTop = useCardTop(8);
   const { t } = useTranslation();
   const dir = useDirectory();
@@ -129,7 +136,7 @@ export function MissionCardView({ mission: m, pinned = false }: { mission: Missi
       </View>
     </Pressable>
   );
-}
+});
 
 // ── Preparing the project failed (ADR 0044) ──────────────────────────────────
 
@@ -138,7 +145,7 @@ export function MissionCardView({ mission: m, pinned = false }: { mission: Missi
  * of the project failed: the end of the error and "Tentar de novo" for whoever
  * can act on the mission; once retried, where it stands now.
  */
-export function SetupFailedCard({
+export const SetupFailedCard = memo(function SetupFailedCard({
   missionId,
   threadId,
   error,
@@ -234,20 +241,26 @@ export function SetupFailedCard({
       ) : null}
     </View>
   );
-}
+});
 
 // ── Review ───────────────────────────────────────────────────────────────────
 
-export function ReviewCard({ missionId, reviewId }: { missionId: string; reviewId: string }) {
+export const ReviewCard = memo(function ReviewCard({ missionId, reviewId }: { missionId: string; reviewId: string }) {
   const orgId = useOrgId();
   const reviews = useMissionReviews(orgId, missionId);
   const mission = useMission(orgId, missionId);
-  const review = reviews.data?.find((r) => r.id === reviewId);
+  const review = useMemo(() => reviews.data?.find((r) => r.id === reviewId), [reviews.data, reviewId]);
   if (!review) return null;
   return <ReviewCardView review={review} mission={mission.data ?? null} />;
-}
+});
 
-export function ReviewCardView({ review: r, mission }: { review: MissionReview; mission: Mission | null }) {
+export const ReviewCardView = memo(function ReviewCardView({
+  review: r,
+  mission,
+}: {
+  review: MissionReview;
+  mission: Mission | null;
+}) {
   const ownTop = useCardTop(8);
   const { t } = useTranslation();
   const api = useApi();
@@ -359,20 +372,32 @@ export function ReviewCardView({ review: r, mission }: { review: MissionReview; 
       ) : null}
     </View>
   );
-}
+});
 
 // ── Decision ─────────────────────────────────────────────────────────────────
 
-export function DecisionCard({ missionId, decisionId }: { missionId: string; decisionId: string }) {
+export const DecisionCard = memo(function DecisionCard({
+  missionId,
+  decisionId,
+}: {
+  missionId: string;
+  decisionId: string;
+}) {
   const orgId = useOrgId();
   const decisions = useMissionDecisions(orgId, missionId);
   const mission = useMission(orgId, missionId);
-  const decision = decisions.data?.find((d) => d.id === decisionId);
+  const decision = useMemo(() => decisions.data?.find((d) => d.id === decisionId), [decisions.data, decisionId]);
   if (!decision) return null;
   return <DecisionCardView decision={decision} mission={mission.data ?? null} />;
-}
+});
 
-export function DecisionCardView({ decision: d, mission }: { decision: MissionDecision; mission: Mission | null }) {
+export const DecisionCardView = memo(function DecisionCardView({
+  decision: d,
+  mission,
+}: {
+  decision: MissionDecision;
+  mission: Mission | null;
+}) {
   const ownTop = useCardTop(8);
   const { t } = useTranslation();
   const api = useApi();
@@ -454,27 +479,19 @@ export function DecisionCardView({ decision: d, mission }: { decision: MissionDe
       ) : null}
     </View>
   );
-}
+});
 
 // ── Plan proposal ────────────────────────────────────────────────────────────
 
 /** `meta.missionPlan`: before Start, the plan and Começar / Mudar algo; after, one quiet line. */
-export function PlanCard({ missionId, goal }: { missionId: string; goal: string }) {
+export const PlanCard = memo(function PlanCard({ missionId, goal }: { missionId: string; goal: string }) {
   const { t } = useTranslation();
-  const api = useApi();
   const orgId = useOrgId();
   const c = useColors();
   const surface = useSurface();
-  const toast = useToast();
-  const sheet = useSheet();
-  const dir = useDirectory();
   const mission = useMission(orgId, missionId);
-  const control = useMissionControl(orgId);
-  const ownTop = useCardTop(8);
   const m = mission.data;
   if (!m) return null;
-  const name = dir.agentById.get(m.agentId)?.name ?? "";
-  const g = genderOf(name);
   if (m.status !== "proposed") {
     return (
       <Pressable
@@ -490,6 +507,23 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
       </Pressable>
     );
   }
+  return <ProposedPlanCard mission={m} goal={goal} />;
+});
+
+/** Interactive plan proposal card: mounted only while `m.status === "proposed"`. */
+function ProposedPlanCard({ mission: m, goal }: { mission: Mission; goal: string }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const orgId = useOrgId();
+  const c = useColors();
+  const surface = useSurface();
+  const toast = useToast();
+  const sheet = useSheet();
+  const dir = useDirectory();
+  const control = useMissionControl(orgId);
+  const ownTop = useCardTop(8);
+  const name = dir.agentById.get(m.agentId)?.name ?? "";
+  const g = genderOf(name);
   const items = (m.plan.items ?? []).filter((i) => i.status !== "dropped");
   const findings = m.findings ?? [];
   const investigated = findings.length > 0;
@@ -615,7 +649,7 @@ const FINDING_ICON = { read: "search", data: "chart", decision: "help" } as cons
  * it saw (chart) and the one decision left for the person (help), in ink and bold: no band behind it, the card
  * holds no plate of its own. Refs are mono chips.
  */
-function Findings({ findings }: { findings: MissionFinding[] }) {
+const Findings = memo(function Findings({ findings }: { findings: MissionFinding[] }) {
   const { t } = useTranslation();
   const { colors, fonts } = useTheme();
   return (
@@ -655,7 +689,7 @@ function Findings({ findings }: { findings: MissionFinding[] }) {
       })}
     </View>
   );
-}
+});
 
 /** A plan step's number column. */
 const STEP_N = 16;

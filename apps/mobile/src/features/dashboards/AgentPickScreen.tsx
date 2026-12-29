@@ -1,7 +1,7 @@
 import { type Agent, useAgentAccess } from "@dougbot/client";
 import { levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { canTalk } from "@dougbot/client/lib/audience";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,16 +29,17 @@ export function AgentPickScreen() {
   const dir = useDirectory();
   const pick = useAgentPick();
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const agents = useMemo(() => dir.agents.filter((a) => canTalk(a)), [dir.agents]);
-  const shown = useMemo(() => agentsMatching(agents, query), [agents, query]);
+  const shown = useMemo(() => agentsMatching(agents, deferredQuery), [agents, deferredQuery]);
   // Opened with no card under it (its address on its own): nothing to pick for.
   useEffect(() => {
     if (!pick) goBack();
   }, [pick]);
-  const choose = (id: string) => {
+  const choose = useCallback((id: string) => {
     chooseAgent(id);
     goBack();
-  };
+  }, []);
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("dashboards.newWidget.who")} solid={false} grouped />
@@ -61,7 +62,7 @@ export function AgentPickScreen() {
         {pick && shown.length > 0 ? (
           <GroupedList>
             {shown.map((a) => (
-              <AgentRow key={a.id} agent={a} checked={a.id === pick.agentId} onPress={() => choose(a.id)} />
+              <AgentRow key={a.id} agent={a} checked={a.id === pick.agentId} onChoose={choose} />
             ))}
           </GroupedList>
         ) : null}
@@ -77,10 +78,19 @@ export function AgentPickScreen() {
 }
 
 /** An agent: face, name, role, and under them the apps it reads (their logos, then their names in one line). */
-function AgentRow({ agent, checked, onPress }: { agent: Agent; checked: boolean; onPress: () => void }) {
+const AgentRow = memo(function AgentRow({
+  agent,
+  checked,
+  onChoose,
+}: {
+  agent: Agent;
+  checked: boolean;
+  onChoose: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const apps = useAgentApps(agent.id);
   const names = apps.map((a) => a.label);
+  const onPress = useCallback(() => onChoose(agent.id), [onChoose, agent.id]);
   return (
     <GroupedRow
       leading={
@@ -111,7 +121,7 @@ function AgentRow({ agent, checked, onPress }: { agent: Agent; checked: boolean;
       onPress={onPress}
     />
   );
-}
+});
 
 /** The connected apps an agent may use (its connector grants), as the agent's page lists them. */
 function useAgentApps(agentId: string) {

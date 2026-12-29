@@ -30,7 +30,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { paysHere } from "@/lib/store";
@@ -133,7 +133,8 @@ function InviteForm() {
   const [mode, setMode] = useState<"email" | "link">(byLink ? "link" : "email");
   const people = usePeople(orgId).data ?? [];
   const invitations = useAllInvitations(orgId).data ?? [];
-  const channels = useChannels(orgId).data ?? [];
+  const channelsData = useChannels(orgId).data;
+  const channelById = useMemo(() => new Map((channelsData ?? []).map((ch) => [ch.id, ch])), [channelsData]);
   const full = membersFull(useWorkspaceLimits(orgId).data) !== null;
   const inviteMany = useInviteMany(orgId);
   const make = useMakeInviteLink(orgId);
@@ -228,7 +229,7 @@ function InviteForm() {
         ...(note ? { note } : {}),
       });
       const names = channelIds.flatMap((id) => {
-        const ch = channels.find((x) => x.id === id);
+        const ch = channelById.get(id);
         return ch ? [`#${ch.name}`] : [];
       });
       const news = batchNews(t, results, names);
@@ -416,7 +417,7 @@ function InviteForm() {
  * choice empties it to "Criar link", and the link made shows until a choice changes again. A link made never changes
  * from here, only from Editar link (Convites).
  */
-function LinkMode({
+const LinkMode = memo(function LinkMode({
   draft,
   start,
   make,
@@ -537,7 +538,7 @@ function LinkMode({
       <GroupedList>{start.fields}</GroupedList>
     </>
   );
-}
+});
 
 /**
  * Before inviting to a personal workspace (ADR 0159 §4), the web's question: family or friends join and it stays

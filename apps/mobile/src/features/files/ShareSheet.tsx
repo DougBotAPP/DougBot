@@ -4,7 +4,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames } from "@dougbot/client/lib/format";
 import { filePath } from "@dougbot/client/lib/message-links";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { serverUrl } from "@/lib/server";
@@ -64,6 +64,22 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
   const save = useSetArtifactSharing(orgId);
   const [picking, setPicking] = useState(false);
   const a = query.data;
+  const sharing = a?.sharing ?? CONVERSATION_ONLY;
+  const listed = sharing.mode === "people" ? sharing : CONVERSATION_ONLY;
+  const drive = a?.audience.kind === "workspace";
+  const makerId = a?.createdBy.id;
+  const roleList = useMemo(
+    () => sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))),
+    [roles.data?.roles],
+  );
+  const roleById = useMemo(() => new Map(roleList.map((r) => [r.id, r])), [roleList]);
+  // Who sees it where it lives (I do, to be here; a Drive file's maker) has nothing to gain from the list.
+  const people = useMemo(
+    () => [...dir.memberById.values()].filter((m) => m.userId !== meId && !(drive && m.userId === makerId)),
+    [dir.memberById, meId, drive, makerId],
+  );
+  const listedRoleSet = useMemo(() => new Set(listed.roleIds), [listed.roleIds]);
+  const listedUserSet = useMemo(() => new Set(listed.userIds), [listed.userIds]);
   if (!a) {
     return (
       <SheetScreen fit>
@@ -75,13 +91,10 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
       </SheetScreen>
     );
   }
-  const sharing = a.sharing ?? CONVERSATION_ONLY;
-  const listed = sharing.mode === "people" ? sharing : CONVERSATION_ONLY;
   const closed = livesInPrivate(a.audience);
   const canShare = closed && Boolean(a.canShare);
   const busy = save.isPending;
   // A file of the Drive itself: where it lives is its maker.
-  const drive = a.audience.kind === "workspace";
   const maker = a.createdBy;
   const mine = maker.type === "person" && maker.id === meId;
   const makerName = dir.nameOf(maker);
@@ -128,9 +141,6 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
         : mine
           ? t("share.you", { name: makerName })
           : makerName;
-  const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
-  // Who sees it where it lives (I do, to be here; a Drive file's maker) has nothing to gain from the list.
-  const people = [...dir.memberById.values()].filter((m) => m.userId !== meId && !(drive && m.userId === maker.id));
   const personName = (userId: string) => {
     const name = dir.memberById.get(userId)?.name ?? t("channel.unknownPerson");
     return userId === meId ? t("share.you", { name }) : name;
@@ -186,7 +196,7 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
                   label={r.name}
                   sub={t("share.role")}
                   leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
-                  checked={listed.roleIds.includes(r.id)}
+                  checked={listedRoleSet.has(r.id)}
                   onPress={() => toggle("role", r.id)}
                 />
               ))}
@@ -195,7 +205,7 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
                   key={m.userId}
                   label={personName(m.userId)}
                   leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
-                  checked={listed.userIds.includes(m.userId)}
+                  checked={listedUserSet.has(m.userId)}
                   onPress={() => toggle("user", m.userId)}
                 />
               ))}
@@ -230,7 +240,7 @@ export function FileShareSheet({ id, onClose }: { id: string; onClose: () => voi
                 />
               ))}
               {listed.roleIds.map((roleId) => {
-                const r = roleList.find((role) => role.id === roleId);
+                const r = roleById.get(roleId);
                 const name = r?.name ?? t("share.role");
                 return (
                   <GroupedRow

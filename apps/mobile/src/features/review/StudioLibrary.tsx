@@ -1,6 +1,6 @@
 import { useApi, type VideoReviewSummary } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon, PressScale, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -56,13 +56,14 @@ export function StudioEntries() {
   );
 }
 
-export function StudioFilm({ film }: { film: VideoReviewSummary }) {
+export const StudioFilm = memo(function StudioFilm({ film }: { film: VideoReviewSummary }) {
   const api = useApi();
   const orgId = useOrgId();
   const { colors: c } = useTheme();
   const w = useReviewWords();
   const source = film.poster || film.artifactId;
   const uri = source ? api.artifacts.pictureUrl(orgId, source, { size: "tile" }) : "";
+  const imageSource = useMemo(() => (uri ? ownSource(uri, uri) : null), [uri]);
   const [failed, setFailed] = useState("");
   const detail = [
     film.client,
@@ -80,11 +81,12 @@ export function StudioFilm({ film }: { film: VideoReviewSummary }) {
     >
       <GlassCard style={styles.film}>
         <View style={[styles.poster, { backgroundColor: c.sunken }]}>
-          {uri && uri !== failed ? (
+          {imageSource && uri && uri !== failed ? (
             <Image
               style={StyleSheet.absoluteFill}
-              source={ownSource(uri, uri)}
+              source={imageSource}
               recyclingKey={uri}
+              transition={0}
               contentFit="cover"
               onError={() => setFailed(uri)}
             />
@@ -103,7 +105,7 @@ export function StudioFilm({ film }: { film: VideoReviewSummary }) {
       </GlassCard>
     </PressScale>
   );
-}
+});
 const styles = StyleSheet.create({
   entries: { flexDirection: "row", gap: 12 },
   stack: { flexDirection: "column", gap: 8 },

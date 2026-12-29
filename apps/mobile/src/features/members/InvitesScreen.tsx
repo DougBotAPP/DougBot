@@ -2,6 +2,8 @@ import {
   type InvitationWithStatus,
   type InviteLink,
   type JoinRequest,
+  type OrgRole,
+  type OrgSummary,
   useAllInvitations,
   useAuthConfig,
   useChannels,
@@ -19,7 +21,7 @@ import { linkNeedsAttention } from "@dougbot/client/lib/invite-start";
 import { sendsEmail } from "@dougbot/client/lib/join-requests";
 import { can } from "@dougbot/client/lib/permissions";
 import { everyoneOf, sortRoles } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -69,27 +71,10 @@ export function InvitesScreen() {
 }
 
 function Invites() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { orgId, org } = useOrg();
-  const sheet = useSheet();
-  const emails = sendsEmail(useAuthConfig().data);
-  const toast = useToast();
-  const me = useMe().data?.user.name;
-  const dir = useDirectory();
   const allowed = can(org, "invite_people");
-  const requests = useJoinRequests(orgId, allowed);
-  const links = useInviteLinks(orgId, allowed);
-  const invitations = useAllInvitations(orgId, allowed);
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const channels = useChannels(orgId).data ?? [];
-  const make = useMakeInviteLink(orgId);
-  // Being deleted, nothing here changes, as on the web.
-  const frozen = settingsFrozen(org, "members");
-  // Sent again from here: until when it works now.
-  const [resent, setResent] = useState<Record<string, string>>({});
   const title = t("settings.section.invites");
-  const known = { roles, channels, agents: dir.agents };
-  const invite = () => router.push("/invite-people");
 
   if (!allowed)
     return (
@@ -97,6 +82,35 @@ function Invites() {
         <GroupedFooter>{t("common.notAllowed")}</GroupedFooter>
       </SettingsPage>
     );
+
+  return <AllowedInvites orgId={orgId} org={org} title={title} />;
+}
+
+/** Mounted only when `can(org, "invite_people")` holds so unauthorized viewers fire zero queries. */
+function AllowedInvites({ orgId, org, title }: { orgId: string; org: OrgSummary | null; title: string }) {
+  const { t, i18n } = useTranslation();
+  const sheet = useSheet();
+  const emails = sendsEmail(useAuthConfig().data);
+  const toast = useToast();
+  const me = useMe().data?.user.name;
+  const meId = useMeId();
+  const dir = useDirectory();
+  const requests = useJoinRequests(orgId, true);
+  const links = useInviteLinks(orgId, true);
+  const invitations = useAllInvitations(orgId, true);
+  const rolesData = useRoles(orgId).data?.roles;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
+  const sortedRoles = useMemo(() => sortRoles(roles), [roles]);
+  const everyone = useMemo(() => everyoneOf(roles), [roles]);
+  const channels = useChannels(orgId).data ?? [];
+  const make = useMakeInviteLink(orgId);
+  // Being deleted, nothing here changes, as on the web.
+  const frozen = settingsFrozen(org, "members");
+  // Sent again from here: until when it works now.
+  const [resent, setResent] = useState<Record<string, string>>({});
+  const known = useMemo(() => ({ roles, channels, agents: dir.agents }), [roles, channels, dir.agents]);
+  const invite = () => router.push("/invite-people");
+  const openLink = useCallback((link: InviteLink) => sheet.open(<LinkSheet link={link} />, { solid: true }), [sheet]);
 
   const waiting = requests.data;
   const linkList = links.data;
@@ -202,7 +216,15 @@ function Invites() {
                 <GroupedHeader>{`${t("invites.links")} · ${formatInt(i18n.language, linkList.length)}`}</GroupedHeader>
                 <GroupedList>
                   {linkList.map((l) => (
-                    <LinkRow key={l.id} link={l} onPress={() => sheet.open(<LinkSheet link={l} />, { solid: true })} />
+                    <LinkRow
+                      key={l.id}
+                      link={l}
+                      roles={roles}
+                      sortedRoles={sortedRoles}
+                      everyone={everyone}
+                      meId={meId}
+                      onOpen={openLink}
+                    />
                   ))}
                 </GroupedList>
               </>
@@ -238,13 +260,30 @@ function Invites() {
  * A link's row: its first cargo's mark (Todos' for Membro), its cargos as the name, then how it stands, in amber when
  * it took all its people or has less than a day left.
  */
-function LinkRow({ link, onPress }: { link: InviteLink; onPress: () => void }) {
+const LinkRow = memo(function LinkRow({
+  link,
+  roles,
+  sortedRoles,
+  everyone,
+  meId,
+  onOpen,
+}: {
+  link: InviteLink;
+  roles: OrgRole[];
+  sortedRoles: OrgRole[];
+  everyone: OrgRole | undefined;
+  meId: string | null;
+  onOpen: (link: InviteLink) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const { orgId } = useOrg();
-  const meId = useMeId();
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const first = sortRoles(roles.filter((r) => (link.roleIds ?? []).includes(r.id)))[0] ?? everyoneOf(roles);
+  const first = useMemo(() => {
+    const ids = link.roleIds;
+    if (!ids?.length) return everyone;
+    const idSet = new Set(ids);
+    return sortedRoles.find((r) => idSet.has(r.id)) ?? everyone;
+  }, [link.roleIds, sortedRoles, everyone]);
   const line = linkLine(t, i18n.language, link, meId);
+  const onPress = useCallback(() => onOpen(link), [onOpen, link]);
   return (
     <GroupedRow
       {...(first ? { leading: <CargoMark role={first} size={30} /> } : {})}
@@ -258,7 +297,7 @@ function LinkRow({ link, onPress }: { link: InviteLink; onPress: () => void }) {
       onPress={onPress}
     />
   );
-}
+});
 
 /**
  * A link's sheet: its address (selectable), what it gives (Cargo, Canais, Agentes, as their fields show them), then

@@ -6,7 +6,7 @@ import { CODE_LENGTH, JOIN_NAME_MAX, JOIN_NOTE_MAX, typedCode } from "@dougbot/c
 import { emailTypoFix, isEmail, nameIsPassword, passwordState, webmailOf } from "@dougbot/client/lib/text";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ComponentRef, type ReactNode, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Linking, type TextInput, View } from "react-native";
 import { useNow } from "@/features/shared/hooks";
@@ -75,9 +75,6 @@ export function LinkSteps({
   const org = preview.orgName;
   const by = preview.invitedBy ? firstName(preview.invitedBy) : null;
   const resendAt = sent?.to === key ? sent.resendAt : 0;
-  // A repaint every second while the code's countdown runs; the time itself is read just below.
-  useNow(step === "code" && resendAt > Date.now() ? 1000 : 60_000);
-  const left = Math.max(0, resendAt - Date.now());
 
   const go = (next: AskStep) => {
     setError(null);
@@ -328,18 +325,7 @@ export function LinkSteps({
               onPress={() => void Linking.openURL(mail.url)}
             />
           ) : null}
-          {left > 0 ? (
-            <Text
-              variant="subhead"
-              tone="muted"
-              accessibilityLabel={t("invite.ask.resendIn", { count: Math.ceil(left / 1000) })}
-              style={[CENTER, { fontVariant: ["tabular-nums"] }]}
-            >
-              {formatTimeLeft(left)}
-            </Text>
-          ) : capped === key || sending ? null : (
-            <Quiet label={t("invite.ask.resendCode")} onPress={() => void resend()} />
-          )}
+          <ResendCountdown resendAt={resendAt} hidden={capped === key || sending} onResend={() => void resend()} />
         </>
       );
       break;
@@ -433,5 +419,37 @@ export function LinkSteps({
     >
       {body}
     </AuthScaffold>
+  );
+}
+
+/** Isolated resend countdown leaf: ticks at 1s only while waiting, zero timers once cooldown completes. */
+function ResendCountdown({ resendAt, hidden, onResend }: { resendAt: number; hidden: boolean; onResend: () => void }) {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState(() => resendAt > Date.now());
+  useEffect(() => {
+    setWaiting(resendAt > Date.now());
+  }, [resendAt]);
+  if (waiting) return <ResendTick resendAt={resendAt} onDone={() => setWaiting(false)} />;
+  if (hidden) return null;
+  return <Quiet label={t("invite.ask.resendCode")} onPress={onResend} />;
+}
+
+function ResendTick({ resendAt, onDone }: { resendAt: number; onDone: () => void }) {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  const left = Math.max(0, resendAt - now);
+  useEffect(() => {
+    if (left === 0) onDone();
+  }, [left, onDone]);
+  if (left === 0) return null;
+  return (
+    <Text
+      variant="subhead"
+      tone="muted"
+      accessibilityLabel={t("invite.ask.resendIn", { count: Math.ceil(left / 1000) })}
+      style={[CENTER, { fontVariant: ["tabular-nums"] }]}
+    >
+      {formatTimeLeft(left)}
+    </Text>
   );
 }

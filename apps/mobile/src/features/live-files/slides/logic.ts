@@ -204,6 +204,7 @@ export function runLook(run: RichRun): {
  * break typed on the web (a Shift+Enter) travels through the field as the system's line separator and comes back.
  */
 export const LINE_BREAK = " ";
+const LINE_BREAK_RE = new RegExp(LINE_BREAK, "g");
 
 /** A text box's words for the field: one paragraph a line. */
 export function editorText(rich: RichDoc | undefined): string {
@@ -222,7 +223,7 @@ export function paragraphTexts(text: string): string[] {
   return text
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((line) => line.replace(new RegExp(LINE_BREAK, "g"), "\n"));
+    .map((line) => line.replace(LINE_BREAK_RE, "\n"));
 }
 
 // ── Who is where, who presents ────────────────────────────────────────────────────────────────────────────────────

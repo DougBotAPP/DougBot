@@ -27,13 +27,20 @@ const defaultTimers: ClockTimers = {
 
 export function createFrameClock(fps = 25, timers: ClockTimers = defaultTimers): FrameClock {
   const listeners = new Set<FrameListener>();
+  let snapshot: FrameListener[] = [];
+  let dirty = false;
   const t0 = timers.now();
   let paused = false;
   let id: unknown = null;
   const time = () => (timers.now() - t0) / 1000;
   const tick = () => {
     const t = time();
-    for (const l of [...listeners]) l(t);
+    if (dirty) {
+      snapshot = [...listeners];
+      dirty = false;
+    }
+    const list = snapshot;
+    for (let i = 0; i < list.length; i += 1) list[i]?.(t);
   };
   const sync = () => {
     const want = listeners.size > 0 && !paused;
@@ -46,9 +53,12 @@ export function createFrameClock(fps = 25, timers: ClockTimers = defaultTimers):
   return {
     subscribe(listener) {
       listeners.add(listener);
+      dirty = true;
       sync();
       return () => {
         listeners.delete(listener);
+        dirty = true;
+        if (listeners.size === 0) snapshot = [];
         sync();
       };
     },

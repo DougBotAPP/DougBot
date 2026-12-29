@@ -1,8 +1,9 @@
 import { DEFAULT_APP_ICON } from "@dougbot/client/lib/app-icons";
 import { exampleSenders } from "@dougbot/client/lib/push-offer";
-import { useState } from "react";
+import { Image } from "expo-image";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { svgDoBot } from "@/brand/bots";
 import { pushPermission, pushSupported } from "@/lib/push";
@@ -14,8 +15,9 @@ import { APP_ICON_PICTURES, useAppIcon } from "../me/app-icon";
 import { useDirectory } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 
-/** The app's icon in the example notifications: the Doug, drawn by code like everywhere else (no bitmap in the UI). */
-const APP_ICON = svgDoBot({ bot: "doug", tamanho: 34, id: "push-ask-icon" });
+/** The app's icon in the example notifications: built lazily on first render instead of at module import time. */
+let appIconSvg: string | undefined;
+const getAppIconSvg = () => (appIconSvg ??= svgDoBot({ bot: "doug", tamanho: 34, id: "push-ask-icon" }));
 
 /** The examples, top to bottom: what someone gets most, fading a little as they stack. */
 const EXAMPLES = [
@@ -34,6 +36,7 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const { ask } = usePush();
   const dir = useDirectory();
+  const icon = useAppIcon().icon ?? DEFAULT_APP_ICON;
   const [asking, setAsking] = useState(false);
   const senders = exampleSenders(
     dir.agents.map((a) => a.name),
@@ -65,6 +68,7 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
         {EXAMPLES.map((x, i) => (
           <Example
             key={x.key}
+            icon={icon}
             title={t(`mobile.push.ask.${x.key}.title`, { name: senders[i] })}
             body={t(`mobile.push.ask.${x.key}.body`)}
             time={x.time === 0 ? t("mobile.push.ask.now") : t("mobile.push.ask.minutes", { n: x.time })}
@@ -86,18 +90,31 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+type AppIconChoice = NonNullable<ReturnType<typeof useAppIcon>["icon"]>;
+
 /** One notification as the phone shows it: the app's icon (the one picked, ADR 0179), who and what, when. */
-function Example({ title, body, time, opacity }: { title: string; body: string; time: string; opacity: number }) {
+const Example = memo(function Example({
+  icon,
+  title,
+  body,
+  time,
+  opacity,
+}: {
+  icon: AppIconChoice;
+  title: string;
+  body: string;
+  time: string;
+  opacity: number;
+}) {
   const surface = useSurface();
-  const icon = useAppIcon().icon ?? DEFAULT_APP_ICON;
   return (
     <View style={[styles.example, surface, { opacity }]}>
       {icon === "night" ? (
         <View style={styles.icon}>
-          <SvgXml xml={APP_ICON} width={34} height={34} />
+          <SvgXml xml={getAppIconSvg()} width={34} height={34} />
         </View>
       ) : typeof icon === "string" ? (
-        <Image source={APP_ICON_PICTURES[icon].light} style={styles.icon} />
+        <Image source={APP_ICON_PICTURES[icon].light} transition={0} style={styles.icon} />
       ) : (
         <AppIconPicture icon={icon} size={34} />
       )}
@@ -116,7 +133,7 @@ function Example({ title, body, time, opacity }: { title: string; body: string; 
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   stack: { gap: 8, paddingBottom: 6 },
