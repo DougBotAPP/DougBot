@@ -89,6 +89,7 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import { commandTail } from "../history/command-output";
 import {
   asksForMeetingInBrowser,
   containsMeetingCallUrl,
@@ -543,8 +544,11 @@ const visibleResult = (text: string) => {
 const PREVIEW_CHARS = 4000;
 const shown = (text: string) => cutText(visibleResult(text), PREVIEW_CHARS);
 
-/** Preserve the visible preview. If it ends in a partial value, only the preceding text can support an answer. */
-function resultStep(output: ToolOutput) {
+/**
+ * Preserve the visible preview. If it ends in a partial value, only the preceding text can support an answer. A long
+ * command's end is kept beside it: its verdict and its errors are there (`commandTail`, docs/adr/doug-0253).
+ */
+function resultStep(name: string, output: ToolOutput) {
   const text = visibleResult(output.shownContent ?? output.content);
   const content = cutText(text, PREVIEW_CHARS);
   const evidenceChars = completeValuePrefix(text, PREVIEW_CHARS).length;
@@ -553,6 +557,7 @@ function resultStep(output: ToolOutput) {
     isError: output.isError === true,
     ...resultSize(output.content),
     ...(evidenceChars < content.length ? { evidenceChars } : {}),
+    ...(name === RUN_CODE_TOOL && content.length < text.length ? { contentTail: commandTail(text) } : {}),
   };
 }
 
@@ -1957,7 +1962,7 @@ export function createToolGateway(deps: {
       toolUseId,
       name: approval.tool,
       approvalId: approval.id,
-      ...resultStep(output),
+      ...resultStep(approval.tool, output),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1977,6 +1982,7 @@ export function createToolGateway(deps: {
           connector: tool.connectorLabel ?? null,
           title: auditInput === approval.params ? approval.title : callTitle(tool, auditInput),
           input: auditInput,
+          auditMetadataOnly: tool.auditMetadataOnly,
           refusal: typeof output.data?.refusal === "string" ? output.data.refusal : null,
           outcome,
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
@@ -2184,6 +2190,7 @@ export function createToolGateway(deps: {
             connector: at.connectorLabel ?? null,
             title: callTitle(at, auditedInput()),
             input: auditedInput(),
+            auditMetadataOnly: at.auditMetadataOnly,
             outcome,
             approvalRules: approvedBy,
             approvalGrants: approvedByGrants,
@@ -2209,7 +2216,7 @@ export function createToolGateway(deps: {
         await record(ctx.db, step, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
-          ...resultStep(output),
+          ...resultStep(call.name, output),
           ...(authority?.kind === "routine" &&
           authority.brief?.review &&
           ran &&

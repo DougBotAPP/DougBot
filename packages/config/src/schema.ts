@@ -718,6 +718,12 @@ export const envVars = {
       "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
     section: "Agents",
   },
+  LOOSE_ENDS_POLICING: {
+    schema: z.enum(["auto", "on", "off"]).default("auto"),
+    description:
+      "Code-level regex turn-end policing (`looseEndsSaid` / `looseEndLeft`, docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md). `auto` (default) turns regex policing off for CLI session runs so the CLI's own loop finishes cleanly without held replies or synthetic nudges, while keeping existing behavior on non-CLI runs with no judge. `on` enables regex policing on all unjudged runs (CLI sessions included); `off` disables it everywhere. Hard safety invariants (secret-in-chat checks, permissions, approvals, purchase checks) always stay active.",
+    section: "Agents",
+  },
   AGENT_MAX_OUTPUT_TOKENS: {
     schema: z.coerce.number().int().min(256).max(128_000).default(16_000),
     description: "Upper bound on tokens an agent may generate in one reply.",
@@ -750,6 +756,17 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).max(500).default(100),
     description:
       "Depth backstop: the most agent replies in a row along one chain without a person. The per-stretch limit (50 runs agents start on their own since a person last acted) stops them long before; reaching this means some path lost its stretch.",
+    section: "Agents",
+  },
+  EVAL_HARNESS_OPENAI_BASE_URL: {
+    schema: z.url().optional(),
+    description:
+      "Optional Chat Completions base URL (including /v1) for the manual harness eval. Receives OPENAI_API_KEY.",
+    section: "Agents",
+  },
+  EVAL_HARNESS_ANTHROPIC_BASE_URL: {
+    schema: z.url().optional(),
+    description: "Optional Messages base URL (before /v1) for the manual harness eval. Receives ANTHROPIC_API_KEY.",
     section: "Agents",
   },
   PLATFORM_ANTHROPIC_API_KEY: {
@@ -2480,9 +2497,15 @@ export const envVars = {
     schema: z
       .stringbool()
       .transform((on) => (on ? "on" : "off") as "on" | "off")
-      .default("off"),
+      .default("on"),
     description:
-      "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+      "`on` (default, ADR doug-0251): an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off`: new agents don't, whatever the workspace says; existing agents never change.",
+    section: "Operator",
+  },
+  MCP_TOOL_EXPOSURE: {
+    schema: z.enum(["auto", "dynamic", "deferred-proxy", "legacy"]).default("auto"),
+    description:
+      "How a CLI session exposes deferred MCP tools on the runner bridge (ADR doug-0251). `auto` (default): `dynamic` (`notifications/tools/list_changed`) for brains that support it (Claude Code), `deferred-proxy` (8 KB schema cap + `tool_call`) for static-list brains. `legacy`: historical `DIRECT_TOOLS` listing.",
     section: "Operator",
   },
   LAB_PATH_DEFAULT: {

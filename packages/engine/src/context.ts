@@ -451,6 +451,7 @@ const QUIET_TOOLS = [
   "search_context",
   "history_search",
   "history_read",
+  "read_thread_history",
   "save_how_to",
   "get_summary",
   "expand",
@@ -3407,7 +3408,8 @@ export function toTurns(
       else turns.push({ role: "user", parts: [{ id: m.id, text: task }] });
       continue;
     }
-    const own = m.authorAgentId === agentId;
+    // A delegated copy receives its parent’s assignment as input even when both share an agent ID.
+    const own = m.authorAgentId === agentId && !m.meta?.delegation && !m.meta?.delegatedSteer;
     const role = own ? "assistant" : "user";
     const authorId = m.authorUserId ?? m.authorAgentId;
     // A routine's call: a person's message posted for its creator on a schedule, not typed by them (an

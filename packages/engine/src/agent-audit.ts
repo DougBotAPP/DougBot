@@ -88,9 +88,10 @@ export function auditInput(input: Record<string, unknown>): Record<string, unkno
  */
 export function auditsCall(
   kind: string,
-  tool: { connectionId?: string | null; ownerUserId?: string },
+  tool: { connectionId?: string | null; ownerUserId?: string; auditMetadataOnly?: true },
   outcome: schema.AuditOutcome,
 ): boolean {
+  if (tool.auditMetadataOnly) return true;
   // Its row is what hides its result from a run's other readers (`othersPersonalTools`).
   if (kind === "directory") return Boolean(tool.ownerUserId);
   if (outcome === "refused" || outcome === "failed") return kind !== "directory";
@@ -138,6 +139,7 @@ export async function recordToolCall(
     /** `callTitle`, or an approval's title. */
     title?: string | null;
     input: Record<string, unknown>;
+    auditMetadataOnly?: true;
     outcome: schema.AuditOutcome;
     /** Why it was refused or failed, or the agent's `why` for an approval. */
     reason?: string | null;
@@ -159,6 +161,7 @@ export async function recordToolCall(
     data?: Record<string, unknown> | null;
   },
 ) {
+  if (call.auditMetadataOnly) call = { ...call, input: {}, title: null, reason: null };
   // A secret's variable-style name is the agent's own: people read its label (the call's title), never this.
   const { name: secretName, ...rest } = call.input;
   const named = call.tool === REQUEST_SECRET_TOOL || call.tool === MAKE_KEY_TOOL;

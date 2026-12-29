@@ -135,6 +135,8 @@ export function describeCapabilities(
    */
   options: {
     compact?: boolean;
+    /** Dynamic MCP exposure (`notifications/tools/list_changed`): ultra-lean `# What you can do` (ADR doug-0251). */
+    dynamic?: boolean;
     answering?: boolean;
     /** A literal sandbox check uses discovery for unrelated work. Keep approval and credential guidance. */
     failureReport?: boolean;
@@ -143,6 +145,7 @@ export function describeCapabilities(
   } = {},
 ) {
   const compact = options.compact === true;
+  const dynamic = compact && options.dynamic === true;
   // The same apps whether their servers answered in time or not.
   const apps = compact
     ? [
@@ -154,6 +157,63 @@ export function describeCapabilities(
       ].sort()
     : [];
   if (compact) pending = pending.filter((p) => !p.loading);
+  if (dynamic && !options.answering && !options.failureReport) {
+    const tools = withoutDirectories(held);
+    const lines = ["# What you can do"];
+    if (tools.length === 0) {
+      lines.push(
+        "You only write messages in this chat: you have no tools and you don't act outside this conversation (files, code, external systems).",
+      );
+    } else {
+      lines.push(
+        "Deferred tools load directly via tool_search (not ToolSearch) — search by keyword or app before saying you lack access:",
+      );
+      const groupLabels = new Set<string>();
+      const names = new Set<string>();
+      const approval: string[] = [];
+      for (const t of tools) {
+        names.add(t.name);
+        if (t.connectionId) continue;
+        if (isSensitive(t)) approval.push(t.name);
+        groupLabels.add(groupOf(t));
+      }
+      if (groupLabels.size > 0) lines.push(`- Groups via tool_search: ${[...groupLabels].sort().join(", ")}`);
+      if (apps.length > 0) lines.push(appsLine(apps));
+      const keyPointers = [
+        "ask_user",
+        "ask_choices",
+        "request_approval",
+        "request_secret",
+        "request_permission",
+        "upload_file",
+        "create_artifact",
+        "read_thread_history",
+        "search_context",
+        "find_agent",
+        "load_skill",
+      ].filter((n) => names.has(n));
+      if (keyPointers.length > 0) lines.push(`- Key deferred tools (call tool_search): ${keyPointers.join(", ")}.`);
+      if (names.has("create_artifact") || names.has("upload_file"))
+        lines.push("- Deliverables: create_artifact for documents/markdown/PDFs, upload_file for local files.");
+      if (names.has("read_thread_history"))
+        lines.push("- Post-compaction lookup: call read_thread_history (via tool_search) to retrieve earlier details.");
+      if (apps.length > 0) approval.push("apps' tools taking `why`");
+      if (approval.length > 0) {
+        lines.push(
+          `Need a person's approval (you ask, someone approves in the chat): ${[...new Set(approval)].sort().join(", ")}. Calling one posts the request with only the text of that turn: write there what you found and why.`,
+        );
+      }
+    }
+    if (pending.length > 0) {
+      lines.push("Organization connectors you can't use yet:");
+      for (const p of pending) lines.push(`- ${p.label}: ${p.reason}`);
+      lines.push(
+        "If someone asks for something from these connectors, say exactly what is missing and who can fix it. Never say the connector doesn't exist.",
+      );
+    }
+    lines.push(CAPABILITIES_LIMIT);
+    return lines.join("\n");
+  }
   if (options.answering || options.failureReport) {
     const tools = compact ? withoutDirectories(held) : held;
     const findTool = !compact ? tools.find((t) => t.name === ON_DEMAND_FIND) : undefined;

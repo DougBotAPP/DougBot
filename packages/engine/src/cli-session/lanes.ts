@@ -23,16 +23,39 @@ export const MAX_TASK_TURNS = 4;
 export const CLI_TURN_SLOTS = 64;
 export const LANE_RETRY_MS = 5000;
 
+/** The same admission count for discovery and dispatch. Dispatch holds the agent's task lock. */
+export async function taskLaneCapacity(db: Executor, orgId: string, agentId: string) {
+  const { agents, agentRuns, channels } = schema;
+  const [limitRow] = rowsOf<{ task_limit: number | null; active_count: number }>(
+    await db.execute(sql`select
+        (select a.task_limit from ${agents} a where a.org_id = ${orgId}::uuid and a.id = ${agentId}::uuid) as task_limit,
+        (select count(*)::int from ${agentRuns} r
+          join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+          where r.org_id = ${orgId}::uuid
+            and r.agent_id = ${agentId}::uuid
+            and r.status in ('queued', 'running')
+            and not (
+              r.background = false
+              and c.kind = 'dm'
+              and coalesce(c.dm_key, '') like '%u:%'
+              and r.thread_root_id = r.trigger_message_id
+            )) as active_count`),
+  );
+  const taskLimit = Math.max(1, Number(limitRow?.task_limit ?? MAX_TASK_TURNS));
+  const active = Number(limitRow?.active_count ?? 0);
+  return { limit: taskLimit, active, available: Math.max(0, taskLimit - active) };
+}
+
 export type HoldReason = "task-limit" | "server-busy";
 
-type QueuedRun = Pick<
+type QueuedRun = { delegated?: boolean } & Pick<
   typeof schema.agentRuns.$inferSelect,
   "id" | "orgId" | "agentId" | "status" | "workId" | "background" | "issueId"
 >;
 
 /** Whether a run is one of its agent's side tasks (its own lane), not its main conversation. */
-export const sideTask = (run: Pick<QueuedRun, "workId" | "background" | "issueId">) =>
-  Boolean(run.workId) || run.background || Boolean(run.issueId);
+export const sideTask = (run: Pick<QueuedRun, "delegated" | "workId" | "background" | "issueId">) =>
+  Boolean(run.delegated) || Boolean(run.workId) || run.background || Boolean(run.issueId);
 
 /** Why a queued run of a CLI-session agent can't start now, or null. */
 export async function laneHoldReason(
@@ -46,7 +69,9 @@ export async function laneHoldReason(
         where r.status = 'running' and a.cli_session) as server,
       (select count(*) from ${schema.agentRuns} r
         where r.org_id = ${run.orgId}::uuid and r.agent_id = ${run.agentId}::uuid and r.status = 'running'
-          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background or r.issue_id is not null)) as tasks`),
+          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background or r.issue_id is not null
+            or exists (select 1 from ${schema.agentConsultations} c where c.target_run_id=r.id
+              and c.org_id=r.org_id and c.lane_key like 'native:%'))) as tasks`),
   );
   if (Number(counts?.server ?? 0) >= (limits.slots ?? CLI_TURN_SLOTS)) return "server-busy";
   if (sideTask(run) && Number(counts?.tasks ?? 0) >= (limits.maxTaskTurns ?? MAX_TASK_TURNS)) return "task-limit";
@@ -84,6 +109,8 @@ export async function holdForLane(
       workId: schema.agentRuns.workId,
       background: schema.agentRuns.background,
       issueId: schema.agentRuns.issueId,
+      delegated: sql<boolean>`exists (select 1 from ${schema.agentConsultations} c
+        where c.target_run_id=${schema.agentRuns.id} and c.org_id=${schema.agentRuns.orgId} and c.lane_key like 'native:%')`,
       on: schema.agents.cliSession,
       taskLimit: schema.agents.taskLimit,
     })

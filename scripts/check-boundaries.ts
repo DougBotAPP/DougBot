@@ -199,6 +199,17 @@ const PRIVATE_WORDS = new Set([
   "5a686fdaa0c9ea14840b98c25a1f626d362132ccf94e33356d4b71c73ac5907f",
 ]);
 
+/**
+ * SHA-256 of internal tool/project tokens that must never appear in a public PR branch name.
+ * Hashed so this file doesn't publish them; add one, in lowercase, with `printf %s word | shasum -a 256`.
+ */
+const PRIVATE_BRANCH_WORDS = new Set([
+  ...PRIVATE_WORDS,
+  "82da49ee984b8f3bcee2d0adff7a0083db288d1304544dc49ab2f74a1a905ef9",
+  "55569917dab57c4e2784e97e3846c66d7e782be625d30911f218a227e3751a4d",
+  "cece8a9cecfb6c7e7ee4f3346d5e2544138bfb6e33bec6042a17333a4d3180b0",
+]);
+
 const hashes = new Map<string, string>();
 
 /** Whether a line holds one of the hashed words, alone or inside a hyphenated name. */
@@ -211,6 +222,16 @@ function hasPrivateWord(line: string, privateWords: Set<string>): boolean {
     }
   }
   return false;
+}
+
+/** Checks a public PR branch name against internal tool/project tokens (`PRIVATE_BRANCH_WORDS`). */
+export function publicBranchIssues(branch: string, privateWords = PRIVATE_BRANCH_WORDS): string[] {
+  if (!branch.trim()) return [];
+  return hasPrivateWord(branch, privateWords)
+    ? [
+        `${branch}: branch name contains an internal tool or project name; rename to feat/..., fix/..., perf/..., or chore/...`,
+      ]
+    : [];
 }
 
 /** The internal notes in a public file's text, as `line: what is wrong`. */
@@ -289,6 +310,9 @@ if (import.meta.main) {
     if (text.includes("\0")) continue; // binary
     for (const hit of internalNotes(text)) notes.push(`${path}:${hit}`);
   }
+
+  const branchViolations = publicBranchIssues(process.env.GITHUB_HEAD_REF ?? "");
+  if (branchViolations.length > 0) violations.push(...branchViolations);
 
   if (violations.length > 0) {
     console.error(`Repository boundaries broken:\n${violations.join("\n")}`);
