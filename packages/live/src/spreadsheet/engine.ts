@@ -15,7 +15,7 @@
  */
 import * as Y from "yjs";
 import { formatValue, NUMBER_FORMATS } from "./format";
-import { parseStored, toDisplay } from "./formula";
+import { type Ast, parseStored, toDisplay } from "./formula";
 import { cellResult, evaluate } from "./formula/evaluate";
 import {
   type Axis,
@@ -84,6 +84,14 @@ interface FState {
   key: string;
   value: CellValue;
   f: string;
+  /** Parsed formula AST, reused by format inference so `display()` never re-parses stored formulas. */
+  ast: Ast | null;
+  /** Cached inferred number format for `inferredLocale`, invalidated when format dependencies change. */
+  inferredValid?: boolean;
+  inferredLocale?: string;
+  inferredNf?: string | undefined;
+  /** Cells read by `inferFormat`, as flat `[sheet, key, ...]` pairs. */
+  inferredDeps?: string[];
   /** Cells read one by one, as sheet and key pairs. */
   cells: string[];
   ranges: RangeEntry[];
@@ -118,6 +126,8 @@ interface SheetCalc {
   memo: Map<string, FState>;
   /** Formulas reading each cell (one, or a set). */
   readers: Map<string, FState | Set<FState>>;
+  /** Formulas whose inferred display format read each cell (one, or a set). */
+  formatReaders: Map<string, FState | Set<FState>>;
   ranges: Map<string, RangeEntry>;
   buckets: Map<number, Set<RangeEntry>>;
   /** Remembered values by column, then block of rows. */
@@ -268,8 +278,9 @@ export class SheetEngine {
   display(sheetId: string, rowId: string, colId: string, locale: SheetLocale): string {
     const v = this.value(sheetId, rowId, colId);
     if (v === null) return "";
-    const raw = this.raw(sheetId, `${rowId}:${colId}`);
-    const nf = raw?.nf ?? (raw?.f !== undefined ? this.inferFormat(sheetId, raw.f, locale, 0) : undefined);
+    const key = `${rowId}:${colId}`;
+    const raw = this.raw(sheetId, key);
+    const nf = raw?.nf ?? (raw?.f !== undefined ? this.inferFormatFor(sheetId, key, raw.f, locale) : undefined);
     return formatValue(v, nf, locale).text;
   }
 
@@ -411,7 +422,14 @@ export class SheetEngine {
   private calcOf(sheetId: string): SheetCalc {
     let s = this.sheets.get(sheetId);
     if (!s) {
-      s = { memo: new Map(), readers: new Map(), ranges: new Map(), buckets: new Map(), blocks: new Map() };
+      s = {
+        memo: new Map(),
+        readers: new Map(),
+        formatReaders: new Map(),
+        ranges: new Map(),
+        buckets: new Map(),
+        blocks: new Map(),
+      };
       this.sheets.set(sheetId, s);
     }
     return s;
@@ -534,6 +552,7 @@ export class SheetEngine {
     this.inProgress.add(cell.gk);
     let value: CellValue;
     let volatile = 0;
+    let ast: Ast | null = null;
     try {
       const env: Env = {
         host: this.host,
@@ -549,7 +568,8 @@ export class SheetEngine {
         evaluate,
       };
       try {
-        value = cellResult(evaluate(parseStored(cell.f), env), env);
+        ast = parseStored(cell.f);
+        value = cellResult(evaluate(ast, env), env);
       } catch (e) {
         if (e instanceof Deeper) throw e;
         // Past the budget, or the JavaScript stack in spite of the stages: too much work. A stored formula that
@@ -568,11 +588,11 @@ export class SheetEngine {
       this.cyclic.delete(cell.gk);
       value = CIRCULAR;
     }
-    this.remember(cell, value, frame, volatile);
+    this.remember(cell, value, frame, volatile, ast);
     return value;
   }
 
-  private remember(cell: PendingCell, value: CellValue, frame: Frame, volatile: number): void {
+  private remember(cell: PendingCell, value: CellValue, frame: Frame, volatile: number, ast: Ast | null): void {
     if (this.transient) {
       this.transient.set(cell.gk, value);
       return;
@@ -585,6 +605,7 @@ export class SheetEngine {
       key: cell.key,
       value,
       f: cell.f,
+      ast,
       cells: frame.cells,
       ranges: frame.ranges,
       sheets: frame.sheets,
@@ -613,6 +634,7 @@ export class SheetEngine {
 
   /** Removes a formula's links to what it read. */
   private unlink(state: FState): void {
+    this.unlinkFormat(state);
     for (let i = 0; i < state.cells.length; i += 2) {
       const readers = this.sheets.get(state.cells[i] as string)?.readers;
       if (!readers) continue;
@@ -630,6 +652,35 @@ export class SheetEngine {
     }
     for (const s of state.sheets) this.sheetReaders.get(s)?.delete(state);
     this.volatile.delete(state);
+  }
+
+  private unlinkFormat(state: FState): void {
+    const deps = state.inferredDeps;
+    if (!deps) return;
+    for (let i = 0; i < deps.length; i += 2) {
+      const readers = this.sheets.get(deps[i] as string)?.formatReaders;
+      if (!readers) continue;
+      const key = deps[i + 1] as string;
+      const had = readers.get(key);
+      if (had === state) readers.delete(key);
+      else if (had instanceof Set) {
+        had.delete(state);
+        if (had.size === 0) readers.delete(key);
+      }
+    }
+    state.inferredDeps = undefined;
+  }
+
+  private invalidateFormatReaders(sheetId: string, key: string): void {
+    const readers = this.sheets.get(sheetId)?.formatReaders.get(key);
+    if (!readers) return;
+    const drop = (fs: FState) => {
+      if (!fs.inferredValid) return;
+      fs.inferredValid = false;
+      this.note(fs.sheet, fs.key);
+    };
+    if (readers instanceof Set) for (const fs of readers) drop(fs);
+    else drop(readers);
   }
 
   private dropRange(r: RangeEntry): void {
@@ -789,19 +840,59 @@ export class SheetEngine {
 
   // Formats --------------------------------------------------------------------------------------------------------
 
+  private inferFormatFor(sheet: string, key: string, f: string, locale: SheetLocale): string | undefined {
+    if (this.transient === null) {
+      const state = this.sheets.get(sheet)?.memo.get(key);
+      if (state && state.f === f) {
+        if (state.inferredValid && state.inferredLocale === locale.tag) return state.inferredNf;
+        const deps: string[] = [];
+        const nf = this.inferFormat(sheet, f, locale, 0, deps, state.ast);
+        this.unlinkFormat(state);
+        if (deps.length > 0) {
+          state.inferredDeps = deps;
+          for (let i = 0; i < deps.length; i += 2) {
+            const readers = this.calcOf(deps[i] as string).formatReaders;
+            const depKey = deps[i + 1] as string;
+            const had = readers.get(depKey);
+            if (had === undefined) readers.set(depKey, state);
+            else if (had instanceof Set) had.add(state);
+            else if (had !== state) readers.set(depKey, new Set([had, state]));
+          }
+        }
+        state.inferredLocale = locale.tag;
+        state.inferredNf = nf;
+        state.inferredValid = true;
+        return nf;
+      }
+    }
+    return this.inferFormat(sheet, f, locale, 0);
+  }
+
   /**
    * The look a formula's result takes when its cell has no number format, as Excel gives one when the formula is
    * entered: dates from date functions, the format of the cell it shows or adds up (money, percent, dates).
    */
-  private inferFormat(sheet: string, f: string, locale: SheetLocale, depth: number): string | undefined {
+  private inferFormat(
+    sheet: string,
+    f: string,
+    locale: SheetLocale,
+    depth: number,
+    deps?: string[],
+    knownAst?: Ast | null,
+  ): string | undefined {
     if (depth > 3) return undefined;
-    let ast: ReturnType<typeof parseStored>;
-    try {
-      ast = parseStored(f);
-    } catch {
-      return undefined;
+    let ast: Ast;
+    if (knownAst !== undefined) {
+      if (knownAst === null) return undefined;
+      ast = knownAst;
+    } else {
+      try {
+        ast = parseStored(f);
+      } catch {
+        return undefined;
+      }
     }
-    const fromNode = (node: typeof ast): string | undefined => {
+    const fromNode = (node: Ast): string | undefined => {
       switch (node.t) {
         case "paren":
           return fromNode(node.a);
@@ -828,9 +919,15 @@ export class SheetEngine {
           const ref = node.t === "ref" ? node.ref : node.from;
           if (ref.row === null || ref.col === null) return undefined;
           const target = ref.sheet ?? sheet;
-          const raw = this.raw(target, `${ref.row}:${ref.col}`);
+          const refKey = `${ref.row}:${ref.col}`;
+          deps?.push(target, refKey);
+          const raw = this.raw(target, refKey);
           if (!raw) return undefined;
-          return raw.nf ?? (raw.f !== undefined ? this.inferFormat(target, raw.f, locale, depth + 1) : undefined);
+          if (raw.nf !== undefined) return raw.nf;
+          if (raw.f === undefined) return undefined;
+          const targetState = this.transient === null ? this.sheets.get(target)?.memo.get(refKey) : undefined;
+          const targetAst = targetState && targetState.f === raw.f ? targetState.ast : undefined;
+          return this.inferFormat(target, raw.f, locale, depth + 1, deps, targetAst);
         }
         case "bin": {
           if (node.op !== "+" && node.op !== "-") return undefined;
@@ -970,6 +1067,11 @@ export class SheetEngine {
       calc.blocks.clear();
       calc.ranges.clear();
       calc.buckets.clear();
+      for (const readers of calc.formatReaders.values()) {
+        if (readers instanceof Set) for (const fs of readers) fs.inferredValid = false;
+        else readers.inferredValid = false;
+      }
+      calc.formatReaders.clear();
     }
     const readers = this.sheetReaders.get(sheetId);
     if (readers) for (const s of [...readers]) this.dropState(s, work);
@@ -980,11 +1082,15 @@ export class SheetEngine {
     const changed: [string, string][] = [];
     for (const key of keys) {
       this.note(sheetId, key);
+      this.invalidateFormatReaders(sheetId, key);
       const state = calc?.memo.get(key);
       if (state) {
         const raw = this.raw(sheetId, key);
         // Only the look changed: the value and whoever reads it stay.
-        if (raw?.f === state.f) continue;
+        if (raw?.f === state.f) {
+          state.inferredValid = false;
+          continue;
+        }
         calc?.memo.delete(key);
         this.unlink(state);
       }

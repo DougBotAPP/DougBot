@@ -48,13 +48,19 @@ export const NO_DOC_FORMAT: DocFormat = {
 };
 
 export function sameDocFormat(a: DocFormat, b: DocFormat): boolean {
-  return (Object.keys(a) as (keyof DocFormat)[]).every((k) => a[k] === b[k]);
-}
-
-function markActive(state: EditorState, type: MarkType): boolean {
-  const { from, $from, to, empty } = state.selection;
-  if (empty) return !!type.isInSet(state.storedMarks ?? $from.marks());
-  return state.doc.rangeHasMark(from, to, type);
+  return (
+    a.style === b.style &&
+    a.bold === b.bold &&
+    a.italic === b.italic &&
+    a.underline === b.underline &&
+    a.strike === b.strike &&
+    a.code === b.code &&
+    a.link === b.link &&
+    a.list === b.list &&
+    a.table === b.table &&
+    a.image === b.image &&
+    a.ranged === b.ranged
+  );
 }
 
 /** The extent of the mark of `type` around the caret (a link's whole words). */
@@ -81,21 +87,6 @@ function markRange(state: EditorState, type: MarkType): { from: number; to: numb
   return null;
 }
 
-function linkAt(state: EditorState): string | null {
-  const type = M.link;
-  const { from, to, empty } = state.selection;
-  if (empty) return markRange(state, type)?.href ?? null;
-  let found: string | null | undefined;
-  let mixed = false;
-  state.doc.nodesBetween(from, to, (node) => {
-    if (!node.isText || mixed) return;
-    const href = (type.isInSet(node.marks)?.attrs.href as string | undefined) ?? null;
-    if (found === undefined) found = href;
-    else if (found !== href) mixed = true;
-  });
-  return mixed ? null : (found ?? null);
-}
-
 /** The textblock the selection starts in, and whether it sits in a quote. */
 function styleAt(state: EditorState): DocStyle {
   const $from = state.selection.$from;
@@ -117,20 +108,98 @@ function depthOf($pos: ResolvedPos, type: NodeType): number {
 
 export function docFormat(state: EditorState): DocFormat {
   const sel = state.selection;
+  const { from, to, $from, empty } = sel;
   const image = sel instanceof NodeSelection && sel.node.type === N.image;
-  const first = selectedParagraphs(state)[0]?.node;
+  const style = styleAt(state);
+  const table = depthOf($from, N.table_cell) > 0 || (sel instanceof NodeSelection && sel.node.type === N.table);
+  const ranged = !empty && !(sel instanceof NodeSelection);
+  let first: PMNode | undefined = $from.parent.type === N.paragraph && $from.depth > 0 ? $from.parent : undefined;
+
+  if (empty) {
+    const marks = state.storedMarks ?? $from.marks();
+    let bold = false;
+    let italic = false;
+    let underline = false;
+    let strike = false;
+    let code = false;
+    for (let i = 0; i < marks.length; i++) {
+      const type = marks[i]?.type;
+      if (type === M.bold) bold = true;
+      else if (type === M.italic) italic = true;
+      else if (type === M.underline) underline = true;
+      else if (type === M.strike) strike = true;
+      else if (type === M.code) code = true;
+    }
+    return {
+      style,
+      bold,
+      italic,
+      underline,
+      strike,
+      code,
+      link: markRange(state, M.link)?.href ?? null,
+      list: (first?.attrs.list as RichList | null) ?? null,
+      table,
+      image,
+      ranged,
+    };
+  }
+
+  // Single-pass early-exit traversal over the selection instead of 7 separate full-range walks.
+  let bold = false;
+  let italic = false;
+  let underline = false;
+  let strike = false;
+  let code = false;
+  let linkFound: string | null | undefined;
+  let linkMixed = false;
+  const boldType = M.bold;
+  const italicType = M.italic;
+  const underlineType = M.underline;
+  const strikeType = M.strike;
+  const codeType = M.code;
+  const linkType = M.link;
+  const paragraphType = N.paragraph;
+
+  state.doc.nodesBetween(from, to, (node) => {
+    if (bold && italic && underline && strike && code && linkMixed && first !== undefined) return false;
+    if (first === undefined && node.type === paragraphType) first = node;
+    const marks = node.marks;
+    let href: string | null = null;
+    if (marks.length > 0) {
+      for (let i = 0; i < marks.length; i++) {
+        const mark = marks[i];
+        if (!mark) continue;
+        const type = mark.type;
+        if (type === boldType) bold = true;
+        else if (type === italicType) italic = true;
+        else if (type === underlineType) underline = true;
+        else if (type === strikeType) strike = true;
+        else if (type === codeType) code = true;
+        else if (type === linkType && href === null) {
+          href = typeof mark.attrs.href === "string" ? mark.attrs.href : null;
+        }
+      }
+    }
+    if (node.isText && !linkMixed) {
+      if (linkFound === undefined) linkFound = href;
+      else if (linkFound !== href) linkMixed = true;
+    }
+    return undefined;
+  });
+
   return {
-    style: styleAt(state),
-    bold: markActive(state, M.bold),
-    italic: markActive(state, M.italic),
-    underline: markActive(state, M.underline),
-    strike: markActive(state, M.strike),
-    code: markActive(state, M.code),
-    link: linkAt(state),
+    style,
+    bold,
+    italic,
+    underline,
+    strike,
+    code,
+    link: linkMixed ? null : (linkFound ?? null),
     list: (first?.attrs.list as RichList | null) ?? null,
-    table: depthOf(sel.$from, N.table_cell) > 0 || (sel instanceof NodeSelection && sel.node.type === N.table),
+    table,
     image,
-    ranged: !sel.empty && !(sel instanceof NodeSelection),
+    ranged,
   };
 }
 

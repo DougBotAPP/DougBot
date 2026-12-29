@@ -26,6 +26,8 @@ const ROOTS: Record<LiveKind, (doc: Y.Doc) => (Y.Map<unknown> | Y.Array<unknown>
 
 /** How long the person's undo merges changes into one step. */
 export const LIVE_UNDO_CAPTURE_MS = 500;
+/** Maximum undo/redo stack steps kept per open live file, bounding long-session memory. */
+export const LIVE_UNDO_MAX_STACK = 200;
 
 export interface LiveRoomOptions {
   orgId: string;
@@ -87,6 +89,7 @@ export class LiveRoom {
       trackedOrigins: new Set<unknown>([LOCAL]),
       captureTimeout: LIVE_UNDO_CAPTURE_MS,
     });
+    this.undo.on("stack-item-added", this.onUndoStackAdded);
     this.connection = new LiveConnection({
       url: options.url,
       createSocket: options.createSocket,
@@ -288,6 +291,7 @@ export class LiveRoom {
     this.docListeners.clear();
     this.sheetEngine?.destroy();
     this.sheetEngine = null;
+    this.undo.off("stack-item-added", this.onUndoStackAdded);
     this.undo.destroy();
     this.awareness.destroy();
     this.doc.destroy();
@@ -296,6 +300,15 @@ export class LiveRoom {
   private readonly onDocUpdate = () => {
     this.docVersion++;
     for (const l of [...this.docListeners]) l();
+  };
+
+  private readonly onUndoStackAdded = () => {
+    if (this.undo.undoStack.length > LIVE_UNDO_MAX_STACK) {
+      this.undo.undoStack.splice(0, this.undo.undoStack.length - LIVE_UNDO_MAX_STACK);
+    }
+    if (this.undo.redoStack.length > LIVE_UNDO_MAX_STACK) {
+      this.undo.redoStack.splice(0, this.undo.redoStack.length - LIVE_UNDO_MAX_STACK);
+    }
   };
 
   private readonly onAwarenessChange = () => {

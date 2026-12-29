@@ -174,14 +174,79 @@ function idList(value: unknown): string[] {
   return out;
 }
 
+interface CachedIds {
+  ids: readonly string[];
+  rawLen: number;
+  tx: Y.Transaction | null;
+  version: number;
+}
+
+const EMPTY_IDS: readonly string[] = [];
+const idCache = new WeakMap<Y.Array<unknown>, CachedIds>();
+const idWatched = new WeakSet<Y.Doc>();
+
+function txVersion(doc: Y.Doc, tr: Y.Transaction): number {
+  let n = doc.store.clients.get(doc.clientID)?.length ?? 0;
+  for (const items of tr.deleteSet.clients.values()) n += items.length;
+  return n;
+}
+
+function watchIds(doc: Y.Doc): void {
+  if (idWatched.has(doc)) return;
+  idWatched.add(doc);
+  doc.on("beforeObserverCalls", (tr: Y.Transaction) => {
+    for (const type of tr.changed.keys()) {
+      if (type instanceof Y.Array) idCache.delete(type);
+    }
+  });
+}
+
+/** Deduplicated row/column ids, cached per Y.Array across reads and invalidated on mutations. */
+function cachedIdList(value: unknown): readonly string[] {
+  if (!(value instanceof Y.Array)) return EMPTY_IDS;
+  const doc = value.doc;
+  if (!doc) return idList(value);
+  const tr = doc._transaction;
+  const hit = idCache.get(value);
+  if (hit && hit.rawLen === value.length) {
+    if (hit.tx === null) {
+      if (!tr?.changed.has(value)) return hit.ids;
+    } else if (tr === hit.tx && hit.version === txVersion(doc, tr)) {
+      return hit.ids;
+    }
+  }
+  const ids = idList(value);
+  const item = value._item;
+  const made = tr && item ? item.id.clock >= (tr.beforeState.get(item.id.client) ?? 0) : false;
+  const own = tr && (tr.changed.has(value) || made) ? tr : null;
+  watchIds(doc);
+  idCache.set(value, {
+    ids,
+    rawLen: value.length,
+    tx: own,
+    version: own ? txVersion(doc, own) : 0,
+  });
+  return ids;
+}
+
 /** The sheet's row ids, top to bottom. */
 export function rowIds(doc: Y.Doc, sheetId: string): string[] {
-  return idList(sheetMap(doc, sheetId)?.get("rows"));
+  return cachedIdList(sheetMap(doc, sheetId)?.get("rows")).slice();
 }
 
 /** The sheet's column ids, left to right. */
 export function colIds(doc: Y.Doc, sheetId: string): string[] {
-  return idList(sheetMap(doc, sheetId)?.get("cols"));
+  return cachedIdList(sheetMap(doc, sheetId)?.get("cols")).slice();
+}
+
+/** The row id at 0-based index `row`, or undefined when outside the sheet. */
+export function rowIdAt(doc: Y.Doc, sheetId: string, row: number): string | undefined {
+  return cachedIdList(sheetMap(doc, sheetId)?.get("rows"))[row];
+}
+
+/** The column id at 0-based index `col`, or undefined when outside the sheet. */
+export function colIdAt(doc: Y.Doc, sheetId: string, col: number): string | undefined {
+  return cachedIdList(sheetMap(doc, sheetId)?.get("cols"))[col];
 }
 
 export function cellsMap(doc: Y.Doc, sheetId: string): Y.Map<CellData> | null {
@@ -287,9 +352,13 @@ export function cellAt(doc: Y.Doc, sheetId: string, rowId: string, colId: string
 
 /** The cell at row and column indexes, or undefined when empty or outside the grid. */
 export function getCell(doc: Y.Doc, sheetId: string, row: number, col: number): CellData | undefined {
-  const r = rowIds(doc, sheetId)[row];
-  const c = colIds(doc, sheetId)[col];
-  return r !== undefined && c !== undefined ? cellAt(doc, sheetId, r, c) : undefined;
+  const sheet = sheetMap(doc, sheetId);
+  if (!sheet) return undefined;
+  const r = cachedIdList(sheet.get("rows"))[row];
+  const c = cachedIdList(sheet.get("cols"))[col];
+  if (r === undefined || c === undefined) return undefined;
+  const cells = sheet.get("cells");
+  return cells instanceof Y.Map ? readCell((cells as Y.Map<CellData>).get(cellKey(r, c))) : undefined;
 }
 
 /**
@@ -328,17 +397,27 @@ export function sheetTabColor(doc: Y.Doc, sheetId: string): string | undefined {
 }
 
 export function sheetSize(doc: Y.Doc, sheetId: string): { rows: number; cols: number } {
-  return { rows: rowIds(doc, sheetId).length, cols: colIds(doc, sheetId).length };
+  const sheet = sheetMap(doc, sheetId);
+  if (!sheet) return { rows: 0, cols: 0 };
+  return { rows: cachedIdList(sheet.get("rows")).length, cols: cachedIdList(sheet.get("cols")).length };
 }
 
 /** Frozen leading rows and columns, within the sheet's size. */
-export function frozenOf(doc: Y.Doc, sheetId: string): { rows: number; cols: number } {
+export function frozenOf(
+  doc: Y.Doc,
+  sheetId: string,
+  knownSize?: { rows: number; cols: number },
+): { rows: number; cols: number } {
   const raw = sheetMap(doc, sheetId)?.get("frozen");
-  const size = sheetSize(doc, sheetId);
-  const count = (v: unknown, max: number) =>
-    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(Math.floor(v), max)) : 0;
   if (!isPlainObject(raw)) return { rows: 0, cols: 0 };
-  return { rows: count(raw.rows, size.rows), cols: count(raw.cols, size.cols) };
+  const rawRows = typeof raw.rows === "number" && Number.isFinite(raw.rows) ? Math.floor(raw.rows) : 0;
+  const rawCols = typeof raw.cols === "number" && Number.isFinite(raw.cols) ? Math.floor(raw.cols) : 0;
+  if (rawRows <= 0 && rawCols <= 0) return { rows: 0, cols: 0 };
+  const size = knownSize ?? sheetSize(doc, sheetId);
+  return {
+    rows: Math.max(0, Math.min(rawRows, size.rows)),
+    cols: Math.max(0, Math.min(rawCols, size.cols)),
+  };
 }
 
 /** A sheet's `colWidths` or `rowHeights` map, or null when missing. */
@@ -362,15 +441,27 @@ export function rowHeight(doc: Y.Doc, sheetId: string, rowId: string): number {
 }
 
 /** Every column's width in order. */
-export function colWidths(doc: Y.Doc, sheetId: string): number[] {
-  const map = sizeMap(doc, sheetId, "colWidths");
-  return colIds(doc, sheetId).map((id) => readSize(map?.get(id), DEFAULT_COL_WIDTH));
+export function colWidths(doc: Y.Doc, sheetId: string, knownIds?: readonly string[]): number[] {
+  const sheet = sheetMap(doc, sheetId);
+  const ids = knownIds ?? cachedIdList(sheet?.get("cols"));
+  const rawMap = sheet?.get("colWidths");
+  const map = rawMap instanceof Y.Map ? (rawMap as Y.Map<number>) : null;
+  if (!map || map.size === 0) return new Array<number>(ids.length).fill(DEFAULT_COL_WIDTH);
+  const out = new Array<number>(ids.length);
+  for (let i = 0; i < ids.length; i++) out[i] = readSize(map.get(ids[i] as string), DEFAULT_COL_WIDTH);
+  return out;
 }
 
 /** Every row's height in order. */
-export function rowHeights(doc: Y.Doc, sheetId: string): number[] {
-  const map = sizeMap(doc, sheetId, "rowHeights");
-  return rowIds(doc, sheetId).map((id) => readSize(map?.get(id), DEFAULT_ROW_HEIGHT));
+export function rowHeights(doc: Y.Doc, sheetId: string, knownIds?: readonly string[]): number[] {
+  const sheet = sheetMap(doc, sheetId);
+  const ids = knownIds ?? cachedIdList(sheet?.get("rows"));
+  const rawMap = sheet?.get("rowHeights");
+  const map = rawMap instanceof Y.Map ? (rawMap as Y.Map<number>) : null;
+  if (!map || map.size === 0) return new Array<number>(ids.length).fill(DEFAULT_ROW_HEIGHT);
+  const out = new Array<number>(ids.length);
+  for (let i = 0; i < ids.length; i++) out[i] = readSize(map.get(ids[i] as string), DEFAULT_ROW_HEIGHT);
+  return out;
 }
 
 export interface MergeRange {
@@ -408,11 +499,17 @@ export function readMerge(raw: unknown): Merge | null {
  * The sheet's merged blocks in index space. Merges whose rows or columns are gone, single cells and blocks overlapping
  * an earlier one (by key, so every device keeps the same) are left out.
  */
-export function readMerges(doc: Y.Doc, sheetId: string): MergeRange[] {
-  const raw = mergesMap(doc, sheetId);
-  if (!raw) return [];
-  const rows = indexOf(rowIds(doc, sheetId));
-  const cols = indexOf(colIds(doc, sheetId));
+export function readMerges(
+  doc: Y.Doc,
+  sheetId: string,
+  known?: { rows?: readonly string[]; cols?: readonly string[] },
+): MergeRange[] {
+  const sheet = sheetMap(doc, sheetId);
+  const rawVal = sheet?.get("merges");
+  const raw = rawVal instanceof Y.Map ? (rawVal as Y.Map<Merge>) : null;
+  if (!raw || raw.size === 0) return [];
+  const rows = indexOf(known?.rows ?? cachedIdList(sheet?.get("rows")));
+  const cols = indexOf(known?.cols ?? cachedIdList(sheet?.get("cols")));
   const found: MergeRange[] = [];
   for (const key of [...raw.keys()].sort()) {
     const m = readMerge(raw.get(key));
@@ -537,10 +634,10 @@ export function sheetParts(doc: Y.Doc, sheetId: string): SheetParts {
   const rows = partOf(sheet, "rows", () => new Y.Array<string>(), isArray);
   const cols = partOf(sheet, "cols", () => new Y.Array<string>(), isArray);
   for (const array of [rows, cols]) {
-    const clean = idList(array);
+    const clean = cachedIdList(array);
     if (clean.length !== array.length) {
       array.delete(0, array.length);
-      array.push(clean);
+      array.push([...clean]);
     }
   }
   return {

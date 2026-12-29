@@ -317,6 +317,57 @@ export function readShape(id: string, map: Y.Map<unknown>, opts: ReadShapesOptio
   return view;
 }
 
+const frameCache = new WeakMap<
+  Y.Doc,
+  { shapesMap: Y.Map<Y.Map<unknown>>; entries: { view: ShapeView; map: Y.Map<unknown> }[]; frames: ShapeView[] }
+>();
+const frameWatched = new WeakSet<Y.Doc>();
+
+function watchFrames(doc: Y.Doc): void {
+  if (frameWatched.has(doc)) return;
+  frameWatched.add(doc);
+  doc.on("beforeObserverCalls", () => {
+    frameCache.delete(doc);
+  });
+}
+
+/**
+ * Every frame in drawing order, without reading or sorting non-frame shapes. Cached per document between
+ * transactions and reused inside an open transaction while neither the shapes map nor any frame map changed.
+ */
+export function readFrames(doc: Y.Doc): readonly ShapeView[] {
+  const shapesMap = shapesMapOf(doc);
+  const changed = doc._transaction?.changed as unknown as Map<unknown, Set<string | null>> | undefined;
+  const cached = frameCache.get(doc);
+  if (cached && cached.shapesMap === shapesMap) {
+    if (!changed) return cached.frames;
+    if (!changed.has(shapesMap)) {
+      let dirty = false;
+      for (let i = 0; i < cached.entries.length; i++) {
+        const entry = cached.entries[i];
+        if (entry && changed.has(entry.map)) {
+          dirty = true;
+          break;
+        }
+      }
+      if (!dirty) return cached.frames;
+    }
+  }
+  const entries: { view: ShapeView; map: Y.Map<unknown> }[] = [];
+  shapesMap.forEach((value, id) => {
+    if (!(value instanceof Y.Map) || value.get("type") !== "frame") return;
+    const view = readShape(id, value as Y.Map<unknown>, { text: false });
+    if (view) entries.push({ view, map: value as Y.Map<unknown> });
+  });
+  entries.sort((a, b) => compareStack(a.view, b.view));
+  const frames = entries.map((e) => e.view);
+  if (!changed?.has(shapesMap)) {
+    watchFrames(doc);
+    frameCache.set(doc, { shapesMap, entries, frames });
+  }
+  return frames;
+}
+
 /**
  * Every shape as plain data, in drawing order: frames first (they sit under what's in them), then everything else,
  * each group by stacking key, then id.
@@ -361,7 +412,12 @@ export function shapeBounds(shape: ShapeView, byId: ReadonlyMap<string, ShapeVie
 
 /** Shapes by id. */
 export function shapeIndex(shapes: readonly ShapeView[]): Map<string, ShapeView> {
-  return new Map(shapes.map((s) => [s.id, s]));
+  const out = new Map<string, ShapeView>();
+  for (let i = 0; i < shapes.length; i++) {
+    const s = shapes[i] as ShapeView;
+    out.set(s.id, s);
+  }
+  return out;
 }
 
 /** The frames a shape sits in, innermost first (stops at a loop people made by moving frames at once). */
@@ -381,18 +437,26 @@ export function ancestorsOf(id: string, byId: ReadonlyMap<string, ShapeView>): s
 
 /** A frame's whole contents: its children, theirs, and so on. */
 export function descendantsOf(ids: Iterable<string>, shapes: readonly ShapeView[]): Set<string> {
+  const queue = [...ids];
+  if (queue.length === 0) return new Set();
   const children = new Map<string, string[]>();
-  for (const s of shapes) {
+  for (let i = 0; i < shapes.length; i++) {
+    const s = shapes[i] as ShapeView;
     if (!s.parent) continue;
-    const list = children.get(s.parent) ?? [];
+    let list = children.get(s.parent);
+    if (!list) {
+      list = [];
+      children.set(s.parent, list);
+    }
     list.push(s.id);
-    children.set(s.parent, list);
   }
   const out = new Set<string>();
-  const queue = [...ids];
   while (queue.length) {
     const id = queue.pop() as string;
-    for (const child of children.get(id) ?? []) {
+    const kids = children.get(id);
+    if (!kids) continue;
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i] as string;
       if (out.has(child)) continue;
       out.add(child);
       queue.push(child);

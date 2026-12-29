@@ -125,8 +125,19 @@ type Gesture =
       additive: boolean;
       moving: boolean;
       boxes: Map<string, ElementView>;
+      movingList: ElementView[];
+      startBounds: Box | null;
+      others: Box[] | null;
     }
-  | { kind: "resize"; handle: Handle; start: Point; boxes: Map<string, ElementView>; bounds: Box }
+  | {
+      kind: "resize";
+      handle: Handle;
+      start: Point;
+      boxes: Map<string, ElementView>;
+      els: ElementView[];
+      elBounds: Box[];
+      bounds: Box;
+    }
   | { kind: "rotate"; id: string; center: Point }
   | { kind: "line"; id: string; end: 0 | 1 }
   | { kind: "marquee"; start: Point; base: string[] };
@@ -149,6 +160,7 @@ export function Stage(props: StageProps) {
   const { room, deck, slide, theme, readOnly, selected, editing, peers, looks } = props;
   const [measure, size] = useBoxSize<HTMLDivElement>();
   const wrap = useRef<HTMLDivElement | null>(null);
+  const wrapRect = useRef<DOMRect | null>(null);
   const roomW = size.w || 960;
   const roomH = size.h || 540;
   const margin = roomW < 600 ? MARGIN_NARROW : MARGIN;
@@ -156,7 +168,10 @@ export function Stage(props: StageProps) {
   const ox = (roomW - deck.w * scale) / 2;
   const oy = (roomH - deck.h * scale) / 2;
   const byId = useMemo(() => new Map(slide.elements.map((el) => [el.id, el])), [slide.elements]);
-  const chosen = selected.map((id) => byId.get(id)).filter((el): el is ElementView => !!el);
+  const chosen = useMemo(
+    () => selected.map((id) => byId.get(id)).filter((el): el is ElementView => !!el),
+    [selected, byId],
+  );
   const gesture = useRef<Gesture | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
   const [marquee, setMarquee] = useState<Box | null>(null);
@@ -173,7 +188,7 @@ export function Stage(props: StageProps) {
   const view = useRef({ scale, ox, oy });
   view.current = { scale, ox, oy };
   const toSlide = useCallback((clientX: number, clientY: number): Point => {
-    const rect = wrap.current?.getBoundingClientRect();
+    const rect = wrapRect.current ?? wrap.current?.getBoundingClientRect();
     const v = view.current;
     return { x: (clientX - (rect?.left ?? 0) - v.ox) / v.scale, y: (clientY - (rect?.top ?? 0) - v.oy) / v.scale };
   }, []);
@@ -248,6 +263,7 @@ export function Stage(props: StageProps) {
     const target = e.target as Element;
     if (inText(target)) return;
     wrap.current?.focus({ preventScroll: true });
+    wrapRect.current = wrap.current?.getBoundingClientRect() ?? null;
     const p = toSlide(e.clientX, e.clientY);
     const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
     if (handle && !readOnly) {
@@ -260,7 +276,11 @@ export function Stage(props: StageProps) {
         startOn(e, { kind: "line", id: chosen[0].id, end: handle === "end0" ? 0 : 1 });
       } else {
         const bounds = chosen.length === 1 && chosen[0] ? chosen[0] : boundsOf(chosen);
-        if (bounds) startOn(e, { kind: "resize", handle: handle as Handle, start: p, boxes, bounds });
+        if (bounds) {
+          const els = [...boxes.values()];
+          const elBounds = els.map(elementBounds);
+          startOn(e, { kind: "resize", handle: handle as Handle, start: p, boxes, els, elBounds, bounds });
+        }
       }
       return;
     }
@@ -288,12 +308,8 @@ export function Stage(props: StageProps) {
     if (additive) next = wasSelected ? next.filter((s) => s !== id) : [...next, id];
     else if (!wasSelected) next = [id];
     if (next.join() !== selected.join()) props.onSelect(next);
-    const boxes = new Map(
-      next
-        .map((s) => byId.get(s))
-        .filter((el): el is ElementView => !!el)
-        .map((el) => [el.id, el]),
-    );
+    const movingList = next.map((s) => byId.get(s)).filter((el): el is ElementView => !!el);
+    const boxes = new Map(movingList.map((el) => [el.id, el]));
     startOn(e, {
       kind: "press",
       id,
@@ -303,6 +319,9 @@ export function Stage(props: StageProps) {
       additive,
       moving: false,
       boxes,
+      movingList,
+      startBounds: boundsOf(movingList),
+      others: null,
     });
   };
 
@@ -321,6 +340,7 @@ export function Stage(props: StageProps) {
         if (Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < DRAG_SLOP) return;
         if (!g.boxes.size) return;
         g.moving = true;
+        g.others = slide.elements.filter((el) => !g.boxes.has(el.id)).map(elementBounds);
         beginStep();
       }
       let dx = p.x - g.start.x;
@@ -329,17 +349,25 @@ export function Stage(props: StageProps) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
       }
-      const moving = [...g.boxes.values()];
-      const bounds = boundsOf(moving);
+      const moving = g.movingList;
+      const bounds = g.startBounds;
       let found: Guide[] = [];
       if (bounds && !(e.metaKey || e.ctrlKey)) {
-        const others = slide.elements.filter((el) => !g.boxes.has(el.id)).map(elementBounds);
+        const others = g.others ?? [];
         const snap = snapMove({ ...bounds, x: bounds.x + dx, y: bounds.y + dy }, others, deck, SNAP_PX / s);
         dx += e.shiftKey && dx === 0 ? 0 : snap.dx;
         dy += e.shiftKey && dy === 0 ? 0 : snap.dy;
         found = snap.guides;
       }
-      setGuides(found);
+      setGuides((prev) =>
+        prev.length === found.length &&
+        prev.every((pg, i) => {
+          const ng = found[i];
+          return !!ng && pg.axis === ng.axis && pg.at === ng.at && pg.from === ng.from && pg.to === ng.to;
+        })
+          ? prev
+          : found,
+      );
       write(
         moving.map((el) => {
           const box = roundBox({ x: el.x + dx, y: el.y + dy, w: el.w, h: el.h });
@@ -351,20 +379,20 @@ export function Stage(props: StageProps) {
     if (g.kind === "resize") {
       beginStep();
       const delta = { x: p.x - g.start.x, y: p.y - g.start.y };
-      const single = g.boxes.size === 1 ? [...g.boxes.values()][0] : null;
+      const single = g.els.length === 1 ? g.els[0] : null;
       if (single) {
         const ratio = e.shiftKey || single.type === "image" || single.type === "chart";
         const box = roundBox(resizeBox(single, single.rot ?? 0, g.handle, delta, ratio));
         write([{ id: single.id, patch: box }]);
       } else {
         const to = resizeBox(g.bounds, 0, g.handle, delta, e.shiftKey);
-        const els = [...g.boxes.values()];
-        const boxes = resizeAll(els.map(elementBounds), g.bounds, to);
+        const els = g.els;
+        const boxes = resizeAll(g.elBounds, g.bounds, to);
         write(
           els.map((el, i) => {
             const b = boxes[i] ?? el;
             // A turned element keeps its turn: its box scales around its own middle.
-            const bound = elementBounds(el);
+            const bound = g.elBounds[i] ?? elementBounds(el);
             const sx = bound.w > 0 ? b.w / bound.w : 1;
             const sy = bound.h > 0 ? b.h / bound.h : 1;
             const w = el.w * sx;
@@ -400,6 +428,7 @@ export function Stage(props: StageProps) {
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     gesture.current = null;
+    wrapRect.current = null;
     wrap.current?.releasePointerCapture?.(e.pointerId);
     setGuides([]);
     setMarquee(null);
@@ -414,6 +443,7 @@ export function Stage(props: StageProps) {
 
   const onPointerCancel = () => {
     gesture.current = null;
+    wrapRect.current = null;
     setGuides([]);
     setMarquee(null);
     endStep();
