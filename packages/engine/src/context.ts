@@ -1458,30 +1458,14 @@ export async function buildRunContext(
   // The agents' DM: the person behind this exchange, if any (no one reads it there, so named here).
   const behind = samePerson?.personId ?? null;
   const whoAsks = whoAsksLine(people, requester ?? behind, personal);
-  const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
   const canUse = (name: string) =>
     options.toolsAvailable !== false && (options.grantedTools?.some((t) => t.name === name && !t.connectionId) ?? true);
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const canAsk = !!behind && options.askUser !== false && canUse("ask_user");
-  const asksBehind = !!behind && (canAsk || canUse("send_dm")) && !!(await consultationOrigin(db, run.orgId, run.id));
+  const needsConsultationOrigin = !!behind && (canAsk || canUse("send_dm"));
   const headsUp = agentsDm && isHeadsUp(trigger.meta);
   // What other agents handed this agent for this person, in their own conversation (ADR 0034 addendum 2026-12-09).
   const handedToYouText = handedToYouRows ? handedToYouBlock(handedToYouRows) : null;
-  const workElsewhere = collapseRepeats(
-    actionRows
-      .filter((r) => r.elsewhere)
-      .map((a) => {
-        const d = a.data as { name?: string; content?: string; data?: { outside?: unknown } };
-        const where =
-          a.kind === "dm" ? `DM with ${requester ? requesterName : (behindName ?? requesterName)}` : `#${a.name}`;
-        // Keyed without the time: the same call repeated shows once, with its latest time.
-        return {
-          key: `${where}|${d.name}|${firstLine(d)}`,
-          line: `- ${where}, ${ago(new Date(a.created_at))}: ${d.name ?? "?"} → ${firstLine(d)}`,
-        };
-      }),
-    WORK_ELSEWHERE_MAX,
-  );
   // What the other agents here can do, so this one never answers for them.
   const others = members.filter((m) => m.agentId && m.agentId !== agent.id);
   const here = new Set(others.map((m) => m.agentId as string));
@@ -1498,11 +1482,49 @@ export async function buildRunContext(
     machineIds.length >= 2
       ? agentMachines(db, run.orgId, machineIds).catch(() => new Map<string, TeamMachine>())
       : Promise.resolve(new Map<string, TeamMachine>());
-  const [otherScopes, teammatesNow, machineOf] = await Promise.all([
+  // The router (or the addressee check of a message mentioning several agents / everyone) sent this message to
+  // several agents (ADR 0034): each answers its own part, at the same time. A single `@agent` mention never writes a
+  // `routing_decisions` row.
+  const mayHaveMultiRoute =
+    run.trigger === "router" ||
+    (run.trigger === "mention" &&
+      ((trigger.mentionedAgentIds?.length ?? 0) > 1 || trigger.meta?.mentionsEveryone === true));
+  const behindCachedName = behind ? names.get(behind) : undefined;
+  const [lookedUpBehindName, originForBehind, otherScopes, teammatesNow, machineOf, routedRows] = await Promise.all([
+    behind && behindCachedName === undefined ? userNameOf(db, behind) : Promise.resolve(null),
+    needsConsultationOrigin ? consultationOrigin(db, run.orgId, run.id) : Promise.resolve(null),
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed, machines) : "",
     machines,
+    mayHaveMultiRoute && others.length > 0
+      ? db
+          .select({ selected: schema.routingDecisions.selectedAgentIds })
+          .from(schema.routingDecisions)
+          .where(
+            and(
+              eq(schema.routingDecisions.orgId, run.orgId),
+              eq(schema.routingDecisions.messageId, run.triggerMessageId),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
+  const behindName = behind ? (behindCachedName ?? lookedUpBehindName ?? "a person") : null;
+  const asksBehind = needsConsultationOrigin && !!originForBehind;
+  const workElsewhere = collapseRepeats(
+    actionRows
+      .filter((r) => r.elsewhere)
+      .map((a) => {
+        const d = a.data as { name?: string; content?: string; data?: { outside?: unknown } };
+        const where =
+          a.kind === "dm" ? `DM with ${requester ? requesterName : (behindName ?? requesterName)}` : `#${a.name}`;
+        // Keyed without the time: the same call repeated shows once, with its latest time.
+        return {
+          key: `${where}|${d.name}|${firstLine(d)}`,
+          line: `- ${where}, ${ago(new Date(a.created_at))}: ${d.name ?? "?"} → ${firstLine(d)}`,
+        };
+      }),
+    WORK_ELSEWHERE_MAX,
+  );
   // The conversation's agents, this one included, on two or more computers: each says where, and how to split work.
   const hereMachines = new Map([...machineOf].filter(([id]) => id === agent.id || here.has(id)));
   const spread = distinctMachines(hereMachines);
@@ -1526,25 +1548,7 @@ export async function buildRunContext(
       return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}${computer ? `, on ${machineWords(computer)}` : ""}): ${summarizeScopes(scopes)}`;
     })
     .join("; ");
-  // The router (or the addressee check of a message mentioning several agents / everyone) sent this message to
-  // several agents (ADR 0034): each answers its own part, at the same time. A single `@agent` mention never writes a
-  // `routing_decisions` row.
-  const mayHaveMultiRoute =
-    run.trigger === "router" ||
-    (run.trigger === "mention" &&
-      ((trigger.mentionedAgentIds?.length ?? 0) > 1 || trigger.meta?.mentionsEveryone === true));
-  const [routed] =
-    mayHaveMultiRoute && others.length > 0
-      ? await db
-          .select({ selected: schema.routingDecisions.selectedAgentIds })
-          .from(schema.routingDecisions)
-          .where(
-            and(
-              eq(schema.routingDecisions.orgId, run.orgId),
-              eq(schema.routingDecisions.messageId, run.triggerMessageId),
-            ),
-          )
-      : [];
+  const [routed] = routedRows;
   const alsoAnswering = others
     .filter((m) => m.agentId && routed?.selected.includes(m.agentId))
     .map((m) => `@${m.agentHandle}`);
@@ -1854,9 +1858,15 @@ export async function buildRunContext(
         ]
       : []),
     ...(earlierSessions && !isPanelSession(root?.meta)
-      ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : []))
+      ? await earlierSessions.then((text) =>
+          text ? [{ conversation: true, text, apiSplit: { system: "", notes: text } }] : [],
+        )
       : []),
-    ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
+    ...(briefing
+      ? await briefing.then((text) =>
+          text ? [{ conversation: true, text, apiSplit: { system: "", notes: text } }] : [],
+        )
+      : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
     ...(await cardBlock.then((text) => (text ? [{ conversation: true, text }] : []))),
     ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),
@@ -1889,9 +1899,11 @@ export async function buildRunContext(
       s && (s.keys.length > 0 || s.logins.length > 0) ? [{ text: vaultSecretsText(s) }] : [],
     )),
     ...(otherDevices
-      ? await otherDevices.then((d) =>
-          d && (d.computers.length > 0 || d.phones.length > 0) ? [{ text: devicesText(d) }] : [],
-        )
+      ? await otherDevices.then((d) => {
+          if (!d || (d.computers.length === 0 && d.phones.length === 0)) return [];
+          const text = devicesText(d);
+          return [{ text, apiSplit: { system: "", notes: text } }];
+        })
       : []),
     // A routine's background run (ADR 0053 §4): its routine and what people said where it reports.
     ...(routine
@@ -1900,7 +1912,9 @@ export async function buildRunContext(
           { conversation: true, text: routine.deliverToView },
         ]
       : []),
-    ...(whatsappRoutine ? [{ conversation: true as const, text: whatsappRoutine }] : []),
+    ...(whatsappRoutine
+      ? [{ conversation: true as const, text: whatsappRoutine, apiSplit: { system: "", notes: whatsappRoutine } }]
+      : []),
     // Per turn from here on: a computer brain reads these in "# This turn" (`thisTurnText`).
     // Team memory is volatile across turns; keeping it as a turn block prevents prompt-cache invalidation (doug-0093).
     ...(teamMemory ? [{ turn: true, found: true, text: teamMemory }] : []),
@@ -2203,49 +2217,81 @@ async function routineContext(
   const routineId = given?.routineId ?? (typeof named?.id === "string" ? named.id : null);
   if (!routineId) return null;
   const routineRunId = given?.routineRunId ?? (typeof named?.runId === "string" ? named.runId : null);
-  const [[row], [current], [last]] = await Promise.all([
-    db
-      .select({
-        name: routines.name,
-        prompt: routines.prompt,
-        timezone: routines.timezone,
-        createdByUserId: routines.createdByUserId,
-        access: routines.access,
-        report: routines.report,
-        target: routines.target,
-        triggerType: routines.triggerType,
-      })
-      .from(routines)
-      .where(and(eq(routines.orgId, run.orgId), eq(routines.id, routineId))),
-    routineRunId
-      ? db
-          .select({ at: routineRuns.at, trigger: routineRuns.trigger, event: routineRuns.event })
-          .from(routineRuns)
-          .where(and(eq(routineRuns.orgId, run.orgId), eq(routineRuns.id, routineRunId)))
-      : Promise.resolve([]),
-    // Its last finished run before this one: what to compare with and since when to look.
-    db
-      .select({
-        at: routineRuns.at,
-        status: routineRuns.status,
-        checkScope: sql<string | null>`${routineRuns.event}->>'checkScope'`,
-        summary: routineRuns.summary,
-        agentId: agentRuns.agentId,
-        startedAt: agentRuns.createdAt,
-      })
-      .from(routineRuns)
-      .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
-      .where(
-        and(
-          eq(routineRuns.orgId, run.orgId),
-          eq(routineRuns.routineId, routineId),
-          inArray(routineRuns.status, ["silent", "reported"]),
-          routineRunId ? ne(routineRuns.id, routineRunId) : undefined,
-        ),
-      )
-      .orderBy(desc(routineRuns.createdAt))
-      .limit(1),
-  ]);
+  const loadPrepared = (dueAt: Date) =>
+    Number.isNaN(dueAt.getTime()) || !UUID.test(routineId)
+      ? Promise.resolve([])
+      : db
+          .select({ id: approvals.id, title: approvals.title, status: approvals.status })
+          .from(approvals)
+          .where(
+            and(
+              eq(approvals.orgId, run.orgId),
+              eq(approvals.agentId, run.agentId),
+              eq(approvals.routineId, routineId),
+              eq(approvals.runAt, dueAt),
+              isNull(approvals.executedAt),
+              inArray(approvals.status, ["pending", "approved", "expired"]),
+            ),
+          )
+          .orderBy(approvals.createdAt);
+  // Overlap reads whose inputs are already known (all non-widget reads when `given` is present, plus delivery
+  // target/alerts otherwise) with the routine/run lookup instead of waiting for a second round trip.
+  const eager = Boolean(given && !given.widget);
+  const eagerDeliverTo = given ? given.deliverTo : { channelId: run.channelId, threadId: replyThreadOf(run) };
+  const eagerDueAt = given ? new Date(given.dueAt) : null;
+  const [[row], [current], [last], eagerCreator, eagerPlace, eagerSaid, eagerPrepared, eagerOpenAlerts] =
+    await Promise.all([
+      db
+        .select({
+          name: routines.name,
+          prompt: routines.prompt,
+          timezone: routines.timezone,
+          createdByUserId: routines.createdByUserId,
+          access: routines.access,
+          report: routines.report,
+          target: routines.target,
+          triggerType: routines.triggerType,
+        })
+        .from(routines)
+        .where(and(eq(routines.orgId, run.orgId), eq(routines.id, routineId))),
+      routineRunId
+        ? db
+            .select({ at: routineRuns.at, trigger: routineRuns.trigger, event: routineRuns.event })
+            .from(routineRuns)
+            .where(and(eq(routineRuns.orgId, run.orgId), eq(routineRuns.id, routineRunId)))
+        : Promise.resolve([]),
+      // Its last finished run before this one: what to compare with and since when to look.
+      db
+        .select({
+          at: routineRuns.at,
+          status: routineRuns.status,
+          checkScope: sql<string | null>`${routineRuns.event}->>'checkScope'`,
+          summary: routineRuns.summary,
+          agentId: agentRuns.agentId,
+          startedAt: agentRuns.createdAt,
+        })
+        .from(routineRuns)
+        .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
+        .where(
+          and(
+            eq(routineRuns.orgId, run.orgId),
+            eq(routineRuns.routineId, routineId),
+            inArray(routineRuns.status, ["silent", "reported"]),
+            routineRunId ? ne(routineRuns.id, routineRunId) : undefined,
+          ),
+        )
+        .orderBy(desc(routineRuns.createdAt))
+        .limit(1),
+      eager && given?.creatorUserId ? userNameOf(db, given.creatorUserId) : Promise.resolve(null),
+      !given?.widget ? placeOf(db, run.orgId, eagerDeliverTo) : Promise.resolve(null),
+      !given?.widget ? saidThere(db, run.orgId, agent.id, eagerDeliverTo, trigger.id, now) : Promise.resolve(null),
+      eager && eagerDueAt ? loadPrepared(eagerDueAt) : Promise.resolve(null),
+      !given?.widget
+        ? UUID.test(routineId)
+          ? openRoutineAlerts(db, run.orgId, routineId)
+          : Promise.resolve([])
+        : Promise.resolve(null),
+    ]);
   const brief: RoutineBrief = given ?? {
     routineId,
     routineRunId: routineRunId ?? "",
@@ -2267,29 +2313,30 @@ async function routineContext(
     }
   }
   const dueAt = new Date(brief.dueAt);
-  const [creator, place, said, prepared, openAlerts] = await Promise.all([
-    brief.creatorUserId ? userNameOf(db, brief.creatorUserId) : Promise.resolve(null),
-    placeOf(db, run.orgId, brief.deliverTo),
-    saidThere(db, run.orgId, agent.id, brief.deliverTo, trigger.id, now),
+  // A one-off task (docs/adr/doug-0153-one-off-scheduled-tasks.md): done once, now; the person its creator named for it.
+  const oneOff = row?.triggerType === "once";
+  const recipient = row ? onceRecipientOf(row) : null;
+  const [creator, place, said, prepared, openAlerts, distinctRecipientName] = await Promise.all([
+    eager
+      ? Promise.resolve(eagerCreator)
+      : brief.creatorUserId
+        ? userNameOf(db, brief.creatorUserId)
+        : Promise.resolve(null),
+    eagerPlace !== null ? Promise.resolve(eagerPlace) : placeOf(db, run.orgId, brief.deliverTo),
+    eagerSaid !== null
+      ? Promise.resolve(eagerSaid)
+      : saidThere(db, run.orgId, agent.id, brief.deliverTo, trigger.id, now),
     // What `schedule_action` prepared for this run's slot, still to do.
-    Number.isNaN(dueAt.getTime()) || !UUID.test(routineId)
-      ? Promise.resolve([])
-      : db
-          .select({ id: approvals.id, title: approvals.title, status: approvals.status })
-          .from(approvals)
-          .where(
-            and(
-              eq(approvals.orgId, run.orgId),
-              eq(approvals.agentId, run.agentId),
-              eq(approvals.routineId, routineId),
-              eq(approvals.runAt, dueAt),
-              isNull(approvals.executedAt),
-              inArray(approvals.status, ["pending", "approved", "expired"]),
-            ),
-          )
-          .orderBy(approvals.createdAt),
+    eagerPrepared !== null ? Promise.resolve(eagerPrepared) : loadPrepared(dueAt),
     // What it found that still needs a person (docs/adr/doug-0165-routine-alerts.md): the next run compares with it.
-    UUID.test(routineId) ? openRoutineAlerts(db, run.orgId, routineId) : Promise.resolve([]),
+    eagerOpenAlerts !== null
+      ? Promise.resolve(eagerOpenAlerts)
+      : UUID.test(routineId)
+        ? openRoutineAlerts(db, run.orgId, routineId)
+        : Promise.resolve([]),
+    recipient?.kind === "dm" && recipient.userId !== brief.creatorUserId
+      ? userNameOf(db, recipient.userId)
+      : Promise.resolve(null),
   ]);
   const listed = (status: "approved" | "other") =>
     prepared
@@ -2310,10 +2357,8 @@ async function routineContext(
   const event = current?.event && Object.keys(current.event).length > 0 ? current.event : null;
   const name = brief.name || row?.name || "routine";
   const who = creator ?? "its creator";
-  // A one-off task (docs/adr/doug-0153-one-off-scheduled-tasks.md): done once, now; the person its creator named for it.
-  const oneOff = row?.triggerType === "once";
-  const recipient = row ? onceRecipientOf(row) : null;
-  const recipientName = recipient?.kind === "dm" ? await userNameOf(db, recipient.userId) : null;
+  const recipientName =
+    recipient?.kind === "dm" ? (recipient.userId === brief.creatorUserId ? creator : distinctRecipientName) : null;
   const recipientLine =
     recipient?.kind === "dm"
       ? `This one-off task is for ${recipientName ?? "the person"} ${who} named when setting it up: send_dm reaches them too (and only them besides ${who}), for this task.`
