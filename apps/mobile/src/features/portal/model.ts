@@ -39,6 +39,7 @@ import {
 } from "@dougbot/client/lib/portal";
 import type { IconName } from "@/ui/Icon";
 import type { Scheme } from "@/ui/palette";
+import { dateTimeFormat } from "../shared/date-format";
 import type { PortalWords } from "./words";
 
 /**
@@ -513,7 +514,9 @@ export { weekMoveOf } from "@dougbot/client/lib/portal-week";
 /** A day (`YYYY-MM-DD`, or with its time) as the card's badge says it: "3 dez", "3 Dec", with no dot or year. */
 export function shortDay(locale: string, date: string): string {
   const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, d)).replace(/\.$/, "");
+  const month = dateTimeFormat(locale, { month: "short" })
+    .format(new Date(y, m - 1, d))
+    .replace(/\.$/, "");
   return locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
 }
 
@@ -525,7 +528,7 @@ export function shortDay(locale: string, date: string): string {
 export function boxDay(locale: string, date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return date.trim();
   const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" })
+  const weekday = dateTimeFormat(locale, { weekday: "short" })
     .format(new Date(y, m - 1, d))
     .replace(/\.$/, "");
   const day = `${weekday} ${shortDay(locale, date)}`;

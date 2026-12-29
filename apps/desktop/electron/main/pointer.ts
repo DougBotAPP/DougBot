@@ -54,7 +54,13 @@ import {
 } from "./screen-hit";
 import * as servers from "./servers";
 import { emitTo, registerPage, unregisterPage } from "./windows";
-import { dictateVoiceWithSession, list as listWorkspaces, uploadArtifactWithSession, withSession } from "./workspaces";
+import {
+  dictateVoiceWithSession,
+  list as listWorkspaces,
+  uploadArtifactWithSession,
+  withSession,
+  revision as workspacesRevision,
+} from "./workspaces";
 
 export const LABEL = "pointer";
 export const OPEN_EVENT = "pointer://open";
@@ -79,11 +85,17 @@ let lastHitAt = 0;
 let lastHitResult: ScreenHitTarget | null = null;
 let lastChosen: { server: string; orgId: string; agentId: string } | null = null;
 let holdTimer: ReturnType<typeof setInterval> | null = null;
+let holdWatchWanted = false;
+let holdPowerPaused = false;
+let stopPowerWatch: (() => void) | null = null;
 let holdPollInFlight = false;
 let holdDownSince: number | null = null;
 let openedByHold = false;
 let selectionLocked = false;
 let setupPending = false;
+
+const TARGETS_TTL_MS = 30_000;
+let cachedTargets: { gen: string; key: string; at: number; workspaces: PointerWorkspace[] } | null = null;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
 export const HOLD_ACTIVATE_MS = defaultHold.delay;
@@ -379,8 +391,18 @@ export function stepHoldState(
   return null;
 }
 
-function startHoldWatcher(): void {
-  if (holdTimer !== null) return;
+function clearHoldInterval(): void {
+  if (holdTimer !== null) {
+    clearInterval(holdTimer);
+    holdTimer = null;
+  }
+  holdPollInFlight = false;
+  holdDownSince = null;
+  waitForRelease = false;
+}
+
+function startHoldInterval(): void {
+  if (holdTimer !== null || holdPowerPaused || !holdWatchWanted) return;
   if (!isMac() && process.platform !== "win32") return;
   holdTimer = setInterval(() => {
     if (holdPollInFlight) return;
@@ -424,14 +446,52 @@ function startHoldWatcher(): void {
   holdTimer.unref?.();
 }
 
-function stopHoldWatcher(): void {
-  if (holdTimer !== null) {
-    clearInterval(holdTimer);
-    holdTimer = null;
+function ensurePowerWatch(): void {
+  if (stopPowerWatch) return;
+  let pm: NodeJS.EventEmitter | undefined;
+  try {
+    pm = (api() as { powerMonitor?: NodeJS.EventEmitter }).powerMonitor;
+  } catch {
+    return;
   }
-  holdPollInFlight = false;
-  holdDownSince = null;
-  waitForRelease = false;
+  if (!pm?.on || !pm?.removeListener) return;
+  const onPause = () => {
+    holdPowerPaused = true;
+    clearHoldInterval();
+  };
+  const onResume = () => {
+    holdPowerPaused = false;
+    startHoldInterval();
+  };
+  pm.on("lock-screen", onPause);
+  pm.on("suspend", onPause);
+  pm.on("unlock-screen", onResume);
+  pm.on("resume", onResume);
+  stopPowerWatch = () => {
+    pm.removeListener("lock-screen", onPause);
+    pm.removeListener("suspend", onPause);
+    pm.removeListener("unlock-screen", onResume);
+    pm.removeListener("resume", onResume);
+  };
+}
+
+function disposePowerWatch(): void {
+  stopPowerWatch?.();
+  stopPowerWatch = null;
+}
+
+function startHoldWatcher(): void {
+  if (!isMac() && process.platform !== "win32") return;
+  holdWatchWanted = true;
+  ensurePowerWatch();
+  startHoldInterval();
+}
+
+function stopHoldWatcher(): void {
+  holdWatchWanted = false;
+  holdPowerPaused = false;
+  disposePowerWatch();
+  clearHoldInterval();
   openedByHold = false;
   selectionLocked = false;
 }
@@ -472,6 +532,26 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
   }
 }
 
+function targetsWithDefaults(workspaces: readonly PointerWorkspace[]): PointerTargets {
+  const list = [...workspaces];
+  let defaultWs = list[0] ?? null;
+  let defaultAgent = defaultWs?.agents[0] ?? null;
+  if (lastChosen) {
+    const matchWs = list.find((w) => w.server === lastChosen?.server && w.orgId === lastChosen?.orgId);
+    const matchAg = matchWs?.agents.find((a) => a.id === lastChosen?.agentId);
+    if (matchWs && matchAg) {
+      defaultWs = matchWs;
+      defaultAgent = matchAg;
+    }
+  }
+  return {
+    workspaces: list,
+    defaultServer: defaultWs?.server ?? null,
+    defaultOrgId: defaultWs?.orgId ?? null,
+    defaultAgentId: defaultAgent?.id ?? null,
+  };
+}
+
 /** Lists signed-in workspaces and their agents so the floating bar can route straight to Doug (or any chosen agent). */
 export async function targets(): Promise<PointerTargets> {
   const all = listWorkspaces();
@@ -479,39 +559,57 @@ export async function targets(): Promise<PointerTargets> {
   const signed = all.filter((s) => s.signedIn && s.orgs.length > 0);
   signed.sort((a, b) => Number(b.server === preferred) - Number(a.server === preferred));
 
-  const workspaces: PointerWorkspace[] = [];
+  const pairs: Array<{ server: string; orgId: string; orgName: string }> = [];
+  const keyParts: string[] = [preferred ?? ""];
   for (const s of signed) {
+    const activeAccount = s.accounts?.find((a) => a.current)?.userId ?? "";
+    keyParts.push(`${s.server}#${activeAccount}`);
     for (const org of s.orgs.slice(0, 6)) {
-      let agents: PointerAgent[] = [];
+      pairs.push({ server: s.server, orgId: org.id, orgName: org.name });
+      keyParts.push(`${org.id}:${org.name}`);
+    }
+  }
+
+  const gen = `${servers.revision()}:${workspacesRevision()}`;
+  const key = keyParts.join("\0");
+  const now = Date.now();
+  if (
+    cachedTargets &&
+    cachedTargets.gen === gen &&
+    cachedTargets.key === key &&
+    now - cachedTargets.at < TARGETS_TTL_MS
+  ) {
+    return targetsWithDefaults(cachedTargets.workspaces);
+  }
+
+  let anyError = false;
+  const fetched = await Promise.all(
+    pairs.map(async ({ server, orgId, orgName }): Promise<PointerWorkspace | null> => {
       try {
-        const res = await withSession(s.server, "GET", `/api/app/organizations/${org.id}/agents`, null);
-        if (res.status === 200) agents = parseAgents(JSON.parse(res.body));
+        const res = await withSession(server, "GET", `/api/app/organizations/${orgId}/agents`, null);
+        if (res.status !== 200) {
+          anyError = true;
+          return null;
+        }
+        const agents = parseAgents(JSON.parse(res.body));
+        return agents.length > 0 ? { server, orgId, orgName, agents } : null;
       } catch {
         // Skip unreachable workspace.
+        anyError = true;
+        return null;
       }
-      if (agents.length > 0) {
-        workspaces.push({ server: s.server, orgId: org.id, orgName: org.name, agents });
-      }
-    }
+    }),
+  );
+  const workspaces = fetched.filter((w): w is PointerWorkspace => w !== null);
+
+  const currentGen = `${servers.revision()}:${workspacesRevision()}`;
+  if (!anyError && currentGen === gen) {
+    cachedTargets = { gen, key, at: Date.now(), workspaces };
+  } else {
+    cachedTargets = null;
   }
 
-  let defaultWs = workspaces[0] ?? null;
-  let defaultAgent = defaultWs?.agents[0] ?? null;
-  if (lastChosen) {
-    const matchWs = workspaces.find((w) => w.server === lastChosen?.server && w.orgId === lastChosen?.orgId);
-    const matchAg = matchWs?.agents.find((a) => a.id === lastChosen?.agentId);
-    if (matchWs && matchAg) {
-      defaultWs = matchWs;
-      defaultAgent = matchAg;
-    }
-  }
-
-  return {
-    workspaces,
-    defaultServer: defaultWs?.server ?? null,
-    defaultOrgId: defaultWs?.orgId ?? null,
-    defaultAgentId: defaultAgent?.id ?? null,
-  };
+  return targetsWithDefaults(workspaces);
 }
 
 async function resolveDmChannel(
@@ -933,6 +1031,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
 /** For tests. */
 export function resetPointer(): void {
   stopHoldWatcher();
+  cachedTargets = null;
   setupPending = false;
   win = null;
   shortcuts.uninstall();

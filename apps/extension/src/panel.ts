@@ -29,7 +29,15 @@ import {
 import { icon } from "./icons";
 import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./lang";
 import { type Live, type LiveEvent, openLive } from "./live";
-import { agentReply, chatView, outgoing, setReply } from "./panel-chat";
+import {
+  agentReply,
+  chatView,
+  createDraftCoalescer,
+  createDraftRenderer,
+  type DraftRenderer,
+  outgoing,
+  setReply,
+} from "./panel-chat";
 import { attachmentTray, fileCards } from "./panel-files";
 import { buildSessionMenuRow, formatSessionRow } from "./panel-sessions";
 import {
@@ -399,7 +407,7 @@ function emptyState(a: Agent, lead = t("panelHelloLead")): HTMLElement {
 const state = {
   messages: new Map<string, Message>(),
   pending: new Map<string, HTMLElement>(),
-  draft: null as { runId: string; node: HTMLElement; body: HTMLElement } | null,
+  draft: null as { runId: string; node: HTMLElement; body: HTMLElement; renderer: DraftRenderer } | null,
   runId: null as string | null,
   working: false,
   trail: null as Trail | null,
@@ -1436,6 +1444,7 @@ async function openChat(seq: number) {
   channelId = null;
   state.messages.clear();
   state.pending.clear();
+  draftPaint.cancel();
   state.draft = null;
   state.trail = null;
   ui.files?.clear();
@@ -1509,6 +1518,7 @@ function freshHere() {
   retryOpened = undefined;
   state.messages.clear();
   state.pending.clear();
+  draftPaint.cancel();
   state.draft = null;
   state.task = "";
   state.title = "";
@@ -1964,6 +1974,7 @@ function addMessage(m: Message) {
   }
   const files = fileCards(m.meta, artifactBase(api, orgId));
   const mine = m.author.type === "person";
+  if (!mine) draftPaint.cancel();
   const streamed = !mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId) ? state.draft : null;
   const sender = agentList.find((candidate) => candidate.id === m.author.id) ?? agent;
   const previous = streamed ? streamed.node.previousElementSibling : ui.list.lastElementChild;
@@ -2025,6 +2036,24 @@ function scrollDown(force = false) {
 
 // ── Live events ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const draftPaint = createDraftCoalescer<{ runId: string; text: string }>(({ runId, text }) => {
+  if (!ui.list || !agent) return;
+  if (!state.draft || state.draft.runId !== runId) {
+    const sender = agent;
+    const { node, body } = agentReply(sender, () => face(sender, "s"), ui.list.lastElementChild);
+    node.classList.add("msg--live");
+    node.ariaBusy = "true";
+    ui.list.append(node);
+    keepTrailLast();
+    state.draft = { runId, node, body, renderer: createDraftRenderer(body) };
+  }
+  if (!state.draft.renderer.update(text)) {
+    state.draft.node.remove();
+    state.draft = null;
+  }
+  scrollDown();
+});
+
 function onChannelEvent(event: LiveEvent) {
   const mine = (id: unknown) => !agent || id === agent.id;
   // Only this session's work: its runs answer in its thread (another tab's session, or the app's conversation, aren't).
@@ -2047,20 +2076,7 @@ function onChannelEvent(event: LiveEvent) {
       if (!mine(event.agentId) || elsewhere) return;
       const text = String(event.text ?? "");
       if (!ui.list || !agent) return;
-      if (!state.draft || state.draft.runId !== event.runId) {
-        const sender = agent;
-        const { node, body } = agentReply(sender, () => face(sender, "s"), ui.list.lastElementChild);
-        node.classList.add("msg--live");
-        node.ariaBusy = "true";
-        ui.list.append(node);
-        keepTrailLast();
-        state.draft = { runId: event.runId as string, node, body };
-      }
-      if (!setReply(state.draft.body, text)) {
-        state.draft.node.remove();
-        state.draft = null;
-      }
-      scrollDown();
+      draftPaint.schedule({ runId: event.runId as string, text });
       return;
     }
     case "agent.tool":
@@ -2076,6 +2092,8 @@ function onChannelEvent(event: LiveEvent) {
     case "run.canceled":
       if (event.background || !mine(event.agentId) || elsewhere) return;
       if (!state.runId || !event.runId || event.runId === state.runId) {
+        if (event.type === "run.canceled") draftPaint.cancel();
+        else draftPaint.flush();
         endTrail(event.type === "run.canceled");
         setWorking(false, null);
       }
@@ -2513,6 +2531,7 @@ function dropLink() {
 
 function stopSession() {
   ++chatSeq;
+  draftPaint.cancel();
   ui.chat?.disconnect();
   ui.files?.clear();
   root.ondragover = root.ondragleave = root.ondrop = null;

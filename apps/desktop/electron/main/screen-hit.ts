@@ -424,6 +424,27 @@ export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
   return getKeyState !== null && windowsHoldDown(getKeyState, key);
 }
 
+type MacNative = typeof import("./mac-native");
+let macNativeMod: MacNative | null = null;
+let macNativePromise: Promise<MacNative> | null = null;
+
+function loadMacNative(): Promise<MacNative> {
+  if (macNativeMod) return Promise.resolve(macNativeMod);
+  if (!macNativePromise) {
+    macNativePromise = import("./mac-native").then(
+      (mod) => {
+        macNativeMod = mod;
+        return mod;
+      },
+      (err) => {
+        macNativePromise = null;
+        throw err;
+      },
+    );
+  }
+  return macNativePromise;
+}
+
 /**
  * Cross-platform hold-to-point modifier check:
  * - macOS: Right Option (`kVK_RightOption = 61`) via `CGEventSourceKeyState`.
@@ -431,7 +452,7 @@ export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
  */
 export async function isHoldTriggerPressed(key: HoldControl["key"] = "RightAlt"): Promise<boolean> {
   if (isMac()) {
-    const mac = await import("./mac-native");
+    const mac = macNativeMod ?? (await loadMacNative());
     return mac.rightOptionPressed();
   }
   if (isWindows()) return windowsTriggerPressed(key);
@@ -450,7 +471,7 @@ export async function hitTestScreen(
 ): Promise<ScreenHitTarget | null> {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   if (isMac()) {
-    const mac = await import("./mac-native");
+    const mac = macNativeMod ?? (await loadMacNative());
     return mac.elementAtPoint(x, y, ownPid);
   }
   if (isWindows()) return hitFromWorker(x, y, ownPid, scaleFactor);

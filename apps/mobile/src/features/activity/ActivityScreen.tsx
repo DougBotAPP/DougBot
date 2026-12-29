@@ -74,6 +74,7 @@ import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
 import { clearPresentedPushes } from "../push/stale";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
 import { AdminAskAdd } from "../shared/AdminAsk";
+import { dateTimeFormat } from "../shared/date-format";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
@@ -97,12 +98,14 @@ import {
   decisionKindOf,
   decisionsFor,
   emojisOf,
+  indexWaitingApprovals,
   joinRequestLine,
   nextRoutine,
   placeOf,
   type SayWords,
   subtitleOf,
   upcomingDay,
+  type WaitingApprovalIndex,
   type WaitingCardKind,
   waitingCardOf,
 } from "./logic";
@@ -196,6 +199,8 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   // The requests behind approval rows, by id: a row says what the agent wants to do once its request is known.
   const approvals = useApprovals(orgId).data;
   const approvalById = useMemo(() => new Map((approvals ?? []).map((a) => [a.id, a])), [approvals]);
+  const waitingApprovals = useWaitingApprovals();
+  const waitingIndex = useMemo(() => indexWaitingApprovals(waitingApprovals), [waitingApprovals]);
   const reduced = useReducedMotion();
   // A decision taken while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
@@ -251,7 +256,11 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
           <View style={styles.cards}>
             {shown.map((n, i) => (
               <Animated.View key={n.id} {...cardMotion}>
-                {isDeviceNotice(n.kind) ? <DeviceNoticeCard item={n} first={i === 0} /> : <DecisionView item={n} />}
+                {isDeviceNotice(n.kind) ? (
+                  <DeviceNoticeCard item={n} first={i === 0} />
+                ) : (
+                  <DecisionView item={n} waitingIndex={waitingIndex} />
+                )}
               </Animated.View>
             ))}
           </View>
@@ -400,7 +409,7 @@ const spends = (request: { scope?: string | null; tool?: string | null } | undef
  * to it (Conectar, Responder, Ver) in clear glass. The whole row opens where it is decided, with the why and the rest.
  * A limit keeps its choices under the row.
  */
-function DecisionView({ item: n }: { item: AppNotification }) {
+function DecisionView({ item: n, waitingIndex }: { item: AppNotification; waitingIndex: WaitingApprovalIndex }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -411,10 +420,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   // A widget's alert, or an agent asking to publish a dashboard (ADR 0135): its own word, line and "Open".
   const dash = dashboardWaitingCard(n, t as unknown as (key: string, values?: Record<string, unknown>) => string);
   // A request's title in words, from the request itself (the notification keeps the tool's raw title).
-  const waitingApprovals = useWaitingApprovals();
-  const request = waitingApprovals.find((a) => a.id === n.source.approvalId);
+  const request = n.source.approvalId ? waitingIndex.byId.get(n.source.approvalId) : undefined;
   // One notification per approval card: how many on it still wait for you.
-  const onCard = request?.messageId ? waitingApprovals.filter((a) => a.messageId === request.messageId).length : 0;
+  const onCard = request?.messageId ? (waitingIndex.countByMessageId.get(request.messageId) ?? 0) : 0;
   // Decided here when it stands for one request this person may decide; a card of several opens where they are, and
   // money going out is seen on its own screen before it is approved ("Ver", the `dec` mockup's R$ 40).
   const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 && !spends(request) ? request : null;
@@ -795,7 +803,7 @@ function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: strin
       : day === "tomorrow"
         ? t("mobile.activityNow.next.tomorrow", { time })
         : t("mobile.activityNow.next.later", {
-            day: new Intl.DateTimeFormat(when.locale, { weekday: "short", day: "numeric", month: "short" })
+            day: dateTimeFormat(when.locale, { weekday: "short", day: "numeric", month: "short" })
               .format(new Date(iso))
               .replace(/\./g, ""),
             time,

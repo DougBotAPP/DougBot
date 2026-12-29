@@ -29,6 +29,8 @@ export const STALE_MS = 30_000;
 const TIMEOUT_MS = 10_000;
 /** Workspaces kept per server. */
 const MAX_ORGS = 50;
+/** Bounded worker pool for uncached org logo downloads. */
+const LOGO_CONCURRENCY = 8;
 /** A workspace's logo, as a data URL (larger ones show the workspace's mark instead). */
 const LOGO_MAX = 256 * 1024;
 /** A JSON answer's size. */
@@ -294,45 +296,58 @@ async function getJson(url: string, cookie: string): Promise<Read> {
   }
 }
 
-/** A workspace's logo from its own server, as a data URL, read once per address. */
-async function logoData(
-  server: string,
-  path: string,
-  cookie: string,
-  logos: Map<string, string | null>,
-): Promise<string | null> {
-  let base: URL;
-  let url: URL;
+/** Resolves a same-origin logo URL for `server`, or null if invalid or cross-origin. */
+function logoUrlFor(server: string, path: string): URL | null {
   try {
-    base = new URL(server);
-    url = new URL(path, base);
+    const base = new URL(server);
+    const url = new URL(path, base);
+    // Only from that server: a logo address never sends its cookies anywhere else.
+    return url.origin === base.origin ? url : null;
   } catch {
     return null;
   }
-  // Only from that server: a logo address never sends its cookies anywhere else.
-  if (url.origin !== base.origin) return null;
-  const known = logos.get(url.href);
-  if (known !== undefined) return known;
-  const read = async (): Promise<string | null> => {
-    try {
-      const response = await fetch(url, {
-        headers: { Cookie: cookie, ...APP_CLIENT_HEADERS },
-        redirect: "manual",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (response.status >= 400 || response.status < 200) return null;
+}
+
+/** A workspace's logo from its own server, as a data URL, read once per address. */
+async function fetchLogoData(url: URL, cookie: string, logos: Map<string, string | null>): Promise<void> {
+  if (logos.has(url.href)) return;
+  let logo: string | null = null;
+  try {
+    const response = await fetch(url, {
+      headers: { Cookie: cookie, ...APP_CLIENT_HEADERS },
+      redirect: "manual",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.status >= 200 && response.status < 400) {
       const kind = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
-      if (!kind.startsWith("image/") || kind.includes('"')) return null;
-      const bytes = await readLimited(response, LOGO_MAX + 1);
-      if (bytes.length > LOGO_MAX) return null;
-      return `data:${kind};base64,${bytes.toString("base64")}`;
-    } catch {
-      return null;
+      if (kind.startsWith("image/") && !kind.includes('"')) {
+        const bytes = await readLimited(response, LOGO_MAX + 1);
+        if (bytes.length <= LOGO_MAX) logo = `data:${kind};base64,${bytes.toString("base64")}`;
+      }
     }
-  };
-  const logo = await read();
+  } catch {
+    logo = null;
+  }
   logos.set(url.href, logo);
-  return logo;
+}
+
+/** Runs `worker` over `items` with at most `limit` concurrent tasks. */
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let next = 0;
+  const count = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (next < items.length) {
+        const item = items[next++] as T;
+        await worker(item);
+      }
+    }),
+  );
 }
 
 /** The server's answer as the windows read it. `accounts` is left out when the server names none. */
@@ -359,20 +374,32 @@ async function ask(
 ): Promise<ServerWorkspaces | null> {
   const signedOut = compose(server, false, [], [], false, false);
   if (!cookie) return signedOut;
-  const me = await getJson(`${server}/api/app/me`, cookie);
+  // Fetch `/me`, `/me/unread`, and `/device-accounts` concurrently; older servers without the extra routes fall back
+  // cleanly to empty counts / no extra accounts while `/me` keeps exact auth & reachability semantics.
+  const [me, unreadRead, listed] = await Promise.all([
+    getJson(`${server}/api/app/me`, cookie),
+    getJson(`${server}/api/app/me/unread`, cookie),
+    getJson(`${server}/api/app/device-accounts`, cookie),
+  ]);
   if (me.kind === "signedOut") return signedOut;
   if (me.kind === "error") return null;
-  // A server from before the unread counts has no `/me/unread`: its workspaces show without counts.
-  const unreadRead = await getJson(`${server}/api/app/me/unread`, cookie);
   const counts = unreadRead.kind === "ok" ? parseUnread(unreadRead.value) : (new Map() as Counts);
-  const orgs: Org[] = [];
-  for (const o of parseMe(me.value)) {
-    const [unread, waiting] = counts.get(o.id) ?? [0, 0];
-    const logo = o.logo ? await logoData(server, o.logo, cookie, logos) : null;
-    orgs.push({ id: o.id, name: o.name, logo, unread, waiting, pair: o.pair });
+  const meOrgs = parseMe(me.value);
+  const logoUrls: Array<URL | null> = meOrgs.map((o) => (o.logo ? logoUrlFor(server, o.logo) : null));
+  const seenUncached = new Set<string>();
+  const uncached: URL[] = [];
+  for (const url of logoUrls) {
+    if (!url || logos.has(url.href) || seenUncached.has(url.href)) continue;
+    seenUncached.add(url.href);
+    uncached.push(url);
   }
-  // A server from before several accounts has no `/device-accounts`: only the window's own account is known there.
-  const listed = await getJson(`${server}/api/app/device-accounts`, cookie);
+  await runWithConcurrency(uncached, LOGO_CONCURRENCY, (url) => fetchLogoData(url, cookie, logos));
+  const orgs: Org[] = meOrgs.map((o, i) => {
+    const [unread, waiting] = counts.get(o.id) ?? [0, 0];
+    const url = logoUrls[i];
+    const logo = url ? (logos.get(url.href) ?? null) : null;
+    return { id: o.id, name: o.name, logo, unread, waiting, pair: o.pair };
+  });
   const accounts: Account[] = (listed.kind === "ok" ? parseAccounts(listed.value) : []).map((a) => ({
     userId: a.userId,
     name: a.name,
@@ -405,6 +432,10 @@ let isHereProbe: (origin: string) => boolean = () => false;
 let waitingForTunnel: (origin: string) => boolean = () => false;
 let inFlight: Promise<void> | null = null;
 let stopped = false;
+let rev = 0;
+
+/** Monotonic revision incremented whenever the workspace list changes or resets (cache invalidation). */
+export const revision = (): number => rev;
 
 /** The server here's check (`local-server`'s `isHere`), set once at start: this module never imports it. */
 export function setIsHere(
@@ -597,7 +628,10 @@ async function refresh(): Promise<void> {
   state.checked = Date.now();
   for (const [server, org, count] of told) tell(server, org, count, null);
   for (const [server, account, org, count] of toldAccounts) tell(server, org, count, account);
-  if (changed) emit(CHANGED_EVENT, null);
+  if (changed) {
+    rev += 1;
+    emit(CHANGED_EVENT, null);
+  }
   hooks.islandTell(before, list());
 }
 
@@ -786,4 +820,5 @@ export function resetWorkspaces(): void {
   inFlight = null;
   stopped = true;
   welcomeMode = null;
+  rev += 1;
 }

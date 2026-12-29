@@ -12,6 +12,7 @@ import { useOrg } from "@/providers/org";
 import { Button, GroupedHeader, GroupedList, GroupedRow, IconButton, Text, useToast } from "@/ui";
 import { Stepper } from "../reminders/DayTimePicker";
 import { streamedPart } from "../review/media";
+import { dateTimeFormat } from "../shared/date-format";
 import { Face } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
@@ -89,13 +90,13 @@ export function DateSheet({
   const start = pick ?? today;
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   const cells = monthCells(view.y, view.m);
-  const monthName = new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(
+  const monthName = dateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(
     new Date(view.y, view.m, 1),
   );
   // Sunday first: 2023-01-01 was a Sunday.
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(2023, 0, 1 + i)),
-  );
+  const narrowWeekdayFmt = dateTimeFormat(i18n.language, { weekday: "narrow" });
+  const longDayFmt = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const weekdays = Array.from({ length: 7 }, (_, i) => narrowWeekdayFmt.format(new Date(2023, 0, 1 + i)));
   const shift = (by: number) => {
     const d = new Date(view.y, view.m + by, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
@@ -136,11 +137,9 @@ export function DateSheet({
                 onPress={() => setPick(d)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                accessibilityLabel={new Intl.DateTimeFormat(i18n.language, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                }).format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))))}
+                accessibilityLabel={longDayFmt.format(
+                  new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))),
+                )}
                 style={({ pressed }) => [
                   styles.day,
                   chosen ? { backgroundColor: c.green } : null,

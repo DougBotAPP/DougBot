@@ -263,4 +263,56 @@ describe("the screen keeps to the kit and the app's rules", () => {
     expect(screen).toContain("<LiveUnavailable reason={closed} />");
     expect(screen).toContain("<GridBones />");
   });
+
+  test("SheetGrid memoizes each quadrant's cells on (source, boxKey, sourceRev) so taps don't rebuild views", () => {
+    expect(grid).toContain("const mainCells = useMemo(");
+    expect(grid).toContain("[source, mainKey, sourceRev]");
+    expect(grid).toContain("[source, topKey, sourceRev]");
+    expect(grid).toContain("[source, leftKey, sourceRev]");
+    expect(grid).toContain("[source, cornerKey, sourceRev]");
+  });
+});
+
+describe("spreadsheet model single-pass formatting and pre-indexed merges parity", () => {
+  test("preserves inferred formula formats, explicit colored formats, errors, and merge spill boundaries", () => {
+    const { doc, id, engine, source } = sheet();
+    engine.setLocale(PT);
+    // Explicit currency cell + formula without explicit nf inheriting currency format from B1.
+    expect(commitCell(doc, { sheet: id, row: 0, col: 1 }, "R$ 150,00", PT)).toEqual({ ok: true });
+    expect(commitCell(doc, { sheet: id, row: 1, col: 1 }, "=SOMA(B1;B1)", PT)).toEqual({ ok: true });
+    // Date formula without explicit nf inherits locale date format via engine.display.
+    expect(commitCell(doc, { sheet: id, row: 2, col: 1 }, "=DATA(2026;12;25)", PT)).toEqual({ ok: true });
+    // Plain boolean, string, number, and error.
+    expect(commitCell(doc, { sheet: id, row: 0, col: 0 }, "VERDADEIRO", PT)).toEqual({ ok: true });
+    expect(commitCell(doc, { sheet: id, row: 1, col: 0 }, "Texto longo que escorre", PT)).toEqual({ ok: true });
+    expect(commitCell(doc, { sheet: id, row: 2, col: 0 }, "=1/0", PT)).toEqual({ ok: true });
+    // Merge at C2:D2 stops the spill from B2? Put merge at C2:D3 (row 1..2, col 2..3) and test spill from A2/B2.
+    mergeRange(doc, { sheet: id, r1: 1, c1: 2, r2: 2, c2: 3 }, LOCAL);
+    expect(commitCell(doc, { sheet: id, row: 1, col: 2 }, "Merged", PT)).toEqual({ ok: true });
+
+    const s = source(PT);
+    const cells = s.cells({ r1: 0, c1: 0, r2: 4, c2: 5 });
+    const at = (r: number, c: number) => cells.find((x) => x.r === r && x.c === c);
+
+    expect(at(0, 0)).toMatchObject({ text: "VERDADEIRO", align: "c" });
+    expect(at(0, 1)).toMatchObject({ align: "r" });
+    expect(at(0, 1)?.text).toContain("150,00");
+    // Formula without explicit nf preserves inferred currency format and right alignment.
+    expect(at(1, 1)?.text).toContain("300,00");
+    expect(at(1, 1)?.align).toBe("r");
+    // Date formula without explicit nf preserves date display, not raw serial number.
+    expect(at(2, 1)?.text).toContain("25");
+    expect(at(2, 1)?.text).toContain("2026");
+    expect(at(2, 1)?.align).toBe("r");
+    // Error cell keeps error code and center alignment.
+    expect(at(2, 0)).toMatchObject({ align: "c", error: { code: "#DIV/0!" } });
+    // Merged block keeps top-left cell spanning 2x2 and suppresses covered cells (1,3), (2,2), (2,3).
+    expect(at(1, 2)).toMatchObject({ text: "Merged", rows: 2, cols: 2 });
+    expect(at(1, 3)).toBeUndefined();
+    expect(at(2, 2)).toBeUndefined();
+    expect(at(2, 3)).toBeUndefined();
+    // Viewport starting inside the merge still emits its top-left cell.
+    const partial = s.cells({ r1: 2, c1: 3, r2: 3, c2: 4 });
+    expect(partial.find((x) => x.r === 1 && x.c === 2)).toMatchObject({ text: "Merged", rows: 2, cols: 2 });
+  });
 });
