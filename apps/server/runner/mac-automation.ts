@@ -8,6 +8,8 @@ export interface MacExecOptions {
   stdin?: string;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Grace period after SIGTERM before escalating to SIGKILL (default 1000 ms). */
+  sigkillGraceMs?: number;
 }
 
 export interface MacExecResult {
@@ -24,22 +26,43 @@ export interface MacAutomationOptions {
   exec?: MacExecFn;
 }
 
-function defaultExec(file: string, args: string[], opts: MacExecOptions): Promise<MacExecResult> {
+const DEFAULT_SIGKILL_GRACE_MS = 1_000;
+
+function decodeChunks(chunks: Buffer[]): string {
+  if (chunks.length === 0) return "";
+  if (chunks.length === 1) return (chunks[0] as Buffer).toString("utf8");
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+export function defaultExec(file: string, args: string[], opts: MacExecOptions): Promise<MacExecResult> {
+  if (opts.signal?.aborted) {
+    return Promise.resolve({ exitCode: 1, stdout: "", stderr: "Aborted", timedOut: false });
+  }
   return new Promise((resolve, reject) => {
     const child = runnerSpawn(file, args, { stdio: ["pipe", "pipe", "pipe"] });
     const events = child as unknown as EventEmitter;
     const maxBytes = MAC_AUTOMATION_LIMITS.clipboard * 2;
+    const graceMs = opts.sigkillGraceMs ?? DEFAULT_SIGKILL_GRACE_MS;
     let outLen = 0;
     let errLen = 0;
     const outChunks: Buffer[] = [];
     const errChunks: Buffer[] = [];
     let timedOut = false;
     let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimers = () => {
+      clearTimeout(timer);
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+    };
 
     const finish = (res: MacExecResult) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       opts.signal?.removeEventListener("abort", onAbort);
       resolve(res);
     };
@@ -50,6 +73,17 @@ function defaultExec(file: string, args: string[], opts: MacExecOptions): Promis
       } catch {
         // already exited
       }
+      if (!killTimer && !settled) {
+        killTimer = setTimeout(() => {
+          if (settled) return;
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // already exited
+          }
+        }, graceMs);
+        killTimer.unref?.();
+      }
     };
 
     const onAbort = () => kill();
@@ -59,6 +93,7 @@ function defaultExec(file: string, args: string[], opts: MacExecOptions): Promis
       timedOut = true;
       kill();
     }, opts.timeoutMs);
+    timer.unref?.();
 
     child.stdout?.on("data", (chunk: Buffer) => {
       if (outLen < maxBytes) {
@@ -78,7 +113,7 @@ function defaultExec(file: string, args: string[], opts: MacExecOptions): Promis
     events.on("error", (err: Error) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       opts.signal?.removeEventListener("abort", onAbort);
       reject(err);
     });
@@ -86,8 +121,8 @@ function defaultExec(file: string, args: string[], opts: MacExecOptions): Promis
     events.on("close", (code: number | null) => {
       finish({
         exitCode: code ?? (timedOut ? 124 : 1),
-        stdout: Buffer.concat(outChunks).toString("utf8"),
-        stderr: Buffer.concat(errChunks).toString("utf8"),
+        stdout: decodeChunks(outChunks),
+        stderr: decodeChunks(errChunks),
         timedOut,
       });
     });

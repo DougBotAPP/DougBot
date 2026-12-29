@@ -15,6 +15,7 @@ import /etc/caddy/Caddyfile
 	tls {
 		on_demand
 	}
+	encode zstd gzip
 	# Host goes on as it came: DougBot finds the app by it. X-Forwarded-For is the client's alone.
 	reverse_proxy dougbot:3000 {
 		# The apps' live updates are one long answer each.
