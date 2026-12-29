@@ -332,6 +332,12 @@ const visibleTo = (actor: WikiActor) =>
         channelId: actor.channelId ?? null,
       });
 
+/**
+ * Whether a live page in this org is readable by every workspace member and agent under `wikiPageVisibleSql` and
+ * `wikiPageRunVisibleSql`: both predicates short-circuit to true when neither audience flag is set.
+ */
+const isOpenWikiPage = (page: Pick<PageRow, "restricted" | "agentsLimited">) => !page.restricted && !page.agentsLimited;
+
 /** Of these page ids, the ones `actor` sees. */
 async function visibleIds(db: Executor, actor: WikiActor, ids: string[]) {
   if (ids.length === 0) return new Set<string>();
@@ -2818,49 +2824,114 @@ export async function retrieveWikiForRun(
     return { any: Boolean(row), always: always.map((r) => r.id) };
   })) as { any: boolean; always: string[] };
   const channelLinks = parseWikiLinks(input.channelText ?? "");
-  if (!known.any || (!input.text.trim() && channelLinks.length === 0 && known.always.length === 0))
+  const q = input.text.trim();
+  if (!known.any || (!q && channelLinks.length === 0 && known.always.length === 0))
     return { text: "", pageIds: [], held: false };
-  const actor = await input.reader();
-  const wide = withoutConversation(actor);
   const linked = parseWikiLinks(input.text);
-  const resolved = await pagesBySlug(
-    db,
-    input.orgId,
-    [...linked, ...channelLinks].map((l) => l.slug),
-  );
+  const slugs = [...linked, ...channelLinks].map((l) => l.slug);
+  // Neither slug resolution nor index search depends on the actor: run them concurrently
+  // (and overlap `known.always` row loading when there are no slugs to resolve first).
+  const [resolved, rawHits, alwaysRows] = await Promise.all([
+    slugs.length
+      ? pagesBySlug(db, input.orgId, slugs)
+      : Promise.resolve(new Map<string, { id: string; slug: string; title: string; restricted: boolean }>()),
+    deps.search && q
+      ? searchVisible(deps.search, {
+          orgId: input.orgId,
+          text: q.slice(0, 500),
+          visibleChannelIds: [],
+          kinds: ["wiki"],
+          limit: 5,
+          match: "any",
+          minTextRank: WIKI_MIN_RANK,
+        }).catch(() => null)
+      : Promise.resolve(null),
+    slugs.length === 0 && known.always.length > 0
+      ? db
+          .select()
+          .from(wikiPages)
+          .where(
+            and(eq(wikiPages.orgId, input.orgId), isNull(wikiPages.deletedAt), inArray(wikiPages.id, known.always)),
+          )
+      : Promise.resolve(null),
+  ]);
   const namedLinks = linked.flatMap((l) => resolved.get(l.slug)?.id ?? []);
   const channelNamed = channelLinks.flatMap((l) => resolved.get(l.slug)?.id ?? []);
   // The message, then the topic, then "Sempre no contexto": one budget, each page only once.
   const named = [...new Set([...namedLinks, ...channelNamed, ...known.always])];
-  const [namedRows, hits] = await Promise.all([
-    named.length
+  const hitIds = rawHits?.length ? [...new Set(rawHits.map((h) => h.sourceId))] : [];
+  const allIds = [...new Set([...named, ...hitIds])];
+  if (allIds.length === 0) return { text: "", pageIds: [], held: false };
+  const alreadyQueried = alwaysRows ? new Set(known.always) : null;
+  const missingIds = alreadyQueried ? allIds.filter((id) => !alreadyQueried.has(id)) : allIds;
+  // When a linked or always-in-context page is already known to be limited, overlap `input.reader()` with row loading.
+  const needsActorHint =
+    [...resolved.values()].some((r) => r.restricted) || (alwaysRows?.some((p) => !isOpenWikiPage(p)) ?? false);
+  const [missingRows, prefetchedActor] = await Promise.all([
+    missingIds.length
       ? db
           .select()
           .from(wikiPages)
-          .where(and(inArray(wikiPages.id, named), isNull(wikiPages.deletedAt), visibleTo(wide)))
-      : [],
-    searchPages(deps, wide, input.orgId, input.text, 5, WIKI_MIN_RANK).catch(() => [] as PageRow[]),
+          .where(and(eq(wikiPages.orgId, input.orgId), isNull(wikiPages.deletedAt), inArray(wikiPages.id, missingIds)))
+      : Promise.resolve([] as PageRow[]),
+    needsActorHint ? input.reader() : Promise.resolve(null),
   ]);
-  const seen = await visibleIds(db, actor, [...new Set([...namedRows, ...hits].map((p) => p.id))]);
+  const byId = new Map<string, PageRow>();
+  if (alwaysRows) for (const p of alwaysRows) byId.set(p.id, p);
+  for (const p of missingRows) byId.set(p.id, p);
+  if (byId.size === 0) return { text: "", pageIds: [], held: false };
+  // Unrestricted, non-agent-limited pages always satisfy `visibleTo(wide)` and `visibleTo(actor)`:
+  // skip `input.reader()` and the 3-subquery `wikiPageRunVisibleSql` check when none are limited.
+  const limitedIds: string[] = [];
+  const wideSeen = new Set<string>();
+  const seen = new Set<string>();
+  for (const p of byId.values()) {
+    if (isOpenWikiPage(p)) {
+      wideSeen.add(p.id);
+      seen.add(p.id);
+    } else {
+      limitedIds.push(p.id);
+    }
+  }
+  if (limitedIds.length > 0) {
+    const actor = prefetchedActor ?? (await input.reader());
+    const wide = withoutConversation(actor);
+    if (actor.type === "agent" && actor.requestedByUserId && actor.channelId) {
+      const visRows = await db
+        .select({ id: wikiPages.id, seen: sql<boolean>`(${visibleTo(actor)})` })
+        .from(wikiPages)
+        .where(and(inArray(wikiPages.id, limitedIds), visibleTo(wide)));
+      for (const r of visRows) {
+        wideSeen.add(r.id);
+        if (r.seen === true || (r.seen as unknown) === "t") seen.add(r.id);
+      }
+    } else {
+      for (const id of await visibleIds(db, actor, limitedIds)) {
+        wideSeen.add(id);
+        seen.add(id);
+      }
+    }
+  }
+  const namedRows = named.flatMap((id) => (wideSeen.has(id) ? (byId.get(id) ?? []) : []));
+  const hits = hitIds.flatMap((id) => (wideSeen.has(id) ? (byId.get(id) ?? []) : []));
+  const namedLinkSet = new Set(namedLinks);
   // What the message names, or the best match, kept from this conversation only: it goes to the person's DM. A page
   // named only by the topic or always in context that this conversation may not read just stays out.
-  const held = [...namedRows.filter((p) => namedLinks.includes(p.id)), ...hits.slice(0, 1)].some(
-    (p) => !seen.has(p.id),
-  );
-  const order = new Map(named.map((id, i) => [id, i]));
-  const namedSeen = namedRows
-    .filter((p) => seen.has(p.id))
-    .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  const held = [...namedRows.filter((p) => namedLinkSet.has(p.id)), ...hits.slice(0, 1)].some((p) => !seen.has(p.id));
+  const namedSet = new Set(named);
+  const namedSeen = namedRows.filter((p) => seen.has(p.id));
   const found = hits.filter((p) => seen.has(p.id));
   const budget = input.budgetChars ?? 6000;
   const lines: string[] = [];
   const ids: string[] = [];
+  const emitted = new Set<string>();
   let used = 0;
+  let focus: ReturnType<typeof memoryFocus> | undefined;
   // Context on demand (ADR 0043): pages the message names and the best match go in (cut at `WIKI_PAGE_CHARS`);
   // the other matches only as an index line, read with read_wiki_page when the run needs them.
   const full = new Set([...namedSeen.map((p) => p.id), ...found.slice(0, 1).map((p) => p.id)]);
   for (const p of [...namedSeen, ...found]) {
-    if (ids.includes(p.id)) continue;
+    if (emitted.has(p.id)) continue;
     const room = Math.min(full.has(p.id) ? WIKI_PAGE_CHARS : WIKI_INDEX_CHARS, budget - used);
     if (room < 120) break;
     const body = p.body.trim();
@@ -2870,9 +2941,12 @@ export async function retrieveWikiForRun(
     if (full.has(p.id)) {
       let excerpt = body;
       if (body.length > room) {
-        excerpt = order.has(p.id)
-          ? `${cutText(body, room)}\n[… continues: read it with read_wiki_page]`
-          : `${memoryFocus(input.text).excerpt(redactForReview(body), room)}\n[Excerpt. Full page with read_wiki_page]`;
+        if (namedSet.has(p.id)) {
+          excerpt = `${cutText(body, room)}\n[… continues: read it with read_wiki_page]`;
+        } else {
+          if (!focus) focus = memoryFocus(input.text);
+          excerpt = `${focus.excerpt(redactForReview(body), room)}\n[Excerpt. Full page with read_wiki_page]`;
+        }
       }
       text = `## [[${p.title}]] (${where})\n${excerpt}`;
     } else {
@@ -2880,6 +2954,7 @@ export async function retrieveWikiForRun(
     }
     lines.push(text);
     ids.push(p.id);
+    emitted.add(p.id);
     used += text.length;
   }
   return { text: lines.join("\n\n"), pageIds: ids, held };
@@ -2905,13 +2980,11 @@ export async function wikiPageHeld(db: Database, actor: WikiActor, orgId: string
 /** `searchWiki` for a run: what it may read, and whether the best match is kept from this conversation only. */
 export async function searchWikiForRun(deps: WikiDeps, actor: WikiActor, orgId: string, text: string, limit = 8) {
   const hits = await searchWiki(deps, withoutConversation(actor), orgId, text, limit);
-  const seen = await visibleIds(
-    deps.db,
-    actor,
-    hits.map((p) => p.id),
-  );
+  const limitedIds = hits.filter((p) => !isOpenWikiPage(p)).map((p) => p.id);
+  const limitedSeen = limitedIds.length ? await visibleIds(deps.db, actor, limitedIds) : null;
+  const isSeen = (p: PageRow) => isOpenWikiPage(p) || (limitedSeen?.has(p.id) ?? false);
   const best = hits[0];
-  return { pages: hits.filter((p) => seen.has(p.id)), held: Boolean(best && !seen.has(best.id)) };
+  return { pages: hits.filter(isSeen), held: Boolean(best && !isSeen(best)) };
 }
 
 /** What a search over everything hands an agent: wiki hits only for pages this run may read. */
