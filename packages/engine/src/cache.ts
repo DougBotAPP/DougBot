@@ -347,7 +347,12 @@ export function consumeRunsStarted(messageId: string): boolean {
 
 /** Records `orgId` for a channel cached in `caches.channelLatest` so channel-only events can evict it in O(1). */
 export function rememberChannelLatestOrg(orgId: string, channelId: string): void {
-  if (channelLatestOrg.size >= MAX_CHANNEL_LATEST_ORG && !channelLatestOrg.has(channelId)) channelLatestOrg.clear();
+  if (channelLatestOrg.has(channelId)) {
+    channelLatestOrg.delete(channelId);
+  } else if (channelLatestOrg.size >= MAX_CHANNEL_LATEST_ORG) {
+    const oldest = channelLatestOrg.keys().next().value;
+    if (oldest !== undefined) channelLatestOrg.delete(oldest);
+  }
   channelLatestOrg.set(channelId, orgId);
 }
 

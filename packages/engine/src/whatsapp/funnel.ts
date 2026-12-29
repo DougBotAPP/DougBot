@@ -45,6 +45,7 @@ interface Funnel {
   matched: number;
 }
 const pageSize = 40;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The same gate for the funnel, the editor and reminders. A phone history import and a live delivery have
 // the same durable proof of an inbound lead. Joining on all three keys also excludes a mismatched message.
@@ -66,13 +67,19 @@ export async function whatsAppFunnel(
   const term = options.q?.trim();
   const offset = options.offset ?? 0;
   const filter = options.stage;
+  // Compute `adOrigin` across all leads only when searching or filtering by ads; otherwise only for the page rows.
+  const needsAdOriginUpfront = Boolean(term) || filter === "ads";
   const [result] = rowsOf<Funnel>(
     await db.execute(sql`
     with leads as (
       select ${chats.id} as "chatId", ${chats.jid}, ${chats.name}, ${chats.deal}, ${chats.lastAt},
         first_in.at as "firstAt",
-        (select m.ad_origin from whatsapp_messages m where ${related} and not m.from_me and m.ad_origin is not null
-          order by m.at, m.id limit 1) as "adOrigin",
+        ${
+          needsAdOriginUpfront
+            ? sql`(select m.ad_origin from whatsapp_messages m where ${related} and not m.from_me and m.ad_origin is not null
+          order by m.at, m.id limit 1) as "adOrigin",`
+            : sql``
+        }
         coalesce(${chats.deal}->>'stage', case when exists (
           select 1 from whatsapp_messages m where ${related} and m.from_me and m.status <> 'failed' and m.at >= first_in.at
         ) then ${funnel.replied}::text else ${funnel.entry}::text end) as stage,
@@ -92,10 +99,25 @@ export async function whatsAppFunnel(
       }
     ), filtered as (
       select * from contacts where ${filter === "due" ? sql`follow_up <= now()` : filter === "ads" ? sql`"adOrigin" is not null` : filter ? sql`stage = ${filter}` : sql`true`}
-    ), page as (
+    ), ${
+      needsAdOriginUpfront
+        ? sql`page as (
       select "chatId", jid, name, deal, "firstAt", "adOrigin", stage from filtered
       order by (follow_up <= now()) desc nulls last, follow_up, last_at desc, "chatId" limit ${pageSize} offset ${offset}
-    ), stages as (
+    )`
+        : sql`page_rows as materialized (
+      select "chatId", jid, name, deal, "firstAt", stage from filtered
+      order by (follow_up <= now()) desc nulls last, follow_up, last_at desc, "chatId" limit ${pageSize} offset ${offset}
+    ), page as (
+      select "chatId", jid, name, deal, "firstAt",
+        (select m.ad_origin from whatsapp_messages m
+          where m.chat_id = page_rows."chatId" and m.account_id = ${accountId} and m.org_id = ${orgId}
+            and not m.from_me and m.ad_origin is not null
+          order by m.at, m.id limit 1) as "adOrigin",
+        stage
+      from page_rows
+    )`
+    }, stages as (
       select stage, count(*) as count, count(deal) as saved, coalesce(sum((deal->>'amountCents')::bigint),0) as cents from contacts group by stage
     )
     select coalesce((select jsonb_agg(page) from page), '[]'::jsonb) as leads,
@@ -239,11 +261,18 @@ export async function saveWhatsAppFunnelStages(
   input: WhatsAppFunnelEdit,
 ) {
   await requirePermission(deps.db, userId, orgId, "manage_connectors");
-  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const stages = cleanStages(input);
-  const open = new Set(stages.filter((stage) => stage.kind === "open").map((stage) => stage.id));
   // The board as this person sees it: one they can't open is not found, and none of its cards move anything.
-  const board = input.boardId ? await getBoard(deps.db, { type: "person", userId }, orgId, input.boardId) : null;
+  // Run account and board reads concurrently while preserving exact error precedence (account -> stages -> board).
+  const [accountRes, boardRes] = await Promise.allSettled([
+    requireWhatsAppUse(deps.db, userId, orgId, accountId),
+    input.boardId ? getBoard(deps.db, { type: "person", userId }, orgId, input.boardId) : Promise.resolve(null),
+  ]);
+  if (accountRes.status === "rejected") throw accountRes.reason;
+  const account = accountRes.value;
+  const stages = cleanStages(input);
+  if (boardRes.status === "rejected") throw boardRes.reason;
+  const board = boardRes.value;
+  const open = new Set(stages.filter((stage) => stage.kind === "open").map((stage) => stage.id));
   // A closed list's cards stay as they are: a win needs its amount, which a person enters. The latest card wins.
   const cards = (board?.lists ?? [])
     .filter((list) => open.has(list.id))
@@ -253,6 +282,8 @@ export async function saveWhatsAppFunnelStages(
   const stageOfChat = new Map(
     cards.flatMap((card) => card.links.filter((l) => l.kind === "whatsapp").map((l) => [l.id, card.stage] as const)),
   );
+  const validChatIds = [...stageOfChat.keys()].filter((id) => UUID_RE.test(id));
+  const keptStageIds = new Set(stages.map((stage) => stage.id));
   const saved = await deps.db.transaction(async (tx) => {
     const [row] = await tx
       .select({ funnel: accounts.funnel })
@@ -271,7 +302,6 @@ export async function saveWhatsAppFunnelStages(
     await tx.update(accounts).set({ funnel }).where(eq(accounts.id, accountId));
     const mine = and(eq(chats.orgId, orgId), eq(chats.accountId, accountId));
     const stageOf = sql<string>`${chats.deal}->>'stage'`;
-    const putIn = (stage: string) => sql`jsonb_set(${chats.deal}, '{stage}', to_jsonb(${stage}::text))`;
     // Cards first: a conversation with a card goes to its card's stage, whatever its old one was moved to.
     if (cards.length > 0) {
       const linked = await tx
@@ -283,45 +313,79 @@ export async function saveWhatsAppFunnelStages(
             eq(chats.group, false),
             or(
               inArray(chats.kanbanCardId, [...stageOfCard.keys()]),
-              stageOfChat.size > 0 ? inArray(sql`${chats.id}::text`, [...stageOfChat.keys()]) : undefined,
+              validChatIds.length > 0 ? inArray(chats.id, validChatIds) : undefined,
             ),
             // A deal already won or lost here keeps its result.
             sql`coalesce(${stageOf}, '') not in ('won', 'lost')`,
           ),
         );
-      const byStage = new Map<string, string[]>();
+      const stageVersions = new Map<string, string>();
+      const updates: { id: string; stage: string; version: string }[] = [];
       for (const chat of linked) {
         const stage = stageOfCard.get(chat.cardId ?? "") ?? stageOfChat.get(chat.id);
-        if (stage) byStage.set(stage, [...(byStage.get(stage) ?? []), chat.id]);
+        if (!stage) continue;
+        let version = stageVersions.get(stage);
+        if (!version) {
+          version = Bun.randomUUIDv7();
+          stageVersions.set(stage, version);
+        }
+        updates.push({ id: chat.id, stage, version });
       }
-      for (const [stage, chatIds] of byStage) {
-        const fresh: schema.WhatsAppDeal = {
-          version: Bun.randomUUIDv7(),
-          stage,
-          amountCents: null,
-          proposal: "",
-          nextStep: "",
-          followUpAt: null,
-          closedAt: null,
-        };
-        await tx
-          .update(chats)
-          .set({
-            deal: sql`case when ${chats.deal} is null then ${JSON.stringify(fresh)}::text::jsonb else ${putIn(stage)} end`,
-          })
-          .where(inArray(chats.id, chatIds));
+      if (updates.length > 0) {
+        await tx.execute(sql`
+          update ${chats}
+          set deal = case
+            when ${chats.deal} is null then jsonb_build_object(
+              'version', v.version,
+              'stage', v.stage,
+              'amountCents', null::integer,
+              'proposal', ''::text,
+              'nextStep', ''::text,
+              'followUpAt', null::text,
+              'closedAt', null::text
+            )
+            else jsonb_set(${chats.deal}, '{stage}', to_jsonb(v.stage))
+          end
+          from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(id uuid, stage text, version text)
+          where ${chats.id} = v.id and ${chats.orgId} = ${orgId} and ${chats.accountId} = ${accountId}
+        `);
       }
     }
-    for (const removed of before.stages.filter((stage) => !stages.some((kept) => kept.id === stage.id))) {
-      const to = input.moves[removed.id];
-      const here = and(mine, sql`${stageOf} = ${removed.id}`);
-      if (to && open.has(to))
-        await tx
-          .update(chats)
-          .set({ deal: putIn(to) })
-          .where(here);
-      else if ((await tx.select({ id: chats.id }).from(chats).where(here).limit(1)).length > 0)
-        throw new ValidationError("Choose where the stage's contacts go", "whatsapp.funnel_stage_in_use");
+    const mapped: [string, string][] = [];
+    const unmapped: string[] = [];
+    for (const removed of before.stages) {
+      if (keptStageIds.has(removed.id)) continue;
+      const to = input.moves && Object.hasOwn(input.moves, removed.id) ? input.moves[removed.id] : undefined;
+      if (to && open.has(to)) mapped.push([removed.id, to]);
+      else unmapped.push(removed.id);
+    }
+    if (unmapped.length > 0) {
+      const [inUse] = await tx
+        .select({ id: chats.id })
+        .from(chats)
+        .where(and(mine, inArray(stageOf, unmapped)))
+        .limit(1);
+      if (inUse) throw new ValidationError("Choose where the stage's contacts go", "whatsapp.funnel_stage_in_use");
+    }
+    if (mapped.length > 0) {
+      const cases = sql.join(
+        mapped.map(([from, to]) => sql`when ${from} then ${to}::text`),
+        sql` `,
+      );
+      await tx
+        .update(chats)
+        .set({
+          deal: sql`jsonb_set(${chats.deal}, '{stage}', to_jsonb(case ${stageOf} ${cases} else ${stageOf} end))`,
+        })
+        .where(
+          and(
+            mine,
+            inArray(
+              stageOf,
+              mapped.map(([from]) => from),
+            ),
+          ),
+        );
     }
     await recordAudit(tx, {
       orgId,
