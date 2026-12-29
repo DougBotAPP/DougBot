@@ -1,5 +1,8 @@
 import type { AgentSection, AgentTab, BrainScreen } from "@dougbot/client/lib/agent-edit";
+import { seesDetails } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { Button } from "@dougbot/ui";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,7 +38,15 @@ export function AgentPanel({
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const name = dir.agentById.get(agentId)?.name ?? "";
+  const agent = dir.agentById.get(agentId);
+  const name = agent?.name ?? "";
+  const unified = !showsAdvanced(org);
+  const rightHand = Boolean(agent && isRightHand(agent));
+  const details = Boolean(agent && seesDetails(agent));
+  const narrowProf = Boolean(!dir.loading && details && unified);
+  const hasCover = Boolean(
+    !dir.loading && agent && ((!details && !rightHand) || (!unified && !rightHand && tab !== undefined)),
+  );
   const [closeRequest, setCloseRequest] = useState(0);
   const request = () => setCloseRequest((n) => n + 1);
   useEscClose(request);
@@ -47,6 +58,8 @@ export function AgentPanel({
       inAddress
       dock
       className="thread-panel--wide"
+      narrowProf={narrowProf}
+      hasCover={hasCover}
       label={t("agentPage.panel.label", agentGrammar(name))}
       onClose={request}
     >

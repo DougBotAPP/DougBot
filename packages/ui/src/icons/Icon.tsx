@@ -1,4 +1,4 @@
-import { type CSSProperties, createElement, type SVGProps } from "react";
+import { type CSSProperties, createElement, type ReactElement, type SVGProps } from "react";
 import { PixelSpinner } from "../components/PixelSpinner";
 import { cx } from "../cx";
 import { extraIcons } from "./extra";
@@ -15,6 +15,20 @@ export const iconNames = Object.keys(icons) as IconName[];
 
 /** For a name this build doesn't have (a table missing a kind a newer server sends): a plain ring, never a crash. */
 const UNKNOWN: IconShape[] = [["circle", { cx: "10", cy: "10", r: "6" }]];
+const UNKNOWN_ELEMENTS: readonly ReactElement[] = Object.freeze(
+  UNKNOWN.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs })),
+);
+const iconChildrenCache = new Map<string, readonly ReactElement[]>();
+
+function iconChildren(name: IconName): readonly ReactElement[] {
+  let cached = iconChildrenCache.get(name);
+  if (!cached) {
+    if (!Object.hasOwn(icons, name)) return UNKNOWN_ELEMENTS;
+    cached = Object.freeze(icons[name].map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs })));
+    iconChildrenCache.set(name, cached);
+  }
+  return cached;
+}
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
   name: IconName;
@@ -48,9 +62,7 @@ export function Icon({ name, size = 20, label, inline, className, style, ...rest
       focusable="false"
       {...rest}
     >
-      {(Object.hasOwn(icons, name) ? icons[name] : UNKNOWN).map(([tag, attrs], i) =>
-        createElement(tag, { key: i, ...attrs }),
-      )}
+      {iconChildren(name)}
     </svg>
   );
 }

@@ -154,6 +154,11 @@ button.agenda-fact:hover {
   display: grid;
   grid-template-columns: var(--agenda-hour) minmax(0, 1fr);
   gap: var(--space-2);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+.agenda-line:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .agenda-hour {
   padding-top: var(--space-3);
@@ -248,6 +253,11 @@ a.agenda-open:hover {
 .agenda-task {
   background: var(--agenda-mine);
   transition: background var(--dur-fast);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.agenda-task:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .agenda-side .agenda-task {
   background: var(--vd-pill);

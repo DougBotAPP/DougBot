@@ -477,29 +477,104 @@ const RAW: Record<EmojiCategoryId, string[]> = {
 
 export const EMOJI_CATEGORIES = Object.keys(RAW) as EmojiCategoryId[];
 
-export const EMOJIS: EmojiEntry[] = EMOJI_CATEGORIES.flatMap((category) =>
-  RAW[category].map((line) => {
-    const space = line.indexOf(" ");
-    const emoji = line.slice(0, space);
-    const [name = "", words = ""] = line.slice(space + 1).split("|");
-    const keywords = [...new Set(`${name} ${words}`.toLowerCase().split(/\s+/).filter(Boolean))];
-    return { emoji, name, keywords, category };
-  }),
-);
+interface EmojiIndex {
+  list: EmojiEntry[];
+  namesLower: string[];
+  byEmoji: Map<string, EmojiEntry>;
+}
 
-const BY_EMOJI = new Map(EMOJIS.map((e) => [e.emoji, e]));
+let emojiIndex: EmojiIndex | null = null;
+
+function ensureIndex(): EmojiIndex {
+  if (emojiIndex) return emojiIndex;
+  const list: EmojiEntry[] = [];
+  const namesLower: string[] = [];
+  const byEmoji = new Map<string, EmojiEntry>();
+  for (const category of EMOJI_CATEGORIES) {
+    for (const line of RAW[category]) {
+      const space = line.indexOf(" ");
+      const emoji = line.slice(0, space);
+      const rest = line.slice(space + 1);
+      const bar = rest.indexOf("|");
+      const name = bar < 0 ? rest : rest.slice(0, bar);
+      const words = bar < 0 ? "" : rest.slice(bar + 1);
+      const nameLower = name.toLowerCase();
+      const rawWords = (words ? `${nameLower} ${words.toLowerCase()}` : nameLower).split(/\s+/);
+      const keywords: string[] = [];
+      for (const w of rawWords) {
+        if (w && !keywords.includes(w)) keywords.push(w);
+      }
+      const entry: EmojiEntry = { emoji, name, keywords, category };
+      list.push(entry);
+      namesLower.push(nameLower);
+      byEmoji.set(emoji, entry);
+    }
+  }
+  emojiIndex = { list, namesLower, byEmoji };
+  return emojiIndex;
+}
+
+/** Lazy-initialized array proxy so importing `emoji-data` parses zero entries until first access. */
+export const EMOJIS: EmojiEntry[] = new Proxy([] as EmojiEntry[], {
+  get(_target, prop) {
+    const arr = ensureIndex().list;
+    const value = Reflect.get(arr, prop, arr);
+    return typeof value === "function" ? value.bind(arr) : value;
+  },
+  has(_target, prop) {
+    return Reflect.has(ensureIndex().list, prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(ensureIndex().list);
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Reflect.getOwnPropertyDescriptor(ensureIndex().list, prop);
+  },
+});
 
 /** The entry of an emoji in the set (its name for an accessible label). */
-export const emojiEntry = (emoji: string) => BY_EMOJI.get(emoji);
+export const emojiEntry = (emoji: string) => ensureIndex().byEmoji.get(emoji);
 
 /**
  * Emoji whose name or keywords start with every word of the query
  * ("thumb up", "cora"), name matches first.
  */
-export function searchEmoji(query: string, list: EmojiEntry[] = EMOJIS): EmojiEntry[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const hits = list.filter((e) => words.every((w) => e.keywords.some((k) => k.startsWith(w)) || e.emoji === w));
-  const score = (e: EmojiEntry) => (e.name.toLowerCase().startsWith(words[0] ?? "") ? 0 : 1);
-  return hits.sort((a, b) => score(a) - score(b));
+export function searchEmoji(query: string, list?: EmojiEntry[]): EmojiEntry[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+  const words = trimmed.split(/\s+/);
+  const first = words[0] ?? "";
+  const primary: EmojiEntry[] = [];
+  const secondary: EmojiEntry[] = [];
+  const useIndex = list === undefined || list === EMOJIS || (emojiIndex !== null && list === emojiIndex.list);
+  const idx = useIndex ? ensureIndex() : null;
+  const source = idx ? idx.list : (list as EmojiEntry[]);
+  const namesLower = idx ? idx.namesLower : null;
+  for (let i = 0; i < source.length; i++) {
+    const e = source[i] as EmojiEntry;
+    let ok = true;
+    for (let w = 0; w < words.length; w++) {
+      const word = words[w] as string;
+      if (e.emoji === word) continue;
+      const kws = e.keywords;
+      let found = false;
+      for (let k = 0; k < kws.length; k++) {
+        if ((kws[k] as string).startsWith(word)) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      const nameStarts = namesLower
+        ? (namesLower[i] as string).startsWith(first)
+        : e.name.toLowerCase().startsWith(first);
+      (nameStarts ? primary : secondary).push(e);
+    }
+  }
+  return primary.length && secondary.length ? primary.concat(secondary) : primary.length ? primary : secondary;
 }

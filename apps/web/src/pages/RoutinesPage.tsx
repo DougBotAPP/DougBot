@@ -1019,6 +1019,7 @@ function RoutineActivity({
       <button
         className="routine-row__history"
         type="button"
+        data-has-strip={!canBrowse ? "" : undefined}
         aria-label={`${t("routines.openHistory", { name: title })}. ${caption}`}
         title={t("routines.runs")}
         onClick={() => onRuns(index > 0 ? run?.id : undefined)}
@@ -1237,7 +1238,7 @@ function RoutineRow({
           running={running}
         />
       </span>
-      <div className="routine-row__main">
+      <div className="routine-row__main" data-has-toggle={layout === "grid" && toggle ? "" : undefined}>
         <button type="button" className="routine-row__title" title={title} aria-expanded={selected} onClick={onOpen}>
           {title}
         </button>

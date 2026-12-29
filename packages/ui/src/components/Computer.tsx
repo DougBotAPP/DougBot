@@ -325,8 +325,10 @@ function VectorComputerPortrait({ kind, state, size = 48, label, className }: Co
 function PixelComputerPortrait({ kind, state, size = 48, label, className }: ComputerPortraitProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef({ kind, state });
-  look.current = { kind, state };
   const live = useRef<LiveComputer | null>(null);
+  useLayoutEffect(() => {
+    look.current = { kind, state };
+  }, [kind, state]);
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;

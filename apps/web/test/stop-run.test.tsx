@@ -617,7 +617,7 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
     expect(last(".calm-typing .stop-run::before", "inset")).toBe("-12px -17px -12px -7px");
     // On a phone that 17px right side would end 5px off screen; the list keeps that 5px inside its width.
     const phone = atRule(raw, "@media (max-width: 760px)");
-    expect(declarations(phone, ".vd-inl-list:has(> .calm-typing-wrap)").at(-1)?.[1]).toBe("5px");
+    expect(declarations(phone, ".vd-inl-list[data-calm-wrap]").at(-1)?.[1]).toBe("5px");
     // At the narrow container the strip's stop uses its 4px gap to the left and the row's 8px right padding: 44px.
     const narrow = atRule(raw, "@container (max-width: 460px)");
     expect(

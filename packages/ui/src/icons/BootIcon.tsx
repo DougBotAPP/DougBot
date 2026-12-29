@@ -1,4 +1,4 @@
-import { type CSSProperties, createElement, lazy, Suspense, type SVGProps } from "react";
+import { type CSSProperties, createElement, lazy, type ReactElement, Suspense, type SVGProps } from "react";
 import { cx } from "../cx";
 import { bootExtraIcons } from "./boot-icons";
 import type { IconName } from "./Icon";
@@ -9,6 +9,17 @@ const BOOT_ICONS: Record<string, IconShape[]> = {
   ...sourceIcons,
   ...bootExtraIcons,
 };
+const bootIconChildrenCache = new Map<string, readonly ReactElement[]>();
+
+function bootIconChildren(name: string): readonly ReactElement[] {
+  let cached = bootIconChildrenCache.get(name);
+  if (!cached) {
+    const shapes = BOOT_ICONS[name] ?? [];
+    cached = Object.freeze(shapes.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs })));
+    bootIconChildrenCache.set(name, cached);
+  }
+  return cached;
+}
 
 const LazyFullIcon = lazy(() => import("./Icon").then((m) => ({ default: m.Icon })));
 
@@ -40,7 +51,6 @@ export function BootIcon({ name, size = 20, label, inline, className, style, ...
     );
   }
   const sized = size === 20 ? style : { width: size, height: size, ...style };
-  const shapes = BOOT_ICONS[name] ?? [];
   return (
     <svg
       viewBox="0 0 20 20"
@@ -52,7 +62,7 @@ export function BootIcon({ name, size = 20, label, inline, className, style, ...
       focusable="false"
       {...rest}
     >
-      {shapes.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs }))}
+      {bootIconChildren(name)}
     </svg>
   );
 }

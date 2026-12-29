@@ -15,7 +15,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { formatDuration, liveCalmSummary } from "@dougbot/client/lib/work";
 import { Avatar, DougFace, Icon, Popover } from "@dougbot/ui";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -163,6 +163,17 @@ export function CalmTyping({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const parent = wrapRef.current?.parentElement;
+    if (!parent?.classList.contains("vd-inl-list")) return;
+    parent.setAttribute("data-calm", "");
+    parent.setAttribute("data-calm-wrap", "");
+    return () => {
+      parent.removeAttribute("data-calm");
+      parent.removeAttribute("data-calm-wrap");
+    };
+  }, []);
   const agent = agentId ? dir.anyAgent(agentId) : undefined;
   const isDoug =
     !agentId ||
@@ -173,7 +184,7 @@ export function CalmTyping({
   const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now()) : null;
   const plan = liveRun?.plan ?? [];
   return (
-    <div className="calm-typing-wrap">
+    <div ref={wrapRef} className="calm-typing-wrap">
       <div className="calm-typing">
         <span className="calm-typing__bot" aria-hidden="true">
           {isDoug ? (

@@ -308,6 +308,11 @@ div.plan-legend {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+.plan-shares__row:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .plan-shares__row > :first-child {
   line-height: inherit;

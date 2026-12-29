@@ -30,6 +30,8 @@ export function SidePanel({
   dock,
   resize,
   visible = true,
+  narrowProf,
+  hasCover,
   children,
 }: {
   label: string;
@@ -42,6 +44,10 @@ export function SidePanel({
   resize?: PaneKind;
   /** Keep the pane's children mounted while the conversation is in front. */
   visible?: boolean;
+  /** True when the panel shows the narrow single-column profile (`.lab-prof`). */
+  narrowProf?: boolean;
+  /** True when the panel renders an `.agp-cover` header behind the close button. */
+  hasCover?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -81,6 +87,8 @@ export function SidePanel({
         className={visible ? cx("thread-panel thread-panel--docked", className) : undefined}
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
+        data-narrow-prof={narrowProf ? "" : undefined}
+        data-has-cover={hasCover ? "" : undefined}
       >
         <RightPaneResizer kind={resize} />
         {children}
@@ -109,6 +117,8 @@ export function SidePanel({
         className={cx("thread-panel", className)}
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
+        data-narrow-prof={narrowProf ? "" : undefined}
+        data-has-cover={hasCover ? "" : undefined}
       >
         <RightPaneResizer kind={resize} />
         {children}

@@ -1,5 +1,13 @@
 import { Tabs as RTabs } from "radix-ui";
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentPropsWithoutRef,
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { useStripScroll } from "../hooks/useStripScroll";
 import { prefersReducedMotion } from "../sky/engine";
@@ -239,9 +247,13 @@ function itemRightPast(tab: DOMRect, strip: DOMRect) {
 }
 
 /** Its layout is in the stylesheet: an inline `display` would beat the `hidden` Radix puts on an inactive panel. */
-export function TabPanel({ value, children }: { value: string; children: ReactNode }) {
+export function TabPanel({
+  value,
+  children,
+  ...rest
+}: { value: string; children: ReactNode } & Omit<ComponentPropsWithoutRef<"div">, "children" | "className">) {
   return (
-    <RTabs.Content value={value} className="ac-tabpanel">
+    <RTabs.Content value={value} className="ac-tabpanel" {...rest}>
       {children}
     </RTabs.Content>
   );

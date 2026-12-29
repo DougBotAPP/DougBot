@@ -1,8 +1,10 @@
 import { fileIcon } from "@dougbot/client/lib/files";
-import { Button, DougPeek, Icon, Spinner } from "@dougbot/ui";
-import { type DragEvent, useState } from "react";
+import { Button, Icon, Spinner } from "@dougbot/ui";
+import { type DragEvent, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { UploadItem } from "@/components/artifacts/Upload";
+
+const LazyDougPeek = lazy(() => import("@dougbot/ui/components/doug-scenes").then((m) => ({ default: m.DougPeek })));
 
 /**
  * Drag files from the computer onto the Drive. `over` while something is
@@ -47,7 +49,9 @@ export function DropOverlay() {
       <div className="drive-dropzone__in">
         {/* The Doug peeks over the edge, his eyes on the file (docs/adr/doug-0060-animations.md, addendum 2026-11-30). */}
         <span className="drive-dropzone__doug">
-          <DougPeek alert />
+          <Suspense fallback={null}>
+            <LazyDougPeek alert />
+          </Suspense>
         </span>
         <b>{t("files.dropHint")}</b>
         <span>{t("drive.dropText")}</span>

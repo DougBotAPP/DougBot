@@ -156,6 +156,11 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+.mh-meeting:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .mh-meeting[data-asks] {
   border-color: var(--line-strong);
@@ -222,6 +227,11 @@
   text-align: start;
   color: inherit;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+.mh-session:is(:hover, :focus-within, [aria-current="true"]) {
+  content-visibility: visible;
 }
 .mh-session:hover,
 .mh-session[aria-current="true"] {

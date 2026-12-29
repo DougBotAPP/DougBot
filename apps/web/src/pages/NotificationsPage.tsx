@@ -1644,7 +1644,11 @@ function DecisionRow({
             if (e.button === 1) h.onOpenNew(n);
           }}
         >
-          <DecisionLead picture={picture} icon={icon}>
+          <DecisionLead
+            picture={picture}
+            icon={icon}
+            avatar={!picture && (n.kind === "agent_question" || n.kind === "routine_alert") && first ? "md" : undefined}
+          >
             {!picture && (n.kind === "agent_question" || n.kind === "routine_alert") && first ? (
               <Face actor={first} dir={dir} state={resolving ? "writing" : "waiting"} />
             ) : undefined}

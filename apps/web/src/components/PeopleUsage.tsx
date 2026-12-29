@@ -144,9 +144,11 @@ export function UsageTabs({ summary, person }: { summary: ReactNode; person?: st
       ]}
     >
       <TabPanel value="summary">{summary}</TabPanel>
-      <TabPanel value="people">{money ? <PeopleTab person={person} /> : <MyUsage />}</TabPanel>
+      <TabPanel value="people" data-pu="">
+        {money ? <PeopleTab person={person} /> : <MyUsage />}
+      </TabPanel>
       {runs && (
-        <TabPanel value="runs">
+        <TabPanel value="runs" data-pu="">
           <RunUsageTab />
         </TabPanel>
       )}

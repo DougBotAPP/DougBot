@@ -1125,7 +1125,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
 
 /* ── "Nova rotina": templates ───────────────────────────────────────────── */
 /* A row runs to three lines: its mark starts with the first. */
-.ac-tz__option:has(.routine-template__text) > :is(.ac-menu__leading, .ac-menu__label) {
+.ac-tz__option[data-align="start"] > :is(.ac-menu__leading, .ac-menu__label) {
   align-self: flex-start;
 }
 .routine-template__text,
@@ -1261,7 +1261,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   grid-column: 1 / -1;
   justify-self: stretch;
 }
-.routine-row__main:has(+ .routine-row__toggle) {
+.routine-row__main[data-has-toggle] {
   padding-inline-end: 54px;
 }
 .routine-row__toggle {
@@ -1305,7 +1305,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   justify-content: center;
   color: var(--ink);
 }
-[data-layout="grid"] .routine-row__history:has([role="img"]) {
+[data-layout="grid"] .routine-row__history[data-has-strip] {
   grid-column: 1 / -1;
   flex-direction: row-reverse;
   justify-content: space-between;
@@ -1364,7 +1364,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
     transition: right 0.1s;
   }
 }
-html:not([data-pointer]) .routine-replay:has(:focus-visible) {
+html:not([data-pointer]) .routine-replay:focus-within {
   box-shadow: var(--focus-ring);
 }
 .routine-replay input {
@@ -1451,7 +1451,7 @@ html:not([data-pointer]) .routine-replay:has(:focus-visible) {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
-  [data-layout="grid"] .routine-row__actions .ac-btn:has(> span) {
+  [data-layout="grid"] .routine-row__actions .ac-btn[data-has-label] {
     padding-inline: var(--space-2);
   }
   [data-layout="grid"] .routine-row__when.ac-mediarow {

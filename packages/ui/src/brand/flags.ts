@@ -40,11 +40,28 @@ const FLAGS: Record<string, string> = {
   JP: `<path fill="#fff" d="M0 0h30v20H0z"/><circle fill="#bc002d" cx="15" cy="10" r="6"/>`,
   BR: `<path fill="#009739" d="M0 0h30v20H0z"/><path fill="#fedf00" d="m15 2 13 8-13 8L2 10z"/><circle fill="#002776" cx="15" cy="10" r="5"/><path fill="none" stroke="#fff" stroke-width=".8" d="M10.1 9a12 12 0 0 1 9.2 3"/><g fill="#fff"><circle cx="14" cy="13" r=".3"/><circle cx="16" cy="11.5" r=".3"/><circle cx="13" cy="10" r=".2"/><circle cx="17" cy="13" r=".2"/></g>`,
 };
+const flagSvgCache = new Map<string, string>();
+const flagUrlCache = new Map<string, string>();
+
 export function countryFlagSvg(country: string | undefined): string | null {
-  const mark = country ? FLAGS[country.toUpperCase()] : undefined;
-  return mark ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">${mark}</svg>` : null;
+  if (!country) return null;
+  const key = country.toUpperCase();
+  const cached = flagSvgCache.get(key);
+  if (cached !== undefined) return cached;
+  if (!Object.hasOwn(FLAGS, key)) return null;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">${FLAGS[key]}</svg>`;
+  flagSvgCache.set(key, svg);
+  return svg;
 }
-export const countryFlagUrl = (country: string | undefined) => {
-  const svg = countryFlagSvg(country);
-  return svg ? `data:image/svg+xml,${encodeURIComponent(svg)}` : null;
-};
+
+export function countryFlagUrl(country: string | undefined): string | null {
+  if (!country) return null;
+  const key = country.toUpperCase();
+  const cached = flagUrlCache.get(key);
+  if (cached !== undefined) return cached;
+  const svg = countryFlagSvg(key);
+  if (!svg) return null;
+  const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  flagUrlCache.set(key, url);
+  return url;
+}

@@ -313,15 +313,20 @@ export function ActiveWorkStrip({
   works: readonly WorkView[];
   onJump?: (messageId: string) => void;
 }) {
-  const { me } = useOrg();
+  const { org, me } = useOrg();
   const [expanded, setExpanded] = useState(false);
   const active = works
     .filter((w) => !workIsOver(w))
     .sort((a, b) => stripPriority(a, me.user.id) - stripPriority(b, me.user.id));
   if (active.length === 0) return null;
   const shown = expanded ? active : active.slice(0, 1);
+  const calm = calmChat(org);
   return (
-    <div className="active-work-strip">
+    <div
+      className="active-work-strip"
+      data-calm={calm ? "" : undefined}
+      data-has-row={shown.length > 0 ? "" : undefined}
+    >
       {shown.map((w, idx) => (
         <ActiveWorkStripRow
           key={w.id}

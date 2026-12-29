@@ -72,6 +72,7 @@ export function createButton(
         </Slot.Root>
       );
     }
+    const hasLabel = (!iconOnly || !leading) && isWords(children);
     return (
       <button
         ref={ref}
@@ -79,10 +80,11 @@ export function createButton(
         className={classes}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
+        data-has-label={hasLabel ? "" : undefined}
         {...rest}
       >
         {leading && <RenderIcon name={leading} />}
-        {(!iconOnly || !leading) && (isWords(children) ? <span className="ac-btn__label">{children}</span> : children)}
+        {(!iconOnly || !leading) && (hasLabel ? <span className="ac-btn__label">{children}</span> : children)}
         {!iconOnly && kbd && kbd.length > 0 && (
           <span className="ac-btn__kbd" aria-hidden="true">
             {kbd.map((k) => (

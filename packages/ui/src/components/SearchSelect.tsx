@@ -39,6 +39,8 @@ export interface SearchSelectProps<V extends string = string, O extends SelectOp
   size?: "md" | "sm";
   /** The trigger's edge the list lines up with (`Select`'s). */
   align?: "start" | "end";
+  /** Aligns option leading mark & label at the top for multi-line descriptions. */
+  optionAlign?: "start";
   onCloseAutoFocus?: (event: Event) => void;
 }
 
@@ -90,6 +92,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   className,
   size = "md",
   align = "start",
+  optionAlign,
   onCloseAutoFocus,
   ...rest
 }: SearchSelectProps<V, O>) {
@@ -245,6 +248,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                       aria-selected={o.value === value}
                       aria-disabled={o.disabled || undefined}
                       data-active={i === active || undefined}
+                      data-align={optionAlign}
                       className={cx("ac-tz__option", !renderOption && "ac-search__option")}
                       onPointerMove={() => setActive(i)}
                       onClick={() => pick(o)}

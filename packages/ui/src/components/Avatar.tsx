@@ -15,8 +15,9 @@ import {
 import type { Expression } from "../agent/engine.js";
 import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { PIXEL_ART } from "../brand/doug";
-import DougBot, { type DougBotEstado } from "../brand/dougbot-avatar.js";
+import type { DougBotEstado } from "../brand/dougbot-avatar.js";
 import type { EstadoDoKit } from "../brand/dougbot-avatares.js";
+import { BOT_CORPOS, BOT_TEAM, DOUG_QUADRO } from "../brand/dougbot-team-data";
 import { type AgenteParaBot, botDoAgente, corDoBot } from "../brand/dougbot-time";
 import { cx } from "../cx";
 import { useDocumentFundo } from "../hooks/useDocumentFundo";
@@ -241,9 +242,9 @@ function AgentBody({
 
 /** The bot's own shell (IDENTIDADE.md §6), as a clip for a photo: a photo takes the same shape as the drawn bot. */
 function shellOf(bot: ReturnType<typeof botDoAgente>): string {
-  if (bot.bot === "doug") return DougBot.QUADRO;
-  const forma = bot.bot ? DougBot.TIME[bot.bot].forma : bot.forma;
-  return DougBot.CORPOS[(forma === "cabeca" ? "squircle" : forma) ?? "squircle"];
+  if (bot.bot === "doug") return DOUG_QUADRO;
+  const forma = bot.bot ? BOT_TEAM[bot.bot].forma : bot.forma;
+  return BOT_CORPOS[(forma === "cabeca" ? "squircle" : forma) ?? "squircle"];
 }
 
 /**
@@ -393,6 +394,7 @@ export function Avatar({
       {...a11y}
       ref={setRef}
       data-kind={kind}
+      data-photo={!agent && !portrait && imageUrl && !photoFailed ? "" : undefined}
       data-state={agent ? mood : undefined}
       data-estado={bot ? look : undefined}
       data-accessory={

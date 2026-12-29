@@ -413,6 +413,11 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+.cp-row:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .cp-row__words {
   display: flex;
@@ -579,10 +584,10 @@
   padding-bottom: 96px;
 }
 /* One more row over the decision: the video's "here", another point, the hint. */
-.cp[data-compact] .cp-post:has(.cp-actions > :nth-child(2)) {
+.cp[data-compact] .cp-post[data-action-rows="2"] {
   padding-bottom: 152px;
 }
-.cp[data-compact] .cp-post:has(.cp-actions > :nth-child(3)) {
+.cp[data-compact] .cp-post[data-action-rows="3"] {
   padding-bottom: 200px;
 }
 .cp-done {
@@ -680,7 +685,7 @@
   font-size: 12px;
   font-weight: 800;
 }
-.cp-markrow:has(> .cp-line__words) {
+.cp-markrow[data-has-words] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
@@ -1192,6 +1197,11 @@
   align-items: stretch;
   gap: var(--space-3);
   padding: var(--space-3);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
+}
+.cp-postedcard:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .cp-postedcard__cover {
   position: relative;
@@ -1285,8 +1295,8 @@
 .cp-side__foot {
   overflow-wrap: anywhere;
 }
-.cp-brand:has(.cp-mark--team),
-.cp-row:has(> .cp-thumb:first-child) {
+.cp-brand[data-team],
+.cp-row[data-thumb-first] {
   align-items: flex-start;
 }
 .cp-mark--team + .cp-brand__words strong,

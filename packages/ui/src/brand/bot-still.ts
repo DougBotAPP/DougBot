@@ -10,10 +10,9 @@ import {
   ROSTOS_DAS_FORMAS,
   ROSTOS_DO_TIME,
 } from "./bot-figures.gen";
-import DougBot, { type DougBotOpcoes } from "./dougbot-avatar.js";
+import type { DougBotOpcoes } from "./dougbot-avatar.js";
 import type { AcessorioDoKit, EstadoDoKit, OlhoDoKit } from "./dougbot-avatares.js";
-
-const mix = DougBot.mix;
+import { mixHex as mix } from "./dougbot-team-data";
 /** The kit's own ink, white and Doug's head (`dougbot-avatares.js`; `bot-still.test.ts` holds them equal). */
 export const TINTA = "#0A0A0A";
 export const BRANCO = "#F4F6F2";

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { cx } from "../cx";
 import { onSight, sight } from "../sight";
@@ -120,8 +120,11 @@ export function EffortPixels<V extends string>({
   // While dragging: how far the fill reaches, in steps.
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag === null ? index : Math.min(n - 1, Math.max(0, Math.ceil(drag) - 1));
-  const motion = useRef({ pos: index + 1, target: index + 1 });
-  motion.current.target = drag ?? index + 1;
+  const target = drag ?? index + 1;
+  const motion = useRef({ pos: index + 1, target });
+  useLayoutEffect(() => {
+    motion.current.target = target;
+  }, [target]);
   const still = reduced();
   // Still: a new frame only when the choice moves.
   const frameKey = still ? `${index}:${drag}` : "";

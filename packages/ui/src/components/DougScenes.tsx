@@ -1,4 +1,4 @@
-import { type CSSProperties, type RefObject, useEffect, useRef } from "react";
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { idleBlink } from "../motion/doug-face";
 import {
@@ -38,6 +38,39 @@ import { createDougHead, DOUG_GROUND_URI, DOUG_NIGHT_URI, el } from "../stage/do
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
 let scenes = 0;
+
+function nextSceneId(): string {
+  scenes += 1;
+  return `dsc${scenes}`;
+}
+
+const sceneVisibility = new Map<Element, (visible: boolean) => void>();
+let sceneObserver: IntersectionObserver | null = null;
+
+function observeSceneVisibility(target: Element, onVisible: (visible: boolean) => void): () => void {
+  if (typeof IntersectionObserver !== "function") return () => {};
+  sceneVisibility.set(target, onVisible);
+  if (!sceneObserver) {
+    sceneObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target) {
+          sceneVisibility.get(entry.target)?.(entry.isIntersecting);
+        } else {
+          for (const listener of sceneVisibility.values()) listener(entry.isIntersecting);
+        }
+      }
+    });
+  }
+  sceneObserver.observe(target);
+  return () => {
+    sceneVisibility.delete(target);
+    sceneObserver?.unobserve?.(target);
+    if (sceneVisibility.size === 0 && sceneObserver) {
+      sceneObserver.disconnect();
+      sceneObserver = null;
+    }
+  };
+}
 
 /**
  * Paints the frame `ms` after the scene mounted; true when it is over (no more frames), false for the next frame, or a
@@ -97,13 +130,15 @@ function useScene(
 ) {
   const ref = useRef<SVGSVGElement>(null);
   const builder = useRef(build);
-  builder.current = build;
+  useLayoutEffect(() => {
+    builder.current = build;
+  });
   useEffect(() => {
     void rebuild;
     const svg = ref.current;
     if (!svg) return;
     svg.replaceChildren();
-    const built = builder.current(svg, `dsc${++scenes}`);
+    const built = builder.current(svg, nextSceneId());
     const paint = typeof built === "function" ? built : built.paint;
     const reduced = reducedMotion();
     const start = performance.now();
@@ -132,15 +167,11 @@ function useScene(
       tick();
     };
     wakers.set(svg, wake);
-    const watch =
-      typeof IntersectionObserver === "function"
-        ? new IntersectionObserver((entries) => {
-            seen = entries.some((e) => e.isIntersecting);
-            if (seen) wake();
-            else stop();
-          })
-        : null;
-    watch?.observe(svg);
+    const stopSceneWatch = observeSceneVisibility(svg, (visible) => {
+      seen = visible;
+      if (seen) wake();
+      else stop();
+    });
     const onVisibility = () => {
       if (pageHidden()) stop();
       else if (seen) wake();
@@ -150,7 +181,7 @@ function useScene(
     tick();
     return () => {
       stop();
-      watch?.disconnect();
+      stopSceneWatch();
       stopHiddenWatch();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
       wakers.delete(svg);
@@ -266,7 +297,9 @@ export function DougNap({
  */
 export function DougPeek({ alert = false, className }: { alert?: boolean; className?: string }) {
   const alertRef = useRef(alert);
-  alertRef.current = alert;
+  useLayoutEffect(() => {
+    alertRef.current = alert;
+  });
   const ref = useScene((svg, id) => {
     const W = PEEK_BOX;
     svg.setAttribute("viewBox", `0 0 ${W.width} ${W.height}`);
@@ -365,7 +398,9 @@ export function DougReady({
   onDone?: () => void;
 }) {
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   const ref = useScene(
     (svg, id) => {
       svg.setAttribute("viewBox", "0 0 1 1");
@@ -431,7 +466,9 @@ export function DougReady({
 /** A task done on a board: he rises in the card's corner, smiles and sinks back; `onDone` after. */
 export function DougCheer({ onDone, className }: { onDone?: () => void; className?: string }) {
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   const ref = useScene((svg) => {
     svg.setAttribute("viewBox", `0 0 ${CHEER.width} ${CHEER.height}`);
     const head = createDougHead(svg, "green");
@@ -448,7 +485,9 @@ export function DougCheer({ onDone, className }: { onDone?: () => void; classNam
 /** Signing out: the opening backwards, a wink, a hop out and a walk off; `onDone` after. */
 export function DougBye({ size = 96, onDone }: { size?: number; onDone?: () => void }) {
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   const ref = useScene((svg, id) => {
     svg.setAttribute("viewBox", "0 0 1 1");
     svg.setAttribute("overflow", "visible");
@@ -497,7 +536,9 @@ export function DougSide({ className }: { className?: string }) {
  */
 export function DougTheme({ size = 72, toDark, onDone }: { size?: number; toDark: boolean; onDone?: () => void }) {
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   const ref = useScene(
     (svg, id) => {
       svg.setAttribute("viewBox", "0 0 1 1");
@@ -622,7 +663,9 @@ export function DougPlug({ className }: { className?: string }) {
  */
 export function DougCarry({ color, initial, onDone }: { color: string; initial: string; onDone?: () => void }) {
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   const ref = useScene((svg, id) => {
     svg.setAttribute("viewBox", `0 0 ${CARRY.width} ${CARRY.height}`);
     svg.setAttribute("overflow", "visible");
@@ -690,7 +733,9 @@ export function DougSeek({
   size?: number;
 }) {
   const want = useRef({ typing, choosing });
-  want.current = { typing, choosing };
+  useLayoutEffect(() => {
+    want.current = { typing, choosing };
+  });
   const ref = useScene((svg) => {
     svg.setAttribute("viewBox", "0 0 40 40");
     svg.setAttribute("overflow", "visible");

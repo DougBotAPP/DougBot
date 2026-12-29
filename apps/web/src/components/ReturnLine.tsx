@@ -161,7 +161,7 @@ function ReturnsPopover({
             </>
           );
           return (
-            <div key={r.messageId} className="pins-pop__item">
+            <div key={r.messageId} className="pins-pop__item" data-still={!reply ? "" : undefined}>
               {reply ? (
                 <button
                   type="button"

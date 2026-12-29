@@ -202,8 +202,8 @@
 .lf-doc__body p[data-list] {
   padding-inline-start: calc((var(--lv) + 1) * 1.5em);
 }
-.wiki-prose .md.lf-doc__body > p[data-list]:has(+ p[data-list]),
-.lf-doc__body :is(blockquote, td) > p[data-list]:has(+ p[data-list]) {
+.wiki-prose .md.lf-doc__body > p[data-list][data-list-next],
+.lf-doc__body :is(blockquote, td) > p[data-list][data-list-next] {
   margin-bottom: 4px;
 }
 .lf-doc__body p[data-list]::before {

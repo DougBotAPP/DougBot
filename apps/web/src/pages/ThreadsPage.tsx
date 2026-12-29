@@ -355,6 +355,7 @@ function ThreadRow({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
+  const [menuOpen, setMenuOpen] = useState(false);
   const title = threadTitle(thread);
   const people = actorsOf(thread);
   const last = thread.lastMessage;
@@ -381,6 +382,7 @@ function ThreadRow({
       className={cx("thread-row", open && "is-open", picked && "is-picked")}
       aria-label={title}
       data-dim={thread.state !== "open" || undefined}
+      data-menu-open={menuOpen ? "" : undefined}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button, a, [role=checkbox], [role=menu]")) return;
         onOpen();
@@ -430,7 +432,7 @@ function ThreadRow({
           {people.length > 3 && <span className="thread-row__more">+{people.length - 3}</span>}
         </span>
         <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
-        <span className="thread-row__actions">
+        <span className="thread-row__actions" data-menu-open={menuOpen ? "" : undefined}>
           {quickActions(thread).map((a) => (
             <Button
               key={a}
@@ -447,6 +449,7 @@ function ThreadRow({
           <Menu
             align="end"
             label={more}
+            onOpenChange={setMenuOpen}
             trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={more} />}
           >
             <MenuItem icon="external" onSelect={onGo}>

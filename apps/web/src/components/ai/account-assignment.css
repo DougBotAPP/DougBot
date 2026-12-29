@@ -66,7 +66,7 @@
   background: var(--chosen-bg);
 }
 
-html:not([data-pointer]) .account-agent:has(:focus-visible) {
+html:not([data-pointer]) .account-agent:focus-within {
   box-shadow: var(--focus-ring-inset);
 }
 

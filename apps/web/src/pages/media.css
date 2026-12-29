@@ -602,6 +602,11 @@ html:not([data-pointer]) .media-thumb__play:focus-visible {
   border-radius: var(--radius-md);
   background: var(--field-bg);
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.media-library__item:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .media-library__item:hover {
   border-color: var(--line-strong);
@@ -668,6 +673,11 @@ html:not([data-pointer]) .media-library__item:focus-visible {
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+.media-item:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 /* Every tile one square, whatever it holds: the picture or the clip covers it (the viewer shows it whole), a
    generation on its way or one that failed is a quiet plate of the same size. */

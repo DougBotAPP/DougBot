@@ -44,7 +44,7 @@ export function ChannelSkeleton({
         ) : thread ? (
           // `ThreadHeader`: back to the channel (as a page), who, the title and its line, ⋯ (and, in the panel,
           // full screen and close).
-          <header className={cx("channel__header thread-head", panel && "thread-head--panel")}>
+          <header className={cx("channel__header thread-head", panel && "thread-head--panel")} data-has-text="">
             {!panel && (
               <>
                 <NavToggle />

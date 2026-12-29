@@ -37,6 +37,11 @@
   overflow: hidden;
   color: inherit;
   text-decoration: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 188px;
+}
+.db-card:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 html:not([data-pointer]) .db-card:focus-visible {
   outline: none;

@@ -16,14 +16,9 @@ import {
   pickedLook,
 } from "@dougbot/tokens/look";
 import { gradientOf } from "../agent/engine.js";
-import DougBot, {
-  type DougBotAcessorio,
-  type DougBotForma,
-  type DougBotNome,
-  type DougBotOlhos,
-  type DougBotOpcoes,
-} from "./dougbot-avatar.js";
+import type { DougBotAcessorio, DougBotForma, DougBotNome, DougBotOlhos, DougBotOpcoes } from "./dougbot-avatar.js";
 import type { FiguraLivre } from "./dougbot-avatares.js";
+import { BOT_TEAM, mixHex } from "./dougbot-team-data";
 
 /** Names and handles (lowercase, no accents) that are a bot of the identity. */
 export const BOTS_DO_TIME: Record<string, DougBotNome> = {
@@ -95,8 +90,8 @@ export const FIGURAS_SEM_OFICIO: readonly FiguraLivre[] = [
 export const CORES_LIVRES = [
   "#2DD4BF",
   "#E879F9",
-  DougBot.mix("#2DD4BF", "#60A5FA", 0.5),
-  DougBot.mix("#E879F9", "#FFFFFF", 0.25),
+  mixHex("#2DD4BF", "#60A5FA", 0.5),
+  mixHex("#E879F9", "#FFFFFF", 0.25),
 ] as const;
 
 const OLHOS: DougBotOlhos[] = ["pilula", "largo", "meia", "ponto"];
@@ -155,6 +150,17 @@ const ACESSORIO_DO_LOOK: Partial<Record<AgentAccessory, DougBotAcessorio>> = {
   tie: "gravata",
   keys: "chaves",
 };
+const OLHO_PARA_LOOK: Record<DougBotOlhos, AgentEyes> = {
+  pilula: "round",
+  ponto: "dots",
+  largo: "wide",
+  meia: "sleepy",
+};
+const ACESSORIO_PARA_LOOK: Record<DougBotAcessorio, AgentAccessory> = {
+  fone: "headphones",
+  gravata: "tie",
+  chaves: "keys",
+};
 /** What the look picker offers for the bot: each one draws differently. */
 export const OLHOS_DO_PICKER: readonly AgentEyes[] = ["round", "dots", "wide", "sleepy"];
 export const ACESSORIOS_DO_PICKER: readonly AgentAccessory[] = ["none", "headphones", "tie", "keys"];
@@ -163,7 +169,7 @@ export const ACESSORIOS_DO_PICKER: readonly AgentAccessory[] = ["none", "headpho
 export function corDoLook(color: AgentAppearance["color"]): string {
   if (color && /^#[0-9a-f]{6}$/i.test(color)) return color.toLowerCase();
   const [top, bottom] = gradientOf(color ?? "sky");
-  return DougBot.mix(top, bottom, 0.5);
+  return mixHex(top, bottom, 0.5);
 }
 
 /**
@@ -172,7 +178,7 @@ export function corDoLook(color: AgentAppearance["color"]): string {
  */
 export function lookDoBot(a: AgenteParaBot): AgentFullLook & Required<Pick<AgentAppearance, "shape">> {
   const b = botDoAgente({ ...a, look: null });
-  const f = b.bot ? DougBot.TIME[b.bot] : null;
+  const f = b.bot ? BOT_TEAM[b.bot] : null;
   const forma = (f ? f.forma : b.forma) ?? "squircle";
   const olhos = (f ? f.olhos : b.olhos) ?? "pilula";
   const acessorio = f ? f.acessorio : b.acessorio;
@@ -181,13 +187,15 @@ export function lookDoBot(a: AgenteParaBot): AgentFullLook & Required<Pick<Agent
     ...(b.figura ? { figure: b.figura } : {}),
     ...(a.look?.material ? { material: a.look.material } : {}),
     color: corDoBot(b).toLowerCase() as `#${string}`,
-    eyes: (Object.entries(OLHOS_DO_LOOK).find(([, o]) => o === olhos)?.[0] ?? "round") as AgentEyes,
-    accessory: (Object.entries(ACESSORIO_DO_LOOK).find(([, o]) => o === acessorio)?.[0] ?? "none") as AgentAccessory,
+    eyes: OLHO_PARA_LOOK[olhos] ?? "round",
+    accessory: (acessorio ? ACESSORIO_PARA_LOOK[acessorio] : undefined) ?? "none",
   };
 }
 
-/** The identity's bot for an agent, or its free bot. Same answer for the same agent, everywhere. */
-export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
+const BOT_CACHE_MAX = 512;
+const botCache = new Map<string, DougBotOpcoes>();
+
+function computeBotDoAgente(a: AgenteParaBot): DougBotOpcoes {
   const nome = plain(a.name);
   const handle = plain(a.handle ?? "");
   const time = a.builtin === "right_hand" ? "doug" : (BOTS_DO_TIME[handle] ?? BOTS_DO_TIME[nome]);
@@ -228,10 +236,29 @@ export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   };
 }
 
+/** The identity's bot for an agent, or its free bot. Same answer for the same agent, everywhere. */
+export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
+  const l = a.look;
+  const lk = l
+    ? `${l.shape ?? ""}|${l.figure ?? ""}|${l.color ?? ""}|${l.eyes ?? ""}|${l.accessory ?? ""}|${l.material ?? ""}`
+    : "";
+  const key = `${a.builtin ?? ""}|${a.name}|${a.handle ?? ""}|${a.role ?? ""}|${lk}`;
+  let hit = botCache.get(key);
+  if (!hit) {
+    if (botCache.size >= BOT_CACHE_MAX) {
+      const oldest = botCache.keys().next().value;
+      if (oldest !== undefined) botCache.delete(oldest);
+    }
+    hit = computeBotDoAgente(a);
+    botCache.set(key, hit);
+  }
+  return hit;
+}
+
 /** A bot's own color (its name in a message, the edge of its notice). */
 export function corDoBot(b: DougBotOpcoes): string {
-  return b.bot ? DougBot.TIME[b.bot].cor : (b.cor ?? CORES_LIVRES[0]);
+  return b.bot ? BOT_TEAM[b.bot].cor : (b.cor ?? CORES_LIVRES[0]);
 }
 
 export type { DougBotOpcoes };
-export { DougBot };
+export { BOT_TEAM, mixHex };

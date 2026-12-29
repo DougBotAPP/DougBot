@@ -6,7 +6,7 @@ import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { appAuthor } from "@dougbot/client/lib/via";
 import { type AgentColor, agentGradient } from "@dougbot/ui/boot";
-import { botDoAgente, corDoBot, DougBot } from "@dougbot/ui/brand/dougbot-time";
+import { botDoAgente, corDoBot, mixHex } from "@dougbot/ui/brand/dougbot-time";
 import { type QueryClient, QueryObserver, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { createContext, createElement, type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
@@ -113,7 +113,7 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
           a ? { name: a.name, handle: a.handle, role: a.role, builtin: a.builtin, look: lookOf(a) } : { name: "" },
         ),
       );
-      return [DougBot.mix(cor, "#000000", 0.55), cor] as const;
+      return [mixHex(cor, "#000000", 0.55), cor] as const;
     }
     const color = memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roleList);
     if (!color) return undefined;

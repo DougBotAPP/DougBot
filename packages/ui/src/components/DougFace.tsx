@@ -67,7 +67,7 @@ export function DougFace({
   return (
     <span
       className={cx("db-face", logo && "db-face--logo", alive && "db-face--alive", `db-face--${face}`, className)}
-      style={{ width: size, height: size, ["--db-face-delay" as string]: delay, ...style }}
+      style={{ width: size, height: size, "--db-face-delay": delay, ...style } as CSSProperties}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       {logo ? <img className="db-face__ground" src={ART.logoGround} alt="" draggable={false} decoding="async" /> : null}

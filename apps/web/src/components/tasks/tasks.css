@@ -413,6 +413,11 @@
   --card-pad: 0;
   gap: 0;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+.tm-taskcard.ac-card:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 /* Everything on the title's first line (19px): the mark (14) under it by 2, the buttons (28) up by 4. */
 .tm-taskcard__row {

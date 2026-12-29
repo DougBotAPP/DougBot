@@ -187,6 +187,11 @@ html:not([data-pointer])
   min-height: 92px;
   border-radius: 18px;
   transition: transform var(--dur-fast, 120ms) var(--out, ease-out);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+.dgc-tile:is(:hover, :focus-within, [aria-current]) {
+  content-visibility: visible;
 }
 .dgc-tile[aria-current] {
   outline: 2px solid var(--dgc-doug);
@@ -861,6 +866,11 @@ html:not([data-pointer])
   flex-direction: column;
   gap: var(--space-1);
   max-width: 82%;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.dgc-msg:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .dgc-msg[data-mine] {
   align-self: flex-end;

@@ -550,6 +550,7 @@ export function TeamMap({ team }: { team: Team }) {
                     key={id}
                     type="button"
                     className="team-node team-node--person team-map__person-btn"
+                    data-captop=""
                     data-map-person={id}
                     data-focus={focusState(highlight?.activePeople.has(id) ?? false)}
                     aria-pressed={isPinned}
@@ -579,6 +580,7 @@ export function TeamMap({ team }: { team: Team }) {
                     to="/org/$orgId/agents/$agentId"
                     params={{ orgId: org.id, agentId: s.id }}
                     className="team-node team-map__sup"
+                    data-captop=""
                     data-map-sup={s.id}
                     data-focus={focusState(highlight?.activeSups.has(s.id) ?? false)}
                     draggable={false}
@@ -715,6 +717,7 @@ export function TeamMap({ team }: { team: Team }) {
               to="/org/$orgId/dm/agent/$agentId"
               params={{ orgId: org.id, agentId: look.lodi.id }}
               className="team-node team-node--lodi team-map__lodi"
+              data-captop=""
             >
               <AgentAvatar agentId={look.lodi.id} name={look.lodi.name} size="sm" />
               <span className="team-node__text">
@@ -790,6 +793,7 @@ function MapCard({
         to="/org/$orgId/agents/$agentId"
         params={{ orgId: org.id, agentId: agent.id }}
         className="team-map__who"
+        data-captop={agent.role ? "" : undefined}
         draggable={false}
       >
         <AgentAvatar agentId={agent.id} name={agent.name} size="md" />

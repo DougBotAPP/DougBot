@@ -68,6 +68,14 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
+function trySetPointerCapture(el: HTMLElement, pointerId: number) {
+  try {
+    if (typeof el.setPointerCapture === "function") el.setPointerCapture(pointerId);
+  } catch {
+    // Synthetic events without an active pointer id in DOM tests may throw.
+  }
+}
+
 /**
  * A lightweight Vidro Lima slide-to-confirm control for high-risk approvals and
  * irreversible actions. Tracks pointer drags directly via CSS custom properties
@@ -263,11 +271,7 @@ export const SlideToApprove = forwardRef<HTMLDivElement, SlideToApproveProps>(fu
     if (e.button > 0 || off || busy || confirmed) return;
     const track = e.currentTarget;
     const pid = e.pointerId ?? 0;
-    try {
-      track.setPointerCapture?.(pid);
-    } catch {
-      // Synthetic events without an active pointer id in DOM tests may throw.
-    }
+    trySetPointerCapture(track, pid);
     const maxTravel = measureTravel();
     dragRef.current = {
       active: true,
