@@ -37,15 +37,20 @@ RCT_EXTERN_METHOD(showAgents:(NSDictionary *)view resolve:(RCTPromiseResolveBloc
 
 + (void)load
 {
-  [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification
-                                                  object:nil
-                                                   queue:nil
-                                              usingBlock:^(NSNotification *note) {
-                                                Class keychain = NSClassFromString(@"DougCarKeychain");
-                                                SEL watch = NSSelectorFromString(@"watch");
-                                                if ([keychain respondsToSelector:watch]) {
-                                                  ((void (*)(id, SEL))[keychain methodForSelector:watch])(keychain, watch);
-                                                }
-                                              }];
+  __block id token = nil;
+  token = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification
+                                                          object:nil
+                                                           queue:nil
+                                                      usingBlock:^(NSNotification *note) {
+                                                        if (token != nil) {
+                                                          [NSNotificationCenter.defaultCenter removeObserver:token];
+                                                          token = nil;
+                                                        }
+                                                        Class keychain = NSClassFromString(@"DougCarKeychain");
+                                                        SEL watch = NSSelectorFromString(@"watch");
+                                                        if ([keychain respondsToSelector:watch]) {
+                                                          ((void (*)(id, SEL))[keychain methodForSelector:watch])(keychain, watch);
+                                                        }
+                                                      }];
 }
 @end

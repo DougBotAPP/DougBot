@@ -7,43 +7,75 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Display
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 
 class DougFoldModule : Module() {
+  // All observation state transitions run on `appContext.mainQueue`; `@Volatile` lets `OnDestroy` cancel safely
+  // even if the lifecycle scope is already shutting down.
   private var watching = false
-  private var job: Job? = null
+  @Volatile private var job: Job? = null
+  private var lastSent: Map<String, Any>? = null
 
   override fun definition() = ModuleDefinition {
     Name("DougFold")
     Events("change")
-    OnStartObserving { watching = true; observe() }
-    OnStopObserving { watching = false; job?.cancel() }
-    OnActivityEntersForeground { observe() }
-    OnActivityEntersBackground { job?.cancel() }
-    OnDestroy { watching = false; job?.cancel() }
+    OnStartObserving {
+      appContext.mainQueue.launch {
+        watching = true
+        observe()
+      }
+    }
+    OnStopObserving {
+      appContext.mainQueue.launch {
+        watching = false
+        lastSent = null
+        job?.cancel()
+        job = null
+      }
+    }
+    OnActivityEntersForeground {
+      appContext.mainQueue.launch { observe() }
+    }
+    OnActivityEntersBackground {
+      appContext.mainQueue.launch {
+        job?.cancel()
+        job = null
+      }
+    }
+    OnDestroy {
+      job?.cancel()
+      appContext.mainQueue.launch {
+        watching = false
+        lastSent = null
+        job?.cancel()
+        job = null
+      }
+    }
   }
 
   private fun observe() {
     job?.cancel()
+    job = null
     if (!watching) return
-    job = CoroutineScope(Dispatchers.Main.immediate).launch {
-      val activity = appContext.currentActivity ?: return@launch
+    val activity = appContext.currentActivity ?: return
+    job = appContext.mainQueue.launch {
       val layouts = WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
       combine(layouts, hinge(activity)) { info, bent ->
         val density = activity.resources.displayMetrics.density
@@ -61,12 +93,17 @@ class DougFoldModule : Module() {
           else -> "flat"
         }
         val midpoint = window.height / 2f
-        mapOf(
+        mapOf<String, Any>(
           "axis" to axis,
           "start" to (if (sensor) midpoint else if (horizontal) bounds?.top?.toFloat() else bounds?.left?.toFloat()).let { (it ?: 0f) / density },
           "end" to (if (sensor) midpoint else if (horizontal) bounds?.bottom?.toFloat() else bounds?.right?.toFloat()).let { (it ?: 0f) / density }
         )
-      }.distinctUntilChanged().collect { sendEvent("change", it) }
+      }.distinctUntilChanged().collect { next ->
+        if (next != lastSent) {
+          lastSent = next
+          sendEvent("change", next)
+        }
+      }
     }
   }
 
@@ -84,32 +121,39 @@ class DougFoldModule : Module() {
     val manager = activity.getSystemService(SensorManager::class.java) ?: return flowOf(false)
     val hinge = manager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) ?: return flowOf(false)
     return callbackFlow {
-      trySend(false)
-      val since = SystemClock.elapsedRealtimeNanos()
-      var requested = false
-      var settle: Job? = null
-      val listener = object : SensorEventListener {
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-        override fun onSensorChanged(event: SensorEvent) {
-          val angle = event.values.firstOrNull() ?: return
-          if (event.timestamp < since || angle !in 0f..180f) return
-          val active = if (requested) angle in 50f..145f else angle in 65f..125f
-          if (active == requested) return
-          requested = active
-          settle?.cancel()
-          settle = launch {
-            delay(300)
-            trySend(active)
+      val thread = HandlerThread("doug-fold-hinge").apply { start() }
+      val handler = Handler(thread.looper)
+      try {
+        trySend(false)
+        val since = SystemClock.elapsedRealtimeNanos()
+        var requested = false
+        val settle = AtomicReference<Job?>(null)
+        val listener = object : SensorEventListener {
+          override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+          override fun onSensorChanged(event: SensorEvent) {
+            val angle = event.values.firstOrNull() ?: return
+            if (event.timestamp < since || angle !in 0f..180f) return
+            val active = if (requested) angle in 50f..145f else angle in 65f..125f
+            if (active == requested) return
+            requested = active
+            settle.getAndSet(
+              launch {
+                delay(300)
+                trySend(active)
+              },
+            )?.cancel()
           }
         }
-      }
-      if (!manager.registerListener(listener, hinge, SensorManager.SENSOR_DELAY_NORMAL)) {
-        close()
-        return@callbackFlow
-      }
-      awaitClose {
-        settle?.cancel()
-        manager.unregisterListener(listener)
+        if (!manager.registerListener(listener, hinge, SensorManager.SENSOR_DELAY_NORMAL, handler)) {
+          close()
+          return@callbackFlow
+        }
+        awaitClose {
+          manager.unregisterListener(listener)
+          settle.getAndSet(null)?.cancel()
+        }
+      } finally {
+        thread.quitSafely()
       }
     }
   }

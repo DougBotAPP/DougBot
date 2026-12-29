@@ -1,18 +1,61 @@
 import AppIntents
+import Foundation
 import SwiftUI
 import WidgetKit
 
 // Talk and Dictate on the lock screen and the home screen, and as controls (iOS 18)
 // (docs/adr/doug-0126-talk-from-the-button.md). A tap opens the app on a link this phone proves (`DougTalk.url`).
 
+/// Caches the App Group suite and decoder so widgets and controls read only `agentName` and the launch link
+/// without re-opening `UserDefaults(suiteName:)` or deserializing the full `[Agent]` array inside SwiftUI `body`.
+private enum TalkWidgetStore {
+  private struct AgentNameOnly: Decodable {
+    let agentName: String?
+  }
+
+  private static let lock = NSLock()
+  private static let decoder = JSONDecoder()
+
+  private static let defaults: UserDefaults = {
+    guard var id = Bundle.main.bundleIdentifier else { return .standard }
+    if Bundle.main.bundlePath.hasSuffix(".appex"), let dot = id.lastIndex(of: ".") {
+      id = String(id[..<dot])
+    }
+    return UserDefaults(suiteName: "group.\(id)") ?? .standard
+  }()
+
+  static func agentName() -> String? {
+    guard let data = defaults.data(forKey: "doug.talk.config") else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    return (try? decoder.decode(AgentNameOnly.self, from: data))?.agentName
+  }
+
+  static func url(mode: String?) -> URL? {
+    var parts = URLComponents()
+    parts.scheme = "dougbot"
+    parts.host = "talk"
+    var items = [URLQueryItem]()
+    if let mode { items.append(URLQueryItem(name: "mode", value: mode)) }
+    if let key = defaults.string(forKey: "doug.talk.key") { items.append(URLQueryItem(name: "k", value: key)) }
+    parts.queryItems = items.isEmpty ? nil : items
+    return parts.url
+  }
+}
+
 struct DougTalkEntry: TimelineEntry {
   let date: Date
   let agentName: String?
+  let url: URL?
 }
 
 struct DougTalkProvider: TimelineProvider {
-  private var entry: DougTalkEntry { DougTalkEntry(date: Date(), agentName: DougTalk.config?.agentName) }
-  func placeholder(in context: Context) -> DougTalkEntry { DougTalkEntry(date: Date(), agentName: nil) }
+  let mode: String?
+
+  private var entry: DougTalkEntry {
+    DougTalkEntry(date: Date(), agentName: TalkWidgetStore.agentName(), url: TalkWidgetStore.url(mode: mode))
+  }
+  func placeholder(in context: Context) -> DougTalkEntry { DougTalkEntry(date: Date(), agentName: nil, url: nil) }
   func getSnapshot(in context: Context, completion: @escaping (DougTalkEntry) -> Void) { completion(entry) }
   func getTimeline(in context: Context, completion: @escaping (Timeline<DougTalkEntry>) -> Void) {
     // The app reloads it when the choice changes.
@@ -25,10 +68,9 @@ private struct TalkFace: View {
   let entry: DougTalkEntry
   let symbol: String
   let title: LocalizedStringKey
-  let mode: String?
 
   var body: some View {
-    content.widgetURL(DougTalk.url(mode: mode)).accessibilityLabel(Text(title, tableName: "DougTalk"))
+    content.widgetURL(entry.url).accessibilityLabel(Text(title, tableName: "DougTalk"))
   }
 
   @ViewBuilder private var content: some View {
@@ -83,8 +125,8 @@ extension View {
 
 struct DougTalkWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "DougTalk", provider: DougTalkProvider()) { entry in
-      TalkFace(entry: entry, symbol: "waveform", title: "talk.title", mode: nil)
+    StaticConfiguration(kind: "DougTalk", provider: DougTalkProvider(mode: nil)) { entry in
+      TalkFace(entry: entry, symbol: "waveform", title: "talk.title")
     }
     .configurationDisplayName(Text("talk.title", tableName: "DougTalk"))
     .description(Text("talk.description", tableName: "DougTalk"))
@@ -94,8 +136,8 @@ struct DougTalkWidget: Widget {
 
 struct DougDictateWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "DougDictate", provider: DougTalkProvider()) { entry in
-      TalkFace(entry: entry, symbol: "mic.fill", title: "dictate.title", mode: "dictate")
+    StaticConfiguration(kind: "DougDictate", provider: DougTalkProvider(mode: "dictate")) { entry in
+      TalkFace(entry: entry, symbol: "mic.fill", title: "dictate.title")
     }
     .configurationDisplayName(Text("dictate.title", tableName: "DougTalk"))
     .description(Text("dictate.description", tableName: "DougTalk"))
@@ -112,7 +154,7 @@ private struct ControlFace: View {
 
   var body: some View {
     Label {
-      if let name = agent?.name ?? DougTalk.config?.agentName {
+      if let name = agent?.name ?? TalkWidgetStore.agentName() {
         Text(name)
       } else {
         Text(title, tableName: "DougTalk")

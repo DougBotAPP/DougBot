@@ -24,7 +24,8 @@ enum class TalkMode(val word: String, val action: String) {
 object TalkTickets {
   private const val LIFE_MS = 60_000L
   private const val MOST = 8
-  private val random = SecureRandom()
+  private val HEX = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f')
+  private val random by lazy { SecureRandom() }
   private val issued = LinkedHashMap<String, Long>()
 
   @Synchronized
@@ -32,7 +33,13 @@ object TalkTickets {
     issued.values.removeAll { now - it > LIFE_MS }
     while (issued.size >= MOST) issued.remove(issued.keys.first())
     val bytes = ByteArray(16).also(random::nextBytes)
-    return bytes.joinToString("") { "%02x".format(it) }.also { issued[it] = now }
+    val hex = CharArray(bytes.size * 2)
+    for (i in bytes.indices) {
+      val v = bytes[i].toInt() and 0xFF
+      hex[i * 2] = HEX[v ushr 4]
+      hex[i * 2 + 1] = HEX[v and 0x0F]
+    }
+    return String(hex).also { issued[it] = now }
   }
 
   @Synchronized

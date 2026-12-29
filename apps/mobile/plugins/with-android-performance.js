@@ -26,6 +26,11 @@ ${MARK}
 -keep class chat.agentes.** { *; }
 -keep class eightbitlab.com.blurview.** { *; }
 -dontwarn eightbitlab.com.blurview.**
+-assumenosideeffects class android.util.Log {
+  public static int v(...);
+  public static int d(...);
+  public static int i(...);
+}
 `;
 
 /** gradle.properties' items (Expo's `{ type, key, value }` list) with the release's shrinking on, each key once. */

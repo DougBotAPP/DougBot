@@ -17,6 +17,9 @@ struct WatchSlideToApprove: View {
   private let thumbSize: CGFloat = 32
   private let inset: CGFloat = 2
 
+  private static let fillTint = WatchTheme.lime.opacity(0.22)
+  private static let trackBevel = WatchTheme.bevel
+
   init(
     title: String, approveLabel: String, accessibilityId: String = "slide-to-approve",
     onApprove: @escaping @MainActor () -> Void
@@ -35,10 +38,10 @@ struct WatchSlideToApprove: View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
           .fill(WatchTheme.well)
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .fill(WatchTheme.lime.opacity(0.22))
+          .fill(Self.fillTint)
           .frame(width: max(0, min(geo.size.width, offset + thumbSize + inset * 2)))
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .strokeBorder(WatchTheme.bevel, lineWidth: WatchTheme.bevelWidth)
+          .strokeBorder(Self.trackBevel, lineWidth: WatchTheme.bevelWidth)
         Text(title)
           .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(WatchTheme.ink2)
@@ -49,7 +52,8 @@ struct WatchSlideToApprove: View {
           .frame(maxWidth: .infinity)
           .opacity(Double(max(0, 1 - progress / 0.35)))
           .allowsHitTesting(false)
-        thumb
+        SlideThumb(done: done, size: thumbSize)
+          .equatable()
           .offset(x: inset + offset)
       }
       .contentShape(Rectangle())
@@ -58,7 +62,7 @@ struct WatchSlideToApprove: View {
           .onChanged { value in
             guard !done, travel > 0 else { return }
             let next = min(1, max(0, value.translation.width / travel))
-            progress = next
+            if next != progress { progress = next }
             if next >= 0.45, !clicked {
               clicked = true
               WatchHaptics.click()
@@ -84,16 +88,31 @@ struct WatchSlideToApprove: View {
     .accessibilityIdentifier(accessibilityId)
   }
 
-  private var thumb: some View {
+  private func triggerApprove() {
+    guard !done else { return }
+    done = true
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { progress = 1 }
+    WatchHaptics.success()
+    onApprove()
+  }
+}
+
+private struct SlideThumb: View, Equatable {
+  let done: Bool
+  let size: CGFloat
+
+  private static let thumbFill = WatchTheme.limeButton
+  private static let thumbStroke = LinearGradient(
+    colors: [Color.white.opacity(0.72), Color.white.opacity(0.12), Color.black.opacity(0.12)],
+    startPoint: .top, endPoint: .bottom)
+  private static let thumbShadow = WatchTheme.lime.opacity(0.35)
+
+  var body: some View {
     RoundedRectangle(cornerRadius: 10, style: .continuous)
-      .fill(WatchTheme.limeButton)
+      .fill(Self.thumbFill)
       .overlay(
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(
-            LinearGradient(
-              colors: [Color.white.opacity(0.72), Color.white.opacity(0.12), Color.black.opacity(0.12)],
-              startPoint: .top, endPoint: .bottom),
-            lineWidth: 0.9)
+          .strokeBorder(Self.thumbStroke, lineWidth: 0.9)
       )
       .overlay {
         Image(systemName: done ? "checkmark" : "chevron.right.2")
@@ -101,15 +120,7 @@ struct WatchSlideToApprove: View {
           .foregroundStyle(WatchTheme.limeInk)
           .contentTransition(.symbolEffect(.replace))
       }
-      .frame(width: thumbSize, height: thumbSize)
-      .shadow(color: WatchTheme.lime.opacity(0.35), radius: 4)
-  }
-
-  private func triggerApprove() {
-    guard !done else { return }
-    done = true
-    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { progress = 1 }
-    WatchHaptics.success()
-    onApprove()
+      .frame(width: size, height: size)
+      .shadow(color: Self.thumbShadow, radius: 4)
   }
 }

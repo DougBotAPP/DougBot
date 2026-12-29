@@ -20,11 +20,25 @@ class EdgeSwipeModule : Module() {
     AsyncFunction("keepRightEdge") { top: Double, height: Double, width: Double ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction
       val view = appContext.currentActivity?.window?.decorView ?: return@AsyncFunction
-      val d = view.resources.displayMetrics.density
+      val current = view.systemGestureExclusionRects
+      if (height <= 0.0) {
+        if (current.isEmpty()) return@AsyncFunction
+        view.systemGestureExclusionRects = emptyList()
+        return@AsyncFunction
+      }
       val right = view.width
-      view.systemGestureExclusionRects =
-        if (height <= 0.0) emptyList()
-        else listOf(Rect(right - (width * d).toInt(), (top * d).toInt(), right, ((top + height) * d).toInt()))
+      if (right <= 0) return@AsyncFunction
+      val d = view.resources.displayMetrics.density
+      val left = (right - (width * d).toInt()).coerceAtLeast(0)
+      val topPx = (top * d).toInt()
+      val bottomPx = ((top + height) * d).toInt()
+      if (current.size == 1) {
+        val prev = current[0]
+        if (prev.left == left && prev.top == topPx && prev.right == right && prev.bottom == bottomPx) {
+          return@AsyncFunction
+        }
+      }
+      view.systemGestureExclusionRects = listOf(Rect(left, topPx, right, bottomPx))
     }.runOnQueue(Queues.MAIN)
   }
 }

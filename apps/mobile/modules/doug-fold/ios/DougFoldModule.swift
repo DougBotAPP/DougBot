@@ -4,8 +4,21 @@ import UIKit
 /// Where an iPhone Duo's fold lies across the app while it is half folded, as Android's module says it: the event
 /// `change` with `axis` ("flat", "book", "table"), `start` and `end` in points (docs/adr/doug-0237-big-screens.md).
 public class DougFoldModule: Module {
-  private var hinge: DougFoldHinge?
-  private var turned: NSObjectProtocol?
+  /// Owned by the module and mutated exclusively on the main queue so `OnDestroy` can tear down
+  /// safely even after `self` deallocates before the async main-queue block runs.
+  private final class State {
+    var hinge: DougFoldHinge?
+    var turned: NSObjectProtocol?
+
+    func stop() {
+      hinge?.stop()
+      hinge = nil
+      if let turned { NotificationCenter.default.removeObserver(turned) }
+      turned = nil
+    }
+  }
+
+  private let state = State()
 
   public func definition() -> ModuleDefinition {
     Name("DougFold")
@@ -20,15 +33,17 @@ public class DougFoldModule: Module {
       DispatchQueue.main.async { [weak self] in self?.start() }
     }
     OnStopObserving("change") {
-      DispatchQueue.main.async { [weak self] in self?.stop() }
+      let state = self.state
+      DispatchQueue.main.async { state.stop() }
     }
     OnDestroy {
-      DispatchQueue.main.async { [weak self] in self?.stop() }
+      let state = self.state
+      DispatchQueue.main.async { state.stop() }
     }
   }
 
   private func start() {
-    guard hinge == nil, let window = UIApplication.shared.connectedScenes
+    guard state.hinge == nil, let window = UIApplication.shared.connectedScenes
       .compactMap({ ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }).first,
       let view = window.rootViewController?.view
     else { return }
@@ -36,19 +51,16 @@ public class DougFoldModule: Module {
       self?.sendEvent("change", ["axis": axis, "start": start, "end": end])
     }
     hinge.follow(view)
-    self.hinge = hinge
-    turned = NotificationCenter.default.addObserver(
+    // Non-foldables and iOS < 27.1 have no UIHingeInteraction: stay on JS's default `flat` without
+    // waking the bridge on every physical tilt.
+    guard hinge.active else { return }
+    let state = self.state
+    state.hinge = hinge
+    state.turned = NotificationCenter.default.addObserver(
       forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main
-    ) { [weak self] _ in
+    ) { [weak state] _ in
       // After the window has its new shape.
-      DispatchQueue.main.async { self?.hinge?.measure() }
+      DispatchQueue.main.async { state?.hinge?.measure() }
     }
-  }
-
-  private func stop() {
-    hinge?.stop()
-    hinge = nil
-    if let turned { NotificationCenter.default.removeObserver(turned) }
-    turned = nil
   }
 }

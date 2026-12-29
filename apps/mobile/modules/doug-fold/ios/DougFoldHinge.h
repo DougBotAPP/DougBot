@@ -6,6 +6,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// folded. In Objective-C so an older SDK, which knows no hinge, still builds the app: there it never calls.
 @interface DougFoldHinge : NSObject
 
+/// Whether a live hinge interaction is attached to a view (false on non-foldables and iOS < 27.1).
+@property (nonatomic, readonly) BOOL active;
+
 /// `axis` is "flat", "book" (the fold runs down the window) or "table" (across it); `start` and `end` are the fold's
 /// edges along the other direction, in the window's points.
 - (instancetype)initWithChange:(void (^)(NSString *axis, CGFloat start, CGFloat end))change;

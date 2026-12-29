@@ -1,6 +1,7 @@
 import ActivityKit
 import AppIntents
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /// A voice call with an agent on the lock screen and in the Dynamic Island (docs/adr/doug-0126-talk-from-the-button.md,
@@ -12,36 +13,87 @@ struct DougCallActivity: Widget {
     ActivityConfiguration(for: DougCallAttributes.self) { context in
       CallCardRouter(context: context)
     } dynamicIsland: { context in
-      let ink = Ink(dark: true)
+      let s = context.state
+      let a = context.attributes
+      let look = callFaceLook(s.phase)
+      // Decode the caller's face PNG once per snapshot and reuse across expanded, compact, and minimal regions.
+      let callFace = FaceStore.image(agentId: a.agentId, look: look, dark: true)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          CallFace(context: context, dark: true, size: 44).padding(.leading, 4).padding(.top, 2)
+          PreloadedCallFace(image: callFace, name: a.agentName, color: a.agentColor, dark: true, size: 44)
+            .equatable()
+            .padding(.leading, 4)
+            .padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          CallTime(context: context, ink: ink, size: 14).padding(.trailing, 6).padding(.top, 4)
+          CallTime(startedAt: a.startedAt, dark: true, size: 14).equatable().padding(.trailing, 6).padding(.top, 4)
         }
         DynamicIslandExpandedRegion(.center) {
-          CallWords(context: context, ink: ink).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
+          CallWords(agentName: a.agentName, line: s.line, failed: s.phase == "failed", dark: true)
+            .equatable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.bottom) {
           HStack(spacing: 12) {
-            CallWave(phase: context.state.phase, muted: context.state.muted, height: 26)
+            CallWave(phase: s.phase, muted: s.muted, height: 26).equatable()
             Spacer(minLength: 8)
-            CallButtons(context: context, ink: ink)
+            CallButtons(muted: s.muted, dark: true).equatable()
           }
           .padding(.horizontal, 6)
           .padding(.top, 4)
         }
       } compactLeading: {
-        CallFace(context: context, dark: true, size: 24).padding(.leading, 2)
+        PreloadedCallFace(image: callFace, name: a.agentName, color: a.agentColor, dark: true, size: 24)
+          .equatable()
+          .padding(.leading, 2)
       } compactTrailing: {
-        CallWave(phase: context.state.phase, muted: context.state.muted, height: 14).frame(width: 30)
+        CallWave(phase: s.phase, muted: s.muted, height: 14).equatable().frame(width: 30)
       } minimal: {
-        CallFace(context: context, dark: true, size: 22)
+        PreloadedCallFace(image: callFace, name: a.agentName, color: a.agentColor, dark: true, size: 22).equatable()
       }
       .keylineTint(Palette.green)
     }
     .watchSmartStack()
+  }
+}
+
+private func callFaceLook(_ phase: String) -> String {
+  phase == "speaking" ? "trabalhando" : "ok"
+}
+
+private struct PreloadedCallFace: View, Equatable {
+  let image: UIImage?
+  let name: String
+  let color: String
+  let dark: Bool
+  let size: CGFloat
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.image === rhs.image && lhs.name == rhs.name && lhs.color == rhs.color && lhs.dark == rhs.dark
+      && lhs.size == rhs.size
+  }
+
+  var body: some View {
+    if let image {
+      Image(uiImage: image)
+        .resizable()
+        .interpolation(.high)
+        .scaledToFit()
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(dark ? 0.45 : 0.18), radius: size * 0.1, y: size * 0.08)
+    } else {
+      RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        .fill(Palette.color(hex: color) ?? Palette.green)
+        .frame(width: size * 0.86, height: size * 0.86)
+        .overlay(
+          Text(String(name.prefix(1)))
+            .textCase(.uppercase)
+            .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
+            .foregroundStyle(Color(red: 0.04, green: 0.04, blue: 0.04))
+        )
+        .frame(width: size, height: size)
+    }
   }
 }
 
@@ -77,28 +129,36 @@ private struct WatchCallCard: View {
   let context: ActivityViewContext<DougCallAttributes>
   @Environment(\.isLuminanceReduced) private var dimmed
 
+  private static let tint = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x15 / 255)
+
   var body: some View {
+    let s = context.state
+    let a = context.attributes
     let ink = Ink(dark: true)
-    let tone = context.state.phase == "failed" ? ink.error : Palette.green
-    let tint = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x15 / 255)
+    let tone = s.phase == "failed" ? ink.error : Palette.green
 
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
-        CallFace(context: context, dark: true, size: 24)
-        Text(context.attributes.agentName)
+        CallFace(
+          agentId: a.agentId, agentName: a.agentName, agentColor: a.agentColor, look: callFaceLook(s.phase), dark: true,
+          size: 24
+        )
+        .equatable()
+        Text(a.agentName)
           .font(.system(size: 12, weight: .bold))
           .foregroundStyle(ink.text)
           .lineLimit(1)
         Spacer(minLength: 4)
-        CallTime(context: context, ink: ink, size: 11)
+        CallTime(startedAt: a.startedAt, dark: true, size: 11).equatable()
       }
       HStack(spacing: 6) {
-        Text(context.state.line)
+        Text(s.line)
           .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(tone)
           .lineLimit(1)
         Spacer(minLength: 6)
-        CallWave(phase: context.state.phase, muted: context.state.muted, height: 15)
+        CallWave(phase: s.phase, muted: s.muted, height: 15, dimmed: dimmed)
+          .equatable()
           .opacity(dimmed ? 0.5 : 1)
       }
     }
@@ -107,7 +167,7 @@ private struct WatchCallCard: View {
     .overlay(alignment: .bottom) {
       if !dimmed { Glow(color: Palette.green, inset: 18) }
     }
-    .activityBackgroundTint(tint)
+    .activityBackgroundTint(Self.tint)
     .activitySystemActionForegroundColor(ink.text)
   }
 }
@@ -118,11 +178,14 @@ private struct CallCard: View {
   @Environment(\.isLuminanceReduced) private var dimmed
 
   var body: some View {
+    let s = context.state
+    let a = context.attributes
     let ink = Ink(scheme)
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
-        Circle().fill(Palette.green).frame(width: 6, height: 6).shadow(color: Palette.green.opacity(dimmed ? 0 : 0.9), radius: 3)
-        (Text("call.label", tableName: "DougTalk") + Text(" · \(context.attributes.brand)"))
+        Circle().fill(Palette.green).frame(width: 6, height: 6)
+          .shadow(color: Palette.green.opacity(dimmed ? 0 : 0.9), radius: dimmed ? 0 : 3)
+        (Text("call.label", tableName: "DougTalk") + Text(" · \(a.brand)"))
           .textCase(.uppercase)
           .font(.system(size: 10, weight: .semibold, design: .monospaced))
           .tracking(1.2)
@@ -131,15 +194,19 @@ private struct CallCard: View {
       }
       .padding(.bottom, 9)
       HStack(alignment: .center, spacing: 10) {
-        CallFace(context: context, dark: ink.dark, size: 42)
-        CallWords(context: context, ink: ink)
+        CallFace(
+          agentId: a.agentId, agentName: a.agentName, agentColor: a.agentColor, look: callFaceLook(s.phase),
+          dark: ink.dark, size: 42
+        )
+        .equatable()
+        CallWords(agentName: a.agentName, line: s.line, failed: s.phase == "failed", dark: ink.dark).equatable()
         Spacer(minLength: 8)
-        CallTime(context: context, ink: ink, size: 14)
+        CallTime(startedAt: a.startedAt, dark: ink.dark, size: 14).equatable()
       }
       HStack(spacing: 12) {
-        CallWave(phase: context.state.phase, muted: context.state.muted, height: 28)
+        CallWave(phase: s.phase, muted: s.muted, height: 28, dimmed: dimmed).equatable()
         Spacer(minLength: 8)
-        CallButtons(context: context, ink: ink)
+        CallButtons(muted: s.muted, dark: ink.dark).equatable()
       }
       .padding(.top, 10)
     }
@@ -154,41 +221,46 @@ private struct CallCard: View {
   }
 }
 
-private struct CallFace: View {
-  let context: ActivityViewContext<DougCallAttributes>
+private struct CallFace: View, Equatable {
+  let agentId: String
+  let agentName: String
+  let agentColor: String
+  let look: String
   let dark: Bool
   let size: CGFloat
 
   var body: some View {
-    AgentFace(
-      agentId: context.attributes.agentId, name: context.attributes.agentName, color: context.attributes.agentColor,
-      look: context.state.phase == "speaking" ? "trabalhando" : "ok", dark: dark, size: size)
+    AgentFace(agentId: agentId, name: agentName, color: agentColor, look: look, dark: dark, size: size)
   }
 }
 
-private struct CallWords: View {
-  let context: ActivityViewContext<DougCallAttributes>
-  let ink: Ink
+private struct CallWords: View, Equatable {
+  let agentName: String
+  let line: String
+  let failed: Bool
+  let dark: Bool
 
   var body: some View {
+    let ink = Ink(dark: dark)
     VStack(alignment: .leading, spacing: 2) {
-      Text(context.attributes.agentName).font(.system(size: 15, weight: .bold)).foregroundStyle(ink.text)
+      Text(agentName).font(.system(size: 15, weight: .bold)).foregroundStyle(ink.text)
         .lineLimit(1)
-      Text(context.state.line)
+      Text(line)
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(context.state.phase == "failed" ? ink.error : ink.green)
+        .foregroundStyle(failed ? ink.error : ink.green)
         .lineLimit(1)
     }
   }
 }
 
-private struct CallTime: View {
-  let context: ActivityViewContext<DougCallAttributes>
-  let ink: Ink
+private struct CallTime: View, Equatable {
+  let startedAt: Date
+  let dark: Bool
   let size: CGFloat
 
   var body: some View {
-    Text(context.attributes.startedAt, style: .timer)
+    let ink = Ink(dark: dark)
+    Text(startedAt, style: .timer)
       .font(.system(size: size, weight: .semibold, design: .monospaced))
       .monospacedDigit()
       .foregroundStyle(ink.text)
@@ -199,39 +271,43 @@ private struct CallTime: View {
 
 /// The call's wave in green: tall while the agent talks, low while it listens, flat with the microphone off. A
 /// drawing of the state, never the sound itself (the card can't move with it).
-private struct CallWave: View {
+private struct CallWave: View, Equatable {
   let phase: String
   let muted: Bool
   let height: CGFloat
+  var dimmed: Bool = false
 
   private static let speaking: [CGFloat] = [0.3, 0.6, 0.9, 0.45, 0.75, 1, 0.5, 0.8, 0.35, 0.65, 0.95, 0.45, 0.25, 0.6]
   private static let listening: [CGFloat] = [0.2, 0.3, 0.4, 0.25, 0.35, 0.45, 0.3, 0.4, 0.2, 0.3, 0.4, 0.25, 0.2, 0.3]
+  private static let flat: [CGFloat] = Array(repeating: 0.12, count: 14)
 
   var body: some View {
     let bars = muted || phase == "connecting" || phase == "failed"
-      ? Array(repeating: CGFloat(0.12), count: 14)
+      ? Self.flat
       : phase == "speaking" ? Self.speaking : Self.listening
+    let barColor = Palette.green.opacity(muted ? 0.45 : 1)
     HStack(alignment: .center, spacing: 3) {
-      ForEach(Array(bars.enumerated()), id: \.offset) { _, level in
+      ForEach(bars.indices, id: \.self) { index in
         Capsule()
-          .fill(Palette.green.opacity(muted ? 0.45 : 1))
-          .frame(width: 3, height: max(3, height * level))
+          .fill(barColor)
+          .frame(width: 3, height: max(3, height * bars[index]))
       }
     }
     .frame(height: height)
-    .shadow(color: Palette.green.opacity(0.5), radius: 4)
+    .shadow(color: Palette.green.opacity(dimmed ? 0 : 0.5), radius: dimmed ? 0 : 4)
   }
 }
 
-private struct CallButtons: View {
-  let context: ActivityViewContext<DougCallAttributes>
-  let ink: Ink
+private struct CallButtons: View, Equatable {
+  let muted: Bool
+  let dark: Bool
 
   var body: some View {
     if #available(iOS 17.0, *) {
+      let ink = Ink(dark: dark)
       HStack(spacing: 8) {
         Button(intent: DougCallMuteIntent()) {
-          Image(systemName: context.state.muted ? "mic.slash.fill" : "mic.fill")
+          Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(ink.text)
             .frame(width: 40, height: 40)

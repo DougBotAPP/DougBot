@@ -69,24 +69,24 @@ public struct DougActivityAttributes: ActivityAttributes {
     /// A field the server doesn't send (an older or newer one) takes its empty value: the update still shows.
     public init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
-      phase = (try? c.decode(String.self, forKey: .phase)) ?? "work"
-      agentId = (try? c.decode(String.self, forKey: .agentId)) ?? ""
-      agentName = (try? c.decode(String.self, forKey: .agentName)) ?? ""
-      role = (try? c.decode(String.self, forKey: .role)) ?? ""
-      color = (try? c.decode(String.self, forKey: .color)) ?? ""
-      line = (try? c.decode(String.self, forKey: .line)) ?? ""
-      detail = (try? c.decode(String.self, forKey: .detail)) ?? ""
-      stepsDone = (try? c.decode(Int.self, forKey: .stepsDone)) ?? 0
-      steps = (try? c.decode(Int.self, forKey: .steps)) ?? 0
-      stepLine = (try? c.decode(String.self, forKey: .stepLine)) ?? ""
-      since = (try? c.decode(Double.self, forKey: .since)) ?? Date().timeIntervalSince1970
-      open = (try? c.decode(Int.self, forKey: .open)) ?? 0
-      faces = (try? c.decode([String].self, forKey: .faces)) ?? []
-      answers = (try? c.decode([String].self, forKey: .answers)) ?? []
-      questionId = (try? c.decode(String.self, forKey: .questionId)) ?? ""
-      channelId = (try? c.decode(String.self, forKey: .channelId)) ?? ""
-      threadId = (try? c.decode(String.self, forKey: .threadId)) ?? ""
-      stale = (try? c.decode(String.self, forKey: .stale)) ?? ""
+      phase = (try? c.decodeIfPresent(String.self, forKey: .phase)) ?? "work"
+      agentId = (try? c.decodeIfPresent(String.self, forKey: .agentId)) ?? ""
+      agentName = (try? c.decodeIfPresent(String.self, forKey: .agentName)) ?? ""
+      role = (try? c.decodeIfPresent(String.self, forKey: .role)) ?? ""
+      color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? ""
+      line = (try? c.decodeIfPresent(String.self, forKey: .line)) ?? ""
+      detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
+      stepsDone = (try? c.decodeIfPresent(Int.self, forKey: .stepsDone)) ?? 0
+      steps = (try? c.decodeIfPresent(Int.self, forKey: .steps)) ?? 0
+      stepLine = (try? c.decodeIfPresent(String.self, forKey: .stepLine)) ?? ""
+      since = (try? c.decodeIfPresent(Double.self, forKey: .since)) ?? Date().timeIntervalSince1970
+      open = (try? c.decodeIfPresent(Int.self, forKey: .open)) ?? 0
+      faces = (try? c.decodeIfPresent([String].self, forKey: .faces)) ?? []
+      answers = (try? c.decodeIfPresent([String].self, forKey: .answers)) ?? []
+      questionId = (try? c.decodeIfPresent(String.self, forKey: .questionId)) ?? ""
+      channelId = (try? c.decodeIfPresent(String.self, forKey: .channelId)) ?? ""
+      threadId = (try? c.decodeIfPresent(String.self, forKey: .threadId)) ?? ""
+      stale = (try? c.decodeIfPresent(String.self, forKey: .stale)) ?? ""
     }
   }
 

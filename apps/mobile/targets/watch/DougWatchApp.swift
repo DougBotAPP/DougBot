@@ -9,6 +9,13 @@ import WatchKit
 struct DougWatchApp: App {
   @StateObject private var store: WatchStore
   @Environment(\.scenePhase) private var scenePhase
+  // `store.start()` already synced and refreshed on launch; seed timestamps so initial `.active` does not
+  // duplicate the cold-launch burst and rapid wrist raises (`.inactive` -> `.active`) obey cooldowns.
+  @State private var lastRefreshAt = Date()
+  @State private var lastSyncAt = Date()
+
+  private static let refreshCooldown: TimeInterval = 15
+  private static let syncCooldown: TimeInterval = 60
 
   init() {
     let store = WatchStore.shared
@@ -27,10 +34,18 @@ struct DougWatchApp: App {
         .onOpenURL { url in
           store.handleDeepLink(url)
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { oldPhase, phase in
           guard phase == .active, store.signedIn else { return }
-          store.requestSync()
-          Task { await store.refresh() }
+          let now = Date()
+          let fromBackground = oldPhase == .background
+          if fromBackground || now.timeIntervalSince(lastSyncAt) >= Self.syncCooldown {
+            lastSyncAt = now
+            store.requestSync()
+          }
+          if fromBackground || now.timeIntervalSince(lastRefreshAt) >= Self.refreshCooldown {
+            lastRefreshAt = now
+            Task { await store.refresh() }
+          }
         }
     }
   }

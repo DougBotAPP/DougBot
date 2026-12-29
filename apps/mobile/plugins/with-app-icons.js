@@ -54,8 +54,12 @@ const GENERATOR = "scripts/made-icons.mjs";
 /** What the made icons are drawn from: a change to any of these draws them again. */
 const GENERATOR_SOURCES = [GENERATOR, "scripts/icon-png.mjs", "src/brand/doug-icons.js", "src/brand/dougbot-avatar.js"];
 
+const madeFilesCache = new Map();
+
 /** The folder with the made icons' files, drawn now if these scripts never drew them. */
 function madeFiles(projectRoot) {
+  const cached = madeFilesCache.get(projectRoot);
+  if (cached && fs.existsSync(path.join(cached, "done"))) return cached;
   const hash = createHash("sha1");
   for (const file of GENERATOR_SOURCES) hash.update(fs.readFileSync(path.join(projectRoot, file)));
   hash.update(fs.readFileSync(require.resolve("@dougbot/ui/brand/dougbot-avatar")));
@@ -67,6 +71,7 @@ function madeFiles(projectRoot) {
     execFileSync(process.execPath, [path.join(projectRoot, GENERATOR), dir], { stdio: "inherit" });
     fs.writeFileSync(done, "");
   }
+  madeFilesCache.set(projectRoot, dir);
   return dir;
 }
 
@@ -100,6 +105,14 @@ const IOS_LOOKS = [
   { file: "ios-dark.png", appearance: "dark" },
   { file: "ios-tinted.png", appearance: "tinted" },
 ];
+const READY_IOS_FILES = IOS_LOOKS.map(({ file, appearance }) => ({
+  file,
+  appearance,
+  filename: `App-Icon${appearance ? `-${appearance}` : ""}-1024x1024@1x.png`,
+}));
+const READY_CONTENTS_JSON = `${JSON.stringify(iosContents(READY_IOS_FILES), null, 2)}\n`;
+const MADE_ICON_FILENAME = "App-Icon-1024x1024@1x.png";
+const MADE_CONTENTS_JSON = `${JSON.stringify(iosContents([{ filename: MADE_ICON_FILENAME, appearance: null }]), null, 2)}\n`;
 
 function withIosIcons(config) {
   const withFiles = withDangerousMod(config, [
@@ -110,21 +123,17 @@ function withIosIcons(config) {
       for (const id of OTHERS) {
         const dir = path.join(catalog, `${iosName(id)}.appiconset`);
         fs.mkdirSync(dir, { recursive: true });
-        const files = IOS_LOOKS.map(({ file, appearance }) => {
-          const filename = `App-Icon${appearance ? `-${appearance}` : ""}-1024x1024@1x.png`;
+        for (const { file, filename } of READY_IOS_FILES) {
           fs.copyFileSync(path.join(projectRoot, ASSETS, id, file), path.join(dir, filename));
-          return { filename, appearance };
-        });
-        fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(iosContents(files), null, 2)}\n`);
+        }
+        fs.writeFileSync(path.join(dir, "Contents.json"), READY_CONTENTS_JSON);
       }
       const made = madeFiles(projectRoot);
       for (const id of MADE_IDS) {
         const dir = path.join(catalog, `${iosName(id)}.appiconset`);
         fs.mkdirSync(dir, { recursive: true });
-        const filename = "App-Icon-1024x1024@1x.png";
-        fs.copyFileSync(path.join(made, id, "ios.png"), path.join(dir, filename));
-        const contents = iosContents([{ filename, appearance: null }]);
-        fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(contents, null, 2)}\n`);
+        fs.copyFileSync(path.join(made, id, "ios.png"), path.join(dir, MADE_ICON_FILENAME));
+        fs.writeFileSync(path.join(dir, "Contents.json"), MADE_CONTENTS_JSON);
       }
       return c;
     },
@@ -210,41 +219,43 @@ function withAndroidIcons(config) {
     async (c) => {
       const { projectRoot, platformProjectRoot } = c.modRequest;
       const res = path.join(platformProjectRoot, "app", "src", "main", "res");
-      const put = (dir, name, from) => {
-        fs.mkdirSync(path.join(res, dir), { recursive: true });
-        fs.copyFileSync(from, path.join(res, dir, name));
-      };
+      const drawableNodpi = path.join(res, "drawable-nodpi");
+      const mipmapXxxhdpi = path.join(res, "mipmap-xxxhdpi");
+      const mipmapAnydpi = path.join(res, "mipmap-anydpi-v26");
+      fs.mkdirSync(drawableNodpi, { recursive: true });
+      fs.mkdirSync(mipmapXxxhdpi, { recursive: true });
+      fs.mkdirSync(mipmapAnydpi, { recursive: true });
       for (const id of OTHERS) {
         const name = androidRes(id);
         const from = (file) => path.join(projectRoot, ASSETS, id, file);
         for (const layer of ["background", "foreground", "monochrome"])
-          put("drawable-nodpi", `${name}_${layer}.png`, from(`android-${layer}.png`));
-        put("mipmap-xxxhdpi", `${name}.png`, from("android-legacy.png"));
-        fs.mkdirSync(path.join(res, "mipmap-anydpi-v26"), { recursive: true });
-        fs.writeFileSync(path.join(res, "mipmap-anydpi-v26", `${name}.xml`), adaptiveXml(name));
+          fs.copyFileSync(from(`android-${layer}.png`), path.join(drawableNodpi, `${name}_${layer}.png`));
+        fs.copyFileSync(from("android-legacy.png"), path.join(mipmapXxxhdpi, `${name}.png`));
+        fs.writeFileSync(path.join(mipmapAnydpi, `${name}.xml`), adaptiveXml(name));
       }
       const made = madeFiles(projectRoot);
       for (const pose of MADE.poses) {
         for (const ground of MADE.grounds)
           for (const color of MADE.colors)
-            put(
-              "drawable-nodpi",
-              `${madeBack(ground, color, pose)}.png`,
+            fs.copyFileSync(
               path.join(made, `back-${ground}-${color}${tail(pose, "-")}`, "android-background.png"),
+              path.join(drawableNodpi, `${madeBack(ground, color, pose)}.png`),
             );
         for (const face of MADE.faces)
-          put(
-            "drawable-nodpi",
-            `${madeMono(face, pose)}.png`,
+          fs.copyFileSync(
             path.join(made, `mono-${face}${tail(pose, "-")}`, "android-monochrome.png"),
+            path.join(drawableNodpi, `${madeMono(face, pose)}.png`),
           );
       }
       for (const { id, ground, color, face, pose } of MADE_ICONS) {
         const name = androidRes(id);
-        put("drawable-nodpi", `${name}_foreground.png`, path.join(made, id, "android-foreground.png"));
-        put("mipmap-xxxhdpi", `${name}.png`, path.join(made, id, "android-legacy.png"));
+        fs.copyFileSync(
+          path.join(made, id, "android-foreground.png"),
+          path.join(drawableNodpi, `${name}_foreground.png`),
+        );
+        fs.copyFileSync(path.join(made, id, "android-legacy.png"), path.join(mipmapXxxhdpi, `${name}.png`));
         fs.writeFileSync(
-          path.join(res, "mipmap-anydpi-v26", `${name}.xml`),
+          path.join(mipmapAnydpi, `${name}.xml`),
           adaptiveXml(name, madeBack(ground, color, pose), madeMono(face, pose)),
         );
       }
