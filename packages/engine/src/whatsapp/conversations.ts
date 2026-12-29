@@ -412,7 +412,7 @@ function filtered(filter: WhatsAppChatFilter | undefined) {
 }
 
 /** Conversations whose contact, number, tags or messages hold these words. */
-function searched(q: string | undefined) {
+function searched(q: string | undefined, accountId: string) {
   const words = q?.trim().slice(0, 200);
   if (!words) return undefined;
   const chats = schema.whatsappChats;
@@ -420,12 +420,14 @@ function searched(q: string | undefined) {
   const pattern = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
   // A phone number typed with its spaces and dashes is found by its digits.
   const digits = /^[\d\s()+.-]+$/.test(words) ? words.replace(/\D/g, "") : "";
+  // Account-scoped semi-join lets Postgres evaluate the message match once per query instead of per chat row,
+  // while keeping exact substring fidelity for mid-word, numeric, punctuated and accented queries.
   return or(
     sql`${chats.name} ilike ${pattern}`,
     sql`${chats.jid} ilike ${pattern}`,
     digits.length >= 4 ? sql`${chats.jid} like ${`%${digits}%`}` : undefined,
     sql`array_to_string(${chats.tags}, ' ') ilike ${pattern}`,
-    sql`exists (select 1 from ${messages} where ${messages.chatId} = ${chats.id} and ${messages.body} ilike ${pattern})`,
+    sql`${chats.id} in (select distinct ${messages.chatId} from ${messages} where ${messages.accountId} = ${accountId}::uuid and ${messages.body} ilike ${pattern})`,
   );
 }
 
@@ -466,7 +468,7 @@ export async function listWhatsAppChats(
         eq(chats.ignored, page.filter === "ignored"),
         page.before ? lt(chats.lastAt, new Date(page.before)) : undefined,
         filtered(page.filter),
-        searched(page.q),
+        searched(page.q, accountId),
       ),
     )
     .orderBy(desc(chats.lastAt), desc(chats.id))

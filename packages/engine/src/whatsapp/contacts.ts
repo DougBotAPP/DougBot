@@ -1,5 +1,5 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, gt, lt, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gt, gte, lt, schema, sql } from "@dougbot/db";
 import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
@@ -214,6 +214,8 @@ async function unanswered(
         eq(posted.channelId, dmId),
         eq(posted.authorType, "person"),
         sql`${posted.meta}->'whatsapp'->>'chatId' = ${chat.id}`,
+        // Bound the scan to monthly partitions at or after `lastOut.at` (older relays are ignored below anyway).
+        lastOut ? gte(posted.createdAt, new Date(lastOut.at.getTime() - 60_000)) : undefined,
       ),
     )
     .orderBy(desc(posted.createdAt))

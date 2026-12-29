@@ -413,6 +413,10 @@ export async function storeWhatsAppMessage(
 /** Messages written in one statement: a piece of history carries thousands. */
 const HISTORY_BATCH = 500;
 
+/** Normalized hidden address (`@lid`) for a conversation, matching `whatsappChatFor`. */
+const lidOf = (jid: string, rawLid?: string | null) =>
+  rawLid && rawLid !== jid ? rawLid : jid.endsWith("@lid") ? jid : null;
+
 /**
  * A piece of the number's history into its conversations: what the phone had before it was linked here, or older
  * messages someone asked for. Nothing in it is new to anyone, so it counts as read, starts no answer from the
@@ -425,73 +429,229 @@ export async function storeWhatsAppHistory(
   chats: WhatsAppHistoryChat[],
   names: { jid: string; name: string }[] = [],
 ) {
+  const chatsTable = schema.whatsappChats;
   const nameOf = new Map(names.map((entry) => [entry.jid, entry.name]));
+  const namedJids = new Set<string>();
   let added = 0;
-  for (const history of chats) {
-    const group = history.jid.endsWith("@g.us");
-    const name = history.name || nameOf.get(history.jid) || "";
-    const chat = {
-      id: await whatsappChatFor(db, account, { jid: history.jid, lid: history.lid, name, group, keepName: true }),
+
+  if (chats.length > 0) {
+    const prepared = chats.map((history, index) => {
+      const group = history.jid.endsWith("@g.us");
+      const name = history.name || nameOf.get(history.jid) || "";
+      const lid = lidOf(history.jid, history.lid);
+      const addresses = lid && lid !== history.jid ? [history.jid, lid] : [history.jid];
+      return { index, history, group, name, lid, addresses };
+    });
+
+    // Addresses referenced by more than one history entry in this batch run sequentially through `whatsappChatFor`
+    // so intra-batch JID/LID pairs merge and duplicate JIDs never collide inside one `ON CONFLICT DO UPDATE`.
+    const addrCount = new Map<string, number>();
+    for (const item of prepared) {
+      for (const addr of item.addresses) addrCount.set(addr, (addrCount.get(addr) ?? 0) + 1);
+    }
+
+    const existingById = new Map<
+      string,
+      { id: string; jid: string; lid: string | null; name: string; lastAt: Date | null }
+    >();
+    const byJid = new Map<string, string[]>();
+    const byLid = new Map<string, string[]>();
+    const addIndex = (map: Map<string, string[]>, key: string | null, id: string) => {
+      if (!key) return;
+      const list = map.get(key);
+      if (list) list.push(id);
+      else map.set(key, [id]);
     };
-    for (let from = 0; from < history.messages.length; from += HISTORY_BATCH) {
+
+    const allAddresses = [...addrCount.keys()];
+    for (let from = 0; from < allAddresses.length; from += HISTORY_BATCH) {
+      const chunk = allAddresses.slice(from, from + HISTORY_BATCH);
       const rows = await db
-        .insert(schema.whatsappMessages)
+        .select({
+          id: chatsTable.id,
+          jid: chatsTable.jid,
+          lid: chatsTable.lid,
+          name: chatsTable.name,
+          lastAt: chatsTable.lastAt,
+        })
+        .from(chatsTable)
+        .where(
+          and(eq(chatsTable.accountId, account.id), or(inArray(chatsTable.jid, chunk), inArray(chatsTable.lid, chunk))),
+        );
+      for (const row of rows) {
+        if (existingById.has(row.id)) continue;
+        existingById.set(row.id, row);
+        addIndex(byJid, row.jid, row.id);
+        addIndex(byLid, row.lid, row.id);
+        if (row.name !== "") namedJids.add(row.jid);
+      }
+    }
+
+    const chatByIndex = new Map<number, { id: string; lastAt: Date | null }>();
+    const toUpsert: (typeof prepared)[number][] = [];
+    const fallback: (typeof prepared)[number][] = [];
+
+    for (const item of prepared) {
+      const collidesInBatch = item.addresses.some((addr) => (addrCount.get(addr) ?? 0) > 1);
+      if (collidesInBatch) {
+        fallback.push(item);
+        continue;
+      }
+      const matchedIds = new Set<string>();
+      for (const addr of item.addresses) {
+        for (const id of byJid.get(addr) ?? []) matchedIds.add(id);
+        for (const id of byLid.get(addr) ?? []) matchedIds.add(id);
+      }
+      if (matchedIds.size === 0) {
+        toUpsert.push(item);
+        continue;
+      }
+      if (matchedIds.size === 1) {
+        const existing = existingById.get([...matchedIds][0] as string);
+        if (existing && existing.jid === item.history.jid) {
+          const needsLid = Boolean(item.lid && item.lid !== existing.lid);
+          const needsName = Boolean(item.name && !existing.name);
+          if (needsLid || needsName) toUpsert.push(item);
+          else chatByIndex.set(item.index, { id: existing.id, lastAt: existing.lastAt });
+          continue;
+        }
+      }
+      // Multiple existing rows (JID+LID merge) or a cross-address match: fall back to `whatsappChatFor`.
+      fallback.push(item);
+    }
+
+    for (let from = 0; from < toUpsert.length; from += HISTORY_BATCH) {
+      const chunk = toUpsert.slice(from, from + HISTORY_BATCH);
+      const rows = await db
+        .insert(chatsTable)
         .values(
-          history.messages.slice(from, from + HISTORY_BATCH).map((message) => ({
+          chunk.map((item) => ({
             orgId: account.orgId,
             accountId: account.id,
-            chatId: chat.id,
-            waId: message.id,
-            fromMe: message.fromMe,
-            senderJid: message.fromMe ? (account.jid ?? "") : message.sender,
-            senderName: message.fromMe ? account.pushName : message.senderName,
-            kind: message.kind,
-            body: message.text,
-            replyToWaId: message.replyTo,
-            media: message.media,
-            raw: message.raw,
-            mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
-            adOrigin: adOriginOf(message),
-            status: message.status,
-            at: message.at,
+            jid: item.history.jid,
+            lid: item.lid,
+            name: item.name,
+            group: item.group,
           })),
         )
+        .onConflictDoUpdate({
+          target: [chatsTable.accountId, chatsTable.jid],
+          set: {
+            lid: sql`coalesce(excluded.lid, ${chatsTable.lid})`,
+            name: sql`case when ${chatsTable.name} = '' and excluded.name <> '' then excluded.name else ${chatsTable.name} end`,
+          },
+        })
+        .returning({ id: chatsTable.id, jid: chatsTable.jid, lastAt: chatsTable.lastAt });
+      const returnedByJid = new Map(rows.map((row) => [row.jid, row]));
+      for (const item of chunk) {
+        const row = returnedByJid.get(item.history.jid);
+        if (!row) throw new Error("whatsapp chat not stored");
+        chatByIndex.set(item.index, { id: row.id, lastAt: row.lastAt });
+        if (item.name !== "") namedJids.add(item.history.jid);
+      }
+    }
+
+    for (const item of fallback) {
+      const id = await whatsappChatFor(db, account, {
+        jid: item.history.jid,
+        lid: item.history.lid,
+        name: item.name,
+        group: item.group,
+        keepName: true,
+      });
+      chatByIndex.set(item.index, { id, lastAt: null });
+    }
+
+    type MessageInsert = typeof schema.whatsappMessages.$inferInsert;
+    const allMessages: MessageInsert[] = [];
+    const latestByChat = new Map<
+      string,
+      { latest: WhatsAppHistoryChat["messages"][number]; knownLastAt: Date | null }
+    >();
+
+    for (const item of prepared) {
+      const resolved = chatByIndex.get(item.index);
+      if (!resolved) continue;
+      for (const message of item.history.messages) {
+        allMessages.push({
+          orgId: account.orgId,
+          accountId: account.id,
+          chatId: resolved.id,
+          waId: message.id,
+          fromMe: message.fromMe,
+          senderJid: message.fromMe ? (account.jid ?? "") : message.sender,
+          senderName: message.fromMe ? account.pushName : message.senderName,
+          kind: message.kind,
+          body: message.text,
+          replyToWaId: message.replyTo,
+          media: message.media,
+          raw: message.raw,
+          mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
+          adOrigin: adOriginOf(message),
+          status: message.status,
+          at: message.at,
+        });
+        const prev = latestByChat.get(resolved.id);
+        if (!prev || message.at > prev.latest.at) {
+          latestByChat.set(resolved.id, {
+            latest: message,
+            knownLastAt: prev ? prev.knownLastAt : resolved.lastAt,
+          });
+        }
+      }
+    }
+
+    for (let from = 0; from < allMessages.length; from += HISTORY_BATCH) {
+      const rows = await db
+        .insert(schema.whatsappMessages)
+        .values(allMessages.slice(from, from + HISTORY_BATCH))
         .onConflictDoNothing({ target: [schema.whatsappMessages.accountId, schema.whatsappMessages.waId] })
         .returning({ id: schema.whatsappMessages.id });
       added += rows.length;
     }
-    const latest = history.messages.reduce<(typeof history.messages)[number] | null>(
-      (best, message) => (!best || message.at > best.at ? message : best),
-      null,
+
+    const lastUpdates = [...latestByChat.entries()].filter(
+      ([, { latest, knownLastAt }]) => knownLastAt === null || knownLastAt < latest.at,
     );
-    if (!latest) continue;
-    await db
-      .update(schema.whatsappChats)
-      .set({
-        lastAt: latest.at,
-        lastText: whatsappPreview(latest),
-        lastKind: latest.kind,
-        lastFromMe: latest.fromMe,
-      })
-      .where(
-        and(
-          eq(schema.whatsappChats.id, chat.id),
-          sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} < ${latest.at.toISOString()}::timestamptz)`,
+    for (let from = 0; from < lastUpdates.length; from += HISTORY_BATCH) {
+      const chunk = lastUpdates.slice(from, from + HISTORY_BATCH);
+      const values = sql.join(
+        chunk.map(
+          ([chatId, { latest }]) =>
+            sql`(${chatId}::uuid, ${latest.at.toISOString()}::timestamptz, ${whatsappPreview(latest)}::text, ${latest.kind}::text, ${latest.fromMe}::boolean)`,
         ),
+        sql`, `,
       );
+      await db.execute(sql`
+        update ${chatsTable} as c
+        set
+          last_at = v.last_at,
+          last_text = v.last_text,
+          last_kind = v.last_kind,
+          last_from_me = v.last_from_me
+        from (values ${values}) as v(id, last_at, last_text, last_kind, last_from_me)
+        where c.id = v.id
+          and (c.last_at is null or c.last_at < v.last_at)
+      `);
+    }
   }
+
   // People's own names, for the conversations that have none yet.
-  for (const [jid, name] of nameOf) {
-    await db
-      .update(schema.whatsappChats)
-      .set({ name })
-      .where(
-        and(
-          eq(schema.whatsappChats.accountId, account.id),
-          eq(schema.whatsappChats.jid, jid),
-          eq(schema.whatsappChats.name, ""),
-        ),
-      );
+  const pendingNames = [...nameOf.entries()].filter(([jid, name]) => name !== "" && !namedJids.has(jid));
+  for (let from = 0; from < pendingNames.length; from += HISTORY_BATCH) {
+    const chunk = pendingNames.slice(from, from + HISTORY_BATCH);
+    const values = sql.join(
+      chunk.map(([jid, name]) => sql`(${jid}::text, ${name}::text)`),
+      sql`, `,
+    );
+    await db.execute(sql`
+      update ${chatsTable} as c
+      set name = v.name
+      from (values ${values}) as v(jid, name)
+      where c.account_id = ${account.id}::uuid
+        and c.jid = v.jid
+        and c.name = ''
+    `);
   }
   return added;
 }
@@ -560,11 +720,12 @@ async function answerByRule(
   const gateway = gatewayOrNull(deps, account);
   if (paused || !gateway || !deps.keyWrappers) return otherwise;
   const messages = schema.whatsappMessages;
-  const [[received], [away], [ruled]] = await Promise.all([
+  const [received, [away], [ruled]] = await Promise.all([
     db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ id: messages.id })
       .from(messages)
-      .where(and(eq(messages.chatId, chatId), eq(messages.fromMe, false))),
+      .where(and(eq(messages.chatId, chatId), eq(messages.fromMe, false)))
+      .limit(2),
     db
       .select({ at: messages.at })
       .from(messages)
@@ -588,7 +749,7 @@ async function answerByRule(
     config,
     text: message.text,
     contactName: chat.name,
-    isNew: (received?.n ?? 0) <= 1,
+    isNew: received.length <= 1,
     lastAwayAt: lastAwayAt || null,
   });
   if (!rule) return otherwise;

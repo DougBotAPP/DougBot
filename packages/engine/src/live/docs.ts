@@ -7,7 +7,7 @@ import {
   type Unsubscribe,
 } from "@dougbot/adapters";
 import { and, type Executor, eq, schema } from "@dougbot/db";
-import { isLiveKind, isLiveOrigin, LIVE_LIMITS, type LiveKind, type LiveOrigin } from "@dougbot/live";
+import { isLiveKind, isLiveOrigin, LIVE_LIMITS, type LiveKind, type LiveOrigin, SheetEngine } from "@dougbot/live";
 import {
   agentClientId,
   type PeerKind,
@@ -258,6 +258,8 @@ interface Hosted {
   kind: LiveKind;
   channelId: string | null;
   doc: Y.Doc;
+  /** Incremental formula engine for live spreadsheets, created lazily on preview refresh and destroyed on unload. */
+  sheetEngine: SheetEngine | null;
   presence: DocPresence;
   /** The newest stored change applied here. */
   seq: number;
@@ -561,6 +563,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         kind,
         channelId: artifact?.channelId ?? null,
         doc,
+        sheetEngine: null,
         presence,
         seq: stored.seq,
         own: new Set(),
@@ -688,6 +691,10 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     for (const off of h.off) off();
     h.off = [];
     unwatchOrg(h.orgId);
+    if (h.sheetEngine) {
+      h.sheetEngine.destroy();
+      h.sheetEngine = null;
+    }
     h.presence.destroy();
     h.doc.destroy();
     board.changed(h.fileId);
@@ -1027,7 +1034,11 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
 
   async function refreshPreview(h: Hosted) {
     if (h.dead) return;
-    const preview = liveContentOf(h.doc, h.kind).preview as unknown as Record<string, unknown>;
+    if (h.kind === "spreadsheet") {
+      if (!h.sheetEngine) h.sheetEngine = new SheetEngine(h.doc, { now });
+      else h.sheetEngine.tick();
+    }
+    const preview = liveContentOf(h.doc, h.kind, h.sheetEngine).preview as unknown as Record<string, unknown>;
     const json = previewKey(preview);
     if (json === h.previewJson) return;
     await db.update(schema.liveDocs).set({ preview }).where(eq(schema.liveDocs.artifactId, h.fileId));
