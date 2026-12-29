@@ -71,8 +71,8 @@ import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-s
 import { answerMeta, runAnswerCards } from "./answer-cards";
 import { type Evidence, matchOrigins, memoryEvidence, readEvidence } from "./answer-origins";
 import { approvalWaits, DECIDE_APPROVALS_TOOL } from "./approval-grants";
-import { markNotRun, notRunAfter, notRunText } from "./approval-order";
-import { deciderName, publishApproval } from "./approvals";
+import { markNotRun, notRunAfterBatch, notRunText } from "./approval-order";
+import { publishApproval } from "./approvals";
 import { asRunWork } from "./audit-chain";
 import {
   accountablePerson,
@@ -293,6 +293,7 @@ import {
 import { recordContextUse } from "./context/feedback";
 import { afterTurnDone, learnTags, reportLearnFailure } from "./context/learn";
 import { flushHeldNotices, memoryReviewSettingsOf, recordReviewTurn } from "./context/memory-review";
+import { promptNames } from "./context/person-notes";
 import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
 import { recallWarning, rondaRecall } from "./context/second-brain";
@@ -3377,6 +3378,27 @@ async function executeRunInner(
   let ackLine: string | null = null;
   let ackClosed = false;
   const asker = trigger?.authorType === "person" ? trigger.authorUserId : null;
+  let askerLocaleRead: Promise<string | null> | null = null;
+  const askerLocale = (): Promise<string | null> => {
+    if (!asker) return Promise.resolve(null);
+    if (!askerLocaleRead) {
+      const load = async () => {
+        const [person] = await db
+          .select({ locale: schema.users.locale })
+          .from(schema.users)
+          .where(eq(schema.users.id, asker));
+        return person?.locale ?? null;
+      };
+      const pending = (
+        cachesEnabled() && !("rollback" in db) ? caches.userLocales.getOrLoad(asker, load) : load()
+      ).catch((err) => {
+        if (askerLocaleRead === pending) askerLocaleRead = null;
+        throw err;
+      });
+      askerLocaleRead = pending;
+    }
+    return askerLocaleRead;
+  };
   if (
     needsContext &&
     deps.quickAck &&
@@ -3399,13 +3421,13 @@ async function executeRunInner(
     const body = trigger.body;
     void queryTrace
       .run({ count: 0 }, async () => {
-        const [recent, others, person] = await Promise.all([
+        const [recent, others, locale] = await Promise.all([
           recentMessages(),
           db
             .select({ n: count() })
             .from(agentRuns)
             .where(and(eq(agentRuns.triggerMessageId, run.triggerMessageId), ne(agentRuns.id, run.id))),
-          db.select({ locale: schema.users.locale }).from(schema.users).where(eq(schema.users.id, asker)),
+          askerLocale(),
         ]);
         if ((others[0]?.n ?? 0) > 0) return;
         const work = await asksForWork(ackJudge, {
@@ -3417,7 +3439,7 @@ async function executeRunInner(
           recent,
         });
         if (!work || ackClosed) return;
-        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
+        const line = pickAckLine(agent.id, ackLanguage(locale, body), body);
         ackLine = line;
         const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
         await publishMessageCreated(deps.pubsub, messageView(m), { orgId: run.orgId });
@@ -4598,8 +4620,82 @@ async function executeRunInner(
   // Resuming after approvals: run what was approved, report what was refused.
   let controlReceipt: string | null = null;
   if (transcript.pending) {
-    // Read before this resume adds steps: what its other runs here did since it paused (`whileHeld`).
-    const meanwhile = await whileHeld(db, run).catch(() => null);
+    // Prefetch all pending request rows in one parallel batch (alongside `whileHeld`), then prefetch decider names,
+    // `notRunAfterBatch`, and saved vault items in parallel before stepping through calls in exact original order.
+    const secretIds = new Set<string>();
+    const questionIds = new Set<string>();
+    const approvalIds = new Set<string>();
+    for (const call of transcript.pending.calls) {
+      if (call.result) continue;
+      if (call.secretRequestId) secretIds.add(call.secretRequestId);
+      else if (call.questionId) questionIds.add(call.questionId);
+      else if (call.approvalId) approvalIds.add(call.approvalId);
+    }
+    const [meanwhile, secretRows, questionRows, approvalRows] = await Promise.all([
+      // Read before this resume adds steps: what its other runs here did since it paused (`whileHeld`).
+      whileHeld(db, run).catch(() => null),
+      secretIds.size
+        ? db
+            .select()
+            .from(secretRequests)
+            .where(inArray(secretRequests.id, [...secretIds]))
+        : [],
+      questionIds.size
+        ? db
+            .select()
+            .from(agentQuestions)
+            .where(inArray(agentQuestions.id, [...questionIds]))
+        : [],
+      approvalIds.size
+        ? db
+            .select()
+            .from(approvals)
+            .where(inArray(approvals.id, [...approvalIds]))
+        : [],
+    ]);
+    const secretById = new Map(secretRows.map((r) => [r.id, r]));
+    const questionById = new Map(questionRows.map((r) => [r.id, r]));
+    const approvalById = new Map(approvalRows.map((r) => [r.id, r]));
+
+    const deciderUserIds = new Set<string>();
+    const deliveredSecrets: (typeof secretRows)[number][] = [];
+    for (const request of secretRows) {
+      if (request.status === "delivered" || request.status === "declined") {
+        deciderUserIds.add(request.requestedForUserId);
+      }
+      if (request.status === "delivered" && !request.removedAt) deliveredSecrets.push(request);
+    }
+    for (const question of questionRows) {
+      if ((question.status === "answered" || question.status === "dismissed") && question.answeredByUserId) {
+        deciderUserIds.add(question.answeredByUserId);
+      }
+    }
+    const approvalsToCheck: (typeof approvalRows)[number][] = [];
+    for (const approval of approvalRows) {
+      if (approval.decidedByUserId) {
+        deciderUserIds.add(approval.decidedByUserId);
+        if (approval.decidedForUserId) deciderUserIds.add(approval.decidedForUserId);
+      }
+      if (approval.status === "approved" && !approval.executedAt) approvalsToCheck.push(approval);
+    }
+    const [deciderUserNames, skippedApprovals, savedVaultEntries] = await Promise.all([
+      deciderUserIds.size ? promptNames(db, deciderUserIds) : new Map<string, string>(),
+      notRunAfterBatch(db, approvalsToCheck),
+      deliveredSecrets.length
+        ? Promise.all(
+            deliveredSecrets.map(
+              async (request) => [request.id, await savedVaultItemForRequest(db, request).catch(() => null)] as const,
+            ),
+          )
+        : [],
+    ]);
+    const savedVaultById = new Map(savedVaultEntries);
+    const formatDecider = (byUserId: string, forUserId: string | null) => {
+      const by = deciderUserNames.get(byUserId) || "a person";
+      const covered = forUserId ? deciderUserNames.get(forUserId) || undefined : undefined;
+      return covered ? `${by} (covering ${covered})` : by;
+    };
+
     const blocks: ContentBlock[] = [];
     const bridgedLines: string[] = [];
     const decided: string[] = [];
@@ -4617,16 +4713,13 @@ async function executeRunInner(
       if (call.secretRequestId) {
         // Set already: it stopped waiting on that one (`releaseSecretWaits`), whose card is still up.
         if (!result) {
-          const [request] = await db.select().from(secretRequests).where(eq(secretRequests.id, call.secretRequestId));
+          const request = secretById.get(call.secretRequestId);
           if (request?.status === "delivered" || request?.status === "declined") {
             byPerson = true;
             // Only the person it was asked of can deliver or decline it.
-            deciders.add(await deciderName(db, request.requestedForUserId, null));
+            deciders.add(formatDecider(request.requestedForUserId, null));
           }
-          const savedVault =
-            request?.status === "delivered" && !request.removedAt
-              ? await savedVaultItemForRequest(db, request).catch(() => null)
-              : null;
+          const savedVault = request ? (savedVaultById.get(request.id) ?? null) : null;
           result =
             request?.status === "canceled" && mootText
               ? { isError: false, content: mootText }
@@ -4641,10 +4734,10 @@ async function executeRunInner(
           data: { secretRequestId: call.secretRequestId },
         });
       } else if (!result && call.questionId) {
-        const [question] = await db.select().from(agentQuestions).where(eq(agentQuestions.id, call.questionId));
+        const question = questionById.get(call.questionId);
         if (question?.status === "answered" || question?.status === "dismissed") {
           byPerson = true;
-          if (question.answeredByUserId) deciders.add(await deciderName(db, question.answeredByUserId, null));
+          if (question.answeredByUserId) deciders.add(formatDecider(question.answeredByUserId, null));
         }
         result =
           question?.status === "canceled" && mootText
@@ -4659,16 +4752,17 @@ async function executeRunInner(
           data: { questionId: call.questionId },
         });
       } else if (!result && call.approvalId) {
-        const [approval] = await db.select().from(approvals).where(eq(approvals.id, call.approvalId));
+        const approval = approvalById.get(call.approvalId);
         const decider = approval?.decidedByUserId
-          ? await deciderName(db, approval.decidedByUserId, approval.decidedForUserId ?? null)
+          ? formatDecider(approval.decidedByUserId, approval.decidedForUserId ?? null)
           : undefined;
         if (decider) {
           byPerson = true;
           deciders.add(decider);
         }
         // Approved before a request its run asked ahead of it on its card was refused or expired: it doesn't run.
-        const before = approval?.status === "approved" && !approval.executedAt ? await notRunAfter(db, approval) : null;
+        const before =
+          approval?.status === "approved" && !approval.executedAt ? (skippedApprovals.get(approval.id) ?? null) : null;
         const directRequest =
           approval &&
           !meanwhile &&
@@ -8013,7 +8107,26 @@ async function executeRunInner(
     const active = activeMs();
     if (active < autoAfterMs && (run.turns < autoAfterCalls || active < autoMinMs)) return;
     autoMoving = true;
-    const [current] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    // Project only what `autoMove` and `workEligible` inspect; avoid pulling a multi-MB TOASTed transcript on each tick.
+    const [current] = await db
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        channelId: agentRuns.channelId,
+        threadRootId: agentRuns.threadRootId,
+        replyInThread: agentRuns.replyInThread,
+        triggerMessageId: agentRuns.triggerMessageId,
+        background: agentRuns.background,
+        workId: agentRuns.workId,
+        status: agentRuns.status,
+        transcript: sql<Record<
+          string,
+          unknown
+        > | null>`case when ${agentRuns.status} = 'running' and ${agentRuns.workId} is null and not ${agentRuns.background} then ${transcriptKeys("steeredBy", "steeredRelayed")} else null end`,
+      })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, run.id));
     // Waiting on a person (a secret, an approval, a question) inside a long turn: look again when it runs, instead of
     // giving up for the rest of the attempt (ADR 0121 addendum 2026-11-15).
     if (current && (current.status === "waiting_input" || current.status === "waiting_approval")) {
@@ -8501,13 +8614,7 @@ async function executeRunInner(
         ...(run.turns === 0 && trigger?.authorType === "person" && !smallTalkWords && !chatOnly
           ? {
               toolWork: needsLocalTools(trigger.body) || asksForTools(trigger.body),
-              silent: async () => {
-                const [person] = await db
-                  .select({ locale: schema.users.locale })
-                  .from(schema.users)
-                  .where(eq(schema.users.id, trigger.authorUserId ?? ""));
-                return silenceLine(run.agentId, person?.locale, trigger.body);
-              },
+              silent: async () => silenceLine(run.agentId, await askerLocale(), trigger.body),
             }
           : {}),
         skip: run.background || transcript.checkClaims === true || Boolean(transcript.saidNow?.length),

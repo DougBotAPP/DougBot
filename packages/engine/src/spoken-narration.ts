@@ -56,10 +56,11 @@ export function createSpokenNarration(deps: SpokenNarrationDeps) {
     timer = null;
     waiting = null;
   };
-  const silence =
+  let silence: ReturnType<typeof setTimeout> | null =
     deps.silent && !opened
       ? setTimeout(
           () => {
+            silence = null;
             if (opened || asked !== null || deps.words().text.trim()) return;
             opened = true;
             going = going
@@ -70,17 +71,24 @@ export function createSpokenNarration(deps: SpokenNarrationDeps) {
           Math.max(0, deps.since + (deps.silenceMs ?? (deps.toolWork ? SILENCE_MS : SILENCE_WORDS_MS)) - Date.now()),
         )
       : null;
+  silence?.unref?.();
+  const dropSilence = () => {
+    if (silence) clearTimeout(silence);
+    silence = null;
+  };
   const speak = (text: string) => {
     if (!text.trim()) return;
     if (asked !== null) {
       asked = null;
       dropOpening();
       opened = true;
+      dropSilence();
       void post(text, "answer");
       return;
     }
     if (opened) return;
     opened = true;
+    dropSilence();
     waiting = text;
     const wait = Math.max(0, deps.since + (deps.holdMs ?? OPENING_HOLD_MS) - Date.now());
     timer = setTimeout(() => {
@@ -88,6 +96,7 @@ export function createSpokenNarration(deps: SpokenNarrationDeps) {
       dropOpening();
       if (line) void post(line, "opening");
     }, wait);
+    timer.unref?.();
   };
 
   return {
@@ -106,10 +115,11 @@ export function createSpokenNarration(deps: SpokenNarrationDeps) {
     },
     messageRead() {
       asked = deps.words().to;
+      dropSilence();
     },
     /** The turn ended: an opening still held isn't needed, and a line going out is waited for. */
     async end() {
-      if (silence) clearTimeout(silence);
+      dropSilence();
       dropOpening();
       await going;
     },

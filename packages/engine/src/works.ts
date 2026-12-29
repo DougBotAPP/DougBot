@@ -512,7 +512,7 @@ type RunLike = Pick<
   | "workId"
   | "status"
   | "transcript"
->;
+> & { replyInThread?: boolean };
 
 /**
  * Whether a run may become long work (§1): a person is behind it, in a channel or DM people read,
@@ -532,14 +532,30 @@ async function askedFromPanel(db: Executor, run: RunLike): Promise<boolean> {
   return (await listingMessage(db, run.orgId, run.triggerMessageId))?.meta.fromBrowser === true;
 }
 
-/** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */
-export async function movableRun(db: Executor, run: RunLike): Promise<boolean> {
+type LiveRoomScope = "movable" | "task" | "live";
+
+/**
+ * Shared single-pass check for a person's live conversation: channel/DM (`movable`), task room (`task`), or either
+ * (`live`), avoiding repeated channel, mission, and authority lookups when checking both.
+ */
+async function personLiveConversation(db: Executor, run: RunLike, scope: LiveRoomScope): Promise<boolean> {
   if (run.background) return false;
   const channel = await getChannelCached(db as Database, run.orgId, run.channelId);
-  if (!channel || (channel.kind !== "channel" && channel.kind !== "dm") || isAgentOnlyDm(channel)) return false;
+  if (!channel) return false;
+  const allowed =
+    scope === "task"
+      ? channel.kind === "task"
+      : ((channel.kind === "channel" || channel.kind === "dm") && !isAgentOnlyDm(channel)) ||
+        (scope === "live" && channel.kind === "task");
+  if (!allowed) return false;
   const thread = replyThreadOf(run);
   if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
   return (await runAuthority(db, run)).kind === "person";
+}
+
+/** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */
+export function movableRun(db: Executor, run: RunLike): Promise<boolean> {
+  return personLiveConversation(db, run, "movable");
 }
 
 /**
@@ -548,13 +564,13 @@ export async function movableRun(db: Executor, run: RunLike): Promise<boolean> {
  * (docs/adr/doug-0107-portal-task-starts-producing.md). It never makes the run long work: the task is the work, and
  * `movableRun` stays false there.
  */
-export async function inTaskRoom(db: Executor, run: RunLike): Promise<boolean> {
-  if (run.background) return false;
-  const channel = await getChannelCached(db as Database, run.orgId, run.channelId);
-  if (channel?.kind !== "task") return false;
-  const thread = replyThreadOf(run);
-  if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
-  return (await runAuthority(db, run)).kind === "person";
+export function inTaskRoom(db: Executor, run: RunLike): Promise<boolean> {
+  return personLiveConversation(db, run, "task");
+}
+
+/** Whether a run answers in a live conversation people read as it goes (channel, person DM, or task room). */
+export function sayNowConversation(db: Executor, run: RunLike): Promise<boolean> {
+  return personLiveConversation(db, run, "live");
 }
 
 export interface MoveInput {
