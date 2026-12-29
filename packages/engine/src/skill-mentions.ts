@@ -9,7 +9,7 @@ import { withoutQuotes } from "@dougbot/ui/quote";
  */
 
 const SLUG_CHARS = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}";
-const DOLLAR_SLUG = '(?:^|[\\s([{"\'“‘])\\$([a-zA-Z][a-zA-Z0-9_-]{0,63})(?=$|[\\s.,;:!?\\])}"”’])';
+const DOLLAR_SKILL = /(?:^|[\s([{"'“‘])\$([a-zA-Z][a-zA-Z0-9_-]{0,63})(?=$|[\s.,;:!?\])}"”’])/g;
 const SLASH_SKILL = new RegExp(`(?:^|[\\s([{"'“‘])/skill:(${SLUG_CHARS})(?=$|[\\s.,;:!?\\])}"”’])`, "g");
 
 const CURRENCY_TOKEN_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(?:[kmb])?)?(?:\/[a-zA-Z]{1,16})?$/i;
@@ -24,13 +24,14 @@ export function isCurrencyAmountToken(rawAfterDollar: string): boolean {
 
 /** Masks fenced code blocks and inline code spans while preserving string length for surrounding boundaries. */
 function stripCodeSegments(text: string): string {
+  if (!text.includes("`") && !text.includes("~~~")) return text;
   const withoutFences = text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, (m) => " ".repeat(m.length));
   return withoutFences.replace(/`[^`\n]+`/g, (m) => " ".repeat(m.length));
 }
 
 /** Extracts unique lowercased skill slugs invoked via `/skill:<slug>` or `$<slug>` outside code blocks. */
 export function extractSkillMentions(text: string): string[] {
-  if (!text) return [];
+  if (!text || (!text.includes("$") && !text.includes("/skill:"))) return [];
   const clean = stripCodeSegments(withoutQuotes(text));
   const found: string[] = [];
   const seen = new Set<string>();
@@ -41,9 +42,12 @@ export function extractSkillMentions(text: string): string[] {
     found.push(slug);
   };
 
-  for (const match of clean.matchAll(SLASH_SKILL)) add(match[1]);
-  const dollarRe = new RegExp(DOLLAR_SLUG, "g");
-  for (const match of clean.matchAll(dollarRe)) add(match[1]);
+  if (clean.includes("/skill:")) {
+    for (const match of clean.matchAll(SLASH_SKILL)) add(match[1]);
+  }
+  if (clean.includes("$")) {
+    for (const match of clean.matchAll(DOLLAR_SKILL)) add(match[1]);
+  }
 
   return found;
 }

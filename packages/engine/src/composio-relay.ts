@@ -8,7 +8,8 @@ import {
   type KeyWrapper,
   type RateLimiter,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { mapLimit } from "./batches";
 import { forgetComposioAccount } from "./connectors/composio";
 import { MCP_PRESETS } from "./connectors/presets";
 import { openSecret, randomToken, type SealedSecret, safeEqual, sealSecret, sha256 } from "./crypto";
@@ -519,22 +520,40 @@ export async function listRelayInstallations(db: Database, input: { from: string
     .from(installations)
     .orderBy(desc(installations.lastSeenAt))
     .limit(Math.min(Math.max(input.limit ?? 200, 1), 500));
-  const usage = await db
-    .select({
-      installationId: usageDays.installationId,
-      toolkit: usageDays.toolkit,
-      executions: sql<number>`sum(${usageDays.executions})::int`,
-      failures: sql<number>`sum(${usageDays.failures})::int`,
-      connections: sql<number>`sum(${usageDays.connections})::int`,
-      events: sql<number>`sum(${usageDays.events})::int`,
-    })
-    .from(usageDays)
-    .where(and(gte(usageDays.day, input.from), lte(usageDays.day, input.to)))
-    .groupBy(usageDays.installationId, usageDays.toolkit);
-  const accounts = await db
-    .select({ installationId: relayAccounts.installationId, n: sql<number>`count(*)::int` })
-    .from(relayAccounts)
-    .groupBy(relayAccounts.installationId);
+  if (rows.length === 0) return [];
+  const rowIds = rows.map((r) => r.id);
+  const [usage, accounts] = await Promise.all([
+    db
+      .select({
+        installationId: usageDays.installationId,
+        toolkit: usageDays.toolkit,
+        executions: sql<number>`sum(${usageDays.executions})::int`,
+        failures: sql<number>`sum(${usageDays.failures})::int`,
+        connections: sql<number>`sum(${usageDays.connections})::int`,
+        events: sql<number>`sum(${usageDays.events})::int`,
+      })
+      .from(usageDays)
+      .where(
+        and(inArray(usageDays.installationId, rowIds), gte(usageDays.day, input.from), lte(usageDays.day, input.to)),
+      )
+      .groupBy(usageDays.installationId, usageDays.toolkit),
+    db
+      .select({ installationId: relayAccounts.installationId, n: sql<number>`count(*)::int` })
+      .from(relayAccounts)
+      .where(inArray(relayAccounts.installationId, rowIds))
+      .groupBy(relayAccounts.installationId),
+  ]);
+  const accountCount = new Map(accounts.map((a) => [a.installationId, a.n]));
+  const usageByInstallation = new Map<string, Omit<(typeof usage)[number], "installationId">[]>();
+  for (const { installationId, ...u } of usage) {
+    let list = usageByInstallation.get(installationId);
+    if (!list) {
+      list = [];
+      usageByInstallation.set(installationId, list);
+    }
+    list.push(u);
+  }
+  for (const list of usageByInstallation.values()) list.sort((a, b) => b.executions - a.executions);
   return rows.map((r) => ({
     id: r.id,
     host: hostOf(r.publicUrl),
@@ -546,11 +565,8 @@ export async function listRelayInstallations(db: Database, input: { from: string
     monthCalls: r.monthCalls,
     calls: r.calls,
     connections: r.connections,
-    accounts: accounts.find((a) => a.installationId === r.id)?.n ?? 0,
-    toolkits: usage
-      .filter((u) => u.installationId === r.id)
-      .map(({ installationId: _, ...u }) => u)
-      .sort((a, b) => b.executions - a.executions),
+    accounts: accountCount.get(r.id) ?? 0,
+    toolkits: usageByInstallation.get(r.id) ?? [],
   }));
 }
 
@@ -573,14 +589,15 @@ export async function setRelayInstallationBlocked(
   if (!row) throw new NotFoundError("No such installation");
   let forgotten = 0;
   if (blocked && options.forget && deps.client) {
+    const client = deps.client;
     const accounts = await deps.db
       .select({ id: relayAccounts.connectedAccountId })
       .from(relayAccounts)
       .where(eq(relayAccounts.installationId, id));
-    for (const a of accounts) {
-      await forgetComposioAccount(deps.client, a.id);
+    await mapLimit(accounts, 8, async (a) => {
+      await forgetComposioAccount(client, a.id);
       forgotten++;
-    }
+    });
     await deps.db.delete(relayAccounts).where(eq(relayAccounts.installationId, id));
   }
   return { id, blocked, forgotten };

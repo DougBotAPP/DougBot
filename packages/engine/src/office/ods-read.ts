@@ -113,15 +113,19 @@ const int = (v: string | undefined) => {
   return Number.isFinite(n) ? n : null;
 };
 
+const EMPTY_PROPS: Record<string, string> = {};
+
 /** A workbook's cell, column, row and table styles and its data styles (number formats). */
 class Styles {
   readonly raw = new Map<string, RawStyle>();
   readonly data = new Map<string, DataStyle>();
   private readonly made = new Map<string, CellStyle | undefined>();
+  private readonly mergedCache = new Map<string, Record<string, string>>();
   private base: { size: number; color: string } | null = null;
 
   /** Reads the styles of a part (`styles.xml`, then `content.xml`'s automatic styles). */
   read(text: string, part: string, onBody?: () => void) {
+    this.mergedCache.clear();
     let style: RawStyle | null = null;
     let styleName = "";
     let dataStyle: DataStyle | null = null;
@@ -274,6 +278,8 @@ class Styles {
 
   /** A style's properties with its parents' (and the family's default) under them. */
   private merged(name: string): Record<string, string> {
+    const hit = this.mergedCache.get(name);
+    if (hit) return hit;
     const chain: RawStyle[] = [];
     const seen = new Set<string>();
     for (let n: string | null = name; n && !seen.has(n); ) {
@@ -284,12 +290,14 @@ class Styles {
       n = s.parent;
     }
     const family = chain[0]?.family ?? "table-cell";
-    return Object.assign({}, this.raw.get(`default:${family}`)?.props ?? {}, ...chain.map((s) => s.props));
+    const resolved = Object.assign({}, this.raw.get(`default:${family}`)?.props ?? {}, ...chain.map((s) => s.props));
+    this.mergedCache.set(name, resolved);
+    return resolved;
   }
 
   /** A column's, row's or table's own properties (no inheritance to speak of). */
   props(name: string | undefined): Record<string, string> {
-    return name ? this.merged(name) : {};
+    return name ? this.merged(name) : EMPTY_PROPS;
   }
 
   /** The number format a data style stands for, its conditional sections joined (`positive;negative`). */
@@ -653,7 +661,9 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
   let merges: NonNullable<SheetData["merges"]> = [];
   let widthRuns: { c1: number; c2: number; px: number }[] = [];
   let heightRuns: { r1: number; r2: number; px: number }[] = [];
-  let colDefaults: { c1: number; c2: number; style: string }[] = [];
+  let colDefaults: { c1: number; c2: number; style: CellStyle | undefined }[] = [];
+  let colDefaultIdx = 0;
+  const defaultCellStyle = styles.cell(undefined);
   // The row being read: its repeat, its default style, its cells with their own repeats.
   let rowRepeat = 1;
   let rowDefault: string | undefined;
@@ -665,8 +675,6 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
   // Inside a paragraph of the cell (text between paragraphs is the file's own indentation).
   let inParagraph = 0;
   let skipDepth = 0;
-
-  const colDefault = (c: number) => colDefaults.find((d) => c >= d.c1 && c <= d.c2)?.style;
 
   const finishCell = () => {
     if (!cell) return;
@@ -716,18 +724,35 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
     if (formula) content.f = formula;
     const named = a["table:style-name"] ?? rowDefault;
     const hasContent = content.v !== undefined || content.f !== undefined || content.e !== undefined;
+    // Columns arrive monotonically within each row, so the default-style cursor never moves backwards.
+    while (colDefaultIdx < colDefaults.length) {
+      const cur = colDefaults[colDefaultIdx];
+      if (!cur || cur.c2 >= c) break;
+      colDefaultIdx++;
+    }
     if (hasContent) {
-      rowCells.push({ c, n, content, style: styles.cell(named ?? colDefault(c)) });
+      let cellStyle: CellStyle | undefined;
+      if (named !== undefined) {
+        cellStyle = styles.cell(named);
+      } else {
+        const d = colDefaults[colDefaultIdx];
+        cellStyle = d && c >= d.c1 ? d.style : defaultCellStyle;
+      }
+      rowCells.push({ c, n, content, style: cellStyle });
     } else if (named) {
       const style = styles.cell(named);
       if (style) rowRuns.push({ c1: c, c2: c + n - 1, style });
     } else {
-      // No style of its own: each column's default, run by run.
-      for (const d of colDefaults) {
-        const c1 = Math.max(c, d.c1);
-        const c2 = Math.min(c + n - 1, d.c2);
-        const style = c1 <= c2 ? styles.cell(d.style) : undefined;
-        if (style) rowRuns.push({ c1, c2, style });
+      // No style of its own: each overlapping column default, run by run.
+      const end = c + n - 1;
+      for (let i = colDefaultIdx; i < colDefaults.length; i++) {
+        const d = colDefaults[i];
+        if (!d || d.c1 > end) break;
+        if (d.style) {
+          const c1 = c > d.c1 ? c : d.c1;
+          const c2 = end < d.c2 ? end : d.c2;
+          rowRuns.push({ c1, c2, style: d.style });
+        }
       }
     }
     // A merged block starts here.
@@ -823,6 +848,7 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
           widthRuns = [];
           heightRuns = [];
           colDefaults = [];
+          colDefaultIdx = 0;
           col = 0;
           break;
         }
@@ -833,8 +859,9 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
           const c2 = Math.min(col + n - 1, MAX_A1_COLS - 1);
           col += n;
           if (c1 > c2) break;
-          if (a["table:default-cell-style-name"] && a["table:default-cell-style-name"] !== "Default") {
-            colDefaults.push({ c1, c2, style: a["table:default-cell-style-name"] });
+          const defStyle = a["table:default-cell-style-name"];
+          if (defStyle && defStyle !== "Default") {
+            colDefaults.push({ c1, c2, style: styles.cell(defStyle) });
           }
           const width = points(styles.props(a["table:style-name"])["style:column-width"]);
           if (width !== null && width > 0 && a["table:visibility"] !== "collapse") {
@@ -845,6 +872,7 @@ function readSheets(text: string, styles: Styles, settings: Map<string, SheetSet
         case "table:table-row": {
           if (!sheet) break;
           col = 0;
+          colDefaultIdx = 0;
           rowRepeat = repeats(a["table:number-rows-repeated"]);
           rowDefault = a["table:default-cell-style-name"];
           rowCells = [];

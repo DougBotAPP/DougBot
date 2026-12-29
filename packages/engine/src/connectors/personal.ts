@@ -135,10 +135,17 @@ export async function usableConnections(ctx: ToolContext, connections: Connector
     personalUseCheck(ctx, authority, { ownerOnly: true }),
     grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
   ]);
-  const ownGrants = new Set([...keys].filter((k) => k !== grantKey(null, ALL_TOOLS)));
-  const held = (id: string) => [...ownGrants].some((k) => k.startsWith(`${id}|`) && !k.includes("|deny:"));
+  const allToolsKey = grantKey(null, ALL_TOOLS);
+  const ownGrants = new Set<string>();
+  const grantedConnections = new Set<string>();
+  for (const k of keys) {
+    if (k === allToolsKey) continue;
+    ownGrants.add(k);
+    const sep = k.indexOf("|");
+    if (sep > 0 && !k.includes("|deny:")) grantedConnections.add(k.slice(0, sep));
+  }
   return {
-    connections: connections.filter((c) => !c.ownerUserId || (held(c.id) && check(c.ownerUserId))),
+    connections: connections.filter((c) => !c.ownerUserId || (grantedConnections.has(c.id) && check(c.ownerUserId))),
     ownGrants,
   };
 }

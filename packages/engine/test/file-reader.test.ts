@@ -139,4 +139,40 @@ describe("readForModel", () => {
     };
     expect(xlsxText((path) => files[path] ?? null)).toBe("## Sheet: S\num,,dois\r\n,FALSE,");
   });
+
+  test("xlsxText preserves sparse sheets with blank rows and wide out-of-order columns", () => {
+    const files: Record<string, string> = {
+      "xl/workbook.xml": '<sheet name="Sparse"/>',
+      "xl/worksheets/sheet1.xml": [
+        '<c r="C1" t="inlineStr"><is><t>top-right</t></is></c>',
+        '<c r="A1" t="inlineStr"><is><t>top-left</t></is></c>',
+        // Row 2 is intentionally omitted: a sparse row must not wipe the sheet to empty rows.
+        '<c r="B3" t="inlineStr"><is><t>row3, "quoted"</t></is></c>',
+        '<c r="E5"><v>42</v></c>',
+      ].join(""),
+    };
+    expect(xlsxText((path) => files[path] ?? null)).toBe(
+      '## Sheet: Sparse\ntop-left,,top-right,,\r\n,,,,\r\n,"row3, ""quoted""",,,\r\n,,,,\r\n,,,,42',
+    );
+  });
+
+  test("readForModel refuses PDFs over 5 MB by size without inflating object streams, and pdfPages reads multiple streams", () => {
+    const stream1 = deflateSync(bytesOf("<< /Type /Page >> << /Type /Page >>"));
+    const stream2 = deflateSync(bytesOf("<< /Type /Pages /Kids [] /Count 25 >>"));
+    const multi = Buffer.concat([
+      bytesOf(`%PDF-1.7\n1 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length ${stream1.length} >>\nstream\n`),
+      stream1,
+      bytesOf("\nendstream\nendobj\n"),
+      bytesOf(`2 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length ${stream2.length} >>\nstream\n`),
+      stream2,
+      bytesOf("\nendstream\nendobj\n"),
+    ]);
+    expect(pdfPages(multi)).toBe(25);
+
+    const big = new Uint8Array(5 * 1024 * 1024 + 64);
+    big.set(multi, 0);
+    const out = read("grande.pdf", big, "application/pdf");
+    expect(out.images).toBeUndefined();
+    expect(out.note).toContain("It is a PDF of 5.0 MB, past the 4.8 MB and 100 pages an AI is shown at once");
+  });
 });

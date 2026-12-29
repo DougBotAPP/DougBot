@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@dougbot/providers";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
-import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
+import { decodeXmlEntities, formatBytes, textOfBytes } from "./format";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
 
 /**
@@ -59,12 +59,14 @@ const isPdf = (b: Uint8Array) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44
 // Uploaded files are untrusted: every pattern here runs in linear time (no quantifier that can re-scan what another
 // start already scanned), so a crafted file can't stall the server.
 const PAGE_OBJECT = /\/Type\s*\/Page(?![a-zA-Z])/g;
-const PAGES_TYPE = /\/Type\s*\/Pages\b/;
+const PAGES_TYPE = /\/Type\s*\/Pages\b/g;
 const COUNT = /\/Count\s+(\d+)/g;
 const OBJECT_STREAM = /\/Type\s*\/ObjStm/g;
 const STREAM_START = />>\s*stream\r?\n/y;
-/** What one compressed object stream may inflate to: past it, its pages go uncounted. */
+/** Cumulative cap across all compressed object streams in one PDF: past it, remaining streams go uncounted. */
 const OBJECT_STREAM_BYTES = 64_000_000;
+const LATIN1_DECODER = new TextDecoder("latin1");
+const UTF8_DECODER = new TextDecoder("utf-8");
 
 /** Where each `/Type /ObjStm` dictionary's stream starts and ends (`endstream`), in one pass. */
 function objectStreams(latin1: string): [number, number][] {
@@ -88,27 +90,45 @@ function objectStreams(latin1: string): [number, number][] {
   return found;
 }
 
+function scanPdfPages(part: string, pages: number): number {
+  PAGE_OBJECT.lastIndex = 0;
+  let objCount = 0;
+  while (PAGE_OBJECT.exec(part) !== null) objCount++;
+  if (objCount > pages) pages = objCount;
+  // A page tree's `/Count` sits in the same dictionary as its `/Type /Pages`, with no `>` between them.
+  PAGES_TYPE.lastIndex = 0;
+  for (let m = PAGES_TYPE.exec(part); m; m = PAGES_TYPE.exec(part)) {
+    const start = part.lastIndexOf(">", m.index) + 1;
+    const gt = part.indexOf(">", m.index + m[0].length);
+    const end = gt < 0 ? part.length : gt;
+    const dict = part.slice(start, end);
+    COUNT.lastIndex = 0;
+    for (let cm = COUNT.exec(dict); cm; cm = COUNT.exec(dict)) {
+      const n = Number(cm[1]);
+      if (n > pages) pages = n;
+    }
+    PAGES_TYPE.lastIndex = end;
+  }
+  return pages;
+}
+
 /**
  * A PDF's pages (at least one): its page objects or its page tree's `/Count`, whichever says more, read in the
  * compressed object streams too (PDF 1.5+, where most generators keep them), so a long PDF never passes as short.
  */
 export function pdfPages(bytes: Uint8Array): number {
-  const latin1 = new TextDecoder("latin1").decode(bytes);
-  const parts = [latin1];
+  const latin1 = LATIN1_DECODER.decode(bytes);
+  let pages = scanPdfPages(latin1, 1);
+  let inflatedBytes = 0;
   for (const [start, end] of objectStreams(latin1)) {
+    const remaining = OBJECT_STREAM_BYTES - inflatedBytes;
+    if (remaining <= 0) break;
     try {
-      parts.push(inflateSync(bytes.subarray(start, end), { maxOutputLength: OBJECT_STREAM_BYTES }).toString("latin1"));
+      const inflated = inflateSync(bytes.subarray(start, end), { maxOutputLength: remaining });
+      inflatedBytes += inflated.byteLength;
+      pages = scanPdfPages(inflated.toString("latin1"), pages);
     } catch {
       // Not Flate, cut, or too big: its pages go uncounted.
-    }
-  }
-  let pages = 1;
-  for (const part of parts) {
-    pages = Math.max(pages, part.match(PAGE_OBJECT)?.length ?? 0);
-    // A page tree's `/Count` sits in the same dictionary as its `/Type /Pages`, with no `>` between them.
-    for (const dict of part.split(">")) {
-      if (!PAGES_TYPE.test(dict)) continue;
-      for (const m of dict.matchAll(COUNT)) pages = Math.max(pages, Number(m[1]));
     }
   }
   return pages;
@@ -136,8 +156,13 @@ export function readForModel(file: { name: string; contentType: string; bytes: U
     };
   }
   if (isPdf(bytes)) {
+    if (bytes.byteLength > MODEL_PDF_BYTES) {
+      return {
+        note: `It is a PDF of ${size}, past the ${formatBytes(MODEL_PDF_BYTES)} and ${MODEL_PDF_PAGES} pages an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: the pages that matter as a smaller PDF would go through. ${WITH_COMPUTER}`,
+      };
+    }
     const pages = pdfPages(bytes);
-    if (bytes.byteLength <= MODEL_PDF_BYTES && pages <= MODEL_PDF_PAGES) {
+    if (pages <= MODEL_PDF_PAGES) {
       return {
         images: [{ mediaType: PDF_MEDIA_TYPE, data: Buffer.from(bytes).toString("base64"), pages, name }],
         note: `It is a PDF (${pages} ${pages === 1 ? "page" : "pages"}): shown to you with this result.`,
@@ -183,12 +208,16 @@ function zipForModel(ext: string, bytes: Uint8Array, size: string): ModelFile {
       note: `It is a zip-based file (${size}) that couldn't be opened: ${error instanceof Error ? error.message : String(error)}. Tell the person exactly that. ${WITH_COMPUTER}`,
     };
   }
+  const byPath = new Map<string, ZipListing>();
+  for (const e of entries) {
+    if (!byPath.has(e.path)) byPath.set(e.path, e);
+  }
   const part = (path: string) => {
-    const e = entries.find((x) => x.path === path);
+    const e = byPath.get(path);
     return e && e.size <= OFFICE_PART_BYTES ? decodeUtf8(inflateZipEntry(bytes, e)) : null;
   };
   try {
-    if (ext === "docx" || ext === "docm" || entries.some((e) => e.path === "word/document.xml")) {
+    if (ext === "docx" || ext === "docm" || byPath.has("word/document.xml")) {
       const xml = part("word/document.xml");
       if (xml !== null) return { text: docxText(xml), note: "Its text, read out of the Word document, follows." };
     }
@@ -203,7 +232,7 @@ function zipForModel(ext: string, bytes: Uint8Array, size: string): ModelFile {
         .trim();
       return { text, note: "Its text, slide by slide, follows." };
     }
-    if (ext === "xlsx" || ext === "xlsm" || entries.some((e) => e.path === "xl/workbook.xml")) {
+    if (ext === "xlsx" || ext === "xlsm" || byPath.has("xl/workbook.xml")) {
       return { text: xlsxText(part), note: "Its sheets follow, each as CSV." };
     }
   } catch (error) {
@@ -222,7 +251,7 @@ function zipForModel(ext: string, bytes: Uint8Array, size: string): ModelFile {
   };
 }
 
-const decodeUtf8 = (b: Uint8Array) => new TextDecoder("utf-8").decode(b);
+const decodeUtf8 = (b: Uint8Array) => UTF8_DECODER.decode(b);
 
 /** The runs of text in Office XML (`<w:t>`, `<a:t>`, `<t>`), one line per paragraph. */
 function runsText(xml: string, paragraph: RegExp, run: RegExp): string {
@@ -284,7 +313,17 @@ function cellsOf(xml: string): { attrs: string; body: string }[] {
 }
 
 /** A column's letters as its index (`A` → 0, `AB` → 27). */
-const columnIndex = (letters: string) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+function columnIndex(letters: string): number {
+  let n = 0;
+  for (let i = 0; i < letters.length; i++) n = n * 26 + letters.charCodeAt(i) - 64;
+  return n - 1;
+}
+
+const CELL_REF = /\br="([A-Z]+)(\d+)"/;
+const CELL_TYPE = /\bt="(\w+)"/;
+const CELL_VALUE = /<v>([^<]*)<\/v>/;
+const CSV_QUOTE = /[",\r\n]/;
+const csvCell = (v: string) => (CSV_QUOTE.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** Every sheet of a workbook as CSV under its name (shared strings, inline strings, numbers and booleans). */
 export function xlsxText(part: (path: string) => string | null): string {
@@ -302,20 +341,23 @@ export function xlsxText(part: (path: string) => string | null): string {
   }));
   return sheets
     .map(({ name, target }) => {
-      const grid: string[][] = [];
+      const grid = new Map<number, Map<number, string>>();
+      let maxRow = -1;
+      let maxCol = -1;
       let cut = false;
       for (const { attrs, body } of cellsOf(part(`xl/${target}`) ?? "")) {
-        const ref = /\br="([A-Z]+)(\d+)"/.exec(attrs);
+        const ref = CELL_REF.exec(attrs);
         if (!ref) continue;
         const row = Number(ref[2]) - 1;
+        if (row < 0) continue;
         if (row >= SHEET_ROWS_MAX) {
           cut = true;
           continue;
         }
         const column = columnIndex(ref[1] ?? "A");
-        if (column >= SHEET_COLUMNS_MAX) continue;
-        const type = /\bt="(\w+)"/.exec(attrs)?.[1];
-        const v = /<v>([^<]*)<\/v>/.exec(body)?.[1];
+        if (column < 0 || column >= SHEET_COLUMNS_MAX) continue;
+        const type = CELL_TYPE.exec(attrs)?.[1];
+        const v = CELL_VALUE.exec(body)?.[1];
         const value =
           type === "s"
             ? (strings[Number(v)] ?? "")
@@ -326,13 +368,53 @@ export function xlsxText(part: (path: string) => string | null): string {
                   ? "TRUE"
                   : "FALSE"
                 : decodeXmlEntities(v ?? "");
-        const cells = grid[row] ?? [];
-        grid[row] = cells;
-        cells[column] = value;
+        let cells = grid.get(row);
+        if (!cells) {
+          cells = new Map();
+          grid.set(row, cells);
+        }
+        cells.set(column, value);
+        if (row > maxRow) maxRow = row;
+        if (column > maxCol) maxCol = column;
       }
-      const width = Math.max(0, ...grid.map((r) => r?.length ?? 0));
-      const rows = Array.from(grid, (r) => Array.from({ length: width }, (_, i) => r?.[i] ?? ""));
-      const csv = rows.length ? tableToCsv(rows[0] ?? [], rows.slice(1)) : "(empty)";
+      let csv: string;
+      if (maxRow < 0) {
+        csv = "(empty)";
+      } else {
+        const emptyRow = maxCol > 0 ? ",".repeat(maxCol) : "";
+        const lines: string[] = new Array(maxRow + 1);
+        for (let r = 0; r <= maxRow; r++) {
+          const rowMap = grid.get(r);
+          if (!rowMap || rowMap.size === 0) {
+            lines[r] = emptyRow;
+            continue;
+          }
+          let sorted = true;
+          let lastCol = -1;
+          for (const col of rowMap.keys()) {
+            if (col < lastCol) {
+              sorted = false;
+              break;
+            }
+            lastCol = col;
+          }
+          const entries = sorted ? rowMap : [...rowMap.entries()].sort((a, b) => a[0] - b[0]);
+          let line = "";
+          let prev = -1;
+          for (const [col, val] of entries) {
+            const commas = prev < 0 ? col : col - prev;
+            if (commas === 1) line += ",";
+            else if (commas > 1) line += ",".repeat(commas);
+            line += csvCell(val);
+            prev = col;
+          }
+          const tail = maxCol - prev;
+          if (tail === 1) line += ",";
+          else if (tail > 1) line += ",".repeat(tail);
+          lines[r] = line;
+        }
+        csv = lines.join("\r\n");
+      }
       return `## Sheet: ${name}\n${csv}${cut ? `\n[Only the first ${SHEET_ROWS_MAX} rows are shown.]` : ""}`;
     })
     .join("\n\n");

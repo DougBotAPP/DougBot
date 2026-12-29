@@ -1,4 +1,3 @@
-import { gunzipSync } from "node:zlib";
 import { DELETE_BRANCHES_POINTER, NO_TERMINAL_COMMANDS, otherBranchPointer } from "@dougbot/adapters/command-policy";
 import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
@@ -180,42 +179,57 @@ function capped(body: ReadableStream<Uint8Array>, max: number) {
   );
 }
 
+async function readStreamCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export async function readBody(req: Request, max: number) {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (!Number.isFinite(declared) || declared < 0 || declared > max) return null;
-  const reader = req.body?.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  if (reader) {
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > max) {
-          void reader.cancel().catch(() => undefined);
-          return null;
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-  }
-  const raw = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    raw.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
   if ((req.headers.get("content-encoding") ?? "").toLowerCase() === "gzip") {
-    try {
-      return new Uint8Array(gunzipSync(raw, { maxOutputLength: max }));
-    } catch {
-      return null;
-    }
+    if (!req.body) return null;
+    let wire = 0;
+    const wireCap = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(chunk, controller) {
+        wire += chunk.byteLength;
+        if (wire > max) controller.error(new Error("request larger than the limit"));
+        else controller.enqueue(chunk);
+      },
+    });
+    const inflated = await readStreamCapped(
+      req.body.pipeThrough(wireCap).pipeThrough(new DecompressionStream("gzip")),
+      max,
+    );
+    return wire > 0 ? inflated : null;
   }
-  return raw;
+  if (!req.body) return new Uint8Array(0);
+  return readStreamCapped(req.body, max);
 }
 
 /**

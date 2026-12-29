@@ -593,15 +593,20 @@ export async function loadImportState(
   const agentById = new Map(agentRows.map((a) => [a.id, a]));
   // A note merged or archived by memory upkeep still counts as there; only a deleted one is gone.
   // A channel made private since is no longer the import's to put agents in.
+  const liveSkillIds = new Set(skillRows.filter((s) => s.deletedAt === null).map((s) => s.id));
+  const liveChannelIds = new Set(
+    channelRows
+      .filter((c) => c.archivedAt === null && c.kind === "channel" && c.visibility === "public")
+      .map((c) => c.id),
+  );
+  const liveRoutineIds = new Set(routineRows.filter((r) => r.deletedAt === null).map((r) => r.id));
+  const liveNoteIds = new Set(noteRows.map((n) => n.id));
   const live: Record<ImportItemKind, (id: string) => boolean> = {
     agent: (id) => agentById.get(id)?.archivedAt === null,
-    skill: (id) => skillRows.some((s) => s.id === id && s.deletedAt === null),
-    channel: (id) =>
-      channelRows.some(
-        (c) => c.id === id && c.archivedAt === null && c.kind === "channel" && c.visibility === "public",
-      ),
-    routine: (id) => routineRows.some((r) => r.id === id && r.deletedAt === null),
-    note: (id) => noteRows.some((n) => n.id === id),
+    skill: (id) => liveSkillIds.has(id),
+    channel: (id) => liveChannelIds.has(id),
+    routine: (id) => liveRoutineIds.has(id),
+    note: (id) => liveNoteIds.has(id),
   };
   return {
     made: new Map(
@@ -866,8 +871,18 @@ export async function applyImport(
           eq(schema.agentSkills.enabled, true),
         ),
       );
+    const onByAgent = new Map<string, Set<string>>();
+    for (const r of on) {
+      let set = onByAgent.get(r.agentId);
+      if (!set) {
+        set = new Set();
+        onByAgent.set(r.agentId, set);
+      }
+      set.add(r.skillId);
+    }
     for (const [agentId, skillIds] of wanted) {
-      const off = skillIds.filter((id) => !on.some((r) => r.agentId === agentId && r.skillId === id));
+      const enabled = onByAgent.get(agentId);
+      const off = enabled ? skillIds.filter((id) => !enabled.has(id)) : skillIds;
       if (off.length > 0) {
         await setAgentSkills(
           db,

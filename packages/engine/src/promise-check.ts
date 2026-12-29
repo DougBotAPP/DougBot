@@ -129,13 +129,20 @@ function quieterDay(
   return null;
 }
 
+const VALID_ZONES = new Map<string, boolean>();
+
 function validZone(timezone: string) {
+  const cached = VALID_ZONES.get(timezone);
+  if (cached !== undefined) return cached;
+  let ok: boolean;
   try {
     new Intl.DateTimeFormat("en", { timeZone: timezone });
-    return true;
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  if (VALID_ZONES.size < 256) VALID_ZONES.set(timezone, ok);
+  return ok;
 }
 
 /**

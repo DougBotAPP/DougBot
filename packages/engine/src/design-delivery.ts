@@ -498,14 +498,18 @@ async function keepFilesOnCard(
   cardId: string | null,
   artifactIds: string[],
   by?: string,
-) {
-  if (!cardId || artifactIds.length === 0) return;
-  if (typeof portal.cards !== "function" || typeof portal.updateCard !== "function") return;
-  const card = (await portal.cards(client).catch(() => [])).find((c) => c.id === cardId);
-  if (!card || !Array.isArray(card.files)) return;
+  knownCard?: PortalCard | null,
+): Promise<PortalCard | null> {
+  if (!cardId || artifactIds.length === 0) return knownCard ?? null;
+  if (typeof portal.cards !== "function" || typeof portal.updateCard !== "function") return knownCard ?? null;
+  const card =
+    knownCard !== undefined
+      ? knownCard
+      : ((await portal.cards(client).catch(() => [])).find((c) => c.id === cardId) ?? null);
+  if (!card || !Array.isArray(card.files)) return card;
   const have = new Set(card.files.map((f) => f.id));
   const missingIds = artifactIds.filter((id) => !have.has(id));
-  if (missingIds.length === 0) return;
+  if (missingIds.length === 0) return card;
   const uuidIds = missingIds.filter((id) => UUID_RE.test(id));
   const names = new Map<string, string>();
   const EXT = /\.[a-z0-9]{2,5}$/i;
@@ -527,6 +531,7 @@ async function keepFilesOnCard(
   }
   const next = [...card.files, ...missingIds.map((id) => ({ id, name: names.get(id) ?? "" }))];
   await portal.updateCard(card.id, { files: next }, by);
+  return card;
 }
 
 /**
@@ -543,9 +548,10 @@ export async function attachCoverToPendingVideoReview(
   if (ref.cardId) clauses.push(eq(videoReviews.portalCard, ref.cardId));
   if (ref.taskId && UUID_RE.test(ref.taskId)) clauses.push(eq(videoReviews.taskId, ref.taskId));
   if (clauses.length === 0) return 0;
-  const rows = await db
-    .select({ id: videoReviews.id, post: videoReviews.post })
-    .from(videoReviews)
+  const patch = JSON.stringify({ cover: coverArtifactId, coverOk: true, noCover: false });
+  const updated = await db
+    .update(videoReviews)
+    .set({ post: sql`coalesce(${videoReviews.post}, '{}'::jsonb) || ${patch}::jsonb` })
     .where(
       and(
         eq(videoReviews.orgId, orgId),
@@ -553,17 +559,9 @@ export async function attachCoverToPendingVideoReview(
         isNull(videoReviews.delivery),
         clauses.length === 1 ? clauses[0] : or(...clauses),
       ),
-    );
-  let updated = 0;
-  for (const row of rows) {
-    const post = (row.post ?? {}) as NonNullable<typeof videoReviews.$inferSelect.post>;
-    await db
-      .update(videoReviews)
-      .set({ post: { ...post, cover: coverArtifactId, coverOk: true, noCover: false } })
-      .where(eq(videoReviews.id, row.id));
-    updated++;
-  }
-  return updated;
+    )
+    .returning({ id: videoReviews.id });
+  return updated.length;
 }
 
 /**
@@ -593,7 +591,8 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
   const by = decider?.name ?? undefined;
   const plan = await inspectDesignDelivery({ db: deps.db, portal }, review, pages.length).catch(() => null);
   const cardId = plan?.cardId ?? review.portalCard;
-  await keepFilesOnCard(
+  const knownCard = plan ? plan.card : undefined;
+  const resolvedCard = await keepFilesOnCard(
     deps.db,
     portal,
     review.orgId,
@@ -601,7 +600,8 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
     cardId,
     pages.map((p) => p.artifactId),
     by,
-  ).catch(() => undefined);
+    knownCard,
+  ).catch(() => knownCard);
   const cover = pages.length === 1 ? pages[0]?.artifactId : undefined;
   if (cover && (plan?.kind === "reel_cover_no_video" || plan?.kind === "reel_with_video")) {
     await attachCoverToPendingVideoReview(deps.db, review.orgId, { cardId, taskId: review.taskId }, cover).catch(
@@ -610,7 +610,10 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
   }
   const caption = review.post?.caption?.trim();
   if (caption && cardId) {
-    const card = (await portal.cards(client).catch(() => [] as PortalCard[])).find((c) => c.id === cardId);
+    const card =
+      resolvedCard !== undefined
+        ? resolvedCard
+        : (await portal.cards(client).catch(() => [] as PortalCard[])).find((c) => c.id === cardId);
     if (card && (card.caption ?? "").trim() !== caption) {
       await portal.updateCard(card.id, { caption }, by).catch(() => undefined);
     }

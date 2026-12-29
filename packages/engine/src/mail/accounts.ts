@@ -28,6 +28,7 @@ import {
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { mapLimit } from "../batches";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
 import { connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
@@ -894,11 +895,19 @@ export async function forgetAtComposio(
   triggerIds: string[],
   revoke = true,
 ) {
-  const failures: unknown[] = [];
-  for (const id of triggerIds) await client.deleteTrigger(id).catch((error: unknown) => failures.push(error));
-  if (externalAccountId)
-    await client.deleteConnectedAccount(externalAccountId, { revoke }).catch((error: unknown) => failures.push(error));
-  if (failures.length > 0) throw failures[0];
+  const results = await mapLimit(triggerIds, 8, (id) =>
+    client.deleteTrigger(id).then(
+      () => null,
+      (error: unknown) => ({ error }),
+    ),
+  );
+  let firstFailure: { error: unknown } | null = results.find((r) => r !== null) ?? null;
+  if (externalAccountId) {
+    await client.deleteConnectedAccount(externalAccountId, { revoke }).catch((error: unknown) => {
+      if (!firstFailure) firstFailure = { error };
+    });
+  }
+  if (firstFailure) throw firstFailure.error;
 }
 
 /** The toolkits behind the same Google or Microsoft app as a mailbox's, which may share its grant. */

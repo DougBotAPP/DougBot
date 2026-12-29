@@ -129,28 +129,61 @@ function allShapes(root: Element | null): Element[] {
   return out;
 }
 
+interface PlaceholderIndex {
+  byIdx: Map<string, Element>;
+  byExactType: Map<string, Element>;
+  byMasterType: Map<string, Element>;
+}
+
+const placeholderIndexCache = new WeakMap<Element, PlaceholderIndex>();
+
+function placeholderIndex(root: Element): PlaceholderIndex {
+  let index = placeholderIndexCache.get(root);
+  if (!index) {
+    const byIdx = new Map<string, Element>();
+    const byExactType = new Map<string, Element>();
+    const byMasterType = new Map<string, Element>();
+    for (const s of allShapes(root)) {
+      const p = placeholderOf(s);
+      if (!p) continue;
+      if (p.idx !== null && !byIdx.has(p.idx)) byIdx.set(p.idx, s);
+      if (!byExactType.has(p.type)) byExactType.set(p.type, s);
+      const mt = masterType(p.type);
+      if (!byMasterType.has(mt)) byMasterType.set(mt, s);
+    }
+    index = { byIdx, byExactType, byMasterType };
+    placeholderIndexCache.set(root, index);
+  }
+  return index;
+}
+
+function hasSlideNumField(el: Element | null): boolean {
+  if (!el) return false;
+  if (nameOf(el) === "fld" && attr(el, "type") === "slidenum") return true;
+  for (const child of kids(el)) {
+    if (hasSlideNumField(child)) return true;
+  }
+  return false;
+}
+
 function findPlaceholder(
   root: Element | null,
   ph: { type: string; idx: string | null },
   byType: boolean,
 ): Element | null {
-  const shapes = allShapes(root).filter((s) => placeholderOf(s) !== null);
+  if (!root) return null;
+  const index = placeholderIndex(root);
   if (!byType && ph.idx !== null) {
-    const same = shapes.find((s) => placeholderOf(s)?.idx === ph.idx);
+    const same = index.byIdx.get(ph.idx);
     if (same) return same;
   }
-  const wanted = byType ? masterType(ph.type) : ph.type;
-  return (
-    shapes.find((s) => {
-      const p = placeholderOf(s) as { type: string };
-      return (byType ? masterType(p.type) : p.type) === wanted;
-    }) ?? null
-  );
+  return byType ? (index.byMasterType.get(masterType(ph.type)) ?? null) : (index.byExactType.get(ph.type) ?? null);
 }
 
 class DeckReader {
   private readonly media: DeckData["media"] = {};
   private readonly mediaByPath = new Map<string, string | null>();
+  private readonly decorCache = new Map<string, DeckElementData[] | null>();
   private readonly theme: Theme;
   private readonly scale: number;
   private readonly defaultTextStyle: Element | null;
@@ -815,6 +848,43 @@ class DeckReader {
     }
   }
 
+  /** Static master/layout decor behind each slide, cached per part unless it holds a slide-number field. */
+  private appendDecor(
+    cacheKey: string,
+    tree: Element | null,
+    ctx: PartContext,
+    chain: Chain,
+    elements: DeckElementData[],
+    slideNumber: number,
+    bodies: { n: number },
+  ): void {
+    if (elements.length >= ELEMENTS_MAX) return;
+    if (this.decorCache.has(cacheKey)) {
+      const cached = this.decorCache.get(cacheKey);
+      if (cached !== null && cached !== undefined) {
+        for (const el of cached) {
+          if (elements.length >= ELEMENTS_MAX) break;
+          elements.push(el);
+        }
+        return;
+      }
+      this.elementsOf(tree, ctx, chain, IDENTITY, elements, { slideNumber, placeholders: false, bodies });
+      return;
+    }
+    if (hasSlideNumField(tree)) {
+      this.decorCache.set(cacheKey, null);
+      this.elementsOf(tree, ctx, chain, IDENTITY, elements, { slideNumber, placeholders: false, bodies });
+      return;
+    }
+    const built: DeckElementData[] = [];
+    this.elementsOf(tree, ctx, chain, IDENTITY, built, { slideNumber: 0, placeholders: false, bodies: { n: 0 } });
+    this.decorCache.set(cacheKey, built);
+    for (const el of built) {
+      if (elements.length >= ELEMENTS_MAX) break;
+      elements.push(el);
+    }
+  }
+
   slide(part: string, number: number): DeckSlideData {
     const root = this.pkg.xml(part);
     if (!root) throw officeUnreadable(`${part} is missing`);
@@ -841,20 +911,26 @@ class DeckReader {
     // What the master and the layout draw behind the slide (unless the slide or the layout hides it).
     const showMaster = attr(root, "showMasterSp") !== "0" && attr(layoutRoot, "showMasterSp") !== "0";
     if (chain.master && showMaster) {
-      const tree = dig(chain.master.root, "cSld", "spTree");
-      this.elementsOf(tree, chain.master.ctx, { master: chain.master, layout: null }, IDENTITY, elements, {
-        slideNumber: number,
-        placeholders: false,
+      this.appendDecor(
+        `m:${chain.master.ctx.part}`,
+        dig(chain.master.root, "cSld", "spTree"),
+        chain.master.ctx,
+        { master: chain.master, layout: null },
+        elements,
+        number,
         bodies,
-      });
+      );
     }
     if (chain.layout && attr(root, "showMasterSp") !== "0") {
-      const tree = dig(chain.layout.root, "cSld", "spTree");
-      this.elementsOf(tree, chain.layout.ctx, { master: chain.master, layout: null }, IDENTITY, elements, {
-        slideNumber: number,
-        placeholders: false,
+      this.appendDecor(
+        `l:${chain.layout.ctx.part}|${chain.master?.ctx.part ?? ""}`,
+        dig(chain.layout.root, "cSld", "spTree"),
+        chain.layout.ctx,
+        { master: chain.master, layout: null },
+        elements,
+        number,
         bodies,
-      });
+      );
     }
     this.elementsOf(dig(root, "cSld", "spTree"), ctx, chain, IDENTITY, elements, {
       slideNumber: number,

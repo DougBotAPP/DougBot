@@ -279,33 +279,146 @@ const termsOf = (s: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length > 1);
 
+interface PreparedAudioEntry {
+  entry: AudioBankEntry;
+  category: string;
+  mood: string;
+  tags: Set<string>;
+  wordHaystack: string;
+}
+
+interface PreparedAudioIndex {
+  entriesRef: AudioBankEntry[];
+  length: number;
+  all: PreparedAudioEntry[];
+  sfx: PreparedAudioEntry[];
+  music: PreparedAudioEntry[];
+  byCategory: Map<string, PreparedAudioEntry[]>;
+}
+
+const preparedIndexCache = new WeakMap<AudioBankIndex, PreparedAudioIndex>();
+
+function prepareAudioIndex(index: AudioBankIndex): PreparedAudioIndex {
+  const cached = preparedIndexCache.get(index);
+  if (cached && cached.entriesRef === index.entries && cached.length === index.entries.length) return cached;
+  const all: PreparedAudioEntry[] = index.entries.map((entry) => {
+    const words = [...new Set(termsOf(`${entry.title} ${entry.category} ${entry.mood ?? ""} ${entry.tags.join(" ")}`))];
+    return {
+      entry,
+      category: fold(entry.category),
+      mood: entry.mood ? fold(entry.mood) : "",
+      tags: new Set(entry.tags.map(fold)),
+      wordHaystack: words.length > 0 ? ` ${words.join(" ")}` : "",
+    };
+  });
+  // Pre-sort once by the exact tie-breaker order so search can bucket by score and exit early.
+  all.sort((a, b) => a.entry.title.localeCompare(b.entry.title) || a.entry.id.localeCompare(b.entry.id));
+  const sfx: PreparedAudioEntry[] = [];
+  const music: PreparedAudioEntry[] = [];
+  const byCategory = new Map<string, PreparedAudioEntry[]>();
+  for (const p of all) {
+    if (p.entry.kind === "sfx") sfx.push(p);
+    else music.push(p);
+    let bucket = byCategory.get(p.category);
+    if (!bucket) {
+      bucket = [];
+      byCategory.set(p.category, bucket);
+    }
+    bucket.push(p);
+  }
+  const built: PreparedAudioIndex = {
+    entriesRef: index.entries,
+    length: index.entries.length,
+    all,
+    sfx,
+    music,
+    byCategory,
+  };
+  preparedIndexCache.set(index, built);
+  return built;
+}
+
 /** The entries a query matches, best first: every filter holds, then the most query words met. */
 export function searchAudioBank(index: AudioBankIndex, q: AudioBankQuery): AudioBankEntry[] {
+  const prepared = prepareAudioIndex(index);
   const kind = q.kind && q.kind !== "all" ? q.kind : null;
   const category = q.category ? fold(q.category.trim()) : null;
   const mood = q.mood ? fold(q.mood.trim()) : null;
-  const excluded = new Set(q.excludeIds ?? []);
-  const terms = termsOf(q.query ?? "");
+  const excluded = q.excludeIds && q.excludeIds.length > 0 ? new Set(q.excludeIds) : null;
+  const terms = q.query ? termsOf(q.query) : [];
   const limit = Math.max(1, Math.min(25, Math.floor(q.limit ?? 8)));
-  const scored: { entry: AudioBankEntry; score: number }[] = [];
-  for (const entry of index.entries) {
-    if (excluded.has(entry.id)) continue;
-    if (kind && entry.kind !== kind) continue;
-    if (category && fold(entry.category) !== category) continue;
-    if (mood && !(entry.mood && fold(entry.mood).includes(mood)) && !entry.tags.some((t) => fold(t) === mood)) continue;
-    if (q.maxDurationMs !== undefined && entry.durationMs > q.maxDurationMs) continue;
-    let score = 0;
-    if (terms.length > 0) {
-      const words = new Set(termsOf(`${entry.title} ${entry.category} ${entry.mood ?? ""} ${entry.tags.join(" ")}`));
-      for (const t of terms) if (words.has(t) || [...words].some((w) => w.startsWith(t))) score++;
-      if (score === 0) continue;
+  const maxDuration = q.maxDurationMs;
+  const candidates = category
+    ? (prepared.byCategory.get(category) ?? [])
+    : kind === "sfx"
+      ? prepared.sfx
+      : kind === "music"
+        ? prepared.music
+        : prepared.all;
+  const checkKind = category !== null && kind !== null;
+
+  if (terms.length === 0) {
+    const out: AudioBankEntry[] = [];
+    for (const p of candidates) {
+      const e = p.entry;
+      if (excluded?.has(e.id)) continue;
+      if (checkKind && e.kind !== kind) continue;
+      if (mood && !p.mood?.includes(mood) && !p.tags.has(mood)) continue;
+      if (maxDuration !== undefined && e.durationMs > maxDuration) continue;
+      out.push(e);
+      if (out.length === limit) break;
     }
-    scored.push({ entry, score });
+    return out;
   }
-  scored.sort(
-    (a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title) || a.entry.id.localeCompare(b.entry.id),
-  );
-  return scored.slice(0, limit).map((s) => s.entry);
+
+  const needles = terms.map((t) => ` ${t}`);
+  const maxScore = needles.length;
+  if (maxScore === 1) {
+    const needle = needles[0] ?? "";
+    const out: AudioBankEntry[] = [];
+    for (const p of candidates) {
+      const e = p.entry;
+      if (excluded?.has(e.id)) continue;
+      if (checkKind && e.kind !== kind) continue;
+      if (mood && !p.mood?.includes(mood) && !p.tags.has(mood)) continue;
+      if (maxDuration !== undefined && e.durationMs > maxDuration) continue;
+      if (!p.wordHaystack.includes(needle)) continue;
+      out.push(e);
+      if (out.length === limit) break;
+    }
+    return out;
+  }
+
+  const buckets: AudioBankEntry[][] = Array.from({ length: maxScore + 1 }, () => []);
+  const topBucket = buckets[maxScore];
+  for (const p of candidates) {
+    const e = p.entry;
+    if (excluded?.has(e.id)) continue;
+    if (checkKind && e.kind !== kind) continue;
+    if (mood && !p.mood?.includes(mood) && !p.tags.has(mood)) continue;
+    if (maxDuration !== undefined && e.durationMs > maxDuration) continue;
+    let score = 0;
+    const hay = p.wordHaystack;
+    for (const needle of needles) {
+      if (hay.includes(needle)) score++;
+    }
+    if (score === 0) continue;
+    const bucket = buckets[score];
+    if (bucket && bucket.length < limit) {
+      bucket.push(e);
+      if (score === maxScore && topBucket && topBucket.length === limit) break;
+    }
+  }
+  const out: AudioBankEntry[] = [];
+  for (let s = maxScore; s >= 1 && out.length < limit; s--) {
+    const bucket = buckets[s];
+    if (!bucket) continue;
+    for (const e of bucket) {
+      out.push(e);
+      if (out.length === limit) break;
+    }
+  }
+  return out;
 }
 
 export const SEARCH_AUDIO_BANK_TOOL = "search_audio_bank";

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
+import { setClientProductName } from "@dougbot/i18n";
 import {
   createProductHelpToolSource,
   insertMessage,
@@ -147,5 +148,19 @@ describe("product_help: the help pages for agents", () => {
     expect(productHelpGuidance(true)).toContain("`offer_open_page`");
     expect(productHelpGuidance(false)).not.toContain("offer_open_page");
     expect(productHelpGuidance(false)).toContain("a server or a VPS is connected under Settings › Devices");
+  });
+
+  test("cached help index isolates runtime product brand changes", () => {
+    try {
+      const defaultOut = productHelp("download mac pc", "en", "selfhost", "run-on-your-computer");
+      expect(defaultOut).toContain("DougBot");
+      setClientProductName("AcmeDesk");
+      const brandedOut = productHelp("download mac pc", "en", "selfhost", "run-on-your-computer");
+      expect(brandedOut).toContain("AcmeDesk");
+      setClientProductName(null);
+      expect(productHelp("download mac pc", "en", "selfhost", "run-on-your-computer")).toBe(defaultOut);
+    } finally {
+      setClientProductName(null);
+    }
   });
 });

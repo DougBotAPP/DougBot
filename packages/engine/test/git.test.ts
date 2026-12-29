@@ -218,6 +218,73 @@ test("git request rejects compressed bodies above the expanded limit", async () 
   expect(await readBody(req, 1024)).toBeNull();
 });
 
+test("git request streams gzip bodies, enforces exact max, cancels bombs early and rejects malformed input", async () => {
+  const payload = new Uint8Array(4096);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 29 + 7) & 0xff;
+  const gz = gzipSync(payload);
+  // Chunked valid gzip at exact max boundary succeeds with identical bytes.
+  const chunked = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let off = 0; off < gz.length; off += 37) controller.enqueue(gz.subarray(off, off + 37));
+      controller.close();
+    },
+  });
+  const ok = await readBody(
+    new Request("https://agentes.test/api/git", {
+      method: "POST",
+      headers: { "content-encoding": "gzip" },
+      body: chunked,
+      duplex: "half",
+    } as RequestInit),
+    payload.byteLength,
+  );
+  expect(ok).toEqual(payload);
+  // One byte over inflated max is rejected.
+  expect(
+    await readBody(
+      new Request("https://agentes.test/api/git", {
+        method: "POST",
+        headers: { "content-encoding": "gzip" },
+        body: gz,
+      }),
+      payload.byteLength - 1,
+    ),
+  ).toBeNull();
+  // Wire overflow cancels the upstream reader before draining the whole stream.
+  let wireReads = 0;
+  const infinite = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      wireReads++;
+      controller.enqueue(new Uint8Array(64));
+    },
+  });
+  expect(
+    await readBody(
+      new Request("https://agentes.test/api/git", {
+        method: "POST",
+        headers: { "content-encoding": "gzip" },
+        body: infinite,
+        duplex: "half",
+      } as RequestInit),
+      128,
+    ),
+  ).toBeNull();
+  expect(wireReads).toBeLessThan(10);
+  // Corrupt, truncated and empty gzip bodies are rejected cleanly.
+  for (const bad of [new Uint8Array(0), new Uint8Array([1, 2, 3, 4]), gz.subarray(0, 12)]) {
+    expect(
+      await readBody(
+        new Request("https://agentes.test/api/git", {
+          method: "POST",
+          headers: { "content-encoding": "gzip" },
+          body: bad,
+        }),
+        8192,
+      ),
+    ).toBeNull();
+  }
+});
+
 // ── The proxy against a fake GitHub ──────────────────────────────────────────
 
 /** A branch on the fake GitHub: classic protection and the types of the ruleset rules that apply to it. */

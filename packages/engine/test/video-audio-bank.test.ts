@@ -337,4 +337,92 @@ describe("search_audio_bank", () => {
     await f.db.update(schema.agents).set({ houseTemplate: "sony" }).where(eq(schema.agents.id, f.agent.id));
     expect((await source.tools(runCtx)).map((t) => t.name)).toEqual([SEARCH_AUDIO_BANK_TOOL]);
   });
+
+  test("indexed search matches naive scoring, tie-breaking, filters and reacts to entry mutations", () => {
+    const fold = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    const naive = (
+      index: AudioBankIndex,
+      q: Parameters<typeof searchAudioBank>[1],
+    ): ReturnType<typeof searchAudioBank> => {
+      const excluded = new Set(q.excludeIds ?? []);
+      const category = q.category ? fold(q.category) : null;
+      const mood = q.mood ? fold(q.mood) : null;
+      const terms = fold(q.query ?? "")
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length > 1);
+      const limit = Math.max(1, Math.min(25, Math.floor(q.limit ?? 8)));
+      const hits: { entry: AudioBankIndex["entries"][number]; score: number }[] = [];
+      for (const e of index.entries) {
+        if (excluded.has(e.id)) continue;
+        if (q.kind && q.kind !== "all" && e.kind !== q.kind) continue;
+        if (category && fold(e.category) !== category) continue;
+        if (mood && !(e.mood && fold(e.mood).includes(mood)) && !e.tags.some((t) => fold(t) === mood)) continue;
+        if (q.maxDurationMs !== undefined && e.durationMs > q.maxDurationMs) continue;
+        let score = 0;
+        if (terms.length > 0) {
+          const words = new Set(
+            fold(`${e.title} ${e.category} ${e.mood ?? ""} ${e.tags.join(" ")}`)
+              .split(/[^\p{L}\p{N}]+/u)
+              .filter((w) => w.length > 1),
+          );
+          for (const t of terms) if (words.has(t) || [...words].some((w) => w.startsWith(t))) score++;
+          if (score === 0) continue;
+        }
+        hits.push({ entry: e, score });
+      }
+      hits.sort(
+        (a, b) =>
+          b.score - a.score || a.entry.title.localeCompare(b.entry.title) || a.entry.id.localeCompare(b.entry.id),
+      );
+      return hits.slice(0, limit).map((h) => h.entry);
+    };
+
+    const categories = ["whoosh", "riser", "impact", "paper"];
+    const moods = ["tenso", "quente", "suave"];
+    const entries: AudioBankIndex["entries"] = Array.from({ length: 120 }, (_, i) => ({
+      id: `entry-${String((i * 37) % 120).padStart(3, "0")}`,
+      kind: i % 3 === 0 ? "music" : "sfx",
+      title: `${categories[i % categories.length]} ${i % 5 === 0 ? "Transição Rápida" : "Editorial"} #${i}`,
+      category: categories[i % categories.length] ?? "sfx",
+      mood: i % 4 === 0 ? undefined : moods[i % moods.length],
+      tags: [moods[(i + 1) % moods.length] ?? "tenso", i % 2 === 0 ? "impacto-forte" : "leve"],
+      durationMs: 250 + (i % 7) * 100,
+      format: "wav",
+      sha256: "a".repeat(64),
+      path: `sfx/cat/f-${i}.wav`,
+      license: "cc0",
+    }));
+    const index: AudioBankIndex = { version: 1, entries };
+    const queries: Parameters<typeof searchAudioBank>[1][] = [
+      {},
+      { kind: "sfx", limit: 5 },
+      { kind: "music", category: "riser", limit: 4 },
+      { query: "transicao rapida", limit: 6 },
+      { query: "whoosh whoosh editorial", limit: 7 },
+      { query: "impacto", mood: "quente", maxDurationMs: 650, limit: 10 },
+      { query: "editorial", excludeIds: ["entry-000", "entry-037", "entry-074"], limit: 6 },
+      { query: "inexistente", limit: 5 },
+    ];
+    for (const q of queries) {
+      expect(searchAudioBank(index, q).map((e) => e.id)).toEqual(naive(index, q).map((e) => e.id));
+    }
+    // Mutating entries invalidates the prepared index cache.
+    index.entries.push({
+      id: "entry-000-new",
+      kind: "sfx",
+      title: "Relâmpago exclusivo",
+      category: "whoosh",
+      tags: ["relampago"],
+      durationMs: 100,
+      format: "wav",
+      sha256: "b".repeat(64),
+      path: "sfx/whoosh/new.wav",
+      license: "cc0",
+    });
+    expect(searchAudioBank(index, { query: "relampago" }).map((e) => e.id)).toEqual(["entry-000-new"]);
+  });
 });

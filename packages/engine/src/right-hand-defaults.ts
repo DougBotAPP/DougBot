@@ -28,48 +28,58 @@ export const RIGHT_HAND_HOUSE_SKILLS = ["resolver"] as const;
 
 const { agents, agentSkills, organizations, skills } = schema;
 
+const ENSURE_BATCH = 200;
+
+function availableHouseSkills() {
+  const all = dougSkills();
+  const out: {
+    slug: (typeof RIGHT_HAND_HOUSE_SKILLS)[number];
+    description: string;
+    metadata: Record<string, unknown>;
+  }[] = [];
+  for (const slug of RIGHT_HAND_HOUSE_SKILLS) {
+    // Without its text (a self-hosted server, doug-0063 §5) the skill would open empty: it is not given.
+    if (!dougSkillHere(slug)) continue;
+    const house = all.get(slug);
+    if (!house) continue;
+    out.push({ slug, description: house.description, metadata: house.metadata });
+  }
+  return out;
+}
+
 /**
  * Gives this right hand its house skills, as the workspace's own: each one the workspace never had a team skill of
  * that name (live or deleted) is made and turned on for it. No audit row: they come with the right hand, as it comes
  * with the workspace. Returns how many it made.
  */
 export async function giveRightHandSkills(db: Executor, orgId: string, agentId: string): Promise<number> {
-  let made = 0;
-  for (const slug of RIGHT_HAND_HOUSE_SKILLS) {
-    // Without its text (a self-hosted server, doug-0063 §5) the skill would open empty: it is not given.
-    if (!dougSkillHere(slug)) continue;
-    const house = dougSkills().get(slug);
-    if (!house) continue;
-    const [had] = await db
-      .select({ id: skills.id })
-      .from(skills)
-      .where(and(eq(skills.orgId, orgId), eq(skills.slug, slug), isNull(skills.ownerUserId)))
-      .limit(1);
-    if (had) continue;
-    const [row] = await db
-      .insert(skills)
-      .values({
+  const houseList = availableHouseSkills();
+  if (houseList.length === 0) return 0;
+  const inserted = await db
+    .insert(skills)
+    .values(
+      houseList.map((h) => ({
         orgId,
-        slug,
-        name: slug,
-        description: house.description,
+        slug: h.slug,
+        name: h.slug,
+        description: h.description,
         // Its text stays the house's (docs/adr/doug-0063-protected-house-material.md): the row keeps the slug.
         body: "",
-        houseSkill: slug,
-        metadata: house.metadata,
+        houseSkill: h.slug,
+        metadata: h.metadata,
         source: "manual",
-      })
-      .onConflictDoNothing()
-      .returning({ id: skills.id });
-    if (!row) continue;
-    await db.insert(agentSkills).values({ orgId, agentId, skillId: row.id, enabled: true }).onConflictDoNothing();
-    made++;
-  }
-  if (made > 0) {
-    caches.orgResources.delete(`${orgId}:houseSkills`);
-    caches.orgResources.delete(`${orgId}:skills`);
-  }
-  return made;
+      })),
+    )
+    .onConflictDoNothing()
+    .returning({ id: skills.id });
+  if (inserted.length === 0) return 0;
+  await db
+    .insert(agentSkills)
+    .values(inserted.map((row) => ({ orgId, agentId, skillId: row.id, enabled: true })))
+    .onConflictDoNothing();
+  caches.orgResources.delete(`${orgId}:houseSkills`);
+  caches.orgResources.delete(`${orgId}:skills`);
+  return inserted.length;
 }
 
 /**
@@ -78,6 +88,8 @@ export async function giveRightHandSkills(db: Executor, orgId: string, agentId: 
  * its rondas, gives them to the ones made before and to any that skipped it. Returns how many skills it made.
  */
 export async function ensureRightHandSkills(db: Database): Promise<number> {
+  const houseList = availableHouseSkills();
+  if (houseList.length === 0) return 0;
   const slugs = sql.join(
     RIGHT_HAND_HOUSE_SKILLS.map((s) => sql`${s}`),
     sql`, `,
@@ -96,7 +108,49 @@ export async function ensureRightHandSkills(db: Database): Promise<number> {
           and s.slug in (${slugs})) < ${RIGHT_HAND_HOUSE_SKILLS.length}`,
       ),
     );
-  let made = 0;
-  for (const hand of hands) made += await db.transaction((tx) => giveRightHandSkills(tx, hand.orgId, hand.id));
+  if (hands.length === 0) return 0;
+  const agentByOrg = new Map<string, string>();
+  for (const hand of hands) {
+    if (!agentByOrg.has(hand.orgId)) agentByOrg.set(hand.orgId, hand.id);
+  }
+  const rowsToInsert = [...agentByOrg.keys()].flatMap((orgId) =>
+    houseList.map((h) => ({
+      orgId,
+      slug: h.slug,
+      name: h.slug,
+      description: h.description,
+      body: "",
+      houseSkill: h.slug,
+      metadata: h.metadata,
+      source: "manual",
+    })),
+  );
+  const touchedOrgs = new Set<string>();
+  const made = await db.transaction(async (tx) => {
+    let count = 0;
+    for (let i = 0; i < rowsToInsert.length; i += ENSURE_BATCH) {
+      const chunk = rowsToInsert.slice(i, i + ENSURE_BATCH);
+      const inserted = await tx
+        .insert(skills)
+        .values(chunk)
+        .onConflictDoNothing()
+        .returning({ id: skills.id, orgId: skills.orgId });
+      if (inserted.length === 0) continue;
+      const links = inserted.flatMap((row) => {
+        const agentId = agentByOrg.get(row.orgId);
+        return agentId ? [{ orgId: row.orgId, agentId, skillId: row.id, enabled: true }] : [];
+      });
+      if (links.length > 0) {
+        await tx.insert(agentSkills).values(links).onConflictDoNothing();
+      }
+      for (const row of inserted) touchedOrgs.add(row.orgId);
+      count += inserted.length;
+    }
+    return count;
+  });
+  for (const orgId of touchedOrgs) {
+    caches.orgResources.delete(`${orgId}:houseSkills`);
+    caches.orgResources.delete(`${orgId}:skills`);
+  }
   return made;
 }

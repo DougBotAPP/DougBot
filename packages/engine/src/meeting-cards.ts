@@ -78,7 +78,8 @@ const heading = (title: string, under: string) =>
     { size: 34, bold: true },
   )}${under ? text(FRAME.width - PAD, 74, clipWhole(under, 28), { size: 18, fill: MUTED, anchor: "end" }) : ""}`;
 
-const number = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(n);
+const NUMBER_FMT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const number = (n: number) => NUMBER_FMT.format(n);
 
 /** A widget's own data in a box; `null` data says it is still being made. */
 function widget(spec: WidgetSpec | null, x: number, y: number, w: number, h: number): string {
