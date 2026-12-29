@@ -2127,7 +2127,24 @@ async function runAction(
   }
 }
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const isAsciiAlnum = (code: number) => (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+
+/** Matches `(?:^|[^a-z0-9])@?<needle>(?:$|[^a-z0-9])` on normalized text without compiling a RegExp. */
+function hasWholeOwnerWord(haystack: string, needle: string): boolean {
+  let from = 0;
+  for (;;) {
+    const pos = haystack.indexOf(needle, from);
+    if (pos === -1) return false;
+    const end = pos + needle.length;
+    if (
+      (pos === 0 || !isAsciiAlnum(haystack.charCodeAt(pos - 1))) &&
+      (end === haystack.length || !isAsciiAlnum(haystack.charCodeAt(end)))
+    ) {
+      return true;
+    }
+    from = pos + 1;
+  }
+}
 
 /**
  * The producer a schedule's post names as its owner: its name or handle exactly, or as a whole word of the owner's
@@ -2145,13 +2162,18 @@ async function isIn(db: ContentPipelineDeps["db"], channelId: string, userId: st
 function ownerAgent(owner: string, candidates: readonly Producer[]): Producer | null {
   const said = plain(owner).replace(/^@/, "").trim();
   if (!said) return null;
+  const normalized: { producer: Producer; names: string[] }[] = [];
   for (const a of candidates) {
-    const names = [plain(a.name).trim(), plain(a.handle).replace(/^@/, "").trim()].filter((n) => n.length > 0);
-    if (names.some((n) => n === said)) return a;
+    const name = plain(a.name).trim();
+    const handle = plain(a.handle).replace(/^@/, "").trim();
+    if ((name.length > 0 && name === said) || (handle.length > 0 && handle === said)) return a;
+    const longNames: string[] = [];
+    if (name.length >= 3) longNames.push(name);
+    if (handle.length >= 3) longNames.push(handle);
+    if (longNames.length > 0) normalized.push({ producer: a, names: longNames });
   }
-  for (const a of candidates) {
-    const names = [plain(a.name).trim(), plain(a.handle).replace(/^@/, "").trim()].filter((n) => n.length >= 3);
-    if (names.some((n) => new RegExp(`(?:^|[^a-z0-9])@?${escapeRegex(n)}(?:$|[^a-z0-9])`).test(said))) return a;
+  for (const entry of normalized) {
+    if (entry.names.some((n) => hasWholeOwnerWord(said, n))) return entry.producer;
   }
   return null;
 }

@@ -4,7 +4,7 @@ import { and, asc, type Database, eq, inArray, isNull, lt, lte, ne, or, schema, 
 import { isPlaybook } from "../audience";
 import { groupBy } from "../groups";
 import { checkGuardrailPause } from "../guardrails";
-import { enqueue, enqueueMissing } from "../outbox";
+import { type EnqueueInput, enqueueMany, enqueueMissing } from "../outbox";
 import { enqueueIndexes } from "../search";
 import {
   accessSql,
@@ -25,7 +25,7 @@ import { candidatePool, decide, judgeRelations, kindFamily } from "./judgments";
 import { learnConfig } from "./learn";
 import { decayAgentSkills, promoteHowTos, shareAcrossAgents } from "./learned-skills";
 import { memoryReviewSettingsOf } from "./memory-review";
-import { proposeFromItem } from "./proposals";
+import { isPromotable, proposeFromItem } from "./proposals";
 import { REFLECT_DEFAULTS } from "./reflect";
 import { type ContextDeps, ensurePeriodSummary, judgeOf, summaryModelReady } from "./summaries";
 
@@ -186,6 +186,8 @@ async function mergeDuplicates(db: ContextDeps["db"], orgId: string, groups: Dup
   });
 }
 
+const PERIOD_SUMMARY_CONCURRENCY = 3;
+
 async function refreshSummaries(deps: ContextDeps, orgId: string, now: Date) {
   // Last week's summary per channel that was busy (≥ 30 messages).
   const weekStart = new Date(now.getTime() - 7 * 86_400_000);
@@ -202,9 +204,18 @@ async function refreshSummaries(deps: ContextDeps, orgId: string, now: Date) {
     )
     .groupBy(messages.channelId)
     .having(sql`count(*) >= 30`);
-  for (const c of busy) {
-    await ensurePeriodSummary(deps, orgId, c.channelId, { from: weekStart, to: now }).catch(() => null);
-  }
+  if (busy.length === 0) return;
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= busy.length) return;
+      const target = busy[i];
+      if (target)
+        await ensurePeriodSummary(deps, orgId, target.channelId, { from: weekStart, to: now }).catch(() => null);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PERIOD_SUMMARY_CONCURRENCY, busy.length) }, worker));
 }
 
 // Both daily passes respect the same holders, tabs, people and rule authors as memoryScope.
@@ -381,14 +392,19 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
       and(
         eq(contextItems.orgId, orgId),
         eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
         isNull(contextItems.proposedAt),
         eq(contextItems.trust, "high"),
         eq(contextItems.verified, true),
+        ne(contextItems.scopeType, "person"),
         inArray(contextItems.kind, ["lesson", "preference", "decision", "fact"]),
+        or(ne(contextItems.kind, "fact"), isNull(contextItems.agentId)),
       ),
     );
   // Nobody is asked to confirm the agent's own technical lessons (its playbook).
-  for (const item of candidates) if (!isPlaybook(item) && (await proposeFromItem(deps, item))) proposals++;
+  for (const item of candidates) {
+    if (!isPlaybook(item) && isPromotable(item) && (await proposeFromItem(deps, item))) proposals++;
+  }
   const skills = await promoteHowTos(deps, orgId, learnConfig(deps).skillAfter).catch(() => 0);
   const shared = await shareAcrossAgents(deps, orgId).catch(() => 0);
   const skillsArchived = await decayAgentSkills(deps, orgId, now).catch(() => 0);
@@ -581,6 +597,7 @@ export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()
   );
   // Per workspace, once a sweep: no model to reflect with, no job that would only fail (ADR 0167).
   const ready = new Map<string, boolean>();
+  const toEnqueue: EnqueueInput[] = [];
   for (const t of threads) {
     if (!t.threadId) continue;
     if (!ready.has(t.orgId)) {
@@ -592,13 +609,14 @@ export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()
     const state = states.get(t.threadId);
     if (state && (state.runs >= cfg.maxPerThread || (state.coveredUntil && state.coveredUntil >= new Date(t.last))))
       continue;
-    await enqueue(deps.db, {
+    toEnqueue.push({
       orgId: t.orgId,
       kind: "context.reflect",
       payload: { threadRootId: t.threadId },
       dedupeKey: `context.reflect:${t.threadId}:${new Date(t.last).getTime()}`,
     });
-    queued++;
   }
+  await enqueueMany(deps.db, toEnqueue);
+  queued = toEnqueue.length;
   return queued;
 }

@@ -44,8 +44,8 @@ import {
   looksLikeSecret,
   memorySnapshot,
   mergeEvidence,
+  normalizeSubject,
 } from "./items";
-import { overlap } from "./judgments";
 import { proposeSkillChange } from "./proposals";
 import {
   holdsPersonRules,
@@ -69,6 +69,21 @@ const {
   routines,
   channels,
 } = schema;
+
+const subjectTerms = (subjectKey: string) =>
+  new Set(
+    normalizeSubject(subjectKey)
+      .split(" ")
+      .filter((w) => w.length >= 3),
+  );
+
+const sharedTerms = (a: Set<string>, b: Set<string>) => {
+  if (a.size === 0 || b.size === 0) return 0;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  let inter = 0;
+  for (const w of small) if (big.has(w)) inter++;
+  return inter / small.size;
+};
 
 /** A run's context for receipts: the run, where it ran and what started it. */
 type RunCtx = Pick<ToolContext, "orgId" | "agentId" | "runId" | "channelId" | "triggerMessageId">;
@@ -720,6 +735,16 @@ export async function promoteHowTos(deps: ContextDeps, orgId: string, skillAfter
           negative.map((n) => n.id),
         ),
       );
+  const eligibleByAgent = new Map<string, { note: ContextItem; terms: Set<string> }[]>();
+  const termsByNoteId = new Map<string, Set<string>>();
+  for (const n of notes) {
+    if (!n.agentId || n.trust !== "high" || n.disputed || (byItem.get(n.id)?.negative ?? 0) !== 0) continue;
+    const entry = { note: n, terms: subjectTerms(n.subjectKey) };
+    termsByNoteId.set(n.id, entry.terms);
+    const bucket = eligibleByAgent.get(n.agentId);
+    if (bucket) bucket.push(entry);
+    else eligibleByAgent.set(n.agentId, [entry]);
+  }
   const done = new Set<string>();
   let promoted = 0;
   for (const note of notes) {
@@ -727,17 +752,18 @@ export async function promoteHowTos(deps: ContextDeps, orgId: string, skillAfter
     const t = byItem.get(note.id);
     if ((t?.negative ?? 0) > 0 || note.recurrence + 2 * (t?.positive ?? 0) < skillAfter) continue;
     if ((spreadOf.get(note.id) ?? 0) < SKILL_MIN_SPREAD) continue;
-    const cluster = notes.filter(
-      (n) =>
-        !done.has(n.id) &&
-        n.agentId === note.agentId &&
-        n.trust === "high" &&
-        !n.disputed &&
-        (byItem.get(n.id)?.negative ?? 0) === 0 &&
-        (n.id === note.id || overlap(n.subjectKey, note.subjectKey) >= SAME_PROCEDURE),
-    );
+    const agentId = note.agentId as string;
+    const bucket = eligibleByAgent.get(agentId) ?? [];
+    const seedTerms = termsByNoteId.get(note.id) ?? subjectTerms(note.subjectKey);
+    const cluster: ContextItem[] = [];
+    for (const candidate of bucket) {
+      if (done.has(candidate.note.id)) continue;
+      if (candidate.note.id === note.id || sharedTerms(candidate.terms, seedTerms) >= SAME_PROCEDURE) {
+        cluster.push(candidate.note);
+      }
+    }
     for (const n of cluster) done.add(n.id);
-    if (await promoteCluster(deps, orgId, note.agentId as string, cluster).catch(() => false)) promoted++;
+    if (await promoteCluster(deps, orgId, agentId, cluster).catch(() => false)) promoted++;
   }
   return promoted;
 }
