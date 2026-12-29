@@ -3679,6 +3679,20 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Additive partial and composite indexes for hot lookups, sweeps, and FK cascades.
+  `CREATE INDEX IF NOT EXISTS "machine_device_codes_machine_confirmed_idx" ON "machine_device_codes" ("machine_id") WHERE "status" = 'confirmed'`,
+  `CREATE INDEX IF NOT EXISTS "machine_phones_stuck_setup_idx" ON "machine_phones" ("state_since") WHERE "deleted_at" IS NULL AND "stuck_reported_at" IS NULL AND "state" IN ('needs_you', 'preparing')`,
+  `CREATE INDEX IF NOT EXISTS "company_requests_resend_token_idx" ON "company_requests" ("resend_token_hash") WHERE "resend_token_hash" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "company_requests_unconfirmed_sent_idx" ON "company_requests" ("confirm_sent_at") WHERE "confirmed_at" IS NULL AND "confirm_sent_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "app_tokens_parent_refresh_idx" ON "app_tokens" ("parent_id") WHERE "parent_id" IS NOT NULL AND "kind" = 'refresh'`,
+  `CREATE INDEX IF NOT EXISTS "agent_actions_for_you_idx" ON "agent_actions" ("org_id", "agent_id", "requested_by_user_id", "created_at") WHERE "undone_at" IS NULL AND "requested_by_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_retried_run_idx" ON "team_incidents" ("org_id", "retried_run_id", "created_at") WHERE "retried_run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "portal_client_links_client_created_idx" ON "portal_client_links" ("client_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "home_widget_requests_widget_kind_created_idx" ON "home_widget_requests" ("widget_id", "kind", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "home_widget_installs_widget_only_idx" ON "home_widget_installs" ("widget_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "home_widget_state_ops_widget_only_idx" ON "home_widget_state_ops" ("widget_id")`,
+  `CREATE INDEX IF NOT EXISTS "channel_permission_overrides_org_id_idx" ON "channel_permission_overrides" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_org_created_run_idx" ON "routine_runs" ("org_id", "created_at") WHERE "agent_run_id" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -159,6 +159,7 @@ export const homeWidgetStateOps = pgTable(
   (t) => [
     uniqueIndex("home_widget_state_ops_unique").on(t.orgId, t.widgetId, t.actorKey, t.opId),
     index("home_widget_state_ops_widget_idx").on(t.orgId, t.widgetId, t.receivedAt),
+    index("home_widget_state_ops_widget_only_idx").on(t.widgetId),
   ],
 );
 
@@ -198,6 +199,7 @@ export const homeWidgetInstalls = pgTable(
     uniqueIndex("home_widget_installs_token_hash").on(t.tokenHash),
     index("home_widget_installs_org_token_idx").on(t.orgId, t.tokenHash),
     index("home_widget_installs_widget_idx").on(t.orgId, t.widgetId),
+    index("home_widget_installs_widget_only_idx").on(t.widgetId, t.createdAt),
   ],
 );
 
@@ -226,7 +228,10 @@ export const homeWidgetRequests = pgTable(
     tokens: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("home_widget_requests_widget_idx").on(t.orgId, t.widgetId, t.kind, t.createdAt)],
+  (t) => [
+    index("home_widget_requests_widget_idx").on(t.orgId, t.widgetId, t.kind, t.createdAt),
+    index("home_widget_requests_widget_kind_created_idx").on(t.widgetId, t.kind, t.createdAt),
+  ],
 );
 
 export const homeWidgetRoutines = pgTable("home_widget_routines", {

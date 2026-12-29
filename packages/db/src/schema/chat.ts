@@ -205,6 +205,7 @@ export const channelPermissionOverrides = pgTable(
     }).onDelete("cascade"),
     unique().on(t.channelId, t.roleId),
     unique().on(t.channelId, t.userId),
+    index("channel_permission_overrides_org_id_idx").on(t.orgId),
     check("channel_permission_overrides_one_target", sql`(${t.roleId} is null) <> (${t.userId} is null)`),
     check(
       "channel_permission_overrides_keys",

@@ -145,6 +145,9 @@ export const appTokens = pgTable(
     index().on(t.grantId),
     index().on(t.familyId),
     index().on(t.requestId),
+    index("app_tokens_parent_refresh_idx")
+      .on(t.parentId)
+      .where(sql`${t.parentId} is not null and ${t.kind} = 'refresh'`),
   ],
 );
 
