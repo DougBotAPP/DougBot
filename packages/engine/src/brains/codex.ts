@@ -670,7 +670,7 @@ export function hubBrainLink(deps: {
       let streamEnded = false;
       let finalSeen = false;
       let wake: (() => void) | null = null;
-      const off = deps.pubsub.subscribe(brainTopic(request.runId), (e) => {
+      const onBrainFrame = (e: { type?: string; machineId?: string; event?: unknown }) => {
         if (e.machineId !== machineId) return;
         if (e.type === "brain.done") {
           streamEnded = true;
@@ -682,12 +682,17 @@ export function hubBrainLink(deps: {
         if (!event) return;
         if (event.type === "done" || event.type === "error") finalSeen = true;
         options.onEvent(event as BrainEvent);
-      });
+      };
+      const off = deps.pubsub.subscribe(brainTopic(request.runId), onBrainFrame);
       try {
         const reply = await deps.hub.call<"brain.turn">(
           machineId,
           { op: "brain.turn", ...request },
-          { signal: options.signal, ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}) },
+          {
+            signal: options.signal,
+            onBrainEvent: onBrainFrame,
+            ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}),
+          },
         );
         if (!streamEnded) {
           await new Promise<void>((resolve) => {
