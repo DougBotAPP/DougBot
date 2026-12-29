@@ -1,5 +1,5 @@
 import { and, asc, type Database, type Executor, eq, isNull, or, schema } from "@dougbot/db";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import type { ChannelOverride } from "./permissions";
 
 const { agents, channelMembers, channelPermissionOverrides, channels, orgRoles, organizationMembers, users } = schema;
@@ -79,6 +79,14 @@ export function getChannelOverridesCached(
   orgId: string,
   channelId: string,
 ): Promise<CachedChannelOverrideRow[]> {
+  if (cachesEnabled()) {
+    const direct = caches.channelOverrides.get(`${orgId}:${channelId}`) as CachedChannelOverrideRow[] | undefined;
+    if (direct !== undefined) return Promise.resolve(direct);
+    const orgAll = caches.channelOverrides.get(`${orgId}:all`);
+    if (orgAll instanceof Map) {
+      return Promise.resolve((orgAll.get(channelId) as CachedChannelOverrideRow[] | undefined) ?? []);
+    }
+  }
   return caches.channelOverrides.getOrLoad(`${orgId}:${channelId}`, () =>
     db
       .select({
