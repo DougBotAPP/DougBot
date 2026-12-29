@@ -243,6 +243,45 @@ test("feedback is local to the person, specialist and subject, with reset and an
   expect((await plan()).picks[0]?.digestOnly).toBe(true);
 });
 
+test("silence defers a bare notice, never work already prepared; dismissing defers both", async () => {
+  f = await setup();
+  const brief = await on();
+  const orgId = f.org.id,
+    userId = f.owner.id;
+  await updateProactivity(f.db, userId, orgId, anytime);
+  for (const key of ["a", "b", "c"]) expect((await claim(brief, signal(key))).kind).toBe("post");
+  await f.db.execute(sql`update proactive_initiatives set sent_at=now()-interval '3 days' where org_id=${orgId}`);
+  const send = async (key: string, localLine?: "first") => {
+    const proactive = await planInitiatives(f.db, {
+      orgId,
+      userId,
+      agentId: f.agent.id,
+      role: "",
+      now: new Date(),
+      settings: await proactiveSettings(f.db, orgId, userId),
+      signals: [signal(key)],
+      opening: false,
+    });
+    return f.db.transaction((tx) =>
+      claimInitiative(tx, {
+        orgId,
+        agentId: f.agent.id,
+        runId: crypto.randomUUID(),
+        brief,
+        event: { type: "ronda.changes", proactive },
+        text: `Preparado ${key}`,
+        signal: 1,
+        ...(localLine ? { localLine } : {}),
+        now: new Date(),
+      }),
+    );
+  };
+  expect((await send("notice", "first")).kind).toBe("quiet");
+  expect((await send("work")).kind).toBe("post");
+  await f.db.execute(sql`update proactive_initiatives set status='dismissed' where org_id=${orgId} and status='open'`);
+  expect((await send("after dismissals")).kind).toBe("quiet");
+});
+
 test("quiet hours wrap midnight, and repeated snoozes change only that time window", () => {
   const p = { ...DEFAULT_PROACTIVITY, startHour: 21, endHour: 6 };
   expect([20, 21, 0, 5, 6].map((h) => inProactiveWindow(p, h))).toEqual([false, true, true, true, false]);
