@@ -1022,41 +1022,107 @@ export function modelInfo(model: string): ModelInfo | undefined {
 export const listedModels = (): [string, ModelInfo][] => [...Object.entries(MODEL_CATALOG), ...listed];
 
 /** What may stand before a model's id in a provider's words ("models/gemini-…", "zai-org/GLM-…"). */
-const MODEL_PATH = "(?:(?:models|google|anthropic|openai|deepseek|zai-org|z-ai|moonshotai|minimax|xiaomi|meta)/)*";
+const MODEL_PATH_SEGMENTS = new Set([
+  "models",
+  "google",
+  "anthropic",
+  "openai",
+  "deepseek",
+  "zai-org",
+  "z-ai",
+  "moonshotai",
+  "minimax",
+  "xiaomi",
+  "meta",
+]);
+const WORD_OR_DASH = /[\w-]/;
 /**
  * An id of the big makers' families, known to the catalog or not: it carries a number or a model's word, so a page's
- * address ("gemini-api") and a program ("claude-code") are no model.
+ * address ("gemini-api") and a program ("claude-code") are no model. Matched without lookahead, then validated by
+ * `MODEL_FAMILY_MARK` in JS to avoid quadratic backtracking on long inputs.
  */
-const MODEL_FAMILY =
-  "(?:claude|gpt|gemini|deepseek)-(?=[a-z0-9.-]*?(?:\\d|\\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\\b))[a-z0-9]+(?:[.-][a-z0-9]+)*";
+const MODEL_FAMILY_RAW = "(?:claude|gpt|gemini|deepseek)-[a-z0-9]+(?:[.-][a-z0-9]+)*";
+const MODEL_FAMILY_MARK = /\d|\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\b/i;
 
 let modelNames: RegExp | undefined;
+let knownModelNames: RegExp | undefined;
 /** The catalog changed: its names are read again. */
 export const forgetModelNames = () => {
   modelNames = undefined;
+  knownModelNames = undefined;
 };
-const modelNamePattern = () => {
+const escapedCatalogNames = () => {
   const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
     const bare = id.slice(id.indexOf(":") + 1);
     return [id, bare, bare.slice(bare.lastIndexOf("/") + 1), model.label];
   });
   // The longest first: "Kimi K3.1 Pro" before "Kimi K3".
-  const names = [...new Set(known)]
+  return [...new Set(known)]
+    .filter(Boolean)
     .sort((a, b) => b.length - a.length)
     .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(
-    `(?<![\\w-])${MODEL_PATH}(?:${names.join("|")}|${MODEL_FAMILY})(?:\\[[a-z0-9]+\\])?(?![\\w-])`,
-    "gi",
-  );
 };
+const modelNamePatterns = () => {
+  if (!modelNames || !knownModelNames) {
+    const joined = escapedCatalogNames().join("|");
+    modelNames = new RegExp(`(?<![\\w-])(?:${joined}|(${MODEL_FAMILY_RAW}))(?:\\[[a-z0-9]+\\])?(?![\\w-])`, "gi");
+    knownModelNames = new RegExp(`(?<![\\w-])(?:${joined})(?:\\[[a-z0-9]+\\])?(?![\\w-])`, "gi");
+  }
+  return { all: modelNames, known: knownModelNames };
+};
+
+/** Walks back over any immediately preceding `MODEL_PATH` segments (`models/google/…`), respecting `(?<![\w-])`. */
+function stripLeadingModelPath(text: string, start: number, minStart: number): number {
+  let pos = start;
+  while (pos > minStart && text[pos - 1] === "/") {
+    const slash = pos - 1;
+    let segStart = slash;
+    while (segStart > minStart && slash - segStart <= 12 && WORD_OR_DASH.test(text[segStart - 1] ?? "")) {
+      segStart--;
+    }
+    if (segStart > 0 && WORD_OR_DASH.test(text[segStart - 1] ?? "")) break;
+    if (!MODEL_PATH_SEGMENTS.has(text.slice(segStart, slash).toLowerCase())) break;
+    pos = segStart;
+  }
+  return pos;
+}
 
 /**
  * A provider's words with no model named in them (docs/adr/doug-0122): the catalog's ids and names, and any id of the
  * big makers' families, each read as "…". The rest stays as said.
  */
 export function withoutModelNames(text: string): string {
-  modelNames ??= modelNamePattern();
-  return text.replace(modelNames, "…");
+  const { all, known } = modelNamePatterns();
+  all.lastIndex = 0;
+  let out = "";
+  let cursor = 0;
+  let knownExhausted = false;
+  for (let m = all.exec(text); m !== null; m = all.exec(text)) {
+    const family = m[1];
+    if (family !== undefined && !MODEL_FAMILY_MARK.test(family.slice(family.indexOf("-") + 1))) {
+      // A dot-joined non-model token ("claude-code.Kimi K3") may still hold a catalog name after a dot.
+      if (!knownExhausted) {
+        const dot = family.indexOf(".");
+        if (dot >= 0) {
+          known.lastIndex = m.index + dot + 1;
+          const km = known.exec(text);
+          if (!km) {
+            knownExhausted = true;
+          } else if (km.index < m.index + m[0].length) {
+            const start = stripLeadingModelPath(text, km.index, cursor);
+            out += `${text.slice(cursor, start)}…`;
+            cursor = km.index + km[0].length;
+            all.lastIndex = cursor;
+          }
+        }
+      }
+      continue;
+    }
+    const start = stripLeadingModelPath(text, m.index, cursor);
+    out += `${text.slice(cursor, start)}…`;
+    cursor = m.index + m[0].length;
+  }
+  return cursor === 0 ? text : out + text.slice(cursor);
 }
 
 /**

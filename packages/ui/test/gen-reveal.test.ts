@@ -122,6 +122,77 @@ test("a pass is the ordered dither of the picture's own levels, the same every t
   for (let n = 0; n < cols * rows; n++) expect(bit[n * 4 + 3]).toBe(255);
 });
 
+test("ditherPass histogram percentiles match full Float32Array sort bit-for-bit across all kinds and edge cases", () => {
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+  const GROUND = [22, 25, 28] as const;
+  const LIGHT = [223, 229, 234] as const;
+  const refDither = (rgba: ArrayLike<number>, cols: number, rows: number, kind: "bit" | "grey" | "few" | "many") => {
+    const count = cols * rows;
+    const light = new Float32Array(count);
+    for (let n = 0; n < count; n++)
+      light[n] = 0.3 * (rgba[n * 4] ?? 0) + 0.59 * (rgba[n * 4 + 1] ?? 0) + 0.11 * (rgba[n * 4 + 2] ?? 0);
+    const sorted = Float32Array.from(light).sort();
+    const lo = sorted[Math.floor(count * 0.02)] ?? 0;
+    const hi = sorted[Math.floor(count * 0.98)] ?? 255;
+    const span = Math.max(1, hi - lo);
+    const steps = kind === "bit" ? 1 : kind === "many" ? 6 : 3;
+    const out = new Uint8ClampedArray(count * 4);
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const n = j * cols + i;
+        const l = Math.max(0, Math.min(1, ((light[n] ?? 0) - lo) / span));
+        const q = Math.min(steps, Math.floor(l * steps + (BAYER[(j & 3) * 4 + (i & 3)] ?? 0.5))) / steps;
+        const k = n * 4;
+        if (kind === "bit") {
+          const c = q ? LIGHT : GROUND;
+          out[k] = c[0];
+          out[k + 1] = c[1];
+          out[k + 2] = c[2];
+        } else if (kind === "grey") {
+          const v = 22 + q * 210;
+          out[k] = v;
+          out[k + 1] = v + 4;
+          out[k + 2] = v + 8;
+        } else {
+          const f = (lo + q * span) / Math.max(1, light[n] ?? 0);
+          out[k] = (rgba[k] ?? 0) * f;
+          out[k + 1] = (rgba[k + 1] ?? 0) * f;
+          out[k + 2] = (rgba[k + 2] ?? 0) * f;
+        }
+        out[k + 3] = 255;
+      }
+    return out;
+  };
+
+  const varied = new Uint8ClampedArray(60 * 45 * 4);
+  for (let i = 0; i < 60 * 45; i++) {
+    varied[i * 4] = (i * 73) & 255;
+    varied[i * 4 + 1] = (i * 151) & 255;
+    varied[i * 4 + 2] = (i * 223) & 255;
+    varied[i * 4 + 3] = 255;
+  }
+  const flat = new Uint8ClampedArray(16 * 16 * 4);
+  for (let i = 0; i < 16 * 16; i++) flat.set([128, 128, 128, 255], i * 4);
+  const narrow = new Uint8ClampedArray(20 * 20 * 4);
+  for (let i = 0; i < 20 * 20; i++) narrow.set([100, 100 + (i % 2), 100, 255], i * 4);
+  const tiny = new Uint8ClampedArray([10, 20, 30, 255]);
+  const withNaN = [Number.NaN, 10, 20, 255, 200, 150, 100, 255, -5, 300, 50, 255, 0, 0, 0, 255];
+
+  const cases: [ArrayLike<number>, number, number][] = [
+    [varied, 60, 45],
+    [flat, 16, 16],
+    [narrow, 20, 20],
+    [tiny, 1, 1],
+    [new Uint8ClampedArray(0), 0, 0],
+    [withNaN, 2, 2],
+  ];
+  for (const [rgba, cols, rows] of cases) {
+    for (const kind of ["bit", "grey", "few", "many"] as const) {
+      expect(ditherPass(rgba, cols, rows, kind)).toEqual(refDither(rgba, cols, rows, kind));
+    }
+  }
+});
+
 test("the arrival opens, sweeps each pass down in turn, and ends on the photo", () => {
   expect(revealAt(0)).toEqual({ phase: "open", open: 0 });
   const first = revealAt(200);

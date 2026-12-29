@@ -298,6 +298,93 @@ export function passRows(cols: number, width: number, height: number): number {
   return Math.max(1, Math.round((cols * height) / Math.max(1, width)));
 }
 
+const ditherHist = new Uint32Array(256);
+let ditherLight = new Float32Array(0);
+
+/** Finds exact 2nd and 98th percentile values of `light[0..count)` via 256-bin histogram + sorting only target bin(s). */
+function lightBounds(light: Float32Array, count: number, outOfRange: boolean): [number, number] {
+  if (count <= 0) return [0, 255];
+  const loIdx = Math.floor(count * 0.02);
+  const hiIdx = Math.floor(count * 0.98);
+  if (outOfRange) {
+    const sorted = Float32Array.from(light.subarray(0, count)).sort();
+    return [sorted[loIdx] ?? 0, sorted[hiIdx] ?? 255];
+  }
+  let loBin = 0;
+  let loOff = loIdx;
+  let acc = 0;
+  for (let b = 0; b < 256; b++) {
+    const c = ditherHist[b] as number;
+    if (acc + c > loIdx) {
+      loBin = b;
+      loOff = loIdx - acc;
+      break;
+    }
+    acc += c;
+  }
+  let hiBin = loBin;
+  let hiOff = hiIdx - acc;
+  for (let b = loBin; b < 256; b++) {
+    const c = ditherHist[b] as number;
+    if (acc + c > hiIdx) {
+      hiBin = b;
+      hiOff = hiIdx - acc;
+      break;
+    }
+    acc += c;
+  }
+  if (loBin === hiBin) {
+    const len = ditherHist[loBin] as number;
+    const buf = new Float32Array(len);
+    let k = 0;
+    let first = 0;
+    let same = true;
+    for (let n = 0; n < count; n++) {
+      const lv = light[n] as number;
+      if ((lv | 0) === loBin) {
+        if (k === 0) first = lv;
+        else if (lv !== first) same = false;
+        buf[k++] = lv;
+      }
+    }
+    if (same) return [first, first];
+    buf.sort();
+    return [buf[loOff] ?? 0, buf[hiOff] ?? 255];
+  }
+  const loBuf = new Float32Array(ditherHist[loBin] as number);
+  const hiBuf = new Float32Array(ditherHist[hiBin] as number);
+  let lk = 0;
+  let hk = 0;
+  let loFirst = 0;
+  let hiFirst = 0;
+  let loSame = true;
+  let hiSame = true;
+  for (let n = 0; n < count; n++) {
+    const lv = light[n] as number;
+    const b = lv | 0;
+    if (b === loBin) {
+      if (lk === 0) loFirst = lv;
+      else if (lv !== loFirst) loSame = false;
+      loBuf[lk++] = lv;
+    } else if (b === hiBin) {
+      if (hk === 0) hiFirst = lv;
+      else if (lv !== hiFirst) hiSame = false;
+      hiBuf[hk++] = lv;
+    }
+  }
+  let lo = loFirst;
+  if (!loSame) {
+    loBuf.sort();
+    lo = loBuf[loOff] ?? 0;
+  }
+  let hi = hiFirst;
+  if (!hiSame) {
+    hiBuf.sort();
+    hi = hiBuf[hiOff] ?? 255;
+  }
+  return [lo, hi];
+}
+
 /**
  * One pass of a picture already sampled to `cols` by `rows` cells (RGBA, row by row): two tones, four greys, or the
  * cells' own colors with their light stepped (3 or 6 steps), all through the ordered dither. The levels come from the
@@ -310,40 +397,109 @@ export function ditherPass(
   kind: RevealKind,
 ): Uint8ClampedArray<ArrayBuffer> {
   const count = cols * rows;
-  const light = new Float32Array(count);
-  for (let n = 0; n < count; n++)
-    light[n] = 0.3 * (rgba[n * 4] ?? 0) + 0.59 * (rgba[n * 4 + 1] ?? 0) + 0.11 * (rgba[n * 4 + 2] ?? 0);
-  const sorted = Float32Array.from(light).sort();
-  const lo = sorted[Math.floor(count * 0.02)] ?? 0;
-  const hi = sorted[Math.floor(count * 0.98)] ?? 255;
+  let light: Float32Array;
+  if (count <= 65_536) {
+    if (ditherLight.length < count) ditherLight = new Float32Array(count);
+    light = ditherLight;
+  } else {
+    light = new Float32Array(count);
+  }
+  ditherHist.fill(0);
+  let outOfRange = false;
+  const byteRgba = rgba instanceof Uint8ClampedArray && rgba.length >= count * 4;
+  if (byteRgba) {
+    for (let n = 0, k = 0; n < count; n++, k += 4) {
+      const lv = Math.fround(
+        0.3 * (rgba[k] as number) + 0.59 * (rgba[k + 1] as number) + 0.11 * (rgba[k + 2] as number),
+      );
+      light[n] = lv;
+      const bin = lv | 0;
+      ditherHist[bin] = (ditherHist[bin] as number) + 1;
+    }
+  } else {
+    for (let n = 0, k = 0; n < count; n++, k += 4) {
+      light[n] = 0.3 * (rgba[k] ?? 0) + 0.59 * (rgba[k + 1] ?? 0) + 0.11 * (rgba[k + 2] ?? 0);
+      const lv = light[n] as number;
+      if (lv >= 0 && lv <= 255) {
+        const bin = lv | 0;
+        ditherHist[bin] = (ditherHist[bin] as number) + 1;
+      } else {
+        outOfRange = true;
+      }
+    }
+  }
+  const [lo, hi] = lightBounds(light, count, outOfRange);
   const span = Math.max(1, hi - lo);
   const steps = kind === "bit" ? 1 : kind === "many" ? 6 : 3;
   const out = new Uint8ClampedArray(count * 4);
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < cols; i++) {
-      const n = j * cols + i;
-      const l = Math.max(0, Math.min(1, ((light[n] ?? 0) - lo) / span));
-      const q = Math.min(steps, Math.floor(l * steps + bayer(i, j))) / steps;
-      const k = n * 4;
-      if (kind === "bit") {
+  if (kind === "bit") {
+    for (let j = 0; j < rows; j++) {
+      const bRow = (j & 3) * 4;
+      const nRow = j * cols;
+      for (let i = 0; i < cols; i++) {
+        const n = nRow + i;
+        const l = Math.max(0, Math.min(1, ((light[n] as number) - lo) / span));
+        const q = Math.min(steps, Math.floor(l * steps + (BAYER[bRow + (i & 3)] as number))) / steps;
+        const k = n * 4;
         const c = q ? LIGHT : GROUND;
         out[k] = c[0];
         out[k + 1] = c[1];
         out[k + 2] = c[2];
-      } else if (kind === "grey") {
+        out[k + 3] = 255;
+      }
+    }
+  } else if (kind === "grey") {
+    for (let j = 0; j < rows; j++) {
+      const bRow = (j & 3) * 4;
+      const nRow = j * cols;
+      for (let i = 0; i < cols; i++) {
+        const n = nRow + i;
+        const l = Math.max(0, Math.min(1, ((light[n] as number) - lo) / span));
+        const q = Math.min(steps, Math.floor(l * steps + (BAYER[bRow + (i & 3)] as number))) / steps;
+        const k = n * 4;
         const v = 22 + q * 210;
         out[k] = v;
         out[k + 1] = v + 4;
         out[k + 2] = v + 8;
-      } else {
+        out[k + 3] = 255;
+      }
+    }
+  } else if (byteRgba) {
+    for (let j = 0; j < rows; j++) {
+      const bRow = (j & 3) * 4;
+      const nRow = j * cols;
+      for (let i = 0; i < cols; i++) {
+        const n = nRow + i;
+        const lv = light[n] as number;
+        const l = Math.max(0, Math.min(1, (lv - lo) / span));
+        const q = Math.min(steps, Math.floor(l * steps + (BAYER[bRow + (i & 3)] as number))) / steps;
+        const k = n * 4;
         // The cell keeps its own colour; only its light is stepped.
-        const f = (lo + q * span) / Math.max(1, light[n] ?? 0);
+        const f = (lo + q * span) / Math.max(1, lv);
+        out[k] = (rgba[k] as number) * f;
+        out[k + 1] = (rgba[k + 1] as number) * f;
+        out[k + 2] = (rgba[k + 2] as number) * f;
+        out[k + 3] = 255;
+      }
+    }
+  } else {
+    for (let j = 0; j < rows; j++) {
+      const bRow = (j & 3) * 4;
+      const nRow = j * cols;
+      for (let i = 0; i < cols; i++) {
+        const n = nRow + i;
+        const lv = light[n] as number;
+        const l = Math.max(0, Math.min(1, (lv - lo) / span));
+        const q = Math.min(steps, Math.floor(l * steps + (BAYER[bRow + (i & 3)] as number))) / steps;
+        const k = n * 4;
+        const f = (lo + q * span) / Math.max(1, lv);
         out[k] = (rgba[k] ?? 0) * f;
         out[k + 1] = (rgba[k + 1] ?? 0) * f;
         out[k + 2] = (rgba[k + 2] ?? 0) * f;
+        out[k + 3] = 255;
       }
-      out[k + 3] = 255;
     }
+  }
   return out;
 }
 

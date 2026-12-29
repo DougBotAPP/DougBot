@@ -199,12 +199,36 @@ export interface AnswerSource {
 
 export const ANSWER_SOURCES_MAX = 8;
 
+const MAX_CARD_FORMATS = 32;
+const ratingFormats = new Map<string, Intl.NumberFormat>();
+const reviewsFormats = new Map<string, Intl.NumberFormat>();
+
+function cachedCardFormat(
+  cache: Map<string, Intl.NumberFormat>,
+  language: string,
+  options?: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  let fmt = cache.get(language);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(language, options);
+    if (cache.size >= MAX_CARD_FORMATS) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(language, fmt);
+  }
+  return fmt;
+}
+
 /** How a rating shows: "4,6" in Portuguese, "4.6" in English. */
 export function ratingText(rating: number, language: string): string {
-  return rating.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return cachedCardFormat(ratingFormats, language, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(rating);
 }
 
 /** "2.830" / "2,830": how many reviews. */
 export function reviewsText(reviews: number, language: string): string {
-  return reviews.toLocaleString(language);
+  return cachedCardFormat(reviewsFormats, language).format(reviews);
 }

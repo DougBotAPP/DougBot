@@ -148,6 +148,31 @@ export function accountCards(
   return [...accounts, ...own];
 }
 
+const MAX_PANEL_FORMATS = 32;
+const hourWordFormats = new Map<string, Intl.DateTimeFormat>();
+const weekdayShortFormats = new Map<string, Intl.DateTimeFormat>();
+const brlFormats = new Map<string, Intl.NumberFormat>();
+
+function cachedPanelFormat<T>(cache: Map<string, T>, key: string, build: () => T): T {
+  let fmt = cache.get(key);
+  if (!fmt) {
+    fmt = build();
+    if (cache.size >= MAX_PANEL_FORMATS) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function localClockDate(date: Date): Date {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
+
 /** "15h", "15h40" in Portuguese; "3 PM", "3:40 PM" elsewhere: the hour a limit renews, in the reader's zone. */
 export function hourWords(locale: string, iso: string): string {
   const d = new Date(iso);
@@ -156,10 +181,14 @@ export function hourWords(locale: string, iso: string): string {
     const m = d.getMinutes();
     return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
   }
-  return new Intl.DateTimeFormat(locale, {
-    hour: "numeric",
-    ...(d.getMinutes() === 0 ? {} : { minute: "2-digit" }),
-  }).format(d);
+  const hasMin = d.getMinutes() !== 0;
+  const fmt = cachedPanelFormat(
+    hourWordFormats,
+    `${locale}:${hasMin ? "hm" : "h"}`,
+    () =>
+      new Intl.DateTimeFormat(locale, { hour: "numeric", ...(hasMin ? { minute: "2-digit" } : {}), timeZone: "UTC" }),
+  );
+  return fmt.format(localClockDate(d));
 }
 
 /**
@@ -169,10 +198,16 @@ export function hourWords(locale: string, iso: string): string {
 export function renewsWhen(locale: string, bar: Pick<AccountBar, "resetsAt">, now = new Date()) {
   if (!bar.resetsAt) return null;
   const at = new Date(bar.resetsAt);
-  const sameDay = at.toDateString() === now.toDateString();
+  const sameDay =
+    at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
   const hour = hourWords(locale, bar.resetsAt);
   if (sameDay) return { day: null, hour };
-  const day = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(at).replace(/\.$/, "");
+  const fmt = cachedPanelFormat(
+    weekdayShortFormats,
+    locale,
+    () => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }),
+  );
+  const day = fmt.format(localClockDate(at)).replace(/\.$/, "");
   return { day, hour };
 }
 
@@ -542,15 +577,20 @@ export const BRL_PER_USD = 5.4;
 /** A key's list prices in reais per million tokens, input and output: cents under R$ 10 ("R$ 2,70"), whole above ("R$ 54"). */
 export function pricesInReais(prices: { input: number; output: number }, locale = "pt-BR") {
   const fmt = (usd: number) => {
-    const digits = usd * BRL_PER_USD < 10 ? 2 : 0;
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: "BRL",
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    })
-      .format(usd * BRL_PER_USD)
-      .replace(/\u00a0/g, " ");
+    const brl = usd * BRL_PER_USD;
+    const digits = brl < 10 ? 2 : 0;
+    const formatter = cachedPanelFormat(
+      brlFormats,
+      `${locale}:${digits}`,
+      () =>
+        new Intl.NumberFormat(locale, {
+          style: "currency",
+          currency: "BRL",
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        }),
+    );
+    return formatter.format(brl).replace(/\u00a0/g, " ");
   };
   return { input: fmt(prices.input), output: fmt(prices.output) };
 }

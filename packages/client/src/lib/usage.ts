@@ -8,17 +8,34 @@ import { formatTokensShort, shortModel } from "./format";
  * so it always carries "≈"; an API call's is the real cost. No token, no line.
  */
 
+const MAX_USD_FORMATS = 32;
+const usdFormats = new Map<string, Intl.NumberFormat>();
+
+function usdFormat(locale: string, digits: 2 | 4): Intl.NumberFormat {
+  const key = `${locale}:${digits}`;
+  let fmt = usdFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    if (usdFormats.size >= MAX_USD_FORMATS) {
+      const oldest = usdFormats.keys().next().value;
+      if (oldest !== undefined) usdFormats.delete(oldest);
+    }
+    usdFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** An amount with enough decimals to be true: a 0.0026 run shows 0,0026, not 0,003. */
 export function formatUsageUsd(locale: string, value: number): string {
   const digits = value >= 0.01 ? 2 : 4;
   // A cost under half the smallest shown unit would print as a zero: show the unit instead, never "$0.0000".
   const shown = value > 0 && value < 0.00005 ? 0.0001 : value;
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(shown);
+  return usdFormat(locale, digits).format(shown);
 }
 
 export const usageHasData = (usage: UsageSummary | null | undefined): usage is UsageSummary =>

@@ -253,6 +253,22 @@ export const overLimit = (value: string, limit: TextLimit | undefined) =>
 export const limitShown = (value: string, limit: TextLimit | undefined) =>
   limit !== undefined && value.trim().length >= limit.max * LIMIT_NEAR;
 
+const MAX_LIMIT_FORMATS = 32;
+const limitFormats = new Map<string, Intl.NumberFormat>();
+
+function limitFormat(locale: string): Intl.NumberFormat {
+  let fmt = limitFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    if (limitFormats.size >= MAX_LIMIT_FORMATS) {
+      const oldest = limitFormats.keys().next().value;
+      if (oldest !== undefined) limitFormats.delete(oldest);
+    }
+    limitFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * Under a field with a limit (`Textarea`'s `limit`, or beside a bare textarea): nothing below 90% of it, then a quiet
  * counter, past it the field's error line.
@@ -266,7 +282,7 @@ export function LimitLine({ id, value, limit }: { id?: string; value: string; li
         {limit.over(length)}
       </span>
     );
-  const digits = new Intl.NumberFormat(limit.locale);
+  const digits = limitFormat(limit.locale);
   return (
     <span id={id} className="ac-limit ac-limit--count">
       {digits.format(length)} / {digits.format(limit.max)}
