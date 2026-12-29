@@ -528,6 +528,74 @@ export const MENTION_WAKE_THRESHOLD = 0.6;
 export const DEEP_MENTION_THRESHOLD = 0.85;
 export const DEEP_WAKE_HOP = 4;
 
+const MENTION_EXCERPT_THRESHOLD = 600;
+const MENTION_EXCERPT_RADIUS = 240;
+const MENTION_EXCERPT_MAX = 3;
+const MENTION_EXCERPT_TOTAL = 1200;
+
+const isHandleChar = (ch: string | undefined) => ch !== undefined && /[a-z0-9_-]/i.test(ch);
+
+/**
+ * Extracts merged, bounded snippets surrounding each `@handle` mention in `body`, so the mention judge
+ * always sees what was asked of the agent even when the mention sits inside a long report or past the
+ * 4,000-character message preview cap.
+ */
+export function extractMentionExcerpts(
+  body: string,
+  handle: string,
+  options?: { radius?: number; maxExcerpts?: number; maxTotal?: number },
+): string[] {
+  const needle = `@${handle.replace(/^@/, "").toLowerCase()}`;
+  if (needle.length <= 1 || body.length === 0) return [];
+  const radius = options?.radius ?? MENTION_EXCERPT_RADIUS;
+  const maxExcerpts = options?.maxExcerpts ?? MENTION_EXCERPT_MAX;
+  const maxTotal = options?.maxTotal ?? MENTION_EXCERPT_TOTAL;
+  const lower = body.toLowerCase();
+  const spans: { start: number; end: number }[] = [];
+  let pos = 0;
+  while (pos < lower.length) {
+    const at = lower.indexOf(needle, pos);
+    if (at < 0) break;
+    pos = at + needle.length;
+    // Match whole @handle mentions only (not email addresses or prefixes of longer handles).
+    if (at > 0 && /[\w.]/.test(body[at - 1] ?? "")) continue;
+    if (isHandleChar(body[at + needle.length])) continue;
+    let start = Math.max(0, at - radius);
+    let end = Math.min(body.length, at + needle.length + radius);
+    const nlBefore = body.lastIndexOf("\n", at);
+    if (nlBefore >= start) start = nlBefore + 1;
+    else if (start > 0) {
+      const sp = body.indexOf(" ", start);
+      if (sp >= 0 && sp < at) start = sp + 1;
+    }
+    const nlAfter = body.indexOf("\n", at + needle.length);
+    if (nlAfter >= 0 && nlAfter <= end) end = nlAfter;
+    else if (end < body.length) {
+      const sp = body.lastIndexOf(" ", end);
+      if (sp > at + needle.length) end = sp;
+    }
+    const prev = spans.at(-1);
+    if (prev && start <= prev.end + 1) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      spans.push({ start, end });
+    }
+  }
+  const out: string[] = [];
+  let total = 0;
+  for (const span of spans) {
+    if (out.length >= maxExcerpts) break;
+    const raw = body.slice(span.start, span.end).trim();
+    if (!raw) continue;
+    const remaining = maxTotal - total;
+    if (remaining <= 0) break;
+    const piece = raw.length > remaining ? cutText(raw, remaining) : raw;
+    out.push(piece);
+    total += piece.length;
+  }
+  return out;
+}
+
 /**
  * An agent's message @mentions other agents: for each, does it leave that agent nothing to do (ADR 0089, addendum
  * 2026-11-10)? A mention is credit or a reference: a name, a source, what the agent did, said, sent or was asked
@@ -553,17 +621,19 @@ export async function mentionNeedsNothing(
   if (input.targets.length === 0) return new Map();
   const questions: Record<string, JudgeQuestion> = {};
   input.targets.forEach((t, i) => {
+    const excerpts = input.body.length > MENTION_EXCERPT_THRESHOLD ? extractMentionExcerpts(input.body, t.handle) : [];
     questions[`nothing_${i}`] = {
       type: "noul",
       instructions: {
         agent: { handle: `@${t.handle}`, name: t.name, role: t.role },
+        ...(excerpts.length > 0 ? { mention_excerpts: excerpts } : {}),
         question:
-          "Does `message` leave `agent` nothing to do, so `agent` can ignore it? A mention of an agent in another agent's message is credit or a reference, not a request: it needs `agent` only when it plainly asks `agent` itself to do or answer something now, or answers a question `agent` asked it. Naming it, citing it as the source of a number or a fact, saying what it did, said, sent, has or was asked, agreeing with it, correcting it, thanking it, reporting to people, or saying the author will ask it later asks nothing of it. `answering` is the message it replies to, when there is one.",
+          "Does `message` leave `agent` nothing to do, so `agent` can ignore it? A mention of an agent in another agent's message is credit or a reference, not a request: it needs `agent` only when it plainly asks `agent` itself to do or answer something now, or answers a question `agent` asked it. Naming it, citing it as the source of a number or a fact, saying what it did, said, sent, has or was asked, agreeing with it, correcting it, thanking it, reporting to people, or saying the author will ask it later asks nothing of it. When `mention_excerpts` is present, check those passages closely: a direct request to `agent` inside a longer report addressed to people still asks `agent` to act. `answering` is the message it replies to, when there is one.",
       },
       criteria: {
         true: "Nothing for the agent: it credits, cites or names the agent ('via @agent', 'the numbers are from @agent', 'I asked @agent', '@agent sent me the report', 'as @agent said', '@agent already deployed'), agrees with it or corrects it, thanks it, acknowledges or signs off, even addressed to it, tells a person to talk to it, or says the author will ask it something later ('I'll ask @agent to review it', 'want me to ask @agent?').",
         false:
-          "It plainly asks the agent itself to do or answer something now: a request, a task, an assignment or a question addressed to it ('@agent, can you pull today's costs?', '@agent please review #12'), work handed to it to take on ('@agent, here is the handover: it's yours from here'), or the answer to a question the agent asked it (`answering` is that agent's question).",
+          "It plainly asks the agent itself to do or answer something now: a request, a task, an assignment or a question addressed to it ('@agent, can you pull today's costs?', '@agent please review #12'), work handed to it to take on ('@agent, here is the handover: it's yours from here'), or the answer to a question the agent asked it (`answering` is that agent's question), even when that request sits inside a longer report addressed to people.",
       },
     };
   });

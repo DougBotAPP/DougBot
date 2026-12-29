@@ -7,6 +7,7 @@ import {
   createFakeJudge,
   createJevJudge,
   drainOutbox,
+  extractMentionExcerpts,
   insertMessage,
   isMessageForSomeoneElse,
   isShortFollowUp,
@@ -68,6 +69,32 @@ describe("an agent's @mention of another agent", () => {
     const [call] = judge.calls;
     expect(Object.keys(call?.questions ?? {})).toEqual(["nothing_0", "nothing_1"]);
     expect(messageText(call?.state ?? {})).toBe("@jorge pode revisar o PR? O @theo já aprovou.");
+  });
+
+  test("long reports pass focused mention_excerpts per target, even past the 4,000-character preview cutoff", async () => {
+    const padding = "Migration details and resource audit summary line.\n".repeat(95); // > 4,700 chars
+    const body = `${padding}\n@ops, add to your inventory the buckets and queues that must exist before the cutover.\n\nDo you already have the new account organization ready?`;
+    const judge = createFakeJudge(() => 0.15);
+    await mentionNeedsNothing(judge, {
+      orgId: "o",
+      body,
+      author: "@dev",
+      targets: [{ agentId: "a-ops", handle: "ops", name: "Ops", role: "Infra" }],
+    });
+    const [call] = judge.calls;
+    const instructions = call?.questions.nothing_0?.instructions as { mention_excerpts?: string[] } | undefined;
+    expect(instructions?.mention_excerpts).toEqual([
+      "@ops, add to your inventory the buckets and queues that must exist before the cutover.",
+    ]);
+    expect(messageText(call?.state ?? {}).length).toBeLessThanOrEqual(4001);
+  });
+
+  test("extractMentionExcerpts skips email addresses and handle prefixes and merges nearby mentions", () => {
+    expect(extractMentionExcerpts("Contact info@ops.example and @ops-lead about the cutover.", "ops")).toEqual([]);
+    const merged = extractMentionExcerpts("Intro line.\n@ops check staging.\n@ops also check prod.", "ops");
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toContain("@ops check staging.");
+    expect(merged[0]).toContain("@ops also check prod.");
   });
 
   test("a reference doesn't start the other agent; a request does, once, and a thanks back starts nobody", async () => {
