@@ -344,70 +344,169 @@ export async function notifyRound(
  * The client's words are outside text: they are notes for people, never a prompt.
  */
 export async function bringClientNotes(db: Database, orgId: string, items: PortalItem[]) {
+  const withNotes = items.filter((i) => i.clientNotes && i.clientNotes.length > 0);
+  if (withNotes.length === 0) return 0;
+  const itemByKey = new Map(withNotes.map((i) => [`${i.client}\0${i.id}`, i]));
+  const itemIds = [...new Set(withNotes.map((i) => i.id))];
   const reviews = await db
-    .select()
+    .select({
+      id: videoReviews.id,
+      orgId: videoReviews.orgId,
+      senderUserId: videoReviews.senderUserId,
+      version: videoReviews.version,
+      client: videoReviews.client,
+      portalClient: videoReviews.portalClient,
+      delivery: videoReviews.delivery,
+      portalVersions: videoReviews.portalVersions,
+    })
     .from(videoReviews)
     .where(
       and(
         eq(videoReviews.orgId, orgId),
         sql`${videoReviews.senderUserId} is not null`,
-        sql`${videoReviews.delivery}->>'item' is not null`,
+        sql`${videoReviews.delivery}->>'item' in (${sql.join(
+          itemIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`,
       ),
     );
-  let brought = 0;
+  if (reviews.length === 0) return 0;
+
+  type MatchedReview = (typeof reviews)[number];
+  const matched: { review: MatchedReview; item: PortalItem }[] = [];
+  const candidateMap = new Map<
+    string,
+    {
+      orgId: string;
+      reviewId: string;
+      version: number;
+      atMs: number | null;
+      page: number | null;
+      x: number | null;
+      y: number | null;
+      body: string;
+      attachments: { type: "link"; url: string; label: string }[];
+      authorName: string;
+      externalId: string;
+      fromClient: true;
+      sentAt: Date;
+    }
+  >();
+  const stamp = new Date();
   for (const review of reviews) {
     const delivery = (review.delivery ?? null) as DesignDelivery | null;
-    const item = items.find((i) => i.id === delivery?.item && i.client === review.portalClient);
+    const item =
+      review.portalClient && delivery?.item ? itemByKey.get(`${review.portalClient}\0${delivery.item}`) : undefined;
     if (!item?.clientNotes?.length) continue;
+    matched.push({ review, item });
     const map = review.portalVersions ?? {};
     const ourVersion = (v: number) => map[String(v)] ?? review.version;
-    const fresh = [];
     for (const n of item.clientNotes) {
-      const [row] = await db
-        .insert(videoReviewNotes)
-        .values({
-          orgId,
-          reviewId: review.id,
-          version: Math.min(ourVersion(n.version), review.version),
-          atMs: n.atSeconds === null ? null : Math.max(0, Math.round(n.atSeconds * 1000)),
-          page: n.page,
-          x: n.x,
-          y: n.x === null ? null : n.y,
-          body: n.text,
-          attachments: n.files
-            .slice(0, 8)
-            .map((url, i) => ({ type: "link" as const, url, label: `Anexo do cliente ${i + 1}` })),
-          authorName:
-            `Cliente${review.client ? ` (${review.client})` : ""}${n.by && n.by !== review.client ? ` · ${n.by}` : ""}`.slice(
-              0,
-              120,
-            ),
-          externalId: `portal:${n.id}`,
-          fromClient: true,
-          // Read only, like a note already sent: it isn't the team's to take back.
-          sentAt: new Date(),
-        })
-        .onConflictDoNothing({ target: [videoReviewNotes.reviewId, videoReviewNotes.externalId] })
-        .returning({ id: videoReviewNotes.id, version: videoReviewNotes.version });
-      if (row) fresh.push(row);
-    }
-    if (fresh.length === 0) continue;
-    brought += fresh.length;
-    // A change asked: the editor has a round, and the review waits on them.
-    if (item.status === "adjust_requested" || item.status === "adjusting") {
-      const onLatest = fresh.filter((f) => f.version === review.version).length;
-      if (onLatest === 0) continue;
-      await db
-        .update(videoReviews)
-        .set({ status: "changes", decidedBy: null, decidedAt: new Date(), updatedAt: new Date() })
-        .where(eq(videoReviews.id, review.id));
-      await openRound(db, review, {
-        askedByUserId: null,
-        askedByName: `Cliente${review.client ? ` (${review.client})` : ""}`,
+      const externalId = `portal:${n.id}`;
+      const key = `${review.id}\0${externalId}`;
+      if (candidateMap.has(key)) continue;
+      candidateMap.set(key, {
+        orgId,
+        reviewId: review.id,
+        version: Math.min(ourVersion(n.version), review.version),
+        atMs: n.atSeconds === null ? null : Math.max(0, Math.round(n.atSeconds * 1000)),
+        page: n.page,
+        x: n.x,
+        y: n.x === null ? null : n.y,
+        body: n.text,
+        attachments: n.files
+          .slice(0, 8)
+          .map((url, i) => ({ type: "link" as const, url, label: `Anexo do cliente ${i + 1}` })),
+        authorName:
+          `Cliente${review.client ? ` (${review.client})` : ""}${n.by && n.by !== review.client ? ` · ${n.by}` : ""}`.slice(
+            0,
+            120,
+          ),
+        externalId,
         fromClient: true,
-        notes: onLatest,
+        // Read only, like a note already sent: it isn't the team's to take back.
+        sentAt: stamp,
       });
     }
   }
-  return brought;
+  if (candidateMap.size === 0) return 0;
+
+  const matchedReviewIds = matched.map((m) => m.review.id);
+  const existingRows = await db
+    .select({ reviewId: videoReviewNotes.reviewId, externalId: videoReviewNotes.externalId })
+    .from(videoReviewNotes)
+    .where(
+      and(
+        inArray(videoReviewNotes.reviewId, matchedReviewIds),
+        inArray(videoReviewNotes.externalId, [...new Set([...candidateMap.values()].map((c) => c.externalId))]),
+      ),
+    );
+  const existingKeys = new Set(existingRows.map((e) => `${e.reviewId}\0${e.externalId ?? ""}`));
+  const toInsert = [...candidateMap.entries()].filter(([key]) => !existingKeys.has(key)).map(([, v]) => v);
+  if (toInsert.length === 0) return 0;
+
+  const inserted = await db
+    .insert(videoReviewNotes)
+    .values(toInsert)
+    .onConflictDoNothing({ target: [videoReviewNotes.reviewId, videoReviewNotes.externalId] })
+    .returning({ id: videoReviewNotes.id, reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version });
+  if (inserted.length === 0) return 0;
+
+  const freshByReview = new Map<string, { id: string; version: number }[]>();
+  for (const row of inserted) {
+    const list = freshByReview.get(row.reviewId);
+    if (list) list.push(row);
+    else freshByReview.set(row.reviewId, [row]);
+  }
+
+  const reopened: { review: MatchedReview; onLatest: number }[] = [];
+  for (const { review, item } of matched) {
+    if (item.status !== "adjust_requested" && item.status !== "adjusting") continue;
+    const fresh = freshByReview.get(review.id);
+    if (!fresh?.length) continue;
+    const onLatest = fresh.filter((f) => f.version === review.version).length;
+    if (onLatest > 0) reopened.push({ review, onLatest });
+  }
+  if (reopened.length > 0) {
+    const now = new Date();
+    await db
+      .update(videoReviews)
+      .set({ status: "changes", decidedBy: null, decidedAt: now, updatedAt: now })
+      .where(
+        inArray(
+          videoReviews.id,
+          reopened.map((r) => r.review.id),
+        ),
+      );
+    const roundValues = reopened
+      .filter((r) => r.review.senderUserId)
+      .map(({ review, onLatest }) => ({
+        orgId: review.orgId,
+        reviewId: review.id,
+        version: review.version,
+        forUserId: review.senderUserId as string,
+        askedByUserId: null,
+        askedByName: `Cliente${review.client ? ` (${review.client})` : ""}`.slice(0, 120),
+        fromClient: true,
+        notes: onLatest,
+      }));
+    if (roundValues.length > 0) {
+      const rounds = await db.insert(videoReviewRounds).values(roundValues).returning({ id: videoReviewRounds.id });
+      if (rounds.length > 0) {
+        await db
+          .insert(schema.outbox)
+          .values(
+            rounds.map((r) => ({
+              orgId,
+              kind: ROUND_NOTIFY_JOB,
+              payload: { roundId: r.id },
+              nextAttemptAt: now,
+              maxAttempts: 4,
+            })),
+          )
+          .onConflictDoNothing();
+      }
+    }
+  }
+  return inserted.length;
 }

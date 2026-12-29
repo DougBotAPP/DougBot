@@ -1,5 +1,5 @@
 import type { PortalCard, PortalItem } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 
 const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
 
@@ -177,11 +177,11 @@ export async function tieSentCards(
 ): Promise<number> {
   const sent = cards.filter((c) => c.item);
   if (sent.length === 0) return 0;
+  const sentById = new Map(sent.map((c) => [c.id, c]));
   const rows = await db
     .select({
       id: videoReviews.id,
       card: videoReviews.portalCard,
-      taskId: videoReviews.taskId,
       medium: videoReviews.medium,
     })
     .from(videoReviews)
@@ -190,28 +190,31 @@ export async function tieSentCards(
         eq(videoReviews.orgId, orgId),
         eq(videoReviews.status, "approved"),
         sql`${videoReviews.delivery} is null`,
-        inArray(
-          videoReviews.portalCard,
-          sent.map((c) => c.id),
-        ),
+        inArray(videoReviews.portalCard, [...sentById.keys()]),
       ),
     );
-  let tied = 0;
+  if (rows.length === 0) return 0;
   const at = new Date().toISOString();
+  const updates: { id: string; delivery: Record<string, unknown> }[] = [];
   for (const row of rows) {
-    const card = sent.find((c) => c.id === row.card);
+    const card = row.card ? sentById.get(row.card) : undefined;
     if (!card?.item) continue;
     // Never mark a video review as sent when the portal item it would tie to has no video (e.g. a stray cover upload).
     if (items && row.medium === "video" && card.client) {
       const post = items.get(`${card.client}/${card.item}`);
       if (post && !post.video) continue;
     }
-    const [done] = await db
-      .update(videoReviews)
-      .set({ delivery: { state: "sent", item: card.item, at, by: "card" } })
-      .where(and(eq(videoReviews.id, row.id), sql`${videoReviews.delivery} is null`))
-      .returning({ id: videoReviews.id });
-    if (done) tied++;
+    updates.push({ id: row.id, delivery: { state: "sent", item: card.item, at, by: "card" } });
   }
-  return tied;
+  if (updates.length === 0) return 0;
+  const done = rowsOf<{ id: string }>(
+    await db.execute(sql`update ${videoReviews} as vr set delivery = v.delivery::jsonb
+      from (values ${sql.join(
+        updates.map((u) => sql`(${u.id}::uuid, ${JSON.stringify(u.delivery)})`),
+        sql`, `,
+      )}) as v(id, delivery)
+      where vr.id = v.id and vr.delivery is null
+      returning vr.id`),
+  );
+  return done.length;
 }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { BlobStoreResolver, KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -2016,46 +2016,151 @@ interface RelayEvent {
   payload: unknown;
 }
 
+/** Bounded-concurrency helper for relay HTTP polling and per-call processing. */
+async function mapBounded<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await fn(items[idx] as T, idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+/**
+ * Folds a contiguous batch of non-report relay events (`answered`, `line`, `taken_over`, `wrapping_up`) for one call
+ * into a single `SELECT ... FOR UPDATE` + `UPDATE` transaction (claiming `relayEventSeq` atomically), publishing once.
+ */
+async function applyRelayCallEventsBatch(
+  deps: PhoneDeps,
+  callId: string,
+  expectedSeq: number,
+  events: readonly RelayEvent[],
+): Promise<{ claimed: false } | { claimed: true; row: typeof schema.phoneCalls.$inferSelect; changed: boolean }> {
+  const current = now(deps);
+  const lastSeq = events[events.length - 1]?.seq ?? expectedSeq;
+  const result = await deps.db.transaction(async (tx) => {
+    const [call] = await tx.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, callId)).for("update");
+    if (!call || call.relayEventSeq !== expectedSeq) return { claimed: false as const };
+    if (call.endedAt) {
+      const [row] = await tx
+        .update(schema.phoneCalls)
+        .set({ relayEventSeq: lastSeq })
+        .where(eq(schema.phoneCalls.id, callId))
+        .returning();
+      return { claimed: true as const, row: row ?? call, changed: false };
+    }
+
+    let nextStatus = call.status;
+    let nextAnsweredAt = call.answeredAt;
+    let nextTakenOverAt = call.takenOverAt;
+    let nextLines = call.lines;
+    let changed = false;
+
+    for (const item of events) {
+      const event = (item.payload ?? {}) as PhoneCallEventPayload;
+      if (event.type === "answered") {
+        if (nextStatus === "calling") nextStatus = "live";
+        if (!nextAnsweredAt) {
+          const parsed = typeof event.answeredAt === "string" ? new Date(event.answeredAt) : null;
+          nextAnsweredAt = parsed && Number.isFinite(parsed.getTime()) ? parsed : current;
+        }
+        changed = true;
+      } else if (event.type === "line") {
+        const incoming = event.lines !== undefined ? linesOf(event.lines) : linesOf([event.line]);
+        if (incoming.length > 0) {
+          nextLines = [...nextLines, ...incoming].slice(-LINES_MAX);
+          if (nextStatus === "calling") nextStatus = "live";
+          if (!nextAnsweredAt) nextAnsweredAt = current;
+        }
+        changed = true;
+      } else if (event.type === "taken_over") {
+        nextStatus = "taken_over";
+        if (!nextTakenOverAt) nextTakenOverAt = current;
+        changed = true;
+      } else if (event.type === "wrapping_up") {
+        nextStatus = "wrapping_up";
+        changed = true;
+      }
+    }
+
+    const [row] = await tx
+      .update(schema.phoneCalls)
+      .set({
+        relayEventSeq: lastSeq,
+        ...(changed
+          ? {
+              status: nextStatus,
+              answeredAt: nextAnsweredAt,
+              takenOverAt: nextTakenOverAt,
+              lines: nextLines,
+            }
+          : {}),
+      })
+      .where(eq(schema.phoneCalls.id, callId))
+      .returning();
+    return { claimed: true as const, row: row ?? call, changed };
+  });
+
+  if (result.claimed && result.changed && !result.row.endedAt) {
+    const capabilities = await capabilitiesForCall(deps, result.row);
+    await publishPhoneCall(deps.pubsub, result.row.channelId, toPhoneCallView(result.row, capabilities));
+  }
+  return result;
+}
+
 /**
  * What the calling service reported to the relay since the last pass, for the calls this server placed on the relay's
  * house line and the numbers being verified there (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): each
  * relay event applied as the calling service's own report would be (`applyPhoneCallEvent`, `applyPhoneCallReport`,
  * `applyPhoneVerifyReport`), once (a call's `relay_event_seq` is claimed before its event is applied). Run every two
- * seconds by the workers; with nothing under way it is one indexed query and no request. Returns the events
- * applied, or null with nothing under way.
+ * seconds by the workers; with nothing under way it runs two lightweight indexed queries in parallel and no request.
+ * Returns the events applied, or null with nothing under way.
  */
 export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number | null> {
   const relay = deps.relay;
   if (!relay) return null;
-  const [busy] = await deps.db
-    .select({ id: schema.phoneCalls.id })
-    .from(schema.phoneCalls)
-    .where(and(isNotNull(schema.phoneCalls.relayEventSeq), isNull(schema.phoneCalls.endedAt)))
-    .limit(1);
-  const [checking] = busy
-    ? [null]
-    : await deps.db
-        .select({ userId: schema.personPhones.userId })
-        .from(schema.personPhones)
-        .where(isNotNull(schema.personPhones.verifyRelayId))
-        .limit(1);
-  if (!busy && !checking) return null;
+
+  const [live, pending] = await Promise.all([
+    deps.db
+      .select({
+        id: schema.phoneCalls.id,
+        orgId: schema.phoneCalls.orgId,
+        providerCallId: schema.phoneCalls.providerCallId,
+        relayEventSeq: schema.phoneCalls.relayEventSeq,
+        createdAt: schema.phoneCalls.createdAt,
+      })
+      .from(schema.phoneCalls)
+      .where(and(isNotNull(schema.phoneCalls.relayEventSeq), isNull(schema.phoneCalls.endedAt)))
+      .orderBy(asc(schema.phoneCalls.createdAt))
+      .limit(RELAY_POLL_BATCH),
+    deps.db
+      .select()
+      .from(schema.personPhones)
+      .where(isNotNull(schema.personPhones.verifyRelayId))
+      .limit(RELAY_POLL_BATCH),
+  ]);
+  if (live.length === 0 && pending.length === 0) return null;
 
   let applied = 0;
   const current = now(deps);
-  const live = await deps.db
-    .select()
-    .from(schema.phoneCalls)
-    .where(and(isNotNull(schema.phoneCalls.relayEventSeq), isNull(schema.phoneCalls.endedAt)))
-    .orderBy(asc(schema.phoneCalls.createdAt))
-    .limit(RELAY_POLL_BATCH);
-  for (const call of live) {
-    if (!call.providerCallId) {
-      // The relay never answered its placing: nothing to follow past the give-up time.
-      if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
-        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
-      continue;
-    }
+
+  // Bounded-parallel (8) relay event fetches across all live calls.
+  type CallFetch =
+    | { kind: "no_provider" }
+    | { kind: "not_found"; unknown: boolean }
+    | { kind: "no_body" }
+    | { kind: "ok"; body: { events?: unknown; ended?: unknown } };
+
+  const fetchedCalls = await mapBounded(live, 8, async (call): Promise<CallFetch> => {
+    if (!call.providerCallId) return { kind: "no_provider" };
     const after = call.relayEventSeq ?? 0;
     const res = await relay
       .request(call.orgId, `phone/calls/${encodeURIComponent(call.providerCallId)}/events?after=${after}`, {
@@ -2064,94 +2169,168 @@ export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number | nul
       })
       .catch(() => null);
     if (res?.status === 404) {
-      // The relay forgot it, or never had it: it can't end any other way. (A relay that stopped serving its line says
-      // `phone_call_unavailable`, and the call is asked about again until the give-up time.)
-      if (await unknownToRelay(res)) await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
-      else if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
-        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
-      continue;
+      return { kind: "not_found", unknown: await unknownToRelay(res) };
     }
     const body = res?.ok
       ? ((await res.json().catch(() => null)) as { events?: unknown; ended?: unknown } | null)
       : null;
     if (!body) {
       if (res && !res.ok) await res.body?.cancel().catch(() => undefined);
+      return { kind: "no_body" };
+    }
+    return { kind: "ok", body };
+  });
+
+  const liveApplied = await mapBounded(live, 8, async (call, idx) => {
+    let callApplied = 0;
+    const fetched = fetchedCalls[idx] as CallFetch;
+    if (fetched.kind === "no_provider") {
+      // The relay never answered its placing: nothing to follow past the give-up time.
       if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
         await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
-      continue;
+      return 0;
     }
+    if (fetched.kind === "not_found") {
+      // The relay forgot it, or never had it: it can't end any other way. (A relay that stopped serving its line says
+      // `phone_call_unavailable`, and the call is asked about again until the give-up time.)
+      if (fetched.unknown) await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      else if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      return 0;
+    }
+    if (fetched.kind === "no_body") {
+      if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      return 0;
+    }
+
+    const { body } = fetched;
+    const after = call.relayEventSeq ?? 0;
     const events = (Array.isArray(body.events) ? body.events : [])
       .filter(
         (e): e is RelayEvent => typeof (e as RelayEvent)?.seq === "number" && Number.isInteger((e as RelayEvent).seq),
       )
       .sort((a, b) => a.seq - b.seq);
+    const freshEvents = events.filter((e) => e.seq > after);
+    const reportIdx = freshEvents.findIndex((e) => e.kind === "report");
+    const liveChunk = reportIdx >= 0 ? freshEvents.slice(0, reportIdx) : freshEvents;
+    const reportEvent = reportIdx >= 0 ? freshEvents[reportIdx] : null;
+
     let at = after;
-    for (const event of events) {
-      if (event.seq <= at) continue;
-      // Claimed first: another replica or a pass that overlapped this one never applies it again.
-      const [claimed] = await deps.db
-        .update(schema.phoneCalls)
-        .set({ relayEventSeq: event.seq })
-        .where(and(eq(schema.phoneCalls.id, call.id), eq(schema.phoneCalls.relayEventSeq, at)))
-        .returning({ id: schema.phoneCalls.id });
-      if (!claimed) break;
-      at = event.seq;
-      const payload = (event.payload ?? {}) as Record<string, unknown>;
+    let claimedOk = true;
+    let knownEnded = false;
+    let knownSeq: number | null = null;
+
+    if (liveChunk.length > 0) {
       try {
-        if (event.kind === "report") await applyPhoneCallReport(deps, call.id, payload, null);
-        else await applyPhoneCallEvent(deps, call.id, payload, null);
-        applied++;
+        const folded = await applyRelayCallEventsBatch(deps, call.id, at, liveChunk);
+        if (!folded.claimed) {
+          claimedOk = false;
+        } else {
+          at = liveChunk[liveChunk.length - 1]?.seq ?? at;
+          knownSeq = folded.row.relayEventSeq ?? at;
+          knownEnded = Boolean(folded.row.endedAt);
+          callApplied += liveChunk.length;
+        }
       } catch (error) {
         deps.log?.warn("phone call relay event not applied", { callId: call.id, error: String(error) });
+        claimedOk = false;
       }
-      if (event.kind === "report") break;
     }
-    // Still open after its events: the relay saying it's over (with every event read), or a call past the give-up time
-    // however the relay answers, ends here, so open calls never pile up past the batch and starve newer ones.
-    const [still] = await deps.db
-      .select({ endedAt: schema.phoneCalls.endedAt, relayEventSeq: schema.phoneCalls.relayEventSeq })
-      .from(schema.phoneCalls)
-      .where(eq(schema.phoneCalls.id, call.id));
-    if (!still || still.endedAt) continue;
-    const readAll = events.length < RELAY_EVENTS_PAGE && (still.relayEventSeq ?? 0) === at;
-    if ((body.ended === true && readAll) || current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+
+    if (claimedOk && reportEvent) {
+      const [claimed] = await deps.db
+        .update(schema.phoneCalls)
+        .set({ relayEventSeq: reportEvent.seq })
+        .where(and(eq(schema.phoneCalls.id, call.id), eq(schema.phoneCalls.relayEventSeq, at)))
+        .returning({ id: schema.phoneCalls.id });
+      if (claimed) {
+        at = reportEvent.seq;
+        knownSeq = at;
+        const payload = (reportEvent.payload ?? {}) as Record<string, unknown>;
+        try {
+          const ok = await applyPhoneCallReport(deps, call.id, payload, null);
+          callApplied++;
+          if (ok) knownEnded = true;
+        } catch (error) {
+          deps.log?.warn("phone call relay event not applied", { callId: call.id, error: String(error) });
+        }
+      }
+    }
+
+    // Still open after its events: only re-check DB when the relay says it's over or the give-up time has passed.
+    const pastGiveUp = current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS;
+    if (knownEnded || (!pastGiveUp && !(body.ended === true && events.length < RELAY_EVENTS_PAGE))) return callApplied;
+
+    let endedAtKnown: boolean = knownEnded;
+    let currentSeq = knownSeq;
+    if (currentSeq === null) {
+      const [still] = await deps.db
+        .select({ endedAt: schema.phoneCalls.endedAt, relayEventSeq: schema.phoneCalls.relayEventSeq })
+        .from(schema.phoneCalls)
+        .where(eq(schema.phoneCalls.id, call.id));
+      if (!still || still.endedAt) return callApplied;
+      endedAtKnown = Boolean(still.endedAt);
+      currentSeq = still.relayEventSeq ?? 0;
+    }
+    if (endedAtKnown) return callApplied;
+    const readAll = events.length < RELAY_EVENTS_PAGE && currentSeq === at;
+    if ((body.ended === true && readAll) || pastGiveUp)
       await applyPhoneCallReport(deps, call.id, { status: body.ended === true ? "ended" : "failed" }, null);
+    return callApplied;
+  });
+  for (const n of liveApplied) applied += n;
+
+  // Partition expired/invalid verifications vs active ones; fetch active in bounded parallel and bulk-clear expired.
+  const toClear: { userId: string; verifyRelayId: string }[] = [];
+  const activePending: (typeof pending)[number][] = [];
+  for (const row of pending) {
+    if (!row.verifyHookHash || !row.verifyRelayOrg || !row.verifyExpiresAt || row.verifyExpiresAt <= current) {
+      if (row.verifyRelayId) toClear.push({ userId: row.userId, verifyRelayId: row.verifyRelayId });
+    } else {
+      activePending.push(row);
+    }
   }
 
-  const pending = await deps.db
-    .select()
-    .from(schema.personPhones)
-    .where(isNotNull(schema.personPhones.verifyRelayId))
-    .limit(RELAY_POLL_BATCH);
-  for (const row of pending) {
-    const clear = () =>
-      deps.db
-        .update(schema.personPhones)
-        .set({ verifyRelayId: null, verifyRelayOrg: null })
-        .where(
-          and(
-            eq(schema.personPhones.userId, row.userId),
-            eq(schema.personPhones.verifyRelayId, row.verifyRelayId as string),
-          ),
-        );
-    // A check past its time, or one whose row lost its pending code, is no longer asked about.
-    if (!row.verifyHookHash || !row.verifyRelayOrg || !row.verifyExpiresAt || row.verifyExpiresAt <= current) {
-      await clear();
-      continue;
-    }
+  const fetchedVerifs = await mapBounded(activePending, 8, async (row) => {
     const res = await relay
-      .request(row.verifyRelayOrg, `phone/caller-id/verify/${encodeURIComponent(row.verifyRelayId as string)}`, {
-        method: "GET",
-        timeoutMs: 10_000,
-      })
+      .request(
+        row.verifyRelayOrg as string,
+        `phone/caller-id/verify/${encodeURIComponent(row.verifyRelayId as string)}`,
+        {
+          method: "GET",
+          timeoutMs: 10_000,
+        },
+      )
       .catch(() => null);
     if (res?.status === 404) {
-      if (await unknownToRelay(res)) await clear();
-      continue;
+      return { kind: "not_found" as const, unknown: await unknownToRelay(res) };
     }
     const body = res?.ok ? ((await res.json().catch(() => null)) as { status?: unknown } | null) : null;
-    if (!body || (body.status !== "verified" && body.status !== "failed")) continue;
-    if (await applyPhoneVerifyReport(deps, row, { status: body.status })) applied++;
+    return { kind: "ok" as const, body };
+  });
+
+  for (let idx = 0; idx < activePending.length; idx++) {
+    const row = activePending[idx] as (typeof activePending)[number];
+    const fetched = fetchedVerifs[idx];
+    if (!fetched) continue;
+    if (fetched.kind === "not_found") {
+      if (fetched.unknown && row.verifyRelayId) toClear.push({ userId: row.userId, verifyRelayId: row.verifyRelayId });
+      continue;
+    }
+    if (!fetched.body || (fetched.body.status !== "verified" && fetched.body.status !== "failed")) continue;
+    if (await applyPhoneVerifyReport(deps, row, { status: fetched.body.status })) applied++;
   }
+
+  if (toClear.length > 0) {
+    await deps.db.execute(sql`update ${schema.personPhones} as p
+      set verify_relay_id = null, verify_relay_org = null
+      from (values ${sql.join(
+        toClear.map((r) => sql`(${r.userId}, ${r.verifyRelayId}::uuid)`),
+        sql`, `,
+      )}) as v(user_id, relay_id)
+      where p.user_id = v.user_id and p.verify_relay_id = v.relay_id`);
+  }
+
   return applied;
 }

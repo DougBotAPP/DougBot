@@ -79,6 +79,11 @@ async function askedBySomeone(ctx: ToolContext) {
 }
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : null);
 
+async function routineViewerOf(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
+  const creator = await routineCreatorOfCall(ctx).catch(() => null);
+  return creator && (await getMembership(ctx.db, creator, ctx.orgId).catch(() => null)) ? creator : null;
+}
+
 /**
  * Whose numbers a run sees beside its agent's own: the person behind it, or the creator of the routine it is (or whose
  * work or report woke it), whose reach a routine has (ADR 0053 §2) while they are still a member. Null: nobody's.
@@ -86,8 +91,7 @@ const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.spli
 async function viewerOf(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
   const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
   if (person) return person;
-  const creator = await routineCreatorOfCall(ctx).catch(() => null);
-  return creator && (await getMembership(ctx.db, creator, ctx.orgId).catch(() => null)) ? creator : null;
+  return routineViewerOf(ctx);
 }
 
 /** The agent's own numbers and those of the person behind this run. */
@@ -96,9 +100,12 @@ function seesNumber(row: Pick<WhatsAppAccountRow, "agentId" | "people">, agentId
 }
 
 export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "background">) {
-  const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
+  const [rows, authority, person] = await Promise.all([
+    ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId)),
+    ctx.background !== false && ctx.runId ? runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(null),
+    ctx.runId ? runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null) : Promise.resolve(null),
+  ]);
   if (rows.length === 0) return [];
-  const authority = ctx.background !== false && ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
   if (authority?.kind === "routine" && authority.brief?.review) {
     const { review, creatorUserId } = authority.brief;
     return rows.filter(
@@ -111,7 +118,8 @@ export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" |
         row.createdBy === creatorUserId,
     );
   }
-  const viewer = await viewerOf(ctx);
+  // If every number of the org is already owned by this agent, no routine-creator fallback query is needed.
+  const viewer = person ?? (rows.every((r) => r.agentId === ctx.agentId) ? null : await routineViewerOf(ctx));
   return rows.filter((row) => seesNumber(row, ctx.agentId, viewer));
 }
 
@@ -250,10 +258,27 @@ async function writers(ctx: ToolContext, rows: { sentByUserId: string | null; se
   };
 }
 
-type MessageRow = typeof schema.whatsappMessages.$inferSelect;
+/** Columns read by `messageLine()`: omits `raw` (24 KB+ inline base64 JPEGThumbnail) and unused JSONB blobs. */
+const MESSAGE_LINE_COLUMNS = {
+  id: schema.whatsappMessages.id,
+  chatId: schema.whatsappMessages.chatId,
+  fromMe: schema.whatsappMessages.fromMe,
+  senderName: schema.whatsappMessages.senderName,
+  sentByAgentId: schema.whatsappMessages.sentByAgentId,
+  sentByUserId: schema.whatsappMessages.sentByUserId,
+  kind: schema.whatsappMessages.kind,
+  body: schema.whatsappMessages.body,
+  seen: schema.whatsappMessages.seen,
+  at: schema.whatsappMessages.at,
+};
+
+type MessageLineRow = Pick<
+  typeof schema.whatsappMessages.$inferSelect,
+  "id" | "chatId" | "fromMe" | "senderName" | "sentByAgentId" | "sentByUserId" | "kind" | "body" | "seen" | "at"
+>;
 
 function messageLine(
-  row: MessageRow,
+  row: MessageLineRow,
   names: Awaited<ReturnType<typeof writers>>,
   ctx: Pick<ToolContext, "agentId">,
   group: boolean,
@@ -386,14 +411,28 @@ function readTool(): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
+        const chatId = str(input.conversation);
+        if (!UUID.test(chatId)) return { content: "No such conversation on a number you may see.", isError: true };
+        const [numbers, [chat]] = await Promise.all([
+          whatsappNumbersFor(ctx),
+          ctx.db
+            .select()
+            .from(schema.whatsappChats)
+            .where(
+              and(
+                eq(schema.whatsappChats.id, chatId),
+                eq(schema.whatsappChats.orgId, ctx.orgId),
+                ctx.background ? activeWhatsAppChat : eq(schema.whatsappChats.ignored, false),
+              ),
+            ),
+        ]);
+        const account = chat ? numbers.find((n) => n.id === chat.accountId) : undefined;
+        if (!chat || !account) return { content: "No such conversation on a number you may see.", isError: true };
         const before = str(input.before) ? new Date(str(input.before)) : null;
         const messages = schema.whatsappMessages;
         const rows = (
           await ctx.db
-            .select()
+            .select(MESSAGE_LINE_COLUMNS)
             .from(messages)
             .where(
               and(
@@ -455,7 +494,7 @@ function searchTool(): ToolDefinition {
           .filter((w) => w.length > 1)
           .slice(0, 6);
         const rows = await ctx.db
-          .select({ message: messages, chatName: chats.name, jid: chats.jid, group: chats.group })
+          .select({ message: MESSAGE_LINE_COLUMNS, chatName: chats.name, jid: chats.jid, group: chats.group })
           .from(messages)
           .innerJoin(chats, eq(chats.id, messages.chatId))
           .where(

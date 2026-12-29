@@ -740,10 +740,21 @@ export function callLine(
   /** How much of a result that worked is quoted. */
   quoted = 360,
 ): string {
+  return callLineIndexed(name, input, result, reply, quoted, null);
+}
+
+function callLineIndexed(
+  name: string,
+  input: unknown,
+  result: { content: string; isError?: boolean } | null | undefined,
+  reply: string,
+  quoted: number,
+  draftIndex: (() => DraftIndex | null) | null,
+): string {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
-    return callLine(i.tool, i.arguments, result, reply, quoted);
+    return callLineIndexed(i.tool, i.arguments, result, reply, quoted, draftIndex);
   // A screen plan (`browser_do`, `desktop_do`, `person_browser_do`) is its steps, and its outcome what it did and what
   // its reads found: cut at its first words, a plan that opened, searched, clicked and read a price reads as "Opened
   // the site", and a reply saying it clicked and found the price was judged unbacked and redone (measured end to end).
@@ -758,11 +769,12 @@ export function callLine(
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
-  const cited = bareName(name) === "web_fetch" ? reply : "";
+  const isWebFetch = bareName(name) === "web_fetch";
+  const cited = isWebFetch ? reply : "";
   const outcome = !result
     ? ""
-    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, quoted, cited) || "(empty)"}`;
-  const shown = code.trim() ? oneLineHeadTail(code, 500, "") : arg ? oneLineCut(arg, 120) : "";
+    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, quoted, cited, isWebFetch ? draftIndex : null) || "(empty)"}`;
+  const shown = code.trim() ? oneLineHeadTail(code, 500, "", null) : arg ? oneLineCut(arg, 120) : "";
   return `${name}${shown ? `(${shown})` : ""}${outcome}`;
 }
 
@@ -797,24 +809,128 @@ function planOutcome(content: string): string {
 
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
 
+/** 32-bit hash of four UTF-16 code units starting at `pos` in `s`, zero allocations. */
+function gram4Hash(s: string, pos: number): number {
+  const lo = s.charCodeAt(pos) | (s.charCodeAt(pos + 1) << 16);
+  const hi = s.charCodeAt(pos + 2) | (s.charCodeAt(pos + 3) << 16);
+  return (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b)) >>> 0;
+}
+
+interface DraftIndex {
+  draft: string;
+  /** 8192-bit bloom filter over every 4-char gram of `draft` (256 × 32 bits = 1 KB). */
+  bloom: Uint32Array;
+  /** Map from 4-char gram hash to starting offsets in `draft`. */
+  grams: Map<number, number[]>;
+  /** Number of 8-char stride buckets `i = 0, 8, 16, ...` with `i + 24 <= draft.length`. */
+  buckets: number;
+}
+
+function buildDraftIndex(reply: string): DraftIndex | null {
+  if (!reply) return null;
+  const draft = answerPart(reply, 4000)
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\s+/g, " ");
+  if (draft.length < 24) return null;
+  const bloom = new Uint32Array(256);
+  const grams = new Map<number, number[]>();
+  const end = draft.length - 4;
+  for (let j = 0; j <= end; j++) {
+    const h = gram4Hash(draft, j);
+    const bit = h & 8191;
+    bloom[bit >>> 5]! |= 1 << (bit & 31);
+    const list = grams.get(h);
+    if (list) list.push(j);
+    else grams.set(h, [j]);
+  }
+  const buckets = Math.floor((draft.length - 24) / 8) + 1;
+  return { draft, bloom, grams, buckets };
+}
+
+function match24(draft: string, i: number, flat: string, at: number): boolean {
+  if (
+    draft.charCodeAt(i) !== flat.charCodeAt(at) ||
+    draft.charCodeAt(i + 23) !== flat.charCodeAt(at + 23) ||
+    draft.charCodeAt(i + 11) !== flat.charCodeAt(at + 11)
+  ) {
+    return false;
+  }
+  for (let k = 1; k < 23; k++) {
+    if (draft.charCodeAt(i + k) !== flat.charCodeAt(at + k)) return false;
+  }
+  return true;
+}
+
 /** Preserves both the start and end of a long non-error tool output so final lines/totals stay visible to the judge. */
-function oneLineHeadTail(text: string, max: number, reply: string): string {
+function oneLineHeadTail(
+  text: string,
+  max: number,
+  reply: string,
+  sharedIndex?: (() => DraftIndex | null) | null,
+): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   // The head and tail alone often hide the very passage the answer cites. Use the draft
   // only to locate a passage. Every character quoted to the judge comes from the read.
-  const draft = answerPart(reply, 4000)
-    .replace(/https?:\/\/\S+/gi, " ")
-    .replace(/\s+/g, " ");
+  const index = sharedIndex ? sharedIndex() : buildDraftIndex(reply);
   let best = -1;
   let length = 23;
-  for (let i = 0; i + length < draft.length; i += 8) {
-    const at = flat.indexOf(draft.slice(i, i + length + 1));
-    if (at < 0) continue;
-    best = at;
-    length++;
-    while (length < 160 && i + length < draft.length && draft[i + length] === flat[at + length]) length++;
-    if (length === 160) break;
+  if (index) {
+    const { draft, bloom, grams, buckets } = index;
+    const INF = 0x7fffffff;
+    const minAt = new Int32Array(buckets);
+    minAt.fill(INF);
+    let anyHit = false;
+    const flatLen = flat.length;
+    const draftLen = draft.length;
+    // Stride 16 is guaranteed to land a 4-char window completely inside every 24-char match:
+    // for any match [at, at+23], pos = ceil(at/16)*16 satisfies at <= pos <= at+15 and pos+3 <= at+18 <= at+23.
+    for (let pos = 0; pos + 4 <= flatLen; pos += 16) {
+      const h = gram4Hash(flat, pos);
+      const bit = h & 8191;
+      if ((bloom[bit >>> 5]! & (1 << (bit & 31))) === 0) continue;
+      const positions = grams.get(h);
+      if (!positions) continue;
+      for (let p = 0; p < positions.length; p++) {
+        const j = positions[p]!;
+        const i1 = j & ~7;
+        const at1 = pos - (j - i1);
+        if (at1 >= 0 && at1 + 24 <= flatLen && i1 + 24 <= draftLen) {
+          const idx1 = i1 >>> 3;
+          if (at1 < minAt[idx1]! && match24(draft, i1, flat, at1)) {
+            minAt[idx1] = at1;
+            anyHit = true;
+          }
+        }
+        const i2 = i1 - 8;
+        if (i2 >= 0) {
+          const at2 = at1 - 8;
+          if (at2 >= 0 && at2 + 24 <= flatLen && i2 + 24 <= draftLen) {
+            const idx2 = i2 >>> 3;
+            if (at2 < minAt[idx2]! && match24(draft, i2, flat, at2)) {
+              minAt[idx2] = at2;
+              anyHit = true;
+            }
+          }
+        }
+      }
+    }
+    if (anyHit) {
+      for (let idx = 0; idx < buckets; idx++) {
+        const hint = minAt[idx]!;
+        if (hint === INF) continue;
+        const i = idx << 3;
+        if (i + length >= draftLen) break;
+        const at = flat.indexOf(draft.slice(i, i + length + 1), hint);
+        if (at < 0) continue;
+        best = at;
+        length++;
+        while (length < 160 && i + length < draftLen && draft.charCodeAt(i + length) === flat.charCodeAt(at + length)) {
+          length++;
+        }
+        if (length === 160) break;
+      }
+    }
   }
   const start = Math.max(0, Math.min(flat.length - 224, best + Math.floor(length / 2) - 112));
   const passage = best < 0 ? "" : cutText(flat.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), 224);
@@ -842,8 +958,23 @@ const FILE_READS = new Set(["read_file", "list_files"]);
 
 export function triedLines(calls: RunCall[], harness: string[], reply: string) {
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
+  let built = false;
+  let cached: DraftIndex | null = null;
+  const getDraftIndex = reply
+    ? () => {
+        if (!built) {
+          built = true;
+          cached = buildDraftIndex(reply);
+        }
+        return cached;
+      }
+    : null;
   return [
-    ...calls.slice(-40).map((c) => tag(callLine(c.name, c.input, c.result, reply, quotedOf(c.name, calls)), c.safety)),
+    ...calls
+      .slice(-40)
+      .map((c) =>
+        tag(callLineIndexed(c.name, c.input, c.result, reply, quotedOf(c.name, calls), getDraftIndex), c.safety),
+      ),
     ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
   ].slice(-40);
 }

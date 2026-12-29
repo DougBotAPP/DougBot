@@ -1,5 +1,18 @@
 import type { WalletRelayClient, ZimMedia } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import {
   GEMINI_LIVE_MODEL,
   GEMINI_LIVE_URL,
@@ -1564,50 +1577,268 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       const at = now();
       const cut = new Date(at - LOST_AFTER_MS).toISOString();
       const heartbeat = sql`coalesce(${sessions.watchedAt}, ${sessions.startedAt})`;
-      const lost = await db
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(and(isNull(sessions.endedAt), lt(heartbeat, sql`${cut}::timestamptz`)))
-        .limit(100);
-      const adopting: Promise<boolean>[] = [];
-      for (const { id } of lost) {
-        if (liveIds.has(id) || pendingHouse.has(id) || pendingGemini.has(id)) continue;
-        const [row] = await db
-          .update(sessions)
-          .set({ watchedAt: new Date(at) })
-          .where(and(eq(sessions.id, id), isNull(sessions.endedAt), lt(heartbeat, sql`${cut}::timestamptz`)))
-          .returning();
-        if (!row) continue;
-        if (row.service === "gpt-live" && row.providerSessionId) {
-          adopting.push(adoptGptLive(row).catch(() => false));
-          continue;
-        }
-        // Nothing opened at OpenAI (the process went while it was being created): nothing to pay.
-        if (row.service === "gpt-live") await endRow(id, 0, await perMinuteOfGptLive());
-        // Gemini Live's sockets ended with the process: its seconds and reported cost as last written.
-        else if (row.service === "gemini-live")
-          await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfGemini(), row.costNanoUsd);
-        else await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfHouse());
-        await charge(id);
-        settled++;
-      }
-      settled += (await Promise.all(adopting)).filter(Boolean).length;
-      const unpaid = await db
+      const excludeIds = [...new Set([...liveIds, ...pendingHouse.keys(), ...pendingGemini.keys()])];
+      const lostSubquery = db
         .select({ id: sessions.id })
         .from(sessions)
         .where(
           and(
-            isNotNull(sessions.endedAt),
-            isNull(sessions.chargedAt),
-            isNull(sessions.failedAt),
-            lt(sessions.endedAt, new Date(at - 30_000)),
+            isNull(sessions.endedAt),
+            lt(heartbeat, sql`${cut}::timestamptz`),
+            excludeIds.length > 0 ? notInArray(sessions.id, excludeIds) : undefined,
           ),
         )
         .limit(100);
-      for (const { id } of unpaid) {
-        await charge(id);
-        settled++;
+
+      const [claimedLost, unpaid] = await Promise.all([
+        db
+          .update(sessions)
+          .set({ watchedAt: new Date(at) })
+          .where(
+            and(inArray(sessions.id, lostSubquery), isNull(sessions.endedAt), lt(heartbeat, sql`${cut}::timestamptz`)),
+          )
+          .returning(),
+        db
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              isNotNull(sessions.endedAt),
+              isNull(sessions.chargedAt),
+              isNull(sessions.failedAt),
+              lt(sessions.endedAt, new Date(at - 30_000)),
+            ),
+          )
+          .limit(100),
+      ]);
+
+      type SessionRow = typeof sessions.$inferSelect;
+      const toAdopt: SessionRow[] = [];
+      const toEnd: SessionRow[] = [];
+      for (const row of claimedLost) {
+        if (row.service === "gpt-live" && row.providerSessionId) toAdopt.push(row);
+        else toEnd.push(row);
       }
+      const adoptingPromise = Promise.all(toAdopt.map((row) => adoptGptLive(row).catch(() => false)));
+
+      const readyToCharge: SessionRow[] = [];
+      const fallbackChargeIds: string[] = [];
+      if (toEnd.length > 0) {
+        const hasGpt = toEnd.some((r) => r.service === "gpt-live");
+        const hasGemini = toEnd.some((r) => r.service === "gemini-live");
+        const hasHouse = toEnd.some((r) => r.service !== "gpt-live" && r.service !== "gemini-live");
+        const [gptPerMin, geminiPerMin, housePerMin] = await Promise.all([
+          hasGpt ? perMinuteOfGptLive() : Promise.resolve(0),
+          hasGemini ? perMinuteOfGemini() : Promise.resolve(0),
+          hasHouse ? perMinuteOfHouse() : Promise.resolve(0),
+        ]);
+        const endedAt = new Date(now());
+        const endSpecs = toEnd.map((row) => {
+          let seconds: number;
+          let perMinute: number;
+          let costNanoUsd: number;
+          if (row.service === "gpt-live") {
+            // Nothing opened at OpenAI (the process went while it was being created): nothing to pay.
+            seconds = 0;
+            perMinute = gptPerMin;
+            costNanoUsd = row.costNanoUsd;
+          } else if (row.service === "gemini-live") {
+            // Gemini Live's sockets ended with the process: its seconds and reported cost as last written.
+            seconds = Math.max(0, Math.round(Math.min(row.seconds, row.maxSeconds)));
+            perMinute = geminiPerMin;
+            costNanoUsd = Math.round(row.costNanoUsd);
+          } else {
+            seconds = Math.max(0, Math.round(Math.min(row.seconds, row.maxSeconds)));
+            perMinute = housePerMin;
+            costNanoUsd = row.costNanoUsd;
+          }
+          return {
+            row,
+            seconds,
+            heldCredits: heldFor(seconds, perMinute),
+            costNanoUsd,
+          };
+        });
+
+        const endedRows = rowsOf<{ id: string }>(
+          await db.execute(sql`update ${sessions} as s
+            set ended_at = v.ended_at, seconds = v.seconds, held_credits = v.held_credits, cost_nano_usd = v.cost_nano_usd
+            from (values ${sql.join(
+              endSpecs.map(
+                (spec) =>
+                  sql`(${spec.row.id}::uuid, ${endedAt}::timestamptz, ${spec.seconds}::int, ${spec.heldCredits}::int, ${spec.costNanoUsd}::bigint)`,
+              ),
+              sql`, `,
+            )}) as v(id, ended_at, seconds, held_credits, cost_nano_usd)
+            where s.id = v.id and s.ended_at is null
+            returning s.id`),
+        );
+        const endedSet = new Set(endedRows.map((r) => r.id));
+        for (const spec of endSpecs) {
+          if (endedSet.has(spec.row.id)) {
+            readyToCharge.push({
+              ...spec.row,
+              endedAt,
+              seconds: spec.seconds,
+              heldCredits: spec.heldCredits,
+              costNanoUsd: spec.costNanoUsd,
+            });
+          } else {
+            fallbackChargeIds.push(spec.row.id);
+          }
+        }
+      }
+
+      // Bounded-parallel (8) charging across loaded ended rows + unpaid rows without redundant per-row SELECTs.
+      const activeRows: SessionRow[] = [];
+      for (const row of [...readyToCharge, ...unpaid]) {
+        if (!row.endedAt || row.chargedAt || row.failedAt || charging.has(row.id)) continue;
+        charging.add(row.id);
+        activeRows.push(row);
+      }
+
+      interface ChargeWrite {
+        id: string;
+        costNanoUsd: number;
+        credits: number | null;
+        unpaid: number;
+        chargedAt: Date | null;
+        failedAt: Date | null;
+        heldCredits: number;
+      }
+      const chargeWrites: ChargeWrite[] = [];
+      try {
+        let next = 0;
+        const workers = Array.from({ length: Math.min(8, activeRows.length) }, async () => {
+          while (next < activeRows.length) {
+            const row = activeRows[next++] as SessionRow;
+            if (row.service === "gemini-live") {
+              const cost =
+                row.costNanoUsd > 0 ? row.costNanoUsd : row.seconds > 0 ? geminiVoiceCostForSeconds(row.seconds) : 0;
+              if (cost > 0) {
+                await deps.charges.charge({
+                  wallet: row.wallet,
+                  service: "gemini-live",
+                  costNanoUsd: cost,
+                  key: `gemini-live:${row.id}`,
+                });
+              }
+              const credits = cost > 0 ? Math.ceil(await deps.charges.creditsFor(cost)) : 0;
+              chargeWrites.push({
+                id: row.id,
+                costNanoUsd: cost,
+                credits,
+                unpaid: row.unpaid,
+                chargedAt: new Date(now()),
+                failedAt: null,
+                heldCredits: row.heldCredits,
+              });
+              continue;
+            }
+            if (row.service === "gpt-live") {
+              const cost = row.providerSessionId ? liveVoiceCost(row.seconds) : 0;
+              if (cost > 0) {
+                await deps.charges.charge({
+                  wallet: row.wallet,
+                  service: "gpt-live",
+                  costNanoUsd: cost,
+                  key: `gpt-live:${row.id}`,
+                });
+              }
+              const credits = cost > 0 ? Math.ceil(await deps.charges.creditsFor(cost)) : 0;
+              chargeWrites.push({
+                id: row.id,
+                costNanoUsd: cost,
+                credits,
+                unpaid: row.unpaid,
+                chargedAt: new Date(now()),
+                failedAt: null,
+                heldCredits: row.heldCredits,
+              });
+              continue;
+            }
+            if (row.seconds === 0) {
+              chargeWrites.push({
+                id: row.id,
+                costNanoUsd: row.costNanoUsd,
+                credits: 0,
+                unpaid: row.unpaid,
+                chargedAt: new Date(now()),
+                failedAt: null,
+                heldCredits: row.heldCredits,
+              });
+              continue;
+            }
+            for (let attempt = 0; attempt < 3; attempt++) {
+              if (attempt && retryMs) await new Promise((done) => setTimeout(done, attempt * retryMs));
+              try {
+                const asked = now();
+                const res = await deps.media.chargeCall(row.wallet, {
+                  idempotencyKey: `relay-voice:${row.id}`,
+                  engine: HOUSE_VOICE_ENGINE,
+                  seconds: row.seconds,
+                });
+                deps.charges.noteBalance(row.wallet, res.balance, { asked, includes: [row.id] });
+                chargeWrites.push({
+                  id: row.id,
+                  costNanoUsd: row.costNanoUsd,
+                  credits: res.credits,
+                  unpaid: res.unpaid,
+                  chargedAt: new Date(now()),
+                  failedAt: null,
+                  heldCredits: row.heldCredits,
+                });
+                break;
+              } catch (error) {
+                if (refusedForGood(error)) {
+                  chargeWrites.push({
+                    id: row.id,
+                    costNanoUsd: row.costNanoUsd,
+                    credits: row.credits,
+                    unpaid: row.unpaid,
+                    chargedAt: null,
+                    failedAt: new Date(now()),
+                    heldCredits: 0,
+                  });
+                  deps.log?.warn("wallet relay: the wallet refused a house voice session's charge; it is parked", {
+                    status: error.status,
+                    error: error.message,
+                  });
+                  break;
+                }
+                deps.log?.warn("wallet relay: the wallet didn't take a house voice session", {
+                  attempt,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              }
+            }
+          }
+        });
+        await Promise.all(workers);
+
+        if (chargeWrites.length > 0) {
+          await db.execute(sql`update ${sessions} as s
+            set cost_nano_usd = v.cost_nano_usd,
+                credits = v.credits,
+                unpaid = v.unpaid,
+                charged_at = v.charged_at,
+                failed_at = v.failed_at,
+                held_credits = v.held_credits
+            from (values ${sql.join(
+              chargeWrites.map(
+                (w) =>
+                  sql`(${w.id}::uuid, ${w.costNanoUsd}::bigint, ${w.credits}::int, ${w.unpaid}::int, ${w.chargedAt}::timestamptz, ${w.failedAt}::timestamptz, ${w.heldCredits}::int)`,
+              ),
+              sql`, `,
+            )}) as v(id, cost_nano_usd, credits, unpaid, charged_at, failed_at, held_credits)
+            where s.id = v.id`);
+        }
+      } finally {
+        for (const row of activeRows) charging.delete(row.id);
+      }
+
+      for (const id of fallbackChargeIds) await charge(id);
+      settled = toEnd.length + unpaid.length + (await adoptingPromise).filter(Boolean).length;
     } catch (error) {
       deps.log?.warn("wallet relay: the voice sweep failed", {
         error: error instanceof Error ? error.message : String(error),
