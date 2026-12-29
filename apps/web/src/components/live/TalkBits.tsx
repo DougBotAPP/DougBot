@@ -22,7 +22,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { TYPED_VALUES } from "@/i18n";
 import { openLivePage } from "./open";
-import { aboutParts, aboutWords, revealOnOpen, useFileTalk } from "./talk";
+import { aboutParts, aboutWords, type FileTalk, revealOnOpen, useFileTalk, useFileTalkAbout } from "./talk";
 import "./talk.css";
 
 /*
@@ -50,6 +50,13 @@ export function LiveQuoteBar({
       </button>
     </div>
   );
+}
+
+/** Leaf subscriber for `FileTalk`: re-renders only this bar when the selection moves in the open file. */
+export function FileTalkQuoteBar({ talk, onDrop }: { talk: FileTalk; onDrop: () => void }) {
+  const selection = useFileTalkAbout(talk);
+  if (!selection) return null;
+  return <LiveQuoteBar kind={talk.kind} selection={selection} onDrop={onDrop} />;
 }
 
 /**

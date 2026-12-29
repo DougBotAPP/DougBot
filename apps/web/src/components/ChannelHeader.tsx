@@ -22,8 +22,8 @@ import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { useChannelThreadsPanel } from "@/components/threads/ThreadLines";
+import { useHeaderSearchRefs } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
 
@@ -63,7 +63,7 @@ export function ChannelHeader({
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const hasRightHand = dir.agents.some(isRightHand);
-  const search = useHeaderSearch();
+  const searchRefs = useHeaderSearchRefs();
   const threadsPanel = useChannelThreadsPanel();
   const [pinsOpen, setPinsOpen] = useState(false);
   const client = usePortalClientOf(channel);
@@ -180,7 +180,7 @@ export function ChannelHeader({
               more={
                 <>
                   {/* After the menu has closed and handed the focus back to "···": then the field takes it. */}
-                  <MenuItem icon="search" onSelect={() => focusSearchSoon(search?.field)}>
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(searchRefs?.field)}>
                     {t("places.header.search")}
                   </MenuItem>
                   <MenuItem icon="thread" onSelect={() => setTimeout(() => threadsPanel?.setOpen(true), 0)}>

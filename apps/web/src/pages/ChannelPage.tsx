@@ -439,8 +439,8 @@ import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
-import { FileCommentMark, LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
-import { useFileTalk } from "@/components/live/talk";
+import { FileCommentMark, FileTalkQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
+import { type FileTalk, useFileTalk, useFileTalkHasAbout, useFileTalkPrefill } from "@/components/live/talk";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
 import {
@@ -504,16 +504,17 @@ import { ChannelThreadsPanel, type ThreadsPanelFilter } from "@/components/threa
 import { RangeBar, RangeRows, useRangeAdjust } from "@/components/threads/RangeSelect";
 import {
   ArchivedThreadsNote,
-  ChannelThreadsContext,
   ChannelThreadsPanelContext,
   type ChannelThreadsPanelControl,
+  ChannelThreadsProvider,
   type ChannelThreadsView,
   ClosedThreadLine,
   ThreadReplyingLine,
   ThreadReplyingProvider,
   ThreadReplyLine,
   ThreadStartLine,
-  useChannelThreadsView,
+  useChannelThreadsById,
+  useMessageThreadView,
 } from "@/components/threads/ThreadLines";
 import { ComposerUsage } from "@/components/UsageLine";
 import { useNoAiAutoOpen } from "@/components/useNoAiAutoOpen";
@@ -530,7 +531,7 @@ import {
   WorkingStack,
 } from "@/components/WorkingLine";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
-import { requestHeaderSearch } from "@/hooks/header-search-context";
+import { requestHeaderSearch, useHeaderSearchRefs } from "@/hooks/header-search-context";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import type { PendingFile } from "@/hooks/useComposerFiles";
@@ -544,7 +545,6 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useVoiceNotice } from "@/hooks/useVoiceNotice";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { afterBoot, useQuietAfter } from "@/lib/after-boot";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
@@ -1107,7 +1107,7 @@ export function ChannelPage({
   );
 }
 
-function ChannelView({
+const ChannelView = memo(function ChannelView({
   channel,
   chrome,
   focusMessageId,
@@ -1232,14 +1232,14 @@ function ChannelView({
       ? stopTarget.runId
       : undefined;
   // "Ir para" from another conversation's results: they stay open here.
-  const headerSearch = useHeaderSearch();
-  useEffect(() => {
-    requestHeaderSearch();
-  }, []);
+  const headerSearchRefs = useHeaderSearchRefs();
   const [carried] = useState(() => {
-    const search = headerSearch?.carry.current;
+    const search = headerSearchRefs?.carry.current;
     return search?.channelId === channel.id && !thread ? search : null;
   });
+  useEffect(() => {
+    if (carried) requestHeaderSearch();
+  }, [carried]);
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
   const openPanelId = panel?.id;
@@ -1315,7 +1315,7 @@ function ChannelView({
   }, [threadsOpen]);
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
-  const carry = headerSearch?.carry;
+  const carry = headerSearchRefs?.carry;
   useEffect(() => {
     if (!searchOpen || !carry) return;
     return () => {
@@ -1585,35 +1585,10 @@ function ChannelView({
     return () => document.removeEventListener("selectionchange", keep);
   }, []);
   // The live file beside its own conversation (ADR 0199): what is selected there rides on the next message, and its
-  // buttons ("Pedir ao Atlas") put their words in this composer.
+  // buttons ("Pedir ao Atlas") put their words in this composer. `about` and `prefill` are subscribed only by leaf
+  // composer components so file cursor/selection changes do not re-render `ChannelView`.
   const fileTalk = useFileTalk();
   const fileHere = fileTalk && thread && fileTalk.rootId === thread.id ? fileTalk : null;
-  const prefill = fileHere?.prefill ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its key); the draft is read as it is then
-  useEffect(() => {
-    if (!prefill || !fileHere) return;
-    const words = prefill.text;
-    // What was typed stays after the agent's @; the same request twice doesn't write it twice.
-    setDraft((now) => (now.trim() ? (now.startsWith(words.trim()) ? now : `${words}${now}`) : words));
-    fileHere.tookPrefill();
-    requestAnimationFrame(() => {
-      const box = composer.current;
-      if (!box) return;
-      box.focus({ preventScroll: true });
-      box.setSelectionRange(box.value.length, box.value.length);
-    });
-  }, [prefill?.key]);
-  // "Sobre C2:D6 em Custos" over the composer, as "Respondendo a" shows; × drops it.
-  const aboutBar = fileHere?.about ? (
-    <LiveQuoteBar
-      kind={fileHere.kind}
-      selection={fileHere.about}
-      onDrop={() => {
-        fileHere.dropAbout();
-        composer.current?.focus();
-      }}
-    />
-  ) : null;
   // The page beside the extension's side panel (docs/adr/doug-0078-browser-extension.md) or visually annotated page
   // from either the extension or Agent Browser (docs/adr/doug-0087-browser-annotation-mode.md).
   const besidePage = useExtensionPage();
@@ -1917,16 +1892,21 @@ function ChannelView({
       })),
     [channelList?.late, channel.id],
   );
-  // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
-  // must not change with the messages: a new message or an older page would draw every row again.
+  // Kept separate from `panel?.id` so opening/closing the thread panel does not rebuild `timeline` or re-render `Timeline`.
+  const threadsById = useMemo(
+    () => (thread ? null : new Map(threadList.filter((x) => x.state !== "archived").map((x) => [x.id, x]))),
+    [thread, threadList],
+  );
+  // The channel's threads as the timeline draws them (none in a thread view). Provided via an external store so
+  // opening/closing the panel or receiving a thread reply only re-renders the affected message row(s).
   const threadsView = useMemo<ChannelThreadsView | null>(() => {
-    if (thread) return null;
+    if (!threadsById) return null;
     return {
-      byId: new Map(threadList.filter((x) => x.state !== "archived").map((x) => [x.id, x])),
+      byId: threadsById,
       open: panel?.id ?? null,
       lines: threadLines,
     };
-  }, [thread, threadList, threadLines, panel?.id]);
+  }, [threadsById, threadLines, panel?.id]);
   // Messages that are a thread's context and still in the channel: the gutter mark.
   const contextMarkIds = useMemo(
     () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
@@ -1975,10 +1955,10 @@ function ChannelView({
     // A marker, a closed line or a thread's line is not a message: nothing groups under it.
     const special = (m: MessageType) =>
       Boolean(threadStartOf(m.meta)) ||
-      threadsView?.byId.get(m.id)?.state === "closed" ||
+      threadsById?.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
     return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
+  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsById, org, threadLines, hiddenApprovals]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
@@ -2008,12 +1988,16 @@ function ChannelView({
         })
       : [];
     // Its message is in a cache already (it lands in the timeline on the next render), or came without its body and
-    // is being read: hold the block.
-    const expected = (runId: string) =>
-      Boolean(live.get().streams.landing?.[runId]) ||
-      qc
-        .getQueriesData<MessageType[]>({ queryKey: ["org", org.id, "channel", channel.id] })
-        .some(([, list]) => Array.isArray(list) && list.some((m) => m?.agentRunId === runId));
+    // is being read: hold the block. Direct O(1) query lookups avoid scanning unrelated channel queries.
+    const activeThreadId = thread?.id;
+    const expected = (runId: string) => {
+      if (live.get().streams.landing?.[runId]) return true;
+      const main = qc.getQueryData<MessageType[]>(keys.messages(org.id, channel.id));
+      if (main?.some((m) => m.agentRunId === runId)) return true;
+      if (!activeThreadId) return false;
+      const inThread = qc.getQueryData<MessageType[]>(keys.thread(org.id, channel.id, activeThreadId));
+      return Boolean(inThread?.some((m) => m.agentRunId === runId));
+    };
     const next = nextSlots(slotsRef.current, onScreen, {
       landed: (runId) => landedRuns.has(runId),
       expected,
@@ -2027,7 +2011,7 @@ function ChannelView({
     const kept = sameSlots(slotsRef.current, next) ? slotsRef.current : next;
     slotsRef.current = kept;
     return kept;
-  }, [liveRunsKey, landedRuns, holdTick, qc, org.id, channel.id, live]);
+  }, [liveRunsKey, landedRuns, holdTick, qc, org.id, channel.id, thread?.id, live]);
   // A block waiting for its message: look again once the wait is over (it goes if nothing came).
   useEffect(() => {
     if (!slots.some((x) => x.goneAt !== null)) return;
@@ -2059,13 +2043,16 @@ function ChannelView({
     measureFarMetrics(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight);
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
-  // reading moves it. Threads open at their end.
-  const dmHere = dmOfChannel(useDms(org.id).data, channel.id);
-  const dmRead = dmHere?.tabs?.find((tab) => tab.channelId === channel.id) ?? dmHere;
+  // reading moves it. Threads open at their end. Read from the query cache once on open so kept channel views do not
+  // re-render on every workspace DM unread update.
+  const [initialDmRead] = useState(() => {
+    const dmHere = dmOfChannel(qc.getQueryData<DirectMessage[]>(keys.dms(org.id)), channel.id);
+    return dmHere?.tabs?.find((tab) => tab.channelId === channel.id) ?? dmHere;
+  });
   const [readFrom] = useState(() => {
-    const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
+    const unread = channel.unreadCount ?? initialDmRead?.unread ?? 0;
     return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
-      ? { at: channel.lastReadAt ?? dmRead?.lastReadAt }
+      ? { at: channel.lastReadAt ?? initialDmRead?.lastReadAt }
       : null;
   });
   // Otherwise every conversation opens at its last message (coming back to one included).
@@ -2398,13 +2385,17 @@ function ChannelView({
     const hold = (entries: ResizeObserverEntry[]) => {
       if (!heights) return;
       const changed: { target: HTMLElement; before: number; after: number }[] = [];
-      for (const { target } of entries) {
+      for (const entry of entries) {
+        const { target } = entry;
         if (!(target instanceof HTMLElement) || target === el) continue;
         const before = heights.get(target);
-        const after = target.offsetHeight;
+        const measured = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect?.height;
+        const after = typeof measured === "number" ? measured : target.offsetHeight;
         heights.set(target, after);
         if (before !== undefined && before !== after) changed.push({ target, before, after });
       }
+      if (changed.length === 0) return;
+      if (stick.current || Date.now() < autoScrollUntil.current) return;
       // In the list's order: rows at the same top (one folded to nothing) are told apart only by it (`anchorShift`).
       changed.sort((a, b) => (a.target.compareDocumentPosition(b.target) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
       const listTop = el.getBoundingClientRect().top - el.scrollTop;
@@ -2413,7 +2404,6 @@ function ChannelView({
         before,
         after,
       }));
-      if (stick.current || Date.now() < autoScrollUntil.current) return;
       const shift = anchorShift(resized, el.scrollTop);
       if (shift !== 0) el.scrollTop += shift;
     };
@@ -3339,8 +3329,8 @@ function ChannelView({
   // above. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
   // on opening (reading moves it).
   const [openedUnread] = useState(() => ({
-    count: thread || focusMessageId || adjustThreadId ? 0 : (channel.unreadCount ?? dmRead?.unread ?? 0),
-    at: channel.lastReadAt ?? dmRead?.lastReadAt,
+    count: thread || focusMessageId || adjustThreadId ? 0 : (channel.unreadCount ?? initialDmRead?.unread ?? 0),
+    at: channel.lastReadAt ?? initialDmRead?.lastReadAt,
   }));
   const threadLanded = useRef(openedUnread.count === 0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the messages and the threads are in
@@ -3690,12 +3680,13 @@ function ChannelView({
       const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", allAttached);
       setQuote(null);
       // About what is selected in the file beside it (ADR 0199): the message carries it, then the quote goes.
-      if (fileHere?.about) {
+      const fileAbout = fileHere?.getAbout() ?? null;
+      if (fileHere && fileAbout) {
         meta.liveRef = {
           artifactId: fileHere.artifactId,
           kind: fileHere.kind,
           title: fileHere.title,
-          selection: fileHere.about,
+          selection: fileAbout,
         };
         fileHere.dropAbout();
       }
@@ -4133,6 +4124,7 @@ function ChannelView({
   const Tag = chrome?.panel ? "section" : "main";
   // Enter in the header search: its results in the panel, in place of any other.
   const openSearch = () => {
+    requestHeaderSearch();
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
@@ -4232,7 +4224,10 @@ function ChannelView({
           <MessageLookContext.Provider value={look}>
             <ChannelActionsContext.Provider value={actions}>
               <ChannelThreadsPanelContext.Provider value={threadsPanelControl}>
-                <ChannelThreadsContext.Provider value={threadsView}>
+                <ChannelThreadsProvider value={threadsView}>
+                  {fileHere && (
+                    <FileTalkPrefillBridge fileHere={fileHere} draftBridgeRef={draftBridgeRef} composerRef={composer} />
+                  )}
                   {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
                   <Tag
@@ -4669,7 +4664,7 @@ function ChannelView({
                                           />
                                         ) : null
                                       }
-                                      aboutBar={aboutBar}
+                                      fileHere={fileHere}
                                       pageBar={
                                         pageBar || googleFileBar ? (
                                           <>
@@ -5174,7 +5169,7 @@ function ChannelView({
                       <LazyChangeAiDialog agent={modelDialogAgent} onClose={() => setModelDialogAgent(null)} />
                     </Suspense>
                   )}
-                </ChannelThreadsContext.Provider>
+                </ChannelThreadsProvider>
               </ChannelThreadsPanelContext.Provider>
             </ChannelActionsContext.Provider>
           </MessageLookContext.Provider>
@@ -5194,7 +5189,7 @@ function ChannelView({
       </WorkStopAllowedContext.Provider>
     </GoogleDocPanelContext.Provider>
   );
-}
+});
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
 function ungroupAfter(items: TimelineItem[], special: (m: MessageType) => boolean): TimelineItem[] {
@@ -5235,6 +5230,34 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 const EMPTY_AGENTS: Agent[] = [];
 
+/** Leaf subscriber for live-file composer prefills so "Pedir ao Atlas" never re-renders `ChannelView`. */
+function FileTalkPrefillBridge({
+  fileHere,
+  draftBridgeRef,
+  composerRef,
+}: {
+  fileHere: FileTalk;
+  draftBridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const prefill = useFileTalkPrefill(fileHere);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its key); the draft is read as it is then
+  useEffect(() => {
+    if (!prefill) return;
+    const words = prefill.text;
+    // What was typed stays after the agent's @; the same request twice doesn't write it twice.
+    draftBridgeRef.current.set((now) => (now.trim() ? (now.startsWith(words.trim()) ? now : `${words}${now}`) : words));
+    fileHere.tookPrefill();
+    requestAnimationFrame(() => {
+      const box = composerRef.current;
+      if (!box) return;
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(box.value.length, box.value.length);
+    });
+  }, [prefill?.key]);
+  return null;
+}
+
 /** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
 const ChannelComposerDock = memo(function ChannelComposerDock({
   bridgeRef,
@@ -5258,7 +5281,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   onDraftAsFile,
   sendTyping,
   quoteBar,
-  aboutBar,
+  fileHere,
   pageBar,
   composerProps,
 }: {
@@ -5284,7 +5307,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   onDraftAsFile: () => void;
   sendTyping: (value: string) => void;
   quoteBar: ReactNode;
-  aboutBar: ReactNode;
+  fileHere: FileTalk | null;
   pageBar: ReactNode;
   composerProps: Omit<
     ComponentProps<typeof Composer>,
@@ -5371,6 +5394,18 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
         ))}
       </>
     ) : undefined;
+  const hasAbout = useFileTalkHasAbout(fileHere);
+  // "Sobre C2:D6 em Custos" over the composer, as "Respondendo a" shows; × drops it.
+  const aboutBar =
+    fileHere && hasAbout ? (
+      <FileTalkQuoteBar
+        talk={fileHere}
+        onDrop={() => {
+          fileHere.dropAbout();
+          boxRef.current?.focus();
+        }}
+      />
+    ) : null;
   const header = quoteBar ? (
     <>
       {quoteBar}
@@ -5646,7 +5681,7 @@ const Timeline = memo(function Timeline({
   const initial = initialKeys.current;
   // A block slides in once, when it first shows (not the ones already working when the page opened).
   const blockEnters = useRef(new Map<string, boolean>());
-  const threadsView = useChannelThreadsView();
+  const threadsById = useChannelThreadsById();
   // Threads a mission link card already points to (the agent's reply): their start marker stays out.
   const linked = useMemo(
     () =>
@@ -5698,8 +5733,8 @@ const Timeline = memo(function Timeline({
           <LazyAutoApprovedLine messages={autoGroup} />
         </Suspense>
       );
-    if (!threadsView) return null;
-    const info = threadsView.byId.get(m.id);
+    if (!threadsById) return null;
+    const info = threadsById.get(m.id);
     if (info?.state === "closed" && !closedByItself(info)) return <ClosedThreadLine key={key} thread={info} />;
     const start = threadStartOf(m.meta);
     if (start && !start.moved && linked.has(m.id)) return <Fragment key={key} />;
@@ -5972,7 +6007,7 @@ function liveMessageOf(r: LiveRun): MessageType {
  * element: nothing remounts or flashes). A message whose live row was drawn takes that row's place; one whose row never
  * drew slides in like any new row. Subscribed by run id, so a run's events re-render only this block.
  */
-function RunBlock({
+const RunBlock = memo(function RunBlock({
   editOf,
   runId,
   message,
@@ -6038,7 +6073,7 @@ function RunBlock({
       entering={rest.entering || Boolean(message && !message.rewrite && !wasDrawn.current)}
     />
   );
-}
+});
 
 /**
  * My roles don't let me talk to agents: only I see it (`agent.unavailable`, never
@@ -7232,10 +7267,7 @@ const TimelineRow = memo(function TimelineRow({
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pushAsk = useContext(PushAskContext);
-  const threadsView = useChannelThreadsView();
-  const threadLine = threadsView?.lines.get(m.id);
-  const inChannel = threadsView !== null;
-  const threadKnown = threadsView?.byId.has(m.id) ?? false;
+  const { inChannel, threadLine, threadKnown } = useMessageThreadView(m.id);
   const [active, setActive] = useState(false);
   const agent = m.author.type === "agent" ? dir.agentById.get(m.author.id ?? "") : undefined;
   const person = m.author.type === "person" ? dir.memberById.get(m.author.id ?? "") : undefined;
@@ -8217,7 +8249,7 @@ const TimelineRow = memo(function TimelineRow({
                     message={m}
                     replyCount={threadLine?.count ?? 0}
                     inThread={
-                      !threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)
+                      !inChannel && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)
                     }
                   />
                 </Suspense>

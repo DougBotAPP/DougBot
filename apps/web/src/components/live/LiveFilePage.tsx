@@ -27,7 +27,7 @@ import {
   useMatchMedia,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
@@ -57,6 +57,7 @@ import {
   FileAgentContext,
   type FileTalk,
   FileTalkContext,
+  type FileTalkPrefill,
   LiveAskContext,
   selectionKey,
   takeRevealOnOpen,
@@ -76,6 +77,124 @@ export interface LiveFileSearch extends LiveEditorSearch {
  * narrow by the conversation beside it folds the same way (`usePageRoom`).
  */
 export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
+
+interface FileTalkStore {
+  setPreviewing(previewing: boolean): void;
+  reset(previewing: boolean): void;
+  setSelection(next: LiveSelection | null, editorKey: string, kind: LiveKind | null): void;
+  setAsked(selection: LiveSelection | null): void;
+  undrop(): void;
+  dropAbout(): void;
+  getAbout(): LiveSelection | null;
+  subscribeAbout(listener: () => void): () => void;
+  setPrefill(text: string): void;
+  tookPrefill(): void;
+  getPrefill(): FileTalkPrefill | null;
+  subscribePrefill(listener: () => void): () => void;
+}
+
+/**
+ * Ref-backed store for the open file's composer quote (`about`) and prefill requests so cursor/selection changes never
+ * re-render `LiveFilePage`, its editor, or the docked conversation.
+ */
+function createFileTalkStore(initialPreviewing: boolean): FileTalkStore {
+  let previewing = initialPreviewing;
+  let selection: LiveSelection | null = null;
+  let selected = "";
+  let dropped: string | null = null;
+  let asked: { selection: LiveSelection | null } | null = null;
+  let opened: string | null = null;
+  let about: LiveSelection | null = null;
+  let prefill: FileTalkPrefill | null = null;
+  let lastPrefillKey = 0;
+  const aboutListeners = new Set<() => void>();
+  const prefillListeners = new Set<() => void>();
+
+  const computeAbout = (): LiveSelection | null =>
+    previewing ? null : asked ? asked.selection : selection && selected !== dropped ? selection : null;
+
+  const syncAbout = () => {
+    const next = computeAbout();
+    if (next === about || (next !== null && about !== null && selectionKey(next) === selectionKey(about))) return;
+    about = next;
+    for (const listener of aboutListeners) listener();
+  };
+
+  const notifyPrefill = () => {
+    for (const listener of prefillListeners) listener();
+  };
+
+  return {
+    setPreviewing: (nextPreviewing) => {
+      if (previewing === nextPreviewing) return;
+      previewing = nextPreviewing;
+      syncAbout();
+    },
+    reset: (nextPreviewing) => {
+      previewing = nextPreviewing;
+      selection = null;
+      selected = "";
+      dropped = null;
+      asked = null;
+      opened = null;
+      syncAbout();
+      if (prefill !== null) {
+        prefill = null;
+        notifyPrefill();
+      }
+    },
+    setSelection: (next, editorKey, kind) => {
+      const nextKey = selectionKey(next);
+      const keyChanged = nextKey !== selected;
+      selection = next;
+      selected = nextKey;
+      // Another selection: what was asked about before ("Variações" on one picture) gives way to it.
+      if (keyChanged) asked = null;
+      if (opened !== editorKey && next) {
+        opened = editorKey;
+        if (kind === "spreadsheet") dropped = nextKey;
+      }
+      syncAbout();
+    },
+    setAsked: (nextSelection) => {
+      asked = { selection: nextSelection };
+      syncAbout();
+    },
+    undrop: () => {
+      dropped = null;
+      syncAbout();
+    },
+    dropAbout: () => {
+      asked = null;
+      dropped = selected;
+      syncAbout();
+    },
+    getAbout: () => about,
+    subscribeAbout: (listener) => {
+      aboutListeners.add(listener);
+      return () => {
+        aboutListeners.delete(listener);
+      };
+    },
+    setPrefill: (text) => {
+      lastPrefillKey = Math.max(Date.now(), lastPrefillKey + 1);
+      prefill = { text, key: lastPrefillKey };
+      notifyPrefill();
+    },
+    tookPrefill: () => {
+      if (prefill === null) return;
+      prefill = null;
+      notifyPrefill();
+    },
+    getPrefill: () => prefill,
+    subscribePrefill: (listener) => {
+      prefillListeners.add(listener);
+      return () => {
+        prefillListeners.delete(listener);
+      };
+    },
+  };
+}
 
 /**
  * The editor of each kind; a kind this build has none for says so instead of opening. Read from the imports when the
@@ -132,7 +251,6 @@ export function LiveFilePage({
     pageRef.current = el;
     setPageEl(el);
   }, []);
-  const [selection, setSelection] = useState<LiveSelection | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(() => Boolean(search.v));
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -259,27 +377,26 @@ export function LiveFilePage({
   const closeTalk = () => (column.sheet ? column.closeSheet() : column.toggle());
 
   // What the person selected, as the quote over the composer: until they drop it (or a message carries it), and never
-  // the cell a spreadsheet simply opens on.
-  const [dropped, setDropped] = useState<string | null>(null);
-  const [asked, setAsked] = useState<{ selection: LiveSelection | null } | null>(null);
+  // the cell a spreadsheet simply opens on. Kept in an external store so selection moves never re-render the page,
+  // editor, or docked conversation.
+  const [talkStore] = useState(() => createFileTalkStore(previewing));
+  const lastFileId = useRef(fileId);
+  useLayoutEffect(() => {
+    if (lastFileId.current !== fileId) {
+      lastFileId.current = fileId;
+      talkStore.reset(previewing);
+    } else {
+      talkStore.setPreviewing(previewing);
+    }
+  }, [talkStore, fileId, previewing]);
   // The editor shown (the file, or a saved version): each one's first selection is where it opened.
   const editorKey = previewing ? `v${search.v}` : "live";
-  const opened = useRef<string | null>(null);
   const onSelection = useCallback(
     (next: LiveSelection | null) => {
-      setSelection(next);
-      if (opened.current === editorKey || !next) return;
-      opened.current = editorKey;
-      if (kind === "spreadsheet") setDropped(selectionKey(next));
+      talkStore.setSelection(next, editorKey, kind);
     },
-    [kind, editorKey],
+    [talkStore, editorKey, kind],
   );
-  const selected = selectionKey(selection);
-  // Another selection: what was asked about before ("Variações" on one picture) gives way to it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selection's key stands for it
-  useEffect(() => setAsked(null), [selected]);
-  const about = previewing ? null : asked ? asked.selection : selection && selected !== dropped ? selection : null;
-  const [prefill, setPrefill] = useState<{ text: string; key: number } | null>(null);
   const [reveal, setReveal] = useState<LiveReveal | null>(null);
   // A message's line elsewhere opened this file at part of it.
   useEffect(() => {
@@ -293,34 +410,35 @@ export function LiveFilePage({
       const agent =
         request.agentId === null ? null : request.agentId ? (dir.agentById.get(request.agentId) ?? null) : fileAgent;
       const words = [agent ? `@${agent.handle}` : "", request.text?.trim() ?? ""].filter(Boolean).join(" ");
-      if (words) setPrefill({ text: `${words} `, key: Date.now() });
+      if (words) talkStore.setPrefill(`${words} `);
       // A request about something in particular; else what is selected now rides along, even after its ×.
-      if (request.selection !== undefined) setAsked({ selection: request.selection });
-      else setDropped(null);
+      if (request.selection !== undefined) talkStore.setAsked(request.selection);
+      else talkStore.undrop();
       if (!column.open) column.toggle();
     },
-    [dir.agentById, fileAgent, column],
+    [dir.agentById, fileAgent, column, talkStore],
   );
 
+  const artifactId = artifact?.id;
+  const artifactTitle = artifact?.title;
   const talk = useMemo<FileTalk | null>(
     () =>
-      artifact && kind
+      artifactId && kind
         ? {
-            artifactId: artifact.id,
+            artifactId,
             kind,
-            title: artifact.title,
+            title: artifactTitle ?? "",
             rootId: at?.rootId ?? null,
-            about,
-            dropAbout: () => {
-              setAsked(null);
-              setDropped(selected);
-            },
-            prefill,
-            tookPrefill: () => setPrefill(null),
+            getAbout: talkStore.getAbout,
+            subscribeAbout: talkStore.subscribeAbout,
+            dropAbout: talkStore.dropAbout,
+            getPrefill: talkStore.getPrefill,
+            subscribePrefill: talkStore.subscribePrefill,
+            tookPrefill: talkStore.tookPrefill,
             reveal: (part) => setReveal({ selection: part, key: Date.now() }),
           }
         : null,
-    [artifact, kind, at?.rootId, about, selected, prefill],
+    [artifactId, artifactTitle, kind, at?.rootId, talkStore],
   );
 
   const notFound =

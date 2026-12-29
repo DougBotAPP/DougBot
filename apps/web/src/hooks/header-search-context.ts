@@ -7,12 +7,16 @@ export interface CarriedSearch {
   thread?: string;
 }
 
-export interface HeaderSearch extends WorkspaceSearch {
+export interface HeaderSearchRefs {
   /** "Filtros" in the results: back to the header's field with its menu open (the phone's sheet on a phone). */
   field: { current: { focus: () => void } | null };
   carry: { current: CarriedSearch | null };
 }
 
+export interface HeaderSearch extends WorkspaceSearch, HeaderSearchRefs {}
+
+/** Static refs shared across workspace conversations without subscribing to reactive search state. */
+export const HeaderSearchRefsContext = createContext<HeaderSearchRefs | null>(null);
 export const HeaderSearchContext = createContext<HeaderSearch | null>(null);
 
 const DEMAND_EVENT = "dougbot:header-search-needed";
@@ -34,5 +38,8 @@ export function subscribeHeaderSearchDemand(onDemand: () => void): () => void {
   return () => window.removeEventListener(DEMAND_EVENT, onDemand);
 }
 
-/** Null outside a workspace's pages (the header shows no field there). */
+/** Static field/carry refs; null outside a workspace's pages. */
+export const useHeaderSearchRefs = () => useContext(HeaderSearchRefsContext);
+
+/** Reactive workspace search state; null until hydrated or outside a workspace's pages. */
 export const useHeaderSearch = () => useContext(HeaderSearchContext);

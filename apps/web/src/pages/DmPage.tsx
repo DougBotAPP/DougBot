@@ -29,11 +29,10 @@ import { ProfileTrigger } from "@/components/ProfileCard";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
-import { requestHeaderSearch } from "@/hooks/header-search-context";
+import { useHeaderSearchRefs } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDmTabs } from "@/hooks/useDmTabs";
 import { useSetupSteps } from "@/hooks/useSetupSteps";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, type DmSideControl } from "./ChannelPage";
 
@@ -45,10 +44,7 @@ const RightHandIntro = lazy(() => import("@/components/RightHandIntro").then((m)
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
   const { t } = useTranslation();
-  const headerSearch = useHeaderSearch();
-  useEffect(() => {
-    requestHeaderSearch();
-  }, []);
+  const headerSearchRefs = useHeaderSearchRefs();
   const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
@@ -242,7 +238,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               sessions={talkableAgent}
               phoneCalls={talkableAgent && hasRightHand}
               more={
-                <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
+                <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearchRefs?.field)}>
                   {t("places.header.search")}
                 </MenuItem>
               }

@@ -17,7 +17,13 @@ import { linkOptions } from "@tanstack/react-router";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { type CarriedSearch, type HeaderSearch, useHeaderSearch } from "@/hooks/header-search-context";
+import {
+  type CarriedSearch,
+  type HeaderSearch,
+  type HeaderSearchRefs,
+  useHeaderSearch,
+  useHeaderSearchRefs,
+} from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
@@ -71,15 +77,15 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
   const dms = useDms(org.id);
   const dir = useDirectory(org.id);
   const words = useMemo(() => searchWords(t), [t]);
-  const places = useMemo<SearchPlace[]>(
-    () => [
-      ...(channels.data ?? [])
-        .filter((c) => c.isMember)
-        .map((c) => ({ id: c.id, name: c.name, ...(c.displayName?.trim() ? { label: c.displayName.trim() } : {}) })),
-      ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
-    ],
-    [channels.data, dms.data],
-  );
+  // Keyed on searchable place fields so unread-only channel/DM updates do not churn `places`, `directory`, or the
+  // search debounce timer.
+  const placesSerialized = JSON.stringify([
+    ...(channels.data ?? [])
+      .filter((c) => c.isMember)
+      .map((c) => ({ id: c.id, name: c.name, ...(c.displayName?.trim() ? { label: c.displayName.trim() } : {}) })),
+    ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
+  ]);
+  const places = useMemo<SearchPlace[]>(() => JSON.parse(placesSerialized) as SearchPlace[], [placesSerialized]);
   const directory = useMemo<SearchDirectory>(
     () => ({
       actors: [
@@ -182,8 +188,8 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
 
 export type WorkspaceSearch = ReturnType<typeof useWorkspaceSearch>;
 
-export type { CarriedSearch };
-export { useHeaderSearch };
+export type { CarriedSearch, HeaderSearchRefs };
+export { useHeaderSearch, useHeaderSearchRefs };
 
 /** Mounted lazily inside `DeferredHeaderSearchProvider` so heavy search hooks stay out of `org.$orgId`. */
 export const HeaderSearchBridge = memo(function HeaderSearchBridge({
