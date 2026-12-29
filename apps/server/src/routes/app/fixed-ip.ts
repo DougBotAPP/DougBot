@@ -1,5 +1,6 @@
 import { type FixedIpView, ForbiddenError, getMembership, ValidationError } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import {
   type AppDeps,
   body,
@@ -39,6 +40,15 @@ export function fixedIpRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const fixed = () => deps.extras?.fixedIp ?? null;
+  const cache = createRouteCache<FixedIpView>({
+    prefix: "fip",
+    ttlMs: 15_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "orgSettings"],
+    etag: (v) =>
+      `W/"fip-${v.available ? 1 : 0}-${v.on ? 1 : 0}-${v.status}-${v.monthlyCredits ?? "n"}-${v.renewsAt ?? "n"}-${v.country ?? "n"}-${v.editable ? 1 : 0}"`,
+  });
   /** A server built without it: off, for anyone in the workspace. */
   const unavailable = async (userId: string, orgId: string): Promise<FixedIpView> => {
     if (!(await getMembership(deps.db, userId, orgId))) throw new ForbiddenError();
@@ -63,38 +73,59 @@ export function fixedIpRoutes(deps: AppDeps) {
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
-      const f = fixed();
-      return c.json(f ? await f.view(userId, orgId) : await unavailable(userId, orgId), 200);
+      return cache.respond(c, `${orgId}:${userId}`, () => {
+        const f = fixed();
+        return f ? f.view(userId, orgId) : unavailable(userId, orgId);
+      });
     },
   );
 
-  const change = (on: boolean) =>
+  const apply = async (userId: string, orgId: string, on: boolean, quote?: number) => {
+    const f = fixed();
+    if (!f) throw new ValidationError("This server has no fixed IP", "fixed_ip.unavailable");
+    try {
+      return await f.set(userId, orgId, on, quote);
+    } finally {
+      cache.invalidateOrg(orgId);
+    }
+  };
+
+  app.openapi(
     createRoute({
-      method: on ? "put" : "delete",
+      method: "put",
       path: "/organizations/{orgId}/fixed-ip",
       tags,
       security,
-      summary: on ? "Turn the fixed Brazilian IP on (charges the first month)" : "Turn the fixed Brazilian IP off",
-      description: on
-        ? "Needs `configure`. Not enough credits answers 200 with `status: no_credit`; no address free, `none_available`. Where the server has none, 400 `fixed_ip.unavailable`. Recorded in the audit log."
-        : "Needs `configure`. Recorded in the audit log.",
-      request: on
-        ? { params: OrgParams, body: body(z.object({ monthlyCredits: z.number().int().positive().optional() })) }
-        : { params: OrgParams },
+      summary: "Turn the fixed Brazilian IP on (charges the first month)",
+      description:
+        "Needs `configure`. Not enough credits answers 200 with `status: no_credit`; no address free, `none_available`. Where the server has none, 400 `fixed_ip.unavailable`. Recorded in the audit log.",
+      request: { params: OrgParams, body: body(z.object({ monthlyCredits: z.number().int().positive().optional() })) },
       responses: { 200: json(View), ...errors },
-    });
-
-  for (const on of [true, false]) {
-    app.openapi(change(on), async (c) => {
-      const f = fixed();
-      const userId = c.get("user").id;
+    }),
+    async (c) => {
       const { orgId } = c.req.valid("param");
-      if (!f) throw new ValidationError("This server has no fixed IP", "fixed_ip.unavailable");
       // Older clients always displayed 500 credits and sent an empty object.
-      const quote = on ? ((await c.req.json<{ monthlyCredits?: number }>()).monthlyCredits ?? 500) : undefined;
-      return c.json(await f.set(userId, orgId, on, quote), 200);
-    });
-  }
+      const quote = c.req.valid("json").monthlyCredits ?? 500;
+      return c.json(await apply(c.get("user").id, orgId, true, quote), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/fixed-ip",
+      tags,
+      security,
+      summary: "Turn the fixed Brazilian IP off",
+      description: "Needs `configure`. Recorded in the audit log.",
+      request: { params: OrgParams },
+      responses: { 200: json(View), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await apply(c.get("user").id, orgId, false), 200);
+    },
+  );
 
   return app;
 }

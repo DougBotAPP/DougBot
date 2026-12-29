@@ -1,5 +1,6 @@
 import { getXReplies, setUpXReplies, turnOffXReplies } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
@@ -24,6 +25,15 @@ export function xRepliesRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createRouteCache<Awaited<ReturnType<typeof getXReplies>>>({
+    prefix: "xr",
+    ttlMs: 30_000,
+    max: 1024,
+    pubsub: deps.adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "agents"],
+    etag: (v) =>
+      `W/"xr-${v.agent ? `${v.agent.id}:${v.agent.name}:${v.agent.handle}` : "0"}-${v.handles.join(",")}-${v.canSetUp ? 1 : 0}"`,
+  });
 
   endpoints.get(
     "/organizations/{orgId}/x-replies",
@@ -33,7 +43,11 @@ export function xRepliesRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
     },
-    async (c) => c.json(await getXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}`, () => getXReplies(deps.db, userId, orgId));
+    },
   );
 
   endpoints.post(
@@ -45,11 +59,14 @@ export function xRepliesRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
     },
-    async (c) =>
-      c.json(
-        await setUpXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId, { pubsub: deps.adapters.pubsub }),
-        200,
-      ),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await setUpXReplies(deps.db, c.get("user").id, orgId, { pubsub: deps.adapters.pubsub }), 200);
+      } finally {
+        cache.invalidateOrg(orgId);
+      }
+    },
   );
 
   endpoints.delete(
@@ -61,7 +78,14 @@ export function xRepliesRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
     },
-    async (c) => c.json(await turnOffXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await turnOffXReplies(deps.db, c.get("user").id, orgId), 200);
+      } finally {
+        cache.invalidateOrg(orgId);
+      }
+    },
   );
 
   return app;

@@ -1,5 +1,6 @@
 import { houseAiView, setHouseAi } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["House AI"];
@@ -35,6 +36,15 @@ export function houseAiRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const house = () => deps.extras?.house ?? null;
+  const cache = createRouteCache<Awaited<ReturnType<typeof houseAiView>>>({
+    prefix: "hai",
+    ttlMs: 15_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "orgSettings"],
+    etag: (v) =>
+      `W/"hai-${v.available ? 1 : 0}-${v.on ? 1 : 0}-${v.monthlyCredits ?? "n"}-${v.spentThisMonth}-${v.balance ?? "n"}-${v.state}-${v.editable ? 1 : 0}"`,
+  });
 
   endpoints.get(
     "/organizations/{orgId}/house-ai",
@@ -43,7 +53,11 @@ export function houseAiRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
     },
-    async (c) => c.json(await houseAiView(deps.db, house(), c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}`, () => houseAiView(deps.db, house(), userId, orgId));
+    },
   );
 
   endpoints.put(
@@ -63,11 +77,14 @@ export function houseAiRoutes(deps: AppDeps) {
       },
       responses: { 200: json(View), ...errors },
     },
-    async (c) =>
-      c.json(
-        await setHouseAi(deps.db, house(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),
-        200,
-      ),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await setHouseAi(deps.db, house(), c.get("user").id, orgId, c.req.valid("json")), 200);
+      } finally {
+        cache.invalidateOrg(orgId);
+      }
+    },
   );
 
   return app;

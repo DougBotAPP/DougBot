@@ -18,6 +18,7 @@ import {
   waitlistNext,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
 import { body, iso, json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
@@ -105,6 +106,8 @@ const invitationJson = (i: EarlyAccessInvitation) => ({
  * sent its link in the last 2 minutes gets no other.
  */
 export function registerOperatorAccess(api: OpenAPIHono, { db, config, emails }: OperatorDeps) {
+  api.use("/early-access/invitations", compressJson);
+  api.use("/waitlist/next", compressJson);
   const signupJson = async () => {
     const { mode, changedAt } = await signupMode(db);
     return {

@@ -10,6 +10,7 @@ import {
 import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError } from "../../http/errors";
+import { createRouteCache, weakEtagFrom } from "../../http/w20-route-cache";
 import { version } from "../../version";
 import {
   type AppDeps,
@@ -42,6 +43,17 @@ export function safetyRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const blocksCache = createRouteCache<{ blocks: Awaited<ReturnType<typeof listBlocked>> }>({
+    prefix: "blocks",
+    ttlMs: 30_000,
+    max: 2048,
+    pubsub: adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "userNames"],
+    etag: ({ blocks }) =>
+      blocks.length === 0
+        ? 'W/"blocks-0"'
+        : weakEtagFrom("blocks", blocks.map((b) => `${b.userId}:${b.blockedAt}`).join("|")),
+  });
   const support = config.SUPPORT_EMAIL
     ? {
         to: config.SUPPORT_EMAIL,
@@ -95,7 +107,8 @@ export function safetyRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ blocks: await listBlocked(db, c.get("user").id, orgId) }, 200);
+      const me = c.get("user").id;
+      return blocksCache.respond(c, `${orgId}:${me}`, async () => ({ blocks: await listBlocked(db, me, orgId) }));
     },
   );
 
@@ -110,7 +123,12 @@ export function safetyRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
-      await blockPerson(db, c.get("user").id, orgId, userId);
+      const me = c.get("user").id;
+      try {
+        await blockPerson(db, me, orgId, userId);
+      } finally {
+        blocksCache.invalidate(`${orgId}:${me}`);
+      }
       return c.body(null, 204);
     },
   );
@@ -124,7 +142,12 @@ export function safetyRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
-      await unblockPerson(db, c.get("user").id, orgId, userId);
+      const me = c.get("user").id;
+      try {
+        await unblockPerson(db, me, orgId, userId);
+      } finally {
+        blocksCache.invalidate(`${orgId}:${me}`);
+      }
       return c.body(null, 204);
     },
   );

@@ -1,4 +1,4 @@
-import { SCREEN_LIMITS } from "@dougbot/engine";
+import { SCREEN_LIMITS } from "@dougbot/ui/screen-ref";
 import { z } from "@hono/zod-openapi";
 
 const ScreenRefItem = z.object({

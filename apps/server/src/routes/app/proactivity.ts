@@ -1,6 +1,7 @@
 import { actOnInitiative, getProactivity, updateProactivity } from "@dougbot/engine";
 import { PROACTIVE_SOURCES, PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 const Topic = z.enum(PROACTIVE_TOPICS);
@@ -69,6 +70,19 @@ const common = { tags: ["Notifications"], security, responses: { 200: json(View)
 export function proactivityRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createRouteCache<Awaited<ReturnType<typeof getProactivity>>>({
+    prefix: "pro",
+    ttlMs: 15_000,
+    max: 1024,
+    pubsub: deps.adapters.pubsub,
+    onPublish: (topic, event, target) => {
+      if (!topic.startsWith("user:")) return;
+      const type = typeof event.type === "string" ? event.type : "";
+      if (/(?:^|[._])(?:delta|draft|typing|pointer|frame)$/.test(type)) return;
+      const [, orgId, userId] = topic.split(":");
+      if (orgId && userId) target.invalidate(`${orgId}:${userId}`);
+    },
+  });
 
   app.openapi(
     createRoute({
@@ -78,7 +92,11 @@ export function proactivityRoutes(deps: AppDeps) {
       summary: "Read my proactivity settings, initiatives and statistics in this workspace",
       request: { params: OrgParams },
     }),
-    async (c) => c.json(await getProactivity(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}`, () => getProactivity(deps.db, userId, orgId));
+    },
   );
 
   app.openapi(
@@ -91,7 +109,12 @@ export function proactivityRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await updateProactivity(deps.db, c.get("user").id, orgId, c.req.valid("json")), 200);
+      const userId = c.get("user").id;
+      try {
+        return c.json(await updateProactivity(deps.db, userId, orgId, c.req.valid("json")), 200);
+      } finally {
+        cache.invalidate(`${orgId}:${userId}`);
+      }
     },
   );
 
@@ -105,7 +128,12 @@ export function proactivityRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await actOnInitiative(deps.db, c.get("user").id, orgId, c.req.valid("json")), 200);
+      const userId = c.get("user").id;
+      try {
+        return c.json(await actOnInitiative(deps.db, userId, orgId, c.req.valid("json")), 200);
+      } finally {
+        cache.invalidate(`${orgId}:${userId}`);
+      }
     },
   );
 

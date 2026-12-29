@@ -90,8 +90,14 @@ export function sendCheckRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
       const userId = c.get("user").id;
-      if (!(await getMembership(deps.db, userId, orgId))) throw new ForbiddenError();
-      return c.json(await checkPromise(deps.db, { orgId, userId, ...input }), 200);
+      const [memberRes, verdictRes] = await Promise.allSettled([
+        getMembership(deps.db, userId, orgId),
+        checkPromise(deps.db, { orgId, userId, ...input }),
+      ]);
+      if (memberRes.status === "rejected") throw memberRes.reason;
+      if (!memberRes.value) throw new ForbiddenError();
+      if (verdictRes.status === "rejected") throw verdictRes.reason;
+      return c.json(verdictRes.value, 200);
     },
   );
 
