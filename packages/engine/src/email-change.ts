@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, type Database, type Executor, eq, gt, gte, inArray, like, lte, ne, or, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, gte, inArray, like, lte, ne, or, schema, sql } from "@dougbot/db";
 import { revokeUserApps } from "./apps/revoke";
 import { sha256 } from "./crypto";
 import { emailLocale, queueEmail } from "./email";
@@ -201,25 +201,34 @@ export async function undoEmailChange(db: Database, token: string, now = new Dat
       .where(eq(users.id, undo.userId))
       .returning({ id: users.id });
     if (back.length === 0) throw new NotFoundError("This link expired or was already used", "email.undo_gone");
-    // ponytail: every live undo of the server read to find this account's; a userId in the identifier if they pile up.
-    const newer = (await tx.select().from(verifications).where(like(verifications.identifier, "email-undo:%"))).filter(
-      (r) => r.createdAt >= row.createdAt && parsed<Undo>(r.value, ["userId", "from", "to"])?.userId === undo.userId,
-    );
-    const released = [undo.from, ...newer.flatMap((r) => parsed<Undo>(r.value, ["from"])?.from ?? [])];
-    await tx.delete(verifications).where(
-      or(
-        eq(verifications.identifier, askedId(undo.userId)),
-        inArray(verifications.identifier, released.map(heldId)),
-        ...(newer.length > 0
-          ? [
-              inArray(
-                verifications.id,
-                newer.map((r) => r.id),
-              ),
-            ]
-          : []),
-      ),
-    );
+    // Filter newer undo rows for this account in SQL (preserving expired-row cleanup) and parse each value once.
+    const newerRows = await tx
+      .select({ id: verifications.id, value: verifications.value })
+      .from(verifications)
+      .where(
+        and(
+          like(verifications.identifier, "email-undo:%"),
+          gte(verifications.createdAt, row.createdAt),
+          sql`${verifications.value}::jsonb->>'userId' = ${undo.userId}`,
+        ),
+      );
+    const newerIds: string[] = [];
+    const released: string[] = [undo.from];
+    for (const r of newerRows) {
+      const parsedUndo = parsed<Undo>(r.value, ["userId", "from", "to"]);
+      if (parsedUndo?.userId !== undo.userId) continue;
+      newerIds.push(r.id);
+      released.push(parsedUndo.from);
+    }
+    await tx
+      .delete(verifications)
+      .where(
+        or(
+          eq(verifications.identifier, askedId(undo.userId)),
+          inArray(verifications.identifier, released.map(heldId)),
+          ...(newerIds.length > 0 ? [inArray(verifications.id, newerIds)] : []),
+        ),
+      );
     await tx.delete(sessions).where(eq(sessions.userId, undo.userId));
     // Whoever holds the other mailbox would sign straight back in: through a provider its address joined to the
     // account once confirmed (Better Auth links by a confirmed address), with a password they set, reset or already

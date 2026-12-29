@@ -545,6 +545,80 @@ export function normalizeInputName(raw: string): string {
     .slice(0, RUN_SKILL_LIMITS.maxInputName);
 }
 
+function isWordChar(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95;
+}
+
+function isAlphaChar(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+function isEmailLocalChar(c: number): boolean {
+  return (
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    (c >= 48 && c <= 57) ||
+    c === 46 || // .
+    c === 95 || // _
+    c === 37 || // %
+    c === 43 || // +
+    c === 45 // -
+  );
+}
+
+function isEmailDomainChar(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 46 || c === 45;
+}
+
+/** Linear-time email extractor equivalent to `/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g`. */
+function extractEmails(text: string): string[] {
+  const out: string[] = [];
+  const len = text.length;
+  let searchFrom = 0;
+  let lastEnd = 0;
+  while (searchFrom < len) {
+    const at = text.indexOf("@", searchFrom);
+    if (at < 0) break;
+    searchFrom = at + 1;
+    if (at <= lastEnd) continue;
+
+    // Maximal local run before `@`, bounded by the end of the previous match.
+    let localStart = at;
+    while (localStart > lastEnd && isEmailLocalChar(text.charCodeAt(localStart - 1))) localStart--;
+    if (localStart === at) continue;
+
+    // Advance to the earliest word boundary `\b` inside `[localStart, at)`.
+    let start = localStart;
+    while (start < at) {
+      const prevWord = start > 0 && isWordChar(text.charCodeAt(start - 1));
+      const currWord = isWordChar(text.charCodeAt(start));
+      if (prevWord !== currWord) break;
+      start++;
+    }
+    if (start >= at) continue;
+
+    // Maximal domain run after `@`, then pick the rightmost valid `\.[A-Za-z]{2,}\b` end.
+    let domainEnd = at + 1;
+    while (domainEnd < len && isEmailDomainChar(text.charCodeAt(domainEnd))) domainEnd++;
+    let matchEnd = -1;
+    for (let dot = domainEnd - 1; dot > at + 1; dot--) {
+      if (text.charCodeAt(dot) !== 46) continue;
+      let tldEnd = dot + 1;
+      while (tldEnd < domainEnd && isAlphaChar(text.charCodeAt(tldEnd))) tldEnd++;
+      if (tldEnd - (dot + 1) >= 2 && (tldEnd === len || !isWordChar(text.charCodeAt(tldEnd)))) {
+        matchEnd = tldEnd;
+        break;
+      }
+    }
+    if (matchEnd < 0) continue;
+
+    out.push(text.slice(start, matchEnd));
+    lastEnd = matchEnd;
+    searchFrom = matchEnd;
+  }
+  return out;
+}
+
 /** Extracts typed candidate parameters (URLs, emails, paths, dates, quoted text, repos) from the trigger prompt. */
 export function askValues(triggerText: string): CandidateValue[] {
   if (!triggerText.trim()) return [];
@@ -564,8 +638,8 @@ export function askValues(triggerText: string): CandidateValue[] {
     const cleaned = m[0].replace(/[.,;:!?]+$/, "");
     if (cleaned) push(cleaned, "url", "URL", "url");
   }
-  for (const m of triggerText.matchAll(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g)) {
-    push(m[0], "email", "Email", "email");
+  for (const email of extractEmails(triggerText)) {
+    push(email, "email", "Email", "email");
   }
   for (const m of triggerText.matchAll(/\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\/\d{2}\/\d{4}\b/g)) {
     push(m[0], "date", "Date", "date");

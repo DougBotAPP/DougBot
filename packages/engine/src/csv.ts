@@ -53,10 +53,31 @@ export function parseCsvRecords(
     throw new ValidationError("CSV has empty headers", "csv.headers");
   }
   const headers = rawHeaders.map((h, i) => h || `col_${i + 1}`);
-  const outRows: Record<string, string>[] = [];
-  for (let r = 1; r < records.length; r++) {
-    const line = records[r]!;
-    outRows.push(Object.fromEntries(headers.map((header, c) => [header, (line[c] ?? "").trim()])));
+  const headerCount = headers.length;
+  const rowCount = records.length - 1;
+  const hasProtoHeader = headers.includes("__proto__");
+  const outRows = new Array<Record<string, string>>(rowCount);
+  for (let r = 0; r < rowCount; r++) {
+    const line = records[r + 1]!;
+    const obj: Record<string, string> = {};
+    if (hasProtoHeader) {
+      for (let c = 0; c < headerCount; c++) {
+        const header = headers[c]!;
+        const cell = line[c];
+        const value = cell ? cell.trim() : "";
+        if (header === "__proto__") {
+          Object.defineProperty(obj, header, { value, enumerable: true, writable: true, configurable: true });
+        } else {
+          obj[header] = value;
+        }
+      }
+    } else {
+      for (let c = 0; c < headerCount; c++) {
+        const cell = line[c];
+        obj[headers[c]!] = cell ? cell.trim() : "";
+      }
+    }
+    outRows[r] = obj;
   }
   return { headers, rows: outRows };
 }

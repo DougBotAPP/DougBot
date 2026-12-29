@@ -257,21 +257,59 @@ async function timedPlans(db: Database, q: Query, from: Date, to: Date) {
   });
 }
 
-/** First whole gap on the planned day, allowing time to approve. Other suggested slots also count as busy. */
-function freeSlot(task: Span, busy: Span[], now: Date, zone: string): Span | null {
-  const { year, month, day } = zonedParts(new Date(task.start), zone);
+interface WorkWindowCache {
+  dayFrom: number;
+  dayTo: number;
+  todayWindow?: { from: number; to: number } | null;
+  byDay: Map<string, { from: number; to: number } | null>;
+}
+
+function workWindowFor(startMs: number, zone: string, cache?: WorkWindowCache): { from: number; to: number } | null {
+  if (cache && startMs >= cache.dayFrom && startMs < cache.dayTo) {
+    if (cache.todayWindow !== undefined) return cache.todayWindow;
+    const { year, month, day } = zonedParts(new Date(startMs), zone);
+    const from = zonedTimeForward(year, month, day, 9, 0, zone);
+    const to = zonedTimeForward(year, month, day, 19, 0, zone);
+    const win = from && to ? { from: +from, to: +to } : null;
+    cache.todayWindow = win;
+    cache.byDay.set(`${year}-${month}-${day}`, win);
+    return win;
+  }
+  const { year, month, day } = zonedParts(new Date(startMs), zone);
+  const k = `${year}-${month}-${day}`;
+  if (cache?.byDay.has(k)) return cache.byDay.get(k) ?? null;
   const from = zonedTimeForward(year, month, day, 9, 0, zone);
   const to = zonedTimeForward(year, month, day, 19, 0, zone);
-  if (!from || !to) return null;
-  const round = (t: number) => +from + Math.ceil((t - +from) / STEP) * STEP;
-  let start = round(Math.max(+now + 10 * MINUTE, +from));
+  const win = from && to ? { from: +from, to: +to } : null;
+  cache?.byDay.set(k, win);
+  return win;
+}
+
+/** First whole gap on the planned day, allowing time to approve. Other suggested slots also count as busy. */
+function freeSlot(task: Span, busy: Span[], now: Date, zone: string, cache?: WorkWindowCache): Span | null {
+  const window = workWindowFor(task.start, zone, cache);
+  if (!window) return null;
+  const { from, to } = window;
+  const round = (t: number) => from + Math.ceil((t - from) / STEP) * STEP;
+  let start = round(Math.max(+now + 10 * MINUTE, from));
   const duration = task.end - task.start;
   for (const b of busy) {
     if (b === task || b.end <= start) continue;
     if (b.start >= start + duration) break;
     start = round(b.end);
   }
-  return start + duration <= +to ? { start, end: start + duration } : null;
+  return start + duration <= to ? { start, end: start + duration } : null;
+}
+
+function insertSpanSorted(busy: Span[], span: Span) {
+  let lo = 0;
+  let hi = busy.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (busy[mid]!.start <= span.start) lo = mid + 1;
+    else hi = mid;
+  }
+  busy.splice(lo, 0, span);
 }
 
 export async function agendaSignals(db: Database, q: Query): Promise<Signal[]> {
@@ -290,17 +328,31 @@ export async function agendaSignals(db: Database, q: Query): Promise<Signal[]> {
   // An occurrence can come from the hub, the internal calendar and the connector. Prefer its local context.
   const meetings = new Map<string, Meeting>();
   if (google?.connected) {
+    let seenStartTitle: Set<string> | null = null;
+    const startTitleKey = (start: number, title: string) => `${start}\0${title}`;
     for (const event of google.events) {
       if (!event.startAt.includes("T")) continue;
       const start = Date.parse(event.startAt);
       // A start alone is enough for preparation, never evidence of an end or a measured overlap.
       if (event.endAt === undefined) {
-        if (start > +now && start < +to && !local.some((m) => m.start === start && m.title === event.title))
-          local.push({ title: event.title, start, end: start });
+        if (start > +now && start < +to) {
+          if (!seenStartTitle) {
+            seenStartTitle = new Set<string>();
+            for (const m of local) seenStartTitle.add(startTitleKey(m.start, m.title));
+          }
+          const k = startTitleKey(start, event.title);
+          if (!seenStartTitle.has(k)) {
+            seenStartTitle.add(k);
+            local.push({ title: event.title, start, end: start });
+          }
+        }
         continue;
       }
       const end = Date.parse(event.endAt);
-      if (start < +to && end > start && end > +from) local.push({ title: event.title, start, end });
+      if (start < +to && end > start && end > +from) {
+        local.push({ title: event.title, start, end });
+        if (seenStartTitle) seenStartTitle.add(startTitleKey(start, event.title));
+      }
     }
   }
   for (const event of local) {
@@ -318,18 +370,19 @@ export async function agendaSignals(db: Database, q: Query): Promise<Signal[]> {
   const sorted = [...meetings.entries()].sort(([, a], [, b]) => a.start - b.start);
   const busy: Span[] = [...tasks];
   for (const m of meetings.values()) busy.push(m.start === m.end ? { start: m.start, end: +to } : m);
+  busy.sort((a, b) => a.start - b.start);
+  const windowCache: WorkWindowCache = { dayFrom: +today.from, dayTo: +today.to, byDay: new Map() };
   for (const task of tasks) {
-    const clashes = sorted.filter(
-      ([, m]) => m.start < m.end && m.start < task.end && m.end > Math.max(task.start, +now),
-    );
+    const minEnd = Math.max(task.start, +now);
+    const clashes: [string, Meeting][] = [];
+    for (const entry of sorted) {
+      const m = entry[1];
+      if (m.start >= task.end) break;
+      if (m.start < m.end && m.end > minEnd) clashes.push(entry);
+    }
     if (!clashes.length) continue;
-    const slot = freeSlot(
-      task,
-      busy.sort((a, b) => a.start - b.start),
-      now,
-      zone,
-    );
-    if (slot) busy.push(slot);
+    const slot = freeSlot(task, busy, now, zone, windowCache);
+    if (slot) insertSpanSorted(busy, slot);
     const events =
       clashes
         .slice(0, 2)

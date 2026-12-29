@@ -96,18 +96,22 @@ export const PERMISSION_ROWS = PERMISSION_AREAS.flatMap((a) =>
     k === COMPUTER_STEPS[0] ? [COMPUTERS_ROW] : (COMPUTER_STEPS as readonly string[]).includes(k) ? [] : [k],
   ),
 );
-/** The keys that give `permission`, itself first. */
-const givers = (permission: RolePermission): RolePermission[] => [
-  permission,
-  ...(Object.keys(IMPLIED) as RolePermission[]).filter((k) => IMPLIED[k]?.includes(permission)),
-];
-
 /** Every key but `administrator`, in the areas' order. */
 export const AREA_PERMISSIONS: readonly RolePermission[] = PERMISSION_AREAS.flatMap((a) => a.keys);
 export const ROLE_PERMISSIONS: readonly RolePermission[] = ["administrator", ...AREA_PERMISSIONS];
+const ROLE_PERMISSION_SET: ReadonlySet<string> = new Set(ROLE_PERMISSIONS);
+
+/** The keys that give `permission`, itself first (precomputed from `IMPLIED`). */
+const GIVERS: Readonly<Record<RolePermission, readonly RolePermission[]>> = Object.fromEntries(
+  ROLE_PERMISSIONS.map((permission) => [
+    permission,
+    [permission, ...(Object.keys(IMPLIED) as RolePermission[]).filter((k) => IMPLIED[k]?.includes(permission))],
+  ]),
+) as unknown as Record<RolePermission, readonly RolePermission[]>;
+const givers = (permission: RolePermission): readonly RolePermission[] => GIVERS[permission] ?? [permission];
 
 export const isRolePermission = (v: unknown): v is RolePermission =>
-  typeof v === "string" && (ROLE_PERMISSIONS as readonly string[]).includes(v);
+  typeof v === "string" && ROLE_PERMISSION_SET.has(v);
 
 /**
  * What the `everyone` role ("Todos") holds in a new workspace: what any member could do before roles, now as
@@ -154,21 +158,52 @@ export type RoleIcon = (typeof ROLE_ICONS)[number];
  * Everything a person may do from their roles' keys (theirs and `everyone`'s): an owner everything, a key
  * `administrator` every role key; `read` always.
  */
+const OWNER_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(["read", "manage_owners", ...ROLE_PERMISSIONS]);
+const ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(["read", ...ROLE_PERMISSIONS]);
+const READ_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(["read"]);
+const ADMIN_ROLE_GRANTS: ReadonlySet<RolePermission> = new Set<RolePermission>(ROLE_PERMISSIONS);
+const EMPTY_ROLE_GRANTS: ReadonlySet<RolePermission> = new Set<RolePermission>();
+
+function applyImplied(out: { has(v: RolePermission): boolean; add(v: RolePermission): unknown }) {
+  if (out.has("control_computers")) {
+    out.add("control_browsers");
+    out.add("own_computers");
+    out.add("own_browsers");
+  } else if (out.has("control_browsers")) {
+    out.add("own_computers");
+    out.add("own_browsers");
+  } else if (out.has("own_computers")) {
+    out.add("own_browsers");
+  }
+}
+
 export function resolvePermissions(owner: boolean, keys: Iterable<string>): ReadonlySet<Permission> {
-  if (owner) return new Set<Permission>(["read", "manage_owners", ...ROLE_PERMISSIONS]);
-  const out = new Set<Permission>(["read"]);
-  for (const k of keys) if (isRolePermission(k)) out.add(k);
-  if (out.has("administrator")) for (const k of AREA_PERMISSIONS) out.add(k);
-  for (const k of [...out]) for (const i of IMPLIED[k as RolePermission] ?? []) out.add(i);
+  if (owner) return OWNER_PERMISSIONS;
+  let out: Set<Permission> | undefined;
+  for (const k of keys) {
+    if (k === "administrator") return ADMIN_PERMISSIONS;
+    if (ROLE_PERMISSION_SET.has(k)) {
+      if (!out) out = new Set<Permission>(["read"]);
+      out.add(k as RolePermission);
+    }
+  }
+  if (!out) return READ_ONLY_PERMISSIONS;
+  applyImplied(out);
   return out;
 }
 
 /** The keys a role holds once `administrator` is spread out (what the role screen shows on). */
 export function roleGrants(keys: Iterable<string>): ReadonlySet<RolePermission> {
-  const out = new Set<RolePermission>();
-  for (const k of keys) if (isRolePermission(k)) out.add(k);
-  if (out.has("administrator")) for (const k of AREA_PERMISSIONS) out.add(k);
-  for (const k of [...out]) for (const i of IMPLIED[k] ?? []) out.add(i);
+  let out: Set<RolePermission> | undefined;
+  for (const k of keys) {
+    if (k === "administrator") return ADMIN_ROLE_GRANTS;
+    if (ROLE_PERMISSION_SET.has(k)) {
+      if (!out) out = new Set<RolePermission>();
+      out.add(k as RolePermission);
+    }
+  }
+  if (!out) return EMPTY_ROLE_GRANTS;
+  applyImplied(out);
   return out;
 }
 

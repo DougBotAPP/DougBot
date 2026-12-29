@@ -23,8 +23,6 @@ export async function idRef(db: Database, userId: string, orgId: string, id: str
   await requirePermission(db, userId, orgId, "read");
   const none = new NotFoundError("Nothing here has this id");
   if (!UUID.test(id)) throw none;
-  const file = await fileRefOf(db, userId, orgId, id);
-  if (file) return { kind: "file", ...file };
   const taskRef = async (taskId: string): Promise<IdRef | null> => {
     const [task] = await db
       .select({
@@ -40,19 +38,29 @@ export async function idRef(db: Database, userId: string, orgId: string, id: str
     if (!task || !(await canSee(db, { type: "person", userId }, orgId, task))) return null;
     return { kind: "task", id: task.id, number: task.number, title: task.title };
   };
-  const task = await taskRef(id);
+  const [file, task, workRows, runRows, directMessage] = await Promise.all([
+    fileRefOf(db, userId, orgId, id),
+    taskRef(id),
+    db
+      .select({ issueId: agentWorks.issueId, anchor: agentWorks.anchorMessageId })
+      .from(agentWorks)
+      .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, id))),
+    db
+      .select({ reply: agentRuns.replyMessageId })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, id))),
+    messageCard(db, userId, orgId, id).catch(() => null),
+  ]);
+  if (file) return { kind: "file", ...file };
   if (task) return task;
-  const [work] = await db
-    .select({ issueId: agentWorks.issueId, anchor: agentWorks.anchorMessageId })
-    .from(agentWorks)
-    .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, id)));
+  const work = workRows[0];
   const card = work?.issueId ? await taskRef(work.issueId) : null;
   if (card) return card;
-  const [run] = await db
-    .select({ reply: agentRuns.replyMessageId })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, id)));
-  const message = await messageCard(db, userId, orgId, run?.reply ?? work?.anchor ?? id).catch(() => null);
+  const run = runRows[0];
+  const linkedMessageId = run?.reply ?? work?.anchor;
+  const message = linkedMessageId
+    ? await messageCard(db, userId, orgId, linkedMessageId).catch(() => null)
+    : directMessage;
   if (message) return { kind: "message", message };
   throw none;
 }

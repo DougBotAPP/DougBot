@@ -74,40 +74,56 @@ export function parseTrueType(bytes: Uint8Array, name: string): TrueTypeFont {
     if (platform === 0 && format === 12 && format12 < 0) format12 = at;
     if (((platform === 3 && encoding === 1) || platform === 0) && format === 4 && format4 < 0) format4 = at;
   }
+  const format12Groups = format12 >= 0 ? u32(format12 + 12) : 0;
+  const format4SegX2 = format4 >= 0 ? u16(format4 + 6) : 0;
+  const format4SegCount = format4SegX2 >>> 1;
+  const format4Ends = format4 + 14;
+  const format4Starts = format4Ends + format4SegX2 + 2;
+  const format4Deltas = format4Starts + format4SegX2;
+  const format4Ranges = format4Deltas + format4SegX2;
   const cache = new Map<number, number>();
   const glyphOf = (cp: number): number => {
     const hit = cache.get(cp);
     if (hit !== undefined) return hit;
     let gid = 0;
     if (format12 >= 0) {
-      const groups = u32(format12 + 12);
-      for (let g = 0; g < groups; g++) {
-        const at = format12 + 16 + g * 12;
+      let lo = 0;
+      let hi = format12Groups - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >>> 1;
+        const at = format12 + 16 + mid * 12;
         const start = u32(at);
-        const end = u32(at + 4);
-        if (cp >= start && cp <= end) {
-          gid = u32(at + 8) + (cp - start);
-          break;
+        if (cp < start) {
+          hi = mid - 1;
+        } else {
+          const end = u32(at + 4);
+          if (cp > end) lo = mid + 1;
+          else {
+            gid = u32(at + 8) + (cp - start);
+            break;
+          }
         }
       }
     } else if (format4 >= 0 && cp <= 0xffff) {
-      const segX2 = u16(format4 + 6);
-      const ends = format4 + 14;
-      const starts = ends + segX2 + 2;
-      const deltas = starts + segX2;
-      const ranges = deltas + segX2;
-      for (let s = 0; s < segX2; s += 2) {
-        if (cp > u16(ends + s)) continue;
-        const start = u16(starts + s);
-        if (cp < start) break;
-        const range = u16(ranges + s);
-        const delta = u16(deltas + s);
-        if (range === 0) gid = (cp + delta) & 0xffff;
-        else {
-          const g = u16(ranges + s + range + (cp - start) * 2);
-          gid = g === 0 ? 0 : (g + delta) & 0xffff;
+      let lo = 0;
+      let hi = format4SegCount;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (u16(format4Ends + mid * 2) < cp) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo < format4SegCount) {
+        const s = lo * 2;
+        const start = u16(format4Starts + s);
+        if (cp >= start) {
+          const range = u16(format4Ranges + s);
+          const delta = u16(format4Deltas + s);
+          if (range === 0) gid = (cp + delta) & 0xffff;
+          else {
+            const g = u16(format4Ranges + s + range + (cp - start) * 2);
+            gid = g === 0 ? 0 : (g + delta) & 0xffff;
+          }
         }
-        break;
       }
     }
     cache.set(cp, gid);
@@ -144,28 +160,25 @@ export function parseTrueType(bytes: Uint8Array, name: string): TrueTypeFont {
         if (!(flags & 0x0020)) break;
       }
     }
-    // New glyf (outlines only for kept glyphs, 4-byte aligned) and a long loca.
-    const parts: Uint8Array[] = [];
+    // New glyf (outlines only for kept glyphs, 4-byte aligned) and a long loca in two zero-copy passes.
     const offsets = new Uint32Array(numGlyphs + 1);
     let size = 0;
     for (let gid = 0; gid < numGlyphs; gid++) {
       offsets[gid] = size;
       if (!keep.has(gid)) continue;
-      const [start, end] = glyphRange(gid);
+      const start = longLoca ? u32(loca.offset + gid * 4) : u16(loca.offset + gid * 2) * 2;
+      const end = longLoca ? u32(loca.offset + gid * 4 + 4) : u16(loca.offset + gid * 2 + 2) * 2;
       if (end <= start) continue;
-      const data = bytes.subarray(glyf.offset + start, glyf.offset + end);
-      const padded = (data.length + 3) & ~3;
-      const copy = new Uint8Array(padded);
-      copy.set(data);
-      parts.push(copy);
-      size += padded;
+      size += (end - start + 3) & ~3;
     }
     offsets[numGlyphs] = size;
     const newGlyf = new Uint8Array(size);
-    let at = 0;
-    for (const p of parts) {
-      newGlyf.set(p, at);
-      at += p.length;
+    for (let gid = 0; gid < numGlyphs; gid++) {
+      const dest = offsets[gid]!;
+      if (dest === offsets[gid + 1]!) continue;
+      const start = longLoca ? u32(loca.offset + gid * 4) : u16(loca.offset + gid * 2) * 2;
+      const end = longLoca ? u32(loca.offset + gid * 4 + 4) : u16(loca.offset + gid * 2 + 2) * 2;
+      newGlyf.set(bytes.subarray(glyf.offset + start, glyf.offset + end), dest);
     }
     const newLoca = new Uint8Array((numGlyphs + 1) * 4);
     const lv = new DataView(newLoca.buffer);
@@ -203,10 +216,16 @@ export function parseTrueType(bytes: Uint8Array, name: string): TrueTypeFont {
 
 function checksum(data: Uint8Array) {
   let sum = 0;
-  const padded = new Uint8Array((data.length + 3) & ~3);
-  padded.set(data);
-  const v = new DataView(padded.buffer);
-  for (let i = 0; i < padded.length; i += 4) sum = (sum + v.getUint32(i)) >>> 0;
+  const len = data.length;
+  const full = len & ~3;
+  const v = new DataView(data.buffer, data.byteOffset, full);
+  for (let i = 0; i < full; i += 4) sum = (sum + v.getUint32(i)) >>> 0;
+  if (full < len) {
+    const b0 = data[full] ?? 0;
+    const b1 = full + 1 < len ? (data[full + 1] ?? 0) : 0;
+    const b2 = full + 2 < len ? (data[full + 2] ?? 0) : 0;
+    sum = (sum + (((b0 << 24) | (b1 << 16) | (b2 << 8)) >>> 0)) >>> 0;
+  }
   return sum;
 }
 

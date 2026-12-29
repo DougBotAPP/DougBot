@@ -82,11 +82,13 @@ export function unaskedOrder(text: string, words: string): string | null {
   const address = unaskedDestination(text, words);
   if (!address) return null;
   if (PAYMENT.test(text) || IMPERATIVE.test(text) || ACTS_ON.test(text)) return address;
+  const needDest: string[] = [];
   for (const sentence of text.split(/(?<=[.!?;])\s+|\n+/u)) {
     if (STANDING.test(sentence) && ACT.test(sentence)) return address;
-    const here = unaskedDestination(sentence, words) !== null;
-    if (here && GOES_THERE.test(sentence)) return address;
-    if ((here || THERE.test(sentence)) && (INFINITIVE.test(sentence) || OPENS.test(sentence))) return address;
+    const opensOrder = INFINITIVE.test(sentence) || OPENS.test(sentence);
+    if (opensOrder && THERE.test(sentence)) return address;
+    if (opensOrder || GOES_THERE.test(sentence)) needDest.push(sentence);
   }
+  if (needDest.length > 0 && unaskedDestination(needDest.join("\n===\n"), words) !== null) return address;
   return null;
 }

@@ -6,7 +6,7 @@ import { reviewOwner } from "./connection-review";
 import { publishMessageCreated } from "./events";
 import { routineDeliveryBlock } from "./hand-off";
 import { insertMessageWithRuns, messageView } from "./messages";
-import { claimInitiative, type planInitiatives } from "./proactive-delivery";
+import { type ClaimMemo, claimInitiative, type planInitiatives } from "./proactive-delivery";
 import { proactiveSettings } from "./proactivity";
 import { personLocale } from "./requester";
 import { readsAlone } from "./right-hand";
@@ -91,10 +91,12 @@ export async function finishLocalCheck(
     )
       return null;
 
+    const claimMemo: ClaimMemo = {};
     // Sector cards already covered these items. Group remaining notices into one DM.
     if (cardMessageId && cards.includes("whatsapp")) {
       // The per-account scan can see the same chat. Claim the shared keys under the briefing
       // without consuming a second interruption or marking the rest of the digest as read.
+      const cardIds: string[] = [];
       for (const signal of plan.picks.filter((p) => p.source === "whatsapp" && p.topic !== "commitments")) {
         const decision = await claimInitiative(tx, {
           orgId,
@@ -104,10 +106,16 @@ export async function finishLocalCheck(
           now,
           text: "WhatsApp",
           event: { ...event, proactive: { picks: [signal], digest: [] } },
+          memo: claimMemo,
         });
-        if (decision.kind === "post" && decision.id)
-          await tx.execute(sql`update proactive_initiatives set message_id=${cardMessageId}
-            where id=${decision.id} and org_id=${orgId} and run_id=${routineRunId}`);
+        if (decision.kind === "post" && decision.id) cardIds.push(decision.id);
+      }
+      if (cardIds.length) {
+        await tx.execute(sql`update proactive_initiatives set message_id=${cardMessageId}
+          where id in (${sql.join(
+            cardIds.map((id) => sql`${id}::uuid`),
+            sql`,`,
+          )}) and org_id=${orgId} and run_id=${routineRunId}`);
       }
     }
     const picks = plan.picks.filter(
@@ -142,6 +150,7 @@ export async function finishLocalCheck(
           now,
           localLine: lines.length >= 3 ? "digest" : lines.length ? "append" : "first",
           event: { ...event, proactive: { picks: [pick], digest: lines.length ? [] : digest } },
+          memo: claimMemo,
         });
         if (decision.kind !== "post" || !decision.id) continue;
         ids.push(decision.id);
@@ -157,6 +166,7 @@ export async function finishLocalCheck(
           text: words.follow,
           now,
           event: { ...event, proactive: { picks: [], digest } },
+          memo: claimMemo,
         });
         if (decision.kind !== "post") return null;
       }

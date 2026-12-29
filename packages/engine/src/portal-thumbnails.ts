@@ -60,20 +60,25 @@ export function thumbSource<F extends { role: string; position: number; contentT
 async function embeddedThumbnail(deps: PortalThumbDeps, orgId: string, client: string, itemId: string) {
   if (!UUID.test(itemId)) return null;
   const files = await deps.db
-    .select({ file: schema.portalPostFiles, version: schema.portalPosts.version })
+    .select({ file: schema.portalPostFiles })
     .from(schema.portalPostFiles)
-    .innerJoin(schema.portalPosts, eq(schema.portalPosts.id, schema.portalPostFiles.postId))
+    .innerJoin(
+      schema.portalPosts,
+      and(
+        eq(schema.portalPosts.id, schema.portalPostFiles.postId),
+        eq(schema.portalPostFiles.version, schema.portalPosts.version),
+      ),
+    )
     .where(
       and(
         eq(schema.portalPostFiles.orgId, orgId),
+        eq(schema.portalPostFiles.postId, itemId),
         eq(schema.portalPosts.id, itemId),
         eq(schema.portalPosts.client, client),
       ),
     )
     .orderBy(asc(schema.portalPostFiles.position));
-  // The post's current version's files only.
-  const current = files.filter((f) => f.file.version === f.version).map((f) => f.file);
-  const source = thumbSource(current);
+  const source = thumbSource(files.map((f) => f.file));
   if (!source) return null;
   const key = `portal:${source.id}:thumb`;
   const hit = cachedPicture(key);

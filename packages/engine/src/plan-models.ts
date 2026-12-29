@@ -20,8 +20,16 @@ async function readList(url: string, read: typeof fetch): Promise<unknown> {
  * unreadable changes nothing: the plan goes on with what it last said, or the table.
  */
 export async function refreshPlanModels(read: typeof fetch = fetch) {
-  for (const id of PLAN_IDS) {
+  const targets = PLAN_IDS.flatMap((id) => {
     const plan: CodingPlan = CODING_PLANS[id];
-    if (plan.modelsUrl) learnPlanModels({ [id]: readPlanModels(plan, await readList(plan.modelsUrl, read)) });
+    return plan.modelsUrl ? [{ id, plan, url: plan.modelsUrl }] : [];
+  });
+  if (targets.length === 0) return;
+  const fetched = await Promise.all(targets.map(({ url }) => readList(url, read)));
+  const updates: Partial<Record<string, ReturnType<typeof readPlanModels>>> = {};
+  for (let i = 0; i < targets.length; i++) {
+    const { id, plan } = targets[i]!;
+    updates[id] = readPlanModels(plan, fetched[i]);
   }
+  learnPlanModels(updates);
 }
