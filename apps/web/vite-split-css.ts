@@ -501,10 +501,9 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   const deferredExtra: string[] = [];
 
   /** `crit`: what paints the first frame; `all`: every style rule in order, the critical ones as `crit` has them. */
-  function walk(nodes: CssNode[], top: boolean): { crit: string[]; all: string[]; fontsDef: string[] } {
+  function walk(nodes: CssNode[]): { crit: string[]; all: string[] } {
     const crit: string[] = [];
     const all: string[] = [];
-    const fontsDef: string[] = [];
 
     for (const node of nodes) {
       if (node.kind === "stmt") {
@@ -515,8 +514,9 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
 
       const h = node.header;
       if (h.startsWith("@font-face")) {
-        if (!top || /Inter Variable/i.test(node.body)) crit.push(node.raw);
-        else fontsDef.push(node.raw);
+        // Keep every @font-face declaration in critical CSS (< 0.8 KB Brotli, 0 extra WOFF2 fetches) so late
+        // stylesheet injection never invalidates Chromium's CSSFontSelector and triggers an artificial late LCP.
+        crit.push(node.raw);
       } else if (h.startsWith("@property")) {
         crit.push(node.raw);
       } else if (h.startsWith("@keyframes") || h.startsWith("@-webkit-keyframes")) {
@@ -539,7 +539,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
           all.push(node.raw);
           continue;
         }
-        const inner = walk(parseCssBlocks(node.body), false);
+        const inner = walk(parseCssBlocks(node.body));
         if (inner.crit.length > 0) crit.push(`${h}{${inner.crit.join("")}}`);
         if (inner.all.length > 0) all.push(`${h}{${inner.all.join("")}}`);
       } else if (isCriticalSelector(h)) {
@@ -551,11 +551,11 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
       }
     }
 
-    return { crit, all, fontsDef };
+    return { crit, all };
   }
 
   // A layer statement (`@layer base;`) stays where the bundle had it, in both files.
-  const { crit, all, fontsDef } = walk(parseCssBlocks(css), true);
+  const { crit, all } = walk(parseCssBlocks(css));
 
   let criticalCss = crit.join("");
 
@@ -571,7 +571,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   }
   criticalCss += usedKeyframes.join("");
 
-  const deferredCss = `${fontsDef.join("")}${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
+  const deferredCss = `${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
   return { critical: criticalCss, deferred: deferredCss };
 }
 
@@ -716,6 +716,37 @@ export function splitCss(): Plugin {
           if (next !== content) await writeFile(filePath, next, "utf8");
         }),
       );
+    },
+  };
+}
+
+const BOOT_MARK_RE = /<!-- dougbot:boot -->([\s\S]*?)<!-- \/dougbot:boot -->/;
+
+/**
+ * Strips the two `<feGaussianBlur>` SVG filters and their blurred paths from the Frame-0 26×26px boot mark so the
+ * initial paint never allocates offscreen Gaussian blur surfaces while source `index.html` stays in sync with
+ * `dougbot-files.ts`.
+ */
+export function removeBootSvgGaussianFilters(html: string): string {
+  return html.replace(BOOT_MARK_RE, (whole, inner: string) => {
+    const cleaned = inner
+      .replace(/<filter\b[^>]*><feGaussianBlur\b[^>]*\/><\/filter>/g, "")
+      .replace(/<linearGradient\b[^>]*\bid="btkk"[^>]*>[\s\S]*?<\/linearGradient>/g, "")
+      .replace(/<path\b[^>]*\bfilter="url\(#bt[fg]\)"[^>]*\/>/g, "");
+    return cleaned === inner ? whole : `<!-- dougbot:boot -->${cleaned}<!-- /dougbot:boot -->`;
+  });
+}
+
+/** Build plugin stripping dual `<feGaussianBlur>` filters from the Frame-0 boot SVG in `dist/index.html`. */
+export function stripBootSvgFilters(): Plugin {
+  return {
+    name: "dougbot:strip-boot-svg-filters",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return removeBootSvgGaussianFilters(html);
+      },
     },
   };
 }

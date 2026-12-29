@@ -19,11 +19,24 @@ const NEW_BUILD_MESSAGE = "dougbot.page.new";
 const ASSET_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const IMMUTABLE_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css|woff2|woff|svg|png|webp)$/;
 
+/** Memoized `ASSETS_CACHE` handle so warm-boot asset fetches don't repeat hundreds of async `caches.open` IPCs. */
+let assetsCachePromise = null;
+function openAssetsCache() {
+  if (!assetsCachePromise) {
+    assetsCachePromise = caches.open(ASSETS_CACHE).catch((error) => {
+      assetsCachePromise = null;
+      throw error;
+    });
+  }
+  return assetsCachePromise;
+}
+
 // A new version takes over at once and clears superseded asset caches.
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
+  assetsCachePromise = null;
   event.waitUntil(
     caches
       .keys()
@@ -46,7 +59,7 @@ const plainName = (path) => path.replace(/^.*\//, "").replace(/-[A-Za-z0-9_-]{8}
 
 /** Puts here the files that aren't yet, a few at a time so the conversation on screen has the connection. */
 async function fetchAssets(files) {
-  const cache = await caches.open(ASSETS_CACHE);
+  const cache = await openAssetsCache();
   const queue = [...new Set(files)];
   const next = async () => {
     for (let file = queue.pop(); file; file = queue.pop()) {
@@ -62,7 +75,7 @@ async function fetchAssets(files) {
 
 /** The new build's copies of the files this browser had used of the ones before. */
 async function sameFilesOf(entry) {
-  const used = new Set((await (await caches.open(ASSETS_CACHE)).keys()).map((r) => plainName(new URL(r.url).pathname)));
+  const used = new Set((await (await openAssetsCache()).keys()).map((r) => plainName(new URL(r.url).pathname)));
   const list = (await (await fetch(FILES, { cache: "no-store" })).json()).map((name) => `/assets/${name}`);
   if (!list.includes(entry)) throw new Error("the list is another build's");
   return list.filter((file) => used.has(plainName(file)));
@@ -70,7 +83,7 @@ async function sameFilesOf(entry) {
 
 /** Built files of versions long gone leave, so the cache doesn't grow with every deploy. */
 async function dropOldAssets() {
-  const cache = await caches.open(ASSETS_CACHE);
+  const cache = await openAssetsCache();
   const oldest = Date.now() - ASSET_KEPT_MS;
   for (const request of await cache.keys()) {
     const kept = await cache.match(request);
@@ -165,7 +178,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (!IMMUTABLE_ASSET.test(url.pathname)) return;
   event.respondWith(
-    caches.open(ASSETS_CACHE).then(async (cache) => {
+    openAssetsCache().then(async (cache) => {
       const hit = await cache.match(request);
       if (hit) return hit;
       const response = await fetch(request);

@@ -1,4 +1,13 @@
-import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import {
+  DM_CHANNELS_STORAGE_KEY,
+  keys,
+  labShape,
+  type Me,
+  mergeDmChannelsCache,
+  setDmChannelsListener,
+  useBoot,
+  useMe,
+} from "@dougbot/client/boot";
 import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
@@ -19,6 +28,7 @@ import { RefetchBar } from "@/components/LoadingPrimitives";
 import { LayoutContext, useCustomLayout, useLayoutEditor } from "@/components/lab/custom-layout";
 import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
+import { COMPACT_QUERY } from "@/components/nav-id";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
 import { PlacesTabBar } from "@/components/PlacesTabBar";
@@ -41,6 +51,22 @@ import { useTheme } from "@/lib/theme";
 import { markFirstRows } from "@/lib/vitals";
 import { DeferredLiveVoiceProvider } from "@/live-voice/DeferredLiveVoiceProvider";
 import { DeferredRealtimeProvider } from "@/realtime/DeferredRealtimeProvider";
+
+/**
+ * Persists `orgId:type:id -> dmChannelId` in `localStorage` so `index.html` can fire DM `/messages` at T=0 in
+ * parallel with `/me` and `/boot` on subsequent cold loads.
+ */
+export function rememberDmChannels(orgId: string, dms: unknown) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const raw = localStorage.getItem(DM_CHANNELS_STORAGE_KEY);
+    const next = mergeDmChannelsCache(raw, orgId, dms);
+    if (next !== null) localStorage.setItem(DM_CHANNELS_STORAGE_KEY, next);
+  } catch {
+    // Storage unavailable or full; DM cold boot falls back to waiting for /boot.
+  }
+}
+setDmChannelsListener(rememberDmChannels);
 
 /** A live file's own page (`org.$orgId.drive_.$fileId`): `/org/<org>/drive/<file>`. */
 const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
@@ -232,7 +258,16 @@ export const Route = createFileRoute("/org/$orgId")({
       return { me, membership };
     };
     // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
-    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
+    // Compact viewports keep LabSidebar in a closed drawer and omit PageRail, so skip awaiting desktop-only chunks.
+    const compact =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(COMPACT_QUERY).matches;
+    const pages = allReady(
+      compact
+        ? [conversationReady(location.pathname)]
+        : [conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()],
+    );
     const me = requireUserIn(context, location.href, params.orgId);
     if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);

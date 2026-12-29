@@ -15,7 +15,7 @@ import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
 import { preloadRoutes } from "./vite-route-preload";
 import { screenAlone } from "./vite-screen-alone";
-import { splitCss } from "./vite-split-css";
+import { splitCss, stripBootSvgFilters } from "./vite-split-css";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
 // including the WebSocket at /api/ws, to the server (port 3000). In
@@ -63,6 +63,7 @@ export default defineConfig({
     // What a new version brings, for the card an open tab shows after an update (vite-release-notes.ts).
     releaseNotes(),
     splitCss(),
+    stripBootSvgFilters(),
     // The build's own files by name, for the page kept on the computer (vite-app-files.ts).
     appFiles(),
     headOrder(),
@@ -93,6 +94,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    // Keep HTML entry modulepreloads so the browser fetches the initial chunks in parallel (and the SW precaches them),
+    // while stripping Vite's huge transitive JS `__vite__mapDeps` tables from dynamic imports (preserving CSS preloads).
+    modulePreload: {
+      resolveDependencies: (_filename, deps, { hostType }) =>
+        hostType === "html" ? deps : deps.filter((d) => d.endsWith(".css")),
+    },
     // Keep unused woff2 unicode subsets (e.g. cyrillic-ext), the grain texture and the app's sounds (fetched only when
     // they play, which the page's policy refuses for a data URI) out of inline base64 data URIs.
     assetsInlineLimit: (filePath) => {
@@ -178,13 +185,13 @@ export default defineConfig({
               name: "faces",
               includeDependenciesRecursively: false,
               test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:avatar-motion|BotPortrait|BotFace|bot-budget|canvas-kit)|brand[\\/](?:bot-budget|bot-still|bot-figures\.gen|dougbot-avatar|dougbot-time)|hooks[\\/](?:useFaceWidth|useDocumentFundo))\.(?:[jt]sx?)$/,
-              priority: 13,
+              priority: 15,
             },
             {
               name: "pixels",
               includeDependenciesRecursively: false,
               test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:Spinner|PixelSpinner|PixelSky)|sky[\\/](?:engine|math|dither))\.(?:[jt]sx?)$/,
-              priority: 13,
+              priority: 15,
             },
             {
               name: "vendor-radix",
@@ -212,6 +219,13 @@ export default defineConfig({
                   id,
                 ),
               priority: 10,
+            },
+            {
+              // Keep DmGuide's stylesheet in `chat` so lazy `DmPage` doesn't hold a CSS-only entry that `chat` imports back.
+              name: "chat",
+              includeDependenciesRecursively: false,
+              test: /apps[\\/]web[\\/]src[\\/]components[\\/]dm-guide\.css(?:\?|$)/,
+              priority: 14,
             },
             firstScreenChunks(fileURLToPath(new URL("./src", import.meta.url))),
           ],
