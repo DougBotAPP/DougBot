@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
+import { pruneDesktopI18nPlugin } from "./electron/i18n-prune";
 
 /**
  * A sandboxed preload can't load a second file, and rollup puts what several entries share in a chunk the entry then
@@ -65,7 +66,7 @@ export default defineConfig({
   renderer: {
     root: ".",
     base: "./",
-    plugins: [react()],
+    plugins: [pruneDesktopI18nPlugin(), react()],
     server: { port: 1420, strictPort: true },
     build: {
       outDir: "out/renderer",

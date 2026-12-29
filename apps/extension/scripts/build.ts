@@ -21,7 +21,9 @@ async function collectFiles(dir: string, root = dir): Promise<{ name: string; fu
   return out;
 }
 
-/** Standard PKZIP writer (DEFLATE + CRC32) with zero external CLI dependencies. */
+const PRECOMPRESSED_ASSET = /\.(png|woff2|jpg|jpeg|webp|gif)$/i;
+
+/** Standard PKZIP writer (STORE for pre-compressed media/fonts, DEFLATE for text/code + CRC32) with zero external CLI dependencies. */
 function buildZipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Array {
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -29,7 +31,9 @@ function buildZipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Ar
 
   for (const { name, data } of entries) {
     const nameBytes = new TextEncoder().encode(name);
-    const compressed = deflateRawSync(data, { level: 9 });
+    const store = PRECOMPRESSED_ASSET.test(name);
+    const method = store ? 0 : 8; // 0 = STORE, 8 = DEFLATE
+    const compressed = store ? data : deflateRawSync(data, { level: 9 });
     const crc = Bun.hash.crc32(data) >>> 0;
 
     const local = new ArrayBuffer(30 + nameBytes.length);
@@ -37,7 +41,7 @@ function buildZipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Ar
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
     lv.setUint16(6, 0x0800, true); // UTF-8 filename
-    lv.setUint16(8, 8, true); // DEFLATE
+    lv.setUint16(8, method, true);
     lv.setUint16(10, 0, true);
     lv.setUint16(12, 0x5421, true); // fixed DOS date for reproducible zip
     lv.setUint32(14, crc, true);
@@ -55,7 +59,7 @@ function buildZipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Ar
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 8, true);
+    cv.setUint16(10, method, true);
     cv.setUint16(12, 0, true);
     cv.setUint16(14, 0x5421, true);
     cv.setUint32(16, crc, true);
@@ -109,6 +113,7 @@ const built = await Bun.build({
   target: "browser",
   format: "esm",
   minify: true,
+  splitting: true,
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);

@@ -20,6 +20,7 @@ const LazyPrefs = lazy(() => import("./windows/Prefs").then((m) => ({ default: m
 /** One bundle, four windows: each secondary window lazy-loads so small helper panels stay lightweight. */
 export function WindowView({ name }: { name: WindowName }) {
   useEffect(() => {
+    document.documentElement.dataset.window = name;
     document.body.dataset.window = name;
   }, [name]);
   if (name === "welcome") return <Welcome />;

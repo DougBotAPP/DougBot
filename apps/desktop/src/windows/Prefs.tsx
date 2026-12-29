@@ -4,18 +4,19 @@
  * granted from the site.
  */
 import { CountChip, Icon, type IconName } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "../app";
 import { pairedHomes } from "../control/store";
 import { readPref, useOnShown, useUpdateCheck, writePref } from "../hooks";
-import { Activity } from "./prefs/Activity";
-import { Advanced } from "./prefs/Advanced";
-import { Folders } from "./prefs/Folders";
 import { General } from "./prefs/General";
-import { Servers } from "./prefs/Servers";
-import { Tools } from "./prefs/Tools";
-import { Updates } from "./prefs/Updates";
+
+const Activity = lazy(() => import("./prefs/Activity").then((m) => ({ default: m.Activity })));
+const Advanced = lazy(() => import("./prefs/Advanced").then((m) => ({ default: m.Advanced })));
+const Folders = lazy(() => import("./prefs/Folders").then((m) => ({ default: m.Folders })));
+const Servers = lazy(() => import("./prefs/Servers").then((m) => ({ default: m.Servers })));
+const Tools = lazy(() => import("./prefs/Tools").then((m) => ({ default: m.Tools })));
+const Updates = lazy(() => import("./prefs/Updates").then((m) => ({ default: m.Updates })));
 
 export type PrefTab = "general" | "servers" | "folders" | "tools" | "activity" | "advanced" | "updates";
 type Tab = { id: PrefTab; icon: IconName };
@@ -83,13 +84,15 @@ export function Prefs() {
         {navButton(UPDATE_TAB)}
       </nav>
       <main className="dk-pbody" key={shown}>
-        {shown === "general" && <General />}
-        {shown === "servers" && <Servers />}
-        {shown === "folders" && <Folders />}
-        {shown === "tools" && <Tools />}
-        {shown === "updates" && <Updates update={update} />}
-        {shown === "activity" && <Activity />}
-        {shown === "advanced" && <Advanced />}
+        <Suspense fallback={null}>
+          {shown === "general" && <General />}
+          {shown === "servers" && <Servers />}
+          {shown === "folders" && <Folders />}
+          {shown === "tools" && <Tools />}
+          {shown === "updates" && <Updates update={update} />}
+          {shown === "activity" && <Activity />}
+          {shown === "advanced" && <Advanced />}
+        </Suspense>
       </main>
     </div>
   );

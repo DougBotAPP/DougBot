@@ -94,6 +94,14 @@ for (const file of FILES) {
       if (name && !type) imports.set(alias ?? name, `${target}#${name}`);
     }
   }
+  if (file !== "main.tsx") {
+    for (const [, alias = "", spec = "", name = ""] of source.matchAll(
+      /^(?:export\s+)?const\s+(\w+)\s*=\s*lazy\(\(\)\s*=>\s*import\("(\.[^"]+)"\)\.then\(\(\w+\)\s*=>\s*\(\{\s*default:\s*\w+\.(\w+)\s*\}\)\)\);/gm,
+    )) {
+      const target = resolve(file, spec);
+      if (alias && name && target) imports.set(alias, `${target}#${name}`);
+    }
+  }
   let name = "";
   let inClass = "";
   for (const line of source.replace(/^import\s[^;]*;/gm, "").split("\n")) {

@@ -16,7 +16,7 @@
  * a window is made in `open`.
  */
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { desktopEventScript, PREFS_TABS } from "@dougbot/ui/desktop-events";
 import type {
@@ -248,9 +248,25 @@ export function downloadTarget(dir: string, suggested: string, exists: (path: st
   if (!exists(first)) return first;
   const ext = extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
-  for (let n = 1; n < 1000; n += 1) {
+  const probeLimit = exists === existsSync ? 5 : 1000;
+  for (let n = 1; n < probeLimit; n += 1) {
     const next = join(dir, `${stem} (${n})${ext}`);
     if (!exists(next)) return next;
+  }
+  if (exists === existsSync) {
+    try {
+      const existing = new Set(readdirSync(dir));
+      for (let n = probeLimit; n < 1000; n += 1) {
+        const candidate = `${stem} (${n})${ext}`;
+        if (!existing.has(candidate)) return join(dir, candidate);
+      }
+      return null;
+    } catch {
+      for (let n = probeLimit; n < 1000; n += 1) {
+        const next = join(dir, `${stem} (${n})${ext}`);
+        if (!exists(next)) return next;
+      }
+    }
   }
   return null;
 }
@@ -321,17 +337,119 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const hasControlChar = (text: string, allowNewline = false): boolean => {
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if ((code <= 0x1f || (code >= 0x7f && code <= 0x9f)) && !(allowNewline && ch === "\n")) return true;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if ((code <= 0x1f || (code >= 0x7f && code <= 0x9f)) && !(allowNewline && code === 0x0a)) return true;
   }
   return false;
 };
 
+/** Truncates to at most `max` Unicode code points without allocating an array on the common short-string path. */
+function clipCodePoints(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let cp = 0;
+  let i = 0;
+  while (i < text.length && cp < max) {
+    const code = text.charCodeAt(i);
+    i += code >= 0xd800 && code <= 0xdbff && i + 1 < text.length ? 2 : 1;
+    cp += 1;
+  }
+  return text.slice(0, i);
+}
+
+/** True when `text` has at most `max` Unicode code points. */
+function codePointsAtMost(text: string, max: number): boolean {
+  if (text.length <= max) return true;
+  let cp = 0;
+  for (let i = 0; i < text.length; ) {
+    const code = text.charCodeAt(i);
+    i += code >= 0xd800 && code <= 0xdbff && i + 1 < text.length ? 2 : 1;
+    cp += 1;
+    if (cp > max) return false;
+  }
+  return true;
+}
+
+/**
+ * Exact check for `JSON.stringify(value).length > limit` that avoids serializing on the fast path when lower/upper
+ * size bounds already decide the answer. Falls back to `JSON.stringify` only near the boundary or for exotic values.
+ */
+function jsonSizeExceeds(value: unknown, limit: number): boolean {
+  let min = 0;
+  let max = 0;
+  let ambiguous = false;
+  const stack: Array<{ v: unknown; depth: number }> = [{ v: value, depth: 0 }];
+  while (stack.length > 0) {
+    const top = stack.pop();
+    if (!top) break;
+    const { v, depth } = top;
+    if (depth > 16) {
+      ambiguous = true;
+      break;
+    }
+    if (v === null) {
+      min += 4;
+      max += 4;
+    } else if (typeof v === "boolean") {
+      const len = v ? 4 : 5;
+      min += len;
+      max += len;
+    } else if (typeof v === "number") {
+      if (Number.isFinite(v)) {
+        min += 1;
+        max += 24;
+      } else {
+        min += 4;
+        max += 4;
+      }
+    } else if (typeof v === "string") {
+      min += v.length + 2;
+      max += v.length * 6 + 2;
+    } else if (Array.isArray(v)) {
+      const sep = v.length > 1 ? v.length - 1 : 0;
+      min += 2 + sep;
+      max += 2 + sep;
+      for (let i = 0; i < v.length; i++) {
+        const el = v[i];
+        if (el === undefined || typeof el === "function" || typeof el === "symbol") {
+          min += 4;
+          max += 4;
+        } else {
+          stack.push({ v: el, depth: depth + 1 });
+        }
+      }
+    } else if (typeof v === "object") {
+      if (typeof (v as { toJSON?: unknown }).toJSON === "function") {
+        ambiguous = true;
+        break;
+      }
+      min += 2;
+      max += 2;
+      let count = 0;
+      for (const k in v as Record<string, unknown>) {
+        if (!Object.hasOwn(v, k)) continue;
+        const prop = (v as Record<string, unknown>)[k];
+        if (prop === undefined || typeof prop === "function" || typeof prop === "symbol") continue;
+        const comma = count > 0 ? 1 : 0;
+        min += k.length + 3 + comma;
+        max += k.length * 6 + 3 + comma;
+        count += 1;
+        stack.push({ v: prop, depth: depth + 1 });
+      }
+    } else {
+      ambiguous = true;
+      break;
+    }
+    if (min > limit) return true;
+  }
+  if (!ambiguous && max <= limit) return false;
+  return JSON.stringify(value).length > limit;
+}
+
 /** A short display name the page sends (an organization's): trimmed, at most 80 characters. */
 export function displayName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const name = Array.from(value.trim()).slice(0, 80).join("");
+  const name = clipCodePoints(value.trim(), 80);
   return name !== "" && !hasControlChar(name) ? name : null;
 }
 
@@ -462,9 +580,10 @@ export function checked(raw: unknown): Request {
       const path = text("path") ?? "/";
       const fits =
         title !== "" &&
-        Array.from(title).length <= NOTIFY_TITLE_MAX &&
-        Array.from(body).length <= NOTIFY_BODY_MAX &&
-        !hasControlChar(`${title}${body}`, true);
+        codePointsAtMost(title, NOTIFY_TITLE_MAX) &&
+        codePointsAtMost(body, NOTIFY_BODY_MAX) &&
+        !hasControlChar(title, true) &&
+        !hasControlChar(body, true);
       const local = path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") && path.length <= 512;
       if (!fits || !local) throw "bad notification";
       const out: Request = { kind: "notify", title, body, path };
@@ -479,7 +598,7 @@ export function checked(raw: unknown): Request {
     // What the page just heard for the notch's island: the notification as the inbox has it, the agent's name and look as the page knows them, the workspace's unread count. Only those keys, kept small.
     case "island": {
       const notification = raw.notification;
-      if (!isRecord(notification) || JSON.stringify(notification).length > ISLAND_MAX) throw "bad notification";
+      if (!isRecord(notification) || jsonSizeExceeds(notification, ISLAND_MAX)) throw "bad notification";
       const out: Request = { kind: "island", orgId: org(), notification, unread: count("unread") };
       if (raw.agent !== undefined && raw.agent !== null) {
         const sent: Record<string, unknown> = {};
@@ -487,7 +606,7 @@ export function checked(raw: unknown): Request {
         const name = displayName(agent.name);
         if (name) sent.name = name;
         const look = agent.appearance;
-        if (isRecord(look) && JSON.stringify(look).length <= 1024) sent.appearance = look;
+        if (isRecord(look) && !jsonSizeExceeds(look, 1024)) sent.appearance = look;
         out.agent = sent;
       }
       return out;
@@ -518,13 +637,13 @@ export function checked(raw: unknown): Request {
         if (working) {
           const runId = typeof entry.runId === "string" ? entry.runId : "";
           const rawTask = typeof entry.task === "string" ? entry.task.trim() : "";
-          const task = Array.from(rawTask).slice(0, 160).join("");
+          const task = clipCodePoints(rawTask, 160);
           if (!goodId(runId) || hasControlChar(task)) throw err;
           out.runId = runId;
           out.task = task;
         }
         if (entry.appearance !== undefined && entry.appearance !== null) {
-          if (!isRecord(entry.appearance) || JSON.stringify(entry.appearance).length > 1024) throw err;
+          if (!isRecord(entry.appearance) || jsonSizeExceeds(entry.appearance, 1024)) throw err;
           out.appearance = entry.appearance;
         }
         return out;

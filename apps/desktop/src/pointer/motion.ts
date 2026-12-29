@@ -87,6 +87,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     if (pointing || !node) return;
     const layers = new Map<HTMLElement, { top: number; height: number }>();
     const layout = () => {
+      // Read phase: measure panel, backdrop, and every flow layer before touching the DOM.
       const size = dimensions(node);
       const bounds = viewport();
       const old = placement.current;
@@ -95,26 +96,32 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
         : placePanel(anchors.current, size, bounds);
       const target = anchors.current.at(-1);
       const above = old?.above ?? (!!target && point.y + size.height <= target.y);
-      node.toggleAttribute("data-above", above);
-      node.style.transform = translate(point);
-      placement.current = { point, size, above };
       const glass = node.querySelector<HTMLElement>(".pt-glass");
-      const heightChanged = old && old.size.height !== size.height && size.height > 0;
+      const heightChanged = Boolean(old && old.size.height !== size.height && size.height > 0);
       const delta = old ? old.point.y - point.y : 0;
-      if (heightChanged && glass) {
-        const transform = new DOMMatrixReadOnly(getComputedStyle(glass).transform);
-        const ratio = (old.size.height * transform.m22) / size.height;
-        spring(glass, 290, (progress) => ({
-          transform: `translateY(${mix(delta + transform.m42, 0, progress)}px) scaleY(${mix(ratio, 1, progress)})`,
-        }));
-      }
+      const glassTransform = heightChanged && glass ? new DOMMatrixReadOnly(getComputedStyle(glass).transform) : null;
+      const measured: Array<{ layer: HTMLElement; top: number; height: number; offsetY: number }> = [];
       for (const layer of node.querySelectorAll<HTMLElement>("[data-flow]")) {
         const top = layer.offsetTop + (layer.querySelector<HTMLElement>(".pt-dock")?.offsetTop ?? 0);
         const height = layer.offsetHeight;
+        const offsetY = heightChanged ? new DOMMatrixReadOnly(getComputedStyle(layer).transform).m42 : 0;
+        measured.push({ layer, top, height, offsetY });
+      }
+
+      // Write phase: apply attributes, transforms, and spring animations in one batch.
+      node.toggleAttribute("data-above", above);
+      node.style.transform = translate(point);
+      placement.current = { point, size, above };
+      if (heightChanged && glass && glassTransform && old) {
+        const ratio = (old.size.height * glassTransform.m22) / size.height;
+        spring(glass, 290, (progress) => ({
+          transform: `translateY(${mix(delta + glassTransform.m42, 0, progress)}px) scaleY(${mix(ratio, 1, progress)})`,
+        }));
+      }
+      for (const { layer, top, height, offsetY } of measured) {
         const previous = layers.get(layer);
         if (heightChanged) {
-          const shift =
-            (previous?.top ?? top) - top + delta + new DOMMatrixReadOnly(getComputedStyle(layer).transform).m42;
+          const shift = (previous?.top ?? top) - top + delta + offsetY;
           const reveal = layer.dataset.flow === "stream" ? Math.max(0, height - (previous?.height ?? 0)) : 0;
           if (shift || reveal)
             spring(layer, 290, (progress) => ({

@@ -145,6 +145,39 @@ export interface ProtocolOptions {
   read?: (file: string) => Promise<Buffer>;
 }
 
+type CachedEntry =
+  | { kind: "bytes"; bytes: Buffer; headers: Record<string, string>; size: number }
+  | { kind: "html"; html: string; headers: Record<string, string>; size: number };
+
+const MAX_CACHE_ENTRIES = 256;
+const MAX_CACHE_BYTES = 16 * 1024 * 1024;
+const assetCache = new Map<string, CachedEntry>();
+let assetCacheBytes = 0;
+
+function cacheSet(file: string, entry: CachedEntry): void {
+  if (entry.size > MAX_CACHE_BYTES) return;
+  const prev = assetCache.get(file);
+  if (prev) {
+    assetCacheBytes -= prev.size;
+    assetCache.delete(file);
+  }
+  while (assetCache.size >= MAX_CACHE_ENTRIES || assetCacheBytes + entry.size > MAX_CACHE_BYTES) {
+    const oldest = assetCache.keys().next().value;
+    if (oldest === undefined) break;
+    const dropped = assetCache.get(oldest);
+    if (dropped) assetCacheBytes -= dropped.size;
+    assetCache.delete(oldest);
+  }
+  assetCache.set(file, entry);
+  assetCacheBytes += entry.size;
+}
+
+/** Clears the packaged-asset response cache (for tests). */
+export function clearProtocolCache(): void {
+  assetCache.clear();
+  assetCacheBytes = 0;
+}
+
 /** One request answered: the file, or 403/404/405. */
 export async function answer(
   request: { url: string; method?: string },
@@ -155,6 +188,16 @@ export async function answer(
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   const file = assetPath(options.root ?? rendererRoot(), request.url);
   if (!file) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
+
+  const useCache = options.read === undefined;
+  if (useCache) {
+    const hit = assetCache.get(file);
+    if (hit) {
+      const body = hit.kind === "html" ? withTheme(hit.html, options.theme?.() ?? null) : hit.bytes;
+      return new Response(method === "HEAD" ? null : (body as BodyInit), { status: 200, headers: hit.headers });
+    }
+  }
+
   let bytes: Buffer;
   try {
     bytes = await (options.read ?? readFile)(file);
@@ -162,11 +205,16 @@ export async function answer(
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
   const headers = headersFor(file);
-  let body: Buffer | string = bytes;
-  if (extname(file).toLowerCase() === ".html") {
-    body = withTheme(bytes.toString("utf8"), options.theme?.() ?? null);
+  const isHtml = extname(file).toLowerCase() === ".html";
+  if (isHtml) {
+    const body = withTheme(bytes.toString("utf8"), options.theme?.() ?? null);
+    if (useCache) cacheSet(file, { kind: "html", html: bytes.toString("utf8"), headers, size: bytes.byteLength });
+    return new Response(method === "HEAD" ? null : body, { status: 200, headers });
   }
-  return new Response(method === "HEAD" ? null : (body as BodyInit), { status: 200, headers });
+  if (useCache && file.replace(/\\/g, "/").includes("/assets/")) {
+    cacheSet(file, { kind: "bytes", bytes, headers, size: bytes.byteLength });
+  }
+  return new Response(method === "HEAD" ? null : (bytes as BodyInit), { status: 200, headers });
 }
 
 /** Serves the scheme from the default session. After the app is ready. */

@@ -76,9 +76,10 @@ export function listInstalledApps(
   return orgId ? all.filter((r) => r.orgId === orgId) : all;
 }
 
-export function installLocalApp(
+function installAppRecord(
   input: { orgId: string; appId: string; name: string },
-  env: InstallerEnv = defaultInstallerEnv(),
+  env: InstallerEnv,
+  ensureDesktopShortcut: boolean,
 ): InstalledLocalAppRecord {
   validateIds(input.orgId, input.appId);
   const rows = readRegistry(env);
@@ -93,6 +94,8 @@ export function installLocalApp(
   let desktopPath = existing?.desktopPath ?? null;
   if (desktopPath && existing && existing.name !== input.name) {
     removeDesktopShortcut(env, desktopPath, input.orgId, input.appId);
+    desktopPath = addDesktopShortcut(env, input, installed);
+  } else if (ensureDesktopShortcut) {
     desktopPath = addDesktopShortcut(env, input, installed);
   }
 
@@ -114,27 +117,18 @@ export function installLocalApp(
   return next;
 }
 
+export function installLocalApp(
+  input: { orgId: string; appId: string; name: string },
+  env: InstallerEnv = defaultInstallerEnv(),
+): InstalledLocalAppRecord {
+  return installAppRecord(input, env, false);
+}
+
 export function addLocalAppToDesktop(
   input: { orgId: string; appId: string; name: string },
   env: InstallerEnv = defaultInstallerEnv(),
 ): InstalledLocalAppRecord {
-  const installed = installLocalApp(input, env);
-  const desktopPath = addDesktopShortcut(env, input, {
-    launcherPath: installed.launcherPath,
-    iconPath: installed.iconPath ?? "",
-    displayName: installed.name,
-  });
-  const rows = readRegistry(env);
-  const idx = rows.findIndex((r) => r.orgId === input.orgId && r.appId === input.appId);
-  const updated: InstalledLocalAppRecord = {
-    ...installed,
-    desktopPath,
-    updatedAt: new Date().toISOString(),
-  };
-  if (idx >= 0) rows[idx] = updated;
-  else rows.push(updated);
-  writeRegistry(env, rows);
-  return updated;
+  return installAppRecord(input, env, true);
 }
 
 export function removeLocalAppFromDesktop(
@@ -186,9 +180,21 @@ export function cleanupInstalledLocalApps(
 ): number {
   if (!goodId(orgId)) throw new Error("bad organization id");
   const keep = new Set(keepAppIds);
-  const stale = listInstalledApps(orgId, env).filter((r) => !keep.has(r.appId));
-  for (const item of stale) {
-    uninstallLocalApp(orgId, item.appId, env);
+  const rows = readRegistry(env);
+  const kept: InstalledLocalAppRecord[] = [];
+  let removed = 0;
+  for (const item of rows) {
+    if (item.orgId === orgId && !keep.has(item.appId)) {
+      if (!LOCAL_APP_ID.test(item.appId)) throw new Error("bad app id");
+      if (item.desktopPath) {
+        removeDesktopShortcut(env, item.desktopPath, orgId, item.appId);
+      }
+      uninstallLauncher(env, item.launcherPath, item.iconPath, orgId, item.appId);
+      removed += 1;
+    } else {
+      kept.push(item);
+    }
   }
-  return stale.length;
+  if (removed > 0) writeRegistry(env, kept);
+  return removed;
 }

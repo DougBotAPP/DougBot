@@ -3,7 +3,7 @@ import { CLOUD_SERVER, originOf } from "@dougbot/client/lib/server";
 import { DOCS_SITE } from "@dougbot/i18n/docs";
 import { Button, Chip, InfoHint, Switch } from "@dougbot/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import { AUTO_UPDATE_PREF, autoUpdateOn, noteLines } from "../../control/version";
 import { type UpdateCheck, useAppInfo, useLocalServer, useOnShown, usePref } from "../../hooks";
@@ -261,6 +261,22 @@ function useServerSourceUrl(): string | null {
   return sourceUrl;
 }
 
+/** Splits a single `<tag>…</tag>` segment in a translated string into an external link button without pulling in `<Trans>`. */
+function withLink(text: string, tag: string, href: string) {
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
+  const start = text.indexOf(open);
+  const end = start >= 0 ? text.indexOf(close, start + open.length) : -1;
+  if (start < 0 || end < 0) return text;
+  return (
+    <>
+      {text.slice(0, start)}
+      <Out href={href}>{text.slice(start + open.length, end)}</Out>
+      {text.slice(end + close.length)}
+    </>
+  );
+}
+
 /**
  * AGPL-3.0's Appropriate Legal Notices and the attribution the section 7(b) term in NOTICE requires, with
  * no setting that hides them: a quiet footnote at the page's end (the owner, 2026-11-27: it drew too much
@@ -272,12 +288,11 @@ function About() {
   return (
     <section className="dk-about" aria-label={t("settings.section.about")}>
       <p>
-        <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
+        {withLink(t("settings.about.basedOn"), "site", DOCS_SITE)} ·{" "}
         {source ? <Out href={source}>{t("settings.about.source")}</Out> : <span>{t("settings.about.source")}</span>}
       </p>
       <p>
-        <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
-        {t("settings.about.copyright")}
+        {withLink(t("settings.about.license"), "license", LICENSE_URL)} {t("settings.about.copyright")}
       </p>
     </section>
   );

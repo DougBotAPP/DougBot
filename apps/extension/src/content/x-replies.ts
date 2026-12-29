@@ -19,9 +19,7 @@ import { cleanXReply, mentionsDougBot, type XPost, xPostUrl } from "../x-replies
   let last = { key: "", at: 0 };
 
   function postOf(article: Element): XPost | null {
-    const link = [...article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')].find((a) =>
-      a.querySelector("time"),
-    );
+    const link = article.querySelector('a[href*="/status/"] time')?.closest<HTMLAnchorElement>('a[href*="/status/"]');
     const url = xPostUrl(link?.getAttribute("href"));
     if (!url) return null;
     const names = (article.querySelector('[data-testid="User-Name"]') as HTMLElement | null)?.innerText ?? "";
@@ -38,15 +36,26 @@ import { cleanXReply, mentionsDougBot, type XPost, xPostUrl } from "../x-replies
   /** The thread the composer answers, oldest first: the modal's posts, or the page's up to the one it is about. */
   function threadOf(composer: Element): XPost[] {
     const dialog = composer.closest('[role="dialog"]');
-    const articles = [...(dialog ?? document).querySelectorAll(POST)];
+    const articles = (dialog ?? document).querySelectorAll(POST);
     if (!dialog) {
       const id = /\/status\/(\d+)/.exec(location.pathname)?.[1];
       if (!id) return [];
-      const focal = articles.findIndex((a) => postOf(a)?.url.endsWith(`/status/${id}`));
-      if (focal < 0) return [];
-      articles.splice(focal + 1);
+      const suffix = `/status/${id}`;
+      const posts: XPost[] = [];
+      for (const article of articles) {
+        const post = postOf(article);
+        if (!post) continue;
+        posts.push(post);
+        if (post.url.endsWith(suffix)) return posts;
+      }
+      return [];
     }
-    return articles.map(postOf).filter((p): p is XPost => p !== null);
+    const posts: XPost[] = [];
+    for (const article of articles) {
+      const post = postOf(article);
+      if (post) posts.push(post);
+    }
+    return posts;
   }
 
   function send(composer: Element | null) {

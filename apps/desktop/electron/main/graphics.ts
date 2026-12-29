@@ -249,18 +249,39 @@ export function gpus(root = "/sys/class/drm"): string {
   return cards.filter((gpu) => gpu !== "").join(" + ");
 }
 
+/** Process-lifetime memo of static Linux OS release and DRM hardware facts. */
+let cachedHardware: { distro: string; gpu: string } | null = null;
+let cachedSystem: { cpu: boolean; why: Why; value: System } | null = null;
+
+function linuxHardware(): { distro: string; gpu: string } {
+  if (!cachedHardware) {
+    cachedHardware = {
+      distro: existsSync("/etc/os-release") ? distroOf(readText("/etc/os-release") ?? "") : "",
+      gpu: gpus(),
+    };
+  }
+  return cachedHardware;
+}
+
 /** Linux's anonymous facts for the page's error reports and the line people copy; null elsewhere. */
 export function system(env: NodeJS.ProcessEnv = process.env): System | null {
   if (!isLinux()) return null;
-  return {
-    distro: existsSync("/etc/os-release") ? distroOf(readText("/etc/os-release") ?? "") : "",
+  const isDefaultEnv = env === process.env;
+  if (isDefaultEnv && cachedSystem && cachedSystem.cpu === decided.cpu && cachedSystem.why === decided.why) {
+    return cachedSystem.value;
+  }
+  const hw = linuxHardware();
+  const value: System = {
+    distro: hw.distro,
     session: sessionOf(env.XDG_SESSION_TYPE ?? "", env.XDG_CURRENT_DESKTOP ?? ""),
     chromium: process.versions.chrome ?? "",
-    gpu: gpus(),
+    gpu: hw.gpu,
     renderer: renderer(),
     renderer_why: decided.why,
     bundle: env.APPIMAGE ? "AppImage" : "package",
   };
+  if (isDefaultEnv) cachedSystem = { cpu: decided.cpu, why: decided.why, value };
+  return value;
 }
 
 /** The Mac's version, read once when first asked (`15.1`): the page's window and Copy details name it. */
@@ -301,4 +322,6 @@ export function resetGraphics(): void {
   decided = { cpu: false, why: "chosen" };
   fellBackUnsaid = false;
   macVersion = null;
+  cachedHardware = null;
+  cachedSystem = null;
 }

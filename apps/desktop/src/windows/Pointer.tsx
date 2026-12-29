@@ -12,6 +12,31 @@ import { Face, PinnedFrames, sameHit, Targeting } from "../pointer/Targeting";
 import { useDictation } from "../pointer/use-dictation";
 import "../pointer/pointer.css";
 
+function sameMessages(prev: readonly PointerMessage[], next: readonly PointerMessage[]): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (
+      !a ||
+      !b ||
+      a.id !== b.id ||
+      a.body !== b.body ||
+      a.createdAt !== b.createdAt ||
+      a.authorType !== b.authorType ||
+      a.authorId !== b.authorId ||
+      a.authorName !== b.authorName ||
+      a.screen?.app !== b.screen?.app ||
+      a.screen?.label !== b.screen?.label ||
+      a.screen?.text !== b.screen?.text
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const MAX_LENGTH = 4000;
 const QUICK = [
   ["list", "desktop.pointer.quick.summarize"],
@@ -161,23 +186,27 @@ function PointerSession({
       ) ?? [],
     [targets],
   );
-  const initial =
-    options.find(
-      ({ workspace, agent }) =>
-        workspace.server === targets?.defaultServer &&
-        workspace.orgId === targets.defaultOrgId &&
-        agent.id === targets.defaultAgentId,
-    ) ?? options[0];
+  const optionsByValue = useMemo(() => new Map(options.map((option) => [option.value, option])), [options]);
+  const initial = useMemo(
+    () =>
+      (targets?.defaultServer && targets.defaultOrgId && targets.defaultAgentId
+        ? optionsByValue.get(JSON.stringify([targets.defaultServer, targets.defaultOrgId, targets.defaultAgentId]))
+        : undefined) ?? options[0],
+    [options, optionsByValue, targets?.defaultAgentId, targets?.defaultOrgId, targets?.defaultServer],
+  );
   const manual = preview ?? chosen;
-  const suggestion =
-    !manual && initial
-      ? suggestAgentForScreen(initial.workspace.agents, pointing ? hover : (pins.at(-1)?.hit ?? null))
-      : null;
-  const selected = options.find((option) => option.value === chosen) ?? initial;
+  const screenHit = pointing ? hover : (pins.at(-1)?.hit ?? null);
+  const suggestion = useMemo(
+    () => (!manual && initial ? suggestAgentForScreen(initial.workspace.agents, screenHit) : null),
+    [manual, initial, screenHit],
+  );
+  const selected = (chosen ? optionsByValue.get(chosen) : undefined) ?? initial;
   const current =
-    options.find((option) =>
-      manual ? option.value === manual : option.workspace === initial?.workspace && option.agent === suggestion?.agent,
-    ) ?? initial;
+    (manual
+      ? optionsByValue.get(manual)
+      : initial && suggestion
+        ? optionsByValue.get(JSON.stringify([initial.workspace.server, initial.workspace.orgId, suggestion.agent.id]))
+        : undefined) ?? initial;
   const name = current?.label ?? "Doug";
   const destination = current
     ? { server: current.workspace.server, orgId: current.workspace.orgId, agentId: current.agent.id }
@@ -207,24 +236,39 @@ function PointerSession({
   useEffect(() => {
     if (!channel || !since || !selected || sending) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      if (!active || document.hidden) return;
       const { workspace, agent } = selected;
       const result = await host
         .pointerPoll(workspace.server, workspace.orgId, channel, agent.id, since)
         .catch(() => null);
       if (!active) return;
       if (result?.messages.length) {
-        setMessages(result.messages);
+        setMessages((prev) => (sameMessages(prev, result.messages) ? prev : result.messages));
         setWorking(result.working);
         setStatus(result.statusText);
       }
-      timer = setTimeout(poll, result?.working ? 650 : 2000);
+      if (!document.hidden) {
+        timer = setTimeout(poll, result?.working ? 650 : 2000);
+      }
     };
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearTimeout(timer);
+        timer = undefined;
+      } else if (active) {
+        clearTimeout(timer);
+        timer = undefined;
+        void poll();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     void poll();
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [host, channel, since, selected, sending]);
 

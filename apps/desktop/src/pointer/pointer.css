@@ -1,5 +1,5 @@
-html:has(body[data-window="pointer"]),
-html[data-theme]:has(body[data-window="pointer"]),
+html[data-window="pointer"],
+html[data-theme][data-window="pointer"],
 html[data-theme] body[data-window="pointer"],
 body[data-window="pointer"] #root {
   width: 100%;

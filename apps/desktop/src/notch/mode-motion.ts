@@ -84,16 +84,19 @@ export function primeCompactModeLayerPositions(
   const targetSize = modeSwapElementSize(root.querySelector<HTMLElement>(".dynamic-island-size-target"));
   if (!modeSwapGeometryChanged(sourceSize, targetSize)) return offsets;
 
+  // Read phase: measure all compact layer anchors before mutating styles.
   for (const slot of root.querySelectorAll<HTMLElement>("[data-island-mode-slot]")) {
     const slotName = slot.dataset.islandModeSlot;
     if (slotName !== "compact-leading" && slotName !== "compact-trailing") continue;
     const sourceAnchor = sourceAnchors.get(slotName);
     for (const layer of slot.querySelectorAll<HTMLElement>(":scope > [data-island-mode-layer]")) {
-      const offset = modeSwapSpatialOffset(sourceAnchor, modeLayerAnchor(layer));
-      offsets.set(layer, offset);
-      layer.style.transform = modeSwapTransform(offset, 1);
-      layer.dataset.islandModePrimed = "true";
+      offsets.set(layer, modeSwapSpatialOffset(sourceAnchor, modeLayerAnchor(layer)));
     }
+  }
+  // Write phase: apply primed transforms in one batch.
+  for (const [layer, offset] of offsets) {
+    layer.style.transform = modeSwapTransform(offset, 1);
+    layer.dataset.islandModePrimed = "true";
   }
   return offsets;
 }
@@ -121,6 +124,23 @@ export function animateModeLayers(
   const geometryChanged = !expanded && modeSwapGeometryChanged(sourceSize, targetSize);
   const enterDuration = modeSwapEnterDuration(expanded, geometryChanged, sourceSize, targetSize);
   const surfaceStartTime = expanded || reducedMotion || !geometryChanged ? undefined : modeSwapSurfaceStartTime(root);
+
+  // Read phase: measure all unprimed anchors and collect layer inputs before starting animations.
+  const planned: Array<{
+    layer: HTMLElement;
+    animate: Element["animate"];
+    previous: CapturedModeLayerState | undefined;
+    outgoing: boolean;
+    preserveSpatialPosition: boolean;
+    startOpacity: number;
+    startScale: number;
+    endOpacity: number;
+    endScale: number;
+    spatialOffset: ModeSwapPoint;
+    duration: number;
+    contentElements: HTMLElement[];
+  }> = [];
+
   for (const slot of root.querySelectorAll<HTMLElement>("[data-island-mode-slot]")) {
     const slotName = slot.dataset.islandModeSlot;
     if (!isModeSwapSlot(slotName)) continue;
@@ -145,45 +165,80 @@ export function animateModeLayers(
         : { x: 0, y: 0 };
       const spatialOffset = geometryChanged || outgoing ? capturedSpatialOffset : { x: 0, y: 0 };
       const duration = reducedMotion ? MODE_SWAP_REDUCED_DURATION : outgoing ? MODE_SWAP_EXIT_DURATION : enterDuration;
-      const layerAnimation = animate(
-        reducedMotion
-          ? [
-              { opacity: startOpacity, transform: "none" },
-              { opacity: endOpacity, transform: "none" },
-            ]
-          : outgoing
-            ? [
-                {
-                  opacity: startOpacity,
-                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, startScale),
-                },
-                {
-                  opacity: endOpacity,
-                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, endScale),
-                },
-              ]
-            : modeSwapEntranceKeyframes(startOpacity, startScale, preserveSpatialPosition, spatialOffset),
-        { duration, easing: reducedMotion || outgoing ? MODE_SWAP_EASING : "linear", fill: "both" },
-      );
-      synchronizeModeAnimation(layerAnimation, surfaceStartTime);
-      animations.push(layerAnimation);
+      const contentElements = reducedMotion
+        ? []
+        : Array.from(layer.querySelectorAll<HTMLElement>("[data-island-motion-content]"));
+      planned.push({
+        layer,
+        animate,
+        previous,
+        outgoing,
+        preserveSpatialPosition,
+        startOpacity,
+        startScale,
+        endOpacity,
+        endScale,
+        spatialOffset,
+        duration,
+        contentElements,
+      });
+    }
+  }
 
-      if (reducedMotion) continue;
-      const contentElements = layer.querySelectorAll<HTMLElement>("[data-island-motion-content]");
-      for (const [index, content] of Array.from(contentElements).entries()) {
-        const animateContent = typeof content.animate === "function" ? content.animate.bind(content) : undefined;
-        if (!animateContent) continue;
-        const startBlur = previous?.contentBlurs[index] ?? (outgoing ? 0 : MODE_SWAP_BLUR);
-        const endBlur = outgoing ? MODE_SWAP_BLUR : 0;
-        const contentAnimation = animateContent(
-          outgoing
-            ? [{ filter: `blur(${startBlur}px)` }, { filter: `blur(${endBlur}px)` }]
-            : modeSwapBlurEntranceKeyframes(startBlur),
-          { duration, easing: outgoing ? MODE_SWAP_EASING : "linear", fill: "both" },
-        );
-        synchronizeModeAnimation(contentAnimation, surfaceStartTime);
-        animations.push(contentAnimation);
-      }
+  // Write phase: kick off all layer and content animations together.
+  for (const item of planned) {
+    const {
+      animate,
+      previous,
+      outgoing,
+      preserveSpatialPosition,
+      startOpacity,
+      startScale,
+      endOpacity,
+      endScale,
+      spatialOffset,
+      duration,
+      contentElements,
+    } = item;
+    const layerAnimation = animate(
+      reducedMotion
+        ? [
+            { opacity: startOpacity, transform: "none" },
+            { opacity: endOpacity, transform: "none" },
+          ]
+        : outgoing
+          ? [
+              {
+                opacity: startOpacity,
+                transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, startScale),
+              },
+              {
+                opacity: endOpacity,
+                transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, endScale),
+              },
+            ]
+          : modeSwapEntranceKeyframes(startOpacity, startScale, preserveSpatialPosition, spatialOffset),
+      { duration, easing: reducedMotion || outgoing ? MODE_SWAP_EASING : "linear", fill: "both" },
+    );
+    synchronizeModeAnimation(layerAnimation, surfaceStartTime);
+    animations.push(layerAnimation);
+
+    if (reducedMotion) continue;
+    for (let index = 0; index < contentElements.length; index++) {
+      const content = contentElements[index];
+      if (!content) continue;
+      const animateContent = typeof content.animate === "function" ? content.animate.bind(content) : undefined;
+      if (!animateContent) continue;
+      const startBlur = previous?.contentBlurs[index] ?? (outgoing ? 0 : MODE_SWAP_BLUR);
+      const endBlur = outgoing ? MODE_SWAP_BLUR : 0;
+      const contentAnimation = animateContent(
+        outgoing
+          ? [{ filter: `blur(${startBlur}px)` }, { filter: `blur(${endBlur}px)` }]
+          : modeSwapBlurEntranceKeyframes(startBlur),
+        { duration, easing: outgoing ? MODE_SWAP_EASING : "linear", fill: "both" },
+      );
+      synchronizeModeAnimation(contentAnimation, surfaceStartTime);
+      animations.push(contentAnimation);
     }
   }
   return animations;

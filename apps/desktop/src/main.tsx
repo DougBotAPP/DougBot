@@ -52,6 +52,7 @@ const fakeHost = inElectron()
       ),
     );
 const host: Host = fakeHost ?? createElectronHost();
+document.documentElement.dataset.window = host.window;
 document.body.dataset.window = host.window;
 document.body.dataset.desktop = host.platform;
 document.documentElement.dataset.desktop = host.platform;

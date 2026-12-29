@@ -45,9 +45,13 @@ export interface XReply {
 }
 
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+const DEFAULT_MENTION_RE = new RegExp(`(^|[^A-Za-z0-9_@.])@(?:${X_HANDLES.join("|")})(?![A-Za-z0-9_])`, "i");
+const X_HOST_RE = /^(www\.|mobile\.)?(x|twitter)\.com$/;
+const X_STATUS_RE = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,25})/;
 
 /** Whether a reply's text mentions one of DougBot's accounts (`@dougbotapp`, never `@dougbotappfan` or an e-mail). */
 export function mentionsDougBot(text: string, handles: readonly string[] = X_HANDLES): boolean {
+  if (handles === X_HANDLES) return DEFAULT_MENTION_RE.test(text);
   return handles.some((h) => new RegExp(`(^|[^A-Za-z0-9_@.])@${h}(?![A-Za-z0-9_])`, "i").test(text));
 }
 
@@ -60,8 +64,8 @@ export function xPostUrl(value: unknown): string | null {
   } catch {
     return null;
   }
-  if (!/^(www\.|mobile\.)?(x|twitter)\.com$/.test(url.hostname)) return null;
-  const m = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,25})/.exec(url.pathname);
+  if (!X_HOST_RE.test(url.hostname)) return null;
+  const m = X_STATUS_RE.exec(url.pathname);
   return m ? `https://x.com/${m[1]}/status/${m[2]}` : null;
 }
 

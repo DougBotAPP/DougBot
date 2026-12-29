@@ -26,7 +26,8 @@ export function soundOf(ref: string): { url: string | null } | { error: string }
  */
 export function armSound(): boolean {
   const KEY = Symbol.for("doug.sound");
-  const w = window as unknown as Record<symbol, { off(): void; url: string | null } | undefined>;
+  type SoundState = { off(): void; url: string | null; waiters: Array<(url: string | null) => void> };
+  const w = window as unknown as Record<symbol, SoundState | undefined>;
   w[KEY]?.off();
   const proto = HTMLMediaElement.prototype;
   const play = proto.play;
@@ -35,14 +36,19 @@ export function armSound(): boolean {
     if (this.muted) return play.call(this);
     // `src` first: a player used again for another message still has the last one in `currentSrc`.
     const url = this.getAttribute("src") ? this.src : this.currentSrc;
-    if (url && state.url === null) state.url = url;
+    if (url && state.url === null) {
+      state.url = url;
+      for (const resolve of state.waiters.splice(0)) resolve(url);
+    }
     return Promise.reject(new DOMException("The play() request was interrupted", "AbortError"));
   };
-  const state = {
-    url: null as string | null,
+  const state: SoundState = {
+    url: null,
+    waiters: [],
     off() {
       if (proto.play === kept) proto.play = play;
       delete w[KEY];
+      for (const resolve of state.waiters.splice(0)) resolve(null);
     },
   };
   proto.play = kept;
@@ -62,14 +68,26 @@ export function disarmSound(): boolean {
  */
 export async function takeSound(url: string | null, waitMs: number, maxBytes: number): Promise<SoundTake> {
   const KEY = Symbol.for("doug.sound");
-  const w = window as unknown as Record<symbol, { url: string | null } | undefined>;
-  const end = performance.now() + waitMs;
-  let from = url;
-  while (!from) {
-    from = w[KEY]?.url ?? null;
-    if (from) break;
-    if (performance.now() >= end) return null;
-    await new Promise((r) => setTimeout(r, 40));
+  type SoundState = { url: string | null; waiters?: Array<(url: string | null) => void> };
+  const w = window as unknown as Record<symbol, SoundState | undefined>;
+  let from = url ?? w[KEY]?.url ?? null;
+  if (!from) {
+    const state = w[KEY];
+    if (!state || waitMs <= 0) return null;
+    if (Array.isArray(state.waiters)) {
+      const waiters = state.waiters;
+      from = await new Promise<string | null>((resolve) => {
+        const done = (found: string | null) => {
+          clearTimeout(timer);
+          const idx = waiters.indexOf(done);
+          if (idx >= 0) waiters.splice(idx, 1);
+          resolve(found);
+        };
+        const timer = setTimeout(() => done(state.url), waitMs);
+        waiters.push(done);
+      });
+    }
+    if (!from) return null;
   }
   let blob: Blob;
   try {
