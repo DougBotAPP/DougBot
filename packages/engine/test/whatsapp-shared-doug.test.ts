@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
   createMetaWhatsAppAccount,
@@ -263,5 +263,20 @@ describe("shared Doug WhatsApp across workspaces (doug-0172)", () => {
     await unshareWhatsAppAccount(deps, f.owner.id, orgB.id, account.id, orgB.id);
     const afterShares = await listWhatsAppAccountShares(f.db, f.owner.id, f.org.id, account.id);
     expect(afterShares.sharedWith).toEqual([]);
+  });
+
+  test("listWhatsAppAccountShares resolves many candidate workspaces in O(1) queries with sorted output", async () => {
+    const { orgB, deps, account } = await setupSharedEnv();
+    for (const name of ["Zeta", "Alfa", "Delta", "Gamma", "Omega", "Kappa"]) {
+      await createOrganization(f.db, f.owner.id, { name });
+    }
+    await shareWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, orgB.id);
+
+    const { result, queries } = await countQueries(() =>
+      listWhatsAppAccountShares(f.db, f.owner.id, f.org.id, account.id),
+    );
+    expect(result.sharedWith.map((s) => s.orgId)).toEqual([orgB.id]);
+    expect(result.availableOrgs.map((o) => o.name)).toEqual(["Alfa", "Delta", "Gamma", "Kappa", "Omega", "Zeta"]);
+    expect(queries).toBeLessThanOrEqual(5);
   });
 });

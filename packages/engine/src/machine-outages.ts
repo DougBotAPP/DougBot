@@ -1,6 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -12,20 +11,23 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishOrgEvent } from "./events";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import {
-  getMachine,
   inStandby,
   type MachineRow,
   machineOnline,
   machinePause,
   mayBeHome,
-  setAgentComputerTarget,
+  mayBeHomeFor,
+  setAgentsComputerTarget,
 } from "./machines";
+import { OPEN_MISSION_STATUSES } from "./missions";
 import { missionTurnFor } from "./missions-engine";
-import { requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { can, requirePermission } from "./organizations";
+import { enqueueMany } from "./outbox";
+import { isRightHand } from "./right-hand";
 import { missStaleRoutineRun } from "./routine-firing";
+import { ROUTINE_CATCH_UP_MS } from "./routine-state";
 
-const { machines, agents, agentRuns, routineRuns } = schema;
+const { machines, agents, agentRuns, missions, routineRuns } = schema;
 
 /*
  * "Computador desconectado": the
@@ -105,7 +107,13 @@ async function waitingRunsFor(db: Database, orgId: string, machineIds: string[],
       /** Its computer just went (within the grace): it waits without a word. */
       quiet: sql<boolean>`coalesce((${agentRuns.transcript}->'waitingForBrain'->>'quiet')::boolean, false)`,
       executed: sql<number>`coalesce(jsonb_array_length(${agentRuns.transcript}->'interruptedTurn'->'executed'), 0)`,
+      background: agentRuns.background,
+      createdAt: agentRuns.createdAt,
       routineRunId: routineRuns.id,
+      routineStatus: routineRuns.status,
+      routineFinishedAt: routineRuns.finishedAt,
+      routineTrigger: routineRuns.trigger,
+      routineAt: routineRuns.at,
     })
     .from(agentRuns)
     .leftJoin(routineRuns, eq(routineRuns.agentRunId, agentRuns.id))
@@ -271,16 +279,25 @@ export async function moveAgentsFromMachine(
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const from = await getMachine(db, orgId, machineId);
-  if (!from) throw new NotFoundError("Computer not found", "machine.not_found");
   const agentIds = [...new Set(input.agentIds)];
-  if (agentIds.length === 0) throw new ValidationError("Choose at least one agent", "machine.move_no_agents");
-
   const target = input.target;
+  const machineRows = await db
+    .select()
+    .from(machines)
+    .where(
+      and(
+        eq(machines.orgId, orgId),
+        inArray(machines.id, target.machineId === machineId ? [machineId] : [machineId, target.machineId]),
+        isNull(machines.deletedAt),
+      ),
+    );
+  const from = machineRows.find((m) => m.id === machineId) ?? null;
+  if (!from) throw new NotFoundError("Computer not found", "machine.not_found");
+  if (agentIds.length === 0) throw new ValidationError("Choose at least one agent", "machine.move_no_agents");
   if (target.machineId === from.id) {
     throw new ConflictError("Choose another computer", "machine.target_same");
   }
-  const to = await getMachine(db, orgId, target.machineId);
+  const to = machineRows.find((m) => m.id === target.machineId) ?? null;
   if (!to) throw new ConflictError("That computer isn't in this organization", "machine.target_not_found");
   if (!machineOnline(to, now)) {
     throw new ConflictError(`${to.name} is offline`, "machine.target_offline", { name: to.name });
@@ -290,17 +307,34 @@ export async function moveAgentsFromMachine(
   }
   const brains = computerBrains(to);
 
-  const waiting = await waitingRunsFor(db, orgId, [from.id], agentIds);
-  const moved: string[] = [];
+  const [waiting, foundAgents] = await Promise.all([
+    waitingRunsFor(db, orgId, [from.id], agentIds),
+    db
+      .select({
+        id: agents.id,
+        machineId: agents.machineId,
+        archivedAt: agents.archivedAt,
+        builtin: agents.builtin,
+        brain: agents.brain,
+        ...REACH_COLUMNS,
+      })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), isNull(agents.deletedAt))),
+  ]);
+  const agentById = new Map(foundAgents.map((a) => [a.id, a]));
+  const waitingAgentIds = new Set(waiting.map((r) => r.agentId));
+  const canUseTargetAsHome = mayBeHomeFor(to, actorId, can(membership, "administrator"));
+  const eligibleIds: string[] = [];
   const skipped: MoveAgentsResult["skipped"] = [];
   for (const agentId of agentIds) {
-    const agent = await getAgent(db, orgId, agentId);
-    const related = agent?.machineId === from.id || waiting.some((r) => r.agentId === agentId);
+    const agent = agentById.get(agentId);
+    const related = agent?.machineId === from.id || waitingAgentIds.has(agentId);
     if (!agent || agent.archivedAt || !related) {
       skipped.push({ agentId, reason: "not_found" });
       continue;
     }
-    if (agent.ownerUserId !== actorId && !managesAgent(agent, actorId, membership)) {
+    const manages = managesAgent(agent, actorId, membership);
+    if (agent.ownerUserId !== actorId && !manages) {
       skipped.push({ agentId, reason: "forbidden" });
       continue;
     }
@@ -309,36 +343,98 @@ export async function moveAgentsFromMachine(
       skipped.push({ agentId, reason: "brain_unavailable" });
       continue;
     }
+    if (isRightHand(agent) || !canUseTargetAsHome) {
+      skipped.push({ agentId, reason: "forbidden" });
+      continue;
+    }
+    if (!manages && to.kind === "connected" && to.pairedByUserId !== actorId) {
+      skipped.push({ agentId, reason: "forbidden" });
+      continue;
+    }
+    eligibleIds.push(agentId);
+  }
+
+  const moved: string[] = [];
+  if (eligibleIds.length > 0) {
     try {
-      await setAgentComputerTarget(deps, actorId, orgId, agentId, to.id, { wakeWaits: false });
-      moved.push(agentId);
+      const bulk = await setAgentsComputerTarget(
+        deps,
+        actorId,
+        orgId,
+        { machineId: to.id, agentIds: eligibleIds },
+        { wakeWaits: false },
+      );
+      const okSet = new Set([...bulk.updated, ...bulk.unchanged]);
+      for (const agentId of eligibleIds) {
+        if (okSet.has(agentId)) moved.push(agentId);
+        else skipped.push({ agentId, reason: "not_found" });
+      }
     } catch (error) {
-      if (error instanceof ForbiddenError) skipped.push({ agentId, reason: "forbidden" });
-      else if (error instanceof NotFoundError) skipped.push({ agentId, reason: "not_found" });
-      else throw error;
+      if (error instanceof ForbiddenError) {
+        for (const agentId of eligibleIds) skipped.push({ agentId, reason: "forbidden" });
+      } else if (error instanceof NotFoundError) {
+        for (const agentId of eligibleIds) skipped.push({ agentId, reason: "not_found" });
+      } else {
+        throw error;
+      }
     }
   }
 
-  let resumed = 0;
   let stillWaiting = 0;
   const movedSet = new Set(moved);
-  for (const r of waiting) {
-    if (!movedSet.has(r.agentId)) continue;
+  const movedWaiting = waiting.filter((r) => movedSet.has(r.agentId));
+  const afterStale: typeof movedWaiting = [];
+  for (const r of movedWaiting) {
     // A routine's run whose slot is more than 12 hours old doesn't run late on the new computer: it is missed.
-    if (r.routineRunId && (await missStaleRoutineRun(deps, r.id, now))) continue;
+    const maybeStale =
+      r.routineRunId &&
+      r.background &&
+      (r.routineStatus === "started" || r.routineStatus === "reported") &&
+      r.routineFinishedAt === null &&
+      ((r.routineTrigger === "event" ? r.createdAt : r.routineAt)?.getTime() ?? Number.POSITIVE_INFINITY) <=
+        now.getTime() - ROUTINE_CATCH_UP_MS;
+    if (maybeStale && (await missStaleRoutineRun(deps, r.id, now))) continue;
     // Tools already ran in the cut-off turn: only the old computer may finish it.
     if (r.executed > 0) {
       stillWaiting++;
       continue;
     }
-    // A mission's main session lives on the mission's own computer: it waits for that one.
-    const mission = await missionTurnFor(db, r).catch(() => null);
-    if (mission?.session?.machineId && mission.session.machineId !== to.id) {
-      stillWaiting++;
-      continue;
-    }
-    if (await repointWaitingRun(db, r.id, from.id, to.id)) resumed++;
+    afterStale.push(r);
   }
+  const missionCandidateThreads = [
+    ...new Set(
+      afterStale.filter((r) => r.threadRootId && r.threadRootId !== r.triggerMessageId).map((r) => r.threadRootId),
+    ),
+  ];
+  const openMissionThreads = missionCandidateThreads.length
+    ? new Set(
+        (
+          await db
+            .select({ threadRootId: missions.threadRootId })
+            .from(missions)
+            .where(
+              and(
+                eq(missions.orgId, orgId),
+                inArray(missions.threadRootId, missionCandidateThreads),
+                inArray(missions.status, OPEN_MISSION_STATUSES),
+              ),
+            )
+        ).map((m) => m.threadRootId),
+      )
+    : new Set<string>();
+  const toRepoint: string[] = [];
+  for (const r of afterStale) {
+    if (openMissionThreads.has(r.threadRootId)) {
+      // A mission's main session lives on the mission's own computer: it waits for that one.
+      const mission = await missionTurnFor(db, r).catch(() => null);
+      if (mission?.session?.machineId && mission.session.machineId !== to.id) {
+        stillWaiting++;
+        continue;
+      }
+    }
+    toRepoint.push(r.id);
+  }
+  const resumed = await repointWaitingRuns(db, toRepoint, from.id, to.id);
 
   await recordAudit(db, {
     orgId,
@@ -370,43 +466,64 @@ export async function moveAgentsFromMachine(
 }
 
 /**
- * A run that waited for `fromId` now waits for `toId` and is queued again,
- * under a new wait id: one job for this move (a later move or the old
- * computer's "back" job finds the wait changed and does nothing). False: it no
- * longer waits for that computer.
+ * Runs that waited for `fromId` now wait for `toId` and are queued again in one transaction,
+ * each under a new wait id (a later move or the old computer's "back" job finds the wait changed and does nothing).
  */
-async function repointWaitingRun(db: Database, runId: string, fromId: string, toId: string) {
+async function repointWaitingRuns(db: Database, runIds: string[], fromId: string, toId: string): Promise<number> {
+  if (runIds.length === 0) return 0;
   return db.transaction(async (tx) => {
-    const [row] = await tx
+    const rows = await tx
       .select({
+        id: agentRuns.id,
         orgId: agentRuns.orgId,
         status: agentRuns.status,
         machineId: agentRuns.waitingMachineId,
         transcript: agentRuns.transcript,
       })
       .from(agentRuns)
-      .where(eq(agentRuns.id, runId))
+      .where(inArray(agentRuns.id, runIds))
       .for("update");
-    if (row?.status !== "waiting_input" || row.machineId !== fromId) return false;
-    const t = (row.transcript ?? {}) as { waitingForBrain?: Record<string, unknown> } & Record<string, unknown>;
-    const waitId = Bun.randomUUIDv7();
-    t.waitingForBrain = {
-      ...(t.waitingForBrain ?? { kind: "claude_code", code: "machine_offline" }),
-      machineId: toId,
-      waitId,
-      movedFrom: fromId,
-    };
-    await tx
-      .update(agentRuns)
-      .set({ transcript: t, waitingMachineId: toId, updatedAt: new Date() })
-      .where(eq(agentRuns.id, runId));
-    await enqueue(tx, {
-      orgId: row.orgId,
-      kind: "agent_run.execute",
-      payload: { runId, wait: waitId },
-      dedupeKey: `agent_run.execute:${runId}:moved:${waitId}`,
-      maxAttempts: 4,
-    });
-    return true;
+    const matching = rows.filter((row) => row.status === "waiting_input" && row.machineId === fromId);
+    if (matching.length === 0) return 0;
+    const now = new Date();
+    const updates: { id: string; transcript: Record<string, unknown> }[] = [];
+    const jobs: {
+      orgId: string;
+      kind: string;
+      payload: Record<string, unknown>;
+      dedupeKey: string;
+      maxAttempts: number;
+    }[] = [];
+    for (const row of matching) {
+      const t = {
+        ...((row.transcript ?? {}) as { waitingForBrain?: Record<string, unknown> } & Record<string, unknown>),
+      };
+      const waitId = Bun.randomUUIDv7();
+      t.waitingForBrain = {
+        ...(t.waitingForBrain ?? { kind: "claude_code", code: "machine_offline" }),
+        machineId: toId,
+        waitId,
+        movedFrom: fromId,
+      };
+      updates.push({ id: row.id, transcript: t });
+      jobs.push({
+        orgId: row.orgId,
+        kind: "agent_run.execute",
+        payload: { runId: row.id, wait: waitId },
+        dedupeKey: `agent_run.execute:${row.id}:moved:${waitId}`,
+        maxAttempts: 4,
+      });
+    }
+    await tx.execute(sql`
+      update ${agentRuns} ar
+      set
+        transcript = v.transcript,
+        waiting_machine_id = ${toId}::uuid,
+        updated_at = ${now.toISOString()}::timestamptz
+      from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(id uuid, transcript jsonb)
+      where ar.id = v.id
+    `);
+    await enqueueMany(tx, jobs);
+    return matching.length;
   });
 }

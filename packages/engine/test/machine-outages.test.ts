@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, orgTopic } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   type Brain,
   type BrainTurn,
@@ -402,4 +402,56 @@ test("end to end: the waiting note names the computer and the agent; after the m
   expect(seen[0]?.session?.machineId).toBe(pro);
   timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
   expect(timeline.at(-1)?.body).toBe("Pronto, daqui.");
+});
+
+test("move: batches agent lookup, target move, and waiting run repointing while preserving exact skip reasons", async () => {
+  const s = await scene();
+  const extraIds: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: `Worker ${i}`, handle: `worker${i}`, role: "Dev", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    await f.db.update(schema.agents).set({ machineId: s.air, brain: "claude_code" }).where(eq(schema.agents.id, a.id));
+    await f.db.insert(schema.agentRuns).values({
+      orgId: f.org.id,
+      agentId: a.id,
+      channelId: f.general.id,
+      threadRootId: crypto.randomUUID(),
+      triggerMessageId: crypto.randomUUID(),
+      trigger: "mention",
+      hop: 1,
+      status: "waiting_input",
+      waitingMachineId: s.air,
+      transcript: {
+        messages: [],
+        postedUpTo: 0,
+        postedCount: 1,
+        deltaSeq: 0,
+        waitingForBrain: { kind: "claude_code", machineId: s.air, code: "machine_offline", waitId: Bun.randomUUIDv7() },
+      },
+    });
+    extraIds.push(a.id);
+  }
+  const missingId = crypto.randomUUID();
+  const { result, queries } = await countQueries(() =>
+    moveAgentsFromMachine(s.outageDeps, f.owner.id, f.org.id, s.air, {
+      agentIds: [...extraIds, s.qa.id, missingId],
+      target: { kind: "machine", machineId: s.pro },
+    }),
+  );
+  expect(result).toEqual({
+    moved: extraIds,
+    skipped: [
+      { agentId: s.qa.id, reason: "brain_unavailable" },
+      { agentId: missingId, reason: "not_found" },
+    ],
+    resumed: 6,
+    stillWaiting: 0,
+  });
+  // Much lower than per-agent getAgent + setAgentComputerTarget + per-run repoint (~110+ queries before).
+  expect(queries).toBeLessThanOrEqual(45);
 });

@@ -79,6 +79,47 @@ export async function activeCoversTo(db: Executor, orgId: string, toUserId: stri
   return rows.map(activeOf).filter((c): c is ActiveCover => c !== null);
 }
 
+/** `activeCoversTo` across several workspaces in one query, grouped by org id. */
+export async function activeCoversToByOrgs(
+  db: Executor,
+  orgIds: string[],
+  toUserId: string,
+  now = new Date(),
+): Promise<Map<string, ActiveCover[]>> {
+  const unique = [...new Set(orgIds)];
+  const out = new Map<string, ActiveCover[]>();
+  if (unique.length === 0) return out;
+  const rows = await db
+    .select({
+      cover: approvalCovers,
+      availability: organizationMembers.availability,
+      statusUntil: organizationMembers.statusUntil,
+    })
+    .from(approvalCovers)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.orgId, approvalCovers.orgId),
+        eq(organizationMembers.userId, approvalCovers.fromUserId),
+      ),
+    )
+    .where(
+      and(
+        inArray(approvalCovers.orgId, unique),
+        eq(approvalCovers.toUserId, toUserId),
+        or(isNull(approvalCovers.endsAt), gt(approvalCovers.endsAt, now)),
+      ),
+    );
+  for (const r of rows) {
+    const active = activeOf({ cover: r.cover, out: availabilityNow(r, now) === "out" });
+    if (!active) continue;
+    const list = out.get(r.cover.orgId);
+    if (list) list.push(active);
+    else out.set(r.cover.orgId, [active]);
+  }
+  return out;
+}
+
 /** The covers of these people in force now. */
 export async function activeCoversFrom(db: Executor, orgId: string, fromUserIds: string[], now = new Date()) {
   if (fromUserIds.length === 0) return [];

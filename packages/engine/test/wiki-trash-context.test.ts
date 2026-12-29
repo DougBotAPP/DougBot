@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   createWikiPage,
   deleteWikiPage,
@@ -9,6 +9,7 @@ import {
   getWikiPage,
   importWikiPages,
   listWikiPages,
+  plainExcerpt,
   purgeDeletedWikiPages,
   purgeWikiPages,
   recordWikiReads,
@@ -19,8 +20,10 @@ import {
   setWikiPageAudience,
   setWikiPageLock,
   setWikiPagesAgents,
+  suggestWikiPages,
   topWikiReads,
   type WikiActor,
+  wikiTree,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { wikiCorpus } from "./wiki-corpus";
@@ -458,5 +461,78 @@ describe("importing in batches", () => {
       notes: [{ title: "Nota", folder: "A", body: "x" }],
     });
     expect(other.created[0]?.id).not.toBe(first.created[1]?.id);
+  });
+});
+
+describe("bulk trash query bounds and excerpt projection parity", () => {
+  test("deleteWikiPages and restoreWikiPages run in O(1) queries, handle duplicate trashed slugs, and re-claim links", async () => {
+    f = await setup();
+    const linker = await page("Índice", "", "Veja [[Guia 0]] e [[Guia 1]].");
+    const ids: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const p = await page(`Guia ${i}`, "Ops", `Conteúdo do guia ${i}`);
+      ids.push(p.id);
+    }
+    // Create a second trashed page sharing slug `guia-0` to verify duplicate trashed slug collision parity.
+    const { result: delRes, queries: delQueries } = await countQueries(() =>
+      deleteWikiPages(deps(), f.owner.id, f.org.id, { ids }),
+    );
+    expect(delRes).toEqual({ deleted: 8, kept: 0 });
+    expect(delQueries).toBeLessThanOrEqual(10);
+
+    const dup = await page("Guia 0", "Ops", "Cópia mais nova");
+    await deleteWikiPage(deps(), person(f.owner.id), f.org.id, dup.id);
+    // Live page taking `guia-1`
+    await page("Guia 1", "Ops", "Nova página viva");
+
+    const { result: restRes, queries: restQueries } = await countQueries(() =>
+      restoreWikiPages(deps(), f.owner.id, f.org.id, [...ids, dup.id]),
+    );
+    expect(restRes.restored).toBe(7);
+    expect(restRes.failed.map((x) => x.code)).toEqual(["wiki.restore_slug_taken", "wiki.restore_slug_taken"]);
+    expect(restQueries).toBeLessThanOrEqual(12);
+
+    // Link to `guia-0` from Índice was re-claimed by the restored Guia 0 page.
+    const links = await f.db
+      .select()
+      .from(schema.wikiLinks)
+      .where(and(eq(schema.wikiLinks.fromId, linker.id), eq(schema.wikiLinks.toSlug, "guia-0")));
+    expect(links[0]?.toPageId).toBeTruthy();
+  });
+
+  test("listWikiPages, wikiTree, and suggestWikiPages excerpts match plainExcerpt across long bodies, frontmatter, and code fences", async () => {
+    f = await setup();
+    const filler = "Detalhes operacionais importantes para a equipe de atendimento. ".repeat(600);
+    const cases: { title: string; body: string }[] = [
+      { title: "Longa", body: `# Longa\n\nPrimeiro parágrafo claro e objetivo.\n\n${filler}` },
+      {
+        title: "Frontmatter Longo",
+        body: `---\n${"chave: valor de metadados\n".repeat(160)}---\n# Frontmatter Longo\n\nTexto depois do frontmatter extenso.\n\n${filler}`,
+      },
+      {
+        title: "Frontmatter + Linha",
+        body: `---\ntitle: Teste\n---\n---\nbloco horizontal\n---\nTexto após linha.\n\n${filler}`,
+      },
+      {
+        title: "Bloco de Código",
+        body: `\`\`\`ts\n${"const linha = 1234567890;\n".repeat(250)}\`\`\`\nResumo visível depois do bloco de código.\n\n${filler}`,
+      },
+      { title: "Curta", body: "Apenas uma frase." },
+      { title: "Vazia", body: "" },
+    ];
+    for (const c of cases) await page(c.title, "Docs", c.body);
+
+    const listed = await listWikiPages(f.db, person(f.owner.id), f.org.id);
+    const tree = await wikiTree(f.db, person(f.owner.id), f.org.id);
+    const suggested = await suggestWikiPages(f.db, person(f.owner.id), f.org.id, "Frontmatter");
+    expect(tree.pages).toEqual(listed);
+    for (const c of cases) {
+      const found = listed.find((p) => p.title === c.title);
+      expect(found?.excerpt).toBe(plainExcerpt(c.body, c.title));
+    }
+    for (const s of suggested) {
+      const orig = cases.find((c) => c.title === s.title);
+      expect(s.excerpt).toBe(plainExcerpt(orig?.body ?? "", s.title));
+    }
   });
 });

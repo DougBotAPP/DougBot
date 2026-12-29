@@ -1,10 +1,10 @@
 import { bareJid, isGroupJid } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNotNull, ne, or, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNotNull, or, schema } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { can, getMembership, requirePermission } from "../organizations";
+import { can, getMembership, listMemberships, requirePermission } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
   accountToken,
@@ -118,44 +118,32 @@ export async function listWhatsAppAccountShares(
   accountId: string,
 ): Promise<WhatsAppAccountSharesView> {
   await requirePermission(db, userId, orgId, "manage_connectors");
-  const [account] = await db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.id, accountId), eq(schema.whatsappAccounts.orgId, orgId)));
+  const [[account], sharedRows, memberships] = await Promise.all([
+    db
+      .select({ id: schema.whatsappAccounts.id })
+      .from(schema.whatsappAccounts)
+      .where(and(eq(schema.whatsappAccounts.id, accountId), eq(schema.whatsappAccounts.orgId, orgId))),
+    db
+      .select({
+        orgId: schema.whatsappAccountShares.orgId,
+        name: schema.organizations.name,
+        sharedAt: schema.whatsappAccountShares.createdAt,
+      })
+      .from(schema.whatsappAccountShares)
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.whatsappAccountShares.orgId))
+      .where(eq(schema.whatsappAccountShares.accountId, accountId))
+      .orderBy(asc(schema.organizations.name)),
+    listMemberships(db, userId),
+  ]);
   if (!account) throw new NotFoundError("WhatsApp number not found");
-
-  const sharedRows = await db
-    .select({
-      orgId: schema.whatsappAccountShares.orgId,
-      name: schema.organizations.name,
-      sharedAt: schema.whatsappAccountShares.createdAt,
-    })
-    .from(schema.whatsappAccountShares)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.whatsappAccountShares.orgId))
-    .where(eq(schema.whatsappAccountShares.accountId, accountId))
-    .orderBy(asc(schema.organizations.name));
 
   const sharedSet = new Set(sharedRows.map((r) => r.orgId));
 
   // Find all other active workspaces where this user holds `manage_connectors`.
-  const memberships = await db
-    .select({
-      orgId: schema.organizations.id,
-      name: schema.organizations.name,
-    })
-    .from(schema.organizationMembers)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.organizationMembers.orgId))
-    .where(and(eq(schema.organizationMembers.userId, userId), ne(schema.organizations.id, orgId)))
-    .orderBy(asc(schema.organizations.name));
-
-  const availableOrgs: SharedWorkspaceOption[] = [];
-  for (const row of memberships) {
-    if (sharedSet.has(row.orgId)) continue;
-    const m = await getMembership(db, userId, row.orgId);
-    if (m && can(m, "manage_connectors")) {
-      availableOrgs.push({ orgId: row.orgId, name: row.name });
-    }
-  }
+  const availableOrgs: SharedWorkspaceOption[] = memberships
+    .filter((m) => m.orgId !== orgId && !sharedSet.has(m.orgId) && can(m, "manage_connectors"))
+    .map((m) => ({ orgId: m.orgId, name: m.orgName }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   return {
     accountId,

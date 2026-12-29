@@ -726,6 +726,102 @@ export async function centralTasks(db: Database, userId: string, orgId: string, 
   return { inProgress, done, hidden: hidden.total };
 }
 
+/** `seesSql` across multiple workspaces, referencing `r.org_id` per row. */
+const seesSqlMulti = (userId: string) =>
+  sql<boolean>`coalesce(exists (select 1 from ${schema.channelMembers} cm
+      where cm.org_id = r.org_id and cm.channel_id = c.id and cm.user_id = ${userId})
+    or ((r.background or ${agentsOnlyIn("c")}) and (${managesSql(userId)} or a.owner_user_id = ${userId})), false)`;
+
+/**
+ * `centralTasks` across several readable workspaces in 3 queries total (active, ended, hidden),
+ * capped at `ACTIVITY_PER_WORKSPACE` per workspace and list. Caller already verified `read` permission.
+ */
+export async function centralTasksByOrgs(
+  db: Database,
+  userId: string,
+  orgIds: string[],
+  since: Date,
+): Promise<Map<string, Awaited<ReturnType<typeof centralTasks>>>> {
+  const unique = [...new Set(orgIds)];
+  const out = new Map<string, Awaited<ReturnType<typeof centralTasks>>>();
+  if (unique.length === 0) return out;
+  const idArray = `{${unique.join(",")}}`;
+  const listSql = (which: TaskList) => {
+    const status = which.active
+      ? sql`r.status in ('queued', 'running', 'waiting_approval', 'waiting_input')`
+      : sql`r.status in ('done', 'failed', 'canceled') and r.finished_at >= ${which.since.toISOString()}::timestamptz
+          and not (r.status = 'canceled' and exists (
+            select 1 from ${messages} sm
+            where sm.org_id = r.org_id and sm.channel_id = r.channel_id and sm.created_at >= r.created_at
+              and sm.meta->'stoppedRunIds' @> to_jsonb(r.id::text)))`;
+    const order = which.active ? sql`r.created_at desc, r.id desc` : sql`r.finished_at desc, r.id desc`;
+    return sql`select ranked.org_id, ranked.id, ranked.agent_id, ranked.channel_id, ranked.status, ranked.thread_root_id,
+        ranked.trigger_message_id, ranked.reply_in_thread, ranked.started_at, ranked.created_at, ranked.finished_at,
+        ranked.kind, ranked.dm_key, ranked.title, ranked.background, ranked.routine_id, ranked.routine_name,
+        ranked.work_title, ranked.agent_name, last.data as last_data, last.created_at as last_at
+      from (
+        select r.org_id, r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id,
+          r.trigger_message_id, r.reply_in_thread, r.started_at, r.created_at, r.finished_at, c.kind, c.dm_key,
+          t.title, r.background, rt.id as routine_id, rt.name as routine_name, w.title as work_title,
+          a.name as agent_name,
+          row_number() over (partition by r.org_id order by ${order}) as rn
+        from ${agentRuns} r
+        join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+          and c.archived_at is null and c.kind in ('channel', 'dm')
+        join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
+        left join ${schema.agentWorks} w on w.id = r.work_id
+        left join ${threads} t on t.org_id = r.org_id and t.root_message_id = r.thread_root_id
+        left join ${routineRuns} rr on rr.org_id = r.org_id and rr.agent_run_id = r.id
+        left join ${routines} rt on rt.id = rr.routine_id
+        where r.org_id = any(${idArray}::uuid[]) and ${status} and ${seesSqlMulti(userId)}
+      ) ranked
+      left join lateral (
+        select s.data, s.created_at from ${agentRunSteps} s
+        where s.run_id = ranked.id and s.kind = 'tool_call'
+        order by s.seq desc limit 1
+      ) last on ${which.active ? sql`true` : sql`false`}
+      where ranked.rn <= ${ACTIVITY_PER_WORKSPACE}
+      order by ranked.org_id, ranked.rn`;
+  };
+  const hiddenSql = sql`select r.org_id, count(*)::int as total
+    from ${agentRuns} r
+    join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+    join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
+    where r.org_id = any(${idArray}::uuid[])
+      and r.status in ('queued', 'running', 'waiting_approval', 'waiting_input')
+      and (c.archived_at is not null or c.kind not in ('channel', 'dm') or not ${seesSqlMulti(userId)})
+    group by r.org_id`;
+  const [activeRows, doneRows, hiddenRows] = await Promise.all([
+    db.execute(listSql({ active: true })).then((r) => rowsOf<TaskListRow & { org_id: string; agent_name: string }>(r)),
+    db
+      .execute(listSql({ active: false, since }))
+      .then((r) => rowsOf<TaskListRow & { org_id: string; agent_name: string }>(r)),
+    db.execute(hiddenSql).then((r) => rowsOf<{ org_id: string; total: number | string }>(r)),
+  ]);
+  for (const orgId of unique) out.set(orgId, { inProgress: [], done: [], hidden: 0 });
+  const toItem = (r: TaskListRow & { org_id: string; agent_name: string }, active: boolean) => ({
+    runId: r.id,
+    orgId: r.org_id,
+    agent: { id: r.agent_id, name: r.agent_name },
+    label: labelOf(r),
+    status: r.status as TaskStatus | EndedTask["status"],
+    routine: r.routine_id ? (r.routine_name ?? "") : null,
+    background: truthy(r.background),
+    betweenAgents: betweenAgents(r),
+    channelId: r.channel_id,
+    threadId: threadOfRow(r),
+    at: iso(active ? (r.started_at ?? r.created_at) : r.finished_at) as string,
+    tool: active ? (nowOf(r)?.tool ?? null) : null,
+  });
+  for (const r of activeRows) out.get(r.org_id)?.inProgress.push(toItem(r, true));
+  for (const r of doneRows) out.get(r.org_id)?.done.push(toItem(r, false));
+  for (const r of hiddenRows) {
+    const entry = out.get(r.org_id);
+    if (entry) entry.hidden = Number(r.total ?? 0);
+  }
+  return out;
+}
+
 /** The caller's task manager. */
 export async function taskManager(
   db: Database,
