@@ -15,6 +15,7 @@ import {
   createLocalKeyWrapper,
   createSpeechSettings,
   dictateVoice,
+  dropChannelVoice,
   envSpeechEngines,
   MAX_MESSAGE_LENGTH,
   previewMediaKind,
@@ -599,6 +600,137 @@ describe("retention", () => {
     expect(await sweepExpiredVoice(failing)).toEqual({ swept: 0, failed: 1 });
     expect((await clipOf(clipId)).audioDeletedAt).toBeNull();
     expect((await sweepExpiredVoice(deps)).swept).toBe(1);
+  });
+
+  test("sweepExpiredVoice deletes with bounded concurrency (<=16) and preserves partial-failure semantics", async () => {
+    f = await setup();
+    const deps = voiceDeps([engine("oi")]);
+    const oldDate = new Date(Date.now() - 95 * DAY);
+    const store = await deps.blobs.forConfig(f.org.id, null);
+    const count = 32;
+    const rows = Array.from({ length: count }, (_, i) => ({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      clientId: `batch-sweep-${i}`,
+      blobKey: `voice/batch-sweep-${i}`,
+      contentType: "audio/webm",
+      size: 4,
+      durationMs: 1000,
+      peaks: [],
+      status: "sent" as const,
+      createdAt: oldDate,
+    }));
+    for (const r of rows) await store.put(r.blobKey, new Uint8Array([1, 2, 3, 4]), { contentType: "audio/webm" });
+    const inserted = await f.db
+      .insert(voiceClips)
+      .values(rows)
+      .returning({ id: voiceClips.id, blobKey: voiceClips.blobKey });
+
+    const failKeys = new Set([inserted[3]?.blobKey, inserted[11]?.blobKey, inserted[27]?.blobKey]);
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const tracked = {
+      ...store,
+      delete: async (key: string) => {
+        inFlight++;
+        if (inFlight > peakInFlight) peakInFlight = inFlight;
+        try {
+          await new Promise((r) => setTimeout(r, 3));
+          if (failKeys.has(key)) throw new Error(`transient delete failure: ${key}`);
+          await store.delete(key);
+        } finally {
+          inFlight--;
+        }
+      },
+    };
+    const res = await sweepExpiredVoice({
+      ...deps,
+      blobs: { ...deps.blobs, forConfig: async () => tracked },
+    });
+    expect(res).toEqual({ swept: count - 3, failed: 3 });
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(16);
+
+    for (const row of inserted) {
+      const current = await clipOf(row.id);
+      if (failKeys.has(row.blobKey)) {
+        expect(current.audioDeletedAt).toBeNull();
+        expect(await store.get(row.blobKey)).not.toBeNull();
+      } else {
+        expect(current.audioDeletedAt).not.toBeNull();
+        expect(await store.get(row.blobKey)).toBeNull();
+      }
+    }
+    // Next sweep retries only the 3 failed clips.
+    expect(await sweepExpiredVoice(deps)).toEqual({ swept: 3, failed: 0 });
+    for (const row of inserted) expect((await clipOf(row.id)).audioDeletedAt).not.toBeNull();
+  });
+
+  test("dropChannelVoice bulk-marks succeeded deletes and throws on partial failure so retry handles only failed clips", async () => {
+    f = await setup();
+    const deps = voiceDeps([engine("oi")]);
+    const store = await deps.blobs.forConfig(f.org.id, null);
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      clientId: `drop-ch-${i}`,
+      blobKey: `voice/drop-ch-${i}`,
+      contentType: "audio/webm",
+      size: 4,
+      durationMs: 1000,
+      peaks: [],
+      status: "sent" as const,
+    }));
+    for (const r of rows) await store.put(r.blobKey, new Uint8Array([1, 2, 3, 4]), { contentType: "audio/webm" });
+    const inserted = await f.db
+      .insert(voiceClips)
+      .values(rows)
+      .returning({ id: voiceClips.id, blobKey: voiceClips.blobKey });
+
+    const failKey = inserted[5]?.blobKey as string;
+    const partialStore = {
+      ...store,
+      delete: async (key: string) => {
+        if (key === failKey) throw new Error("storage hiccup");
+        await store.delete(key);
+      },
+    };
+    await expect(
+      dropChannelVoice(
+        { db: f.db, blobs: { ...deps.blobs, forConfig: async () => partialStore } },
+        f.org.id,
+        f.general.id,
+      ),
+    ).rejects.toThrow("storage hiccup");
+
+    for (const row of inserted) {
+      const current = await clipOf(row.id);
+      if (row.blobKey === failKey) {
+        expect(current.audioDeletedAt).toBeNull();
+      } else {
+        expect(current.audioDeletedAt).not.toBeNull();
+        expect(await store.get(row.blobKey)).toBeNull();
+      }
+    }
+
+    // Retry with healthy store only touches the remaining failed clip.
+    const retried: string[] = [];
+    const retryStore = {
+      ...store,
+      delete: async (key: string) => {
+        retried.push(key);
+        await store.delete(key);
+      },
+    };
+    await dropChannelVoice(
+      { db: f.db, blobs: { ...deps.blobs, forConfig: async () => retryStore } },
+      f.org.id,
+      f.general.id,
+    );
+    expect(retried).toEqual([failKey]);
+    expect((await clipOf(inserted[5]?.id as string)).audioDeletedAt).not.toBeNull();
   });
 });
 

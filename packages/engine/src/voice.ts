@@ -1,6 +1,6 @@
-import type { BlobStoreResolver, PubSub, SpeechEngine } from "@dougbot/adapters";
+import type { BlobStore, BlobStoreResolver, PubSub, SpeechEngine } from "@dougbot/adapters";
 import { firstWords, speechEnginesFor, typingTopic } from "@dougbot/adapters";
-import { and, asc, count, type Database, desc, eq, gt, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { and, asc, count, type Database, desc, eq, gt, gte, inArray, isNull, lt, ne, schema, sql } from "@dougbot/db";
 import { applyVoiceFixes, type VoiceFix } from "@dougbot/ui/voice-facts";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -535,6 +535,8 @@ export async function voiceClipAudio(
 }
 
 const SWEEP_PAGE = 200;
+const DELETE_CONCURRENCY = 16;
+const UPDATE_CHUNK = 500;
 
 /**
  * The daily sweep: recordings past `VOICE_RETENTION_DAYS` leave storage a page at a time. The row stays for fair use,
@@ -551,7 +553,7 @@ export async function sweepExpiredVoice(
   const cutoff = new Date((options.now ?? Date.now()) - deps.retentionDays * DAY_MS);
   let cursor: string | null = null;
   for (;;) {
-    const page: { id: string; orgId: string; storageConfigId: string | null; blobKey: string }[] = await deps.db
+    const page: ClipAudio[] = await deps.db
       .select({
         id: voiceClips.id,
         orgId: voiceClips.orgId,
@@ -569,14 +571,9 @@ export async function sweepExpiredVoice(
       )
       .orderBy(asc(voiceClips.id))
       .limit(pageSize);
-    for (const clip of page) {
-      try {
-        await dropAudio(deps, clip);
-        result.swept++;
-      } catch {
-        result.failed++;
-      }
-    }
+    const batch = await dropAudioBatch(deps, page);
+    result.swept += batch.swept;
+    result.failed += batch.failed;
     if (page.length < pageSize) return result;
     cursor = page[page.length - 1]?.id ?? null;
   }
@@ -584,11 +581,64 @@ export async function sweepExpiredVoice(
 
 type ClipAudio = { id: string; orgId: string; storageConfigId: string | null; blobKey: string };
 
-/** A recording leaves storage; its row stays for fair use. */
-async function dropAudio(deps: Pick<VoiceDeps, "db" | "blobs">, clip: ClipAudio) {
-  const store = await deps.blobs.forConfig(clip.orgId, clip.storageConfigId);
-  await store.delete(clip.blobKey);
-  await deps.db.update(voiceClips).set({ audioDeletedAt: new Date() }).where(eq(voiceClips.id, clip.id));
+/**
+ * Deletes a batch of recordings from storage with bounded concurrency, then marks only succeeded rows deleted in one
+ * bulk update; failed deletes stay unmarked for the next sweep or retry.
+ */
+async function dropAudioBatch(
+  deps: Pick<VoiceDeps, "db" | "blobs">,
+  clips: readonly ClipAudio[],
+): Promise<{ swept: number; failed: number; firstError?: unknown }> {
+  if (clips.length === 0) return { swept: 0, failed: 0 };
+  const stores = new Map<string, Promise<BlobStore>>();
+  const storeFor = (orgId: string, storageConfigId: string | null) => {
+    const key = `${orgId}\0${storageConfigId ?? ""}`;
+    let pending = stores.get(key);
+    if (!pending) {
+      pending = deps.blobs.forConfig(orgId, storageConfigId);
+      stores.set(key, pending);
+      pending.catch(() => {
+        if (stores.get(key) === pending) stores.delete(key);
+      });
+    }
+    return pending;
+  };
+  const deletedIds: string[] = [];
+  let failed = 0;
+  let firstError: unknown;
+  let hasError = false;
+  let next = 0;
+  const workerCount = Math.min(DELETE_CONCURRENCY, clips.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= clips.length) return;
+        const clip = clips[index] as ClipAudio;
+        try {
+          const store = await storeFor(clip.orgId, clip.storageConfigId);
+          await store.delete(clip.blobKey);
+          deletedIds.push(clip.id);
+        } catch (error) {
+          failed++;
+          if (!hasError) {
+            hasError = true;
+            firstError = error;
+          }
+        }
+      }
+    }),
+  );
+  if (deletedIds.length > 0) {
+    const now = new Date();
+    for (let i = 0; i < deletedIds.length; i += UPDATE_CHUNK) {
+      await deps.db
+        .update(voiceClips)
+        .set({ audioDeletedAt: now })
+        .where(inArray(voiceClips.id, deletedIds.slice(i, i + UPDATE_CHUNK)));
+    }
+  }
+  return { swept: deletedIds.length, failed, ...(hasError ? { firstError } : {}) };
 }
 
 /** A deleted channel's recordings leave storage now, whatever the retention (a failure throws, so its job retries). */
@@ -602,5 +652,6 @@ export async function dropChannelVoice(deps: Pick<VoiceDeps, "db" | "blobs">, or
     })
     .from(voiceClips)
     .where(and(eq(voiceClips.orgId, orgId), eq(voiceClips.channelId, channelId), isNull(voiceClips.audioDeletedAt)));
-  for (const clip of clips) await dropAudio(deps, clip);
+  const batch = await dropAudioBatch(deps, clips);
+  if (batch.failed > 0) throw batch.firstError;
 }

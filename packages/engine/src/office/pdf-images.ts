@@ -3,8 +3,9 @@ import { jpegFrame } from "@dougbot/tokens/images";
 
 /**
  * Pictures as PDF image objects (ADR 0198), in pure TypeScript: a JPEG goes in as it is (DCT, the reader decodes it),
- * with its size, color space and EXIF turn read from its markers; a PNG is decoded (every color type, bit depth,
- * filter and interlacing) into 8-bit RGB with its transparency as a separate soft mask, both deflated; a GIF's first
+ * with its size, color space and EXIF turn read from its markers; an opaque 8-bit non-interlaced RGB or gray PNG goes
+ * in as its raw IDAT stream with PDF's PNG predictor (ISO 32000-1); any other PNG (alpha, tRNS, palette, interlaced or
+ * non-8-bit) is decoded into 8-bit RGB with its transparency as a separate soft mask, both deflated; a GIF's first
  * frame likewise. Anything else (WebP has no decoder here), or a picture past `PIXELS_MAX`, isn't drawn.
  */
 
@@ -127,37 +128,115 @@ function unfilter(data: Uint8Array, offset: number, rows: number, rowBytes: numb
   return out;
 }
 
+/** RFC 1950 zlib header + deflate block sanity check for raw PNG IDAT passthrough. */
+function hasValidZlibHeader(z: Uint8Array): boolean {
+  if (z.length < 8) return false;
+  const cmf = z[0] as number;
+  const flg = z[1] as number;
+  return (
+    (cmf & 0x0f) === 8 &&
+    cmf >> 4 <= 7 &&
+    (flg & 0x20) === 0 &&
+    ((cmf << 8) | flg) % 31 === 0 &&
+    ((z[2] as number) & 0x06) !== 0x06
+  );
+}
+
 export function pngImage(b: Uint8Array): PdfImage | null {
-  if (b.length < 33 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4e || b[3] !== 0x47) return null;
+  if (
+    b.length < 33 ||
+    b[0] !== 0x89 ||
+    b[1] !== 0x50 ||
+    b[2] !== 0x4e ||
+    b[3] !== 0x47 ||
+    b[4] !== 0x0d ||
+    b[5] !== 0x0a ||
+    b[6] !== 0x1a ||
+    b[7] !== 0x0a
+  )
+    return null;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let width = 0;
   let height = 0;
   let depth = 8;
   let type = 0;
+  let compression = 0;
+  let filter = 0;
   let interlace = 0;
+  let seenIhdr = false;
+  let seenIend = false;
+  let truncated = false;
   let palette: Uint8Array | null = null;
   let trns: Uint8Array | null = null;
   const idat: Uint8Array[] = [];
+  let idatBytes = 0;
   let at = 8;
   while (at + 8 <= b.length) {
     const length = view.getUint32(at);
+    if (at + 12 + length > b.length) {
+      truncated = true;
+      break;
+    }
     const kind = String.fromCharCode(b[at + 4] ?? 0, b[at + 5] ?? 0, b[at + 6] ?? 0, b[at + 7] ?? 0);
     const body = b.subarray(at + 8, at + 8 + length);
     if (kind === "IHDR") {
+      if (length < 13) return null;
+      seenIhdr = true;
       width = view.getUint32(at + 8);
       height = view.getUint32(at + 12);
       depth = b[at + 16] ?? 8;
       type = b[at + 17] ?? 0;
+      compression = b[at + 18] ?? 0;
+      filter = b[at + 19] ?? 0;
       interlace = b[at + 20] ?? 0;
     } else if (kind === "PLTE") palette = body;
     else if (kind === "tRNS") trns = body;
-    else if (kind === "IDAT") idat.push(body);
-    else if (kind === "IEND") break;
+    else if (kind === "IDAT") {
+      if (body.length > 0) {
+        idat.push(body);
+        idatBytes += body.length;
+      }
+    } else if (kind === "IEND") {
+      seenIend = true;
+      break;
+    }
     at += 12 + length;
   }
-  if (!width || !height || width * height > PIXELS_MAX) return null;
+  if (!seenIhdr || !width || !height || width * height > PIXELS_MAX || idatBytes === 0) return null;
   const channels = type === 0 ? 1 : type === 2 ? 3 : type === 3 ? 1 : type === 4 ? 2 : type === 6 ? 4 : 0;
   if (!channels || ![1, 2, 4, 8, 16].includes(depth)) return null;
+  let joined: Uint8Array;
+  if (idat.length === 1) {
+    joined = idat[0] as Uint8Array;
+  } else {
+    joined = new Uint8Array(idatBytes);
+    let o = 0;
+    for (const c of idat) {
+      joined.set(c, o);
+      o += c.length;
+    }
+  }
+  // Opaque 8-bit non-interlaced RGB or Grayscale PNG: pass the raw IDAT stream straight to PDF's native PNG predictor.
+  if (
+    !truncated &&
+    seenIend &&
+    compression === 0 &&
+    filter === 0 &&
+    interlace === 0 &&
+    depth === 8 &&
+    (type === 2 || type === 0) &&
+    !trns &&
+    hasValidZlibHeader(joined)
+  ) {
+    const space = type === 2 ? "/DeviceRGB" : "/DeviceGray";
+    return {
+      width,
+      height,
+      dict: `/ColorSpace ${space} /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors ${channels} /BitsPerComponent 8 /Columns ${width} >>`,
+      data: joined,
+      turn: 0,
+    };
+  }
   const bitsPerPixel = channels * depth;
   const bpp = Math.max(1, bitsPerPixel >> 3);
   const passes = interlace === 1 ? ADAM7 : ([[0, 0, 1, 1]] as const);
@@ -172,12 +251,6 @@ export function pngImage(b: Uint8Array): PdfImage | null {
   });
   let raw: Uint8Array;
   try {
-    const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
-    let o = 0;
-    for (const c of idat) {
-      joined.set(c, o);
-      o += c.length;
-    }
     raw = new Uint8Array(inflateSync(joined, { maxOutputLength: expected + 1024 }));
   } catch {
     return null;
