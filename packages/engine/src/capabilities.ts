@@ -352,7 +352,7 @@ export function guidanceForTools(matched: ReadonlySet<string>, noComputer: boole
   if (matched.has("vault_list")) out.push(noComputer ? VAULT_LIST_GUIDANCE : VAULT_GUIDANCE);
   if (matched.has("schedule_reminder") || matched.has("schedule_once") || matched.has("create_routine")) {
     out.push(
-      "- Reminders: `schedule_reminder` (once, asker's time zone); one-off tasks: `schedule_once`; repeating jobs: `create_routine` (never a routine for a one-off). Change an existing one with `list_routines` + `update_routine`; move a reminder with `replaces`.",
+      "- Reminders: `schedule_reminder` (once, asker's time zone); one-off tasks: `schedule_once`; repeating jobs: `create_routine` (never a routine for a one-off); a result that takes days, asked once: `create_routine` with `goal`, which ends by itself. Change an existing one with `list_routines` + `update_routine`; move a reminder with `replaces`.",
     );
   }
   if (matched.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
@@ -426,7 +426,7 @@ function toolGuidance(
   if (loaded.has("schedule_reminder"))
     out.push(
       compact
-        ? "- In the asker's time zone: schedule_reminder once, schedule_once for one-off tasks, create_routine only for repeats (`channel` posts there). Edit routines, even behavior, via list_routines + update_routine, never say it can't. Confirm the tool's time verbatim. Missing or unclear? ask_user. Change reminders with `replaces`, never duplicate. Routine `report`: when_new for news only, always for every run."
+        ? "- In the asker's time zone: schedule_reminder once, schedule_once for one-off tasks, create_routine for repeats (`channel` posts there) or, with `goal`, for a result that takes days. Edit routines, even behavior, via list_routines + update_routine, never say it can't. Confirm the tool's time verbatim. Missing or unclear? ask_user. Change reminders with `replaces`, never duplicate. Routine `report`: when_new for news only, always for every run."
         : "- You can schedule reminders, one-off tasks and routines: `schedule_reminder` (a reminder to the person, once, in the time zone of whoever asked), `schedule_once` (something done once at a set time, never again: \"envie uma mensagem pro John às 17h\" is a one-off task with John as its recipient, never a routine) and `create_routine` (only for what repeats; with `channel` it posts straight to that channel, not to this conversation). To change a routine that already exists (instructions, time, where it answers), use `list_routines` and `update_routine`, also when the person describes the change as how you handle something a routine does ('quando entrar um erro…'); never say it can't be changed. Confirm the time with the words the tool returns; if the person gave no time or an ambiguous one, ask first with `ask_user`, never pick one. To change or move a reminder, `replaces` it: never a second one. A routine works while nobody watches, with everything you can use, and speaks only when there is news (`report` when_new); set `report` always when people want a report every time.",
     );
   if (loaded.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
