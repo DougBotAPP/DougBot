@@ -121,13 +121,18 @@ export async function moveInQueue(
     const tooClose = before?.position != null && after?.position != null && after.position - before.position < MIN_GAP;
     if (rows.some((r) => r.position === null) || tooClose) {
       // Renumber once: tasks with no place yet, or neighbours too close for another middle.
-      for (const [i, r] of rows.entries()) {
-        await tx
-          .update(issueAssignees)
-          .set({ queuePosition: i + 1 })
-          .where(atAssignee(r.id, assignee));
-      }
-      rows = await read();
+      const issueIds = `{${rows.map((r) => r.id).join(",")}}`;
+      const positions = `{${rows.map((_, i) => i + 1).join(",")}}`;
+      await tx.execute(sql`
+        update ${issueAssignees} as ia
+        set queue_position = v.pos
+        from (select unnest(${issueIds}::uuid[]) as issue_id, unnest(${positions}::double precision[]) as pos) as v
+        where ia.issue_id = v.issue_id
+          and ia.org_id = ${orgId}::uuid
+          and ia.assignee_type = ${assignee.type}
+          and ia.assignee_id = ${assignee.id}
+      `);
+      rows = rows.map((r, i) => ({ ...r, position: i + 1 }));
     }
     const now = rows.filter((r) => r.id !== move.taskId);
     const prev = now[at - 1]?.position ?? null;
@@ -161,12 +166,13 @@ export async function moveInQueue(
 /** Every administrator's screens read the agenda again: only who's queue moved goes out, never a task. */
 async function announceQueue(deps: { db: Database; pubsub?: PubSub }, orgId: string, assignee: QueueAssignee) {
   if (!deps.pubsub) return;
+  const pubsub = deps.pubsub;
   const admins = rowsOf<{ user_id: string }>(
     await deps.db.execute(membersWhoMaySql(sql`${orgId}::uuid`, "administrator")),
   ).map((r) => r.user_id);
-  for (const userId of new Set(admins)) {
-    await publishUserEvent(deps.pubsub, orgId, userId, { type: "issue.queue", assignee });
-  }
+  await Promise.all(
+    [...new Set(admins)].map((userId) => publishUserEvent(pubsub, orgId, userId, { type: "issue.queue", assignee })),
+  );
 }
 
 /**

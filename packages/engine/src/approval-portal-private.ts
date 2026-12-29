@@ -31,15 +31,25 @@ export function withoutFinance(portal: ApprovalPortal): ApprovalPortal {
    */
   const financeList = async (id: string): Promise<boolean> => {
     const [cards, items, looks] = await Promise.all([portal.cards(), portal.items(), portal.clientLooks()]);
+    const hintedClient = cards.find((c) => c.list === id)?.client;
+    if (hintedClient) {
+      const list = (await portal.lists(hintedClient)).find((l) => l.id === id);
+      if (list) return isFinance(list);
+    }
     const clients = new Set([
       ...cards.map((c) => c.client),
       ...items.map((i) => i.client),
       ...Object.keys(looks.colors),
       ...Object.keys(looks.logos),
     ]);
-    for (const client of clients) {
-      const list = (await portal.lists(client)).find((l) => l.id === id);
-      if (list) return isFinance(list);
+    if (hintedClient) clients.delete(hintedClient);
+    const remaining = [...clients];
+    for (let i = 0; i < remaining.length; i += 8) {
+      const results = await Promise.all(remaining.slice(i, i + 8).map((client) => portal.lists(client)));
+      for (const lists of results) {
+        const list = lists.find((l) => l.id === id);
+        if (list) return isFinance(list);
+      }
     }
     return false;
   };

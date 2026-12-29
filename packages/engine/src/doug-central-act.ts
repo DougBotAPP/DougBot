@@ -1,5 +1,5 @@
 import type { PortalProvider, PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, schema } from "@dougbot/db";
 import type { DougCentralDecideInput, DougCentralSendResult } from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
@@ -110,6 +110,20 @@ async function sendToDoug(
 
 const uniqueIds = (ids: readonly string[]) => [...new Set(ids)];
 
+async function pMap<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>) {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        out[index] = await fn(items[index] as T);
+      }
+    }),
+  );
+  return out;
+}
+
 function checkBody(body: string, max: number, code: string) {
   const text = body.trim();
   if (!text) throw new ValidationError("Write something to send", `${code}_empty`);
@@ -133,12 +147,9 @@ export async function dispatchDougCentralMessage(
     throw new ValidationError(`At most ${DOUG_CENTRAL_TARGETS_MAX} workspaces at once`, "doug_central.too_many", {
       max: DOUG_CENTRAL_TARGETS_MAX,
     });
-  // One after another: a slow workspace delays the next, never mixes with it, and the order of the answers is the asked.
-  const results: DougCentralSendResult[] = [];
-  for (const orgId of orgIds) {
-    results.push(await sendToDoug(deps, userId, orgId, { body, meta: { via: "dispatch" }, clientId: input.clientId }));
-  }
-  return results;
+  return pMap(orgIds, 6, (orgId) =>
+    sendToDoug(deps, userId, orgId, { body, meta: { via: "dispatch" }, clientId: input.clientId }),
+  );
 }
 
 export interface DougCentralDecideDeps extends Pick<DougCentralActDeps, "db" | "pubsub" | "now"> {
@@ -215,39 +226,80 @@ const DELEGATE_WORDS = {
   },
 } as const;
 
-/** The decision as the person may see it in that workspace, or why not (it doesn't wait on them, or isn't there). */
-async function visibleDecision(
+/** All requested decisions for one workspace as the person sees them, or why not (missing or not waiting on them). */
+async function visibleDecisions(
   deps: DougCentralActDeps,
   userId: string,
   orgId: string,
-  item: { kind: DougCentralDecisionKind; targetId: string },
+  items: readonly { kind: DougCentralDecisionKind; targetId: string }[],
   lang: "pt" | "en",
-): Promise<string> {
+): Promise<string[]> {
   const gone = () => new NotFoundError("That decision isn't waiting on you here", "doug_central.decision_not_found");
-  if (item.kind === "approval") {
-    const [view] = await listApprovals(deps.db, userId, orgId, { ids: [item.targetId] });
-    if (view?.status !== "pending" || !view.canDecide) throw gone();
-    return approvalActionTitle(view, lang) || view.title;
+  const approvalIds = items.filter((i) => i.kind === "approval").map((i) => i.targetId);
+  const proposalIds = items.filter((i) => i.kind === "proposal").map((i) => i.targetId);
+  const portalItems = items.filter((i) => i.kind === "portal");
+  const portalTargets = new Map<string, NonNullable<ReturnType<typeof portalTargetOf>>>();
+  for (const item of portalItems) {
+    const target = portalTargetOf(item.targetId);
+    if (!target) throw gone();
+    portalTargets.set(item.targetId, target);
   }
-  if (item.kind === "proposal") {
-    const [p] = await listProposals(deps.db, userId, orgId, { ids: [item.targetId] });
-    if (p?.status !== "pending" || !p.canDecide || p.target === "memory") throw gone();
-    const agentId = p.agentId ?? p.proposedByAgentId;
-    const [agent] = agentId
+  const [approvalViews, proposalViews, portalData] = await Promise.all([
+    approvalIds.length > 0 ? listApprovals(deps.db, userId, orgId, { ids: approvalIds }) : Promise.resolve([]),
+    proposalIds.length > 0 ? listProposals(deps.db, userId, orgId, { ids: proposalIds }) : Promise.resolve([]),
+    portalItems.length > 0
+      ? (async () => {
+          const portal = await portalOf(deps.db, deps.portal, orgId);
+          if (!portal) throw gone();
+          const [posts, naming] = await Promise.all([portal.items(), portalClientNaming(deps.db, orgId)]);
+          const postByKey = new Map<string, (typeof posts)[number]>();
+          for (const post of posts) {
+            const key = `${post.client}\0${post.id}`;
+            if (!postByKey.has(key)) postByKey.set(key, post);
+          }
+          return { postByKey, naming };
+        })()
+      : Promise.resolve(null),
+  ]);
+  const approvalById = new Map(approvalViews.map((v) => [v.id, v]));
+  const proposalById = new Map(proposalViews.map((p) => [p.id, p]));
+  const proposalAgentIds = [
+    ...new Set(
+      proposalIds.flatMap((id) => {
+        const p = proposalById.get(id);
+        if (p?.status !== "pending" || !p.canDecide || p.target === "memory") return [];
+        const agentId = p.agentId ?? p.proposedByAgentId;
+        return agentId ? [agentId] : [];
+      }),
+    ),
+  ];
+  const agentNames = new Map(
+    (proposalAgentIds.length > 0
       ? await deps.db
-          .select({ name: schema.agents.name })
+          .select({ id: schema.agents.id, name: schema.agents.name })
           .from(schema.agents)
-          .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)))
-      : [];
-    return proposalTitle(p, agent?.name ?? null, lang);
-  }
-  const target = portalTargetOf(item.targetId);
-  const portal = target ? await portalOf(deps.db, deps.portal, orgId) : null;
-  if (!target || !portal) throw gone();
-  const [items, naming] = await Promise.all([portal.items(), portalClientNaming(deps.db, orgId)]);
-  const post = items.find((i) => i.client === target.client && i.id === target.id);
-  if (!post || portalColumnOf(post) !== "adjusting" || naming.hidden.has(post.client)) throw gone();
-  return `${post.client} · ${post.title}`;
+          .where(and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, proposalAgentIds)))
+      : []
+    ).map((a) => [a.id, a.name]),
+  );
+  return items.map((item) => {
+    if (item.kind === "approval") {
+      const view = approvalById.get(item.targetId);
+      if (view?.status !== "pending" || !view.canDecide) throw gone();
+      return approvalActionTitle(view, lang) || view.title;
+    }
+    if (item.kind === "proposal") {
+      const p = proposalById.get(item.targetId);
+      if (p?.status !== "pending" || !p.canDecide || p.target === "memory") throw gone();
+      const agentId = p.agentId ?? p.proposedByAgentId;
+      return proposalTitle(p, (agentId ? agentNames.get(agentId) : null) ?? null, lang);
+    }
+    const target = portalTargets.get(item.targetId);
+    if (!target || !portalData) throw gone();
+    const post = portalData.postByKey.get(`${target.client}\0${target.id}`);
+    if (!post || portalColumnOf(post) !== "adjusting" || portalData.naming.hidden.has(post.client)) throw gone();
+    return `${post.client} · ${post.title}`;
+  });
 }
 
 /**
@@ -290,33 +342,26 @@ export async function delegateDougCentralDecisions(
     throw new ValidationError(`At most ${DOUG_CENTRAL_TARGETS_MAX} workspaces at once`, "doug_central.too_many", {
       max: DOUG_CENTRAL_TARGETS_MAX,
     });
-  const results: DougCentralSendResult[] = [];
-  for (const [orgId, items] of byOrg) {
+  return pMap([...byOrg.entries()], 6, async ([orgId, items]) => {
     let titles: string[];
     try {
       const membership = await getMembership(deps.db, userId, orgId);
       if (!membership) throw new NotFoundError("You are not in this workspace", "doug_central.not_member");
-      titles = [];
-      for (const item of items) {
-        titles.push(`${await visibleDecision(deps, userId, orgId, item, lang)} (${w[item.kind]})`);
-      }
+      const names = await visibleDecisions(deps, userId, orgId, items, lang);
+      titles = items.map((item, i) => `${names[i]} (${w[item.kind]})`);
     } catch (error) {
-      results.push(failureOf(error, orgId, deps.onError));
-      continue;
+      return failureOf(error, orgId, deps.onError);
     }
     const head = titles.length === 1 ? w.one(titles[0] as string) : w.many(titles);
     const body = instruction ? `${head}\n\n${w.instruction(instruction)}` : head;
-    results.push(
-      await sendToDoug(deps, userId, orgId, {
-        body,
-        meta: {
-          via: "delegate",
-          instructed: instruction !== null,
-          decisions: items.map((i) => ({ kind: i.kind, id: i.targetId })),
-        },
-        clientId: input.clientId,
-      }),
-    );
-  }
-  return results;
+    return sendToDoug(deps, userId, orgId, {
+      body,
+      meta: {
+        via: "delegate",
+        instructed: instruction !== null,
+        decisions: items.map((i) => ({ kind: i.kind, id: i.targetId })),
+      },
+      clientId: input.clientId,
+    });
+  });
 }

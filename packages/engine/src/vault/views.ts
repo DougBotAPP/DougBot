@@ -3,11 +3,11 @@
  * here, since they are meant to be read (by the people who see the item and by the agents who may use it).
  */
 import { VAULT_READ_ONLY_CONFIG, type VaultSources } from "@dougbot/adapters";
-import { asc, type Executor, eq, schema } from "@dougbot/db";
+import { asc, type Executor, eq, schema, sql } from "@dougbot/db";
 import {
+  type AccessColumns,
   accessView,
   type ConnectionRow,
-  effectiveColumns,
   type ItemRow,
   scopeOf,
   type VaultViewer,
@@ -36,6 +36,24 @@ export interface VaultState {
   connections: Map<string, ConnectionRow>;
 }
 
+/** Metadata projection of a Vault item without encrypted secret blobs (`secretCiphertext`, `previousSecrets`). */
+export type VaultItemMeta = Omit<
+  ItemRow,
+  "secretCiphertext" | "wrappedDataKey" | "kekId" | "secretVersion" | "previousSecrets"
+> & {
+  hasSecret: boolean;
+  earlierCount: number;
+};
+
+/** Metadata projection of a Vault connection without its sealed credential blobs. */
+export type VaultConnectionMeta = Omit<ConnectionRow, "secretCiphertext" | "wrappedDataKey" | "kekId">;
+
+/** A workspace's Vault metadata without encrypted blobs, for listings and run-time availability checks. */
+export interface VaultMetaState {
+  items: VaultItemMeta[];
+  connections: Map<string, VaultConnectionMeta>;
+}
+
 export async function loadVault(db: Executor, orgId: string): Promise<VaultState> {
   const items = await db
     .select()
@@ -47,8 +65,78 @@ export async function loadVault(db: Executor, orgId: string): Promise<VaultState
   return { items, connections: new Map(connections.map((c) => [c.id, c])) };
 }
 
-export const connectionOf = (state: VaultState, item: ItemRow) =>
-  item.connectionId ? state.connections.get(item.connectionId) : undefined;
+export async function loadVaultMeta(db: Executor, orgId: string): Promise<VaultMetaState> {
+  const [items, connections] = await Promise.all([
+    db
+      .select({
+        id: vaultItems.id,
+        orgId: vaultItems.orgId,
+        kind: vaultItems.kind,
+        connectionId: vaultItems.connectionId,
+        externalRef: vaultItems.externalRef,
+        ownerUserId: vaultItems.ownerUserId,
+        title: vaultItems.title,
+        description: vaultItems.description,
+        website: vaultItems.website,
+        match: vaultItems.match,
+        username: vaultItems.username,
+        keyName: vaultItems.keyName,
+        keyHint: vaultItems.keyHint,
+        hasSecret: sql<boolean>`${vaultItems.secretCiphertext} is not null`,
+        earlierCount: sql<number>`coalesce(jsonb_array_length(${vaultItems.previousSecrets}), 0)`,
+        accessFromConnection: vaultItems.accessFromConnection,
+        audienceEveryone: vaultItems.audienceEveryone,
+        audienceRoleIds: vaultItems.audienceRoleIds,
+        audienceUserIds: vaultItems.audienceUserIds,
+        allAgents: vaultItems.allAgents,
+        agentIds: vaultItems.agentIds,
+        missing: vaultItems.missing,
+        createdByUserId: vaultItems.createdByUserId,
+        createdByAgentId: vaultItems.createdByAgentId,
+        lastUsedAt: vaultItems.lastUsedAt,
+        createdAt: vaultItems.createdAt,
+        updatedAt: vaultItems.updatedAt,
+      })
+      .from(vaultItems)
+      .where(eq(vaultItems.orgId, orgId))
+      .orderBy(asc(vaultItems.kind), asc(vaultItems.title), asc(vaultItems.id))
+      .limit(VAULT_MAX_ITEMS),
+    db
+      .select({
+        id: vaultConnections.id,
+        orgId: vaultConnections.orgId,
+        kind: vaultConnections.kind,
+        ownerUserId: vaultConnections.ownerUserId,
+        label: vaultConnections.label,
+        config: vaultConnections.config,
+        audienceEveryone: vaultConnections.audienceEveryone,
+        audienceRoleIds: vaultConnections.audienceRoleIds,
+        audienceUserIds: vaultConnections.audienceUserIds,
+        allAgents: vaultConnections.allAgents,
+        agentIds: vaultConnections.agentIds,
+        status: vaultConnections.status,
+        errorCode: vaultConnections.errorCode,
+        syncedAt: vaultConnections.syncedAt,
+        createdByUserId: vaultConnections.createdByUserId,
+        createdAt: vaultConnections.createdAt,
+        updatedAt: vaultConnections.updatedAt,
+      })
+      .from(vaultConnections)
+      .where(eq(vaultConnections.orgId, orgId)),
+  ]);
+  return { items, connections: new Map(connections.map((c) => [c.id, c])) };
+}
+
+/** Effective access columns for a full or metadata Vault item, following its connection when configured. */
+export const effectiveAccess = (
+  item: Pick<ItemRow, "accessFromConnection"> & AccessColumns,
+  connection: AccessColumns | undefined,
+): AccessColumns => (item.accessFromConnection && connection ? connection : item);
+
+export const connectionOf = <C>(
+  state: { connections: ReadonlyMap<string, C> },
+  item: Pick<ItemRow, "connectionId">,
+): C | undefined => (item.connectionId ? state.connections.get(item.connectionId) : undefined);
 
 /** A saved origin's host (`https://github.com` → `github.com`); the text itself when it isn't an address. */
 export function hostOf(origin: string): string {
@@ -59,9 +147,14 @@ export function hostOf(origin: string): string {
   }
 }
 
+const sqlBool = (value: unknown) => value === true || value === "t";
+
 /** A login or a key has a value to use: a built-in one sealed here, an external one in its source. */
-export const hasValue = (item: ItemRow) =>
-  item.kind !== "contact" && (item.connectionId !== null || item.secretCiphertext !== null);
+export const hasValue = (
+  item: Pick<ItemRow, "kind" | "connectionId"> & ({ secretCiphertext: string | null } | { hasSecret: boolean }),
+) =>
+  item.kind !== "contact" &&
+  (item.connectionId !== null || ("hasSecret" in item ? sqlBool(item.hasSecret) : item.secretCiphertext !== null));
 
 /** A source's brand name (`1Password`), or its kind when this server doesn't have it any more. */
 export function sourceNameOf(sources: VaultSources, kind: string): string {
@@ -149,7 +242,21 @@ const iso = (date: Date | null) => (date ? date.toISOString() : null);
 export async function itemView(
   deps: Pick<VaultDeps, "keyWrappers" | "sources">,
   item: ItemRow,
-  connection: ConnectionRow | undefined,
+  connection: ConnectionRow | VaultConnectionMeta | undefined,
+  viewer: VaultViewer | null,
+  options?: { contact?: boolean },
+): Promise<VaultItem>;
+export async function itemView(
+  deps: Pick<VaultDeps, "keyWrappers" | "sources">,
+  item: ItemRow | VaultItemMeta,
+  connection: ConnectionRow | VaultConnectionMeta | undefined,
+  viewer: VaultViewer | null,
+  options: { contact: false },
+): Promise<VaultItem>;
+export async function itemView(
+  deps: Pick<VaultDeps, "keyWrappers" | "sources">,
+  item: ItemRow | VaultItemMeta,
+  connection: ConnectionRow | VaultConnectionMeta | undefined,
   viewer: VaultViewer | null,
   options: { contact?: boolean } = {},
 ): Promise<VaultItem> {
@@ -168,11 +275,11 @@ export async function itemView(
     keyName: item.keyName,
     keyHint: item.keyHint,
     hasSecret: value,
-    contact: options.contact === false ? null : await contactOf(deps, item),
+    contact: options.contact === false ? null : await contactOf(deps, item as ItemRow),
     connectionId: item.connectionId,
     sourceName: connection ? sourceNameOf(deps.sources, connection.kind) : null,
     accessFromConnection: item.accessFromConnection,
-    access: accessView(effectiveColumns(item, connection), item.ownerUserId),
+    access: accessView(effectiveAccess(item, connection), item.ownerUserId),
     missing: item.missing,
     createdByUserId: item.createdByUserId,
     createdByAgentId: item.createdByAgentId,
@@ -189,10 +296,11 @@ export async function itemView(
 
 /** An item for an agent: what it needs to pick and use it, never a value. */
 export function agentView(
-  item: ItemRow,
+  item: ItemRow | VaultItemMeta,
   contact: VaultContactFields | null,
   place: VaultPlace = THE_VAULT,
 ): VaultItemForAgent {
+  const earlier = "earlierCount" in item ? Number(item.earlierCount) || 0 : item.previousSecrets.length;
   return {
     id: item.id,
     kind: item.kind as VaultItemKind,
@@ -205,14 +313,14 @@ export function agentView(
     keyName: item.keyName,
     contact: item.kind === "contact" ? (contact ?? {}) : null,
     place,
-    ...(item.previousSecrets.length > 0 ? { earlier: item.previousSecrets.length } : {}),
+    ...(earlier > 0 ? { earlier } : {}),
   };
 }
 
 /** A connection for a person: its settings safe to show, never its secret. */
 export function connectionView(
   sources: VaultSources,
-  row: ConnectionRow,
+  row: VaultConnectionMeta,
   viewer: VaultViewer | null,
   itemCount: number,
 ): VaultConnection {

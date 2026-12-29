@@ -10,7 +10,7 @@ import { ValidationError } from "./errors";
 import { cutMarked, cutText, pgSafeText } from "./format";
 import { mailboxAddresses } from "./mail/accounts";
 import { draftCard, sendCard } from "./mail/card";
-import { agentMailPolicies } from "./mail/policies";
+import { DEFAULT_MAIL_POLICY } from "./mail/policies";
 import { type MailPreview, parseMailDetail } from "./mail/preview";
 import { isEmailAddress, matchesAddressRules, normalizeAddress } from "./mail/text";
 import type { Approval } from "./tools/gateway";
@@ -25,7 +25,7 @@ import { whatsappSendCard } from "./whatsapp/send-card";
  * tool, its scope or its connection. The edited params are what the approval is then hashed to.
  */
 
-const { auditLog, connectorConnections, connectorToolPins, mailAccounts } = schema;
+const { auditLog, connectorConnections, connectorToolPins, mailAccounts, mailAgentPolicies } = schema;
 
 export const DRAFT_FIELDS = ["from", "subject", "body", "bcc"] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
@@ -148,7 +148,8 @@ function candidate(row: Row) {
 
 // ── One plan per kind of call ──────────────────────────────────────────────────
 
-type Mailbox = typeof mailAccounts.$inferSelect;
+type Mailbox = Pick<typeof mailAccounts.$inferSelect, "id" | "orgId" | "address" | "aliases" | "defaultFrom">;
+type DraftConnection = Pick<ConnectorConnection, "id" | "orgId" | "connector" | "label" | "toolPrefix">;
 
 function mailPlan(
   row: Row,
@@ -240,7 +241,7 @@ export function ownName(tool: string, connection: Pick<ConnectorConnection, "con
 /** `own`: the app's own name for the tool; `pinned`: its input schema, when the server's is kept. */
 function connectorPlan(
   row: Row,
-  connection: ConnectorConnection,
+  connection: DraftConnection,
   own: string,
   pinned: JsonSchema | undefined,
 ): DraftPlan | null {
@@ -305,16 +306,38 @@ async function draftPlans(db: Executor, rows: readonly Row[]): Promise<Map<strin
   if (open.length === 0) return out;
   const orgIds = [...new Set(open.map((r) => r.orgId))];
   const ids = [...new Set(open.flatMap((r) => r.connectionId ?? []))];
-  const [mailboxes, connections] = ids.length
+  const mailRows = open.filter((r) => r.connectionId !== null && isMailVerbTool(r.tool));
+  const mailConnIds = [...new Set(mailRows.flatMap((r) => r.connectionId ?? []))];
+  const mailAgentIds = [...new Set(mailRows.map((r) => r.agentId))];
+  const mailOrgIds = [...new Set(mailRows.map((r) => r.orgId))];
+  const [mailboxes, connections, policyRows] = ids.length
     ? await Promise.all([
+        mailConnIds.length
+          ? db
+              .select({
+                id: mailAccounts.id,
+                orgId: mailAccounts.orgId,
+                address: mailAccounts.address,
+                aliases: mailAccounts.aliases,
+                defaultFrom: mailAccounts.defaultFrom,
+              })
+              .from(mailAccounts)
+              .where(
+                and(
+                  inArray(mailAccounts.orgId, mailOrgIds),
+                  inArray(mailAccounts.id, mailConnIds),
+                  isNull(mailAccounts.revokedAt),
+                ),
+              )
+          : Promise.resolve([]),
         db
-          .select()
-          .from(mailAccounts)
-          .where(
-            and(inArray(mailAccounts.orgId, orgIds), inArray(mailAccounts.id, ids), isNull(mailAccounts.revokedAt)),
-          ),
-        db
-          .select()
+          .select({
+            id: connectorConnections.id,
+            orgId: connectorConnections.orgId,
+            connector: connectorConnections.connector,
+            label: connectorConnections.label,
+            toolPrefix: connectorConnections.toolPrefix,
+          })
           .from(connectorConnections)
           .where(
             and(
@@ -323,8 +346,26 @@ async function draftPlans(db: Executor, rows: readonly Row[]): Promise<Map<strin
               isNull(connectorConnections.revokedAt),
             ),
           ),
+        mailConnIds.length
+          ? db
+              .select({
+                orgId: mailAgentPolicies.orgId,
+                agentId: mailAgentPolicies.agentId,
+                accountId: mailAgentPolicies.accountId,
+                fromAddress: mailAgentPolicies.fromAddress,
+                allowedRecipients: mailAgentPolicies.allowedRecipients,
+              })
+              .from(mailAgentPolicies)
+              .where(
+                and(
+                  inArray(mailAgentPolicies.orgId, mailOrgIds),
+                  inArray(mailAgentPolicies.agentId, mailAgentIds),
+                  inArray(mailAgentPolicies.accountId, mailConnIds),
+                ),
+              )
+          : Promise.resolve([]),
       ])
-    : [[], []];
+    : [[], [], []];
   const pins = connections.length
     ? await db
         .select({
@@ -343,22 +384,31 @@ async function draftPlans(db: Executor, rows: readonly Row[]): Promise<Map<strin
           ),
         )
     : [];
+  const mailboxByKey = new Map(mailboxes.map((m) => [`${m.orgId}:${m.id}`, m]));
+  const connectionByKey = new Map(connections.map((c) => [`${c.orgId}:${c.id}`, c]));
+  const policyByKey = new Map(policyRows.map((p) => [`${p.orgId}:${p.agentId}:${p.accountId}`, p]));
+  const pinByKey = new Map<string, (typeof pins)[number]>();
+  if (pins.length > 0) {
+    const prefixByConn = new Map(connections.map((c) => [c.id, toolPrefixOfConnection(c)]));
+    for (const p of pins) {
+      const prefix = prefixByConn.get(p.connectionId);
+      if (!prefix) continue;
+      const key = `${p.connectionId}:${exposedToolName(prefix, p.toolName)}`;
+      if (!pinByKey.has(key)) pinByKey.set(key, p);
+    }
+  }
   for (const row of open) {
     let plan: DraftPlan | null = null;
-    const account = isMailVerbTool(row.tool)
-      ? mailboxes.find((m) => m.id === row.connectionId && m.orgId === row.orgId)
-      : undefined;
+    const account =
+      row.connectionId && isMailVerbTool(row.tool) ? mailboxByKey.get(`${row.orgId}:${row.connectionId}`) : undefined;
     if (!row.connectionId) plan = whatsappPlan(row);
     else if (account) {
-      const policy = (await agentMailPolicies(db, row.orgId, row.agentId, [account.id])).get(account.id);
-      if (policy) plan = mailPlan(row, account, policy);
+      const policy = policyByKey.get(`${row.orgId}:${row.agentId}:${account.id}`) ?? DEFAULT_MAIL_POLICY;
+      plan = mailPlan(row, account, policy);
     } else {
-      const connection = connections.find((c) => c.id === row.connectionId && c.orgId === row.orgId);
+      const connection = connectionByKey.get(`${row.orgId}:${row.connectionId}`);
       if (connection) {
-        const prefix = toolPrefixOfConnection(connection);
-        const pin = pins.find(
-          (p) => p.connectionId === connection.id && exposedToolName(prefix, p.toolName) === row.tool,
-        );
+        const pin = pinByKey.get(`${connection.id}:${row.tool}`);
         // A cut name may have lost the word that says what else it does: only the pinned original tells.
         const own = pin?.toolName ?? (row.tool.length < TOOL_NAME_MAX ? ownName(row.tool, connection) : null);
         if (own) plan = connectorPlan(row, connection, own, pin?.inputSchema as JsonSchema | undefined);

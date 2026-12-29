@@ -295,14 +295,36 @@ const lasting = (value: unknown): unknown =>
         )
       : value;
 
+const standingCache = new WeakMap<RawPresentation, Map<string, string | null>>();
+const rawObjectsCache = new WeakMap<RawPresentation, Map<string, RawPage | RawElement>>();
+
+function rawObjectOf(raw: RawPresentation, objectId: string): RawPage | RawElement | undefined {
+  let index = rawObjectsCache.get(raw);
+  if (!index) {
+    index = new Map();
+    for (const page of raw.slides ?? []) {
+      if (page.objectId !== undefined && !index.has(page.objectId)) index.set(page.objectId, page);
+      for (const el of flat(page.pageElements ?? [])) {
+        if (el.objectId !== undefined && !index.has(el.objectId)) index.set(el.objectId, el);
+      }
+    }
+    rawObjectsCache.set(raw, index);
+  }
+  return index.get(objectId);
+}
+
 /** How a slide or an element stands, whole: anyone's change to it, words or looks, changes this. Null: it isn't there. */
 export function standing(raw: RawPresentation, objectId: string): string | null {
-  for (const page of raw.slides ?? []) {
-    if (page.objectId === objectId) return print(lasting(page));
-    const el = flat(page.pageElements ?? []).find((e) => e.objectId === objectId);
-    if (el) return print(lasting(el));
+  let cache = standingCache.get(raw);
+  if (!cache) {
+    cache = new Map();
+    standingCache.set(raw, cache);
   }
-  return null;
+  if (cache.has(objectId)) return cache.get(objectId) ?? null;
+  const found = rawObjectOf(raw, objectId);
+  const result = found ? print(lasting(found)) : null;
+  cache.set(objectId, result);
+  return result;
 }
 
 // ── One edit ─────────────────────────────────────────────────────────────────
@@ -571,14 +593,16 @@ const STEPS: Record<string, (run: Run, body: Record<string, unknown>) => Record<
     if (wanted.searchByRegex) throw refuse("replaceAllText by pattern can't be shown before it runs: give the words.");
     const { slides, texts } = run.model;
     const given = Array.isArray(body.pageObjectIds) ? body.pageObjectIds.map(String) : [];
+    const slideIds = new Set(slides.map((s) => s.id));
     const pages = given.length > 0 ? given : slides.map((s) => s.id);
-    if (!pages.every((id) => slides.some((s) => s.id === id))) {
+    if (!pages.every((id) => slideIds.has(id))) {
       throw refuse("replaceAllText reaches only slides here: pageObjectIds names something else.");
     }
+    const pageSet = new Set(pages);
     let found = false;
     const pattern = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), wanted.matchCase ? "gu" : "giu");
     for (const t of texts.values()) {
-      if (t.role === "NOTES" || !pages.includes(t.pageId)) continue;
+      if (t.role === "NOTES" || !pageSet.has(t.pageId)) continue;
       t.text = t.text.replace(pattern, () => {
         found = true;
         if (t.was) run.styled.add(t.was);
@@ -721,17 +745,64 @@ export interface SlidesPlan {
   requests: Record<string, unknown>[];
 }
 
+interface TableCellsEntry {
+  cells: SlideText[];
+  maxRow: number;
+  maxCol: number;
+}
+const tableCellsCache = new WeakMap<SlidesModel, Map<string, TableCellsEntry>>();
+const editTextKeysCache = new WeakMap<GoogleSlideChange[], Set<string>>();
+
+function tableCellsByObjectId(m: SlidesModel): Map<string, TableCellsEntry> {
+  let byObject = tableCellsCache.get(m);
+  if (!byObject) {
+    byObject = new Map();
+    for (const o of m.texts.values()) {
+      if (!o.cell) continue;
+      let entry = byObject.get(o.objectId);
+      if (!entry) {
+        entry = { cells: [], maxRow: o.cell.row, maxCol: o.cell.column };
+        byObject.set(o.objectId, entry);
+      }
+      entry.cells.push(o);
+      if (o.cell.row > entry.maxRow) entry.maxRow = o.cell.row;
+      if (o.cell.column > entry.maxCol) entry.maxCol = o.cell.column;
+    }
+    tableCellsCache.set(m, byObject);
+  }
+  return byObject;
+}
+
+function editTextKeysOf(edit: GoogleSlideChange[]): Set<string> {
+  let keys = editTextKeysCache.get(edit);
+  if (!keys) {
+    keys = new Set();
+    for (const o of edit) {
+      if (o.kind === "text") keys.add(keyOf(o.objectId, o.cell ?? null));
+    }
+    editTextKeysCache.set(edit, keys);
+  }
+  return keys;
+}
+
 /**
  * How a table cell stands: its words, and what tells it from a cell a row or a column away, since a cell has no name of
  * its own. `but`: cells left out, the others the same edit changed.
  */
 function cellAt(m: SlidesModel, t: SlideText, but?: Set<string>) {
-  const cells = [...m.texts.values()].filter((o) => o.objectId === t.objectId && o.cell);
+  const entry = tableCellsByObjectId(m).get(t.objectId);
+  const cells = entry?.cells ?? [];
   const { row, column } = t.cell as NonNullable<SlideText["cell"]>;
-  const near = cells.filter((o) => o.key !== t.key && (o.cell?.row === row || o.cell?.column === column));
+  const near: [string, string][] = [];
+  for (const o of cells) {
+    if (o.key === t.key) continue;
+    if (o.cell?.row !== row && o.cell?.column !== column) continue;
+    if (but?.has(o.key)) continue;
+    near.push([o.key, o.text]);
+  }
   return {
-    size: [Math.max(...cells.map((o) => o.cell?.row ?? 0)), Math.max(...cells.map((o) => o.cell?.column ?? 0))],
-    near: near.filter((o) => !but?.has(o.key)).map((o) => [o.key, o.text]),
+    size: entry ? [entry.maxRow, entry.maxCol] : [-Infinity, -Infinity],
+    near,
   };
 }
 const standsAs = (m: SlidesModel, t: SlideText, but?: Set<string>) =>
@@ -755,8 +826,10 @@ export function planSlides(raw: RawPresentation, requests: Record<string, unknow
   };
   const written = requests.map((r) => step(run, r));
   const { model } = run;
-  const number = (id: string) => model.slides.findIndex((s) => s.id === id) + 1;
-  const numberWas = (id: string) => before.slides.findIndex((s) => s.id === id) + 1;
+  const slideNumber = new Map(model.slides.map((s, i) => [s.id, i + 1]));
+  const slideNumberWas = new Map(before.slides.map((s, i) => [s.id, i + 1]));
+  const number = (id: string) => slideNumber.get(id) ?? 0;
+  const numberWas = (id: string) => slideNumberWas.get(id) ?? 0;
   const changes: { change: GoogleSlideChange; seen: string }[] = [];
   const add = (change: GoogleSlideChange, seen: unknown, links = run.links.get(change.objectId)) =>
     changes.push({
@@ -908,8 +981,8 @@ function afterOf(raw: RawPresentation, model: SlidesModel, c: GoogleSlideChange,
   if (c.kind === "slide_added" || c.kind === "item_added" || c.previousTransform) return standing(raw, c.objectId);
   if (c.kind !== "text") return null;
   const now = model.texts.get(keyOf(c.objectId, c.cell ?? null));
-  const others = edit.filter((o) => o !== c && o.kind === "text").map((o) => keyOf(o.objectId, o.cell ?? null));
-  return now ? standsAs(model, now, new Set(others)) : null;
+  if (!now) return null;
+  return standsAs(model, now, now.cell ? editTextKeysOf(edit) : undefined);
 }
 
 /** Whether what a change of `edit` left still stands exactly as it left it. */

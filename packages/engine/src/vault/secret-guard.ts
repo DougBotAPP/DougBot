@@ -11,18 +11,17 @@
  *      it holds once with the matching server-validated key names (`vault.check_first`).
  *    - Once a saved key or login has been tried in this run (`vault_uses`), replacement cards go through.
  */
-import { SECRET_NAME, vaultRule, vaultRuleLabel } from "@dougbot/adapters";
+import { SECRET_NAME, vaultOrigin, vaultRule, vaultRuleLabel, vaultRuleMatches } from "@dougbot/adapters";
 import { and, type Executor, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { hasOrgResource } from "../cache";
 import { addRunStep } from "../runs";
 import { VAULT_LIST_TOOL } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
-import { effectiveColumns, runAccess, vaultPersonOfRun } from "./access";
-import { forSite } from "./agents";
+import { runAccess, vaultPersonOfRun } from "./access";
 import { maySeeVault } from "./contact-fill";
 import { vaultItemName } from "./refusals";
 import type { VaultRun } from "./service";
-import { connectionOf, hasValue, hostOf, loadVault } from "./views";
+import { connectionOf, effectiveAccess, hasValue, hostOf, loadVaultMeta, type VaultItemMeta } from "./views";
 
 const { agentRunSteps, vaultUses } = schema;
 
@@ -168,13 +167,13 @@ function serviceTokens(texts: (string | null | undefined)[]): Set<string> {
 }
 
 async function usableItemsForRun(db: Executor, run: VaultRun) {
-  const [person, state] = await Promise.all([vaultPersonOfRun(db, run), loadVault(db, run.orgId)]);
+  const [person, state] = await Promise.all([vaultPersonOfRun(db, run), loadVaultMeta(db, run.orgId)]);
   return state.items.filter(
     (item) =>
       !item.missing &&
       (item.kind === "key" || item.kind === "login") &&
       hasValue(item) &&
-      runAccess(item.ownerUserId, effectiveColumns(item, connectionOf(state, item)), person, run.agentId) === "use",
+      runAccess(item.ownerUserId, effectiveAccess(item, connectionOf(state, item)), person, run.agentId) === "use",
   );
 }
 
@@ -232,6 +231,15 @@ async function triedItemIds(db: Executor, orgId: string, runId: string, itemIds:
   return new Set(rows.map((r) => r.itemId));
 }
 
+function matchesSite(item: Pick<VaultItemMeta, "kind" | "website" | "match">, site: string): boolean {
+  if (item.kind !== "login" || !item.website) return false;
+  const origin = vaultOrigin(site);
+  const rule = vaultRule(item.website, item.match === "site" ? "site" : "exact");
+  if (origin && rule && vaultRuleMatches(rule, origin)) return true;
+  const text = site.trim().toLowerCase();
+  return text.length > 0 && hostOf(item.website).toLowerCase().includes(text);
+}
+
 /**
  * Prevents `request_secret` from re-asking for a credential already saved in the Vault for this run until
  * the agent has actually tried using it (`vault_uses`).
@@ -249,7 +257,7 @@ export async function holdForVaultSecret(
   if (ask.origin !== null) {
     const origin = ask.origin;
     const host = hostOf(origin);
-    const siteLogins = usable.filter((item) => item.kind === "login" && forSite(item, origin));
+    const siteLogins = usable.filter((item) => item.kind === "login" && matchesSite(item, origin));
     const wantedUser = ask.username?.trim().toLowerCase() ?? "";
     const candidates = wantedUser
       ? siteLogins.filter((item) => !item.username || item.username.trim().toLowerCase() === wantedUser)

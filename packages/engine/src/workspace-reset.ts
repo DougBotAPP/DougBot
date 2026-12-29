@@ -619,14 +619,32 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   if (!done) return false;
 
   // ponytail: bytes go after the commit, best effort; a crash between leaves them with no row naming them.
-  for (const file of files) {
-    const store = await deps.blobs?.forConfig(orgId, file.storageConfigId).catch(() => null);
-    await store?.delete(file.blobKey).catch(() => undefined);
+  if (deps.blobs && files.length > 0) {
+    const blobs = deps.blobs;
+    const stores = new Map<string, Promise<Awaited<ReturnType<BlobStoreResolver["forConfig"]>> | null>>();
+    const storeFor = (storageConfigId: string | null) => {
+      const key = storageConfigId ?? "";
+      let pending = stores.get(key);
+      if (!pending) {
+        pending = blobs.forConfig(orgId, storageConfigId).catch(() => null);
+        stores.set(key, pending);
+      }
+      return pending;
+    };
+    await pMap(files, 16, async (file) => {
+      const store = await storeFor(file.storageConfigId);
+      await store?.delete(file.blobKey).catch(() => undefined);
+    });
   }
-  for (const profile of profiles) {
-    await deps.hub
-      ?.call(profile.machineId, { op: "browser.profile.delete", profile: { id: profile.id } }, { timeoutMs: 30_000 })
-      .catch(() => undefined);
+  if (deps.hub && profiles.length > 0) {
+    const hub = deps.hub;
+    await Promise.all(
+      profiles.map((profile) =>
+        hub
+          .call(profile.machineId, { op: "browser.profile.delete", profile: { id: profile.id } }, { timeoutMs: 30_000 })
+          .catch(() => undefined),
+      ),
+    );
   }
   invalidateOrg(orgId);
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "org.reset", orgId } });
@@ -652,14 +670,22 @@ export async function enqueueWaitingResets(db: Database, now = new Date()) {
         sql`not ${keptOrg}`,
       ),
     );
-  const hour = now.toISOString().slice(0, 13);
-  for (const { id } of waiting) {
-    await enqueue(db, {
-      orgId: null,
-      kind: ORG_RESET_JOB,
-      payload: { orgId: id },
-      dedupeKey: `${ORG_RESET_JOB}:${id}:${hour}`,
-    });
+  if (waiting.length > 0) {
+    const hour = now.toISOString().slice(0, 13);
+    const nextAttemptAt = new Date();
+    await db
+      .insert(schema.outbox)
+      .values(
+        waiting.map(({ id }) => ({
+          orgId: null,
+          kind: ORG_RESET_JOB,
+          payload: { orgId: id },
+          dedupeKey: `${ORG_RESET_JOB}:${id}:${hour}`,
+          nextAttemptAt,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
   }
   return waiting.length;
 }
@@ -689,6 +715,20 @@ async function storedFiles(db: Database, orgId: string) {
   );
 }
 
+async function pMap<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>) {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        out[index] = await fn(items[index] as T);
+      }
+    }),
+  );
+  return out;
+}
+
 /**
  * Each batch checks, with the workspace's row held, that this reset is still under way and nothing keeps it: a hold
  * placed meanwhile keeps the rest, and a second `org.reset` job running late never takes what the workspace posted
@@ -696,23 +736,23 @@ async function storedFiles(db: Database, orgId: string) {
  */
 async function eraseMessages(db: Database, orgId: string, at: Date, batch: number) {
   const all = await db.select({ id: channels.id }).from(channels).where(eq(channels.orgId, orgId));
-  for (const { id } of all) {
-    for (;;) {
-      const gone = await db.transaction(async (tx) => {
-        const [still] = await tx
-          .select({ at: organizations.resetRequestedAt, ...KEPT_COLUMNS })
-          .from(organizations)
-          .where(eq(organizations.id, orgId))
-          .for("share");
-        if (still?.at?.getTime() !== at.getTime() || keptFromDeletion(still)) return null;
-        return rowsOf(
-          await tx.execute(sql`delete from messages where (id, created_at) in
-            (select id, created_at from messages where channel_id = ${id}::uuid limit ${batch}) returning 1 as gone`),
-        ).length;
-      });
-      if (gone === null) return false;
-      if (gone < batch) break;
-    }
+  if (all.length === 0) return true;
+  const channelIds = `{${all.map((c) => c.id).join(",")}}`;
+  for (;;) {
+    const gone = await db.transaction(async (tx) => {
+      const [still] = await tx
+        .select({ at: organizations.resetRequestedAt, ...KEPT_COLUMNS })
+        .from(organizations)
+        .where(eq(organizations.id, orgId))
+        .for("share");
+      if (still?.at?.getTime() !== at.getTime() || keptFromDeletion(still)) return null;
+      return rowsOf(
+        await tx.execute(sql`delete from messages where (id, created_at) in
+          (select id, created_at from messages where channel_id = any(${channelIds}::uuid[]) limit ${batch}) returning 1 as gone`),
+      ).length;
+    });
+    if (gone === null) return false;
+    if (gone < batch) break;
   }
   return true;
 }

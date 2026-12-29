@@ -44,25 +44,27 @@ async function keptIn(deps: ViewDeps, who: DocWho, { documentId, channelId }: Do
   const { db } = deps;
   const { approvals, googleSlideEdits } = schema;
   await requireChannelAccess(db, who.actorId, who.orgId, channelId);
-  const edits = await db
-    .select()
-    .from(googleSlideEdits)
-    .where(and(eq(googleSlideEdits.orgId, who.orgId), eq(googleSlideEdits.presentationId, documentId)))
-    .orderBy(desc(googleSlideEdits.createdAt))
-    .limit(MAX_KEPT);
-  const asked = await db
-    .select({ id: approvals.id })
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, who.orgId),
-        eq(approvals.channelId, channelId),
-        sql`${approvals.tool} like '%slides_edit'`,
-        sql`position(${documentId} in coalesce(${approvals.params}->>'presentation', '')) > 0`,
-      ),
-    )
-    .orderBy(desc(approvals.createdAt))
-    .limit(MAX_KEPT);
+  const [edits, asked] = await Promise.all([
+    db
+      .select()
+      .from(googleSlideEdits)
+      .where(and(eq(googleSlideEdits.orgId, who.orgId), eq(googleSlideEdits.presentationId, documentId)))
+      .orderBy(desc(googleSlideEdits.createdAt))
+      .limit(MAX_KEPT),
+    db
+      .select({ id: approvals.id })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.orgId, who.orgId),
+          eq(approvals.channelId, channelId),
+          sql`${approvals.tool} like '%slides_edit'`,
+          sql`position(${documentId} in coalesce(${approvals.params}->>'presentation', '')) > 0`,
+        ),
+      )
+      .orderBy(desc(approvals.createdAt))
+      .limit(MAX_KEPT),
+  ]);
   const seen = await approvalsSeen(
     db,
     who.actorId,
@@ -101,9 +103,13 @@ function readShared(deps: ViewDeps, orgId: string, connectionId: string, id: str
 type Reading = { raw: RawPresentation; model: SlidesModel } | null;
 
 function actionsMade(e: Edit, approvalId: string, now: Reading, mayUndo: boolean): GoogleDocAction[] {
-  const open = e.changes.flatMap((_, i) => (e.settled.some((s) => s.index === i) ? [] : [i]));
+  const settledByIndex = new Map<number, Edit["settled"][number]>();
+  for (const s of e.settled) {
+    if (!settledByIndex.has(s.index)) settledByIndex.set(s.index, s);
+  }
+  const open = e.changes.flatMap((_, i) => (settledByIndex.has(i) ? [] : [i]));
   return e.changes.map((c, index) => {
-    const gone = e.settled.find((s) => s.index === index);
+    const gone = settledByIndex.get(index);
     const back = goesBack(c);
     const stands = now !== null && back && stillThere(now.raw, now.model, c, e.changes);
     return {
@@ -124,11 +130,15 @@ function actionsMade(e: Edit, approvalId: string, now: Reading, mayUndo: boolean
 
 export async function googleSlideRequests(deps: ViewDeps, who: DocWho, place: DocPlace): Promise<GoogleDocRequests> {
   const { edits, seen, byEdit } = await keptIn(deps, who, place);
-  const readings = new Map<string, Reading>();
-  for (const id of new Set(edits.map((e) => e.connectionId))) {
-    const raw = await readShared(deps, who.orgId, id, place.documentId).catch(() => null);
-    readings.set(id, raw && { raw, model: readPresentation(raw) });
-  }
+  const connectionIds = [...new Set(edits.map((e) => e.connectionId))];
+  const readings = new Map<string, Reading>(
+    await Promise.all(
+      connectionIds.map(async (id): Promise<[string, Reading]> => {
+        const raw = await readShared(deps, who.orgId, id, place.documentId).catch(() => null);
+        return [id, raw && { raw, model: readPresentation(raw) }];
+      }),
+    ),
+  );
   const made = new Set([...byEdit.values()].map((s) => s.row.id));
   const steps = [
     ...edits.flatMap((e): RequestStep[] => {

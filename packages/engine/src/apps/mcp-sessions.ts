@@ -1,9 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { channelTopic, orgTopic, type PubSub, userTopic } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, gte, lt, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, gte, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
+import { UUID } from "../authority";
 import { requireChannelAccess } from "../channels";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { getMembership } from "../organizations";
+import { readRefusal } from "../standing";
+import { channelReaderSql } from "../task-access";
 import type { AppPrincipal } from "./grants";
 import { appsUrls } from "./urls";
 
@@ -14,7 +18,7 @@ import { appsUrls } from "./urls";
  * ends it. Stateless JSON clients see nothing of this.
  */
 
-const { mcpSessions, appSends } = schema;
+const { appSends, channels, mcpSessions } = schema;
 
 /** A session not used for this long ends. */
 export const MCP_SESSION_TTL_MS = 24 * 3600_000;
@@ -310,14 +314,30 @@ export async function createMcpEventStream(
   /** What the subscribed resources need: each channel's topic (access checked again), the tasks', the org's. */
   const follow = async (uris: string[]) => {
     const wanted = new Map<string, { uri: string | null; tasks: boolean }>();
+    const channelEntries: { uri: string; channelId: string }[] = [];
     for (const uri of uris) {
       const channelId = CHANNEL_URI.exec(uri)?.[1]?.toLowerCase();
-      if (!channelId) continue;
-      try {
-        await requireChannelAccess(deps.db, p.userId, p.orgId, channelId);
-        wanted.set(channelTopic(channelId), { uri, tasks: false });
-      } catch {
-        // No longer theirs to read: dropped from what the stream follows.
+      if (channelId && UUID.test(channelId)) channelEntries.push({ uri, channelId });
+    }
+    if (channelEntries.length > 0) {
+      const membership = await getMembership(deps.db, p.userId, p.orgId);
+      if (membership && !readRefusal(membership.standing)) {
+        const uniqueIds = [...new Set(channelEntries.map((e) => e.channelId))];
+        const readable = await deps.db
+          .select({ id: channels.id })
+          .from(channels)
+          .where(
+            and(
+              eq(channels.orgId, p.orgId),
+              inArray(channels.id, uniqueIds),
+              isNull(channels.archivedAt),
+              channelReaderSql(sql.raw('"channels"."id"'), sql`${p.userId}::text`),
+            ),
+          );
+        const allowed = new Set(readable.map((r) => r.id));
+        for (const { uri, channelId } of channelEntries) {
+          if (allowed.has(channelId)) wanted.set(channelTopic(channelId), { uri, tasks: false });
+        }
       }
     }
     if (uris.includes("dougbot://tasks"))

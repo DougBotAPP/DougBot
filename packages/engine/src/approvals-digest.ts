@@ -5,7 +5,6 @@ import { adminsDecide, decidableBySql, decidingKeys, notifiedIds } from "./appro
 import { personAgentDmKey } from "./dms";
 import { NotFoundError } from "./errors";
 import { stringsOf } from "./format";
-import { enqueue } from "./outbox";
 import { defineLodiLane } from "./right-hand-lane";
 import { readLodiPrefs } from "./right-hand-prefs";
 import { lodiFor, postFromLodi, saidOnce, setCardOnMessage } from "./right-hand-proactive";
@@ -45,19 +44,39 @@ const DIGEST_A_DAY = 2;
 /** What one card lists at most: what "Aprovar tudo" takes in one call. */
 const MAX_ON_CARD = 50;
 
+async function pMap<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>) {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        out[index] = await fn(items[index] as T);
+      }
+    }),
+  );
+  return out;
+}
+
 /** Queues the digest's job for these people, on the next 10-minute mark at least 10 minutes from `now`. */
 export async function queueApprovalsDigest(db: Executor, orgId: string, userIds: string[], now = new Date()) {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return;
   const runAt = new Date(Math.ceil((now.getTime() + WAIT_MS) / WAIT_MS) * WAIT_MS);
-  for (const userId of new Set(userIds)) {
-    await enqueue(db, {
-      orgId,
-      kind: APPROVALS_DIGEST_JOB,
-      payload: { userId },
-      runAt,
-      dedupeKey: `${APPROVALS_DIGEST_JOB}:${orgId}:${userId}:${runAt.toISOString()}`,
-      maxAttempts: 4,
-    });
-  }
+  const runAtIso = runAt.toISOString();
+  await db
+    .insert(schema.outbox)
+    .values(
+      unique.map((userId) => ({
+        orgId,
+        kind: APPROVALS_DIGEST_JOB,
+        payload: { userId },
+        nextAttemptAt: runAt,
+        dedupeKey: `${APPROVALS_DIGEST_JOB}:${orgId}:${userId}:${runAtIso}`,
+        maxAttempts: 4,
+      })),
+    )
+    .onConflictDoNothing();
 }
 
 /**
@@ -78,7 +97,20 @@ export async function digestWaitingOn(db: Database, orgId: string, userId: strin
   // clock `notifiedIds` reads its covers on.
   const covers = (await activeCoversTo(db, orgId, userId)).length > 0;
   const rows = await db
-    .select()
+    .select({
+      id: approvals.id,
+      orgId: approvals.orgId,
+      agentId: approvals.agentId,
+      tool: approvals.tool,
+      ownerUserId: approvals.ownerUserId,
+      approvers: approvals.approvers,
+      requestedByUserId: approvals.requestedByUserId,
+      highRisk: approvals.highRisk,
+      // Only `request_permission` reads `params.permission`; leave large JSONB payloads untouched on the table.
+      permission: sql<
+        string | null
+      >`case when ${approvals.tool} = ${REQUEST_PERMISSION_TOOL} then ${approvals.params} ->> 'permission' end`,
+    })
     .from(approvals)
     .where(
       and(
@@ -91,25 +123,47 @@ export async function digestWaitingOn(db: Database, orgId: string, userId: strin
     )
     .orderBy(asc(approvals.createdAt))
     .limit(200);
+  if (rows.length === 0) return [];
   // Who is told depends on these alone, and most of a person's approvals share them. An access request goes to who
   // manages its own agent (`approverIds`, ADR 0085 addendum of 2026-11-17): its agent is part of what it depends on.
-  const toldOf = new Map<string, Promise<string[]>>();
-  const mine: string[] = [];
-  for (const row of rows) {
+  const uniqueByKey = new Map<string, Parameters<typeof notifiedIds>[1]>();
+  const rowKeys = rows.map((row) => {
+    const askable = {
+      orgId: row.orgId,
+      agentId: row.agentId,
+      tool: row.tool,
+      params: row.permission !== null ? { permission: row.permission } : {},
+      ownerUserId: row.ownerUserId,
+      approvers: row.approvers,
+      requestedByUserId: row.requestedByUserId,
+      highRisk: row.highRisk,
+    };
+    const isAdminDecision = adminsDecide(row);
     const key = JSON.stringify([
-      decidingKeys(row),
-      adminsDecide(row),
-      adminsDecide(row) ? row.agentId : null,
+      decidingKeys(askable),
+      isAdminDecision,
+      isAdminDecision ? row.agentId : null,
       row.ownerUserId,
       row.approvers,
       row.requestedByUserId,
       row.highRisk,
     ]);
-    const told = toldOf.get(key) ?? notifiedIds(db, row);
-    toldOf.set(key, told);
-    if ((await told).includes(userId)) mine.push(row.id);
+    if (!uniqueByKey.has(key)) uniqueByKey.set(key, askable);
+    return key;
+  });
+  const toldByKey = new Map(
+    await pMap([...uniqueByKey.entries()], 8, async ([key, askable]) => [key, await notifiedIds(db, askable)] as const),
+  );
+  const mine: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const key = rowKeys[i];
+    if (row && key && toldByKey.get(key)?.includes(userId)) {
+      mine.push(row.id);
+      if (mine.length >= MAX_ON_CARD) break;
+    }
   }
-  return mine.slice(0, MAX_ON_CARD);
+  return mine;
 }
 
 /**

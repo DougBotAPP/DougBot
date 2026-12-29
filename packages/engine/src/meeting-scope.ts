@@ -1,11 +1,19 @@
-import { and, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { fromMeeting, runAuthorityById, UUID } from "./authority";
 import { dashboardSeerSql } from "./dashboards/access";
-import { boardReadersAmong } from "./kanban-access";
 import { maySql } from "./permissions";
 import { channelReaderSql, fileSeenSql, taskSeenSql } from "./task-access";
 
-const { artifacts, channels, dashboards, issues, meetingSessions, organizationMembers } = schema;
+const {
+  artifacts,
+  channels,
+  dashboards,
+  issues,
+  kanbanBoards,
+  meetingSessions,
+  organizationMemberRoles,
+  organizationMembers,
+} = schema;
 
 /**
  * What an external call may hear or see of the workspace (docs/adr/doug-0238-meeting-live-assistant.md): only what the
@@ -114,13 +122,69 @@ export async function dashboardsInMeeting(db: Executor, orgId: string, scope: Me
 export async function boardsInMeeting(db: Executor, orgId: string, scope: MeetingScope, ids: readonly string[]) {
   const out = new Set<string>();
   if (!scope.sponsorId || ids.length === 0) return out;
-  const readers = rowsOf<{ user_id: string }>(
-    await db.execute(sql`select hm.user_id from ${organizationMembers} hm where hm.org_id = ${orgId}::uuid
-      and ${hears(scope, sql`hm.user_id`)}`),
-  ).map((r) => r.user_id);
-  const needed = [...new Set([scope.sponsorId, ...readers])];
-  for (const id of new Set(ids)) {
-    if (UUID.test(id) && (await boardReadersAmong(db, id, needed)).length === needed.length) out.add(id);
+  const validIds = [...new Set(ids)].filter((id) => UUID.test(id));
+  if (validIds.length === 0) return out;
+  const [readerRows, boardRows] = await Promise.all([
+    db.execute(sql`select hm.user_id from ${organizationMembers} hm where hm.org_id = ${orgId}::uuid
+      and (hm.user_id = ${scope.sponsorId} or ${hears(scope, sql`hm.user_id`)})`),
+    db
+      .select({
+        id: kanbanBoards.id,
+        createdByType: kanbanBoards.createdByType,
+        createdById: kanbanBoards.createdById,
+        audienceMode: kanbanBoards.audienceMode,
+        audienceUserIds: kanbanBoards.audienceUserIds,
+        audienceRoleIds: kanbanBoards.audienceRoleIds,
+      })
+      .from(kanbanBoards)
+      .where(and(eq(kanbanBoards.orgId, orgId), inArray(kanbanBoards.id, validIds))),
+  ]);
+  const needed = rowsOf<{ user_id: string }>(readerRows).map((r) => r.user_id);
+  // The sponsor must still be a member of the workspace; otherwise no board can be read by every needed person.
+  if (boardRows.length === 0 || !needed.includes(scope.sponsorId)) return out;
+  const allRoleIds = [...new Set(boardRows.flatMap((b) => (b.audienceMode === "people" ? b.audienceRoleIds : [])))];
+  const roleMap = new Map<string, Set<string>>();
+  if (allRoleIds.length > 0) {
+    const memberRoles = await db
+      .select({ userId: organizationMemberRoles.userId, roleId: organizationMemberRoles.roleId })
+      .from(organizationMemberRoles)
+      .where(
+        and(
+          eq(organizationMemberRoles.orgId, orgId),
+          inArray(organizationMemberRoles.userId, needed),
+          inArray(organizationMemberRoles.roleId, allRoleIds),
+        ),
+      );
+    for (const r of memberRoles) {
+      let holders = roleMap.get(r.roleId);
+      if (!holders) {
+        holders = new Set();
+        roleMap.set(r.roleId, holders);
+      }
+      holders.add(r.userId);
+    }
+  }
+  for (const board of boardRows) {
+    if (board.audienceMode === "everyone") {
+      out.add(board.id);
+      continue;
+    }
+    const userSet = new Set(board.audienceUserIds);
+    let allSee = true;
+    for (const uid of needed) {
+      if (board.createdByType === "person" && board.createdById === uid) continue;
+      if (board.audienceMode === "owner") {
+        if (!(board.createdByType !== "person" && userSet.has(uid))) {
+          allSee = false;
+          break;
+        }
+        continue;
+      }
+      if (userSet.has(uid) || board.audienceRoleIds.some((rid) => roleMap.get(rid)?.has(uid))) continue;
+      allSee = false;
+      break;
+    }
+    if (allSee) out.add(board.id);
   }
   return out;
 }
