@@ -1,7 +1,7 @@
 import { useBoot, usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
-import type { ReactElement } from "react";
+import { memo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -130,6 +130,7 @@ export default function AppLayout() {
     // Voice calls (docs/adr/doug-0006-live-voice.md, the phone app): the call on now, its bar and the ring.
     <CallProvider>
       <WideShell>
+        <AppRuntime />
         <AppStack />
       </WideShell>
       {/* What reaches me while the app is open, out of the camera's island (ADR 0071 §9). */}
@@ -153,10 +154,11 @@ const isPage = ({ route, navigation }: { route: { key?: string }; navigation: { 
   route.key !== undefined &&
   (navigation.getState() as { routes: readonly { key: string }[] }).routes[1]?.key === route.key;
 
-function AppStack() {
-  const { colors } = useTheme();
-  const { beside, form, width, height } = usePane();
-  const shut = sideOf(form, width, height, useSafeAreaInsets().right) > 0;
+/**
+ * Workspace-level side-effect subscriptions and background queries isolated from `AppStack` so incoming messages,
+ * unread badges, vault updates, and realtime status changes never re-render the `<Stack.Screen>` tree.
+ */
+const AppRuntime = memo(function AppRuntime() {
   useUserEvents();
   // The Vault's screens follow changes made anywhere (ADR 0144).
   useVaultEvents();
@@ -174,6 +176,13 @@ function AppStack() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   useSendWaiting(orgId, useConnection(), (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }));
+  return null;
+});
+
+const AppStack = memo(function AppStack() {
+  const { colors } = useTheme();
+  const { beside, form, width, height } = usePane();
+  const shut = sideOf(form, width, height, useSafeAreaInsets().right) > 0;
   const pushed = usePushedOptions();
   const scrollUnder = useScrollUnderPushedOptions();
   const glassPushed = useGlassPushedOptions();
@@ -549,7 +558,7 @@ function AppStack() {
       />
     </Stack>
   );
-}
+});
 
 const styles = StyleSheet.create({
   staged: { flex: 1 },

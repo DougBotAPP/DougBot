@@ -11,8 +11,9 @@ afterEach(forgetKeptSizes);
 describe("a row comes back as the person left it", () => {
   test("its fades play for what changes while it shows, never again on a scroll back", () => {
     const row = src("features/chat/MessageRow.tsx");
+    expect(row).toContain("export const MessageRow = memo(function MessageRow(props: RowProps)");
     expect(row).toMatch(
-      /export const MessageRow = memo\(function MessageRow\(props: RowProps\) \{\s*const spoken = useSpokenMenu\(props\);\s*return \(\s*<LayoutAnimationConfig skipEntering>\s*<MessageSpokenContext\.Provider value=\{spoken\}>\s*<RowBody \{\.\.\.props\} \/>/,
+      /const spoken = useSpokenMenu\(props, props\.env\.t\);\s*return \(\s*<LayoutAnimationConfig skipEntering>\s*<MessageSpokenContext\.Provider value=\{spoken\}>\s*<RowBody \{\.\.\.props\} \/>/,
     );
   });
 

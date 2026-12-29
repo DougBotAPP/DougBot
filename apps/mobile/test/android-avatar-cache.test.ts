@@ -186,12 +186,13 @@ describe("rasterizeBotAvatarUri", () => {
   });
 });
 
-describe("BotVivoMobile on Android", () => {
+describe("BotVivoMobile on native (iOS and Android)", () => {
   const file = src("agent/BotVivoMobile.tsx");
 
-  test("a still avatar renders one Glide ExpoImage with zero fade and peeks cache before SVG generation", () => {
+  test("a still avatar renders one native ExpoImage with zero fade and peeks cache before SVG generation on both iOS and Android", () => {
     expect(file).toContain('from "expo-image"');
-    expect(file).toContain('Platform.OS === "android"');
+    expect(file).toContain('Platform.OS !== "web"');
+    expect(file).toContain('if (Platform.OS === "web" || specs.length === 0) return () => undefined;');
     expect(file).toContain("avatarPixelSize(size, PixelRatio.get())");
     expect(file).toContain("avatarBitmapKey(spec, estado, px, claro, chapado)");
     expect(file).toContain("peekBotAvatarUri(bitmapKey)");

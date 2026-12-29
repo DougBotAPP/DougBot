@@ -140,7 +140,7 @@ setAvatarByteRasterizer((xml, px) =>
   }),
 );
 
-// Still avatars on Android are drawn once by Skia into a cached PNG and shown by one Image or native canvas.
+// Still avatars on native (iOS and Android) are drawn once by Skia into a cached PNG and shown by one Image or native canvas.
 setAvatarRasterizer((xml, px) =>
   withRenderedSvgSnapshot(xml, px, (snap) => snap.encodeToBase64(ImageFormat.PNG, 100) || null),
 );
@@ -886,8 +886,8 @@ export const BotVivoMobile = memo(function BotVivoMobile({
   }
 
   const chapado = material === "chapado";
-  if (Platform.OS === "android") {
-    // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check memory/disk before building XML.
+  if (Platform.OS !== "web") {
+    // One native ImageView (SDWebImage on iOS, Glide on Android) instead of 20 to 40 RNSVG views; check memory/disk before building XML.
     const px = avatarPixelSize(size, PixelRatio.get());
     const bitmapKey = avatarBitmapKey(spec, estado, px, claro, chapado);
     let uri = peekBotAvatarUri(bitmapKey);
@@ -921,11 +921,11 @@ export const BotVivoMobile = memo(function BotVivoMobile({
 const WARM_BATCH = 3;
 
 /**
- * Pre-populates static Android bot bitmaps in small idle slices after interactions settle so the first scroll
- * hits pre-rasterized Glide/LRU entries instead of drawing PNGs synchronously on the JS thread.
+ * Pre-populates static native bot bitmaps in small idle slices after interactions settle so the first scroll
+ * hits pre-rasterized image/LRU entries instead of drawing PNGs synchronously on the JS thread.
  */
 export function warmBotAvatarBitmaps(specs: readonly KitFaceSpec[], size: number, claro: boolean): () => void {
-  if (Platform.OS !== "android" || specs.length === 0) return () => undefined;
+  if (Platform.OS === "web" || specs.length === 0) return () => undefined;
   const px = avatarPixelSize(size, PixelRatio.get());
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | null = null;

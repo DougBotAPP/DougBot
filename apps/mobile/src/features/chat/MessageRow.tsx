@@ -6,6 +6,7 @@ import {
   type Message,
   type MessageReceipt,
   phoneCallOf,
+  type ReactionCount,
   type ReplyRef,
   type RunConsultation,
   reviewWords,
@@ -14,9 +15,7 @@ import {
   useApi,
   useConsultations,
   useContinuedRun,
-  useReactions,
   useRoles,
-  useToggleReaction,
   useWaiting,
 } from "@dougbot/client";
 import { actionCardOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
@@ -28,8 +27,7 @@ import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
-import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
+import type { ConsultPairItem, RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import {
   CONTINUE_ERRORS,
   errorCode,
@@ -83,6 +81,7 @@ import { type ReplyStop, showsActivity, splitCanceled, statusReplyTime } from "@
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
@@ -117,7 +116,6 @@ import {
 import { AppMark } from "@/ui/AppMark";
 import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
-import { useSimpleMode } from "@/ui/simple-mode";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
 import { CostlyProposalCard } from "../ai/CostlyProposalCard";
@@ -143,7 +141,16 @@ import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
 import { TeamWeek } from "../right-hand/TeamWeekCard";
 import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, withAgentFaces } from "../shared/Face";
-import { useColors, useDirectory, useMeId, useMyHandle, useNamesComputers, useOrgId, useWhen } from "../shared/hooks";
+import {
+  type Directory,
+  useColors,
+  useDirectory,
+  useMeId,
+  useMyHandle,
+  useNamesComputers,
+  useOrgId,
+  useWhen,
+} from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { VoiceMessage } from "../voice/VoiceMessage";
@@ -197,6 +204,8 @@ import {
 } from "./logic";
 import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageSpokenContext, MessageText, NO_SPOKEN_MENU } from "./MessageText";
+import { type MessageRowEnv, useBuiltMessageRowEnv, useCachedReactions, useMessageRowEnv } from "./message-row-env";
+import { resolveRunConsults } from "./message-row-env-logic";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
@@ -232,7 +241,56 @@ const TRAIL_RECENT_MS = 12 * 60 * 60_000;
  * action's line) faded in again on every scroll. What changes while the row shows still fades in.
  */
 export const MessageRow = memo(function MessageRow(props: RowProps) {
-  const spoken = useSpokenMenu(props);
+  const env = useMessageRowEnv();
+  if (env) return <MessageRowWithEnv {...props} env={env} />;
+  return <MessageRowStandalone {...props} />;
+});
+
+function MessageRowStandalone(props: RowProps) {
+  const orgId = useOrgId();
+  const { org } = useOrg();
+  const dir = useDirectory();
+  const myHandle = useMyHandle();
+  const namesComputers = useNamesComputers();
+  const roles = useRoles(orgId).data?.roles;
+  const m = props.message;
+  const isAgent = m.author.type === "agent";
+  const mediaAfter = isAgent && isMediaAfterReply(m.meta);
+  const consulted = useMemo(
+    () => (isAgent && m.author.id ? consultationsOf(m.meta) : []),
+    [isAgent, m.author.id, m.meta],
+  );
+  const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
+  const consults = useRunConsults(
+    isAgent && !m.local && !props.readOnly && !mediaAfter ? m.agentRunId : null,
+    m,
+    m.id,
+    consulted,
+    reached,
+  );
+  const consultations = useConsultations(
+    orgId,
+    m.channelId,
+    isAgent && Boolean(m.agentRunId) && !props.readOnly && !mediaAfter,
+  ).data;
+  const when = useWhen();
+  const env = useBuiltMessageRowEnv({
+    orgId,
+    org: org ?? null,
+    dir,
+    myHandle,
+    namesComputers,
+    roles,
+    channelId: m.channelId,
+    consultations,
+    when,
+    meId: props.meId,
+  });
+  return <MessageRowWithEnv {...props} env={env} standaloneConsults={consults} />;
+}
+
+function MessageRowWithEnv(props: RowProps & { env: MessageRowEnv; standaloneConsults?: ConsultPairItem[] }) {
+  const spoken = useSpokenMenu(props, props.env.t);
   return (
     <LayoutAnimationConfig skipEntering>
       <MessageSpokenContext.Provider value={spoken}>
@@ -240,7 +298,7 @@ export const MessageRow = memo(function MessageRow(props: RowProps) {
       </MessageSpokenContext.Provider>
     </LayoutAnimationConfig>
   );
-});
+}
 
 /**
  * The message's menu for a screen reader. The row's press area steps aside for one (`accessible={false}`): read whole,
@@ -248,8 +306,7 @@ export const MessageRow = memo(function MessageRow(props: RowProps) {
  * words are their own elements and carry the menu as an action (`MessageSpokenContext`, read by `MessageText`), the
  * files and cards are theirs; a finger still holds the row anywhere (ADR 0035, nested-presses test).
  */
-function useSpokenMenu({ message, readOnly = false, onLongPress, onActions }: RowProps) {
-  const { t } = useTranslation();
+function useSpokenMenu({ message, readOnly = false, onLongPress, onActions }: RowProps, t: TFunction) {
   const open = readOnly ? undefined : (onLongPress ?? onActions);
   return useMemo(
     () =>
@@ -336,13 +393,28 @@ function RowBody({
   above,
   aboveThread = false,
   relay,
-}: RowProps) {
-  const { t, i18n } = useTranslation();
+  env,
+  standaloneConsults,
+}: RowProps & { env: MessageRowEnv; standaloneConsults?: ConsultPairItem[] }) {
+  const {
+    t,
+    i18n,
+    dir,
+    agentByAnyHandle,
+    colors: c,
+    colors,
+    scheme,
+    when,
+    orgId,
+    org,
+    simple,
+    reduced,
+    namesComputers: names,
+    roles,
+    myHandle,
+  } = env;
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
   const offline = useWaiting(m.local === "failed" ? m.clientId : null);
-  const dir = useDirectory();
-  const c = useColors();
-  const when = useWhen();
   const isAgent = m.author.type === "agent";
   const responseTime = statusReplyTime(t, m);
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
@@ -361,9 +433,6 @@ function RowBody({
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
   const qc = useQueryClient();
-  const orgId = useOrgId();
-  const { org } = useOrg();
-  const simple = useSimpleMode();
   const report = routine?.noticeId
     ? routineReportText(
         [
@@ -386,7 +455,6 @@ function RowBody({
   const whatsappMark = whatsapp ? <WhatsAppVia label={t("apps.whatsappTip", { person: name })} /> : null;
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
-  const names = useNamesComputers();
   const said = hidesBody(m)
     ? ""
     : reminderBody(splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body, meta);
@@ -423,19 +491,15 @@ function RowBody({
   const sources = useMemo(() => (isAgent ? answerSourcesOf(meta) : []), [isAgent, meta]);
   // The person's pick on a choice card (ADR 0124): one compact line, not a bubble.
   const choiceReply = meta?.choiceReply && body ? <ChoiceReply text={choiceReplyLine(body)} /> : null;
-  const consulted = isAgent && m.author.id ? consultationsOf(meta) : [];
+  const consulted = useMemo(() => (isAgent && m.author.id ? consultationsOf(meta) : []), [isAgent, m.author.id, meta]);
   // A long message from one agent to another (ADR 0034): its first paragraph and "Ver mais", which opens the rest in
   // place. On its thread's screen, and where it is read only, it stays whole.
   const talk = useMemo(
     () =>
-      isAgent &&
-      !inThread &&
-      !readOnly &&
-      !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
+      isAgent && !inThread && !readOnly && !m.local && talksToAgent(m, (handle) => agentByAnyHandle.get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
-    [isAgent, inThread, readOnly, m, body, dir.agentById],
+    [isAgent, inThread, readOnly, m, body, agentByAnyHandle],
   );
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone (no empty bubble).
   const media = messageMediaOf(meta);
@@ -446,12 +510,20 @@ function RowBody({
   // and the ones its `meta.consulted` names).
   const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
   const rhythm = useRhythm();
-  const consults = useRunConsults(
-    isAgent && !m.local && !readOnly && !mediaAfter ? m.agentRunId : null,
-    m,
-    m.id,
-    consulted,
-    reached,
+  const consults = useMemo(
+    () =>
+      standaloneConsults ??
+      resolveRunConsults({
+        orgId: env.orgId,
+        consultations: env.consultations,
+        runId: isAgent && !m.local && !readOnly && !mediaAfter ? m.agentRunId : null,
+        where: m,
+        messageId: m.id,
+        consulted,
+        reached,
+        qc,
+      }),
+    [standaloneConsults, env.orgId, env.consultations, isAgent, m, readOnly, mediaAfter, consulted, reached, qc],
   );
   // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
@@ -465,14 +537,9 @@ function RowBody({
   const ownWork = isAgent && Boolean(m.agentRunId) && !meta?.consultation && !mediaAfter;
   const steps = ownWork ? workStepsOf(meta) : null;
   // Posted by a run answering another agent's question from here (its approval, question, secret): whom it helps.
-  const consultations = useConsultations(
-    orgId,
-    m.channelId,
-    isAgent && Boolean(m.agentRunId) && !readOnly && !mediaAfter,
-  );
   const helping =
-    isAgent && m.agentRunId && !readOnly && !mediaAfter
-      ? consultations.data?.find((x) => x.consultedRunId === m.agentRunId)
+    isAgent && m.agentRunId && !readOnly && !mediaAfter && m.channelId === env.consultations.channelId
+      ? env.consultations.byConsultedRunId.get(m.agentRunId)
       : undefined;
   // No `onLongPress` where the system's menu takes the hold (iOS): the row adds nothing of its own to it.
   const press =
@@ -485,9 +552,7 @@ function RowBody({
   // Two taps on a message send the thumbs up without opening anything: one light tap, the emoji pops where the
   // finger was and the pill grows in under the words; holding still opens the menu with every reaction. The line
   // "Toque duplo = 👍" sits under one agent's message until it has been seen once.
-  const reduced = useReducedMotion();
-  const cachedReactions = useReactions(orgId, m.id, false);
-  const toggleThumbs = useToggleReaction(orgId, m.id);
+  const cachedReactions = useCachedReactions(env.reactions, m.id);
   const lastTap = useRef(0);
   const [pop, setPop] = useState<{ x: number; y: number; at: number } | null>(null);
   const canReact = !readOnly && !m.local;
@@ -501,8 +566,8 @@ function RowBody({
         lastTap.current = 0;
         haptics.light();
         const mine =
-          reactionPills(cachedReactions.data ?? m.reactions, meId).find((p) => p.reaction === THUMBS)?.mine ?? false;
-        toggleThumbs.mutate({ reaction: THUMBS, on: !mine });
+          reactionPills(cachedReactions ?? m.reactions, meId).find((p) => p.reaction === THUMBS)?.mine ?? false;
+        env.toggleReaction(m.id, THUMBS, !mine);
         setPop({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, at });
         teachDoubleTap();
       }
@@ -548,12 +613,12 @@ function RowBody({
   const files = artifactsOf(meta);
   // The conversation's open offer: its pick's two buttons go only on that message.
   const offer = useContext(PickContext);
-  const aboveReactions = useReactions(orgId, above?.id ?? "", false).data;
+  const aboveReactions = useCachedReactions(env.reactions, above?.id);
   const hasThreadLink = Boolean(thread) && !meta?.missionStart && !(isAgent && m.longWork);
   const run = runAround(
     runAt,
     above ? hangsUnder(above, aboveThread, aboveReactions, meId) : false,
-    hangsUnder(m, hasThreadLink, cachedReactions.data, meId),
+    hangsUnder(m, hasThreadLink, cachedReactions, meId),
   );
   const question = isAgent ? questionOf(meta) : null;
   // An agent asks a person for a secret for its computer (ADR 0027).
@@ -648,8 +713,6 @@ function RowBody({
   // A table or code in someone else's bubble takes the conversation's width, out to the screen's margin: at a bubble's
   // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
   const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
-  const { scheme, colors } = useTheme();
-  const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
   // The redesign (rule 12): in bubbles the name is prominent and in ink (Manrope 800), its role and time small after
@@ -658,7 +721,6 @@ function RowBody({
   // The words on my bubble: the green's own ink on Tom forte (`ownBubble`), the theme's otherwise.
   const solidInk = look.ink ?? undefined;
   const quote = replyOf(meta);
-  const myHandle = useMyHandle();
   const mentionsMe = !mine && mentionsReader({ body, meta }, myHandle);
 
   // The cards it carries: above an agent's tools, which come last.
@@ -707,7 +769,7 @@ function RowBody({
           <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying.split(",")} />
         </View>
       ) : null}
-      {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} />}
+      {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} cached={cachedReactions} env={env} />}
       {m.local === "pending" && meta?.voiceAccepted === true ? null : m.local === "pending" ||
         (m.local === "failed" && offline) ? (
         <Sending offline={offline} end={onRight} />
@@ -1671,8 +1733,38 @@ function HelpingTag({
   channelId: string;
   inBubble: boolean;
 }) {
+  const env = useMessageRowEnv();
+  if (env) return <HelpingTagCore consultation={c} channelId={channelId} inBubble={inBubble} t={env.t} dir={env.dir} />;
+  return <HelpingTagStandalone consultation={c} channelId={channelId} inBubble={inBubble} />;
+}
+
+function HelpingTagStandalone({
+  consultation: c,
+  channelId,
+  inBubble,
+}: {
+  consultation: RunConsultation;
+  channelId: string;
+  inBubble: boolean;
+}) {
   const { t } = useTranslation();
   const dir = useDirectory();
+  return <HelpingTagCore consultation={c} channelId={channelId} inBubble={inBubble} t={t} dir={dir} />;
+}
+
+function HelpingTagCore({
+  consultation: c,
+  channelId,
+  inBubble,
+  t,
+  dir,
+}: {
+  consultation: RunConsultation;
+  channelId: string;
+  inBubble: boolean;
+  t: TFunction;
+  dir: Directory;
+}) {
   const from = agentGrammar(dir.agentById.get(c.agentId)?.name ?? t("mobile.chat.someone"));
   return (
     <>
@@ -1709,13 +1801,21 @@ function PinMark() {
 }
 
 /** People's pills show a count (mine outlined); an agent that reacted shows its face. */
-function Reactions({ message: m, meId, end }: { message: Message; meId: string | null; end: boolean }) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const { colors: c, reducedMotion: reduced } = useTheme();
-  const cached = useReactions(orgId, m.id, false);
-  const toggle = useToggleReaction(orgId, m.id);
-  const pills = reactionPills(cached.data ?? m.reactions, meId);
+function Reactions({
+  message: m,
+  meId,
+  end,
+  cached,
+  env,
+}: {
+  message: Message;
+  meId: string | null;
+  end: boolean;
+  cached: ReactionCount[] | undefined;
+  env: MessageRowEnv;
+}) {
+  const { t, colors: c, reduced } = env;
+  const pills = reactionPills(cached ?? m.reactions, meId);
   const shown = pills.length > 0 && !m.local;
   // A pill someone adds or takes back while the row shows fades and the others slide aside; those there when the row
   // mounts (scrolling to it) just show, and none lingers when the row goes.
@@ -1730,7 +1830,7 @@ function Reactions({ message: m, meId, end }: { message: Message; meId: string |
                   <Animated.View key={`p:${p.reaction}`} {...motion}>
                     {/* The press's own light tap is the toggle's haptic. */}
                     <PressScale
-                      onPress={() => toggle.mutate({ reaction: p.reaction, on: !p.mine })}
+                      onPress={() => env.toggleReaction(m.id, p.reaction, !p.mine)}
                       fill={false}
                       // 30 drawn, 44 to the finger; not sideways, where the next pill is 6 away.
                       hitSlop={REACT_SLOP}
