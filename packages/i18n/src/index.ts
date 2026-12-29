@@ -2,57 +2,42 @@
  * @dougbot/i18n: the UI strings of the web, phone and desktop apps (ADR 0035, ADR 0122).
  * English is the source; pt-BR keeps its TypeScript file (its comments are notes for translators); every other
  * language is a JSON file in `locales/`, filled by `bun run i18n:apply`, and falls back to English per key.
- * Apps load one language at a time through `@dougbot/i18n/load`; this module holds them all (tests, tools).
+ * Apps load one language at a time through `@dougbot/i18n/load`; this module exposes them all lazily on demand.
  */
-import { brandTree } from "./brand";
-import { en } from "./en";
+import type { en as EnTree } from "./en";
+import {
+  brandDefaultText,
+  createLazyLocaleRecord,
+  createLazyTree,
+  getBrandedLocale,
+  getLocaleResource,
+  getRawLocale,
+  isKeptKey,
+} from "./lazy-resources";
 import type { AppLocale } from "./locale";
-import de from "./locales/de.json";
-import es from "./locales/es.json";
-import fr from "./locales/fr.json";
-import id from "./locales/id.json";
-import it from "./locales/it.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
-import nl from "./locales/nl.json";
-import pl from "./locales/pl.json";
-import ru from "./locales/ru.json";
-import tr from "./locales/tr.json";
-import zhHans from "./locales/zh-Hans.json";
-import { fillPluralGaps, type LocaleStrings } from "./plurals";
-import { ptBR } from "./pt-BR";
+import type { LocaleStrings } from "./plurals";
+import type { ptBR as PtBRTree } from "./pt-BR";
 
 export { BRAND_NAME, brandName, brandText, brandTree, setClientProductName, subscribeBrand } from "./brand";
-export { en, type Translations as Strings, type Translations } from "./en";
+export type { Translations as Strings, Translations } from "./en";
 export { fillPluralGaps, type LocaleStrings } from "./plurals";
 export { proactivityEn, proactivityPtBR } from "./proactivity";
-export { ptBR } from "./pt-BR";
+
+/** English source catalog, loaded on first property access so importing `@dougbot/i18n` stays O(1). */
+export const en: typeof EnTree = /* @__PURE__ */ createLazyTree(() => getRawLocale("en") as typeof EnTree);
+
+/** Portuguese (Brazil) catalog, loaded on first property access so importing `@dougbot/i18n` stays O(1). */
+export const ptBR: typeof PtBRTree = /* @__PURE__ */ createLazyTree(() => getRawLocale("pt-BR") as typeof PtBRTree);
 
 /**
- * Every language's strings as written. DougBot: under this instance's name (`brandTree`), so a string merged from the
- * original project that names it reads as ours with no edit to the language files.
+ * Every language's strings as written, loaded and branded lazily per locale. DougBot: under this instance's name
+ * (`brandTree`), so a string merged from the original project that names it reads as ours with no edit to the language files.
  */
-export const STRINGS: Record<AppLocale, LocaleStrings> = /* @__PURE__ */ brandTree({
-  en,
-  "pt-BR": ptBR,
-  es,
-  fr,
-  de,
-  it,
-  nl,
-  ja,
-  ko,
-  "zh-Hans": zhHans,
-  id,
-  tr,
-  pl,
-  ru,
-});
+export const STRINGS: Record<AppLocale, LocaleStrings> = /* @__PURE__ */ createLazyLocaleRecord(getBrandedLocale);
 
-/** i18next resources for every language at once, one namespace (`translation`), plural gaps filled. */
-export const resources = /* @__PURE__ */ Object.fromEntries(
-  Object.entries(STRINGS).map(([code, strings]) => [code, { translation: fillPluralGaps(code as AppLocale, strings) }]),
-) as Record<AppLocale, { translation: LocaleStrings }>;
+/** i18next resources for every language, one namespace (`translation`), lazily materialized per locale with plural gaps filled. */
+export const resources: Record<AppLocale, { translation: LocaleStrings }> =
+  /* @__PURE__ */ createLazyLocaleRecord(getLocaleResource);
 
 const leafAt = (tree: LocaleStrings, key: string): unknown =>
   key
@@ -68,18 +53,47 @@ const numbers: Partial<Record<AppLocale, Intl.NumberFormat>> = {};
  * i18next picks it.
  */
 export function serverText(code: AppLocale, key: string, vars: Record<string, string> = {}): string {
-  const tree = resources[code]?.translation ?? resources.en.translation;
+  const tree = getRawLocale(code) ?? getRawLocale("en");
+  if (!tree) return key;
   const count = Number(vars.count);
   let raw: unknown;
+  let matchedKey = key;
   if (Number.isFinite(count)) {
-    // i18next tries a local zero before the CLDR category (zero belongs to "one" in pt-BR).
-    if (count === 0) raw = leafAt(tree, `${key}_zero`);
-    plurals[code] ??= new Intl.PluralRules(code);
-    raw ??= leafAt(tree, `${key}_${plurals[code].select(count)}`) ?? leafAt(tree, `${key}_other`);
+    // i18next tries a local zero before the CLDR category (zero belongs to "one" in pt-BR, where `fillPluralGaps` fills `_zero` from `_other`).
+    if (count === 0) {
+      const zeroKey = `${key}_zero`;
+      raw = leafAt(tree, zeroKey);
+      if (raw !== undefined) {
+        matchedKey = zeroKey;
+      } else if (code === "pt-BR") {
+        const otherKey = `${key}_other`;
+        const other = leafAt(tree, otherKey);
+        if (typeof other === "string") {
+          raw = other;
+          matchedKey = otherKey;
+        }
+      }
+    }
+    if (raw === undefined) {
+      plurals[code] ??= new Intl.PluralRules(code);
+      const pluralKey = `${key}_${plurals[code].select(count)}`;
+      raw = leafAt(tree, pluralKey);
+      if (raw !== undefined) {
+        matchedKey = pluralKey;
+      } else {
+        const otherKey = `${key}_other`;
+        raw = leafAt(tree, otherKey);
+        if (raw !== undefined) matchedKey = otherKey;
+      }
+    }
   }
-  raw ??= leafAt(tree, key);
+  if (raw === undefined) {
+    raw = leafAt(tree, key);
+    matchedKey = key;
+  }
   if (typeof raw !== "string") return code === "en" ? key : serverText("en", key, vars);
-  return raw.replace(/\{\{\s*(\w+)\s*(,\s*number)?\s*\}\}/g, (m, name: string, format?: string) => {
+  const text = isKeptKey(matchedKey) ? raw : brandDefaultText(raw);
+  return text.replace(/\{\{\s*(\w+)\s*(,\s*number)?\s*\}\}/g, (m, name: string, format?: string) => {
     const value = vars[name];
     if (value === undefined) return m;
     if (format && Number.isFinite(Number(value))) {
