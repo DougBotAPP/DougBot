@@ -73,6 +73,68 @@ import type { MachineSocketData, MachineSockets } from "./machines";
 import { redeemSocketTicket } from "./socket-ticket";
 import type { StreamSocketData, StreamSockets } from "./streams";
 
+const PATH_FALLBACK = new Uint8Array(128);
+for (let c = 0; c <= 0x20; c++) PATH_FALLBACK[c] = 1;
+for (const ch of '"<>\\^`{}') PATH_FALLBACK[ch.charCodeAt(0)] = 1;
+PATH_FALLBACK[127] = 1;
+
+/** Scan a candidate pathname starting at `start` (`rawUrl[start] === "/"`). Returns end index or -1 to fall back to `URL`. */
+function cleanPathEnd(rawUrl: string, start: number): number {
+  const len = rawUrl.length;
+  for (let i = start + 1; i < len; i++) {
+    const c = rawUrl.charCodeAt(i);
+    if (c === 63 /* ? */ || c === 35 /* # */) return i;
+    if (c >= 127 || PATH_FALLBACK[c]) return -1;
+    if (rawUrl.charCodeAt(i - 1) === 47 /* / */) {
+      if (c === 46 /* . */) return -1;
+      if (c === 37 /* % */ && rawUrl.charCodeAt(i + 1) === 50 /* 2 */) {
+        const d2 = rawUrl.charCodeAt(i + 2);
+        if (d2 === 101 /* e */ || d2 === 69 /* E */) return -1;
+      }
+    }
+  }
+  return len;
+}
+
+/**
+ * Fast zero-allocation pathname extractor for `http(s)://` and `ws(s)://` URLs (plus root-relative paths),
+ * falling back to `new URL(rawUrl).pathname` whenever normalization, percent-encoding, or error handling is needed.
+ */
+export function pathnameOf(rawUrl: string): string {
+  const len = rawUrl.length;
+  let hostStart = 0;
+  if (rawUrl.startsWith("http://")) hostStart = 7;
+  else if (rawUrl.startsWith("https://")) hostStart = 8;
+  else if (rawUrl.startsWith("ws://")) hostStart = 5;
+  else if (rawUrl.startsWith("wss://")) hostStart = 6;
+  else if (rawUrl.charCodeAt(0) === 47 /* / */ && rawUrl.charCodeAt(1) !== 47) {
+    const end = cleanPathEnd(rawUrl, 0);
+    if (end === -1) return new URL(rawUrl, "http://localhost").pathname;
+    return end === len ? rawUrl : rawUrl.slice(0, end);
+  } else {
+    return new URL(rawUrl).pathname;
+  }
+
+  let i = hostStart;
+  let pathStart = -1;
+  while (i < len) {
+    const c = rawUrl.charCodeAt(i);
+    if (c === 47 /* / */) {
+      pathStart = i;
+      break;
+    }
+    if (c === 63 /* ? */ || c === 35 /* # */) break;
+    if (c <= 0x20 || c === 92 /* \ */ || c >= 127) return new URL(rawUrl).pathname;
+    i++;
+  }
+  if (i === hostStart) return new URL(rawUrl).pathname;
+  if (pathStart === -1) return "/";
+
+  const pathEnd = cleanPathEnd(rawUrl, pathStart);
+  if (pathEnd === -1) return new URL(rawUrl).pathname;
+  return pathEnd === pathStart + 1 ? "/" : rawUrl.slice(pathStart, pathEnd);
+}
+
 /**
  * WebSocket endpoint `GET /api/ws?orgId=<uuid>` (docs/adr/0010-realtime.md).
  *
@@ -956,7 +1018,7 @@ export function createRealtime(deps: RealtimeDeps) {
       server: Bun.Server<SocketData>,
       next: (req: Request) => Response | Promise<Response>,
     ): Response | Promise<Response | undefined> | undefined {
-      const path = new URL(req.url).pathname;
+      const path = pathnameOf(req.url);
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
       // The house voice and Gemini Live share this relay, and a server may have only one of them.

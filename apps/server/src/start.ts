@@ -189,7 +189,7 @@ import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push
 import { createLiveSockets } from "./realtime/live";
 import { createMachineSockets } from "./realtime/machines";
 import { createStreamSockets } from "./realtime/streams";
-import { createRealtime, type SocketData } from "./realtime/ws";
+import { createRealtime, pathnameOf, type SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
@@ -1240,12 +1240,13 @@ async function boot(
           // or socket of the workspace is ever at it.
           if (appsSite.ownsHost(req)) return appsSite.fetch(req);
           // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
-          const pathname = new URL(req.url).pathname;
-          if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
-            srv.timeout(req, 0);
+          if (req.method === "POST") {
+            const pathname = pathnameOf(req.url);
+            if (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname)) srv.timeout(req, 0);
+          } else if (req.method === "PUT") {
+            // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
+            if (MACHINE_UPLOAD_PATH.test(pathnameOf(req.url))) srv.timeout(req, 0);
           }
-          // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
-          if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
           return publicTunnel?.guard(req) ?? ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
         },
         websocket: realtime.websocket,
