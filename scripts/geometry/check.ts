@@ -184,10 +184,12 @@ export function writeFrame(out: string, css: string, reverse: string) {
   for (const file of ["rules.js", "fixture-a.css", "fixture-b.css"]) copyFileSync(join(HERE, file), join(out, file));
   const links = (sheets: string[]) => sheets.map((href) => `<link rel="stylesheet" href="${href}">`).join("");
   // Layout only: no motion mid-measure, and scrollbars don't take width differently per machine.
-  const frame = (sheets: string[]) =>
-    `<!doctype html><html lang="pt-BR" data-theme="light" data-pointer><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}</style><script src="rules.js"></script></head><body></body></html>`;
+  // `frame-rev.html` only runs `styles()`/`styleOf()`/`layers()` (never `detect()`), so pinning
+  // `content-visibility: visible !important` once avoids per-layout style invalidation thrash.
+  const frame = (sheets: string[], reverseTab = false) =>
+    `<!doctype html><html lang="pt-BR" data-theme="light" data-pointer${reverseTab ? ' data-geo-rev="1"' : ""}><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}${reverseTab ? "*{content-visibility:visible!important}" : ""}</style><script src="rules.js"></script></head><body></body></html>`;
   writeFileSync(join(out, "frame.html"), frame([css, "fixture-a.css", "fixture-b.css"]));
-  writeFileSync(join(out, "frame-rev.html"), frame(["fixture-b.css", "fixture-a.css", reverse]));
+  writeFileSync(join(out, "frame-rev.html"), frame(["fixture-b.css", "fixture-a.css", reverse], true));
   return { url: `file://${join(out, "frame.html")}`, reverse: `file://${join(out, "frame-rev.html")}` };
 }
 
@@ -261,13 +263,28 @@ export async function openTab(send: Send, url: string) {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "evaluate failed");
     return r.result.value;
   };
-  for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
-    await Bun.sleep(50);
+  for (let i = 0; i < 1000 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
+    await Bun.sleep(10);
   }
+  let lastWidth = -1;
+  let lastHeight = -1;
+  let lastTouch: boolean | undefined;
   const resize = async (width: number, height = HEIGHT) => {
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    if (width !== lastWidth || height !== lastHeight) {
+      await send(
+        "Emulation.setDeviceMetricsOverride",
+        { width, height, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      );
+      lastWidth = width;
+      lastHeight = height;
+    }
     // Below the desktop width a screen is on a phone, whose touch sizes the kit grows controls to.
-    await send("Emulation.setTouchEmulationEnabled", { enabled: width < 640, maxTouchPoints: 1 }, sessionId);
+    const touch = width < 640;
+    if (touch !== lastTouch) {
+      await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 }, sessionId);
+      lastTouch = touch;
+    }
   };
   return { run, resize, send: (method: string, params: object = {}) => send(method, params, sessionId) };
 }
@@ -490,11 +507,13 @@ async function main() {
   console.log(`Measuring ${measured} of ${selected.length} layouts with ${BROWSERS} browsers`);
 
   const out = mkdtempSync(join(tmpdir(), "geometry-"));
-  const browsers = await Promise.all(
-    Array.from({ length: BROWSERS }, (_, i) => launch(findChrome(), join(out, `profile-${i}`))),
-  );
+  const [browsers, css, reverseCss] = await Promise.all([
+    Promise.all(Array.from({ length: BROWSERS }, (_, i) => launch(findChrome(), join(out, `profile-${i}`)))),
+    bundleCss(out),
+    bundleCss(out, "reverse"),
+  ]);
   try {
-    const frames = writeFrame(out, await bundleCss(out), await bundleCss(out, "reverse"));
+    const frames = writeFrame(out, css, reverseCss);
     // Each browser lays a screen out twice: in the app's CSS order and in the reverse one, for `cascadeorder`.
     const pairs = await Promise.all(
       browsers.map(async (b) => [await openTab(b.send, frames.url), await openTab(b.send, frames.reverse)] as const),
@@ -503,21 +522,30 @@ async function main() {
 
     let completed = 0;
     const hits: Hit[] = [];
+    const WIDTHS_REV = [...WIDTHS].reverse();
     await Promise.all(
       pairs.map(async ([tab, reverse]) => {
+        let lastTextSize = "";
+        let screenIndex = 0;
         for (let name = queue.pop(); name; name = queue.pop()) {
           const raw = read(name);
           const cut = raw.indexOf("-->");
           const { screen } = JSON.parse(raw.slice(4, cut)) as { screen: string };
           const load = `geometry.load(${JSON.stringify(raw.slice(cut + 4))})`;
           await Promise.all([tab.run(load), reverse.run(load)]);
-          for (const width of WIDTHS) {
+          // Alternate width traversal order across consecutive screens so each screen starts at the width the previous
+          // screen finished at, cutting Chromium device-metric resizes by ~1/3 and touch-emulation toggles in half.
+          const widths = screenIndex++ % 2 === 0 ? WIDTHS : WIDTHS_REV;
+          for (const width of widths) {
             for (const size of ["", ...(raw.includes("ac-msg") ? textSizes : [])]) {
-              await tab.run(
-                size
-                  ? `document.documentElement.dataset.textSize = ${JSON.stringify(size)}`
-                  : "delete document.documentElement.dataset.textSize",
-              );
+              if (size !== lastTextSize) {
+                await tab.run(
+                  size
+                    ? `document.documentElement.dataset.textSize = ${JSON.stringify(size)}`
+                    : "delete document.documentElement.dataset.textSize",
+                );
+                lastTextSize = size;
+              }
               // The two CSS orders at the default text size, both tabs at this width, before `findingsAt` may leave
               // the tab taller than its twin.
               if (!size) {
