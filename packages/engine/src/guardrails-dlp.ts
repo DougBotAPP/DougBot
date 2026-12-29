@@ -252,6 +252,26 @@ function termRegex(terms: string[]): RegExp | null {
   return new RegExp(parts.join("|"), "giu");
 }
 
+const termRegexCache = new WeakMap<readonly string[], { snapshot: unknown[]; regex: RegExp | null }>();
+
+/** Compiles `customTerms` once per unchanged array reference; any in-place mutation invalidates immediately. */
+function cachedTermRegex(terms: readonly string[]): RegExp | null {
+  const cached = termRegexCache.get(terms);
+  if (cached && cached.snapshot.length === terms.length) {
+    let same = true;
+    for (let i = 0; i < terms.length; i++) {
+      if (cached.snapshot[i] !== terms[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return cached.regex;
+  }
+  const regex = termRegex(cleanTerms(terms));
+  termRegexCache.set(terms, { snapshot: [...terms], regex });
+  return regex;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Masking
 // ---------------------------------------------------------------------------------------------------------------
@@ -292,31 +312,65 @@ export function dlpActive(config: DlpConfig): boolean {
   if (config.mode === "off") return false;
   const d = config.detectors;
   return (
-    d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey || cleanTerms(config.customTerms).length > 0
+    d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey || cachedTermRegex(config.customTerms) !== null
   );
 }
 
-/** Every enabled detector's matches, overlaps settled by `DLP_DETECTORS`' order, sorted by position. */
-function findSpans(text: string, config: DlpConfig): Span[] {
-  const d = config.detectors;
-  const byDetector: Partial<Record<DlpDetectorId, Span[]>> = {};
-  const terms = termRegex(cleanTerms(config.customTerms));
-  if (terms) byDetector.customTerm = spansOf(terms, text, "customTerm");
-  if (d.pixKey) byDetector.pixKey = pixSpans(text);
-  if (d.email) byDetector.email = spansOf(EMAIL_RE, text, "email");
-  if (d.cnpj) byDetector.cnpj = spansOf(CNPJ_RE, text, "cnpj", (raw) => isValidCnpj(onlyDigits(raw)));
-  if (d.cpf) byDetector.cpf = spansOf(CPF_RE, text, "cpf", (raw) => isValidCpf(onlyDigits(raw)));
-  if (d.creditCard) byDetector.creditCard = spansOf(CARD_RE, text, "creditCard", (raw) => isValidLuhn(onlyDigits(raw)));
-  if (d.phoneBr) byDetector.phoneBr = spansOf(PHONE_RE, text, "phoneBr");
-
-  const taken: Span[] = [];
-  for (const id of DLP_DETECTORS) {
-    for (const span of byDetector[id] ?? []) {
-      if (taken.some((t) => span.start < t.end && t.start < span.end)) continue;
-      taken.push(span);
+/**
+ * Merges a lower-priority detector's sorted, non-overlapping spans into `taken` (also sorted and non-overlapping):
+ * any candidate overlapping an existing span is dropped, and the result stays sorted by `start`.
+ */
+function mergeSpans(taken: Span[], candidates: Span[]): Span[] {
+  if (candidates.length === 0) return taken;
+  if (taken.length === 0) return candidates;
+  const merged: Span[] = [];
+  let ti = 0;
+  let ci = 0;
+  while (ti < taken.length && ci < candidates.length) {
+    const t = taken[ti] as Span;
+    const c = candidates[ci] as Span;
+    if (t.end <= c.start) {
+      merged.push(t);
+      ti++;
+    } else if (c.end <= t.start) {
+      merged.push(c);
+      ci++;
+    } else {
+      // Overlap: `taken` comes from a higher-priority detector and wins.
+      ci++;
     }
   }
-  return taken.sort((a, b) => a.start - b.start);
+  while (ti < taken.length) merged.push(taken[ti++] as Span);
+  while (ci < candidates.length) merged.push(candidates[ci++] as Span);
+  return merged;
+}
+
+/** Every enabled detector's matches, overlaps settled by `DLP_DETECTORS`' order, sorted by position. */
+function findSpans(text: string, config: DlpConfig, customTermsRe: RegExp | null): Span[] {
+  const d = config.detectors;
+  // Detectors run strictly in `DLP_DETECTORS` priority order so each merge keeps higher-priority spans.
+  let taken: Span[] = [];
+  if (customTermsRe) taken = mergeSpans(taken, spansOf(customTermsRe, text, "customTerm"));
+  if (d.pixKey) taken = mergeSpans(taken, pixSpans(text));
+  if (d.email) taken = mergeSpans(taken, spansOf(EMAIL_RE, text, "email"));
+  if (d.cnpj)
+    taken = mergeSpans(
+      taken,
+      spansOf(CNPJ_RE, text, "cnpj", (raw) => isValidCnpj(onlyDigits(raw))),
+    );
+  if (d.cpf)
+    taken = mergeSpans(
+      taken,
+      spansOf(CPF_RE, text, "cpf", (raw) => isValidCpf(onlyDigits(raw))),
+    );
+  if (d.creditCard) {
+    taken = mergeSpans(
+      taken,
+      spansOf(CARD_RE, text, "creditCard", (raw) => isValidLuhn(onlyDigits(raw))),
+    );
+  }
+  if (d.phoneBr) taken = mergeSpans(taken, spansOf(PHONE_RE, text, "phoneBr"));
+  return taken;
 }
 
 /** Findings gathered across texts: a count and distinct masked samples per detector. */
@@ -339,8 +393,9 @@ class FindingTally {
   }
 }
 
-function redactInto(text: string, config: DlpConfig, tally: FindingTally): string {
-  const spans = findSpans(text, config);
+function redactInto(text: string, config: DlpConfig, customTermsRe: RegExp | null, tally: FindingTally): string {
+  if (!text) return text;
+  const spans = findSpans(text, config, customTermsRe);
   if (spans.length === 0) return text;
   let out = "";
   let at = 0;
@@ -354,9 +409,14 @@ function redactInto(text: string, config: DlpConfig, tally: FindingTally): strin
 
 /** One text's sensitive data: findings (masked samples only) and the text with each match replaced by its placeholder. */
 export function scanDlpText(text: string, config: DlpConfig): DlpScanResult {
-  if (!dlpActive(config) || !text) return { matched: false, findings: [], redacted: text };
+  if (config.mode === "off" || !text) return { matched: false, findings: [], redacted: text };
+  const d = config.detectors;
+  const customTermsRe = cachedTermRegex(config.customTerms);
+  if (!(d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey || customTermsRe)) {
+    return { matched: false, findings: [], redacted: text };
+  }
   const tally = new FindingTally();
-  const redacted = redactInto(text, config, tally);
+  const redacted = redactInto(text, config, customTermsRe, tally);
   const findings = tally.findings();
   return { matched: findings.length > 0, findings, redacted };
 }
@@ -372,11 +432,16 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * are kept as they are.
  */
 export function scanDlpInput(input: Record<string, unknown>, config: DlpConfig): DlpInputScanResult {
-  if (!dlpActive(config)) return { matched: false, findings: [], redactedInput: input };
+  if (config.mode === "off") return { matched: false, findings: [], redactedInput: input };
+  const d = config.detectors;
+  const customTermsRe = cachedTermRegex(config.customTerms);
+  if (!(d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey || customTermsRe)) {
+    return { matched: false, findings: [], redactedInput: input };
+  }
   const tally = new FindingTally();
 
   const walk = (value: unknown, depth: number): unknown => {
-    if (typeof value === "string") return redactInto(value, config, tally);
+    if (typeof value === "string") return redactInto(value, config, customTermsRe, tally);
     if (!Array.isArray(value) && !isPlainObject(value)) return value;
     if (depth >= DLP_MAX_DEPTH) {
       let json: string;
@@ -385,7 +450,7 @@ export function scanDlpInput(input: Record<string, unknown>, config: DlpConfig):
       } catch {
         return value;
       }
-      const redacted = redactInto(json, config, tally);
+      const redacted = redactInto(json, config, customTermsRe, tally);
       return redacted === json ? value : redacted;
     }
     if (Array.isArray(value)) return value.map((v) => walk(v, depth + 1));
@@ -509,11 +574,13 @@ export function shouldScanToolForDlp(
 // Domain policy
 // ---------------------------------------------------------------------------------------------------------------
 
-const LABEL = /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/;
+const HOST_RE = /^(?:(?!-)[a-z0-9_-]{1,63}(?<!-)\.)*(?!-)[a-z0-9_-]{1,63}(?<!-)$/;
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//;
+const CUT_RE = /[/?#]/;
+const DIGITS_ONLY_RE = /^\d*$/;
 
 function validHost(host: string): boolean {
-  if (!host || host.length > 253) return false;
-  return host.split(".").every((label) => LABEL.test(label));
+  return host.length > 0 && host.length <= 253 && HOST_RE.test(host);
 }
 
 /**
@@ -524,16 +591,92 @@ function validHost(host: string): boolean {
 export function normalizeDomainPattern(raw: string): string | null {
   let s = (typeof raw === "string" ? raw : "").trim().toLowerCase();
   if (!s) return null;
-  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^\/\//, "");
-  s = s.split(/[/?#]/, 1)[0] ?? "";
+  if (s.includes("://")) s = s.replace(SCHEME_RE, "");
+  if (s.startsWith("//")) s = s.slice(2);
+  const cut = s.search(CUT_RE);
+  if (cut >= 0) s = s.slice(0, cut);
   const at = s.lastIndexOf("@");
   if (at >= 0) s = s.slice(at + 1);
   if (s.startsWith("[")) return null;
-  s = s.replace(/:\d*$/, "").replace(/\.$/, "");
+  const colon = s.lastIndexOf(":");
+  if (colon >= 0 && DIGITS_ONLY_RE.test(s.slice(colon + 1))) s = s.slice(0, colon);
+  if (s.endsWith(".")) s = s.slice(0, -1);
   const wild = s.startsWith("*.");
   const host = wild ? s.slice(2) : s;
   if (!validHost(host)) return null;
   return wild ? `*.${host}` : host;
+}
+
+interface CompiledDomainRules {
+  rules: string[];
+  /** Plain rule -> earliest index in `rules`. */
+  exact: Map<string, number>;
+  /** Plain rule or wildcard base (`*.x` -> `x`) -> earliest index in `rules`. */
+  suffix: Map<string, number>;
+}
+
+const domainRulesCache = new WeakMap<readonly string[], { snapshot: unknown[]; compiled: CompiledDomainRules }>();
+
+function compileDomainRules(list: readonly string[]): CompiledDomainRules {
+  const cached = domainRulesCache.get(list);
+  if (cached && cached.snapshot.length === list.length) {
+    let same = true;
+    for (let i = 0; i < list.length; i++) {
+      if (cached.snapshot[i] !== list[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return cached.compiled;
+  }
+  const rules: string[] = [];
+  const exact = new Map<string, number>();
+  const suffix = new Map<string, number>();
+  for (const raw of list) {
+    const p = normalizeDomainPattern(raw);
+    if (p === null) continue;
+    const idx = rules.length;
+    rules.push(p);
+    if (p.startsWith("*.")) {
+      const base = p.slice(2);
+      if (!suffix.has(base)) suffix.set(base, idx);
+    } else {
+      if (!exact.has(p)) exact.set(p, idx);
+      if (!suffix.has(p)) suffix.set(p, idx);
+    }
+  }
+  const compiled = { rules, exact, suffix };
+  domainRulesCache.set(list, { snapshot: [...list], compiled });
+  return compiled;
+}
+
+/** First matching normalized rule for `host`, preserving `policy.list` order; null when no rule matches. */
+function findMatchingDomainRule(host: string, compiled: CompiledDomainRules): string | null {
+  if (compiled.rules.length === 0) return null;
+  const h = normalizeDomainPattern(host);
+  if (!h || h.startsWith("*.")) return null;
+  let best = compiled.exact.get(h) ?? Number.POSITIVE_INFINITY;
+  let dot = h.indexOf(".");
+  while (dot !== -1) {
+    const idx = compiled.suffix.get(h.slice(dot + 1));
+    if (idx !== undefined && idx < best) best = idx;
+    dot = h.indexOf(".", dot + 1);
+  }
+  return best < compiled.rules.length ? (compiled.rules[best] as string) : null;
+}
+
+/** Whether any rule in `compiled` matches `host`. */
+function matchesCompiledDomainRules(host: string, compiled: CompiledDomainRules): boolean {
+  if (compiled.rules.length === 0) return false;
+  const h = normalizeDomainPattern(host);
+  if (!h || h.startsWith("*.")) return false;
+  if (compiled.exact.has(h)) return true;
+  let dot = h.indexOf(".");
+  while (dot !== -1) {
+    if (compiled.suffix.has(h.slice(dot + 1))) return true;
+    dot = h.indexOf(".", dot + 1);
+  }
+  return false;
 }
 
 /**
@@ -609,22 +752,22 @@ export interface DomainVerdict {
  */
 export function checkDomainPolicy(urls: string[], policy: DomainPolicy): DomainVerdict {
   if (policy.mode === "off" || urls.length === 0) return { allowed: true };
-  const rules = policy.list.map(normalizeDomainPattern).filter((p): p is string => p !== null);
+  const compiled = compileDomainRules(policy.list);
   for (const url of urls) {
     if (url.trim().toLowerCase() === "about:blank") continue;
     const host = hostOf(url);
     if (policy.mode === "denylist") {
       if (!host) continue;
-      const rule = rules.find((r) => domainMatchesPattern(host, r));
+      const rule = findMatchingDomainRule(host, compiled);
       if (rule) return { allowed: false, blockedDomain: host, reason: `domain ${host} is blocked (rule ${rule})` };
       continue;
     }
     if (!host) return { allowed: false, blockedDomain: url, reason: "address without a readable domain" };
-    if (!rules.some((r) => domainMatchesPattern(host, r))) {
+    if (!matchesCompiledDomainRules(host, compiled)) {
       return {
         allowed: false,
         blockedDomain: host,
-        reason: rules.length === 0 ? "no domain is allowed yet" : `domain ${host} is not on the allowed list`,
+        reason: compiled.rules.length === 0 ? "no domain is allowed yet" : `domain ${host} is not on the allowed list`,
       };
     }
   }
@@ -720,11 +863,10 @@ function sendsWhatsApp(toolName: string): boolean {
  * Whether a number falls under a rule: the same digits, or the rule is a prefix of the number (`55` covers every
  * Brazilian number, `5511` São Paulo's). A rule with fewer than 2 digits never matches.
  */
-function phoneMatches(number: string, rule: string): boolean {
-  const r = normalizePhoneTarget(rule);
+function normalizedPhoneMatches(number: string, normalizedRule: string): boolean {
   // A group falls only under its own address, and a number rule never names a group.
-  if (isGroupTarget(number) || isGroupTarget(r)) return number === r;
-  return r.length >= 2 && number.startsWith(r);
+  if (isGroupTarget(number) || isGroupTarget(normalizedRule)) return number === normalizedRule;
+  return normalizedRule.length >= 2 && number.startsWith(normalizedRule);
 }
 
 export interface OutboundPolicy {
@@ -754,11 +896,11 @@ export function checkOutboundPolicy(
   policy: OutboundPolicy,
 ): OutboundVerdict {
   const { emails, phones } = extractOutboundRecipients(toolName, scope, input);
-  if (policy.emailDomainsMode !== "off" && sendsEmail(toolName, scope)) {
-    const rules = policy.emailDomains.map(normalizeDomainPattern).filter((p): p is string => p !== null);
+  if (policy.emailDomainsMode !== "off" && sendsEmail(toolName, scope) && emails.length > 0) {
+    const compiled = compileDomainRules(policy.emailDomains);
     for (const email of emails) {
       const domain = email.slice(email.lastIndexOf("@") + 1);
-      const listed = rules.some((r) => domainMatchesPattern(domain, r));
+      const listed = matchesCompiledDomainRules(domain, compiled);
       if (policy.emailDomainsMode === "denylist" && listed) {
         return { allowed: false, kind: "email", target: email, reason: `email domain ${domain} is blocked` };
       }
@@ -767,9 +909,10 @@ export function checkOutboundPolicy(
       }
     }
   }
-  if (policy.whatsappMode !== "off" && sendsWhatsApp(toolName)) {
+  if (policy.whatsappMode !== "off" && sendsWhatsApp(toolName) && phones.length > 0) {
+    const normalizedRules = policy.whatsappNumbers.map(normalizePhoneTarget);
     for (const number of phones) {
-      const listed = policy.whatsappNumbers.some((r) => phoneMatches(number, r));
+      const listed = normalizedRules.some((r) => normalizedPhoneMatches(number, r));
       if (policy.whatsappMode === "denylist" && listed) {
         return { allowed: false, kind: "whatsapp", target: number, reason: `number ${number} is blocked` };
       }

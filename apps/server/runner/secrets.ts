@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentScope, MachineReplies, SecretRequest } from "@dougbot/adapters/machine-protocol";
 import {
+  createSecretRedactor,
   generateSecretKeyPair,
   isReservedSecretName,
   openSecret,
-  redactSecrets,
   SECRET_NAME,
 } from "@dougbot/adapters/secret-box";
 import { originOf } from "./browser";
@@ -88,9 +89,80 @@ async function readRawStore(dir: string): Promise<Stored[]> {
 
 const isSite = (s: Stored | undefined) => s?.target?.kind === "site";
 
+interface CachedStore {
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+  secrets: readonly Stored[];
+  values: { name: string; value: string }[];
+  hold: number;
+  redact: (text: string) => string;
+}
+
+const EMPTY_STORE: Pick<CachedStore, "secrets" | "values" | "hold" | "redact"> = {
+  secrets: [],
+  values: [],
+  hold: 0,
+  redact: (text: string) => text,
+};
+
+const storeCache = new Map<string, CachedStore>();
+const storeGen = new Map<string, number>();
+
+function bumpStoreGen(dir: string) {
+  storeCache.delete(dir);
+  storeGen.set(dir, (storeGen.get(dir) ?? 0) + 1);
+}
+
+/**
+ * The kept values (never a site's, even one an older runner wrote before `purgeSitesLocked`), cached in memory and
+ * validated against `store.json`'s stat metadata so external writes on disk are picked up immediately.
+ */
+async function readStoreCached(dir: string): Promise<Pick<CachedStore, "secrets" | "values" | "hold" | "redact">> {
+  const file = path.join(dir, "store.json");
+  let st: { ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
+  try {
+    st = statSync(file, { bigint: true });
+  } catch (err) {
+    if (errnoCode(err) === "ENOENT") {
+      storeCache.delete(dir);
+      return EMPTY_STORE;
+    }
+    throw err;
+  }
+  const cached = storeCache.get(dir);
+  if (
+    cached &&
+    cached.ino === st.ino &&
+    cached.size === st.size &&
+    cached.mtimeNs === st.mtimeNs &&
+    cached.ctimeNs === st.ctimeNs
+  ) {
+    return cached;
+  }
+  const gen = storeGen.get(dir) ?? 0;
+  const secrets = (await readRawStore(dir)).filter((s) => !isSite(s));
+  const values = secrets.map((s) => ({ name: s.name, value: s.value }));
+  const hold = values.length > 0 ? Math.max(0, ...values.map((s) => s.value.length - 1)) : 0;
+  const redact = createSecretRedactor(values);
+  const entry: CachedStore = {
+    ino: st.ino,
+    size: st.size,
+    mtimeNs: st.mtimeNs,
+    ctimeNs: st.ctimeNs,
+    secrets,
+    values,
+    hold,
+    redact,
+  };
+  if ((storeGen.get(dir) ?? 0) === gen) storeCache.set(dir, entry);
+  return entry;
+}
+
 /** The kept values: never a site's, even one an older runner wrote there before `purgeSitesLocked` removed it. */
-async function readStore(dir: string): Promise<Stored[]> {
-  return (await readRawStore(dir)).filter((s) => !isSite(s));
+async function readStore(dir: string): Promise<readonly Stored[]> {
+  return (await readStoreCached(dir)).secrets;
 }
 
 /** Folders whose `store.json` this process already rid of site secrets. */
@@ -127,10 +199,12 @@ export async function dropStoredSiteSecrets(root: string): Promise<void> {
 
 /** Written whole, then renamed: a crash never leaves half a file. */
 async function writeStore(dir: string, secrets: Stored[]) {
+  bumpStoreGen(dir);
   const file = path.join(dir, "store.json");
   const tmp = `${file}.${process.pid}.tmp`;
   await writeFile(tmp, JSON.stringify({ secrets }), { mode: 0o600 });
   await rename(tmp, file);
+  bumpStoreGen(dir);
 }
 
 const keyFile = (dir: string, requestId: string) => {
@@ -571,12 +645,14 @@ export async function agentSecrets(root: string | undefined, agent: AgentScope |
   if (!agent) return null;
   const dir = root ? dirOf(root, agent) : null;
   if (dir) purgeSoon(dir);
-  const secrets = dir ? await readStore(dir).catch(() => [] as Stored[]) : [];
-  const values: { name: string; value: string }[] = [
-    ...secrets.map((s) => ({ name: s.name, value: s.value })),
-    ...(dir ? runnerVault.sitesOf(dir) : []).flatMap((s) => (s.value ? [{ name: s.name, value: s.value }] : [])),
-    ...runnerVault.armedOf(String(agent.id ?? "")),
-  ];
+  const stored = dir ? await readStoreCached(dir).catch(() => EMPTY_STORE) : EMPTY_STORE;
+  const secrets = stored.secrets;
+  const extraSites = dir
+    ? runnerVault.sitesOf(dir).flatMap((s) => (s.value ? [{ name: s.name, value: s.value }] : []))
+    : [];
+  const extraArmed = runnerVault.armedOf(String(agent.id ?? ""));
+  const hasExtra = extraSites.length > 0 || extraArmed.length > 0;
+  const values = hasExtra ? [...stored.values, ...extraSites, ...extraArmed] : stored.values;
   const lines = coAuthorLines(agent);
   const hooks = root && lines.length > 0 ? coAuthorHooks(path.join(path.dirname(root), "git-hooks")) : null;
   // ADR 0237: while this computer borrows a person's internet, the agent's programs go out through its proxy.
@@ -589,8 +665,8 @@ export async function agentSecrets(root: string | undefined, agent: AgentScope |
   return {
     env,
     files: secrets.flatMap((s) => (s.target.kind === "file" ? [s.target.path] : [])),
-    hold: Math.max(0, ...values.map((s) => s.value.length - 1)),
-    redact: (text: string) => redactSecrets(text, values),
+    hold: hasExtra ? Math.max(0, ...values.map((s) => s.value.length - 1)) : stored.hold,
+    redact: hasExtra ? createSecretRedactor(values) : stored.redact,
   };
 }
 

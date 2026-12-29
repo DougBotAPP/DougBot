@@ -10,7 +10,7 @@ import {
   type LocalMcpTurn,
   localMcpNameOk,
 } from "@dougbot/adapters/machine-protocol";
-import { parseSecretBox, redactSecrets } from "@dougbot/adapters/secret-box";
+import { createSecretRedactor, parseSecretBox } from "@dougbot/adapters/secret-box";
 import { readSmallJson } from "./json-file";
 import { type ChildProcess, spawn } from "./spawn";
 import { type RunnerVault, VaultOpening } from "./vault";
@@ -203,7 +203,7 @@ export function hidden(secrets: { name: string; value: string }[]) {
     const escaped = JSON.stringify(s.value).slice(1, -1);
     return escaped === s.value ? [s] : [s, { name: s.name, value: escaped }];
   });
-  return (text: string) => redactSecrets(text, all);
+  return createSecretRedactor(all);
 }
 
 /**

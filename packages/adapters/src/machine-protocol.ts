@@ -5584,6 +5584,11 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
   } catch {
     return null;
   }
+  return parseRunnerFrameObject(f);
+}
+
+/** Validates an already-parsed JSON value as a runner frame; null when it isn't one. */
+export function parseRunnerFrameObject(f: unknown): RunnerFrame | null {
   if (!isObject(f)) return null;
   switch (f.type) {
     case "hello": {

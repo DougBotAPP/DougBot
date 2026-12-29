@@ -32,26 +32,43 @@ export function publicAddress(ip: string): boolean {
   );
 }
 
+const OWN_NETWORK_TTL_MS = 5_000;
+let cachedOwnNetwork: { list: BlockList; expiresAt: number } | null = null;
+
+function buildOwnNetworkList(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): BlockList {
+  const own = new BlockList();
+  for (const addrs of Object.values(interfaces)) {
+    if (!addrs) continue;
+    for (const a of addrs) {
+      const [net, prefix] = a?.cidr?.split("/") ?? [];
+      if (!net || !prefix) continue;
+      try {
+        own.addSubnet(net, Number(prefix), net.includes(":") ? "ipv6" : "ipv4");
+      } catch {
+        // An address the list can't hold is no network to keep out.
+      }
+    }
+  }
+  return own;
+}
+
 /**
  * Whether `ip` is on one of this computer's own networks (an interface's subnet). `publicAddress` lets a global IPv6
  * address through, yet devices at home have those too (the router is often the prefix's `::1`), as can a LAN with
  * public IPv4 addresses: a connection lent to others never reaches those.
  */
-export function onOwnNetwork(
-  ip: string,
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
-): boolean {
+export function onOwnNetwork(ip: string, interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>): boolean {
   const family = isIP(ip);
   if (!family) return false;
-  const own = new BlockList();
-  for (const a of Object.values(interfaces).flat()) {
-    const [net, prefix] = a?.cidr?.split("/") ?? [];
-    if (!net || !prefix) continue;
-    try {
-      own.addSubnet(net, Number(prefix), net.includes(":") ? "ipv6" : "ipv4");
-    } catch {
-      // An address the list can't hold is no network to keep out.
+  let own: BlockList;
+  if (interfaces !== undefined) {
+    own = buildOwnNetworkList(interfaces);
+  } else {
+    const now = Date.now();
+    if (!cachedOwnNetwork || now >= cachedOwnNetwork.expiresAt) {
+      cachedOwnNetwork = { list: buildOwnNetworkList(networkInterfaces()), expiresAt: now + OWN_NETWORK_TTL_MS };
     }
+    own = cachedOwnNetwork.list;
   }
   return own.check(ip, family === 6 ? "ipv6" : "ipv4");
 }

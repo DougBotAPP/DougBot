@@ -148,9 +148,12 @@ export async function pushPath(opts: PushOptions): Promise<MachineReplies["push"
   const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init));
   let res: Response;
   try {
+    // Only pace direct HTTP PUTs (`inPieces` works around pasta dropping large bodies); custom links (`opts.fetch`,
+    // such as the system-mode worker link) chunk the bytes themselves without the pasta pause.
+    const body = !opts.fetch && bytes.byteLength > PIECE ? inPieces(bytes) : bytes;
     res = await doFetch(url, {
       method: "PUT",
-      body: (bytes.byteLength > PIECE ? inPieces(bytes) : bytes) as unknown as RequestInit["body"],
+      body: body as unknown as RequestInit["body"],
       headers: {
         authorization: `Bearer ${opts.token}`,
         "content-type": contentType,
