@@ -5,7 +5,7 @@
  *   bun scripts/refresh-feed.ts <latest.yml> <folder with the builds> <file>
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** The manifest's text with `url`'s entry saying `sha512` and `size`; throws when the entry isn't there. */
@@ -26,13 +26,20 @@ export function refreshEntry(text: string, url: string, sha512: string, size: nu
   return lines.join("\n");
 }
 
+/** Streams `path` through SHA-512 without buffering the full file in RAM. */
+export async function fileDigest(path: string): Promise<{ sha512: string; size: number }> {
+  const size = statSync(path).size;
+  const hash = createHash("sha512");
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return { sha512: hash.digest("base64"), size };
+}
+
 if (import.meta.main) {
   const [yml, dir, file] = process.argv.slice(2);
   if (!yml || !dir || !file) {
     console.error("usage: refresh-feed.ts <latest.yml> <dir> <file>");
     process.exit(2);
   }
-  const bytes = readFileSync(join(dir, file));
-  const digest = createHash("sha512").update(bytes).digest("base64");
-  writeFileSync(yml, refreshEntry(readFileSync(yml, "utf8"), file, digest, bytes.length));
+  const { sha512, size } = await fileDigest(join(dir, file));
+  writeFileSync(yml, refreshEntry(readFileSync(yml, "utf8"), file, sha512, size));
 }

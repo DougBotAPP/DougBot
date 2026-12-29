@@ -16,6 +16,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { createCdpClient } from "./smoke-boot";
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const [runnerArg, nativeArg, programArg] = process.argv.slice(2);
 if (!runnerArg || !nativeArg) {
@@ -87,8 +89,10 @@ const server = Bun.spawn(
   },
 );
 
+const cdp = createCdpClient(10_000);
 const profiles: string[] = [];
 const cleanup = async () => {
+  cdp.closeAll();
   try {
     server.stdin.end();
   } catch {
@@ -177,44 +181,14 @@ async function pages(port: number): Promise<Target[]> {
   }
 }
 
-async function evaluate(target: Target, expression: string): Promise<unknown> {
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise<void>((open, bad) => {
-    socket.onopen = () => open();
-    socket.onerror = () => bad(new Error("socket"));
-  });
-  return await new Promise<unknown>((done) => {
-    const timer = setTimeout(() => done("(timed out)"), 10_000);
-    socket.onmessage = (message) => {
-      const answer = JSON.parse(String(message.data)) as {
-        id: number;
-        result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
-      };
-      if (answer.id !== 1) return;
-      clearTimeout(timer);
-      socket.close();
-      done(
-        answer.result?.exceptionDetails
-          ? `(exception) ${answer.result.exceptionDetails.text}`
-          : answer.result?.result?.value,
-      );
-    };
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: "Runtime.evaluate",
-        params: { expression, awaitPromise: true, returnByValue: true },
-      }),
-    );
-  });
-}
+const evaluate = (target: Target, expression: string) => cdp.evaluate(target, expression);
 
 async function waitFor<T>(what: string, find: () => Promise<T | null | false>, ms = 60_000): Promise<T | null> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
     const found = await find();
     if (found) return found;
-    await sleep(500);
+    await sleep(200);
   }
   check(false, `${what} (timed out)`);
   return null;
@@ -276,7 +250,8 @@ async function quit(run: Run): Promise<boolean> {
   const gone = new Promise<boolean>((done) => run.child.once("exit", () => done(true)));
   // The menu bar's popover is made a moment after start: wait for it, as a person's click would.
   let asked = false;
-  for (let attempt = 0; attempt < 30 && !asked; attempt++) {
+  const quitUntil = Date.now() + 15_000;
+  while (Date.now() < quitUntil && !asked) {
     for (const page of await pages(run.port)) {
       if (page.url.startsWith(url)) continue;
       // A page listed a moment ago may be gone by now (the cover closes once it has faded): it isn't the popover.
@@ -292,8 +267,9 @@ async function quit(run: Run): Promise<boolean> {
       asked = true;
       break;
     }
-    if (!asked) await sleep(500);
+    if (!asked) await sleep(200);
   }
+  cdp.closeAll();
   if (!asked) {
     console.log("  no popover to ask: the app is told to end (SIGTERM)");
     run.child.kill("SIGTERM");
@@ -330,6 +306,7 @@ const FILL = (email: string, password: string) => `(() => {
 
 // Signed in: the person's workspace, or the onboarding a workspace with nothing set up yet opens first.
 const onWorkspace = `location.pathname.startsWith('/org/') || location.pathname.startsWith('/onboarding')`;
+const passwordReadyOrWorkspace = `${onWorkspace} || (() => { const p = document.querySelector('input[type=password]'); return Boolean(p && p.offsetParent !== null); })()`;
 
 console.log("first launch: sign in through the page");
 const first = await launch();
@@ -353,7 +330,7 @@ try {
     while (Date.now() < until && !signedIn) {
       const here = siteOf(await pages(first.port));
       if (!here) {
-        await sleep(500);
+        await sleep(200);
         continue;
       }
       if ((await evaluate(here, onWorkspace)) === true) {
@@ -362,7 +339,23 @@ try {
       }
       const did = await evaluate(here, FILL(EMAIL, PASSWORD));
       if (did !== "nothing") console.log(`  filled: ${String(did)}`);
-      await sleep(1500);
+      if (did === "email" || did === "password") {
+        const readyExpr = did === "email" ? passwordReadyOrWorkspace : onWorkspace;
+        const stepUntil = Math.min(until, Date.now() + 2000);
+        while (Date.now() < stepUntil) {
+          await sleep(150);
+          const current = siteOf(await pages(first.port));
+          if (!current) continue;
+          if ((await evaluate(current, readyExpr).catch(() => false)) === true) {
+            if (did === "password" || (await evaluate(current, onWorkspace).catch(() => false)) === true) {
+              signedIn = true;
+            }
+            break;
+          }
+        }
+      } else {
+        await sleep(200);
+      }
     }
     check(signedIn, "after the sign-in the window is on the workspace", siteOf(await pages(first.port))?.url);
     if (signedIn) {

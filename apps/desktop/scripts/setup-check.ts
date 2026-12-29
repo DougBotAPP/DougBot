@@ -13,6 +13,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { createCdpClient } from "./smoke-boot";
 
 const args = process.argv.slice(2);
 const programArg = args[0];
@@ -40,37 +41,8 @@ async function pages(port: number): Promise<Target[]> {
   }
 }
 
-async function evaluate(target: Target, expression: string): Promise<unknown> {
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise<void>((open, bad) => {
-    socket.onopen = () => open();
-    socket.onerror = () => bad(new Error("socket"));
-  });
-  return await new Promise<unknown>((done) => {
-    const timer = setTimeout(() => done("(timed out)"), 15_000);
-    socket.onmessage = (message) => {
-      const answer = JSON.parse(String(message.data)) as {
-        id: number;
-        result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
-      };
-      if (answer.id !== 1) return;
-      clearTimeout(timer);
-      socket.close();
-      done(
-        answer.result?.exceptionDetails
-          ? `(exception) ${answer.result.exceptionDetails.text}`
-          : answer.result?.result?.value,
-      );
-    };
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: "Runtime.evaluate",
-        params: { expression, awaitPromise: true, returnByValue: true },
-      }),
-    );
-  });
-}
+const cdp = createCdpClient(15_000);
+const evaluate = (target: Target, expression: string) => cdp.evaluate(target, expression);
 
 async function freePort(): Promise<number> {
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
@@ -157,6 +129,8 @@ try {
   }
 } catch (error) {
   console.log(`setup check: ${error instanceof Error ? error.message : String(error)}`);
+} finally {
+  cdp.closeAll();
 }
 
 console.log("──── Copy details ────");

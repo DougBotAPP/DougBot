@@ -32,6 +32,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            apps/desktop/scripts
+            apps/desktop/build
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: package.json
@@ -41,8 +44,12 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           file="DougBot_${VERSION}_${SUFFIX}"
           base="https://github.com/DougBotAPP/DougBot/releases/download/dougbot-desktop-v${VERSION}"
-          curl -fsSL --retry 3 --max-time 240 "$base/$file" -o "$file"
-          curl -fsSL --retry 3 --max-time 30 "$base/$file.electron.sig" -o "$file.electron.sig"
+          curl -fsSL --retry 3 --max-time 240 "$base/$file" -o "$file" &
+          pid_file=$!
+          curl -fsSL --retry 3 --max-time 30 "$base/$file.electron.sig" -o "$file.electron.sig" &
+          pid_sig=$!
+          wait "$pid_file"
+          wait "$pid_sig"
           bun apps/desktop/scripts/bridge-sig.ts verify-electron "$file"
       - name: Verify the Mac app and exercise Pointer over TextEdit
         if: runner.os == 'macOS'

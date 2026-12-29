@@ -22,17 +22,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const program = process.argv[2] ? resolve(process.argv[2]) : undefined;
-
-const failures: string[] = [];
-const check = (ok: boolean, what: string, detail?: unknown) => {
-  if (!ok) failures.push(detail === undefined ? what : `${what}: ${JSON.stringify(detail)}`);
-  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
-};
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-interface Target {
+export interface Target {
   type: string;
   url: string;
   title: string;
@@ -49,7 +42,165 @@ async function pages(port: number): Promise<Target[]> {
   }
 }
 
-async function waitFor<T>(what: string, find: () => Promise<T | null | false>, ms = 20_000): Promise<T | null> {
+interface CdpPending {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+interface CdpConnection {
+  socket: WebSocket;
+  ready: Promise<void>;
+  pending: Map<number, CdpPending>;
+}
+
+/**
+ * Reuses one persistent CDP WebSocket per `webSocketDebuggerUrl` so polling loops don't open a new socket per eval.
+ * Automatically reconnects once if a reused socket closes (e.g. across a page reload) and closes sockets on timeout or cleanup.
+ */
+export function createCdpClient(timeoutMs = 8000) {
+  const pool = new Map<string, CdpConnection>();
+  let nextId = 0;
+
+  const drop = (url: string, conn: CdpConnection, reason?: Error) => {
+    if (pool.get(url) === conn) pool.delete(url);
+    for (const waiter of conn.pending.values()) {
+      clearTimeout(waiter.timer);
+      if (reason) waiter.reject(reason);
+    }
+    conn.pending.clear();
+    try {
+      conn.socket.close();
+    } catch {
+      // already closed
+    }
+  };
+
+  const connect = (url: string): { conn: CdpConnection; reused: boolean } => {
+    const existing = pool.get(url);
+    if (
+      existing &&
+      (existing.socket.readyState === WebSocket.OPEN || existing.socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return { conn: existing, reused: true };
+    }
+    if (existing) drop(url, existing, new Error("socket"));
+    const socket = new WebSocket(url);
+    const pending = new Map<number, CdpPending>();
+    let openResolve!: () => void;
+    let openReject!: (error: Error) => void;
+    const ready = new Promise<void>((res, rej) => {
+      openResolve = res;
+      openReject = rej;
+    });
+    ready.catch(() => undefined);
+    const conn: CdpConnection = { socket, ready, pending };
+    pool.set(url, conn);
+    let opened = false;
+    socket.onopen = () => {
+      opened = true;
+      openResolve();
+    };
+    socket.onerror = () => {
+      const err = new Error("socket");
+      if (!opened) openReject(err);
+      drop(url, conn, err);
+    };
+    socket.onclose = () => {
+      const err = new Error("socket");
+      if (!opened) openReject(err);
+      drop(url, conn, err);
+    };
+    socket.onmessage = (message) => {
+      let answer: {
+        id?: number;
+        result?: {
+          result?: { value?: unknown };
+          exceptionDetails?: { text?: string; exception?: { description?: string } };
+        };
+      };
+      try {
+        answer = JSON.parse(String(message.data)) as typeof answer;
+      } catch {
+        return;
+      }
+      if (typeof answer.id !== "number") return;
+      const waiter = conn.pending.get(answer.id);
+      if (!waiter) return;
+      conn.pending.delete(answer.id);
+      clearTimeout(waiter.timer);
+      const failed = answer.result?.exceptionDetails;
+      waiter.resolve(
+        failed ? `(exception) ${failed.exception?.description ?? failed.text}` : answer.result?.result?.value,
+      );
+    };
+    return { conn, reused: false };
+  };
+
+  const evaluateOnce = async (url: string, conn: CdpConnection, expression: string): Promise<unknown> => {
+    await conn.ready;
+    const id = ++nextId;
+    return await new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        conn.pending.delete(id);
+        drop(url, conn, new Error("socket"));
+        resolve("(timed out)");
+      }, timeoutMs);
+      conn.pending.set(id, { resolve, reject, timer });
+      try {
+        conn.socket.send(
+          JSON.stringify({
+            id,
+            method: "Runtime.evaluate",
+            params: { expression, awaitPromise: true, returnByValue: true },
+          }),
+        );
+      } catch {
+        conn.pending.delete(id);
+        clearTimeout(timer);
+        const err = new Error("socket");
+        drop(url, conn, err);
+        reject(err);
+      }
+    });
+  };
+
+  const evaluate = async (target: Pick<Target, "webSocketDebuggerUrl">, expression: string): Promise<unknown> => {
+    const url = target.webSocketDebuggerUrl;
+    const { conn, reused } = connect(url);
+    try {
+      return await evaluateOnce(url, conn, expression);
+    } catch (error) {
+      if (!reused) throw error;
+      const fresh = connect(url);
+      return await evaluateOnce(url, fresh.conn, expression);
+    }
+  };
+
+  const closeAll = () => {
+    for (const [url, conn] of [...pool]) drop(url, conn, new Error("socket"));
+  };
+
+  return { evaluate, closeAll };
+}
+
+function createReporter() {
+  const lines: string[] = [];
+  const failures: string[] = [];
+  const log = (line: string) => lines.push(line);
+  const check = (ok: boolean, what: string, detail?: unknown) => {
+    if (!ok) failures.push(detail === undefined ? what : `${what}: ${JSON.stringify(detail)}`);
+    lines.push(`${ok ? "ok  " : "FAIL"} ${what}`);
+  };
+  return { lines, failures, log, check };
+}
+
+async function waitFor<T>(
+  check: (ok: boolean, what: string, detail?: unknown) => void,
+  what: string,
+  find: () => Promise<T | null | false>,
+  ms = 20_000,
+): Promise<T | null> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
     const found = await find();
@@ -58,39 +209,6 @@ async function waitFor<T>(what: string, find: () => Promise<T | null | false>, m
   }
   check(false, `${what} (timed out)`);
   return null;
-}
-
-/** Evaluates an expression in a page and returns its value. */
-async function evaluate(target: Target, expression: string): Promise<unknown> {
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise<void>((open, fail) => {
-    socket.onopen = () => open();
-    socket.onerror = () => fail(new Error("socket"));
-  });
-  return await new Promise<unknown>((done) => {
-    const timer = setTimeout(() => done("(timed out)"), 8000);
-    socket.onmessage = (message) => {
-      const answer = JSON.parse(String(message.data)) as {
-        id: number;
-        result?: {
-          result?: { value?: unknown };
-          exceptionDetails?: { text?: string; exception?: { description?: string } };
-        };
-      };
-      if (answer.id !== 1) return;
-      clearTimeout(timer);
-      socket.close();
-      const failed = answer.result?.exceptionDetails;
-      done(failed ? `(exception) ${failed.exception?.description ?? failed.text}` : answer.result?.result?.value);
-    };
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: "Runtime.evaluate",
-        params: { expression, awaitPromise: true, returnByValue: true },
-      }),
-    );
-  });
 }
 
 async function freePort(): Promise<number> {
@@ -129,7 +247,7 @@ function readWindowLog(home: string): string {
 }
 
 /** Starts the app with its own empty home. `servers`: what the server list holds. */
-async function start(servers: string[] | null): Promise<Run> {
+async function start(servers: string[] | null, program: string | undefined): Promise<Run> {
   const home = mkdtempSync(join(tmpdir(), "dougbot-smoke-"));
   const config = configDir(home);
   mkdirSync(config, { recursive: true });
@@ -190,12 +308,15 @@ const COVER_PAGE = "dougbot-desktop://app/cover.html";
 
 // ───────────────────────────── a first run ─────────────────────────────
 
-console.log("first run: Welcome and the popover");
-{
-  const run = await start(null);
-  const firstFailuresBefore = failures.length;
+async function runFirstRun(program: string | undefined) {
+  const reporter = createReporter();
+  const { check, log } = reporter;
+  const cdp = createCdpClient(8000);
+  const evaluate = (target: Target, expression: string) => cdp.evaluate(target, expression);
+  log("first run: Welcome and the popover");
+  const run = await start(null, program);
   try {
-    const found = await waitFor("Welcome and the popover are up", async () => {
+    const found = await waitFor(check, "Welcome and the popover are up", async () => {
       const list = await pages(run.port);
       return list.filter((p) => p.url === APP_PAGE).length >= 2 ? list : null;
     });
@@ -214,7 +335,7 @@ console.log("first run: Welcome and the popover");
       );
       const first = labeled.find((item) => item.label === "popover")?.page ?? appPages[0];
       if (first) {
-        const body = await waitFor("the page renders its React tree", async () => {
+        const body = await waitFor(check, "the page renders its React tree", async () => {
           const length = await evaluate(
             first,
             "document.getElementById('root') ? document.getElementById('root').innerHTML.length : 0",
@@ -281,21 +402,29 @@ console.log("first run: Welcome and the popover");
       "the app is still running",
       run.child.exitCode === null ? undefined : { code: run.child.exitCode, log: run.log().slice(-1200) },
     );
+  } catch (error) {
+    check(false, "first run threw unexpectedly", error instanceof Error ? error.message : String(error));
   } finally {
-    if (failures.length > firstFailuresBefore) {
+    cdp.closeAll();
+    if (reporter.failures.length > 0) {
       const logTail = run.log().slice(-2000);
       const wlogTail = readWindowLog(run.home).slice(-2000);
-      if (logTail) console.log(`--- first run stderr/stdout ---\n${logTail}`);
-      if (wlogTail) console.log(`--- first run window.log ---\n${wlogTail}`);
+      if (logTail) log(`--- first run stderr/stdout ---\n${logTail}`);
+      if (wlogTail) log(`--- first run window.log ---\n${wlogTail}`);
     }
     await run.stop();
   }
+  return reporter;
 }
 
 // ───────────────────────────── a server chosen ─────────────────────────────
 
-console.log("a server chosen: the main window, its cover and its six calls");
-{
+async function runServerChosen(program: string | undefined) {
+  const reporter = createReporter();
+  const { check, log } = reporter;
+  const cdp = createCdpClient(8000);
+  const evaluate = (target: Target, expression: string) => cdp.evaluate(target, expression);
+  log("a server chosen: the main window, its cover and its six calls");
   const site = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -309,19 +438,19 @@ console.log("a server chosen: the main window, its cover and its six calls");
     },
   });
   const origin = `http://127.0.0.1:${site.port}`;
-  const run = await start([origin]);
-  const serverFailuresBefore = failures.length;
+  const run = await start([origin], program);
   try {
-    const main = await waitFor("the main window loads the server", async () => {
+    const main = await waitFor(check, "the main window loads the server", async () => {
       const list = await pages(run.port);
       return list.find((p) => p.url.startsWith(origin)) ?? null;
     });
     if (main) {
       const cover = await waitFor(
+        check,
         "the cover is over it",
         async () => (await pages(run.port)).find((p) => p.url === COVER_PAGE) ?? null,
       );
-      await waitFor("the server's page is loaded", async () =>
+      await waitFor(check, "the server's page is loaded", async () =>
         (await evaluate(main, "document.readyState === 'complete' && Boolean(document.getElementById('h'))")) === true
           ? true
           : null,
@@ -365,6 +494,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
           coverCalls,
         );
         const stageReady = await waitFor(
+          check,
           "the cover renders its Doug SVG stage",
           async () => {
             const state = (await evaluate(
@@ -382,6 +512,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
         "window.__TAURI_INTERNALS__.invoke('page_ready', { theme: 'dark' }).then(() => 'ok', (e) => String(e))",
       );
       const gone = await waitFor(
+        check,
         "the cover goes once the site painted",
         async () => ((await pages(run.port)).some((p) => p.url === COVER_PAGE) ? null : true),
         10_000,
@@ -390,13 +521,14 @@ console.log("a server chosen: the main window, its cover and its six calls");
       // Reload cycle: the cover re-attaches cleanly and closes a second time without leaving a broken view behind.
       await evaluate(main, "location.reload(); 1");
       const returned = await waitFor(
+        check,
         "the cover returns on reload",
         async () => (await pages(run.port)).find((p) => p.url === COVER_PAGE) ?? null,
         10_000,
       );
       check(returned !== null, "the cover returns on reload");
       const reloadedMain =
-        (await waitFor("the reloaded main page is available", async () => {
+        (await waitFor(check, "the reloaded main page is available", async () => {
           const list = await pages(run.port);
           const candidate = list.find((p) => p.url.startsWith(origin));
           if (!candidate) return null;
@@ -412,6 +544,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
         "window.__TAURI_INTERNALS__.invoke('page_ready', { theme: 'dark' }).then(() => 'ok', (e) => String(e))",
       );
       const goneAgain = await waitFor(
+        check,
         "the cover closes again after reload",
         async () => ((await pages(run.port)).some((p) => p.url === COVER_PAGE) ? null : true),
         10_000,
@@ -425,6 +558,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
         "a page can't send the window to a file",
       );
       const hasPopover = await waitFor(
+        check,
         "the popover was made (hidden) for the bridge",
         async () => ((await pages(run.port)).some((p) => p.url === APP_PAGE) ? true : null),
         8_000,
@@ -445,19 +579,29 @@ console.log("a server chosen: the main window, its cover and its six calls");
       "the app is still running",
       run.child.exitCode === null ? undefined : { code: run.child.exitCode, log: run.log().slice(-1200) },
     );
+  } catch (error) {
+    check(false, "server run threw unexpectedly", error instanceof Error ? error.message : String(error));
   } finally {
-    if (failures.length > serverFailuresBefore) {
+    cdp.closeAll();
+    if (reporter.failures.length > 0) {
       const logTail = run.log().slice(-2000);
       const wlogTail = readWindowLog(run.home).slice(-2000);
-      if (logTail) console.log(`--- server chosen stderr/stdout ---\n${logTail}`);
-      if (wlogTail) console.log(`--- server chosen window.log ---\n${wlogTail}`);
+      if (logTail) log(`--- server chosen stderr/stdout ---\n${logTail}`);
+      if (wlogTail) log(`--- server chosen window.log ---\n${wlogTail}`);
     }
     await run.stop();
     await site.stop(true);
   }
+  return reporter;
 }
 
-console.log(
-  failures.length === 0 ? "\nsmoke boot: all checks hold" : `\nsmoke boot FAILED:\n- ${failures.join("\n- ")}`,
-);
-process.exit(failures.length === 0 ? 0 : 1);
+if (import.meta.main) {
+  const program = process.argv[2] ? resolve(process.argv[2]) : undefined;
+  const [firstRun, serverRun] = await Promise.all([runFirstRun(program), runServerChosen(program)]);
+  for (const line of [...firstRun.lines, ...serverRun.lines]) console.log(line);
+  const failures = [...firstRun.failures, ...serverRun.failures];
+  console.log(
+    failures.length === 0 ? "\nsmoke boot: all checks hold" : `\nsmoke boot FAILED:\n- ${failures.join("\n- ")}`,
+  );
+  process.exit(failures.length === 0 ? 0 : 1);
+}

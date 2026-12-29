@@ -20,23 +20,26 @@ permissions:
 
 jobs:
   setup:
-    name: Setup (${{ matrix.arch }}, ${{ matrix.home }})
+    name: Setup (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        home: [plain, accents]
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            apps/desktop/scripts
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Download and install the app
+        id: install
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -50,10 +53,8 @@ jobs:
           7z x -y -odl/nsis "$installer" > /dev/null
           7z x -y -o'C:\DougBotApp' dl/nsis/\$PLUGINSDIR/app-*.7z > /dev/null
           ls /c/DougBotApp /c/DougBotApp/resources
-      - name: Set up DougBot on this computer
-        run: |
-          if [ "${{ matrix.home }}" = accents ]; then
-            bun apps/desktop/scripts/setup-check.ts 'C:\DougBotApp\DougBot.exe' --home-name "$(printf 'Jos\xc3\xa9 M\xc3\xbcller')"
-          else
-            bun apps/desktop/scripts/setup-check.ts 'C:\DougBotApp\DougBot.exe'
-          fi
+      - name: Set up DougBot on this computer (plain home)
+        run: bun apps/desktop/scripts/setup-check.ts 'C:\DougBotApp\DougBot.exe'
+      - name: Set up DougBot on this computer (accented home)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun apps/desktop/scripts/setup-check.ts 'C:\DougBotApp\DougBot.exe' --home-name "$(printf 'Jos\xc3\xa9 M\xc3\xbcller')"
