@@ -3,7 +3,6 @@ import { HOSTED_APP_FRAME_SANDBOX, hostedAppFrameHash } from "@dougbot/client/li
 import { APP_SHELL_CONFIG_ID, type AppShellConfig } from "@dougbot/client/lib/local-app-shell";
 import { el } from "./dom";
 import { type AppDownload, appDownload } from "./files";
-import { inviteCard, signInCard } from "./sign-in";
 import { createAppState } from "./state";
 import "./shell.css";
 
@@ -72,11 +71,18 @@ function start(config: AppShellConfig, root: HTMLElement) {
       ),
     );
   };
-  if (invite && !principal && config.signIn.invite)
-    return gate(words.inviteTitle, words.inviteText, inviteCard(config, post, invite, again));
+  if (invite && !principal && config.signIn.invite) {
+    void import("./sign-in").then(({ inviteCard }) =>
+      gate(words.inviteTitle, words.inviteText, inviteCard(config, post, invite, again)),
+    );
+    return;
+  }
   if (!app) {
     const guests = config.signIn.email || config.signIn.invite;
-    return gate(words.gateTitle, guests ? words.gateGuests : words.gateTeam, signInCard(config, post, here, again));
+    void import("./sign-in").then(({ signInCard }) =>
+      gate(words.gateTitle, guests ? words.gateGuests : words.gateTeam, signInCard(config, post, here, again)),
+    );
+    return;
   }
 
   // ── A window over the app ──────────────────────────────────────────────────
@@ -107,17 +113,25 @@ function start(config: AppShellConfig, root: HTMLElement) {
 
   let asking: Promise<Rpc> | null = null;
   const signIn = (said?: string) => {
-    asking ??= new Promise<Rpc>((resolve) => {
-      dialog(
-        words.signIn,
-        () => {
-          asking = null;
-          resolve(refused("cancelled", words.cancel));
-        },
-        ...(said ? [el("p", { class: "sh-error", role: "alert" }, said)] : []),
-        signInCard(config, post, here, again),
-      );
-    });
+    asking ??= import("./sign-in")
+      .then(
+        ({ signInCard }) =>
+          new Promise<Rpc>((resolve) => {
+            dialog(
+              words.signIn,
+              () => {
+                asking = null;
+                resolve(refused("cancelled", words.cancel));
+              },
+              ...(said ? [el("p", { class: "sh-error", role: "alert" }, said)] : []),
+              signInCard(config, post, here, again),
+            );
+          }),
+      )
+      .catch(() => {
+        asking = null;
+        return refused("offline", words.errors.offline ?? "");
+      });
     return asking;
   };
   const signOut = async (): Promise<Rpc> => {

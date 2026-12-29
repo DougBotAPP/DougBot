@@ -81,17 +81,38 @@ export function usePageRoom(page: HTMLElement | null, docked: boolean): { narrow
 
   useEffect(() => {
     if (!page || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const width = page.getBoundingClientRect().width;
+    let raf = 0;
+    let pendingWidth: number | null = null;
+    const apply = (width: number) => {
       room.current.width = width;
       // No layout (a test's page): the full header.
       setNarrow(width > 0 && width < LIVE_NARROW_PAGE);
       check();
     };
-    measure();
-    const watch = new ResizeObserver(measure);
+    apply(page.getBoundingClientRect().width);
+    const watch = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const w = entry?.contentRect?.width;
+      pendingWidth = typeof w === "number" ? w : null;
+      if (typeof requestAnimationFrame !== "function") {
+        const next = pendingWidth ?? page.getBoundingClientRect().width;
+        pendingWidth = null;
+        apply(next);
+        return;
+      }
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const next = pendingWidth ?? page.getBoundingClientRect().width;
+        pendingWidth = null;
+        apply(next);
+      });
+    });
     watch.observe(page);
-    return () => watch.disconnect();
+    return () => {
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      watch.disconnect();
+    };
   }, [page, check]);
 
   // The conversation docked or closed, the window across the desktop width: the room asked again.

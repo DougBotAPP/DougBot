@@ -3,47 +3,40 @@ import {
   type DevCheck,
   type DevFile,
   type DevLand,
-  type DevMergeMethod,
   type DevPull,
-  type DevPullRequest,
   type Mission,
   useDevActions,
-  useDevCheckLog,
   useDevProjects,
 } from "@dougbot/client";
-import { askedChanges, checksInOrder, type DevStep, devLanding, devStep, splitPath } from "@dougbot/client/dev";
+import { type DevStep, devLanding, devStep, splitPath } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
 import { timeAgo } from "@dougbot/client/lib/format";
-import {
-  Button,
-  Chip,
-  cx,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Icon,
-  type IconName,
-  Segmented,
-  Skeleton,
-  Spinner,
-  Textarea,
-} from "@dougbot/ui";
+import { Button, Chip, cx, Icon, Segmented, Skeleton, Spinner, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitHubMark } from "@/components/GitHubMark";
 import { useMissionControls } from "@/components/missions/MissionHeader";
 import { useOrg } from "@/components/org-context";
-import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { PlusMinus } from "./DevDiff";
+import { Ghosts, Said } from "./dev-pull-shared";
+
+const loadDevTabs = () => import("./DevPullTabs");
+const LazyDevChecksTab = lazy(() => loadDevTabs().then((m) => ({ default: m.DevChecksTab })));
+const LazyDevReviewsTab = lazy(() => loadDevTabs().then((m) => ({ default: m.DevReviewsTab })));
+
+const loadDevDialogs = () => import("./DevPullDialogs");
+const LazyDevDiscardDialog = lazy(() => loadDevDialogs().then((m) => ({ default: m.DevDiscardDialog })));
+const LazyDevMergeDialog = lazy(() => loadDevDialogs().then((m) => ({ default: m.DevMergeDialog })));
+const LazyDevCheckLogDialog = lazy(() => loadDevDialogs().then((m) => ({ default: m.DevCheckLogDialog })));
 
 type Tab = "changes" | "checks" | "review";
 type Asking = { kind: "discard"; files: string[] } | { kind: "merge" } | { kind: "log"; check: DevCheck };
 
 /**
  * The branch, from the folder to main (docs/adr/doug-0217-dev-area.md): what changed, GitHub's checks and reviews, and
- * at the foot the one thing to do next (`devStep`).
+ * at the foot the one thing to do next (`devStep`). Non-default tabs and modal dialogs load lazily on demand.
  */
 export function DevPullPanel({
   mission: m,
@@ -171,9 +164,13 @@ export function DevPullPanel({
         ) : !gh ? (
           <Ghosts />
         ) : tab === "checks" ? (
-          <Checks mission={m} gh={gh} onLog={(check) => setAsking({ kind: "log", check })} />
+          <Suspense fallback={<Ghosts />}>
+            <LazyDevChecksTab mission={m} gh={gh} onLog={(check) => setAsking({ kind: "log", check })} />
+          </Suspense>
         ) : (
-          <Reviews pull={pull} agent={agent} onFile={onFile} onTell={m.canAct ? onTell : undefined} />
+          <Suspense fallback={<Ghosts />}>
+            <LazyDevReviewsTab pull={pull} agent={agent} onFile={onFile} onTell={m.canAct ? onTell : undefined} />
+          </Suspense>
         )}
       </div>
       <Foot
@@ -191,10 +188,26 @@ export function DevPullPanel({
         // The list of checks has each one's log beside it already.
         onLog={tab === "checks" ? undefined : (check) => setAsking({ kind: "log", check })}
       />
-      {asking?.kind === "discard" && <Discard mission={m} files={asking.files} onClose={close} />}
-      {asking?.kind === "merge" && pull && <Merge mission={m} pull={pull} onClose={close} />}
+      {asking?.kind === "discard" && (
+        <Suspense fallback={null}>
+          <LazyDevDiscardDialog mission={m} files={asking.files} onClose={close} />
+        </Suspense>
+      )}
+      {asking?.kind === "merge" && pull && (
+        <Suspense fallback={null}>
+          <LazyDevMergeDialog mission={m} pull={pull} onClose={close} />
+        </Suspense>
+      )}
       {asking?.kind === "log" && (
-        <CheckLog mission={m} agent={agent} check={asking.check} reruns={Boolean(gh?.can.rerun)} onClose={close} />
+        <Suspense fallback={null}>
+          <LazyDevCheckLogDialog
+            mission={m}
+            agent={agent}
+            check={asking.check}
+            reruns={Boolean(gh?.can.rerun)}
+            onClose={close}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -339,129 +352,6 @@ function Files({
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-// ── GitHub ───────────────────────────────────────────────────────────────────
-
-const CHECK_ICON: Record<DevCheck["status"], IconName> = {
-  queued: "clock",
-  running: "clock",
-  passed: "check",
-  failed: "close",
-  skipped: "dash",
-  canceled: "block",
-};
-
-function Checks({ mission: m, gh, onLog }: { mission: Mission; gh: DevPull; onLog: (check: DevCheck) => void }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const { rerun } = useDevActions(org.id, m.id);
-  if (gh.checks.length === 0) return <Said icon="checks">{t("devArea.noChecks")}</Said>;
-  return (
-    <ul className="dev-checks">
-      {checksInOrder(gh.checks).map((c) => (
-        <li key={c.id} className="ac-iconline" data-status={c.status}>
-          {c.status === "running" ? <Spinner size={16} /> : <Icon name={CHECK_ICON[c.status]} size={16} />}
-          <div className="dev-checks__text">
-            <b>{c.name}</b>
-            <small>{c.summary ?? t(`devArea.checkState.${c.status}`)}</small>
-            <span className="dev-checks__do">
-              {c.actions && (c.status === "passed" || c.status === "failed") && (
-                <Button size="sm" onClick={() => onLog(c)}>
-                  {t("devArea.log")}
-                </Button>
-              )}
-              {c.actions && m.canAct && gh.can.rerun && (c.status === "failed" || c.status === "canceled") && (
-                <Button
-                  size="sm"
-                  disabled={rerun.isPending}
-                  onClick={() =>
-                    rerun.mutate(c.id, {
-                      onSuccess: () => toast.show(t("devArea.rerunning")),
-                      onError: (e) => toast.show(errorText(t, e), "error"),
-                    })
-                  }
-                >
-                  {t("devArea.rerun")}
-                </Button>
-              )}
-              {!c.actions && c.url && (
-                <Button size="sm" asChild>
-                  <a href={c.url} target="_blank" rel="noreferrer">
-                    {t("devArea.onGithub")}
-                  </a>
-                </Button>
-              )}
-            </span>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Reviews({
-  pull,
-  agent,
-  onFile,
-  onTell,
-}: {
-  pull: DevPullRequest | null;
-  agent: string;
-  onFile: (path: string) => void;
-  onTell?: (body: string) => Promise<boolean>;
-}) {
-  const { t } = useTranslation();
-  const rows = pull
-    ? [
-        ...pull.reviews.map((r) => ({ ...r, key: `r${r.id}`, path: null, where: null, state: r.state })),
-        ...pull.comments.map((c) => ({
-          ...c,
-          key: `c${c.id}`,
-          where: `${c.path}${c.line === null ? "" : `:${c.line}`}`,
-          state: null,
-        })),
-      ].sort((a, b) => b.at.localeCompare(a.at))
-    : [];
-  if (rows.length === 0) return <Said icon="comment">{t("devArea.noReview")}</Said>;
-  return (
-    <ul className="dev-reviews">
-      {rows.map((r) => (
-        <li key={r.key}>
-          <p className="dev-reviews__who">
-            <a href={r.url} target="_blank" rel="noreferrer">
-              {r.login}
-            </a>
-            {r.state && <span data-state={r.state}>{t(`devArea.reviewState.${r.state}`)}</span>}
-            <time dateTime={r.at}>{timeAgo(t, r.at)}</time>
-          </p>
-          {r.path && (
-            <button type="button" className="dev-reviews__where" onClick={() => onFile(r.path)}>
-              <code>{r.where}</code>
-            </button>
-          )}
-          {r.body && <p className="dev-reviews__body">{r.body}</p>}
-          {onTell && r.body && r.state !== "approved" && pull?.state === "open" && (
-            <Button
-              size="sm"
-              onClick={() =>
-                void onTell(
-                  t("devArea.toAgentAsk", {
-                    who: r.login,
-                    where: r.where ? `\`${r.where}\`` : t("devArea.thePull"),
-                    text: r.body,
-                  }),
-                )
-              }
-            >
-              {t("devArea.toAgent", { name: agent })}
-            </Button>
-          )}
-        </li>
-      ))}
     </ul>
   );
 }
@@ -869,218 +759,3 @@ function footWords(
       return null;
   }
 }
-
-// ── Dialogs ──────────────────────────────────────────────────────────────────
-
-function Discard({ mission: m, files, onClose }: { mission: Mission; files: string[]; onClose: () => void }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const { discard } = useDevActions(org.id, m.id);
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("devArea.discardTitle", { count: files.length })}
-      description={t("devArea.discardText", { count: files.length })}
-      closeLabel={t("common.close")}
-    >
-      <DialogBody>
-        <ul className="dev-paths">
-          {files.map((f) => (
-            <li key={f}>
-              <code>{f}</code>
-            </li>
-          ))}
-        </ul>
-      </DialogBody>
-      <DialogFooter>
-        <Button onClick={onClose}>{t("devArea.cancel")}</Button>
-        <Button
-          variant="danger"
-          loading={discard.isPending}
-          onClick={() =>
-            discard.mutate(files, {
-              onSuccess: () => {
-                toast.show(t("devArea.discarded"));
-                onClose();
-              },
-              onError: (e) => toast.show(errorText(t, e), "error"),
-            })
-          }
-        >
-          {t("devArea.discard")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
-  );
-}
-
-function Merge({ mission: m, pull, onClose }: { mission: Mission; pull: DevPullRequest; onClose: () => void }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const { merge } = useDevActions(org.id, m.id);
-  // The tip the person saw as it opened: a commit that lands meanwhile is refused by the server, never merged unseen.
-  const [seen] = useState({ number: pull.number, headSha: pull.headSha });
-  const [method, setMethod] = useState<DevMergeMethod>(pull.methods[0] ?? "merge");
-  const asked = askedChanges(pull.reviews);
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("devArea.mergeTitle", { number: pull.number, branch: pull.baseBranch })}
-      description={t("devArea.mergeText", { count: pull.files, branch: pull.baseBranch })}
-      closeLabel={t("common.close")}
-    >
-      {(pull.methods.length > 1 || asked.length > 0) && (
-        <DialogBody>
-          {asked.length > 0 && (
-            <p className="dev-pull__said is-asked ac-iconline">
-              <Icon name="alert" size={14} />
-              <span>{t("devArea.stillAsked", { names: asked.join(", ") })}</span>
-            </p>
-          )}
-          {pull.methods.length > 1 && (
-            <Segmented
-              block
-              label={t("devArea.method")}
-              value={method}
-              onValueChange={setMethod}
-              options={pull.methods.map((v) => ({ value: v, label: t(`devArea.methods.${v}`) }))}
-            />
-          )}
-        </DialogBody>
-      )}
-      <DialogFooter>
-        <Button onClick={onClose}>{t("devArea.cancel")}</Button>
-        <Button
-          variant="primary"
-          loading={merge.isPending}
-          onClick={() =>
-            merge.mutate(
-              { ...seen, method },
-              {
-                onSuccess: () => {
-                  toast.show(t("devArea.merged", { number: seen.number }));
-                  onClose();
-                },
-                onError: (e) => {
-                  toast.show(errorText(t, e), "error");
-                  onClose();
-                },
-              },
-            )
-          }
-        >
-          {t("devArea.merge", { number: pull.number })}
-        </Button>
-      </DialogFooter>
-    </Dialog>
-  );
-}
-
-/** A log ends where the check failed: it opens there, its first lines are the runner setting up. */
-const toFailure = (el: HTMLPreElement | null) => {
-  if (el) el.scrollTop = el.scrollHeight;
-};
-
-function CheckLog({
-  mission: m,
-  agent,
-  check,
-  reruns,
-  onClose,
-}: {
-  mission: Mission;
-  agent: string;
-  check: DevCheck;
-  reruns: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const log = useDevCheckLog(org.id, m.id, check.id);
-  const { fix, rerun } = useDevActions(org.id, m.id);
-  const broken = m.canAct && check.status === "failed";
-  const then = (words: string) => ({
-    onSuccess: () => {
-      toast.show(words);
-      onClose();
-    },
-    onError: (e: unknown) => toast.show(errorText(t, e), "error"),
-  });
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      width={760}
-      title={t("devArea.logTitle", { name: check.name })}
-      closeLabel={t("common.close")}
-    >
-      <DialogBody>
-        {log.isPending ? (
-          <Ghosts />
-        ) : log.isError ? (
-          <Said icon="alert" action={<Button onClick={() => void log.refetch()}>{t("devArea.retry")}</Button>}>
-            {errorText(t, log.error)}
-          </Said>
-        ) : (
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a long log scrolls with the keys
-          <pre className="dev-log" tabIndex={0} ref={toFailure}>
-            {log.data.log}
-          </pre>
-        )}
-      </DialogBody>
-      <DialogFooter>
-        {check.url && (
-          <Button icon="external" asChild>
-            <a href={check.url} target="_blank" rel="noreferrer">
-              {t("devArea.onGithub")}
-            </a>
-          </Button>
-        )}
-        {log.data && (
-          <Button icon="copy" onClick={() => void copyText(log.data.log, () => toast.show(t("common.copied")))}>
-            {t("common.copy")}
-          </Button>
-        )}
-        {broken && reruns && (
-          <Button
-            icon="refresh"
-            loading={rerun.isPending}
-            onClick={() => rerun.mutate(check.id, then(t("devArea.rerunning")))}
-          >
-            {t("devArea.rerun")}
-          </Button>
-        )}
-        {broken && (
-          <Button
-            variant="primary"
-            loading={fix.isPending}
-            onClick={() => fix.mutate(check.id, then(t("devArea.asked", { name: agent })))}
-          >
-            {t("devArea.fix", { name: agent })}
-          </Button>
-        )}
-      </DialogFooter>
-    </Dialog>
-  );
-}
-
-const Said = ({ icon, action, children }: { icon: IconName; action?: ReactNode; children: ReactNode }) => (
-  <div className="dev-said ac-iconline">
-    <Icon name={icon} size={20} />
-    <p>{children}</p>
-    {action}
-  </div>
-);
-
-const Ghosts = () => (
-  <div className="dev-wait" aria-hidden="true">
-    {[80, 60, 70].map((w) => (
-      <Skeleton key={w} width={`${w}%`} height={14} />
-    ))}
-  </div>
-);

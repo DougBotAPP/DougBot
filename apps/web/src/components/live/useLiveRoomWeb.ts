@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
-import { SocketFactoryContext } from "@/realtime/context";
+import { SocketFactoryContext } from "@/realtime/socket-factory";
 
 /**
  * A live file's room on the web and in the desktop app (ADR 0196 §3): the app's own sockets (`SocketFactoryContext`,

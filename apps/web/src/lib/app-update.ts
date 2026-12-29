@@ -103,7 +103,11 @@ function writeLater(later: Later | null): void {
 
 export function createAppUpdateStore(now: () => number = Date.now) {
   let card: AppUpdateCard | null = null;
-  let later: Later | null = readLater();
+  let later: Later | null | undefined;
+  const getLater = (): Later | null => {
+    if (later === undefined) later = readLater();
+    return later;
+  };
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const listener of listeners) listener();
@@ -125,7 +129,8 @@ export function createAppUpdateStore(now: () => number = Date.now) {
   /** The card when it shows: put away by "Depois" until its day is over (a download under way always shows). */
   const shown = (): AppUpdateCard | null => {
     if (!card) return null;
-    const away = later && later.version === card.version && later.until > now() && card.stage.kind === "offer";
+    const stored = getLater();
+    const away = stored && stored.version === card.version && stored.until > now() && card.stage.kind === "offer";
     return away ? null : card;
   };
   return {

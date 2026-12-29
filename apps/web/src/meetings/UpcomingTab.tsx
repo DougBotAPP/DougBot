@@ -10,10 +10,9 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Chip, EmptyState, Icon, Menu, MenuItem, Select, SettingRow, Skeleton, Switch } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { BriefingPanel } from "./BriefingPanel";
 import {
   AUTO_JOIN_MODES,
   autoJoinModeName,
@@ -25,7 +24,11 @@ import {
   sessionStatusName,
   timeRange,
 } from "./hub-format";
-import { ScheduleMeetingDialog } from "./ScheduleMeetingDialog";
+
+const LazyBriefingPanel = lazy(() => import("./BriefingPanel").then((m) => ({ default: m.BriefingPanel })));
+const LazyScheduleMeetingDialog = lazy(() =>
+  import("./ScheduleMeetingDialog").then((m) => ({ default: m.ScheduleMeetingDialog })),
+);
 
 const upcomingKey = (orgId: string) => ["meetings", orgId, "upcoming"] as const;
 
@@ -218,126 +221,138 @@ export function UpcomingTab() {
           {t("meetings.hub.upcoming.emptyBody")}
         </EmptyState>
       ) : (
-        groups.map((g) => (
-          <section key={g.day} className="mh-day" aria-label={dayLabel(t, g.day, locale)}>
-            <h2 className="mh-day__title">{dayLabel(t, g.day, locale)}</h2>
-            <ul className="mh-list">
-              {g.items.map((m) => {
-                const started = new Date(m.startAt).getTime() <= now + 10 * 60_000;
-                const doug = m.autoJoin.willAutoJoin;
-                const asks = m.autoJoin.decision === "ask";
-                return (
-                  <li key={m.id} className="mh-meeting" data-asks={asks && started ? "" : undefined}>
-                    <div className="mh-meeting__time">{timeRange(m.startAt, m.endAt, locale)}</div>
-                    <div className="mh-meeting__main">
-                      <div className="mh-meeting__title" id={`${uid}-title-${m.id}`}>
-                        {m.title}
-                        {m.isPrivate && <Chip>{t("meetings.hub.upcoming.private")}</Chip>}
-                      </div>
-                      <div className="mh-meeting__meta">
-                        <span>{providerName(t, m.provider)}</span>
-                        {m.platform && <span>{platformName(t, m.platform)}</span>}
-                        {m.attendees.length > 0 && (
-                          <span title={m.attendees.map((a) => a.email).join(", ")}>
-                            {t("meetings.hub.upcoming.people", { count: m.attendees.length })}
-                          </span>
+        groups.map((g) => {
+          const label = dayLabel(t, g.day, locale);
+          return (
+            <section key={g.day} className="mh-day" aria-label={label}>
+              <h2 className="mh-day__title">{label}</h2>
+              <ul className="mh-list">
+                {g.items.map((m) => {
+                  const started = new Date(m.startAt).getTime() <= now + 10 * 60_000;
+                  const doug = m.autoJoin.willAutoJoin;
+                  const asks = m.autoJoin.decision === "ask";
+                  return (
+                    <li key={m.id} className="mh-meeting" data-asks={asks && started ? "" : undefined}>
+                      <div className="mh-meeting__time">{timeRange(m.startAt, m.endAt, locale)}</div>
+                      <div className="mh-meeting__main">
+                        <div className="mh-meeting__title" id={`${uid}-title-${m.id}`}>
+                          {m.title}
+                          {m.isPrivate && <Chip>{t("meetings.hub.upcoming.private")}</Chip>}
+                        </div>
+                        <div className="mh-meeting__meta">
+                          <span>{providerName(t, m.provider)}</span>
+                          {m.platform && <span>{platformName(t, m.platform)}</span>}
+                          {m.attendees.length > 0 && (
+                            <span title={m.attendees.map((a) => a.email).join(", ")}>
+                              {t("meetings.hub.upcoming.people", { count: m.attendees.length })}
+                            </span>
+                          )}
+                          <span>{autoJoinReason(t, m.autoJoin.reason)}</span>
+                        </div>
+                        {m.linkedSession && (
+                          <Chip icon="sound" tone="info">
+                            {sessionStatusName(t, m.linkedSession.status)}
+                          </Chip>
                         )}
-                        <span>{autoJoinReason(t, m.autoJoin.reason)}</span>
                       </div>
-                      {m.linkedSession && (
-                        <Chip icon="sound" tone="info">
-                          {sessionStatusName(t, m.linkedSession.status)}
-                        </Chip>
-                      )}
-                    </div>
-                    <div className="mh-meeting__actions">
-                      <span className="mh-meeting__doug">
-                        <Switch
-                          id={`${uid}-doug-${m.id}`}
-                          checked={doug}
-                          disabled={!m.hasMeetingUrl}
-                          onCheckedChange={(v) => autoJoin.mutate({ id: m.id, override: v ? "always" : "never" })}
-                          aria-describedby={`${uid}-title-${m.id}`}
-                        />
-                        <label htmlFor={`${uid}-doug-${m.id}`}>{t("meetings.hub.upcoming.dougJoins")}</label>
-                      </span>
-                      {data.bridgeAvailable && m.hasMeetingUrl && !m.linkedSession && (
-                        <Button
-                          size="sm"
-                          variant={asks && started ? "primary" : "default"}
-                          loading={join.isPending && join.variables === m.id}
-                          onClick={() => join.mutate(m.id)}
-                        >
-                          {t("meetings.hub.upcoming.joinNow")}
-                        </Button>
-                      )}
-                      {api.meetings?.briefing && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon="chevronDown"
-                          aria-expanded={briefing === m.id}
-                          aria-controls={`${uid}-brief-${m.id}`}
-                          onClick={() => setBriefing(briefing === m.id ? null : m.id)}
-                        >
-                          {t("meetings.hub.upcoming.briefing")}
-                        </Button>
-                      )}
-                      <Menu
-                        align="end"
-                        label={t("meetings.hub.upcoming.actions", { title: m.title })}
-                        trigger={
+                      <div className="mh-meeting__actions">
+                        <span className="mh-meeting__doug">
+                          <Switch
+                            id={`${uid}-doug-${m.id}`}
+                            checked={doug}
+                            disabled={!m.hasMeetingUrl}
+                            onCheckedChange={(v) => autoJoin.mutate({ id: m.id, override: v ? "always" : "never" })}
+                            aria-describedby={`${uid}-title-${m.id}`}
+                          />
+                          <label htmlFor={`${uid}-doug-${m.id}`}>{t("meetings.hub.upcoming.dougJoins")}</label>
+                        </span>
+                        {data.bridgeAvailable && m.hasMeetingUrl && !m.linkedSession && (
+                          <Button
+                            size="sm"
+                            variant={asks && started ? "primary" : "default"}
+                            loading={join.isPending && join.variables === m.id}
+                            onClick={() => join.mutate(m.id)}
+                          >
+                            {t("meetings.hub.upcoming.joinNow")}
+                          </Button>
+                        )}
+                        {api.meetings?.briefing && (
                           <Button
                             size="sm"
                             variant="ghost"
-                            icon="more"
-                            aria-label={t("meetings.hub.upcoming.moreActions", { title: m.title })}
-                          />
-                        }
-                      >
-                        {m.autoJoinOverride !== "inherit" && (
-                          <MenuItem icon="refresh" onSelect={() => autoJoin.mutate({ id: m.id, override: "inherit" })}>
-                            {t("meetings.hub.upcoming.followRule")}
-                          </MenuItem>
-                        )}
-                        {m.canEdit && (
-                          <MenuItem icon="edit" onSelect={() => setEditing(m)}>
-                            {t("meetings.hub.upcoming.reschedule")}
-                          </MenuItem>
-                        )}
-                        {m.canEdit && (
-                          <MenuItem
-                            icon="trash"
-                            danger
-                            onSelect={() => {
-                              if (window.confirm(t("meetings.hub.upcoming.cancelConfirm", { title: m.title }))) {
-                                cancel.mutate(m.id);
-                              }
-                            }}
+                            icon="chevronDown"
+                            aria-expanded={briefing === m.id}
+                            aria-controls={`${uid}-brief-${m.id}`}
+                            onClick={() => setBriefing(briefing === m.id ? null : m.id)}
                           >
-                            {t("meetings.hub.upcoming.cancel")}
-                          </MenuItem>
+                            {t("meetings.hub.upcoming.briefing")}
+                          </Button>
                         )}
-                      </Menu>
-                    </div>
-                    {briefing === m.id && <BriefingPanel eventId={m.id} id={`${uid}-brief-${m.id}`} />}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))
+                        <Menu
+                          align="end"
+                          label={t("meetings.hub.upcoming.actions", { title: m.title })}
+                          trigger={
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon="more"
+                              aria-label={t("meetings.hub.upcoming.moreActions", { title: m.title })}
+                            />
+                          }
+                        >
+                          {m.autoJoinOverride !== "inherit" && (
+                            <MenuItem
+                              icon="refresh"
+                              onSelect={() => autoJoin.mutate({ id: m.id, override: "inherit" })}
+                            >
+                              {t("meetings.hub.upcoming.followRule")}
+                            </MenuItem>
+                          )}
+                          {m.canEdit && (
+                            <MenuItem icon="edit" onSelect={() => setEditing(m)}>
+                              {t("meetings.hub.upcoming.reschedule")}
+                            </MenuItem>
+                          )}
+                          {m.canEdit && (
+                            <MenuItem
+                              icon="trash"
+                              danger
+                              onSelect={() => {
+                                if (window.confirm(t("meetings.hub.upcoming.cancelConfirm", { title: m.title }))) {
+                                  cancel.mutate(m.id);
+                                }
+                              }}
+                            >
+                              {t("meetings.hub.upcoming.cancel")}
+                            </MenuItem>
+                          )}
+                        </Menu>
+                      </div>
+                      {briefing === m.id && (
+                        <Suspense fallback={null}>
+                          <LazyBriefingPanel eventId={m.id} id={`${uid}-brief-${m.id}`} />
+                        </Suspense>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })
       )}
 
       {(creating || editing) && (
-        <ScheduleMeetingDialog
-          connections={data.connections}
-          editing={editing}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyScheduleMeetingDialog
+            connections={data.connections}
+            editing={editing}
+            onClose={() => {
+              setCreating(false);
+              setEditing(null);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

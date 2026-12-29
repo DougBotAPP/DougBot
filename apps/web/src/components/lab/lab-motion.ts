@@ -1,6 +1,30 @@
+import { onSight, sight } from "@dougbot/ui/boot";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 const SPEC_SELECTOR = ".lab-mural__tile, .ac-composer";
+const WATCHED_ATTRS = ["aria-selected", "aria-current", "aria-expanded", "data-status"] as const;
+
+type LabSight = ReturnType<typeof sight>;
+const labSightListeners = new Set<(state: LabSight) => void>();
+let stopLabSight: (() => void) | null = null;
+
+function subscribeLabSight(listener: (state: LabSight) => void): () => void {
+  labSightListeners.add(listener);
+  const current = sight();
+  listener(current);
+  if (!stopLabSight) {
+    stopLabSight = onSight((next) => {
+      for (const fn of labSightListeners) fn(next);
+    });
+  }
+  return () => {
+    labSightListeners.delete(listener);
+    if (labSightListeners.size === 0 && stopLabSight) {
+      stopLabSight();
+      stopLabSight = null;
+    }
+  };
+}
 
 export interface IndicatorRect {
   pos: number;
@@ -100,7 +124,16 @@ export function useSlidingIndicator(
     sync();
 
     let raf = 0;
+    let dirtyWhileAway = false;
+    const isHiddenSight = () => {
+      const s = sight();
+      return s === "away" || s === "hidden";
+    };
     const scheduleSync = () => {
+      if (isHiddenSight()) {
+        dirtyWhileAway = true;
+        return;
+      }
       if (typeof requestAnimationFrame !== "function") {
         sync();
         return;
@@ -112,18 +145,29 @@ export function useSlidingIndicator(
       });
     };
 
+    const offSight = subscribeLabSight((nextSight) => {
+      if (nextSight !== "away" && nextSight !== "hidden" && dirtyWhileAway) {
+        dirtyWhileAway = false;
+        scheduleSync();
+      }
+    });
+
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleSync);
     resize?.observe(container);
 
+    // Narrow to only the active-state attributes referenced by `activeSelector` and omit `childList`
+    // (structural rail/tab changes already flow through `depsKey`), avoiding badge/counter DOM churn.
+    const matchedAttrs = WATCHED_ATTRS.filter((attr) => activeSelector.includes(attr));
+    const attributeFilter = matchedAttrs.length > 0 ? matchedAttrs : [...WATCHED_ATTRS];
     const mutate = typeof MutationObserver === "undefined" ? null : new MutationObserver(scheduleSync);
     mutate?.observe(container, {
       attributes: true,
-      attributeFilter: ["aria-selected", "aria-current", "aria-expanded", "data-status"],
-      childList: true,
+      attributeFilter,
       subtree: true,
     });
 
     return () => {
+      offSight();
       if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
       resize?.disconnect();
       mutate?.disconnect();
@@ -159,8 +203,8 @@ const SPEC_STEP = 2;
 
 /**
  * Update `--spec-x` / `--spec-y` on hovered specular lab surfaces
- * (`.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener. The surface's box is read
- * once while the pointer stays on it, again only after a scroll, a resize or a change of its size.
+ * (`.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener. Listeners detach while
+ * `sight() !== "present"` (ADR 0228) so background windows and hidden tabs run zero pointer/scroll handlers.
  */
 export function useSpecularPointer(enabled: boolean): void {
   useEffect(() => {
@@ -188,6 +232,7 @@ export function useSpecularPointer(enabled: boolean): void {
     // The hot surface's box while the pointer stays on it, and the spot last written there.
     let box: { left: number; top: number } | null = null;
     let wrote: { x: number; y: number } | null = null;
+    let attached = false;
     const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => (box = null)) : null;
 
     const forgetBox = () => {
@@ -210,6 +255,10 @@ export function useSpecularPointer(enabled: boolean): void {
 
     const flush = () => {
       raf = 0;
+      if (sight() !== "present") {
+        clearHot();
+        return;
+      }
       const next = lastTarget instanceof Element ? lastTarget.closest<HTMLElement>(SPEC_SELECTOR) : null;
       setHot(next);
       if (!next) return;
@@ -230,7 +279,7 @@ export function useSpecularPointer(enabled: boolean): void {
     };
 
     const onMove = (e: PointerEvent) => {
-      if (mq?.matches) return;
+      if (mq?.matches || sight() !== "present") return;
       if (e.pointerType && e.pointerType !== "mouse") return;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -240,38 +289,51 @@ export function useSpecularPointer(enabled: boolean): void {
       }
     };
 
-    const onMotionChange = () => {
-      if (mq?.matches) {
-        if (raf !== 0) {
-          window.cancelAnimationFrame(raf);
-          raf = 0;
-        }
-        clearHot();
-      }
+    const attach = () => {
+      if (attached) return;
+      attached = true;
+      document.addEventListener("pointermove", onMove, { passive: true });
+      document.addEventListener("pointerleave", clearHot);
+      // Any scroll moves the surface under a still pointer: its box is read again on the next move.
+      document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
+      window.addEventListener("resize", forgetBox);
+      window.addEventListener("blur", clearHot);
     };
 
-    if (mq?.matches) {
-      clearAll();
-    }
-
-    document.addEventListener("pointermove", onMove, { passive: true });
-    document.addEventListener("pointerleave", clearHot);
-    // Any scroll moves the surface under a still pointer: its box is read again on the next move.
-    document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
-    window.addEventListener("resize", forgetBox);
-    window.addEventListener("blur", clearHot);
-    mq?.addEventListener?.("change", onMotionChange);
-
-    return () => {
-      if (raf !== 0) window.cancelAnimationFrame(raf);
+    const detach = () => {
+      if (!attached) return;
+      attached = false;
+      if (raf !== 0) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
       clearHot();
-      clearAll();
-      sizes?.disconnect();
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", clearHot);
       document.removeEventListener("scroll", forgetBox, { capture: true });
       window.removeEventListener("resize", forgetBox);
       window.removeEventListener("blur", clearHot);
+    };
+
+    const syncActive = () => {
+      if (sight() === "present" && !mq?.matches) attach();
+      else detach();
+    };
+
+    const onMotionChange = () => {
+      if (mq?.matches) clearAll();
+      syncActive();
+    };
+
+    if (mq?.matches) clearAll();
+    const offSight = subscribeLabSight(syncActive);
+    mq?.addEventListener?.("change", onMotionChange);
+
+    return () => {
+      offSight();
+      detach();
+      clearAll();
+      sizes?.disconnect();
       mq?.removeEventListener?.("change", onMotionChange);
     };
   }, [enabled]);

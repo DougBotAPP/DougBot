@@ -8,116 +8,29 @@ import {
   useSetWorkspaceApprovalsLevel,
   useUndoWhenAsks,
 } from "@dougbot/client";
-import {
-  APPROVALS_LEVELS,
-  approvalsLevelOf,
-  changesWhenAsks,
-  ownApprovalsCount,
-} from "@dougbot/client/lib/approvals-level";
+import { approvalsLevelOf, changesWhenAsks, ownApprovalsCount } from "@dougbot/client/lib/approvals-level";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Checkbox, cx, Dialog, DialogBody, Field, InfoHint, OptionList, Textarea } from "@dougbot/ui";
-import { type ReactNode, useId, useState } from "react";
+import { Button, Checkbox, cx, InfoHint } from "@dougbot/ui";
+import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
+import type { ApprovalsLevelDialogProps } from "./ApprovalsLevelDialogBody";
 
-/** The longest reason for "Nunca perguntar" the server takes. */
-const NEVER_ASK_REASON_MAX = 1000;
+const LazyApprovalsLevelDialogBody = lazy(() =>
+  import("./ApprovalsLevelDialogBody").then((m) => ({ default: m.ApprovalsLevelDialogBody })),
+);
 
 /**
- * The three approvals levels in a dialog (ADR 0173): an agent's page, Settings' workspace row and an approval's
- * "Mudar quando perguntar" all choose here. A choice saves at once; `children` go under the choices. With no `value`
- * none is chosen, so every one of them saves. With `askReason`, "Nunca perguntar" first asks why, in words kept as
- * the exception's record (docs/adr/doug-0152-auditable-ai-governance.md, part 2), and saves with them.
+ * The three approvals levels in a dialog (ADR 0173): renders nothing while closed so chat approvals and settings rows
+ * never mount closed Radix Dialog subtrees until opened.
  */
-export function ApprovalsLevelDialog({
-  open,
-  onOpenChange,
-  description,
-  value,
-  saving,
-  onChoose,
-  askReason = false,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  description: string;
-  value: ApprovalsLevel | null;
-  saving: boolean;
-  onChoose: (level: ApprovalsLevel, neverAskReason?: string) => void;
-  askReason?: boolean;
-  children?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const title = t("approvalsLevel.title");
-  const [why, setWhy] = useState<string | null>(null);
-  const reasonId = useId();
-  const reason = why?.trim() ?? "";
+export function ApprovalsLevelDialog(props: ApprovalsLevelDialogProps) {
+  if (!props.open) return null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setWhy(null);
-        onOpenChange(next);
-      }}
-      title={title}
-      description={description}
-      closeLabel={t("common.close")}
-      width={480}
-    >
-      <DialogBody>
-        <OptionList<ApprovalsLevel | "">
-          aria-label={title}
-          value={why !== null ? "never" : (value ?? "")}
-          disabled={saving}
-          onValueChange={(level) => {
-            if (!level) return;
-            if (level === "never" && askReason) {
-              setWhy((w) => w ?? "");
-              return;
-            }
-            setWhy(null);
-            onChoose(level);
-          }}
-          options={APPROVALS_LEVELS.map((level) => ({
-            value: level,
-            title: t(`approvalsLevel.${level}.title`),
-            description: t(`approvalsLevel.${level}.text`),
-          }))}
-        />
-        {why !== null && (
-          <form
-            className="ac-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (reason) onChoose("never", reason);
-            }}
-          >
-            <Field
-              label={t("aiGov.neverAsk.reason")}
-              id={reasonId}
-              hint={{ name: t("aiGov.neverAsk.reason"), text: t("aiGov.neverAsk.reasonHint") }}
-            >
-              <Textarea
-                id={reasonId}
-                value={why}
-                maxLength={NEVER_ASK_REASON_MAX}
-                onChange={(e) => setWhy(e.target.value)}
-                placeholder={t("aiGov.neverAsk.reasonPlaceholder")}
-                rows={3}
-              />
-            </Field>
-            <div className="ac-acts">
-              <Button type="submit" variant="primary" disabled={!reason || saving}>
-                {t("aiGov.neverAsk.save")}
-              </Button>
-            </div>
-          </form>
-        )}
-        {children}
-      </DialogBody>
-    </Dialog>
+    <Suspense fallback={null}>
+      <LazyApprovalsLevelDialogBody {...props} />
+    </Suspense>
   );
 }
 
@@ -177,29 +90,39 @@ export function WhenAsksLink({
       >
         {t("approvalsLevel.change")}
       </Button>
-      <ApprovalsLevelDialog
-        open={open}
-        onOpenChange={setOpen}
-        description={t("approvalsLevel.lead", { name: agent.name })}
-        // For every agent, the agent's own level is no answer: each choice, its level too, sets the workspace's.
-        value={
-          (change.isPending ? change.variables?.level : undefined) ?? (everyAgent ? null : approvalsLevelOf(agent))
-        }
-        saving={saving}
-        onChoose={choose}
-        askReason={everyAgent || !agent.neverAskReasonSet}
-      >
-        {/* The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of
-            2026-11-17, the server's `setWorkspaceApprovalsLevel`). */}
-        {can(org, "administrator") && (
-          <label htmlFor={boxId} className="scope-row">
-            <Checkbox id={boxId} checked={everyAgent} onCheckedChange={setEveryAgent} disabled={saving} />
-            <span className="scope-row__text">{t("approvalsLevel.everyAgent")}</span>
-          </label>
-        )}
-      </ApprovalsLevelDialog>
+      {open && (
+        <ApprovalsLevelDialog
+          open
+          onOpenChange={setOpen}
+          description={t("approvalsLevel.lead", { name: agent.name })}
+          // For every agent, the agent's own level is no answer: each choice, its level too, sets the workspace's.
+          value={
+            (change.isPending ? change.variables?.level : undefined) ?? (everyAgent ? null : approvalsLevelOf(agent))
+          }
+          saving={saving}
+          onChoose={choose}
+          askReason={everyAgent || !agent.neverAskReasonSet}
+        >
+          {/* The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of
+              2026-11-17, the server's `setWorkspaceApprovalsLevel`). */}
+          {can(org, "administrator") && (
+            <label htmlFor={boxId} className="scope-row">
+              <Checkbox id={boxId} checked={everyAgent} onCheckedChange={setEveryAgent} disabled={saving} />
+              <span className="scope-row__text">{t("approvalsLevel.everyAgent")}</span>
+            </label>
+          )}
+        </ApprovalsLevelDialog>
+      )}
     </>
   );
+}
+
+function OwnAgentsNote({ orgId }: { orgId: string }) {
+  const { t } = useTranslation();
+  const agents = useAgents(orgId).data ?? [];
+  const own = ownApprovalsCount(agents);
+  if (own <= 0) return null;
+  return <p className="small muted">{t("approvalsLevel.ownAgents", { count: own })}</p>;
 }
 
 /**
@@ -208,16 +131,18 @@ export function WhenAsksLink({
  * own choice follows. The dialog says how many agents keep their own.
  */
 export function WorkspaceApprovalsRow() {
-  const { t } = useTranslation();
   const { org } = useOrg();
-  const settings = useSettings(org.id);
-  const agents = useAgents(org.id).data ?? [];
-  const set = useSetWorkspaceApprovalsLevel(org.id);
-  const [open, setOpen] = useState(false);
   if (!can(org, "administrator")) return null;
+  return <WorkspaceApprovalsRowInner orgId={org.id} />;
+}
+
+function WorkspaceApprovalsRowInner({ orgId }: { orgId: string }) {
+  const { t } = useTranslation();
+  const settings = useSettings(orgId);
+  const set = useSetWorkspaceApprovalsLevel(orgId);
+  const [open, setOpen] = useState(false);
   const title = t("approvalsLevel.title");
   const level = (set.isPending ? set.variables?.level : undefined) ?? settings.data?.approvalsLevel ?? "risky";
-  const own = ownApprovalsCount(agents);
   return (
     <div className="settings-row ac-actrow" data-setting="approvals-level">
       <div className="settings-row__text ac-actrow__text">
@@ -232,22 +157,24 @@ export function WorkspaceApprovalsRow() {
           {t("approvalsLevel.edit")}
         </Button>
       </div>
-      <ApprovalsLevelDialog
-        open={open}
-        onOpenChange={setOpen}
-        description={t("approvalsLevel.workspaceLead")}
-        value={level}
-        saving={set.isPending}
-        onChoose={(next, neverAskReason) =>
-          set.mutate(
-            { level: next, ...(neverAskReason ? { neverAskReason } : {}) },
-            { onSuccess: () => setOpen(false) },
-          )
-        }
-        askReason
-      >
-        {own > 0 && <p className="small muted">{t("approvalsLevel.ownAgents", { count: own })}</p>}
-      </ApprovalsLevelDialog>
+      {open && (
+        <ApprovalsLevelDialog
+          open
+          onOpenChange={setOpen}
+          description={t("approvalsLevel.workspaceLead")}
+          value={level}
+          saving={set.isPending}
+          onChoose={(next, neverAskReason) =>
+            set.mutate(
+              { level: next, ...(neverAskReason ? { neverAskReason } : {}) },
+              { onSuccess: () => setOpen(false) },
+            )
+          }
+          askReason
+        >
+          <OwnAgentsNote orgId={orgId} />
+        </ApprovalsLevelDialog>
+      )}
     </div>
   );
 }

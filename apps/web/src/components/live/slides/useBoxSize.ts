@@ -7,18 +7,37 @@ export function useBoxSize<T extends HTMLElement>(): [RefCallback<T>, { w: numbe
   const last = useRef(size);
   useEffect(() => {
     if (!el) return;
-    const measure = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
+    let raf = 0;
+    let pending: { w: number; h: number } | null = null;
+    const apply = (w: number, h: number) => {
       if (w === last.current.w && h === last.current.h) return;
       last.current = { w, h };
       setSize({ w, h });
     };
-    measure();
+    apply(el.clientWidth, el.clientHeight);
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[entries.length - 1]?.contentRect;
+      pending = rect ? { w: rect.width, h: rect.height } : null;
+      if (typeof requestAnimationFrame !== "function") {
+        const next = pending ?? { w: el.clientWidth, h: el.clientHeight };
+        pending = null;
+        apply(next.w, next.h);
+        return;
+      }
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const next = pending ?? { w: el.clientWidth, h: el.clientHeight };
+        pending = null;
+        apply(next.w, next.h);
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [el]);
   const ref = useCallback((node: T | null) => setEl(node), []);
   return [ref, size];
