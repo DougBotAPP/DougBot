@@ -51,6 +51,7 @@ import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
+import { useLiveRun } from "./live";
 import {
   awayRun,
   type LineDrawn,
@@ -165,8 +166,12 @@ export function WorkingLine({
   // Calm chat's collapsible live reasoning + steps disclosure (docs/adr/doug-0046, addendum 2026-12-13).
   const [calmOpen, setCalmOpen] = useState(false);
   const botId = lead?.id ?? null;
+  const calmActive = Boolean(org && calmChat(org) && agents.length > 0);
+  const calmBaseRun = calmActive ? (runs.find((r) => r.agentId === botId) ?? runs[0]) : undefined;
+  // Subscribe only to this run's live updates while calm chat shows reasoning deltas (zero wakeups for ChatScreen).
+  const liveCalmRun = useLiveRun(calmBaseRun?.runId);
   if (org && calmChat(org) && agents.length > 0) {
-    const liveRun = runs.find((r) => r.agentId === botId) ?? runs[0];
+    const liveRun = liveCalmRun ?? calmBaseRun;
     const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
     const livePlan = liveRun?.plan ?? [];
     return (

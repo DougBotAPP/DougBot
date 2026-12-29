@@ -13,6 +13,7 @@ import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
+import { useLiveRun } from "./live";
 import { type PlanStep, planTimeline, stepsTimeline, type TimelineStep } from "./steps-timeline";
 import { TurnTools } from "./ToolCalls";
 import { turnItems } from "./turn";
@@ -25,7 +26,7 @@ type Tab = "now" | "screen" | "files";
  * and Arquivos (where what it makes lands), and Parar and Dar uma ideia. Its steps stay backstage until someone asks.
  */
 export function StepsSheet({
-  run,
+  run: structuralRun,
   agentId,
   agentName,
   open,
@@ -55,6 +56,8 @@ export function StepsSheet({
   const [tab, setTab] = useState<Tab>("now");
   const { org } = useOrg();
   const dir = useDirectory();
+  // Subscribe to streaming tool output only while this sheet is open.
+  const run = useLiveRun(open && structuralRun ? structuralRun.runId : null) ?? structuralRun;
   // Simple screens (doug-0046): the steps in words alone (`toolPhrase`), no tool name, nothing a call ran or got.
   const simple = !org || simpleScreens(org);
   // A long work's own plan when it has one (the agent's steps with what each found); a run's calls otherwise.

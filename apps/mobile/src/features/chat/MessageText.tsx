@@ -48,6 +48,7 @@ export const MessageText = memo(function MessageText({
   mine = false,
   answers,
   room,
+  streaming = false,
 }: {
   body: string;
   muted?: boolean;
@@ -81,6 +82,8 @@ export const MessageText = memo(function MessageText({
    * a text that ends in a line of text (`endsInText`); one that ends in a card or a table has its stamp under it.
    */
   room?: string | undefined;
+  /** Streaming draft text: skip inserting ephemeral prefixes into the shared Markdown parse cache. */
+  streaming?: boolean;
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -88,7 +91,7 @@ export const MessageText = memo(function MessageText({
   // rides on it.
   const spoken = useContext(MessageSpokenContext);
   // Kept for the texts read lately (`blocksOf`): a row scrolled back into view doesn't parse its text again.
-  const blocks = useMemo(() => blocksOf(body), [body]);
+  const blocks = useMemo(() => blocksOf(body, streaming ? { streaming: true } : undefined), [body, streaming]);
   const inked = ink ? { color: ink } : undefined;
   const variant = small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
@@ -180,6 +183,7 @@ export const MessageText = memo(function MessageText({
                   accent={accent}
                   channelRefs={channelRefs}
                   answers={answers}
+                  streaming={streaming}
                 />
               </View>
             );
@@ -238,6 +242,7 @@ function Details({
   accent,
   channelRefs,
   answers,
+  streaming = false,
 }: {
   summary: Inline[];
   body: string;
@@ -245,6 +250,7 @@ function Details({
   accent?: string;
   channelRefs?: Record<string, string>;
   answers?: ReplyAnswers | undefined;
+  streaming?: boolean;
 }) {
   const c = useColors();
   const sized = useRowLook().text;
@@ -282,6 +288,7 @@ function Details({
           {...(accent ? { accent } : {})}
           {...(channelRefs ? { channelRefs } : {})}
           answers={answers}
+          streaming={streaming}
         />
       ) : null}
     </View>

@@ -29,7 +29,6 @@ import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import {
   CONTINUE_ERRORS,
   errorCode,
@@ -314,6 +313,8 @@ interface RowProps {
    * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
    */
   answers?: ReplyAnswers;
+  /** True for a live streaming draft row so ephemeral prefixes bypass the shared Markdown LRU cache. */
+  streaming?: boolean;
 }
 
 function RowBody({
@@ -332,6 +333,7 @@ function RowBody({
   inThread = false,
   runOpen = false,
   answers: liveAnswers,
+  streaming = false,
   run: runAt = "solo",
   above,
   aboveThread = false,
@@ -428,14 +430,10 @@ function RowBody({
   // place. On its thread's screen, and where it is read only, it stays whole.
   const talk = useMemo(
     () =>
-      isAgent &&
-      !inThread &&
-      !readOnly &&
-      !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
+      isAgent && !inThread && !readOnly && !m.local && talksToAgent(m, (handle) => dir.agentByHandle.get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
-    [isAgent, inThread, readOnly, m, body, dir.agentById],
+    [isAgent, inThread, readOnly, m, body, dir.agentByHandle],
   );
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone (no empty bubble).
   const media = messageMediaOf(meta);
@@ -813,6 +811,7 @@ function RowBody({
                 accent={accent}
                 channelRefs={channelRefsOf(m.meta)}
                 everyone={m.meta?.mentionsEveryone === true}
+                streaming={streaming}
                 {...(solidInk ? { ink: solidInk } : {})}
               />
             </ClippedMessage>
@@ -1047,6 +1046,7 @@ function RowBody({
       channelRefs={channelRefsOf(m.meta)}
       everyone={m.meta?.mentionsEveryone === true}
       answers={answers}
+      streaming={streaming}
     />
   ) : null;
   // The time ends a bubble of someone else's words (a person's, or a mention of me's), over the corner of its last
@@ -1054,7 +1054,7 @@ function RowBody({
   // the line in the one pass that also measures the bubble's height. An agent's bubble wears it as a person's does.
   const theirStamp = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // A text that ends in a card or a table has no last line to share: its time goes under it, in the flow.
-  const stampBeside = Boolean(body) && endsInText(body);
+  const stampBeside = Boolean(body) && endsInText(body, streaming ? { streaming: true } : undefined);
   const theirRoom =
     theirStamp && stampBeside ? stampRoom(when.time(m.createdAt), Boolean(receipt || seenBy), whatsapp) : undefined;
   const saying = (text: string) => (
@@ -1067,6 +1067,7 @@ function RowBody({
       everyone={m.meta?.mentionsEveryone === true}
       answers={answers}
       room={theirRoom}
+      streaming={streaming}
     />
   );
   const normalWords = deviceWait ? (
