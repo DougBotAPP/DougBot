@@ -153,7 +153,7 @@ describe("routine brain (doug-0085)", () => {
     expect(audits).toHaveLength(2);
   });
 
-  test("withRoutineBrain resolves across all 3 points (executor, select, ai-status) and keeps backward compatibility with RoutineBrief.model and Right Hand opening", async () => {
+  test("withRoutineBrain resolves across all 3 points (executor, select, ai-status) and keeps backward compatibility with RoutineBrief.model, the Right Hand opening included", async () => {
     f = await setup({ reply: () => ({ chunks: ["ok"] }) });
     const fx = f;
     const machineId = await seedComputerWithAccounts(fx);
@@ -197,7 +197,7 @@ describe("routine brain (doug-0085)", () => {
     const ai = await agentAiState({ db: fx.db, gateway: fx.gateway, machines: offlineMachines }, storedAgent, run);
     expect(ai.state).toBe("ready");
 
-    // Legacy ronda `target.model` compatibility + Right Hand `opening` exception:
+    // Legacy ronda `target.model` compatibility, on the Right Hand's `opening` too:
     await ensureRightHand(fx.db, fx.org.id);
     const [doug] = await fx.db
       .select()
@@ -219,14 +219,15 @@ describe("routine brain (doug-0085)", () => {
       { scheduledAi: true },
     );
     expect(rondaView.routineId).toBeTruthy();
-    // Opening slot (first of the day on Right Hand): omits `model`/`brain` and records `claude_code`!
+    // The day's first slot keeps the model picked for the ronda: a spent plan must not hold the whole day.
     const openingRun = await fire(fx, rondaView.routineId as string, new Date(), "schedule");
-    expect(openingRun.brain).toBe("claude_code");
+    expect(openingRun.event?.opening).toBe(true);
+    expect(openingRun.brain).toBe("model");
     const allBriefs = await briefs(fx);
     const openingBrief = allBriefs.find(
       (m) => (m.meta.routineBrief as { routineRunId?: string })?.routineRunId === openingRun.id,
     );
-    expect((openingBrief?.meta.routineBrief as { model?: string; brain?: unknown })?.model).toBeUndefined();
+    expect((openingBrief?.meta.routineBrief as { model?: string; brain?: unknown })?.model).toBe("claude-haiku-5-5");
     expect((openingBrief?.meta.routineBrief as { model?: string; brain?: unknown })?.brain).toBeUndefined();
   });
 

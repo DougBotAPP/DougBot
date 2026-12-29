@@ -33,8 +33,9 @@ agent even if a routine could think through an API key.
    - When `brief.brain` is present, `routineThinker` applies the routine's brain, model, effort, credential or computer
      account (resolving the account's computer and owner when the agent is the workspace's Right Hand). When only
      `brief.model` is present, it continues to resolve as `{ brain: "model", model: brief.model, credentialId: null }`.
-   - The Right Hand's `opening` ronda exception (`packages/engine/src/routines.ts`) stays intact: an opening turn omits
-     both `brief.brain` and `brief.model` so it thinks with the agent's own AI.
+   - The Right Hand's `opening` ronda (`packages/engine/src/routines.ts`) carries `brief.brain` or `brief.model` like
+     any other slot (amended 2026-12-29, ADR 9005 §4). It first omitted both to think with the agent's own AI, and a
+     spent plan then held every slot of the day.
    - `startRoutineRun` records the effective brain kind in `routine_runs.brain` at creation time, and `usage_records`
      naturally record the model resolved by `ModelGateway` for that run.
    - `widgetAi` (`packages/engine/src/dashboards/refresh-fire.ts`) applies the routine's effective brain before checking

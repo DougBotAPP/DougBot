@@ -3364,13 +3364,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   }
   const ownBrain = routineBrainOf(routine.brain);
   const rondaModel = rondaModelOf(routine.target);
-  const effectiveBrain = opening
-    ? brainOf(agent.brain)
-    : ownBrain
-      ? ownBrain.brain
-      : rondaModel.model
-        ? "model"
-        : brainOf(agent.brain);
+  const effectiveBrain = ownBrain ? ownBrain.brain : rondaModel.model ? "model" : brainOf(agent.brain);
   const brief: RoutineBrief = {
     routineId: routine.id,
     routineRunId: run.id,
@@ -3385,8 +3379,9 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     ...(widget ? { widget } : {}),
     ...(owner ? { review: owner.review } : {}),
     ...(aiUserId !== undefined ? { aiUserId } : {}),
-    // The day's opening thinks with the agent's own AI, not the ronda's or routine's lighter model (ADR 9005 §4, doug-0085).
-    ...(opening ? {} : ownBrain ? { brain: ownBrain } : rondaModel),
+    // The AI a person picked holds for the day's opening too. On the agent's own plan, a spent plan held the opening,
+    // each later slot became the opening again, and nothing was said all day (ADR 9005 §4, doug-0085).
+    ...(ownBrain ? { brain: ownBrain } : rondaModel),
   };
   if (routine.triggerType === "schedule" && !widget && !owner && !isRondaTarget(routine.target) && !run.event) {
     brief.scriptKey = scriptKey(routine, brief);

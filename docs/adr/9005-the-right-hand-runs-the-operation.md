@@ -53,6 +53,10 @@ new and without the judge, is marked `opening` on its event, and thinks with the
 ronda's lighter model (ADR 9004 §5), since it is the one run of the day that has to think. A person's "Run now" never
 takes the opening from the day's first scheduled slot. Later slots pass the gate as any ronda's.
 
+Amended 2026-12-29: an AI picked for the ronda holds for its opening too. An opening on the agent's own plan waited
+for that plan to reset, and since only a finished opening counts, every later slot became the opening again and
+waited as well: a whole day passed with nothing said. With no AI picked, the opening still thinks with the agent's own.
+
 ### 5. What it is told
 
 Every ronda of the right hand gets, from the server and outside the data envelope, how a right hand works
