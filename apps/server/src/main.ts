@@ -6,30 +6,14 @@
  * the directory mounted as the working directory. `main.ts telemetry`
  * (`docker compose run --rm agentes telemetry`) prints the next usage report
  * and sends nothing.
+ *
+ * Subcommands dispatch before loading heavy server modules (`@dougbot/engine`,
+ * `@dougbot/adapters`, `./start`) so CLI invocations like `setup` and `migrate`
+ * stay fast and low-memory on cold container starts.
  */
-import { createZimMedia } from "@dougbot/adapters";
-import { loadConfig } from "@dougbot/config";
-import { createDatabase, eq, or, schema } from "@dougbot/db";
-import {
-  adminMachineKey,
-  bugInviteUrl,
-  bugReportDesk,
-  createBugInvites,
-  passwordLinkByEmail,
-  passwordLinkNobody,
-  passwordLinkNote,
-  reattachWalletRelay,
-  reclaimByHand,
-  revokeBugInvites,
-  walletRelayCredentials,
-  walletRelayInstallationFacts,
-} from "@dougbot/engine";
-import { createLogger } from "./logger";
-import { commandOrigin } from "./public-tunnel";
-import { installationKeyWrappers, prepareDatabase, startServer } from "./start";
-import { printTelemetry } from "./telemetry";
+const command = process.argv[2];
 
-if (process.argv[2] === "setup") {
+if (command === "setup") {
   const { main } = await import("@dougbot/setup/src/cli");
   const code = await main(process.argv.slice(3), { image: true });
   // Once stdout has drained: a piped `--json` result arrives whole.
@@ -37,8 +21,14 @@ if (process.argv[2] === "setup") {
   process.exit(code);
 }
 
-if (process.argv[2] === "migrate") {
+if (command === "migrate") {
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
+  const [{ createDatabase }, { createLogger }, { prepareDatabase }] = await Promise.all([
+    import("@dougbot/db"),
+    import("./logger"),
+    import("./prepare-db"),
+  ]);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
   await prepareDatabase(database, createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT));
   await database.close();
@@ -48,13 +38,16 @@ if (process.argv[2] === "migrate") {
 // `main.ts password-link <email>` (`docker compose run --rm dougbot password-link ana@example.com`, ADR 0158): a
 // new-password link for that account, for a server that sends no email. The sign-in screen shows this command to
 // its owner, who has nobody to ask.
-if (process.argv[2] === "password-link") {
+if (command === "password-link") {
   const email = process.argv[3] ?? "";
   if (!email.includes("@")) {
     process.stderr.write("Diga de quem / Say whose: password-link <email>\n");
     process.exit(1);
   }
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
+  const [{ createDatabase }, { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote }, { commandOrigin }] =
+    await Promise.all([import("@dougbot/db"), import("@dougbot/engine"), import("./public-tunnel")]);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   const link = await passwordLinkByEmail(database.db, await commandOrigin(database.db, config), email);
   await database.close();
@@ -71,11 +64,29 @@ if (process.argv[2] === "password-link") {
 // `main.ts bug-invites <n> [--revoke] [label…]` (`docker compose exec agentes bun src/main.ts bug-invites 5 --revoke`,
 // docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): n links to `/reportabug`, one person each, printed
 // once (only their hashes are kept); `--revoke` first ends every link not used yet.
-if (process.argv[2] === "bug-invites") {
+if (command === "bug-invites") {
   const args = process.argv.slice(3);
   const count = Math.min(50, Math.max(0, Number(args.find((a) => /^\d+$/.test(a)) ?? "0")));
   const labels = args.filter((a) => !/^\d+$/.test(a) && a !== "--revoke");
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
+  if (!config.BUG_REPORTS_ORG_ID || !config.BUG_REPORTS_AGENT_ID) {
+    process.stderr.write("This server takes no bug reports (BUG_REPORTS_ORG_ID, BUG_REPORTS_AGENT_ID).\n");
+    process.exit(1);
+  }
+  const [
+    { createDatabase },
+    { bugInviteUrl, bugReportDesk, createBugInvites, revokeBugInvites },
+    { createLogger },
+    { prepareDatabase },
+    { commandOrigin },
+  ] = await Promise.all([
+    import("@dougbot/db"),
+    import("@dougbot/engine"),
+    import("./logger"),
+    import("./prepare-db"),
+    import("./public-tunnel"),
+  ]);
   const desk = bugReportDesk(config);
   if (!desk) {
     process.stderr.write("This server takes no bug reports (BUG_REPORTS_ORG_ID, BUG_REPORTS_AGENT_ID).\n");
@@ -101,13 +112,15 @@ if (process.argv[2] === "bug-invites") {
 
 // `main.ts admin-key <workspace or computer id>` (docs/adr/doug-0064-admin-commands.md): the lines of
 // /etc/dougbot/admin.key for those computers, derived from `ADMIN_COMMAND_KEY`; each line opts one computer in.
-if (process.argv[2] === "admin-key") {
+if (command === "admin-key") {
   const id = process.argv[3] ?? "";
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
   if (!config.ADMIN_COMMAND_KEY) {
     process.stderr.write("Set ADMIN_COMMAND_KEY first.\n");
     process.exit(1);
   }
+  const { createDatabase, eq, or, schema } = await import("@dougbot/db");
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   const rows = /^[0-9a-f-]{36}$/i.test(id)
     ? await database.db
@@ -120,6 +133,7 @@ if (process.argv[2] === "admin-key") {
     process.stderr.write(`No computer here is ${id} or belongs to that workspace.\n`);
     process.exit(1);
   }
+  const { adminMachineKey } = await import("@dougbot/engine");
   for (const row of rows) {
     process.stderr.write(`${row.name}\n`);
     process.stdout.write(`${row.id} ${adminMachineKey(config.ADMIN_COMMAND_KEY, row.id)}\n`);
@@ -133,7 +147,7 @@ if (process.argv[2] === "admin-key") {
 // and prints `<id>.<secret>` once, after what the operator must have checked; on the installation,
 // `main.ts wallet-relay-attach <id>.<secret>` stores it sealed in place of whatever was stored, with the key wrappers
 // the server itself builds, so its workspaces reach the wallets they paid for again.
-if (process.argv[2] === "wallet-relay-reattach") {
+if (command === "wallet-relay-reattach") {
   const [id = "", address = ""] = process.argv.slice(3);
   if (!id || !address) {
     process.stderr.write(
@@ -141,7 +155,12 @@ if (process.argv[2] === "wallet-relay-reattach") {
     );
     process.exit(1);
   }
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
+  const [{ createDatabase }, { reattachWalletRelay }] = await Promise.all([
+    import("@dougbot/db"),
+    import("@dougbot/engine"),
+  ]);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   const made = await reattachWalletRelay(database.db, id, address);
   await database.close();
@@ -183,19 +202,25 @@ if (process.argv[2] === "wallet-relay-reattach") {
 // On DougBot's site, for a server installed again that can't prove it by itself (a private address, its `.env` gone):
 // `main.ts wallet-relay-reclaim <old installation id> <new installation id>` moves the old one's paid credits to the new
 // one's first workspace (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). `--yes` does it; without it, the facts.
-if (process.argv[2] === "wallet-relay-reclaim") {
+if (command === "wallet-relay-reclaim") {
   const [from = "", to = "", yes = ""] = process.argv.slice(3);
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
   if (!from || !to || !config.ZIM_MEDIA_URL || !config.ZIM_MEDIA_SECRET) {
     process.stderr.write("On DougBot's site: wallet-relay-reclaim <old id> <new id> [--yes]\n");
     process.exit(1);
   }
+  const [{ createDatabase }, { reclaimByHand, walletRelayInstallationFacts }] = await Promise.all([
+    import("@dougbot/db"),
+    import("@dougbot/engine"),
+  ]);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   for (const id of [from, to]) {
     const facts = await walletRelayInstallationFacts(database.db, id);
     process.stderr.write(`${JSON.stringify(facts ?? { id, unknown: true })}\n`);
   }
   if (yes === "--yes") {
+    const { createZimMedia } = await import("@dougbot/adapters");
     const media = createZimMedia({ url: config.ZIM_MEDIA_URL, secret: config.ZIM_MEDIA_SECRET });
     const moved = await reclaimByHand({ db: database.db, media }, from, to);
     process.stderr.write(
@@ -215,9 +240,10 @@ if (process.argv[2] === "wallet-relay-reclaim") {
   process.exit();
 }
 
-if (process.argv[2] === "wallet-relay-attach") {
+if (command === "wallet-relay-attach") {
   const given = process.argv[3] ?? "";
   const dot = given.indexOf(".");
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
   if (dot <= 0 || config.WALLET_RELAY_URL === "off") {
     process.stderr.write(
@@ -225,6 +251,19 @@ if (process.argv[2] === "wallet-relay-attach") {
     );
     process.exit(1);
   }
+  const [
+    { createDatabase },
+    { walletRelayCredentials },
+    { createLogger },
+    { prepareDatabase },
+    { installationKeyWrappers },
+  ] = await Promise.all([
+    import("@dougbot/db"),
+    import("@dougbot/engine"),
+    import("./logger"),
+    import("./prepare-db"),
+    import("./start"),
+  ]);
   const log = createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   await prepareDatabase(database, log);
@@ -240,8 +279,10 @@ if (process.argv[2] === "wallet-relay-attach") {
   process.exit(0);
 }
 
-if (process.argv[2] === "telemetry") {
+if (command === "telemetry") {
+  const { loadConfig } = await import("@dougbot/config");
   const config = loadConfig();
+  const [{ createDatabase }, { printTelemetry }] = await Promise.all([import("@dougbot/db"), import("./telemetry")]);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   await printTelemetry(database.db, config);
   await database.close();
@@ -249,4 +290,7 @@ if (process.argv[2] === "telemetry") {
   process.exit(0);
 }
 
+const { startServer } = await import("./start");
 await startServer({ edition: "selfhost" });
+
+export {};
