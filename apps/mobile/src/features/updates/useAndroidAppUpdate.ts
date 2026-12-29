@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { buildNumber } from "@/lib/error-reports";
 import { openLink } from "@/lib/open-link";
@@ -81,13 +81,27 @@ export function isAndroidApkUpdaterEnabled(): boolean {
   );
 }
 
+let cachedInstalledApp: InstalledAndroidApp | null = null;
+let cachedInstalledNative: typeof apkUpdaterNative | undefined;
+let cachedInstalledOs: typeof Platform.OS | undefined;
+
+export function resetInstalledAndroidAppCacheForTest(): void {
+  cachedInstalledApp = null;
+  cachedInstalledNative = undefined;
+  cachedInstalledOs = undefined;
+}
+
 /** Installed app identity (`packageName`, `versionCode`, `versionName`) from native PackageManager or Expo config. */
 export function getInstalledAndroidApp(): InstalledAndroidApp {
+  if (cachedInstalledApp !== null && cachedInstalledNative === apkUpdaterNative && cachedInstalledOs === Platform.OS) {
+    return cachedInstalledApp;
+  }
+  let resolved: InstalledAndroidApp | null = null;
   if (apkUpdaterNative) {
     try {
       const info = apkUpdaterNative.getInstalledVersion();
       if (info?.packageName && info.versionCode > 0) {
-        return {
+        resolved = {
           packageName: info.packageName,
           versionCode: info.versionCode,
           versionName: info.versionName || (Constants.expoConfig?.version ?? "1.0.2"),
@@ -97,12 +111,18 @@ export function getInstalledAndroidApp(): InstalledAndroidApp {
       // Fallback to Expo config below if a partial dev binary lacks the native module method.
     }
   }
-  const code = Number(buildNumber() ?? 0);
-  return {
-    packageName: Constants.expoConfig?.android?.package ?? "app.dougbot",
-    versionCode: Number.isSafeInteger(code) && code > 0 ? code : 0,
-    versionName: Constants.expoConfig?.version ?? "1.0.2",
-  };
+  if (!resolved) {
+    const code = Number(buildNumber() ?? 0);
+    resolved = {
+      packageName: Constants.expoConfig?.android?.package ?? "app.dougbot",
+      versionCode: Number.isSafeInteger(code) && code > 0 ? code : 0,
+      versionName: Constants.expoConfig?.version ?? "1.0.2",
+    };
+  }
+  cachedInstalledApp = resolved;
+  cachedInstalledNative = apkUpdaterNative;
+  cachedInstalledOs = Platform.OS;
+  return resolved;
 }
 
 async function fetchJsonWithTimeout(url: string): Promise<{ ok: boolean; status: number; data: unknown }> {
@@ -348,14 +368,17 @@ export function useAndroidAppUpdate() {
   const cancelUpdate = useCallback(() => cancelAndroidAppUpdate(), []);
   const dismissUpdate = useCallback(() => dismissAndroidAppUpdate(), []);
 
-  return {
-    enabled,
-    snapshot,
-    installed,
-    visibleInChats,
-    checkNow,
-    startUpdate,
-    cancelUpdate,
-    dismissUpdate,
-  };
+  return useMemo(
+    () => ({
+      enabled,
+      snapshot,
+      installed,
+      visibleInChats,
+      checkNow,
+      startUpdate,
+      cancelUpdate,
+      dismissUpdate,
+    }),
+    [enabled, snapshot, installed, visibleInChats, checkNow, startUpdate, cancelUpdate, dismissUpdate],
+  );
 }
