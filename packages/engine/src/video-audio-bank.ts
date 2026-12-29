@@ -3,8 +3,9 @@ import { isAbsolute, join, normalize, relative } from "node:path";
 import { and, type Database, eq, or, schema } from "@dougbot/db";
 import { z } from "zod";
 import { getAgentCached } from "./agents";
-import { cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, memoizedRunRead } from "./cache";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 /**
@@ -386,21 +387,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 /** The video editor and agents that mix sound: the house's `sony`, or an agent with the sound skill on. */
 const SOUND_SKILLS = ["som-do-video"];
 
-async function mixesSound(ctx: ToolContext) {
-  const agent = await getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId);
-  if (!agent) return false;
-  if (agent.houseTemplate === "sony") return true;
-  if (cachesEnabled()) {
-    const hasSkills = await hasOrgResource(ctx.orgId, "skills", async () => {
-      const [row] = await ctx.db
-        .select({ id: schema.skills.id })
-        .from(schema.skills)
-        .where(eq(schema.skills.orgId, ctx.orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasSkills) return false;
-  }
+async function hasSoundSkill(ctx: ToolContext): Promise<boolean> {
   const [skill] = await ctx.db
     .select({ id: schema.skills.id })
     .from(schema.agentSkills)
@@ -415,6 +402,33 @@ async function mixesSound(ctx: ToolContext) {
     )
     .limit(1);
   return Boolean(skill);
+}
+
+function mixesSound(ctx: ToolContext): Promise<boolean> {
+  return onceInListing(`mixes-sound:${ctx.orgId}:${ctx.agentId}`, () =>
+    memoizedRunRead(`mixes-sound:${ctx.orgId}:${ctx.agentId}`, async () => {
+      const agent = await onceInListing(`agent:${ctx.orgId}:${ctx.agentId}`, () =>
+        getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId),
+      );
+      if (!agent) return false;
+      if (agent.houseTemplate === "sony") return true;
+      if (cachesEnabled() && ctx.db && !("rollback" in ctx.db)) {
+        const hasSkills = await hasOrgResource(ctx.orgId, "skills", async () => {
+          const [row] = await ctx.db
+            .select({ id: schema.skills.id })
+            .from(schema.skills)
+            .where(eq(schema.skills.orgId, ctx.orgId))
+            .limit(1);
+          return Boolean(row);
+        });
+        if (!hasSkills) return false;
+        return caches.orgResources.getOrLoad(`${ctx.orgId}:mixesSound:${ctx.agentId}`, () =>
+          hasSoundSkill(ctx),
+        ) as Promise<boolean>;
+      }
+      return hasSoundSkill(ctx);
+    }),
+  );
 }
 
 /**
@@ -510,8 +524,14 @@ export function createVideoAudioBankToolSource(opts: AudioBankOptions & { offerT
   };
   return {
     name: "video-audio-bank",
-    async tools(ctx) {
+    async tools(ctx, listing) {
       if (!ctx.runId) return [];
+      const names = listing?.queries ? listing.exactSearch?.names : listing?.names;
+      if (names && !names.includes(SEARCH_AUDIO_BANK_TOOL)) {
+        if (listing?.exactSearch) listing.exactSearch.deferred = true;
+        else if (listing) listing.deferred = true;
+        return [];
+      }
       if (opts.offerToAll) return [tool];
       return (await mixesSound(ctx).catch(() => false)) ? [tool] : [];
     },

@@ -1,7 +1,9 @@
-import { and, eq, schema } from "@dougbot/db";
+import type { Database } from "@dougbot/db";
 import { BLOCK_LIMITS, type BlockPart, type BlockSpec, type VideoTemplateAspect } from "@dougbot/ui/blocks/spec";
+import { getAgentCached } from "./agents";
 import type { ArtifactContent, ArtifactDeps } from "./artifacts";
 import { createConversationArtifact } from "./artifacts";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
 
@@ -588,11 +590,9 @@ const failed = (error: unknown): ToolOutput => ({
 
 /** The house's video editor: the styles are its first answer to an edit, so it never has to search for the tool. */
 async function editsVideo(ctx: ToolContext) {
-  const [agent] = await ctx.db
-    .select({ houseTemplate: schema.agents.houseTemplate })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)))
-    .limit(1);
+  const agent = await onceInListing(`agent:${ctx.orgId}:${ctx.agentId}`, () =>
+    getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId),
+  );
   return agent?.houseTemplate === "sony";
 }
 
@@ -665,8 +665,14 @@ export function createVideoTemplateToolSource(deps: ArtifactDeps | null): ToolSo
   };
   return {
     name: "video-templates",
-    async tools(ctx) {
+    async tools(ctx, listing) {
       if (!deps) return [];
+      const names = listing?.queries ? listing.exactSearch?.names : listing?.names;
+      if (names && !names.includes(PRESENT_VIDEO_TEMPLATES_TOOL)) {
+        if (listing?.exactSearch) listing.exactSearch.deferred = true;
+        else if (listing) listing.deferred = true;
+        return [];
+      }
       return [(await editsVideo(ctx)) ? { ...present, upFront: true } : present];
     },
   };
