@@ -206,9 +206,44 @@ const refusal = (
   params?: Record<string, unknown>,
 ): RelayVoiceRefusal => ({ ok: false, status, code, message, ...(params ? { params } : {}) });
 
+const UTF8_DECODER = new TextDecoder();
+
 /** Bytes of PCM in a base64 string. */
 const base64Bytes = (b64: string) =>
   Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+
+/** ASCII lookup table for base64 body characters (`A-Z`, `a-z`, `0-9`, `+`, `/`), used by audio frame fast-paths. */
+const BASE64_LUT = new Uint8Array(128);
+for (let c = 65; c <= 90; c++) BASE64_LUT[c] = 1;
+for (let c = 97; c <= 122; c++) BASE64_LUT[c] = 1;
+for (let c = 48; c <= 57; c++) BASE64_LUT[c] = 1;
+BASE64_LUT[43] = 1; // +
+BASE64_LUT[47] = 1; // /
+
+function isBase64Slice(s: string, start: number, end: number): boolean {
+  const len = end - start;
+  if (len === 0 || (len & 3) !== 0) return false;
+  let bodyEnd = end;
+  if (s.charCodeAt(bodyEnd - 1) === 61) {
+    bodyEnd--;
+    if (s.charCodeAt(bodyEnd - 1) === 61) bodyEnd--;
+  }
+  for (let i = start; i < bodyEnd; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 128 || BASE64_LUT[c] === 0) return false;
+  }
+  return true;
+}
+
+function base64BytesSlice(s: string, start: number, end: number): number {
+  const len = end - start;
+  const pad = s.charCodeAt(end - 1) === 61 ? (s.charCodeAt(end - 2) === 61 ? 2 : 1) : 0;
+  return Math.floor((len * 3) / 4) - pad;
+}
+
+const HOUSE_AUDIO_PREFIX = '{"type":"input_audio_buffer.append","audio":"';
+const GEMINI_AUDIO_PREFIX = `{"realtimeInput":{"audio":{"mimeType":"${GEMINI_INPUT_MIME}","data":"`;
+const GEMINI_AUDIO_SUFFIX = '"}}}';
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -288,6 +323,13 @@ export type HouseFrame =
  * installation sends it.
  */
 export function houseFrame(data: string): HouseFrame | null {
+  // Fast-path for the 25 fps audio append shape sent by `houseSession` (avoids JSON.parse + regex on 2.5–6 KB frames).
+  // Any non-canonical spacing, key order, empty payload, or other command falls through to the full JSON validator.
+  if (data.startsWith(HOUSE_AUDIO_PREFIX) && data.endsWith('"}')) {
+    const start = HOUSE_AUDIO_PREFIX.length;
+    const end = data.length - 2;
+    if (isBase64Slice(data, start, end)) return { kind: "audio", bytes: base64BytesSlice(data, start, end) };
+  }
   let frame: unknown;
   try {
     frame = JSON.parse(data);
@@ -383,6 +425,12 @@ function geminiSetupAllowed(setup: Record<string, unknown>): boolean {
  * installation sends it. `setup` comes back with the relay's model in it.
  */
 export function geminiFrame(data: string, model: string): GeminiFrame | null {
+  // Fast-path for the 25 fps realtime audio input sent by `geminiSession`; anything else uses the full JSON validator.
+  if (data.startsWith(GEMINI_AUDIO_PREFIX) && data.endsWith(GEMINI_AUDIO_SUFFIX)) {
+    const start = GEMINI_AUDIO_PREFIX.length;
+    const end = data.length - GEMINI_AUDIO_SUFFIX.length;
+    if (isBase64Slice(data, start, end)) return { kind: "audio", bytes: base64BytesSlice(data, start, end) };
+  }
   let frame: unknown;
   try {
     frame = JSON.parse(data);
@@ -446,7 +494,17 @@ function geminiMessageCost(data: string): number {
 
 /** The voice's audio in a frame from the model, in bytes of PCM (0 for any other frame). */
 function outputAudioBytes(data: string): number {
-  if (data.length < 32 || !data.includes("audio")) return 0;
+  if (data.length < 32) return 0;
+  // Fast-path for standard compact Realtime JSON frames without `JSON.parse` on multi-KB base64 chunks.
+  if (data.includes('"type":"response.output_audio.delta"') || data.includes('"type":"response.audio.delta"')) {
+    const keyIdx = data.indexOf('"delta":"');
+    if (keyIdx !== -1) {
+      const start = keyIdx + 9;
+      const end = data.indexOf('"', start);
+      if (end !== -1 && isBase64Slice(data, start, end)) return base64BytesSlice(data, start, end);
+    }
+  }
+  if (!data.includes("audio")) return 0;
   try {
     const event = JSON.parse(data) as { type?: unknown; delta?: unknown };
     return typeof event.type === "string" && OUTPUT_AUDIO_EVENTS.has(event.type) && typeof event.delta === "string"
@@ -947,6 +1005,13 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         },
         message: (data) => {
           if (ended) return;
+          const audio = outputAudioBytes(data);
+          if (audio) {
+            outBytes += audio;
+            tick();
+            if (!ended) installation.send(data);
+            return;
+          }
           // What the voice is doing, as the model says it: an answer being made is billed even while muted.
           const created = data.includes('"response.created"');
           const done = data.includes('"response.done"');
@@ -956,13 +1021,8 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
           }
           // What the answer cost the house: billed when it is worth more than the time.
           if (done) costNanoUsd += houseAnswerCost(data);
-          const audio = outputAudioBytes(data);
-          if (audio) {
-            tick();
-            outBytes += audio;
-          }
           installation.send(data);
-          if (audio || done) tick();
+          if (done) tick();
         },
         close: () => end("model_closed"),
       });
@@ -975,27 +1035,32 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         if (ended) return;
         const frame = data.length > RELAY_VOICE_LIMITS.frameBytes ? null : houseFrame(data);
         if (!frame) return end("refused");
-        tick();
-        if (frame.kind === "mute" || frame.kind === "unmute") {
-          muted = frame.kind === "mute";
-          return;
-        }
-        if (frame.kind === "command") {
-          // At the pace `houseSession` keeps: a session that goes past it is driven by something else.
-          const allowed =
-            frame.command === "answer"
-              ? answerPace()
-              : frame.command === "settings"
-                ? updatePace()
-                : ++items <= RELAY_VOICE_LIMITS.items.total && itemPace();
-          if (!allowed) return end("too_fast");
-        }
         if (frame.kind === "audio") {
           // A muted microphone sends nothing: what comes anyway doesn't reach the model.
-          if (muted) return;
+          if (muted) {
+            tick();
+            return;
+          }
           inBytes += frame.bytes;
           tick();
           if (ended) return;
+        } else {
+          tick();
+          if (ended) return;
+          if (frame.kind === "mute" || frame.kind === "unmute") {
+            muted = frame.kind === "mute";
+            return;
+          }
+          if (frame.kind === "command") {
+            // At the pace `houseSession` keeps: a session that goes past it is driven by something else.
+            const allowed =
+              frame.command === "answer"
+                ? answerPace()
+                : frame.command === "settings"
+                  ? updatePace()
+                  : ++items <= RELAY_VOICE_LIMITS.items.total && itemPace();
+            if (!allowed) return end("too_fast");
+          }
         }
         if (modelOpen) model?.send(data);
         else if (queue.length < RELAY_VOICE_LIMITS.queuedFrames) queue.push(data);
@@ -1646,8 +1711,7 @@ export type DialSocket = (
 export const bunDialSocket: DialSocket = (url, headers, on) => {
   const ws = new WebSocket(url, { headers } as unknown as string[]);
   ws.onopen = () => on.open?.();
-  ws.onmessage = (e) =>
-    on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
+  ws.onmessage = (e) => on.message(typeof e.data === "string" ? e.data : UTF8_DECODER.decode(e.data as ArrayBuffer));
   ws.onclose = () => on.close();
   ws.onerror = () => {};
   return {

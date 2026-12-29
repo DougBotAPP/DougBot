@@ -1,4 +1,11 @@
-import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
+import {
+  channelTopic,
+  type KeyWrapper,
+  listenResumedTopic,
+  MAX_NOTIFY_BYTES,
+  type PubSub,
+  type ZimMedia,
+} from "@dougbot/adapters";
 import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
@@ -3842,46 +3849,108 @@ export async function agentAnswer(
   let quietSince = Date.now();
   let nudged = Date.now();
   let endedAt = 0;
-  while (Date.now() - started < AGENT_ANSWER_WAIT_MS) {
-    // Looked at often while the answer is likely near, less on long work.
-    await new Promise((done) => setTimeout(done, Date.now() - started < 60_000 ? 300 : 1000));
-    // The run first: what it posted before it ended is then in the messages read after.
-    const run = await runOfMessage(deps.db, brain.orgId, brain.agentId, messageId);
-    const rows = await deps.db
-      .select({ body: messages.body, meta: messages.meta })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, brain.orgId),
-          eq(messages.channelId, brain.channelId),
-          eq(messages.authorAgentId, brain.agentId),
-          isNull(messages.deletedAt),
-          or(isNull(messages.threadId), eq(messages.threadId, messageId)),
-          sql`${messages.createdAt} >= ${since.toISOString()}::timestamptz`,
-          sql`${messages.id} <> ${messageId}::uuid`,
-        ),
-      )
-      .orderBy(asc(messages.createdAt))
-      .limit(30);
-    const said = rows.filter(isAnswerMessage);
-    // The run ended: its answer is all there, with nothing more to wait for.
-    if (run && isTerminal(run.status)) {
-      endedAt ||= Date.now();
-      if (said.length) return said;
-      if (run.status !== "canceled" && Date.now() - endedAt > RUN_SILENT_MS) return null;
-    } else if (run) endedAt = 0;
-    if (said.length && said.length === lastCount) {
-      if (Date.now() - quietSince > 3000) return said;
+  let woke = false;
+  let pubsubActive = false;
+  let wakeResolve: (() => void) | null = null;
+  const triggerWake = () => {
+    if (wakeResolve) {
+      const resolve = wakeResolve;
+      wakeResolve = null;
+      resolve();
     } else {
-      lastCount = said.length;
-      quietSince = Date.now();
+      woke = true;
     }
-    if (!said.length && Date.now() - nudged > 20_000) {
-      nudged = Date.now();
-      waiting();
+  };
+  const waitForWake = (ms: number) => {
+    if (ms <= 0) return Promise.resolve();
+    if (woke) {
+      woke = false;
+      return Promise.resolve();
     }
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        if (wakeResolve === done) wakeResolve = null;
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      (timer as { unref?: () => void }).unref?.();
+      wakeResolve = done;
+    });
+  };
+  const offChannel = deps.pubsub?.subscribe(channelTopic(brain.channelId), (event) => {
+    pubsubActive = true;
+    const type = event.type;
+    if (type === "message.created") {
+      triggerWake();
+      return;
+    }
+    if (
+      (type === "run.finished" || type === "agent.run" || type === "message.handled" || type === "run.canceled") &&
+      (!event.agentId || event.agentId === brain.agentId)
+    ) {
+      triggerWake();
+    }
+  });
+  const offResumed = deps.pubsub?.subscribe(listenResumedTopic, triggerWake);
+  try {
+    let first = true;
+    while (Date.now() - started < AGENT_ANSWER_WAIT_MS) {
+      if (!first) {
+        const now = Date.now();
+        const remaining = AGENT_ANSWER_WAIT_MS - (now - started);
+        if (remaining <= 0) break;
+        // Wake immediately via PubSub on completion/messages; keep a 3 s safety poll once PubSub is active
+        // (1 s while no channel events have arrived yet, or 300 ms/1 s without PubSub).
+        let sleepMs = deps.pubsub ? (pubsubActive ? 3_000 : 1_000) : now - started < 60_000 ? 300 : 1_000;
+        if (endedAt > 0) sleepMs = Math.min(sleepMs, Math.max(10, RUN_SILENT_MS - (now - endedAt) + 10));
+        if (lastCount > 0) sleepMs = Math.min(sleepMs, Math.max(10, 3_000 - (now - quietSince) + 10));
+        else sleepMs = Math.min(sleepMs, Math.max(10, 20_000 - (now - nudged) + 10));
+        sleepMs = Math.min(sleepMs, remaining);
+        await waitForWake(sleepMs);
+      }
+      first = false;
+      // The run first: what it posted before it ended is then in the messages read after.
+      const run = await runOfMessage(deps.db, brain.orgId, brain.agentId, messageId);
+      const rows = await deps.db
+        .select({ body: messages.body, meta: messages.meta })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, brain.orgId),
+            eq(messages.channelId, brain.channelId),
+            eq(messages.authorAgentId, brain.agentId),
+            isNull(messages.deletedAt),
+            or(isNull(messages.threadId), eq(messages.threadId, messageId)),
+            sql`${messages.createdAt} >= ${since.toISOString()}::timestamptz`,
+            sql`${messages.id} <> ${messageId}::uuid`,
+          ),
+        )
+        .orderBy(asc(messages.createdAt))
+        .limit(30);
+      const said = rows.filter(isAnswerMessage);
+      // The run ended: its answer is all there, with nothing more to wait for.
+      if (run && isTerminal(run.status)) {
+        endedAt ||= Date.now();
+        if (said.length) return said;
+        if (run.status !== "canceled" && Date.now() - endedAt > RUN_SILENT_MS) return null;
+      } else if (run) endedAt = 0;
+      if (said.length && said.length === lastCount) {
+        if (Date.now() - quietSince > 3000) return said;
+      } else {
+        lastCount = said.length;
+        quietSince = Date.now();
+      }
+      if (!said.length && Date.now() - nudged > 20_000) {
+        nudged = Date.now();
+        waiting();
+      }
+    }
+    return null;
+  } finally {
+    offChannel?.();
+    offResumed?.();
   }
-  return null;
 }
 
 /** A run that ended with nothing posted: a last look this long after, and no more waiting. */
@@ -4822,6 +4891,8 @@ export function relayMuteFrame(relayed: boolean, kind: string, command: { type?:
   return null;
 }
 
+const UTF8_DECODER = new TextDecoder();
+
 /**
  * A Bun WebSocket to Gemini's Live API (docs/adr/doug-0157-gemini-live-voice.md), with the key in its `x-goog-api-key`
  * header, never in the address (which ends up in logs). Its messages may come as binary frames: read as text.
@@ -4830,8 +4901,7 @@ export const bunGeminiSocket: OpenHouseSocket = (url, apiKey, on) => {
   const ws = new WebSocket(url, { headers: { "x-goog-api-key": apiKey } } as unknown as string[]);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => on.open();
-  ws.onmessage = (e) =>
-    on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
+  ws.onmessage = (e) => on.message(typeof e.data === "string" ? e.data : UTF8_DECODER.decode(e.data as ArrayBuffer));
   ws.onclose = () => on.close();
   ws.onerror = () => {};
   return {
@@ -4846,8 +4916,7 @@ export const bunGeminiSocket: OpenHouseSocket = (url, apiKey, on) => {
 export const bunHouseSocket: OpenHouseSocket = (url, apiKey, on) => {
   const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[]);
   ws.onopen = () => on.open();
-  ws.onmessage = (e) =>
-    on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
+  ws.onmessage = (e) => on.message(typeof e.data === "string" ? e.data : UTF8_DECODER.decode(e.data as ArrayBuffer));
   ws.onclose = () => on.close();
   ws.onerror = () => {};
   return {

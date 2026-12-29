@@ -62,6 +62,89 @@ export function threadReadAtSql(userId: string, root: SQL): SQL {
     where tr.root_message_id = ${root} and tr.user_id = ${userId}), '-infinity'::timestamptz)`;
 }
 
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUIDV7_MIN_MS = Date.UTC(2020, 0, 1);
+const UUIDV7_MAX_MS = Date.UTC(2100, 0, 1);
+/** Backward/forward window around a UUIDv7 timestamp to absorb clock skew while pruning monthly partitions. */
+const UUIDV7_BACK_SKEW_MS = 15 * 60_000;
+const UUIDV7_FWD_SKEW_MS = 5 * 60_000;
+
+function uuidv7TimestampMs(id: string): number | null {
+  if (!UUIDV7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < UUIDV7_MIN_MS || ms > UUIDV7_MAX_MS) return null;
+  return ms;
+}
+
+/**
+ * Thread-first uncorrelated CTE for `activityAudience` when `threadId` is set: reads `thread_follows`, the root
+ * message, and thread replies once per thread instead of evaluating correlated SubPlans across every member and
+ * monthly partition. With `bounds`, prunes `messages` to the root's partition range and reports `root_found` so a
+ * backdated root automatically falls back to an unpruned uncorrelated scan.
+ */
+async function queryThreadAudience(
+  db: Executor,
+  channelId: string,
+  threadId: string,
+  mentioned: readonly string[],
+  bounds: { from: string; to: string } | null,
+) {
+  const mentionedUnion =
+    mentioned.length > 0
+      ? sql`select u.user_id from (values ${sql.join(
+          mentioned.map((id) => sql`(${id}::text)`),
+          sql`, `,
+        )}) as u(user_id) union `
+      : sql``;
+  const rootBound = bounds
+    ? sql`and fr.created_at >= ${bounds.from}::timestamptz and fr.created_at <= ${bounds.to}::timestamptz`
+    : sql``;
+  const replyBound = bounds ? sql`and fp.created_at >= ${bounds.from}::timestamptz` : sql``;
+  return rowsOf<{ org_id: string; dm: boolean; root_found: boolean; user_id: string | null }>(
+    await db.execute(sql`with ch as (
+        select id, org_id, (kind = 'dm') as dm from ${schema.channels} where id = ${channelId}::uuid
+      ),
+      root as (
+        select fr.author_user_id, (fr.meta->'routine' is null) as followable
+        from ${messages} fr
+        join ch on fr.org_id = ch.org_id
+        where fr.id = ${threadId}::uuid ${rootBound}
+      ),
+      tf as (
+        select tf.user_id, tf.following
+        from ${threadFollows} tf
+        join ch on tf.org_id = ch.org_id
+        where tf.root_message_id = ${threadId}::uuid
+      ),
+      implicit_followers as (
+        select r.author_user_id as user_id from root r
+        where r.author_user_id is not null and r.followable
+        union
+        select fp.author_user_id as user_id
+        from ${messages} fp
+        join ch on fp.org_id = ch.org_id
+        where fp.thread_id = ${threadId}::uuid ${replyBound}
+          and fp.author_user_id is not null and fp.deleted_at is null
+      ),
+      audience as (
+        ${mentionedUnion}select user_id from tf where following = true
+        union
+        select imp.user_id from implicit_followers imp
+        where not exists (select 1 from tf where tf.user_id = imp.user_id and tf.following = false)
+      ),
+      matched as (
+        select cm.user_id
+        from ch
+        join audience a on true
+        join ${schema.channelMembers} cm
+          on cm.org_id = ch.org_id and cm.channel_id = ch.id and cm.user_id = a.user_id
+      )
+      select ch.org_id, ch.dm, exists (select 1 from root) as root_found, m.user_id
+      from ch
+      left join matched m on true`),
+  );
+}
+
 /**
  * Who hears a new message's `channel.activity` (their unread marks): the people in its channel, and for a thread's
  * reply only those following the thread or mentioned in it (a reply elsewhere never counts for them). `dm`: the
@@ -85,20 +168,29 @@ export async function activityAudience(
       return { orgId: channel.orgId, dm: channel.kind === "dm", userIds };
     }
   }
-  const named =
-    mentioned.length > 0
-      ? sql`cm.user_id in (${sql.join(
-          mentioned.map((id) => sql`${id}`),
-          sql`, `,
-        )}) or `
-      : sql``;
-  const inThread = threadId
-    ? sql`and (${named}${followsThreadSql(sql`cm.org_id`, sql`cm.user_id`, sql`${threadId}::uuid`)})`
-    : sql``;
+  if (threadId) {
+    const tsMs = uuidv7TimestampMs(threadId);
+    const bounds =
+      tsMs !== null
+        ? {
+            from: new Date(tsMs - UUIDV7_BACK_SKEW_MS).toISOString(),
+            to: new Date(tsMs + UUIDV7_FWD_SKEW_MS).toISOString(),
+          }
+        : null;
+    let rows = await queryThreadAudience(db, channelId, threadId, mentioned, bounds);
+    // Backdated root (or timestamp outside the UUIDv7 window): fall back to an unpruned scan for full parity.
+    if (bounds !== null && rows.length > 0 && !rows[0]?.root_found) {
+      rows = await queryThreadAudience(db, channelId, threadId, mentioned, null);
+    }
+    const userIds = new Set<string>();
+    for (const row of rows) if (row.user_id) userIds.add(row.user_id);
+    if (userIds.size === 0) return { orgId: null, dm: false, userIds };
+    return { orgId: rows[0]?.org_id ?? null, dm: rows[0]?.dm === true, userIds };
+  }
   const rows = rowsOf<{ org_id: string; user_id: string; dm: boolean }>(
     await db.execute(sql`select cm.org_id, cm.user_id, (c.kind = 'dm') as dm from ${schema.channelMembers} cm
       join ${schema.channels} c on c.org_id = cm.org_id and c.id = cm.channel_id
-      where cm.channel_id = ${channelId}::uuid and cm.user_id is not null ${inThread}`),
+      where cm.channel_id = ${channelId}::uuid and cm.user_id is not null`),
   );
   return { orgId: rows[0]?.org_id ?? null, dm: rows[0]?.dm === true, userIds: new Set(rows.map((r) => r.user_id)) };
 }

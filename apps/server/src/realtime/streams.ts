@@ -11,7 +11,7 @@ import {
 } from "@dougbot/engine";
 import type { Auth } from "../auth";
 import { allowedOrigins } from "../routes/app/context";
-import { personUpgrade, UUID } from "./ws";
+import { isLiveSessionToken, personUpgrade, UUID } from "./ws";
 
 /**
  * Agents' desktops and terminals (ADR 0058 §11), relayed by the engine's
@@ -115,9 +115,8 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     data.sessionCheckStartedAt = Date.now();
     const check = (async () => {
       try {
-        const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(data.input.sessionToken);
-        if (!found || found.session.userId !== data.input.userId || found.session.expiresAt <= new Date()) {
+        const ok = await isLiveSessionToken(deps.db, data.input.sessionToken, data.input.userId);
+        if (!ok) {
           closeViewer(ws, STREAM_CLOSE.forbidden, "session revoked");
           return false;
         }
@@ -179,7 +178,8 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
           ...(request.kind !== "phone" && q.get("seat") === SHARED_SEAT ? { shared: true } : {}),
         },
         stream: null,
-        sessionValidatedAt: 0,
+        // `personUpgrade` just verified the session against Postgres (`disableCookieCache: true`).
+        sessionValidatedAt: Date.now(),
         sessionCheckInFlight: null,
         sessionCheckStartedAt: 0,
         sessionTimer: null,
@@ -190,7 +190,7 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     async open(ws: Socket) {
       if (ws.data.kind === "stream.data") ws.data.link = broker.accept(socketOf(ws));
       else {
-        if (!(await liveViewerSession(ws, true))) return;
+        if (!(await liveViewerSession(ws, false))) return;
         if (ws.readyState !== 1) return;
         ws.data.stream = broker.open(socketOf(ws), ws.data.input);
         ws.data.sessionTimer = setInterval(() => void liveViewerSession(ws, true), SESSION_RECHECK_MS);

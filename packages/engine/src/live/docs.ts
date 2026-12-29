@@ -53,6 +53,7 @@ import {
   type LiveChangeActor,
   loadHeadState,
   loadStored,
+  readLiveDocHeads,
   readSince,
   toB64,
   updateInserts,
@@ -291,6 +292,8 @@ interface Hosted {
   measuredAt: number;
   /** The limit it is past, or null. */
   over: string | null;
+  /** Cached encoded state for `docs.state()`/`docs.read()`, invalidated automatically on any `doc` update. */
+  stateCache: { seq: number; state: Uint8Array; base64?: string } | null;
   /** The cards' preview drawn again soon (`schedulePreview`). */
   previewTimer: ReturnType<typeof setTimeout> | null;
   /** The preview stored now (`previewKey`: its last write, or the row's when loaded): an unchanged one isn't written. */
@@ -479,6 +482,57 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     void board.announceAll();
   });
 
+  // Centralized batched tail check: checks all hosted documents in one auto-commit query and opens `REPEATABLE READ`
+  // `catchUp()` only on documents whose `head_seq` moved ahead or whose row vanished.
+  let tailChecking = false;
+  const tailTimer = setInterval(() => {
+    if (stopped || tailChecking) return;
+    const held = allHosted();
+    if (held.length === 0) return;
+    tailChecking = true;
+    void (async () => {
+      try {
+        const heads = await readLiveDocHeads(
+          db,
+          held.map((h) => h.fileId),
+        );
+        if (stopped) return;
+        for (const h of held) {
+          if (h.dead) continue;
+          const row = heads.get(h.fileId);
+          if (!row || row.orgId !== h.orgId) {
+            void catchUp(h).catch((error: unknown) =>
+              log.warn("live tail check failed", { fileId: h.fileId, error: String(error) }),
+            );
+            continue;
+          }
+          if (row.compactedSeq > h.compactedSeq) {
+            h.compactedSeq = row.compactedSeq;
+            h.sinceCompaction = 0;
+          }
+          if (row.headSeq > h.seq) {
+            void catchUp(h).catch((error: unknown) =>
+              log.warn("live tail check failed", { fileId: h.fileId, error: String(error) }),
+            );
+          }
+        }
+      } catch (error) {
+        log.warn("live tail check failed", { error: String(error) });
+      } finally {
+        tailChecking = false;
+      }
+    })();
+  }, timing.tailCheckMs);
+  unref(tailTimer);
+
+  /** Encoded Yjs state cached per `(doc mutation, seq)` so concurrent joins share a single encode pass. */
+  function encodedStateOf(h: Hosted): Uint8Array {
+    if (h.stateCache && h.stateCache.seq === h.seq) return h.stateCache.state;
+    const state = Y.encodeStateAsUpdate(h.doc);
+    h.stateCache = { seq: h.seq, state };
+    return state;
+  }
+
   // ── Sending ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   function send(s: Session, data: Uint8Array | string) {
@@ -510,7 +564,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     if (!over && h.bytes > LIVE_LIMITS.docBytes) {
       const t = Date.now();
       if (t - h.measuredAt >= timing.measureMs) {
-        h.bytes = Y.encodeStateAsUpdate(h.doc).byteLength;
+        h.bytes = encodedStateOf(h).byteLength;
         h.measuredAt = t;
       }
       if (h.bytes > LIVE_LIMITS.docBytes) over = "bytes";
@@ -583,6 +637,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         bytes: stored.row.stateBytes + stored.changes.reduce((n, c) => n + c.bytes, 0),
         measuredAt: 0,
         over: null,
+        stateCache: null,
         previewTimer: null,
         previewJson: stored.row.preview ? previewKey(stored.row.preview) : null,
         previewing: Promise.resolve(),
@@ -596,14 +651,13 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         discarded: null,
       };
       ref.hosted = h;
+      doc.on("update", () => {
+        h.stateCache = null;
+      });
       grew(h, 0);
-      const tail = setInterval(() => {
-        void catchUp(h).catch((error: unknown) => log.warn("live tail check failed", { fileId, error: String(error) }));
-      }, timing.tailCheckMs);
       const announce = setInterval(() => relayNow(h, h.presence.ownedClients()), timing.announceMs);
-      unref(tail);
       unref(announce);
-      h.timers.push(tail, announce);
+      h.timers.push(announce);
       watchOrg(h);
       held = h;
       for (const event of early) onTopic(h, event);
@@ -688,6 +742,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     for (const off of h.off) off();
     h.off = [];
     unwatchOrg(h.orgId);
+    h.stateCache = null;
     h.presence.destroy();
     h.doc.destroy();
     board.changed(h.fileId);
@@ -1059,14 +1114,22 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     const bytes = h.pendingBytes;
     h.pending = [];
     h.pendingBytes = 0;
-    const groups = new Map<string, { actor: LiveChangeActor; updates: Uint8Array[] }>();
+    const groups = new Map<
+      string,
+      { key: string; actor: LiveChangeActor; updates: Uint8Array[]; session: Session | null | "multi" }
+    >();
     for (const p of batch) {
       const key = actorKey(p.actor);
-      const group = groups.get(key) ?? { actor: p.actor, updates: [] };
-      group.updates.push(p.update);
-      groups.set(key, group);
+      const group = groups.get(key);
+      if (!group) {
+        groups.set(key, { key, actor: p.actor, updates: [p.update], session: p.session });
+      } else {
+        group.updates.push(p.update);
+        if (group.session !== p.session) group.session = "multi";
+      }
     }
-    const changes = [...groups.values()].map((g) => ({
+    const groupList = [...groups.values()];
+    const changes = groupList.map((g) => ({
       actor: g.actor,
       update: g.updates.length === 1 ? (g.updates[0] as Uint8Array) : Y.mergeUpdates(g.updates),
     }));
@@ -1096,8 +1159,19 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     h.failures = 0;
     for (const p of batch) if (p.session) p.session.unsaved--;
     stored(h, appended, changes, at);
-    // Stored: now the file's other sockets see them, each frame as it came.
-    for (const p of batch) broadcastUpdate(h, p.update, p.session);
+    // Stored: reuse the already-merged update per single-socket actor group so viewers receive one frame instead of N.
+    for (let i = 0; i < groupList.length; i++) {
+      const group = groupList[i];
+      const change = changes[i];
+      if (!group || !change) continue;
+      if (group.session !== "multi") {
+        broadcastUpdate(h, change.update, group.session);
+      } else {
+        for (const p of batch) {
+          if (actorKey(p.actor) === group.key) broadcastUpdate(h, p.update, p.session);
+        }
+      }
+    }
     // A socket whose changes are all stored hears so.
     const senders = new Set(batch.map((p) => p.session).filter((s): s is Session => s !== null));
     for (const s of senders) savedTo(s, appended.headSeq);
@@ -1478,7 +1552,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         await catchUp(h);
         alive(h);
         const doc = new Y.Doc();
-        Y.applyUpdate(doc, Y.encodeStateAsUpdate(h.doc));
+        Y.applyUpdate(doc, encodedStateOf(h));
         return { doc, seq: h.seq };
       } finally {
         release(h);
@@ -1487,7 +1561,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
 
     async state(orgId, fileId) {
       const h = hostedOf(fileId);
-      if (h && h.orgId === orgId) return { state: Y.encodeStateAsUpdate(h.doc), seq: h.seq };
+      if (h && h.orgId === orgId) return { state: encodedStateOf(h), seq: h.seq };
       let head = await loadHeadState(db, orgId, fileId);
       if (!head && (await adoptMarkdownDocument(deps, orgId, fileId))) head = await loadHeadState(db, orgId, fileId);
       if (!head) throw new NotFoundError("Artifact not found", "artifact.not_found");
@@ -1578,6 +1652,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     async stop() {
       if (stopped) return;
       stopped = true;
+      clearInterval(tailTimer);
       offResumed();
       const held = allHosted();
       for (const h of held) {

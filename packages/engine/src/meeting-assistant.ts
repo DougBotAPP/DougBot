@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { channelTopic, listenResumedTopic } from "@dougbot/adapters";
 import { and, desc, eq, gte, inArray, ne, schema } from "@dougbot/db";
 import { clipWhole } from "@dougbot/ui/clip";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -909,6 +910,50 @@ async function waitForAnswer(deps: MeetingDeps, asked: MeetingSessionRow, turn: 
   const lines = MEETING_LINES[meetingLanguage(turn.request)];
   const messageId = turn.noticeMessageId!;
   let held = false;
+  let woke = false;
+  let pubsubActive = false;
+  let wakeResolve: (() => void) | null = null;
+  const triggerWake = () => {
+    if (wakeResolve) {
+      const resolve = wakeResolve;
+      wakeResolve = null;
+      resolve();
+    } else {
+      woke = true;
+    }
+  };
+  const waitForWake = (ms: number) => {
+    if (ms <= 0) return Promise.resolve();
+    if (woke) {
+      woke = false;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        if (wakeResolve === done) wakeResolve = null;
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      (timer as { unref?: () => void }).unref?.();
+      wakeResolve = done;
+    });
+  };
+  const offChannel = deps.pubsub?.subscribe(channelTopic(asked.channelId), (event) => {
+    pubsubActive = true;
+    const type = event.type;
+    if (type === "message.created" || type === "meeting.updated") {
+      triggerWake();
+      return;
+    }
+    if (
+      (type === "run.finished" || type === "agent.run" || type === "message.handled" || type === "run.canceled") &&
+      (!event.agentId || event.agentId === asked.agentId)
+    ) {
+      triggerWake();
+    }
+  });
+  const offResumed = deps.pubsub?.subscribe(listenResumedTopic, triggerWake);
   const finish = async (status: "done" | "failed" | "cancelled", kind: MeetingUtteranceKind, text: string | null) => {
     const closed = await closeTurn(deps, turn.id, status);
     // Another server closed it, or the call was silenced meanwhile.
@@ -916,43 +961,54 @@ async function waitForAnswer(deps: MeetingDeps, asked: MeetingSessionRow, turn: 
     const session = await refreshMeetingLive(deps, asked.id);
     if (text && !closed.spoken && session) say(deps, session, turn, kind, text);
   };
-  for (;;) {
-    const age = Date.now() - turn.createdAt.getTime();
-    const [open] = await deps.db
-      .select({ status: meetingTurns.status, session: meetingSessions.status })
-      .from(meetingTurns)
-      .innerJoin(meetingSessions, eq(meetingSessions.id, meetingTurns.sessionId))
-      .where(eq(meetingTurns.id, turn.id));
-    if (open?.status !== "running") return;
-    if (open.session !== "live") return finish("cancelled", "notice", null);
-    const run = await runOfMessage(deps.db, turn.orgId, asked.agentId, messageId);
-    if (run?.status === "done" || run?.status === "waiting_input") {
-      const answer = formatMeetingSpokenReply(
-        await answersOfRun(deps.db, turn.orgId, run.id),
-        meetingLanguage(turn.request),
-      );
-      if (answer) return finish("done", "answer", answer);
-      const session = await readMeetingSession(deps, turn.orgId, asked.id);
-      if (turn.kind === "share_screen" && session?.screenShare) return finish("done", "answer", lines.shown);
-      return finish("failed", "notice", lines.failed);
+  try {
+    for (;;) {
+      const age = Date.now() - turn.createdAt.getTime();
+      const [open] = await deps.db
+        .select({ status: meetingTurns.status, session: meetingSessions.status })
+        .from(meetingTurns)
+        .innerJoin(meetingSessions, eq(meetingSessions.id, meetingTurns.sessionId))
+        .where(eq(meetingTurns.id, turn.id));
+      if (open?.status !== "running") return;
+      if (open.session !== "live") return finish("cancelled", "notice", null);
+      const run = await runOfMessage(deps.db, turn.orgId, asked.agentId, messageId);
+      if (run?.status === "done" || run?.status === "waiting_input") {
+        const answer = formatMeetingSpokenReply(
+          await answersOfRun(deps.db, turn.orgId, run.id),
+          meetingLanguage(turn.request),
+        );
+        if (answer) return finish("done", "answer", answer);
+        const session = await readMeetingSession(deps, turn.orgId, asked.id);
+        if (turn.kind === "share_screen" && session?.screenShare) return finish("done", "answer", lines.shown);
+        return finish("failed", "notice", lines.failed);
+      }
+      if (run?.status === "failed") return finish("failed", "notice", lines.failed);
+      if (run?.status === "canceled") return finish("cancelled", "notice", null);
+      if (run?.status === "waiting_approval" && !held) {
+        held = true;
+        // Said once, whichever server is following it.
+        const [told] = await deps.db
+          .select({ id: meetingUtterances.id })
+          .from(meetingUtterances)
+          .where(and(eq(meetingUtterances.turnId, turn.id), eq(meetingUtterances.kind, "notice")))
+          .limit(1);
+        const session = told ? null : await readMeetingSession(deps, turn.orgId, asked.id);
+        if (session) say(deps, session, turn, "notice", lines.approval);
+      }
+      const deadline = held ? APPROVAL_WAIT_MS : ANSWER_WAIT_MS;
+      if (age > deadline) {
+        return finish("failed", "notice", held ? null : lines.slow);
+      }
+      const remaining = Math.max(10, deadline - age + 10);
+      if (deps.pubsub) {
+        await waitForWake(Math.min(pubsubActive ? 3_000 : 1_000, remaining));
+      } else {
+        await pause(Math.min(age < 60_000 ? 300 : 1000, remaining));
+      }
     }
-    if (run?.status === "failed") return finish("failed", "notice", lines.failed);
-    if (run?.status === "canceled") return finish("cancelled", "notice", null);
-    if (run?.status === "waiting_approval" && !held) {
-      held = true;
-      // Said once, whichever server is following it.
-      const [told] = await deps.db
-        .select({ id: meetingUtterances.id })
-        .from(meetingUtterances)
-        .where(and(eq(meetingUtterances.turnId, turn.id), eq(meetingUtterances.kind, "notice")))
-        .limit(1);
-      const session = told ? null : await readMeetingSession(deps, turn.orgId, asked.id);
-      if (session) say(deps, session, turn, "notice", lines.approval);
-    }
-    if (age > (held ? APPROVAL_WAIT_MS : ANSWER_WAIT_MS)) {
-      return finish("failed", "notice", held ? null : lines.slow);
-    }
-    await pause(age < 60_000 ? 300 : 1000);
+  } finally {
+    offChannel?.();
+    offResumed?.();
   }
 }
 

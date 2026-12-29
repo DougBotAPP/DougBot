@@ -31,7 +31,8 @@ class DougbotPcm extends AudioWorkletProcessor {
       const s = Math.max(-1, Math.min(1, a + (b - a) * f));
       this.out[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
       if (this.n === this.out.length) {
-        this.port.postMessage(this.out.buffer.slice(0));
+        const buf = this.out.buffer.slice(0);
+        this.port.postMessage(buf, [buf]);
         this.n = 0;
       }
       this.pos += this.ratio;

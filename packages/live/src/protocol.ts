@@ -1,5 +1,6 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
+import { equalityDeep } from "lib0/function";
 import { type Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import { writeSyncStep1, writeSyncStep2, writeUpdate } from "y-protocols/sync";
 import * as Y from "yjs";
@@ -231,6 +232,56 @@ function readSync(decoder: decoding.Decoder, ctx: ReadContext): ReadResult {
   return result;
 }
 
+/**
+ * Applies decoded awareness entries directly to `awareness` without re-encoding and re-parsing JSON through
+ * `applyAwarenessUpdate`, preserving y-protocols' clock, local-client protection, and `change`/`update` events.
+ */
+export function applyAwarenessEntries(awareness: Awareness, entries: readonly AwarenessEntry[], origin: unknown): void {
+  const timestamp = Date.now();
+  const added: number[] = [];
+  const updated: number[] = [];
+  const filteredUpdated: number[] = [];
+  const removed: number[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry) continue;
+    const clientId = entry.clientId;
+    let clock = entry.clock;
+    const state = (entry.state ?? null) as Record<string, unknown> | null;
+    const clientMeta = awareness.meta.get(clientId);
+    const prevState = awareness.states.get(clientId);
+    const currClock = clientMeta === undefined ? 0 : clientMeta.clock;
+    if (currClock < clock || (currClock === clock && state === null && awareness.states.has(clientId))) {
+      if (state === null) {
+        if (clientId === awareness.clientID && awareness.getLocalState() != null) {
+          clock++;
+        } else {
+          awareness.states.delete(clientId);
+        }
+      } else {
+        awareness.states.set(clientId, state);
+      }
+      awareness.meta.set(clientId, { clock, lastUpdated: timestamp });
+      if (clientMeta === undefined && state !== null) {
+        added.push(clientId);
+      } else if (clientMeta !== undefined && state === null) {
+        removed.push(clientId);
+      } else if (state !== null) {
+        if (!equalityDeep(state, prevState)) {
+          filteredUpdated.push(clientId);
+        }
+        updated.push(clientId);
+      }
+    }
+  }
+  if (added.length > 0 || filteredUpdated.length > 0 || removed.length > 0) {
+    awareness.emit("change", [{ added, updated: filteredUpdated, removed }, origin]);
+  }
+  if (added.length > 0 || updated.length > 0 || removed.length > 0) {
+    awareness.emit("update", [{ added, updated, removed }, origin]);
+  }
+}
+
 function readAwareness(decoder: decoding.Decoder, ctx: ReadContext): ReadResult {
   let update: Uint8Array;
   try {
@@ -245,7 +296,19 @@ function readAwareness(decoder: decoding.Decoder, ctx: ReadContext): ReadResult 
       if (next) kept.push(next);
     }
     if (!kept.length) return { type: "awareness" };
-    update = writeAwarenessUpdate(kept);
+    try {
+      applyAwarenessEntries(ctx.awareness, kept, ctx.origin);
+    } catch (error) {
+      throw new LiveProtocolError("Malformed awareness update", { cause: error });
+    }
+    let encoded: Uint8Array | undefined;
+    return {
+      type: "awareness",
+      get update() {
+        encoded ??= writeAwarenessUpdate(kept);
+        return encoded;
+      },
+    };
   }
   try {
     applyAwarenessUpdate(ctx.awareness, update, ctx.origin);

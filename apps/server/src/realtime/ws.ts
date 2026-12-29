@@ -237,6 +237,24 @@ export const sessionRecheckPeriod = (base: number, random = Math.random) => base
 /** Incoming frames recheck at most once this often, to avoid a database query per mouse event. */
 const SESSION_FRAME_RECHECK_MS = 2_000;
 const MEMBERSHIP_CHECK_TIMEOUT_MS = 5_000;
+/** Cap stalled voice audio backlog (~10 s of 24 kHz PCM16) to prevent unbounded send-buffer growth. */
+const MAX_VOICE_BACKLOG = 512 * 1024;
+/** Above this socket count, stagger `listenResumedTopic` closes across a short window to avoid reconnect storms. */
+const RESUME_STAGGER_THRESHOLD = 10;
+const RESUME_STAGGER_MAX_MS = 3_000;
+
+/**
+ * Direct single-statement session liveness check for open realtime sockets (avoids Better Auth's 2-query
+ * `findSession` join emulation that fetches and discards the full `users` row on every recheck).
+ */
+export async function isLiveSessionToken(db: Database, token: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ userId: schema.sessions.userId, expiresAt: schema.sessions.expiresAt })
+    .from(schema.sessions)
+    .where(eq(schema.sessions.token, token))
+    .limit(1);
+  return Boolean(row && row.userId === userId && row.expiresAt.getTime() > Date.now());
+}
 
 /**
  * The checks before a person's socket opens (`/api/ws`, and the desktop and
@@ -460,6 +478,135 @@ export function createRealtime(deps: RealtimeDeps) {
     lastSeenAt.set(key, now);
     return touchLastSeen(deps.db, orgId, userId).catch(() => {});
   };
+  /** Ref-counted topic hubs so many sockets on the same org/channel/user share one subscription and stringify once. */
+  const channelSubs = new Map<string, { off: Unsubscribe; sockets: Set<BrowserSocket> }>();
+  const subscribeChannel = (ws: BrowserSocket, channelId: string): Unsubscribe => {
+    let entry = channelSubs.get(channelId);
+    if (!entry) {
+      const sockets = new Set<BrowserSocket>();
+      const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
+        if (sockets.size === 0) return;
+        const text = JSON.stringify({ type: "event", channelId, event });
+        for (const sock of sockets) if (sock.readyState === 1) sendText(sock, text);
+      });
+      entry = { off, sockets };
+      channelSubs.set(channelId, entry);
+    }
+    entry.sockets.add(ws);
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      entry.sockets.delete(ws);
+      if (entry.sockets.size === 0 && channelSubs.get(channelId) === entry) {
+        channelSubs.delete(channelId);
+        entry.off();
+      }
+    };
+  };
+  const userSubs = new Map<string, { off: Unsubscribe; sockets: Set<BrowserSocket> }>();
+  const subscribeUser = (ws: BrowserSocket, orgId: string, userId: string): Unsubscribe => {
+    const key = `${orgId}:${userId}`;
+    let entry = userSubs.get(key);
+    if (!entry) {
+      const sockets = new Set<BrowserSocket>();
+      const off = deps.pubsub.subscribe(userTopic(orgId, userId), (event) => {
+        if (sockets.size === 0) return;
+        const text = JSON.stringify({ type: "event", scope: "user", event });
+        for (const sock of sockets) if (sock.readyState === 1) sendText(sock, text);
+      });
+      entry = { off, sockets };
+      userSubs.set(key, entry);
+    }
+    entry.sockets.add(ws);
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      entry.sockets.delete(ws);
+      if (entry.sockets.size === 0 && userSubs.get(key) === entry) {
+        userSubs.delete(key);
+        entry.off();
+      }
+    };
+  };
+  const orgSubs = new Map<
+    string,
+    { off: Unsubscribe; sockets: Map<BrowserSocket, (channelId: string, reason: string) => void> }
+  >();
+  const subscribeOrg = (
+    ws: BrowserSocket,
+    orgId: string,
+    drop: (channelId: string, reason: string) => void,
+  ): Unsubscribe => {
+    let entry = orgSubs.get(orgId);
+    if (!entry) {
+      const sockets = new Map<BrowserSocket, (channelId: string, reason: string) => void>();
+      const off = deps.pubsub.subscribe(orgTopic(orgId), (raw) => {
+        if (sockets.size === 0) return;
+        const event = raw as unknown as OrgEvent;
+        if (event.type === "channel.archived") {
+          for (const dropSocket of [...sockets.values()]) dropSocket(event.channelId, "archived");
+          return;
+        }
+        if (event.type === "org.broadcast") {
+          const text = JSON.stringify({ type: "event", scope: "org", event: event.event });
+          const closing = closesWorkspace(event.event);
+          for (const sock of [...sockets.keys()]) {
+            if (sock.readyState === 1) {
+              sendText(sock, text);
+              if (closing && sock.readyState === 1) sock.close(4403, "organization closed");
+            }
+          }
+          return;
+        }
+        if (event.type !== "membership.revoked") return;
+        for (const [sock, dropSocket] of [...sockets]) {
+          if (sock.data.user.id !== event.userId) continue;
+          if (event.channelId) {
+            dropSocket(event.channelId, "revoked");
+            continue;
+          }
+          for (const chId of [...sock.data.subscriptions.keys(), ...sock.data.pending.keys()])
+            dropSocket(chId, "revoked");
+          if (sock.readyState === 1) {
+            send(sock, { type: "error", code: event.quiet ? "membership_ended" : "membership_revoked" });
+            // Closed outside the publisher's call stack (in-memory pub/sub delivers synchronously).
+            sock.close(4403, "membership revoked");
+          }
+        }
+      });
+      entry = { off, sockets };
+      orgSubs.set(orgId, entry);
+    }
+    entry.sockets.set(ws, drop);
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      entry.sockets.delete(ws);
+      if (entry.sockets.size === 0 && orgSubs.get(orgId) === entry) {
+        orgSubs.delete(orgId);
+        entry.off();
+      }
+    };
+  };
+  /** Stringify each base64 `browser.frame` payload at most once per `(frame, paced)` across all viewers. */
+  const browserFrameTexts = new WeakMap<BrowserFrameMessage, { paced?: string; unpaced?: string }>();
+  const browserFrameJson = (picture: BrowserFrameMessage, paced: boolean): string => {
+    let slot = browserFrameTexts.get(picture);
+    if (!slot) {
+      slot = {};
+      browserFrameTexts.set(picture, slot);
+    }
+    const cached = paced ? slot.paced : slot.unpaced;
+    if (cached !== undefined) return cached;
+    const { bytes: _bytes, jpeg: _jpeg, data: _data, ...rest } = picture;
+    const text = JSON.stringify({ ...rest, data: browserFrameBase64(picture), ...(paced ? { ack: true } : {}) });
+    if (paced) slot.paced = text;
+    else slot.unpaced = text;
+    return text;
+  };
   deps.pubsub.subscribe(chatActivityTopic, (raw) => {
     if (browsers.size === 0) return;
     const {
@@ -477,7 +624,18 @@ export function createRealtime(deps: RealtimeDeps) {
     };
     if (typeof channelId !== "string" || !UUID.test(channelId)) return;
     const hintOrgId = typeof rawOrgId === "string" && UUID.test(rawOrgId) ? rawOrgId : undefined;
-    if (hintOrgId && !browsersByOrg.has(hintOrgId)) return;
+    if (hintOrgId) {
+      const orgBrowsers = browsersByOrg.get(hintOrgId);
+      if (!orgBrowsers || orgBrowsers.size === 0) return;
+      let hasRecipient = false;
+      for (const ws of orgBrowsers) {
+        if (ws.readyState === 1 && ws.data.user.id !== authorUserId) {
+          hasRecipient = true;
+          break;
+        }
+      }
+      if (!hasRecipient) return;
+    }
     const thread = typeof threadId === "string" && UUID.test(threadId) ? threadId : null;
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
@@ -497,7 +655,22 @@ export function createRealtime(deps: RealtimeDeps) {
   // This replica's LISTEN came back after a gap: its sockets stayed open while what was said meanwhile never reached
   // them. Closed as a service restart, their apps reconnect, which subscribes again and reads what they missed.
   deps.pubsub.subscribe(listenResumedTopic, () => {
-    for (const ws of browsers) if (ws.readyState === 1) ws.close(1012, "events were missed");
+    const open = [...browsers].filter((ws) => ws.readyState === 1);
+    if (open.length <= RESUME_STAGGER_THRESHOLD) {
+      for (const ws of open) ws.close(1012, "events were missed");
+      return;
+    }
+    for (const ws of open) {
+      const delay = Math.floor(Math.random() * RESUME_STAGGER_MAX_MS);
+      if (delay === 0) {
+        ws.close(1012, "events were missed");
+      } else {
+        const timer = setTimeout(() => {
+          if (ws.readyState === 1) ws.close(1012, "events were missed");
+        }, delay);
+        timer.unref?.();
+      }
+    }
   });
 
   async function liveSession(ws: BrowserSocket, force = false): Promise<boolean> {
@@ -522,9 +695,8 @@ export function createRealtime(deps: RealtimeDeps) {
     if (ws.data.sessionCheckInFlight) return ws.data.sessionCheckInFlight;
     const check = (async () => {
       try {
-        const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(token);
-        if (!found || found.session.userId !== ws.data.user.id || found.session.expiresAt <= new Date()) {
+        const ok = await isLiveSessionToken(deps.db, token, ws.data.user.id);
+        if (!ok) {
           tokenValidatedAt.delete(token);
           if (ws.readyState === 1) ws.close(4401, "session revoked");
           return false;
@@ -716,10 +888,20 @@ export function createRealtime(deps: RealtimeDeps) {
         socket.data.ticket,
         {
           text: (data) => {
-            if (socket.readyState === 1) socket.send(data);
+            if (socket.readyState !== 1) return;
+            if (socket.send(data) === 0 || socket.getBufferedAmount() > MAX_VOICE_BACKLOG) {
+              socket.close(1013, "too far behind");
+            }
           },
           binary: (pcm) => {
-            if (socket.readyState === 1) socket.sendBinary(pcm);
+            if (socket.readyState !== 1) return;
+            if (
+              socket.getBufferedAmount() > MAX_VOICE_BACKLOG ||
+              socket.sendBinary(pcm) === 0 ||
+              socket.getBufferedAmount() > MAX_VOICE_BACKLOG
+            ) {
+              socket.close(1013, "too far behind");
+            }
           },
           close: () => {
             if (socket.readyState === 1) socket.close(1000, "ended");
@@ -732,7 +914,9 @@ export function createRealtime(deps: RealtimeDeps) {
       socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
     },
     message(socket: Bun.ServerWebSocket<RelaySocketData>, raw: string | Buffer) {
-      socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+      socket.data.relay?.message(
+        typeof raw === "string" ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+      );
     },
     close(socket: Bun.ServerWebSocket<RelaySocketData>) {
       clearInterval(socket.data.pinger);
@@ -752,10 +936,20 @@ export function createRealtime(deps: RealtimeDeps) {
     open(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
       const client: PhoneRelayClient = {
         text: (data) => {
-          if (socket.readyState === 1) socket.send(data);
+          if (socket.readyState !== 1) return;
+          if (socket.send(data) === 0 || socket.getBufferedAmount() > MAX_VOICE_BACKLOG) {
+            socket.close(1013, "too far behind");
+          }
         },
         binary: (pcm) => {
-          if (socket.readyState === 1) socket.sendBinary(pcm);
+          if (socket.readyState !== 1) return;
+          if (
+            socket.getBufferedAmount() > MAX_VOICE_BACKLOG ||
+            socket.sendBinary(pcm) === 0 ||
+            socket.getBufferedAmount() > MAX_VOICE_BACKLOG
+          ) {
+            socket.close(1013, "too far behind");
+          }
         },
         close: (code = 1000, reason = "ended") => {
           if (socket.readyState === 1) socket.close(code, reason);
@@ -768,7 +962,9 @@ export function createRealtime(deps: RealtimeDeps) {
       socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
     },
     message(socket: Bun.ServerWebSocket<PhoneRelaySocketData>, raw: string | Buffer) {
-      socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+      socket.data.relay?.message(
+        typeof raw === "string" ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+      );
     },
     close(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
       clearInterval(socket.data.pinger);
@@ -853,9 +1049,7 @@ export function createRealtime(deps: RealtimeDeps) {
       // Backed up: not sent now; the pacer keeps it (newest wins) and tries again, so an idle page's last one shows.
       if (ws.getBufferedAmount() > MAX_FRAME_BACKLOG) return false;
       // This socket takes it as base64, never with the bytes; `ack`: answer it once drawn.
-      const { bytes: _bytes, jpeg: _jpeg, data: _data, ...rest } = picture;
-      const json = { ...rest, data: browserFrameBase64(picture), ...(paced ? { ack: true } : {}) };
-      return ws.send(JSON.stringify(json)) !== 0;
+      return ws.send(browserFrameJson(picture, paced)) !== 0;
     };
     // Before the watch: it sends the status and the newest frame at once. Apps that answer no frames get what they
     // always got: the newest frame once a second while watching, the stream's own rate while this person drives it.
@@ -1069,29 +1263,7 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           })();
         }, period);
-        ws.data.system.push(
-          deps.pubsub.subscribe(orgTopic(orgId), (raw) => {
-            const event = raw as unknown as OrgEvent;
-            if (event.type === "channel.archived") return drop(event.channelId, "archived");
-            if (event.type === "org.broadcast") {
-              if (ws.readyState === 1) sendEvent(ws, event.event, { scope: "org" });
-              if (closesWorkspace(event.event) && ws.readyState === 1) ws.close(4403, "organization closed");
-              return;
-            }
-            if (event.type !== "membership.revoked" || event.userId !== user.id) return;
-            if (event.channelId) return drop(event.channelId, "revoked");
-            for (const channelId of [...ws.data.subscriptions.keys(), ...ws.data.pending.keys()])
-              drop(channelId, "revoked");
-            if (ws.readyState === 1) {
-              send(ws, { type: "error", code: event.quiet ? "membership_ended" : "membership_revoked" });
-              // Closed outside the publisher's call stack (in-memory pub/sub delivers synchronously).
-              ws.close(4403, "membership revoked");
-            }
-          }),
-          deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
-            if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
-          }),
-        );
+        ws.data.system.push(subscribeOrg(ws, orgId, drop), subscribeUser(ws, orgId, user.id));
         const wasConnected = await isConnected(deps.presence, orgId, user.id);
         await deps.presence.connect(ws.data.orgId, ws.data.user.id, ws.data.connectionId);
         // Closed while it connected: `close` found nothing to disconnect, so nobody stays online for this socket.
@@ -1202,9 +1374,7 @@ export function createRealtime(deps: RealtimeDeps) {
         // socket and its listener for the life of the process.
         if (ws.readyState !== 1) return;
         if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
-        const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
-          if (ws.readyState === 1) sendEvent(ws, event, { channelId });
-        });
+        const off = subscribeChannel(ws, channelId);
         ws.data.subscriptions.set(channelId, off);
         send(ws, { type: "subscribed", channelId });
       },

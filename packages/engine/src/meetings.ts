@@ -7,6 +7,7 @@ import {
   isRecommendedVoice,
   isRelayedMeeting,
   isVoiceOutId,
+  listenResumedTopic,
   MEETING_MEDIA_VERSION,
   MEETING_PLATFORMS,
   MEETING_TERMINAL_STATES,
@@ -24,6 +25,7 @@ import {
   type SpeechEngine,
   SpeechError,
   speechEnginesFor,
+  type Unsubscribe,
   type VoiceOut,
 } from "@dougbot/adapters";
 import {
@@ -1132,6 +1134,7 @@ export async function startMeetingSession(
   if (deps.pubsub) {
     await publishMessageCreated(deps.pubsub, messageView(cardMsg));
     await publishMeetingUpdated(deps.pubsub, { channelId, threadId: input.threadId ?? null, session: view });
+    await deps.pubsub.publish(MEETING_WAKE_TOPIC, { type: "meeting.wake", sessionId }).catch(() => {});
   }
 
   await recordAudit(deps.db, {
@@ -1246,6 +1249,7 @@ export async function leaveMeetingSession(
   const view = sessionRowToView((await readMeetingSession(deps, orgId, sessionId)) ?? updated);
   if (deps.pubsub) {
     await publishMeetingUpdated(deps.pubsub, { channelId: row.channelId, threadId: row.threadId, session: view });
+    await deps.pubsub.publish(MEETING_WAKE_TOPIC, { type: "meeting.wake", sessionId }).catch(() => {});
   }
   await recordAudit(deps.db, {
     orgId,
@@ -2202,9 +2206,16 @@ export async function pollDueMeetingSessions(
   return handled.filter((one) => one.status === "fulfilled" && one.value).length;
 }
 
+/** Lightweight server-side pub/sub topic waking idle meeting pollers immediately when a new meeting joins. */
+export const MEETING_WAKE_TOPIC = "meeting.wake";
+const MEETING_POLL_ACTIVE_MS = 500;
+const MEETING_POLL_IDLE_MIN_MS = 1_500;
+const MEETING_POLL_IDLE_MAX_MS = 15_000;
+
 /**
  * Independent per-session polling coordinator (doug-0238): each active session runs on its own task so one quiet 8 s
- * long-poll never delays another active call's wake-word detection or cancellation reconciliation.
+ * long-poll never delays another active call's wake-word detection or cancellation reconciliation. Backs off when idle
+ * (`1.5 s -> 15 s`) and wakes immediately on `meeting.wake` or `listenResumedTopic`.
  */
 export function createMeetingSessionPoller(
   deps: MeetingDeps,
@@ -2215,7 +2226,12 @@ export function createMeetingSessionPoller(
   const waitSec = options.waitSec ?? 8;
   const inFlight = new Map<string, Promise<void>>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let idleDelayMs = MEETING_POLL_IDLE_MIN_MS;
+  let scanning = false;
+  let scanAgain = false;
+  let started = false;
   let stopped = false;
+  const unsubs: Unsubscribe[] = [];
 
   const startSessionLoop = (sessionId: string) => {
     if (stopped || inFlight.has(sessionId) || inFlight.size >= maxConcurrent) return;
@@ -2238,10 +2254,10 @@ export function createMeetingSessionPoller(
     inFlight.set(sessionId, task);
   };
 
-  const scan = async () => {
-    if (stopped || options.isPaused?.()) return;
+  const scan = async (): Promise<boolean> => {
+    if (stopped || options.isPaused?.()) return false;
     const slots = maxConcurrent - inFlight.size;
-    if (slots <= 0) return;
+    if (slots <= 0) return inFlight.size > 0;
     const now = deps.now?.() ?? new Date();
     const due = await deps.db
       .select({ id: schema.meetingSessions.id })
@@ -2262,23 +2278,72 @@ export function createMeetingSessionPoller(
       if (inFlight.size >= maxConcurrent) break;
       startSessionLoop(row.id);
     }
+    return due.length > 0 || inFlight.size > 0;
+  };
+
+  const runScan = () => {
+    if (stopped) return;
+    if (scanning) {
+      scanAgain = true;
+      return;
+    }
+    scanning = true;
+    void scan()
+      .then(
+        (active) => {
+          if (active) {
+            idleDelayMs = MEETING_POLL_IDLE_MIN_MS;
+            return MEETING_POLL_ACTIVE_MS;
+          }
+          const next = idleDelayMs;
+          idleDelayMs = Math.min(MEETING_POLL_IDLE_MAX_MS, idleDelayMs * 2);
+          return next;
+        },
+        (error) => {
+          deps.log?.warn("meeting poller scan failed", { error: String(error) });
+          return MEETING_POLL_IDLE_MIN_MS;
+        },
+      )
+      .then((nextDelay) => {
+        scanning = false;
+        if (stopped) return;
+        if (scanAgain) {
+          scanAgain = false;
+          runScan();
+          return;
+        }
+        schedule(nextDelay);
+      });
   };
 
   const schedule = (delayMs: number) => {
     if (stopped) return;
+    if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      if (stopped) return;
-      void scan()
-        .catch((error) => deps.log?.warn("meeting poller scan failed", { error: String(error) }))
-        .finally(() => schedule(inFlight.size > 0 ? 500 : 1_500));
+      runScan();
     }, delayMs);
     timer.unref?.();
   };
 
+  const wake = () => {
+    if (stopped || !started) return;
+    idleDelayMs = MEETING_POLL_IDLE_MIN_MS;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    runScan();
+  };
+
   return {
-    start(initialDelayMs = 1_500) {
-      if (!stopped && !timer) schedule(initialDelayMs);
+    start(initialDelayMs = MEETING_POLL_IDLE_MIN_MS) {
+      if (stopped || started) return;
+      started = true;
+      if (deps.pubsub) {
+        unsubs.push(deps.pubsub.subscribe(MEETING_WAKE_TOPIC, wake), deps.pubsub.subscribe(listenResumedTopic, wake));
+      }
+      schedule(initialDelayMs);
     },
     async stopAndDrain(timeoutMs = 5_000) {
       stopped = true;
@@ -2286,6 +2351,7 @@ export function createMeetingSessionPoller(
         clearTimeout(timer);
         timer = null;
       }
+      for (const off of unsubs.splice(0)) off();
       if (inFlight.size === 0) return;
       await Promise.race([Promise.allSettled([...inFlight.values()]), Bun.sleep(timeoutMs)]);
     },

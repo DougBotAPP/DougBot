@@ -85,6 +85,11 @@ const STATE_SECONDS = 600;
 const HEARTBEAT_MS = 25_000;
 const FEEDS_PER_VISITOR = 10;
 const FEEDS_PER_APP = 1000;
+const UTF8_ENCODER = new TextEncoder();
+const SSE_RETRY = UTF8_ENCODER.encode("retry: 5000\n\n");
+const SSE_OK = UTF8_ENCODER.encode(": ok\n\n");
+/** Cap unread SSE frames buffered per viewer so stalled readers are evicted instead of growing server RAM unboundedly. */
+const MAX_SSE_QUEUED_EVENTS = 64;
 
 const Name = z.string().regex(/^[\w-]{1,64}$/);
 const Data = z.record(z.string(), z.unknown());
@@ -160,6 +165,65 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   const sendsCodes = adapters.email.delivers;
   const records = { db, pubsub };
   const feeds = new Map<string, number>();
+  /** Ref-counted pub/sub hubs per live app so all SSE viewers share one subscription and encode each event once. */
+  type AppFeedSub = {
+    heard: Map<string, boolean>;
+    send(chunk: Uint8Array): void;
+    stop(): void;
+  };
+  type AppFeedHub = {
+    subs: Set<AppFeedSub>;
+    off: (() => unknown) | null;
+    closed: boolean;
+  };
+  const appFeeds = new Map<string, AppFeedHub>();
+  const subscribeAppFeed = (app: HostedApp, sub: AppFeedSub): (() => void) => {
+    const hubKey = `${app.orgId}:${app.appId}`;
+    let hub = appFeeds.get(hubKey);
+    if (!hub) {
+      const created: AppFeedHub = { subs: new Set(), off: null, closed: false };
+      appFeeds.set(hubKey, created);
+      hub = created;
+      void Promise.resolve(
+        pubsub.subscribe(appRecordsTopic(app.orgId, app.appId, "live"), (message) => {
+          const { collection, env, rev } = message as { collection?: unknown; env?: unknown; rev?: unknown };
+          if (typeof collection !== "string" || env !== "live" || typeof rev !== "number") return;
+          let encoded: Uint8Array | null = null;
+          for (const listener of [...created.subs]) {
+            if (!listener.heard.get(collection)) continue;
+            encoded ??= UTF8_ENCODER.encode(`data: ${JSON.stringify({ collection, env, rev })}\n\n`);
+            listener.send(encoded);
+          }
+        }),
+      ).then(
+        (end) => {
+          if (created.closed || created.subs.size === 0) {
+            end();
+          } else {
+            created.off = end;
+          }
+        },
+        () => {
+          created.closed = true;
+          if (appFeeds.get(hubKey) === created) appFeeds.delete(hubKey);
+          for (const listener of [...created.subs]) listener.stop();
+        },
+      );
+    }
+    hub.subs.add(sub);
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      hub.subs.delete(sub);
+      if (hub.subs.size === 0 && !hub.closed) {
+        hub.closed = true;
+        if (appFeeds.get(hubKey) === hub) appFeeds.delete(hubKey);
+        hub.off?.();
+        hub.off = null;
+      }
+    };
+  };
   const limit = async (key: string, rule: { limit: number; windowMs: number }) => {
     if (!(await rateLimiter.consume(key, rule)).allowed) throw tooMany();
   };
@@ -379,80 +443,71 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
 
     const cookie = readCookie(c.req.header("cookie") ?? null, c.get("at").cookies.session);
     const heard = new Map((app.release.manifest.collections ?? []).map((col) => [col.name, hears(col, principal)]));
-    const text = new TextEncoder();
     let stop = () => {};
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        let over = false;
-        let unsubscribe: (() => unknown) | null = null;
-        const timer = setInterval(() => void beat(), heartbeatMs);
-        timer.unref?.();
-        stop = () => {
-          if (over) return;
-          over = true;
-          clearInterval(timer);
-          unsubscribe?.();
-          for (const key of [mine, all]) {
-            const left = (feeds.get(key) ?? 1) - 1;
-            if (left > 0) feeds.set(key, left);
-            else feeds.delete(key);
-          }
-          try {
-            controller.close();
-          } catch {
-            // The reader went first.
-          }
-        };
-        const say = (line: string) => {
-          if (over) return;
-          try {
-            controller.enqueue(text.encode(line));
-          } catch {
-            stop();
-          }
-        };
-        // The same questions the first request answered, for as long as the line stays open.
-        const beat = async () => {
-          try {
-            if (!config.APPS_HOSTING) return stop();
-            const now = await loadHostedApp(db, app.slug);
-            const same = now && !now.closed && now.appId === app.appId && now.accessEpoch === app.accessEpoch;
-            if (!same || now.release.n !== app.release.n) return stop();
-            const still = await resolveAppSession({ db }, now, cookie);
-            if (
-              principal
-                ? !still ||
-                  still.appUserId !== principal.appUserId ||
-                  still.role !== principal.role ||
-                  still.team !== principal.team
-                : !opensToGuests(now)
-            )
-              return stop();
-            say(": ok\n\n");
-          } catch {
-            stop();
-          }
-        };
-        say("retry: 5000\n\n");
-        void Promise.resolve(
-          pubsub.subscribe(appRecordsTopic(app.orgId, app.appId, "live"), (message) => {
-            const { collection, env, rev } = message as { collection?: unknown; env?: unknown; rev?: unknown };
-            if (typeof collection !== "string" || env !== "live" || typeof rev !== "number" || !heard.get(collection))
-              return;
-            say(`data: ${JSON.stringify({ collection, env, rev })}\n\n`);
-          }),
-        ).then(
-          (end) => {
-            if (over) end();
-            else unsubscribe = end;
-          },
-          () => stop(),
-        );
-        c.req.raw.signal.addEventListener("abort", () => stop(), { once: true });
-        if (c.req.raw.signal.aborted) stop();
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          let over = false;
+          let unsubscribe: (() => void) | null = null;
+          const timer = setInterval(() => void beat(), heartbeatMs);
+          timer.unref?.();
+          stop = () => {
+            if (over) return;
+            over = true;
+            clearInterval(timer);
+            unsubscribe?.();
+            unsubscribe = null;
+            for (const key of [mine, all]) {
+              const left = (feeds.get(key) ?? 1) - 1;
+              if (left > 0) feeds.set(key, left);
+              else feeds.delete(key);
+            }
+            try {
+              controller.close();
+            } catch {
+              // The reader went first.
+            }
+          };
+          const sayChunk = (chunk: Uint8Array) => {
+            if (over) return;
+            if (controller.desiredSize !== null && controller.desiredSize <= 0) return stop();
+            try {
+              controller.enqueue(chunk);
+            } catch {
+              stop();
+            }
+          };
+          // The same questions the first request answered, for as long as the line stays open.
+          const beat = async () => {
+            try {
+              if (!config.APPS_HOSTING) return stop();
+              const now = await loadHostedApp(db, app.slug);
+              const same = now && !now.closed && now.appId === app.appId && now.accessEpoch === app.accessEpoch;
+              if (!same || now.release.n !== app.release.n) return stop();
+              const still = await resolveAppSession({ db }, now, cookie);
+              if (
+                principal
+                  ? !still ||
+                    still.appUserId !== principal.appUserId ||
+                    still.role !== principal.role ||
+                    still.team !== principal.team
+                  : !opensToGuests(now)
+              )
+                return stop();
+              sayChunk(SSE_OK);
+            } catch {
+              stop();
+            }
+          };
+          sayChunk(SSE_RETRY);
+          unsubscribe = subscribeAppFeed(app, { heard, send: sayChunk, stop });
+          c.req.raw.signal.addEventListener("abort", () => stop(), { once: true });
+          if (c.req.raw.signal.aborted) stop();
+        },
+        cancel: () => stop(),
       },
-      cancel: () => stop(),
-    });
+      { highWaterMark: MAX_SSE_QUEUED_EVENTS },
+    );
     return new Response(stream, {
       headers: {
         "content-type": "text/event-stream; charset=utf-8",
