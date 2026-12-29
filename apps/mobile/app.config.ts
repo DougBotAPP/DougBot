@@ -428,7 +428,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       ["expo-font", { fonts: NATIVE_FONTS }],
     ],
-    experiments: { typedRoutes: false },
+    experiments: { typedRoutes: false, reactCompiler: true },
     web: { bundler: "metro", output: "single" },
     extra: {
       apiUrl,
