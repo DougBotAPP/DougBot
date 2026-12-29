@@ -14,23 +14,27 @@ import {
 import { Glass, Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
+import { claimSound, releaseSound } from "../voice/one-sound";
 import { applySpeed, VIDEO_SOUND_MIN_W, videoClock, videoHeight } from "./logic";
 
 /** The bar hides this long after the last touch, while it plays. */
 const IDLE_MS = 2500;
 
-/** Only one video plays at a time: starting one pauses the one before. */
-let current: Player | null = null;
-function claim(player: Player) {
-  if (current && current !== player) {
+/** Pauses it for another sound (`claimSound`): one function per player, so it can say it stopped. */
+const pauses = new WeakMap<Player, () => void>();
+const pauseOf = (player: Player) => {
+  const known = pauses.get(player);
+  if (known) return known;
+  const pause = () => {
     try {
-      current.pause();
+      player.pause();
     } catch {
       // That player was already released with its screen.
     }
-  }
-  current = player;
-}
+  };
+  pauses.set(player, pause);
+  return pause;
+};
 
 export interface VideoPlayerProps {
   /** Where it plays from, with the session when the link is ours. */
@@ -94,7 +98,7 @@ export function VideoPlayer({
   useEffect(
     () => () => {
       clearTimeout(hideTimer.current);
-      if (current === player) current = null;
+      releaseSound(pauseOf(player));
     },
     [player],
   );
@@ -102,12 +106,15 @@ export function VideoPlayer({
   useEventListener(player, "playingChange", ({ isPlaying }) => {
     setPlaying(isPlaying);
     if (isPlaying) {
-      claim(player);
+      claimSound(pauseOf(player));
       applySpeed(player, true, speed);
       setStarted(true);
       setEnded(false);
       wake();
-    } else setShown(true);
+    } else {
+      releaseSound(pauseOf(player));
+      setShown(true);
+    }
   });
   useEventListener(player, "statusChange", ({ status }) => {
     setLoading(status === "loading");
@@ -287,7 +294,7 @@ function BarButton({
 }
 
 /** The timeline: a touch or a drag moves through it (it keeps the touch from the list's scroll). */
-function Track({
+export function Track({
   value,
   label,
   onSeek,
@@ -296,7 +303,7 @@ function Track({
   value: number;
   label: string;
   onSeek: (fraction: number) => void;
-  onTouch: () => void;
+  onTouch?: () => void;
 }) {
   const c = useColors();
   const box = useRef<ComponentRef<typeof View>>(null);
@@ -318,7 +325,7 @@ function Track({
       onResponderGrant={(e) => {
         box.current?.measureInWindow((x, _y, width) => (frame.current = { x, width }));
         setDrag(at(e));
-        onTouch();
+        onTouch?.();
       }}
       onResponderMove={(e) => setDrag(at(e))}
       onResponderRelease={(e) => {

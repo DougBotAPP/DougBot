@@ -1,7 +1,8 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { nextVideoSpeed } from "../video-speed";
+import { clamp, clock, Rail } from "./MediaRail";
 import { claimPlayback, releasePlayback } from "./media-playback";
 import { PixelSpinner } from "./PixelSpinner";
 
@@ -45,111 +46,8 @@ export interface VideoPlayerProps {
 /** The controls hide this long after the pointer stops, while it plays. */
 const IDLE_MS = 2000;
 const STEP_S = 5;
-const clock = (seconds: number) => {
-  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, "0");
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-};
-const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 type Phase = "idle" | "playing" | "paused" | "ended";
-
-/** A slider drawn as a rail (the timeline, the volume): pointer drag, arrows, a hover time when `tip` is given. */
-function Rail({
-  value,
-  buffered,
-  label,
-  valueText,
-  max,
-  now,
-  onChange,
-  onStep,
-  tip,
-  className,
-}: {
-  value: number;
-  buffered?: number;
-  label: string;
-  valueText: string;
-  max: number;
-  now: number;
-  onChange: (value: number, final: boolean) => void;
-  onStep: (direction: 1 | -1) => void;
-  tip?: (at: number) => string;
-  className?: string;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const [drag, setDrag] = useState(false);
-  const at = (el: HTMLElement, x: number) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 ? clamp((x - r.left) / r.width) : 0;
-  };
-  const grab = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const el = e.currentTarget;
-    el.focus({ preventScroll: true });
-    setDrag(true);
-    onChange(at(el, e.clientX), false);
-    const move = (ev: globalThis.PointerEvent) => {
-      const v = at(el, ev.clientX);
-      setHover(v);
-      onChange(v, false);
-    };
-    const up = (ev: globalThis.PointerEvent) => {
-      onChange(at(el, ev.clientX), true);
-      setDrag(false);
-      setHover(null);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const up = e.key === "ArrowRight" || e.key === "ArrowUp";
-    const down = e.key === "ArrowLeft" || e.key === "ArrowDown";
-    const step = up ? 1 : down ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onStep(step);
-  };
-  const shown = hover ?? null;
-  return (
-    <div
-      className={cx("ac-video__rail", className)}
-      data-drag={drag || undefined}
-      role="slider"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(max)}
-      aria-valuenow={Math.round(now)}
-      aria-valuetext={valueText}
-      onPointerDown={grab}
-      onPointerMove={(e) => !drag && e.pointerType === "mouse" && setHover(at(e.currentTarget, e.clientX))}
-      onPointerLeave={() => !drag && setHover(null)}
-      onKeyDown={keys}
-    >
-      <span className="ac-video__line">
-        {buffered !== undefined && <span className="ac-video__buffered" style={{ width: `${buffered * 100}%` }} />}
-        <span className="ac-video__filled" style={{ width: `${value * 100}%` }} />
-        <span className="ac-video__knob" style={{ left: `${value * 100}%` }} />
-      </span>
-      {tip && shown !== null && (
-        <span className="ac-video__tip" style={{ left: `${shown * 100}%` }} aria-hidden="true">
-          {tip(shown)}
-        </span>
-      )}
-    </div>
-  );
-}
 
 /**
  * A video with our own controls: stopped, its first frame with a play key in the middle and its length in a small

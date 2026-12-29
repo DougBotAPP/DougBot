@@ -471,6 +471,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "dossier" jsonb`,
   // The number's own sales funnel (docs/adr/doug-0246-whatsapp-funnel.md).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "funnel" jsonb`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal" jsonb`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal_due_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_chats_deal_due" ON "whatsapp_chats" ("deal_due_at") WHERE "deal_due_at" IS NOT NULL`,

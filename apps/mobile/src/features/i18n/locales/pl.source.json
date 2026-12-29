@@ -1,14 +1,14 @@
 {
   "shared": true,
   "changes": {
-    "homeTools.calendar": {
-      "value": "Agenda"
-    },
     "activity.kind.task_reminder": {
       "value": {
         "one": "Your task is coming up",
         "other": "Your tasks are coming up"
       }
+    },
+    "files.type.audio": {
+      "value": "Audio"
     },
     "files.notKept": {
       "value": "Couldn't save it straight to the phone"
@@ -39,6 +39,9 @@
     },
     "files.downloadProblem.unknown": {
       "value": "The phone answered: {{detail}}"
+    },
+    "homeTools.calendar": {
+      "value": "Agenda"
     }
   }
 }

@@ -8408,6 +8408,146 @@ button.ac-voice__play:active {
   background: var(--plate);
 }
 
+/* A sound file (AudioPlayer): its wave, the part that played in the brand's green, and one round green key. */
+.ac-audio {
+  min-width: 0;
+  color: var(--ink);
+}
+.ac-audio--tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ac-audio__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ac-audio__play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vd-green, var(--ink));
+  color: var(--vd-on-green, var(--on-ink, var(--bg)));
+  box-shadow: var(--vd-green-shadow, none);
+  cursor: pointer;
+  transition: transform 0.2s var(--spring);
+}
+.ac-audio__play:hover {
+  transform: scale(1.05);
+}
+.ac-audio__play:active {
+  transform: scale(0.94);
+}
+.ac-audio__play .ac-icon {
+  width: 20px;
+  height: 20px;
+}
+/* Play and pause read as solid keys, "replay" stays a line. A triangle's weight sits to its left. */
+.ac-audio__play:not([data-phase="ended"]) .ac-icon {
+  fill: currentColor;
+  stroke: none;
+}
+.ac-audio__play[data-phase="paused"] .ac-icon {
+  translate: 1.5px 0;
+}
+.ac-audio__line {
+  position: relative;
+}
+.ac-audio__wave {
+  display: block;
+  width: 100%;
+  height: 40px;
+  border-radius: 6px;
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+  --voice-on: var(--accent-text, var(--ink));
+  --voice-off: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+html:not([data-pointer]) .ac-audio__wave:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* Where the pointer is on the wave, with its time. */
+.ac-audio__at {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--muted);
+  pointer-events: none;
+}
+.ac-audio__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ac-audio__time {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+}
+.ac-audio__total {
+  color: var(--muted);
+}
+.ac-audio__speed {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 999px;
+  background: var(--plate);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ac-audio__speed:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+/* Opened: the wave across the box, its ends' times under it, the keys in the middle. */
+.ac-audio--viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ac-audio--viewer .ac-audio__wave {
+  height: 132px;
+}
+.ac-audio--viewer .ac-audio__keys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--space-2) 0 var(--space-4);
+}
+.ac-audio--viewer .ac-audio__play {
+  width: 68px;
+  height: 68px;
+}
+.ac-audio--viewer .ac-audio__play .ac-icon {
+  width: 28px;
+  height: 28px;
+}
+.ac-audio--viewer .ac-audio__speed {
+  width: 56px;
+  height: 36px;
+  font-size: 14px;
+}
+
 /* The glass bar. */
 .ac-video__bar {
   position: absolute;

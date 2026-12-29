@@ -73,6 +73,24 @@ export interface WhatsAppMessageAdOrigin {
   campaignId: string | null;
 }
 
+/** A stage of a number's sales funnel. `name` null: one of the first six, named in the reader's language. */
+export interface WhatsAppFunnelStage {
+  id: string;
+  name: string | null;
+  kind: "open" | "won" | "lost";
+}
+
+/** A number's own stages (docs/adr/doug-0246-whatsapp-funnel.md): the open ones in order, then the win and the loss. */
+export interface WhatsAppFunnelConfig {
+  /** Changes on each save, so two people editing never overwrite each other. Null: never edited. */
+  version: string | null;
+  stages: WhatsAppFunnelStage[];
+  /** The open stage a new contact enters. */
+  entry: string;
+  /** The open stage an untouched contact moves to on the first reply (`entry`: it stays). */
+  replied: string;
+}
+
 /**
  * A WhatsApp number the workspace connected through the gateway (`WHATSAPP_GATEWAY_URL`). The gateway keeps the
  * session; this row keeps who may use the number and where its events arrive. These tables are this instance's
@@ -166,6 +184,8 @@ export const whatsappAccounts = pgTable(
     pixConfig: jsonb().$type<WhatsAppPixConfig | null>(),
     /** The board its conversations become cards on (`kanban_boards`); no foreign key, so a board may go before it. */
     kanbanBoardId: uuid(),
+    /** The stages of its sales funnel. Null: the first six. */
+    funnel: jsonb().$type<WhatsAppFunnelConfig | null>(),
     lastError: text(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -176,7 +196,8 @@ export const whatsappAccounts = pgTable(
 /** The current negotiation belongs to the number, even when a workspace contact is linked. */
 export interface WhatsAppDeal {
   version: string;
-  stage: "new" | "contacted" | "proposal" | "negotiation" | "won" | "lost";
+  /** A stage's id in the number's funnel (`WhatsAppFunnelConfig`). */
+  stage: string;
   amountCents: number | null;
   proposal: string;
   nextStep: string;

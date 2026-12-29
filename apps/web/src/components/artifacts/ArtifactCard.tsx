@@ -41,7 +41,7 @@ import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { useArtifactViewer } from "./ArtifactViewer";
-import { FileVideo, MAX_THUMB_BYTES } from "./FileView";
+import { FileAudio, FileVideo, MAX_THUMB_BYTES } from "./FileView";
 import { HtmlFrame } from "./HtmlFrame";
 import { MermaidDiagram } from "./Mermaid";
 import { useFileShare } from "./ShareDialog";
@@ -220,7 +220,44 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
     });
   const meta = fileMeta(content, formatBytes(i18n.language, content.size));
   const icon = fileIcon(content.name, content.contentType);
-  const kind = previewKind(content.contentType);
+  const kind = previewKind(content.contentType, content.name);
+  // A video or a sound this browser can't play is a file's tile.
+  const fileTile = (
+    <Tile
+      artifact={a}
+      actions={actions}
+      onOpen={open}
+      onDownload={save}
+      icon={icon}
+      meta={meta}
+      cover={<TypeCover content={content} />}
+    />
+  );
+  if (kind === "audio")
+    return (
+      <>
+        <FileAudio
+          content={content}
+          artifactId={a.id}
+          version={a.shownVersion}
+          name={<TileName title={a.title} meta={meta} />}
+          fallback={fileTile}
+          onContextMenu={contextMenuHandler(() => [{ kind: "header", label: a.title }, ...actions()])}
+        >
+          <button
+            type="button"
+            className="artifact-tile__open"
+            aria-label={t("artifacts.open", { title: a.title })}
+            onClick={open}
+          />
+          <span className="artifact-tile__acts">
+            <TileActions title={a.title} actions={actions} onDownload={save} />
+          </span>
+        </FileAudio>
+        {remove.dialog}
+        {share.dialog}
+      </>
+    );
   if (kind === "video")
     return (
       <>
@@ -231,18 +268,7 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
           onOpen={open}
           tip={`${a.title} · ${meta}`}
           actions={<TileActions title={a.title} actions={actions} onDownload={save} />}
-          // A video this browser can't play is a file's tile.
-          fallback={
-            <Tile
-              artifact={a}
-              actions={actions}
-              onOpen={open}
-              onDownload={save}
-              icon={icon}
-              meta={meta}
-              cover={<TypeCover content={content} />}
-            />
-          }
+          fallback={fileTile}
         />
         {remove.dialog}
         {share.dialog}
@@ -261,9 +287,9 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
 
 /**
  * A tile before its file's details arrive, in the box it keeps once they do, so the rows around it never move: a
- * picture or a video by its name ("tela.png"), as the phone reads it; anything else a cover over its name, which wraps
+ * picture, a video or a sound by its name ("tela.png"), as the phone reads it; anything else a cover over its name, which wraps
  * as it will. A click already opens the viewer, which loads the file itself. Past `PREVIEW_WAIT_MS` (`gaveWay`) it is
- * the file's tile: its type's mark and its extension, a picture or a video too.
+ * the file's tile: its type's mark and its extension, whatever it plays.
  */
 function LoadingTile({
   title = "",
@@ -296,6 +322,24 @@ function LoadingTile({
         </span>
       </div>
     );
+  if (kind === "audio")
+    return (
+      <div className="artifact-tile artifact-tile--loading" data-kind="audio" aria-busy="true">
+        {open}
+        <div className="artifact-tile__player">
+          <div className="ac-audio ac-audio--tile">
+            <span className="ac-audio__play" />
+            <div className="ac-audio__body">
+              <TileName title={title} meta={"\u00a0"} />
+              <span className="ac-audio__wave" />
+              <span className="ac-audio__foot">
+                <span className="ac-audio__speed" />
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div
       className={gaveWay ? "artifact-tile" : "artifact-tile artifact-tile--loading"}
@@ -314,13 +358,7 @@ function LoadingTile({
         )}
       </div>
       {kind !== "image" && (
-        <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
-          <Icon name={fileIcon(title)} size={16} />
-          <span className="artifact-tile__name">
-            <span className="artifact-tile__title">{title || "\u00a0"}</span>
-            <span className="artifact-tile__meta">{gaveWay && ext ? ext : "\u00a0"}</span>
-          </span>
-        </div>
+        <TileFoot icon={fileIcon(title)} title={title || "\u00a0"} meta={gaveWay && ext ? ext : "\u00a0"} />
       )}
     </div>
   );
@@ -416,21 +454,30 @@ function Tile({ artifact: a, icon, meta, cover, media, ratio, actions, onOpen, o
         open
       )}
       <div className="artifact-tile__cover">{cover}</div>
-      {!media && (
-        <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
-          <Icon name={icon} size={16} />
-          <span className="artifact-tile__name">
-            <span className="artifact-tile__title">{a.title}</span>
-            <span className="artifact-tile__meta tabular">{meta}</span>
-          </span>
-        </div>
-      )}
+      {!media && <TileFoot icon={icon} title={a.title} meta={meta} />}
       <span className="artifact-tile__acts">
         <TileActions title={a.title} actions={actions} onDownload={onDownload} />
       </span>
     </div>
   );
 }
+
+/** A tile's name with its kind and size under it. */
+function TileFoot({ icon, title, meta }: { icon: IconName; title: string; meta: string }) {
+  return (
+    <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
+      <Icon name={icon} size={16} />
+      <TileName title={title} meta={meta} />
+    </div>
+  );
+}
+
+const TileName = ({ title, meta }: { title: string; meta: string }) => (
+  <span className="artifact-tile__name" aria-hidden="true">
+    <span className="artifact-tile__title">{title}</span>
+    <span className="artifact-tile__meta tabular">{meta}</span>
+  </span>
+);
 
 /**
  * Download, then More (the right click's other actions), as small ghost buttons. On a phone, More alone with Download

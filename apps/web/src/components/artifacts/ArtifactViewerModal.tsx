@@ -121,6 +121,7 @@ export function ArtifactViewer({
   // A picture or a video takes the whole viewer: its versions open beside it only when asked.
   const image =
     a?.content.kind === "file" && (previewKind(a.content.contentType) === "video" || isPreviewImage(a.content));
+  const sound = a?.content.kind === "file" && previewKind(a.content.contentType, a.content.name) === "audio";
   const [versionsOpen, setVersionsOpen] = useState(false);
   // "Testar no feed" (docs/adr/doug-0191-scroll-test.md): a picture or a video the viewer reads, in a scroll test.
   const [scrollTestOpen, setScrollTestOpen] = useState(false);
@@ -400,7 +401,8 @@ export function ArtifactViewer({
   return (
     <DetailsDialog
       open
-      size="xl"
+      // A sound is one wave: a narrower window.
+      size={sound ? "lg" : "xl"}
       fill={image}
       onOpenChange={(o) => !o && onClose()}
       closeLabel={t("artifacts.close")}

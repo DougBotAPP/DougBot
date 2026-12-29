@@ -133,6 +133,7 @@ export {
 } from "./components/AnswerCards";
 export { AppMark } from "./components/AppMark";
 export { ApprovalCard, type ApprovalCardProps, type ApprovalStatus } from "./components/ApprovalCard";
+export { AudioPlayer, type AudioPlayerLabels, type AudioPlayerProps } from "./components/AudioPlayer";
 export { type AutonomyKind, AutonomyPixels, drawAutonomy } from "./components/AutonomyPixels";
 export {
   type AgentState,

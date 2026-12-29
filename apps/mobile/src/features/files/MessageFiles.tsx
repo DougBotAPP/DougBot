@@ -22,9 +22,11 @@ import { opensLive } from "../live-files/routes";
 import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { AttachmentTile } from "./AttachmentTile";
+import { AudioPlayer } from "./AudioPlayer";
 import { GenCard } from "./GenCard";
 import { ImageStack } from "./ImageStack";
 import {
+  AUDIO_EXT,
   encodeFileList,
   extensionOf,
   type FileInfo,
@@ -42,7 +44,7 @@ import { VideoPlayer } from "./VideoPlayer";
  * (`ImageStack`), tapping opens the viewer at that picture. Any other attachment: a tile across the row
  * (`AttachmentTile`: what it holds drawn small, its name, whole, with its kind and size under it), with the pictures
  * beside them as tiles of only the picture, two to a row (as on the web's phone width). A video plays right there (its
- * corner button opens the file screen). `align="end"`: the viewer's own message, its files sit on the right.
+ * corner button opens the file screen), and so does a sound, under its name. `align="end"`: the viewer's own message, its files sit on the right.
  */
 
 export interface MessageFile {
@@ -135,6 +137,7 @@ export function MessageFiles({
   // A live file is its own card: a preview of it as it is now, opening its screen (ADR 0196 §9).
   const liveFiles: ArtifactDetail[] = [];
   const videos: { file: MessageFile; detail: ArtifactDetail | undefined }[] = [];
+  const sounds: { file: MessageFile; detail: ArtifactDetail | undefined }[] = [];
   const others: { file: MessageFile; detail: ArtifactDetail | undefined; failed: boolean }[] = [];
   live.forEach((file, i) => {
     const q = queries[i];
@@ -152,8 +155,10 @@ export function MessageFiles({
       ? fileInfo(detail).view === "image"
       : !q?.isError && (file.generation?.kind === "image" || IMAGE_EXT.has(extensionOf(file.title)));
     const isVideo = detail ? fileInfo(detail).view === "video" : !q?.isError && VIDEO_EXT.has(extensionOf(file.title));
+    const isSound = detail ? fileInfo(detail).view === "audio" : !q?.isError && AUDIO_EXT.has(extensionOf(file.title));
     if (isImage) images.push({ file, detail });
     else if (isVideo) videos.push({ file, detail });
+    else if (isSound) sounds.push({ file, detail });
     else others.push({ file, detail, failed: Boolean(q?.isError) });
   });
   const removed = files.filter((f) => f.deleted);
@@ -254,6 +259,9 @@ export function MessageFiles({
       ) : null}
       {videos.map(({ file, detail }) => (
         <InlineVideo key={file.id} file={file} detail={detail} width={blockWidth} />
+      ))}
+      {sounds.map(({ file, detail }) => (
+        <InlineSound key={file.id} file={file} detail={detail} width={blockWidth} />
       ))}
       {blocks.map((b) =>
         b.kind === "poll" ? (
@@ -574,6 +582,40 @@ function InlineVideo({
         </View>
       </View>
     </Pressable>
+  );
+}
+
+/** A sound on a message: the file's row with its player under it; one this phone can't play is the row alone. */
+function InlineSound({
+  file,
+  detail,
+  width,
+}: {
+  file: MessageFile;
+  detail: ArtifactDetail | undefined;
+  width: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  const version = detail?.shownVersion ?? file.version;
+  return (
+    <AttachmentTile
+      file={file}
+      detail={detail}
+      width={width}
+      single
+      player={
+        failed ? undefined : (
+          <AudioPlayer
+            key={version}
+            fileId={file.id}
+            version={version}
+            name={file.title}
+            ready={Boolean(detail)}
+            onFailed={() => setFailed(true)}
+          />
+        )
+      }
+    />
   );
 }
 

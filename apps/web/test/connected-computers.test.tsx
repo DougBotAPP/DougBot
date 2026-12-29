@@ -1203,11 +1203,16 @@ describe("realtime: machines and agent computers", () => {
 });
 
 describe("file helpers", () => {
-  test("previews only raster images, PDF and video", () => {
+  test("previews only raster images, PDF, video and sound", () => {
     expect(previewKind("image/png")).toBe("image");
     expect(previewKind("video/mp4")).toBe("video");
     expect(previewKind("video/quicktime")).toBe("video");
     expect(previewKind("video/x-msvideo")).toBeNull();
+    for (const type of ["audio/mpeg", "audio/wav", "audio/x-m4a", "audio/mp4", "audio/ogg; codecs=opus"])
+      expect(previewKind(type)).toBe("audio");
+    expect(previewKind("audio/midi")).toBeNull();
+    expect(previewKind("application/octet-stream", "jingle.MP3")).toBe("audio");
+    expect(previewKind("application/pdf", "jingle.mp3")).toBe("pdf");
     expect(previewKind("image/jpeg; charset=binary")).toBe("image");
     expect(previewKind("application/pdf")).toBe("pdf");
     expect(previewKind("image/svg+xml")).toBeNull();
@@ -1223,6 +1228,8 @@ describe("file helpers", () => {
     expect(fileIcon("sem-extensao", "image/webp")).toBe("image");
     expect(fileIcon("abertura.MOV")).toBe("video");
     expect(fileIcon("sem-extensao", "video/webm")).toBe("video");
+    expect(fileIcon("jingle.mp3")).toBe("volume");
+    expect(fileIcon("sem-extensao", "audio/wav")).toBe("volume");
     expect(fileIcon("binario")).toBe("file");
     expect(formatBytes("pt-BR", 1536)).toContain("1,5");
     expect(formatBytes("en", 3 * 1024 * 1024)).toContain("3");

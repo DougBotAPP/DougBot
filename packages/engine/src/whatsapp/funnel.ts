@@ -1,14 +1,32 @@
 import { jidPhone } from "@dougbot/adapters";
-import { and, type Database, eq, lte, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, lte, or, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { getBoard } from "../kanban";
 import { type NotificationDeps, notify, resolveNotifications } from "../notifications";
+import { requirePermission } from "../organizations";
 import { publishWhatsAppChanged, requireWhatsAppUse } from "./accounts";
 
 const { whatsappChats: chats, whatsappAccounts: accounts } = schema;
-export const WHATSAPP_DEAL_STAGES = ["new", "contacted", "proposal", "negotiation", "won", "lost"] as const;
-type Stage = (typeof WHATSAPP_DEAL_STAGES)[number];
+type FunnelConfig = schema.WhatsAppFunnelConfig;
+/** The stages of a number nobody edited: `name` null reads in each person's language. */
+const DEFAULT_FUNNEL: FunnelConfig = {
+  version: null,
+  stages: [
+    ...["new", "contacted", "proposal", "negotiation"].map((id) => ({ id, name: null, kind: "open" as const })),
+    { id: "won", name: null, kind: "won" },
+    { id: "lost", name: null, kind: "lost" },
+  ],
+  entry: "new",
+  replied: "contacted",
+};
+const DEFAULT_STAGE_IDS = new Set(DEFAULT_FUNNEL.stages.map((stage) => stage.id));
+/** The list's own filters, which no stage may be called. */
+const FILTERS = ["due", "ads"];
+export const WHATSAPP_FUNNEL_STAGES_MAX = 22;
+export const WHATSAPP_FUNNEL_STAGE_NAME_MAX = 60;
+const funnelOf = (account: { funnel: FunnelConfig | null }) => account.funnel ?? DEFAULT_FUNNEL;
 type DealEdit = Omit<schema.WhatsAppDeal, "version" | "closedAt"> & { version: string | null };
 interface Lead {
   chatId: string;
@@ -16,12 +34,13 @@ interface Lead {
   jid: string;
   firstAt: string;
   adOrigin: schema.WhatsAppMessageAdOrigin | null;
-  stage: Stage;
+  stage: string;
   deal: schema.WhatsAppDeal | null;
 }
 interface Funnel {
   leads: Lead[];
-  totals: { stage: Stage; count: number; cents: number }[];
+  /** `saved`: the ones a person put there, which don't move by themselves. */
+  totals: { stage: string; count: number; saved: number; cents: number }[];
   due: number;
   matched: number;
 }
@@ -41,9 +60,9 @@ export async function whatsAppFunnel(
   userId: string,
   orgId: string,
   accountId: string,
-  options: { chatId?: string; q?: string; stage?: Stage | "due" | "ads"; offset?: number } = {},
+  options: { chatId?: string; q?: string; stage?: string; offset?: number } = {},
 ) {
-  await requireWhatsAppUse(db, userId, orgId, accountId);
+  const funnel = funnelOf(await requireWhatsAppUse(db, userId, orgId, accountId));
   const term = options.q?.trim();
   const offset = options.offset ?? 0;
   const filter = options.stage;
@@ -56,7 +75,7 @@ export async function whatsAppFunnel(
           order by m.at, m.id limit 1) as "adOrigin",
         coalesce(${chats.deal}->>'stage', case when exists (
           select 1 from whatsapp_messages m where ${related} and m.from_me and m.status <> 'failed' and m.at >= first_in.at
-        ) then 'contacted' else 'new' end) as stage,
+        ) then ${funnel.replied}::text else ${funnel.entry}::text end) as stage,
         (${chats.deal}->>'followUpAt')::timestamptz as follow_up
       from ${chats} join ${accounts} on ${accountJoin}
       cross join lateral (select m.at from whatsapp_messages m where ${related} and not m.from_me
@@ -77,7 +96,7 @@ export async function whatsAppFunnel(
       select "chatId", jid, name, deal, "firstAt", "adOrigin", stage from filtered
       order by (follow_up <= now()) desc nulls last, follow_up, last_at desc, "chatId" limit ${pageSize} offset ${offset}
     ), stages as (
-      select stage, count(*) as count, coalesce(sum((deal->>'amountCents')::bigint),0) as cents from contacts group by stage
+      select stage, count(*) as count, count(deal) as saved, coalesce(sum((deal->>'amountCents')::bigint),0) as cents from contacts group by stage
     )
     select coalesce((select jsonb_agg(page) from page), '[]'::jsonb) as leads,
       coalesce((select jsonb_agg(stages) from stages), '[]'::jsonb) as totals,
@@ -88,6 +107,7 @@ export async function whatsAppFunnel(
   if (!result) throw new Error("Missing WhatsApp funnel");
   return {
     ...result,
+    funnel,
     leads: result.leads.map(({ jid, ...lead }) => ({ ...lead, phone: jidPhone(jid) })),
     next: result.matched > offset + pageSize ? offset + pageSize : null,
   };
@@ -108,16 +128,23 @@ export async function saveWhatsAppDeal(
   input: DealEdit,
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const closed = input.stage === "won" || input.stage === "lost";
   const amount = input.amountCents;
-  if (
-    (amount !== null && (!Number.isSafeInteger(amount) || amount <= 0 || amount > 99999999999)) ||
-    (input.stage === "won" && !amount)
-  )
+  if (amount !== null && (!Number.isSafeInteger(amount) || amount <= 0 || amount > 99999999999))
     throw new ValidationError("Enter the sale amount", "whatsapp.sale_amount");
-  const due = !closed && input.followUpAt ? new Date(input.followUpAt) : null;
-  if (due && !Number.isFinite(due.getTime())) throw new ValidationError("Invalid follow-up");
   const saved = await deps.db.transaction(async (tx) => {
+    // Held while the deal is saved: a stage can't be removed between this check and the write.
+    const [number] = await tx
+      .select({ funnel: accounts.funnel })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .for("share");
+    if (!number) throw new NotFoundError("WhatsApp number not found");
+    const stage = funnelOf(number).stages.find((item) => item.id === input.stage);
+    if (!stage) throw new ConflictError("That stage is gone", "version_conflict");
+    if (stage.kind === "won" && !amount) throw new ValidationError("Enter the sale amount", "whatsapp.sale_amount");
+    const closed = stage.kind !== "open";
+    const due = !closed && input.followUpAt ? new Date(input.followUpAt) : null;
+    if (due && !Number.isFinite(due.getTime())) throw new ValidationError("Invalid follow-up");
     const [row] = await tx
       .select({ deal: chats.deal, due: chats.dealDueAt })
       .from(chats)
@@ -161,6 +188,151 @@ export async function saveWhatsAppDeal(
     return deal;
   });
   await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
+  return saved;
+}
+
+export interface WhatsAppFunnelEdit extends FunnelConfig {
+  /** Where the contacts saved in a removed stage go: the removed stage's id to an open stage's. */
+  moves: Record<string, string>;
+  /** A board whose lists became stages (a stage's id is its list's): its linked conversations go where their card is. */
+  boardId?: string | null;
+}
+
+/** The stages as they are kept: names clean and different, one win and one loss, always last. */
+function cleanStages(input: WhatsAppFunnelEdit): FunnelConfig["stages"] {
+  const bad = (message: string) => new ValidationError(message, "whatsapp.funnel_stages");
+  const stages = input.stages.map((stage) => ({ ...stage, name: stage.name?.trim().replace(/\s+/g, " ") || null }));
+  if (stages.length > WHATSAPP_FUNNEL_STAGES_MAX) throw bad("Too many stages");
+  const names = stages.flatMap((stage) => (stage.name ? [stage.name.toLowerCase()] : []));
+  if (new Set(names).size !== names.length) throw bad("Two stages have the same name");
+  if (new Set(stages.map((stage) => stage.id)).size !== stages.length) throw bad("Two stages have the same id");
+  for (const stage of stages) {
+    if (FILTERS.includes(stage.id)) throw bad("That id is taken");
+    if (!stage.name && !DEFAULT_STAGE_IDS.has(stage.id)) throw bad("Name every stage");
+    if ((stage.name?.length ?? 0) > WHATSAPP_FUNNEL_STAGE_NAME_MAX) throw bad("A stage's name is too long");
+  }
+  const of = (kind: schema.WhatsAppFunnelStage["kind"]) => stages.filter((stage) => stage.kind === kind);
+  // The two closing stages keep their ids, so a closed deal is never left in a stage that means something else.
+  if (
+    of("won")
+      .map((s) => s.id)
+      .join() !== "won" ||
+    of("lost")
+      .map((s) => s.id)
+      .join() !== "lost"
+  )
+    throw bad("A funnel has one win and one loss");
+  const open = new Set(of("open").map((stage) => stage.id));
+  if (!open.has(input.entry) || !open.has(input.replied)) throw bad("Choose where contacts enter");
+  return [...of("open"), ...of("won"), ...of("lost")];
+}
+
+/**
+ * Saves a number's stages (`manage_connectors`, as its other settings). A stage that still holds saved contacts only
+ * goes with a place to move them, in the same transaction. Nobody is contacted.
+ */
+export async function saveWhatsAppFunnelStages(
+  deps: NotificationDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: WhatsAppFunnelEdit,
+) {
+  await requirePermission(deps.db, userId, orgId, "manage_connectors");
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const stages = cleanStages(input);
+  const open = new Set(stages.filter((stage) => stage.kind === "open").map((stage) => stage.id));
+  // The board as this person sees it: one they can't open is not found, and none of its cards move anything.
+  const board = input.boardId ? await getBoard(deps.db, { type: "person", userId }, orgId, input.boardId) : null;
+  // A closed list's cards stay as they are: a win needs its amount, which a person enters. The latest card wins.
+  const cards = (board?.lists ?? [])
+    .filter((list) => open.has(list.id))
+    .flatMap((list) => list.cards.map((card) => ({ ...card, stage: list.id })))
+    .sort((x, y) => x.updatedAt.localeCompare(y.updatedAt));
+  const stageOfCard = new Map(cards.map((card) => [card.id, card.stage]));
+  const stageOfChat = new Map(
+    cards.flatMap((card) => card.links.filter((l) => l.kind === "whatsapp").map((l) => [l.id, card.stage] as const)),
+  );
+  const saved = await deps.db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ funnel: accounts.funnel })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .for("update");
+    if (!row) throw new NotFoundError("WhatsApp number not found");
+    const before = funnelOf(row);
+    if (before.version !== input.version) throw new ConflictError("Stages changed", "version_conflict");
+    const funnel: FunnelConfig = {
+      version: Bun.randomUUIDv7(),
+      stages,
+      entry: input.entry,
+      replied: input.replied,
+    };
+    await tx.update(accounts).set({ funnel }).where(eq(accounts.id, accountId));
+    const mine = and(eq(chats.orgId, orgId), eq(chats.accountId, accountId));
+    const stageOf = sql<string>`${chats.deal}->>'stage'`;
+    const putIn = (stage: string) => sql`jsonb_set(${chats.deal}, '{stage}', to_jsonb(${stage}::text))`;
+    // Cards first: a conversation with a card goes to its card's stage, whatever its old one was moved to.
+    if (cards.length > 0) {
+      const linked = await tx
+        .select({ id: chats.id, cardId: chats.kanbanCardId })
+        .from(chats)
+        .where(
+          and(
+            mine,
+            eq(chats.group, false),
+            or(
+              inArray(chats.kanbanCardId, [...stageOfCard.keys()]),
+              stageOfChat.size > 0 ? inArray(sql`${chats.id}::text`, [...stageOfChat.keys()]) : undefined,
+            ),
+            // A deal already won or lost here keeps its result.
+            sql`coalesce(${stageOf}, '') not in ('won', 'lost')`,
+          ),
+        );
+      const byStage = new Map<string, string[]>();
+      for (const chat of linked) {
+        const stage = stageOfCard.get(chat.cardId ?? "") ?? stageOfChat.get(chat.id);
+        if (stage) byStage.set(stage, [...(byStage.get(stage) ?? []), chat.id]);
+      }
+      for (const [stage, chatIds] of byStage) {
+        const fresh: schema.WhatsAppDeal = {
+          version: Bun.randomUUIDv7(),
+          stage,
+          amountCents: null,
+          proposal: "",
+          nextStep: "",
+          followUpAt: null,
+          closedAt: null,
+        };
+        await tx
+          .update(chats)
+          .set({
+            deal: sql`case when ${chats.deal} is null then ${JSON.stringify(fresh)}::text::jsonb else ${putIn(stage)} end`,
+          })
+          .where(inArray(chats.id, chatIds));
+      }
+    }
+    for (const removed of before.stages.filter((stage) => !stages.some((kept) => kept.id === stage.id))) {
+      const to = input.moves[removed.id];
+      const here = and(mine, sql`${stageOf} = ${removed.id}`);
+      if (to && open.has(to))
+        await tx
+          .update(chats)
+          .set({ deal: putIn(to) })
+          .where(here);
+      else if ((await tx.select({ id: chats.id }).from(chats).where(here).limit(1)).length > 0)
+        throw new ValidationError("Choose where the stage's contacts go", "whatsapp.funnel_stage_in_use");
+    }
+    await recordAudit(tx, {
+      orgId,
+      ...actingFor(userId),
+      action: "whatsapp.funnel_updated",
+      target: { type: "whatsapp_account", id: accountId },
+      details: { stages: stages.length },
+    });
+    return funnel;
+  });
+  await publishWhatsAppChanged(deps, account, { scope: "account" });
   return saved;
 }
 
