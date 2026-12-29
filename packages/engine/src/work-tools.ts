@@ -9,7 +9,7 @@ import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
   cleanPlan,
-  liveWorksHere,
+  hasWorkToolsHere,
   moveToBackground,
   POST_UPDATE_TOOL,
   postWorkUpdate,
@@ -253,7 +253,8 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (!run) return refused("Only a conversation's run can stop background work.");
       const personId = (await runAuthority(ctx.db, run)).personId;
       if (!personId) return refused("No person asked for this stop.");
-      const target = await workRunId(ctx.db, run.orgId, run.agentId, str(input.work_id));
+      const workId = str(input.work_id);
+      const target = await workRunId(ctx.db, run.orgId, run.agentId, workId);
       if (!target) return refused("No background work of yours here has that id, or it already ended.");
       try {
         await cancelRun({ db: ctx.db, pubsub: deps.pubsub }, personId, run.orgId, target, { tell: false });
@@ -264,22 +265,28 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
             : "It couldn't be stopped now (it may have just ended).",
         );
       }
+      if (await workRunId(ctx.db, run.orgId, run.agentId, workId)) {
+        return refused("The stop was requested, but the work hasn't ended yet. Try again in a moment.");
+      }
       return { content: "Stopped. Its end is posted where it was asked." };
     },
   };
   return {
     name: "work",
     async tools(ctx) {
-      // A run that lists every tool has both whatever the run is: each says why when it doesn't apply.
+      // A run that lists every tool has all of them whatever the run is: each says why when it doesn't apply.
       const every = listsEveryTool(ctx);
       const run = await listingRunOf(ctx);
-      if (!run) return every ? [move, update] : [];
+      if (!run) return every ? [move, update, steer, stop] : [];
       const out: ToolDefinition[] = [];
-      if (every) out.push(move, update);
+      if (every) {
+        out.push(move, update, steer, stop);
+        return out;
+      }
       // Moved already, `work_in_background` stays listed and refuses: a tool list that changes mid-run makes the provider
       // read the whole prompt again at full price.
-      else if (run.workId || (await workEligible(ctx.db, run))) out.push(move, update);
-      if (!run.workId && (await liveWorksHere(ctx.db, run)).length > 0) out.push(steer, stop);
+      if (run.workId || (await workEligible(ctx.db, run))) out.push(move, update);
+      if (!run.workId && (await hasWorkToolsHere(ctx.db, run))) out.push(steer, stop);
       return out;
     },
   };
