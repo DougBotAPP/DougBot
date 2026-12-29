@@ -9,6 +9,7 @@
 #   BACKUP_AGE_IDENTITY  the age private key's file, for a backup taken with BACKUP_AGE_RECIPIENT
 #   RESTORE_FILES_DIR    where the files go (the files volume, mounted); without it they aren't restored
 #   RESTORE_SECRET_FILE  where the master secret goes, for a backup that has it
+#   RESTORE_JOBS         parallel pg_restore workers (defaults to CPU count, capped at 16)
 set -eu
 
 : "${S3_BACKUP_BUCKET:?set the bucket of the backups (S3_BACKUP_BUCKET)}"
@@ -99,12 +100,23 @@ if [ -f "$archive" ]; then
   fi
 fi
 
+jobs=${RESTORE_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+case $jobs in
+  "" | *[!0-9]* | 0*)
+    say "RESTORE_JOBS=${jobs} is not a positive integer, using 1"
+    jobs=1
+    ;;
+esac
+if [ -z "${RESTORE_JOBS:-}" ] && [ "$jobs" -gt 16 ]; then
+  jobs=16
+fi
+
 for dump in $dumps; do
   db=$(target "$dump")
   if exists "$db"; then psql "$admin" -qc "drop database \"$db\" with (force)"; fi
   psql "$admin" -qc "create database \"$db\""
   # Owned by this server's user, whatever the old one was called.
-  pg_restore --exit-on-error --no-owner --dbname="$(db_url "$db")" "$work/$dump"
+  pg_restore --exit-on-error --no-owner --jobs="$jobs" --dbname="$(db_url "$db")" "$work/$dump"
   say "$db restored from $dump"
 done
 if [ -f "$archive" ]; then

@@ -899,18 +899,17 @@ export function createApp(options: AppOptions) {
     // with the item's title and description where a chat app reads its preview. Anything amiss is the plain page.
     if (options.services) {
       const { db, config, adapters, extras } = options.services;
-      const indexFile = join(options.webDir, "index.html");
+      const readIndexHtml = createCachedTextFile(join(options.webDir, "index.html"));
       app.get("/s/:shareId", async (c, next) => {
         const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
         if (!(await adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) return next();
         const shareId = c.req.param("shareId");
         const feed = marketplaceFeedSourceOf(config, extras?.marketplaceFeedFetch);
-        const [item, file] = [
-          await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null),
-          Bun.file(indexFile),
-        ];
-        if (!item || !(await file.exists())) return next();
-        const html = withSharedPreview(await file.text(), {
+        const item = await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null);
+        if (!item) return next();
+        const template = await readIndexHtml();
+        if (template === null) return next();
+        const html = withSharedPreview(template, {
           title: item.authorName ? `${item.name} · ${item.authorName}` : item.name,
           description: previewLine(item.summary || item.description || item.bot?.role || ""),
           url: shareUrl(config.PUBLIC_URL, shareId),
@@ -922,4 +921,34 @@ export function createApp(options: AppOptions) {
   }
 
   return app;
+}
+
+/**
+ * Reads a text file once per `(lastModified, size)` stamp with single-flight deduplication,
+ * returning `null` (and dropping any stale entry) when the file does not exist on disk.
+ */
+export function createCachedTextFile(filePath: string): () => Promise<string | null> {
+  let cachedStamp = "";
+  let cachedText: Promise<string> | null = null;
+  return async () => {
+    const file = Bun.file(filePath);
+    if (!(await file.exists())) {
+      cachedStamp = "";
+      cachedText = null;
+      return null;
+    }
+    const stamp = `${file.lastModified}:${file.size}`;
+    if (stamp !== cachedStamp || !cachedText) {
+      cachedStamp = stamp;
+      const pending = file.text();
+      cachedText = pending;
+      pending.catch(() => {
+        if (cachedText === pending) {
+          cachedStamp = "";
+          cachedText = null;
+        }
+      });
+    }
+    return cachedText;
+  };
 }
