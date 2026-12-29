@@ -11,20 +11,21 @@ import {
   PORTAL_CLIENT_COLORS,
   PORTAL_POLICIES,
   portalClientColors,
-  portalClientHue,
-  portalClientInitials,
   portalClientLogos,
   portalClientName,
   portalErrorText,
 } from "@dougbot/client/lib/portal";
 import { Button, Menu, MenuHeading, MenuItem, MenuSeparator, MenuSub } from "@dougbot/ui";
-import { type CSSProperties, type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { ChannelPhoto, ImageCropDialog } from "@/components/ProfilePhoto";
+import { ImageCropDialog } from "@/components/ProfilePhoto";
 import { useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
+import { ClientMark } from "./ClientMark";
 import { HideClientDialog, RenameClientDialog } from "./client-edit";
+
+export { ClientMark };
 
 /** Each client's colour (ADR 9001 §13), from the overview every portal page already reads. */
 export function usePortalClientColors(): ReadonlyMap<string, PortalClientColor> {
@@ -41,37 +42,6 @@ export function usePortalClientLogos(): ReadonlyMap<string, string> {
 /** A client's colour as a dot: before its name wherever several clients' work shows together. */
 export function ClientDot({ color }: { color: PortalClientColor | undefined }) {
   return color ? <span className="portal-clientdot" data-client-color={color} aria-hidden="true" /> : null;
-}
-
-/**
- * The client's mark: the logo the team gave it, else a picture lent to it (`photo`: the group named after it), else
- * its initials, on its colour when it has one and on a hue of its name when it has none.
- */
-export function ClientMark({
-  client,
-  logo,
-  photo,
-  color,
-  size = 40,
-}: {
-  client: string;
-  logo?: string;
-  photo?: string | null;
-  color?: PortalClientColor;
-  size?: number;
-}) {
-  const picture = logo ?? photo;
-  if (picture) return <ChannelPhoto icon={picture} size={size} className="portal-mark" />;
-  return (
-    <span
-      className="portal-mark"
-      data-client-color={color}
-      style={{ "--mark-hue": portalClientHue(client) } as CSSProperties}
-      aria-hidden="true"
-    >
-      {portalClientInitials(client)}
-    </span>
-  );
 }
 
 /**

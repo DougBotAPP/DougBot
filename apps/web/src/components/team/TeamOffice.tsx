@@ -5,15 +5,16 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import { endedText } from "@dougbot/client/lib/task-manager";
 import { deskTitle, type OfficeFilter, officeDesks, officeList } from "@dougbot/client/lib/team-office";
 import { Button, cx, EmptyState, Icon, SearchField, Segmented, Toolbar } from "@dougbot/ui";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useNow } from "@/hooks/useNow";
 import { OfficeAction, OfficeAgent, OfficeBadge, OfficeTime } from "./OfficeBits";
 import { OfficeMonitor } from "./OfficeMonitor";
-import { OfficePanel } from "./OfficePanel";
 import "./office.css";
+
+const LazyOfficePanel = lazy(() => import("./OfficePanel").then((m) => ({ default: m.OfficePanel })));
 
 export function TeamOffice({ team }: { team: Team }) {
   const { org, me } = useOrg();
@@ -157,15 +158,17 @@ export function TeamOffice({ team }: { team: Team }) {
           </div>
         </div>
         {focus && (
-          <OfficePanel
-            desk={focus}
-            shown={shown}
-            now={now}
-            stale={stale}
-            activity={activity}
-            select={setSelected}
-            onClose={() => setSelected(null)}
-          />
+          <Suspense fallback={null}>
+            <LazyOfficePanel
+              desk={focus}
+              shown={shown}
+              now={now}
+              stale={stale}
+              activity={activity}
+              select={setSelected}
+              onClose={() => setSelected(null)}
+            />
+          </Suspense>
         )}
       </div>
     </div>

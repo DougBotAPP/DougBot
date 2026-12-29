@@ -4,15 +4,18 @@ import { aiLimitAccount, aiLimitWords, backupWay, changeAiAgent, shownAiLimits }
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, ProviderLogo, useNow } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+
+const LazyChangeAiDialog = lazy(() =>
+  import("@/components/ai/ChangeAiDialog").then((m) => ({ default: m.ChangeAiDialog })),
+);
 
 /**
  * "Sua conta chegou ao limite" (ADR doug-0003, addendum 2026-11-27): at the top of the work area, beside the other
@@ -138,7 +141,11 @@ function AiLimitNotice({
         aria-label={t("aiLimit.dismiss")}
         onClick={onDismiss}
       />
-      {changing && agent && <ChangeAiDialog agent={agent} onClose={() => setChanging(false)} />}
+      {changing && agent && (
+        <Suspense fallback={null}>
+          <LazyChangeAiDialog agent={agent} onClose={() => setChanging(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

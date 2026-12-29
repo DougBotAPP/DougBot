@@ -5,6 +5,7 @@ import {
   useBlockedPeople,
   useBlockPerson,
   useDms,
+  useLeaveChannel,
   useMarkChannelRead,
   useMuteChannel,
   usePeople,
@@ -31,10 +32,53 @@ import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { useChannelActions } from "./channel-actions";
-import { useLeaveChannelWithUndo } from "./LeaveChannelDialog";
 import { useOrg } from "./org-context";
 import { useRemoveMemberDialog } from "./RemoveMember";
 import { isStoppable, useStopRun } from "./StopRun";
+
+const LEAVE_CHANNEL_EVENT = "dougbot:channel-leave";
+
+/**
+ * "Sair do canal" without eagerly importing LeaveChannelDialog: public channels leave with an undo toast;
+ * private channels dispatch the app-level event handled by the lazily loaded LeaveChannelDialog.
+ */
+function useLeaveChannelMenuAction() {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const leave = useLeaveChannel(org.id);
+  const run = (channel: Pick<Channel, "id" | "name" | "visibility">, onDone?: () => void) => {
+    if (channel.visibility === "private") {
+      onDone?.();
+      window.dispatchEvent(new CustomEvent(LEAVE_CHANNEL_EVENT, { detail: channel }));
+      return;
+    }
+    leave.mutate(channel.id, {
+      onSuccess: () => {
+        onDone?.();
+        if (router.state.location.pathname.includes(`/c/${channel.id}`))
+          void navigate({ to: "/org/$orgId", params: { orgId: org.id } });
+        toast.show(t("channel.left", { channel: channel.name }), "info", {
+          label: t("channelCategories.undo"),
+          run: () =>
+            void api.chat
+              .join(org.id, channel.id)
+              .then(async () => {
+                await qc.invalidateQueries({ queryKey: keys.channels(org.id) });
+                await navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: channel.id } });
+              })
+              .catch((e: unknown) => toast.show(errorText(t, e, i18n.language), "error")),
+        });
+      },
+      onError: (e) => toast.show(errorText(t, e, i18n.language), "error"),
+    });
+  };
+  return { run, pending: leave.isPending };
+}
 
 /*
  * One list of actions per entity, for its right click (`entityMenu`, lib/entity-menu.ts) and, where it has one, its
@@ -179,7 +223,7 @@ export function useChannelMenu() {
   const markRead = useMarkRead();
   const mute = useMuteChannel(org.id);
   const archive = useArchiveChannelWithUndo();
-  const leave = useLeaveChannelWithUndo();
+  const leave = useLeaveChannelMenuAction();
   const pins = useSidebarPins();
   return (c: Channel, extra: MenuEntry[] = []): MenuEntry[] => {
     const manages = managesChannel(c, me.user.id, org);

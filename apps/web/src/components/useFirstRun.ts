@@ -1,19 +1,49 @@
 import type { Agent } from "@dougbot/client";
-import { useAiStatus, useConnections, useInvitations, useMembers, useSettings } from "@dougbot/client";
+import {
+  useAiStatus,
+  useComputerSetup,
+  useConnections,
+  useInvitations,
+  useMembers,
+  useSettings,
+} from "@dougbot/client";
+import { computerEdition } from "@dougbot/client/lib/computer";
 import { emailName } from "@dougbot/client/lib/format";
+import { stepPermissions } from "@dougbot/client/lib/home";
 import { emailNotOut } from "@dougbot/client/lib/join-requests";
-import { aiStateOf } from "@dougbot/client/lib/no-ai";
+import { aiStateOf, planHoldOf } from "@dougbot/client/lib/no-ai";
+import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   type FirstRunFacts,
+  type FirstRunPowers,
   type FirstRunStep,
   firstRunDone,
   firstRunSteps,
 } from "@dougbot/client/lib/setup-checklist";
+import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOrg } from "@/components/org-context";
-import { useFirstRunPowers } from "@/components/Standing";
 import { useDirectory } from "@/hooks/useDirectory";
+
+function useFirstRunPowers(): FirstRunPowers {
+  const { org, me } = useOrg();
+  const dir = useDirectory(org.id);
+  const setup = useComputerSetup(org.id);
+  const may = stepPermissions(org, me.user.id, dir.agents);
+  return {
+    owner: org.role === "owner",
+    configure: can(org, "configure"),
+    createAgents: may.createAgents,
+    connectAi: may.connectAi,
+    pay: may.pay,
+    connectors: can(org, "manage_connectors"),
+    invite: may.invite,
+    personal: isPersonal(org),
+    // Waiting for its first plan (`usePlanHold`'s rule): a lapsed one keeps its rows, and the hold banner says the fix.
+    waitsForPlan: planHoldOf(computerEdition(setup.data), org.standing) === "payment",
+  };
+}
 
 /** The rows this person sees on the right hand's card (none: the card isn't theirs). */
 export function useFirstRunSteps(agent: Agent | undefined): FirstRunStep[] {

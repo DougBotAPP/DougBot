@@ -4,7 +4,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Icon } from "@dougbot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openPhoneTakeoverLeg, type PhoneTakeoverLeg } from "@/live-voice/phone-takeover";
+import type { PhoneTakeoverLeg } from "@/live-voice/phone-takeover";
 import { type ReadSpectrum, VoiceWave } from "@/live-voice/VoiceWave";
 import { useOrg } from "./org-context";
 
@@ -107,6 +107,7 @@ export function PhoneCallCardView({ card }: { card: PhoneCallCard }) {
       onSuccess: async (res) => {
         if (res.transport === "relay") {
           try {
+            const { openPhoneTakeoverLeg } = await import("@/live-voice/phone-takeover");
             const leg = await openPhoneTakeoverLeg(res, () => {
               legRef.current = null;
               setRelayActive(false);

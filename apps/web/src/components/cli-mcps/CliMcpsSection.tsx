@@ -40,17 +40,20 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { AddCliMcpDialog } from "./AddCliMcpDialog";
-import { CliMcpAuthDialog } from "./CliMcpAuthDialog";
-import { CliMcpDiffDialog } from "./CliMcpDiffDialog";
-import { CliMcpErrorDialog } from "./CliMcpErrorDialog";
-import { RemoveCliMcpDialog } from "./RemoveCliMcpDialog";
 import "./cli-mcps.css";
+
+const LazyAddCliMcpDialog = lazy(() => import("./AddCliMcpDialog").then((m) => ({ default: m.AddCliMcpDialog })));
+const LazyCliMcpAuthDialog = lazy(() => import("./CliMcpAuthDialog").then((m) => ({ default: m.CliMcpAuthDialog })));
+const LazyCliMcpDiffDialog = lazy(() => import("./CliMcpDiffDialog").then((m) => ({ default: m.CliMcpDiffDialog })));
+const LazyCliMcpErrorDialog = lazy(() => import("./CliMcpErrorDialog").then((m) => ({ default: m.CliMcpErrorDialog })));
+const LazyRemoveCliMcpDialog = lazy(() =>
+  import("./RemoveCliMcpDialog").then((m) => ({ default: m.RemoveCliMcpDialog })),
+);
 
 /** Where the Claude account's connectors are managed, when a row names none of its own. */
 const CLAUDE_CONNECTORS = "https://claude.ai/customize/connectors";
@@ -159,25 +162,42 @@ export function CliMcpsSection({ machineId }: { machineId?: string }) {
       ) : data ? (
         <Body view={data} onOpen={setOpened} onCheck={() => check.mutate(undefined)} />
       ) : null}
-      {data && adding && <AddCliMcpDialog view={data} onClose={() => setAdding(false)} />}
+      {data && adding && (
+        <Suspense fallback={null}>
+          <LazyAddCliMcpDialog view={data} onClose={() => setAdding(false)} />
+        </Suspense>
+      )}
       {data && opened?.kind === "error" && (
-        <CliMcpErrorDialog
-          computer={data.machine.name}
-          engine={opened.engine}
-          server={opened.server}
-          checking={check.isPending}
-          onCheck={() => check.mutate(undefined)}
-          onClose={() => setOpened(null)}
-        />
+        <Suspense fallback={null}>
+          <LazyCliMcpErrorDialog
+            computer={data.machine.name}
+            engine={opened.engine}
+            server={opened.server}
+            checking={check.isPending}
+            onCheck={() => check.mutate(undefined)}
+            onClose={() => setOpened(null)}
+          />
+        </Suspense>
       )}
       {data && opened?.kind === "auth" && (
-        <CliMcpAuthDialog computer={data.machine.name} server={opened.server} onClose={() => setOpened(null)} />
+        <Suspense fallback={null}>
+          <LazyCliMcpAuthDialog computer={data.machine.name} server={opened.server} onClose={() => setOpened(null)} />
+        </Suspense>
       )}
       {data && opened?.kind === "remove" && (
-        <RemoveCliMcpDialog view={data} engine={opened.engine} server={opened.server} onClose={() => setOpened(null)} />
+        <Suspense fallback={null}>
+          <LazyRemoveCliMcpDialog
+            view={data}
+            engine={opened.engine}
+            server={opened.server}
+            onClose={() => setOpened(null)}
+          />
+        </Suspense>
       )}
       {data && opened?.kind === "diff" && (
-        <CliMcpDiffDialog view={data} initialName={opened.name} onClose={() => setOpened(null)} />
+        <Suspense fallback={null}>
+          <LazyCliMcpDiffDialog view={data} initialName={opened.name} onClose={() => setOpened(null)} />
+        </Suspense>
       )}
     </div>
   );

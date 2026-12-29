@@ -2,14 +2,22 @@ import type { Dashboard, DashboardProposalDecision } from "@dougbot/client";
 import { useDecideDashboardProposal } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, useDarkTheme, widgetTileVars } from "@dougbot/ui";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { botColorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
-import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { roleNames, useCustomRoles } from "./parts";
+
+const LazyInlineWords = lazy(() =>
+  import("@/lib/markdown").then((m) => ({
+    default: function InlineWords({ text }: { text: string }) {
+      return <>{m.inlineWords(text)}</>;
+    },
+  })),
+);
 
 /**
  * An agent's request to show the board to more people (ADR 0135 §11), on the board itself: "Theo built this
@@ -60,7 +68,13 @@ export function ProposalBanner({ board }: { board: Dashboard }) {
             ? t("dashboards.proposal.workspace")
             : t("dashboards.proposal.roles", { roles: names })}
         </span>
-        {proposal.why && <span className="db-proposal__why">{inlineWords(proposal.why)}</span>}
+        {proposal.why && (
+          <span className="db-proposal__why">
+            <Suspense fallback={proposal.why}>
+              <LazyInlineWords text={proposal.why} />
+            </Suspense>
+          </span>
+        )}
       </div>
       {proposal.canDecide && (
         <div className="db-proposal__acts ac-mediarow__end ac-mediarow__end--wrap">

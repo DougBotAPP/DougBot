@@ -8,7 +8,7 @@ import {
   QUICK_APP_CLIENTS,
   starterPrompt,
 } from "@dougbot/client/lib/app-clients";
-import { appFacts, appMark, isAppsEmpty, newlyConnected, tokenFacts } from "@dougbot/client/lib/apps";
+import { appFacts, isAppsEmpty, newlyConnected, tokenFacts } from "@dougbot/client/lib/apps";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
 import {
@@ -40,6 +40,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { AppMark } from "@/components/AppMark";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
@@ -56,22 +57,7 @@ const POLL_MS = 5_000;
 
 const CODE = { code: <code /> };
 
-/** An app's face: its brand's mark from a verified address, the computer for a local program, or its initial. */
-export function AppMark({
-  app,
-  size = "sm",
-}: {
-  app: { brand: string | null; displayKind: string; name: string };
-  size?: "xs" | "sm" | "tile";
-}) {
-  const mark = appMark(app);
-  if (mark.kind === "brand") return <ProviderLogo id={mark.id} size={size} />;
-  return (
-    <span className={`ac-brand ac-brand--${size} ac-brand--mono`} aria-hidden="true">
-      {mark.kind === "computer" ? <Icon name="computer" /> : <span className="ac-brand__initial">{mark.letter}</span>}
-    </span>
-  );
-}
+export { AppMark };
 
 type Confirm = { kind: "app"; item: ConnectedApp } | { kind: "token"; item: PersonalToken };
 

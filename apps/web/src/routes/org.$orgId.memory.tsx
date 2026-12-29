@@ -1,9 +1,12 @@
 import { labShape } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { Main } from "@/components/Main";
 import { useOrg } from "@/components/org-context";
-import { MemoriesPage } from "@/pages/MemoriesPage";
-import { MemoryNotesPage, type MemoryOpen } from "@/pages/MemoryNotesPage";
+import type { MemoryOpen } from "@/pages/MemoryNotesPage";
+
+const MemoriesPage = lazy(() => import("@/pages/MemoriesPage").then((m) => ({ default: m.MemoriesPage })));
+const MemoryNotesPage = lazy(() => import("@/pages/MemoryNotesPage").then((m) => ({ default: m.MemoryNotesPage })));
 
 /**
  * Memória: in the lab's shape the team's notes and what each agent learned (docs/adr/doug-0045-simple-mode.md, addendum
@@ -18,12 +21,16 @@ export const Route = createFileRoute("/org/$orgId/memory")({
   component: function Page() {
     const { org } = useOrg();
     const open = Route.useSearch();
-    return labShape(org) ? (
-      <MemoryNotesPage open={open} />
-    ) : (
-      <Main>
-        <MemoriesPage />
-      </Main>
+    return (
+      <Suspense fallback={null}>
+        {labShape(org) ? (
+          <MemoryNotesPage open={open} />
+        ) : (
+          <Main>
+            <MemoriesPage />
+          </Main>
+        )}
+      </Suspense>
     );
   },
 });

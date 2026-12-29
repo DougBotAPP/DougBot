@@ -1,0 +1,68 @@
+/* Tiny CSS leaf for ClientMark so NotificationsPage / LabPortal do not import full pages/portal.css. */
+[data-client-color] {
+  --client-ink: #101114;
+}
+[data-client-color="green"] {
+  --client: #35c46a;
+}
+[data-client-color="blue"] {
+  --client: #2563eb;
+  --client-ink: #fff;
+}
+[data-client-color="navy"] {
+  --client: #24409e;
+  --client-ink: #fff;
+}
+[data-client-color="sky"] {
+  --client: #7cc8f5;
+}
+[data-client-color="white"] {
+  --client: #f2f2f0;
+}
+[data-client-color="teal"] {
+  --client: #1fb5a6;
+}
+[data-client-color="yellow"] {
+  --client: #e8c21a;
+}
+[data-client-color="orange"] {
+  --client: #f08a3c;
+}
+[data-client-color="red"] {
+  --client: #cf3535;
+  --client-ink: #fff;
+}
+[data-client-color="pink"] {
+  --client: #ee6fb0;
+}
+[data-client-color="purple"] {
+  --client: #8448e0;
+  --client-ink: #fff;
+}
+[data-client-color="gray"] {
+  --client: #8a909c;
+}
+.portal-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: hsl(var(--mark-hue, 0) 55% 50% / 0.2);
+  box-shadow: inset 0 0 0 1px hsl(var(--mark-hue, 0) 55% 50% / 0.35);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  object-fit: cover;
+}
+.portal-mark[data-client-color] {
+  background: var(--client);
+  box-shadow: none;
+  color: var(--client-ink);
+}
+[data-client-color] > .portal-mark:not([data-client-color]) {
+  outline: 2px solid var(--client);
+  outline-offset: 2px;
+}

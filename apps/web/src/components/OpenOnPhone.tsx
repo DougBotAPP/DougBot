@@ -1,11 +1,10 @@
 import { ApiError, instanceQuery, keys } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { appPairsWith, connectLink, isLoopback, isTailnet, serverHost } from "@dougbot/client/lib/server";
-import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, ProviderLogo, QrCode } from "@dougbot/ui";
+import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, ProviderLogo, QrCode, useNow } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { useNow } from "@/components/missions/MissionBits";
 import { RemoteAccessHelp } from "@/components/ThisMac";
 import { inDesktopApp } from "@/lib/desktop";
 
@@ -58,7 +57,7 @@ function PhoneCode() {
     refetchOnWindowFocus: (q) =>
       q.state.data && !q.state.error && q.state.data.endsAt - RENEW_BEFORE_MS <= Date.now() ? "always" : false,
   });
-  const now = useNow(code.isSuccess);
+  const now = useNow(code.isSuccess ? 1000 : false);
   const instance = useQuery(instanceQuery(api)).data;
   const testflight = instance?.testflight ?? null;
   const androidApk = instance?.androidApk ?? null;
