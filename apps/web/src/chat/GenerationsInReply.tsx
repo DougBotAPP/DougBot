@@ -8,14 +8,20 @@ import { useOrg } from "@/components/org-context";
  * for all of them (a gallery when there are several, their credits summed), each the Doug in pixels until it is done,
  * then the file itself arriving in its place. A failed one says so in its slide, with the credits back.
  */
+type PendingGeneration = ReturnType<typeof pendingGenerationsOf>[number];
+
 export function GenerationsInReply({ message }: { message: Message }) {
-  const { org } = useOrg();
   const list = pendingGenerationsOf(message.meta);
+  if (list.length === 0) return null;
+  return <GenerationsInReplyActive message={message} list={list} />;
+}
+
+function GenerationsInReplyActive({ message, list }: { message: Message; list: PendingGeneration[] }) {
+  const { org } = useOrg();
   const views = useMediaGenerationsOf(
     org.id,
     list.map((g) => g.id),
   );
-  if (list.length === 0) return null;
   const slides: GenSlide[] = list.map((g, i) => {
     const v = views[i];
     return {

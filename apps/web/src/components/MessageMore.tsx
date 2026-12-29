@@ -5,14 +5,13 @@ import { messagePath } from "@dougbot/client/lib/message-links";
 import { can } from "@dougbot/client/lib/permissions";
 import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
-import { Button, Menu } from "@dougbot/ui";
+import { Button } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationOf, selectedPassages } from "@/chat/passages";
 import { useChannelActions } from "@/components/channel-actions";
-import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
 import {
   contextMenuHandler,
@@ -24,7 +23,7 @@ import {
 } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
-import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
+import { DOWN, reactionOf, UP, useMessageReactions } from "./Reactions";
 
 const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
 const LazyPinToDashboard = lazy(() =>
@@ -43,21 +42,6 @@ export const messageLink = (
   m: Pick<Message, "id" | "channelId"> & { threadId?: string | null },
 ) => `${origin}${messagePath(orgId, m)}`;
 
-/** "…" on any message: the same list as its right click (`useMessageMenu`'s `more`). */
-export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
-  const { t } = useTranslation();
-  if (!entries.length) return null;
-  return (
-    <Menu
-      align="end"
-      label={t("channel.more")}
-      trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
-    >
-      <MenuEntries entries={entries} />
-    </Menu>
-  );
-}
-
 /** "Responder" on the hover bar: in place for DMs and threads, in the panel for groups. */
 export function ReplyButton({ message }: { message: Message }) {
   const { t } = useTranslation();
@@ -73,27 +57,6 @@ export function ReplyButton({ message }: { message: Message }) {
       title={t("channel.reply")}
       onClick={() => actions.reply?.(message)}
     />
-  );
-}
-
-/** People's messages: the same glass bar as agents': Reagir, Responder and "…". */
-export function PersonMessageActions({
-  message,
-  authorName,
-  more,
-}: {
-  message: Message;
-  authorName: string;
-  more: MenuEntry[];
-}) {
-  const { t } = useTranslation();
-  const reactions = useMessageReactions(message.id, message.reactions);
-  return (
-    <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
-      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
-      <ReplyButton message={message} />
-      <MessageMoreMenu entries={more} />
-    </div>
   );
 }
 

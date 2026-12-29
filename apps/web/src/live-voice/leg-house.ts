@@ -50,7 +50,12 @@ const LEAD_S = 0.06;
 export async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStream; close(): void }> {
   const a = new RTCPeerConnection();
   const b = new RTCPeerConnection();
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const close = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     a.close();
     b.close();
   };
@@ -58,12 +63,17 @@ export async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStre
     a.onicecandidate = (e) => e.candidate && void b.addIceCandidate(e.candidate).catch(() => {});
     b.onicecandidate = (e) => e.candidate && void a.addIceCandidate(e.candidate).catch(() => {});
     const received = new Promise<MediaStream>((done, fail) => {
-      const timer = setTimeout(() => fail(new Error("loopback")), 3000);
+      timer = setTimeout(() => fail(new Error("loopback")), 3000);
       b.ontrack = (e) => {
-        clearTimeout(timer);
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
         done(e.streams[0] ?? new MediaStream([e.track]));
       };
     });
+    // Prevent an unhandled rejection if setup fails before `await received`.
+    received.catch(() => {});
     for (const t of stream.getAudioTracks()) a.addTrack(t, stream);
     const offer = await a.createOffer();
     await a.setLocalDescription(offer);
@@ -131,21 +141,25 @@ export class HouseLeg {
         leg.loop = p;
         handlers.voice?.(p.stream);
       });
-      const worklet = ctx.audioWorklet
-        .addModule(URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" })))
-        .then(async () => {
-          if (ctx.state === "suspended") await ctx.resume().catch(() => {});
-          leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
-            // Gemini Live hears 16 kHz and speaks 24 kHz; the house voice is 24 kHz both ways.
-            processorOptions: { rate: session.inputSampleRate ?? session.sampleRate },
-            numberOfInputs: 1,
-            numberOfOutputs: 0,
-          });
-          leg.capture.port.onmessage = (e) => {
-            if (leg.started && ws.readyState === WebSocket.OPEN) ws.send(e.data as ArrayBuffer);
-          };
-          leg.replaceInput(input);
+      const workletUrl = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" }));
+      const worklet = (async () => {
+        try {
+          await ctx.audioWorklet.addModule(workletUrl);
+        } finally {
+          URL.revokeObjectURL(workletUrl);
+        }
+        if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+        leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
+          // Gemini Live hears 16 kHz and speaks 24 kHz; the house voice is 24 kHz both ways.
+          processorOptions: { rate: session.inputSampleRate ?? session.sampleRate },
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
         });
+        leg.capture.port.onmessage = (e) => {
+          if (leg.started && ws.readyState === WebSocket.OPEN) ws.send(e.data as ArrayBuffer);
+        };
+        leg.replaceInput(input);
+      })();
       await Promise.all([
         new Promise<void>((done, fail) => {
           ws.addEventListener("open", () => done(), { once: true });

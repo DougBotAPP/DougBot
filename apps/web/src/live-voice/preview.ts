@@ -20,10 +20,34 @@ interface Take {
   spoke: string;
 }
 
-/** Recordings of this page's previews, by agent, voice and language. */
+/** Maximum number of voice preview recordings kept in memory before evicting the least recently used. */
+export const MAX_PREVIEW_TAKES = 24;
+
+/** Recordings of this page's previews, by agent, voice and language (bounded LRU). */
 const takes = new Map<string, Take>();
 /** Voices this workspace's key turned down, so the picker can say so before anyone clicks again. */
 const refused = new Set<string>();
+
+function rememberTake(key: string, take: Take) {
+  const prev = takes.get(key);
+  if (prev) {
+    takes.delete(key);
+    if (prev.url !== take.url) URL.revokeObjectURL(prev.url);
+  }
+  takes.set(key, take);
+  while (takes.size > MAX_PREVIEW_TAKES) {
+    const oldest = takes.entries().next().value;
+    if (!oldest) break;
+    takes.delete(oldest[0]);
+    URL.revokeObjectURL(oldest[1].url);
+  }
+}
+
+/** Revokes and drops every cached preview recording (e.g., on cleanup or in tests). */
+export function clearPreviewTakes() {
+  for (const take of takes.values()) URL.revokeObjectURL(take.url);
+  takes.clear();
+}
 
 const QUIET_END_MS = 2500;
 const NUDGE_MS = 3500;
@@ -74,8 +98,12 @@ export class VoicePreview {
     this.stop();
     if (same) return;
     const take = takes.get(key);
-    if (take) this.playTake(key, take.url);
-    else void this.record(key, agentId, voice);
+    if (take) {
+      // Refresh LRU position so active voices stay cached while unused ones evict first.
+      takes.delete(key);
+      takes.set(key, take);
+      this.playTake(key, take.url);
+    } else void this.record(key, agentId, voice);
   }
 
   stop() {
@@ -167,7 +195,7 @@ export class VoicePreview {
               recorder.onstop = () => {
                 if (!said || !chunks.length) return;
                 const spoke = leg?.session?.voice ?? voice;
-                takes.set(key, { url: URL.createObjectURL(new Blob(chunks, { type: recorder?.mimeType })), spoke });
+                rememberTake(key, { url: URL.createObjectURL(new Blob(chunks, { type: recorder?.mimeType })), spoke });
                 if (spoke !== voice) refused.add(voice);
                 for (const fn of this.listeners) fn();
               };

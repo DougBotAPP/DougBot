@@ -196,6 +196,18 @@ function kindOfFile(file: File): MediaRefKind | null {
 const SINGLE: MediaFileTarget[] = ["firstFrame", "lastFrame", "video"];
 const isSingle = (t: MediaFileTarget): t is "firstFrame" | "lastFrame" | "video" => SINGLE.includes(t);
 
+/** Collects every preview URL currently referenced by `files`. */
+function urlsIn(files: MediaFileSet): Set<string> {
+  const urls = new Set<string>();
+  if (files.firstFrame?.url) urls.add(files.firstFrame.url);
+  if (files.lastFrame?.url) urls.add(files.lastFrame.url);
+  if (files.video?.url) urls.add(files.video.url);
+  for (const item of files.images) if (item.url) urls.add(item.url);
+  for (const item of files.videos) if (item.url) urls.add(item.url);
+  for (const item of files.audios) if (item.url) urls.add(item.url);
+  return urls;
+}
+
 /** The files with the ones on their way counted in, for the room a new drop finds. */
 function withPending(files: MediaFileSet, pending: PendingFile[]): MediaFileSet {
   const next: MediaFileSet = {
@@ -244,6 +256,30 @@ function MediaForm({
   const [chosenMode, setMode] = useState<MediaInputMode>("text");
   const [stored, setFiles] = useState<MediaFileSet>(NO_MEDIA_FILES);
   const [pending, setPending] = useState<PendingFile[]>([]);
+  const mounted = useRef(true);
+  const ownedUrls = useRef(new Set<string>());
+  const makeObjectUrl = (file: File) => {
+    const url = URL.createObjectURL(file);
+    ownedUrls.current.add(url);
+    return url;
+  };
+  useEffect(() => {
+    const live = urlsIn(stored);
+    for (const url of ownedUrls.current) {
+      if (!live.has(url)) {
+        URL.revokeObjectURL(url);
+        ownedUrls.current.delete(url);
+      }
+    }
+  }, [stored]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      for (const url of ownedUrls.current) URL.revokeObjectURL(url);
+      ownedUrls.current.clear();
+    };
+  }, []);
   const [over, setOver] = useState(false);
   const [library, setLibrary] = useState<MediaFileTarget | "refs" | null>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -384,6 +420,7 @@ function MediaForm({
         toast.show(t("mediaGen.wrongKind", { name }));
         return;
       }
+      if (!mounted.current) return;
       place(target, {
         token: ref.ref,
         kind: ref.kind,
@@ -451,7 +488,7 @@ function MediaForm({
         k,
         file.name,
         () => upload.mutateAsync(file),
-        () => URL.createObjectURL(file),
+        () => makeObjectUrl(file),
         before,
       );
     });
