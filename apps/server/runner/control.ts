@@ -190,12 +190,21 @@ export async function runControl(opts: RunControlOptions): Promise<number> {
   };
   const flush = () =>
     new Promise<void>((resolve) => {
-      try {
-        opts.output.write("", () => resolve());
-      } catch {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
         resolve();
+      };
+      timer = setTimeout(done, 500);
+      timer.unref?.();
+      try {
+        opts.output.write("", done);
+      } catch {
+        done();
       }
-      setTimeout(resolve, 500).unref?.();
     });
   write({
     type: "hello",
@@ -248,6 +257,7 @@ export async function runControl(opts: RunControlOptions): Promise<number> {
   });
   const stop = (graceful: boolean) => {
     if (!stopping) stopping = graceful ? daemon.shutdown() : daemon.stop();
+    for (const finish of [...arrivals.values()]) finish(false);
     rl.close();
     return stopping;
   };

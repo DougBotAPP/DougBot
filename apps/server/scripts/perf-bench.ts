@@ -214,7 +214,8 @@ async function serve(mode: Mode) {
   // Imported after the guard, so a module that keeps `fetch` when it loads keeps the guarded one.
   const adaptersPkg = await import("@dougbot/adapters");
   const { loadConfig } = await import("@dougbot/config");
-  const { ensureMessagePartitions, queryTotals } = await import("@dougbot/db");
+  const { ensureMessagePartitions, queryTotals, rowsOf, sql } = await import("@dougbot/db");
+  dbHelpers = { rowsOf, sql };
   const { createTestDatabase } = await import("@dougbot/db/testing");
   const enginePkg = await import("@dougbot/engine");
   const { PROVIDER_IDS } = await import("@dougbot/providers");
@@ -510,10 +511,18 @@ async function serve(mode: Mode) {
 }
 
 type Db = Awaited<ReturnType<typeof import("@dougbot/db/testing").createTestDatabase>>["db"];
+let dbHelpers: Pick<typeof import("@dougbot/db"), "rowsOf" | "sql"> | null = null;
+async function getDbHelpers() {
+  if (!dbHelpers) {
+    const { rowsOf, sql } = await import("@dougbot/db");
+    dbHelpers = { rowsOf, sql };
+  }
+  return dbHelpers;
+}
 
 /** Jobs due now or running. */
 async function busyJobs(db: Db) {
-  const { rowsOf, sql } = await import("@dougbot/db");
+  const { rowsOf, sql } = await getDbHelpers();
   return rowsOf<{ n: number }>(
     await db.execute(sql`select count(*)::int as n from outbox
       where (status = 'pending' and next_attempt_at <= now()) or status = 'processing'`),
@@ -522,7 +531,7 @@ async function busyJobs(db: Db) {
 
 /** Jobs by status, and the ones due now. */
 async function outboxCounts(db: Db) {
-  const { rowsOf, sql } = await import("@dougbot/db");
+  const { rowsOf, sql } = await getDbHelpers();
   const rows = rowsOf<{ status: string; n: number; due: number }>(
     await db.execute(sql`select status, count(*)::int as n,
       count(*) filter (where next_attempt_at <= now())::int as due from outbox group by status`),
@@ -824,12 +833,19 @@ async function seed(
     if (person) person.cookie = b.cookie();
   }
 
-  const counts: Record<string, number> = {};
-  const tables = ["messages", "agent_runs", "agent_run_steps", "notifications", "context_items", "outbox"];
-  for (const table of [...tables, "usage_records", "channel_reads", "message_reactions"]) {
-    const [row] = rowsOf<{ n: number }>(await db.execute(sql.raw(`select count(*)::int as n from ${table}`)));
-    counts[table] = row?.n ?? 0;
-  }
+  const [tableCounts] = rowsOf<Record<string, number>>(
+    await db.execute(sql`select
+      (select count(*)::int from messages) as "messages",
+      (select count(*)::int from agent_runs) as "agent_runs",
+      (select count(*)::int from agent_run_steps) as "agent_run_steps",
+      (select count(*)::int from notifications) as "notifications",
+      (select count(*)::int from context_items) as "context_items",
+      (select count(*)::int from outbox) as "outbox",
+      (select count(*)::int from usage_records) as "usage_records",
+      (select count(*)::int from channel_reads) as "channel_reads",
+      (select count(*)::int from message_reactions) as "message_reactions"`),
+  );
+  const counts: Record<string, number> = { ...tableCounts };
   const [hot] = rowsOf<Record<string, number>>(
     await db.execute(sql`select
       (select count(*)::int from messages where channel_id = ${history} and thread_id is null) as "historyTopLevel",
@@ -1007,10 +1023,9 @@ async function runOnce(mode: Mode, runIndex: number, logFile: string | null) {
   const next = random(1000 + runIndex);
   const person = (p: number) => f.people[p] as Person;
   const pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)] as T;
-  const viewers: Viewer[] = [];
-  for (const [i, p] of f.people.entries()) {
-    viewers.push(await connectViewer(server.port, f.orgId, p, `person ${i}`, conversationsOf(f, i).all));
-  }
+  const viewers = await Promise.all(
+    f.people.map((p, i) => connectViewer(server.port, f.orgId, p, `person ${i}`, conversationsOf(f, i).all)),
+  );
   const viewerOf = (p: number) => viewers[p] as Viewer;
 
   // The busy minute: each kind of request at its rate, spread evenly, whatever the answers take.
@@ -1165,11 +1180,14 @@ async function runOnce(mode: Mode, runIndex: number, logFile: string | null) {
 
   // 6. A DM read: the other person and the reader's other device hear it. The readers' second devices first.
   const readers = [...new Set(f.dms.map((d) => d.a))];
-  const otherDevices = new Map<number, Viewer>();
-  for (const r of readers) {
-    const label = `person ${r}, 2nd device`;
-    otherDevices.set(r, await connectViewer(server.port, f.orgId, person(r), label, conversationsOf(f, r).all));
-  }
+  const otherDevices = new Map<number, Viewer>(
+    await Promise.all(
+      readers.map(async (r) => {
+        const label = `person ${r}, 2nd device`;
+        return [r, await connectViewer(server.port, f.orgId, person(r), label, conversationsOf(f, r).all)] as const;
+      }),
+    ),
+  );
   const markRead = await timed("mark read + sync", "settle", async (i, span) => {
     const dm = f.dms[i % f.dms.length];
     if (!dm) throw new Error("no dm");

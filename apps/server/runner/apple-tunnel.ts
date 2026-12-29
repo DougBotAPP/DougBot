@@ -72,6 +72,8 @@ interface Keep {
 
 export class AppleTunnels {
   private readonly keeps = new Map<string, Keep>();
+  private readonly inflight = new Map<string, Promise<Tunnel>>();
+  private seq = 0;
 
   constructor(private readonly opts: AppleTunnelsOptions) {}
 
@@ -132,11 +134,26 @@ export class AppleTunnels {
   }
 
   /**
-   * The phone's tunnel, read now and checked (`tunnelOf`); the tunnel comes up for the read. Throws
-   * `TunnelMissing` when it can't be had for certain: never another address.
+   * The phone's tunnel, read now and checked (`tunnelOf`); the tunnel comes up for the read. Concurrent callers for
+   * the same `(xcrun, udid)` share the in-flight query; sequential calls query fresh. Throws `TunnelMissing` when it
+   * can't be had for certain: never another address.
    */
-  async address(xcrun: string, udid: string): Promise<Tunnel> {
-    const file = path.join(os.tmpdir(), `dougbot-tunnel-${process.pid}-${udid.replace(/[^\w-]/g, "_")}.json`);
+  address(xcrun: string, udid: string): Promise<Tunnel> {
+    const key = `${xcrun}\0${udid}`;
+    const existing = this.inflight.get(key);
+    if (existing) return existing;
+    const work = this.readAddress(xcrun, udid).finally(() => {
+      if (this.inflight.get(key) === work) this.inflight.delete(key);
+    });
+    this.inflight.set(key, work);
+    return work;
+  }
+
+  private async readAddress(xcrun: string, udid: string): Promise<Tunnel> {
+    const file = path.join(
+      os.tmpdir(),
+      `dougbot-tunnel-${process.pid}-${++this.seq}-${udid.replace(/[^\w-]/g, "_")}.json`,
+    );
     try {
       const r = await runTool(
         xcrun,

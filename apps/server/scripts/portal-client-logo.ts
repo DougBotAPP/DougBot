@@ -42,12 +42,17 @@ try {
   const portal = await portalOf(db, approvalPortal, orgId);
   if (!portal) throw new Error("this server has no approval portal on");
 
-  const naming = await portalClientNaming(db, orgId);
-  const ids = new Set<string>([
-    ...(await portal.items()).map((i) => i.client),
-    ...(await portal.cards()).map((c) => c.client),
+  const [naming, items, cards, looks] = await Promise.all([
+    portalClientNaming(db, orgId),
+    portal.items(),
+    portal.cards(),
+    portal.clientLooks(),
   ]);
-  for (const id of Object.keys((await portal.clientLooks()).logos)) ids.add(id);
+  const ids = new Set<string>([
+    ...items.map((i) => i.client),
+    ...cards.map((c) => c.client),
+    ...Object.keys(looks.logos),
+  ]);
   const clients = [...ids].map((id) => ({ id, name: naming.names.get(id) ?? null }));
   for (let i = 0; i < positionals.length; i += 2) {
     const wanted = positionals[i] as string;

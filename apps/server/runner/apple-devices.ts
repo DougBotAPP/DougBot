@@ -10,7 +10,8 @@ import { udidKey } from "./usbmux";
 
 type Phone = Omit<RunnerPhone, "holder">;
 
-const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as never) : {});
+const EMPTY: Record<string, unknown> = Object.freeze({});
+const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as never) : EMPTY);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** The major version of "17.4.1"; 0 when unknown. */
@@ -20,26 +21,24 @@ export const majorOf = (version: string) => Number.parseInt(version, 10) || 0;
 export const IOS_MIN = 17;
 
 /** An iPhone devicectl lists but can't drive: iOS before 17, reached through the old MobileDevice only. */
-const tooOld = (d: unknown) => {
-  const os = majorOf(str(rec(rec(d).deviceProperties).osVersionNumber));
+const isTooOld = (props: Record<string, unknown>, conn: Record<string, unknown>) => {
+  const os = majorOf(str(props.osVersionNumber));
   // The version decides when devicectl gives one: a flag alone never turns a working iPhone away.
-  return os > 0 ? os < IOS_MIN : rec(rec(d).connectionProperties).isMobileDeviceOnly === true;
+  return os > 0 ? os < IOS_MIN : conn.isMobileDeviceOnly === true;
 };
 
 const devicesOf = (json: unknown) => {
-  const devices = rec(rec(rec(json).result)).devices;
+  const devices = rec(rec(json).result).devices;
   return Array.isArray(devices) ? devices : [];
 };
 
 /** An iPhone too old for devicectl that it doesn't say is plugged in: usbmuxd's list says whether it is. */
 export const needsUsbList = (json: unknown) =>
-  devicesOf(json).some((d) => str(rec(rec(d).connectionProperties).transportType) !== "wired" && tooOld(d));
-
-const serialOf = (d: unknown) => str(rec(rec(d).hardwareProperties).udid) || str(rec(d).identifier);
-const realIphone = (d: unknown) => {
-  const hw = rec(rec(d).hardwareProperties);
-  return str(hw.platform) === "iOS" && str(hw.reality) !== "virtual" && serialOf(d) !== "";
-};
+  devicesOf(json).some((raw) => {
+    const d = rec(raw);
+    const conn = rec(d.connectionProperties);
+    return str(conn.transportType) !== "wired" && isTooOld(rec(d.deviceProperties), conn);
+  });
 
 /**
  * `usb`: the UDIDs usbmuxd has over a cable (`udidKey`), for phones devicectl doesn't say are wired. `wifi`: the
@@ -51,16 +50,21 @@ export function parseDevicectl(
   wifi: ReadonlySet<string> = new Set(),
 ): Phone[] {
   const out: Phone[] = [];
-  for (const d of devicesOf(json)) {
-    const hw = rec(rec(d).hardwareProperties);
-    const conn = rec(rec(d).connectionProperties);
-    const props = rec(rec(d).deviceProperties);
-    if (!realIphone(d)) continue;
-    const serial = serialOf(d);
-    const wired = str(conn.transportType) === "wired" || (tooOld(d) && usb.has(udidKey(serial)));
+  for (const raw of devicesOf(json)) {
+    const d = rec(raw);
+    const hw = rec(d.hardwareProperties);
+    if (str(hw.platform) !== "iOS" || str(hw.reality) === "virtual") continue;
+    const serial = str(hw.udid) || str(d.identifier);
+    if (!serial) continue;
+    const conn = rec(d.connectionProperties);
+    const props = rec(d.deviceProperties);
+    const transportType = str(conn.transportType);
+    const old = isTooOld(props, conn);
+    const key = transportType === "wired" ? "" : udidKey(serial);
+    const wired = transportType === "wired" || (old && usb.has(key));
     // Only a phone plugged into this Mac, or one its owner picked to use over Wi-Fi, counts: every iPhone ever paired
     // with Xcode (a family member's, a colleague's) shows up over the network whenever it is near.
-    const overWifi = !wired && wifi.has(udidKey(serial));
+    const overWifi = !wired && wifi.has(key);
     if (!wired && !overWifi) continue;
     const name = str(props.name);
     const phone: Phone = {
@@ -73,10 +77,10 @@ export function parseDevicectl(
       state: "ready",
       transport: overWifi ? "wifi" : "usb",
     };
-    if (tooOld(d)) Object.assign(phone, { state: "unsupported", reason: "os_too_old" });
+    if (old) Object.assign(phone, { state: "unsupported", reason: "os_too_old" });
     else if (str(conn.pairingState) !== "paired")
       Object.assign(phone, { state: "needs_you", reason: overWifi ? "wifi_untrusted" : "untrusted" });
-    else if (overWifi && str(conn.transportType) !== "localNetwork")
+    else if (overWifi && transportType !== "localNetwork")
       Object.assign(phone, { state: "needs_you", reason: "wifi_away" });
     else if (str(props.developerModeStatus) === "disabled") {
       Object.assign(phone, { state: "needs_you", reason: "developer_mode_off" });
@@ -92,15 +96,19 @@ export function parseDevicectl(
  */
 export function wifiNearby(json: unknown, used: ReadonlySet<string> = new Set()): WifiIphone[] {
   const out: WifiIphone[] = [];
-  for (const d of devicesOf(json)) {
-    const conn = rec(rec(d).connectionProperties);
-    const props = rec(rec(d).deviceProperties);
-    if (!realIphone(d) || tooOld(d) || used.has(udidKey(serialOf(d)))) continue;
+  for (const raw of devicesOf(json)) {
+    const d = rec(raw);
+    const conn = rec(d.connectionProperties);
     if (str(conn.transportType) !== "localNetwork" || str(conn.pairingState) !== "paired") continue;
-    const hw = rec(rec(d).hardwareProperties);
+    const hw = rec(d.hardwareProperties);
+    if (str(hw.platform) !== "iOS" || str(hw.reality) === "virtual") continue;
+    const serial = str(hw.udid) || str(d.identifier);
+    if (!serial) continue;
+    const props = rec(d.deviceProperties);
+    if (isTooOld(props, conn) || used.has(udidKey(serial))) continue;
     const name = str(props.name);
     out.push({
-      serial: serialOf(d),
+      serial,
       model: str(hw.marketingName) || str(hw.productType) || "iPhone",
       ...(name ? { name } : {}),
       osVersion: str(props.osVersionNumber),
@@ -111,9 +119,74 @@ export function wifiNearby(json: unknown, used: ReadonlySet<string> = new Set())
 
 type Interfaces = Partial<Record<string, { address: string; family: string | number }[]>>;
 
-/** CoreDevice's tunnel addresses are unique local IPv6 (fd00::/8), never a network's. */
-const UNIQUE_LOCAL = new net.BlockList();
-UNIQUE_LOCAL.addSubnet("fd00::", 8, "ipv6");
+const HEX_GROUP = /^[0-9a-fA-F]{1,4}$/;
+
+/** Parses an IPv6 address's top 64 bits (`/64` prefix) as two unsigned 32-bit integers, or null if invalid. */
+export function ipv6Prefix64(ip: string): [number, number] | null {
+  if (!ip) return null;
+  const split = ip.indexOf("::");
+  if (split >= 0 && ip.indexOf("::", split + 2) >= 0) return null;
+  const parseSide = (side: string, allowIpv4Tail: boolean): number[] | null => {
+    if (!side) return [];
+    const parts = side.split(":");
+    const vals: number[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i] as string;
+      if (allowIpv4Tail && i === parts.length - 1 && part.includes(".")) {
+        const octets = part.split(".");
+        if (octets.length !== 4) return null;
+        let b0 = 0;
+        let b1 = 0;
+        let b2 = 0;
+        let b3 = 0;
+        for (let j = 0; j < 4; j++) {
+          const o = octets[j] as string;
+          if (!/^\d{1,3}$/.test(o) || (o.length > 1 && o.startsWith("0"))) return null;
+          const n = Number(o);
+          if (n > 255) return null;
+          if (j === 0) b0 = n;
+          else if (j === 1) b1 = n;
+          else if (j === 2) b2 = n;
+          else b3 = n;
+        }
+        vals.push((b0 << 8) | b1, (b2 << 8) | b3);
+        continue;
+      }
+      if (!HEX_GROUP.test(part)) return null;
+      vals.push(Number.parseInt(part, 16));
+    }
+    return vals;
+  };
+  let h0 = 0;
+  let h1 = 0;
+  let h2 = 0;
+  let h3 = 0;
+  if (split < 0) {
+    const groups = parseSide(ip, true);
+    if (!groups || groups.length !== 8) return null;
+    h0 = groups[0] as number;
+    h1 = groups[1] as number;
+    h2 = groups[2] as number;
+    h3 = groups[3] as number;
+  } else {
+    const left = parseSide(ip.slice(0, split), false);
+    const right = parseSide(ip.slice(split + 2), true);
+    if (!left || !right) return null;
+    const zeros = 8 - left.length - right.length;
+    if (zeros < 1) return null;
+    const at = (idx: number) =>
+      idx < left.length
+        ? (left[idx] as number)
+        : idx < left.length + zeros
+          ? 0
+          : (right[idx - left.length - zeros] as number);
+    h0 = at(0);
+    h1 = at(1);
+    h2 = at(2);
+    h3 = at(3);
+  }
+  return [((h0 << 16) | h1) >>> 0, ((h2 << 16) | h3) >>> 0];
+}
 
 /**
  * The phone's end of CoreDevice's tunnel (`devicectl device info details --json-output`), checked: the tunnel is up,
@@ -130,22 +203,26 @@ export function tunnelOf(
   if (str(conn.pairingState) !== "paired") return { reason: "wifi_untrusted" };
   if (str(conn.tunnelState) !== "connected") return { reason: "wifi_asleep" };
   const raw = str(conn.tunnelIPAddress);
-  if (net.isIPv6(raw) !== true || !UNIQUE_LOCAL.check(raw, "ipv6")) return { reason: "tunnel_down" };
+  const target = net.isIPv6(raw) === true ? ipv6Prefix64(raw) : null;
+  // CoreDevice's tunnel addresses are unique local IPv6 (fd00::/8), never a network's.
+  if (!target || target[0] >>> 24 !== 0xfd) return { reason: "tunnel_down" };
   // The spelling WDA's listener and a URL both take: lower case, zeros compressed.
   const address = new URL(`http://[${raw}]/`).hostname.slice(1, -1);
-  const ours = Object.entries(interfaces).flatMap(([name, list]) =>
-    name.startsWith("utun")
-      ? (list ?? []).filter((a) => (a.family === "IPv6" || a.family === 6) && a.address !== address)
-      : [],
-  );
-  const local = ours
-    .map((a) => a.address.split("%")[0] as string)
-    .find((a) => {
-      const subnet = new net.BlockList();
-      subnet.addSubnet(a, 64, "ipv6");
-      return subnet.check(address, "ipv6");
-    });
-  return local ? { address, local } : { reason: "tunnel_down" };
+  for (const [name, list] of Object.entries(interfaces)) {
+    if (!name.startsWith("utun") || !list) continue;
+    for (const entry of list) {
+      if ((entry.family !== "IPv6" && entry.family !== 6) || entry.address === address) continue;
+      const pct = entry.address.indexOf("%");
+      const cand = pct >= 0 ? entry.address.slice(0, pct) : entry.address;
+      // Target is in fd00::/8 (top hextet fd00..fdff), so any matching /64 candidate starts with "fd" (case-insensitive).
+      if (cand.length < 4 || (cand.charCodeAt(0) | 32) !== 102 || (cand.charCodeAt(1) | 32) !== 100) continue;
+      const prefix = ipv6Prefix64(cand);
+      if (prefix && prefix[0] === target[0] && prefix[1] === target[1]) {
+        return { address, local: cand };
+      }
+    }
+  }
+  return { reason: "tunnel_down" };
 }
 
 /** `com.apple.CoreSimulator.SimRuntime.iOS-26-2` → `26.2`; null for watchOS, tvOS and visionOS. */

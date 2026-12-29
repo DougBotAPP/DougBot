@@ -358,6 +358,8 @@ const ConnectionParams = OrgParams.extend({ connectionId: z.uuid() });
 
 const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 
+const EMPTY_SOURCES: VaultDeps["sources"] = Object.freeze({});
+
 /** What every Vault call of a person needs (ADR 0144), from the server's adapters (a module's sources included). */
 export function vaultDepsOf(deps: AppDeps): VaultDeps {
   const { adapters } = deps;
@@ -365,7 +367,7 @@ export function vaultDepsOf(deps: AppDeps): VaultDeps {
     db: deps.db,
     keyWrapper: adapters.keyWrapper,
     keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
-    sources: adapters.vaultSources ?? {},
+    sources: adapters.vaultSources ?? EMPTY_SOURCES,
     pubsub: adapters.pubsub,
   };
 }
@@ -410,6 +412,17 @@ const noStore = (c: Context) => c.header("Cache-Control", "no-store");
 export function vaultRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
+  const { adapters } = deps;
+  const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
+  const vaultDeps: VaultDeps = {
+    db: deps.db,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    get sources() {
+      return adapters.vaultSources ?? EMPTY_SOURCES;
+    },
+    pubsub: adapters.pubsub,
+  };
   app.use("/organizations/*", requireSession(deps.auth));
   app.use(
     "/organizations/:orgId/vault/keys",
@@ -443,7 +456,7 @@ export function vaultRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const overview = await listVault(vaultDepsOf(deps), c.get("user").id, orgId);
+      const overview = await listVault(vaultDeps, c.get("user").id, orgId);
       noStore(c);
       return c.json(overview, 200);
     },
@@ -459,7 +472,7 @@ export function vaultRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
-      const item = await getVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
+      const item = await getVaultItem(vaultDeps, c.get("user").id, orgId, itemId);
       noStore(c);
       return c.json(item, 200);
     },
@@ -476,7 +489,7 @@ export function vaultRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await createVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, c.req.valid("json")), 201);
+      return c.json(await createVaultItem(vaultDeps, c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
@@ -492,7 +505,7 @@ export function vaultRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const patch = c.req.valid("json");
-      return c.json(await updateVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId, patch), 200);
+      return c.json(await updateVaultItem(vaultDeps, c.get("user").id, orgId, itemId, patch), 200);
     },
   );
 
@@ -505,7 +518,7 @@ export function vaultRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
-      await deleteVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
+      await deleteVaultItem(vaultDeps, c.get("user").id, orgId, itemId);
       return c.body(null, 204);
     },
   );
@@ -528,7 +541,7 @@ export function vaultRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
       await limited(`vault-import:${userId}`, IMPORTS);
-      return c.json(await importVaultCsv(vaultDepsOf(deps), userId, orgId, c.req.valid("json")), 200);
+      return c.json(await importVaultCsv(vaultDeps, userId, orgId, c.req.valid("json")), 200);
     },
   );
 
@@ -545,7 +558,7 @@ export function vaultRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
       await limited(`vault-import:${userId}`, IMPORTS);
-      return c.json(await importVaultKeys(vaultDepsOf(deps), userId, orgId, c.req.valid("json")), 200);
+      return c.json(await importVaultKeys(vaultDeps, userId, orgId, c.req.valid("json")), 200);
     },
   );
 
@@ -561,7 +574,7 @@ export function vaultRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const { scope } = c.req.valid("json");
-      return c.json(await moveVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId, scope), 200);
+      return c.json(await moveVaultItem(vaultDeps, c.get("user").id, orgId, itemId, scope), 200);
     },
   );
 
@@ -578,7 +591,7 @@ export function vaultRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
       await limited(`vault-source:${userId}`, SOURCE_CHECKS);
-      const connection = await vaultCall(connectVaultSource(vaultDepsOf(deps), userId, orgId, c.req.valid("json")));
+      const connection = await vaultCall(connectVaultSource(vaultDeps, userId, orgId, c.req.valid("json")));
       return c.json(connection, 201);
     },
   );
@@ -597,7 +610,7 @@ export function vaultRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const patch = c.req.valid("json");
       if (patch.input) await limited(`vault-source:${userId}`, SOURCE_CHECKS);
-      const connection = await vaultCall(updateVaultConnection(vaultDepsOf(deps), userId, orgId, connectionId, patch));
+      const connection = await vaultCall(updateVaultConnection(vaultDeps, userId, orgId, connectionId, patch));
       return c.json(connection, 200);
     },
   );
@@ -613,7 +626,7 @@ export function vaultRoutes(deps: AppDeps) {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
       await limited(`vault-source:${userId}`, SOURCE_CHECKS);
-      const connection = await vaultCall(syncVaultConnection(vaultDepsOf(deps), userId, orgId, connectionId));
+      const connection = await vaultCall(syncVaultConnection(vaultDeps, userId, orgId, connectionId));
       return c.json(connection, 200);
     },
   );
@@ -627,7 +640,7 @@ export function vaultRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
-      await deleteVaultConnection(vaultDepsOf(deps), c.get("user").id, orgId, connectionId);
+      await deleteVaultConnection(vaultDeps, c.get("user").id, orgId, connectionId);
       return c.body(null, 204);
     },
   );

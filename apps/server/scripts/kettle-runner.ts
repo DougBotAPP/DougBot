@@ -9,7 +9,8 @@
  *
  * Needs TYPESAFE_API_KEY, `agent-browser` (`AGENT_BROWSER_BIN`) and a Chrome (`EVAL_CHROME`, default google-chrome).
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { type Dirent, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { agentBrowserBin } from "../../../packages/engine/eval/browser/harness";
@@ -60,19 +61,22 @@ const runnerLink: BrowserLink = {
   capture: async () => null,
 };
 
+const SKIP_CACHE_DIRS = new Set(["Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache"]);
+
 /** The runner's Chrome's DevTools port, from the file Chrome writes in its profile. */
 function devtoolsPort(): number | null {
   const walk = (dir: string): string | null => {
-    for (const name of readdirSync(dir)) {
-      const p = path.join(dir, name);
-      if (name === "DevToolsActivePort") return p;
-      try {
-        if (statSync(p).isDirectory()) {
-          const found = walk(p);
-          if (found) return found;
-        }
-      } catch {
-        // gone meanwhile
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    for (const entry of entries) {
+      if (entry.name === "DevToolsActivePort") return path.join(dir, entry.name);
+      if (entry.isDirectory() && !SKIP_CACHE_DIRS.has(entry.name)) {
+        const found = walk(path.join(dir, entry.name));
+        if (found) return found;
       }
     }
     return null;
@@ -102,14 +106,16 @@ async function recordFrames(dir: string) {
   const send = (method: string, params: Record<string, unknown> = {}) =>
     ws.send(JSON.stringify({ id: ++id, method, params }));
   const frames: { file: string; at: number }[] = [];
+  const pendingWrites: Promise<void>[] = [];
   let t0 = performance.now();
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data)) as { method?: string; params?: { data: string; sessionId: number } };
     if (m.method !== "Page.screencastFrame" || !m.params) return;
-    const file = path.join(dir, `f${String(frames.length).padStart(5, "0")}.jpg`);
-    writeFileSync(file, Buffer.from(m.params.data, "base64"));
-    frames.push({ file, at: performance.now() - t0 });
+    const at = performance.now() - t0;
     send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
+    const file = path.join(dir, `f${String(frames.length).padStart(5, "0")}.jpg`);
+    frames.push({ file, at });
+    pendingWrites.push(writeFile(file, Buffer.from(m.params.data, "base64")));
   };
   send("Page.startScreencast", { format: "jpeg", quality: 80, maxWidth: 900, maxHeight: 700, everyNthFrame: 1 });
   return {
@@ -117,9 +123,10 @@ async function recordFrames(dir: string) {
       t0 = performance.now();
       frames.length = 0;
     },
-    stop: () => {
+    stop: async () => {
       send("Page.stopScreencast");
       ws.close();
+      await Promise.all(pendingWrites);
       return frames;
     },
   };
@@ -155,7 +162,7 @@ try {
     rec.start();
     const one = await runKettle({ url: shop.url, runs: 1, cache, link: () => ({ link: runnerLink }) });
     await Bun.sleep(600);
-    const frames = rec.stop();
+    const frames = await rec.stop();
     const run = one.runs[0] as KettleRun;
     writeFileSync(
       path.join(RECORD, "run.json"),

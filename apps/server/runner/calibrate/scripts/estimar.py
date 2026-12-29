@@ -139,9 +139,11 @@ def queda_de_um_lote(queda_conjunta, k, maq, calibracao, qual="central"):
     Nos três casos a perda encolhe com menos núcleos em uso (com um só, não há perda)."""
     c = calibracao["carga_longa"]
     lote = c["lote"]
-    tabela = {int(x): v for x, v in lote["forma"].items()}
-    n_ref = max(tabela)
-    pontos = [(0.0, 0.0)] + sorted(((x - 1) / float(n_ref - 1), v) for x, v in tabela.items())
+    pontos = getattr(maq, "_lote_pontos", None) if calibracao is getattr(maq, "calib", None) else None
+    if pontos is None:
+        tabela = {int(x): v for x, v in lote["forma"].items()}
+        n_ref = max(tabela)
+        pontos = [(0.0, 0.0)] + sorted(((x - 1) / float(n_ref - 1), v) for x, v in tabela.items())
     x = min(1.0, max(0.0, (k - 1) / float(max(maq.nucleos - 1, 1))))
     forma = pontos[-1][1]
     for (x0, y0), (x1, y1) in zip(pontos, pontos[1:]):
@@ -266,21 +268,50 @@ class Maquina(object):
         self.queda_gpu = self.carga_longa["gpu"]
         self.carga_longa_disputada = bool((medicao.get("sustentado") or {}).get("outros_programas")
                                           or (medicao.get("concorrencia") or {}).get("na_carga_longa"))
+        papeis = papeis_cpu(self.nucleos, self.nucleos_rapidos)
+        self._cpu_por_papel = {
+            1: {papeis[p[0]]: p[1] for p in self.escala if p[0] in papeis and p[1]},
+            2: {papeis[p[0]]: p[2] for p in self.escala if p[0] in papeis and p[2]},
+        }
+        self._pontos_escala = [(t, v) for t, v, _ in self.escala if v]
+        self._nucleos_medidos = max((t for t, _ in self._pontos_escala), default=0)
+        self._medicoes_norm = [
+            ((m.get("modelo") or "").lower(), m.get("tamanho_gb"), m)
+            for m in (self.ia.get("medicoes") or [])
+            if not m.get("erro") and m.get("decode_tps")
+        ]
+        self._cache_medicao = {}
+        self._cache_geracao = {}
+        self._cache_leitura_prompt = {}
+        forma = ((calibracao.get("carga_longa") or {}).get("lote") or {}).get("forma")
+        if forma:
+            tabela_lote = {int(x): v for x, v in forma.items()}
+            n_ref = max(tabela_lote)
+            self._lote_pontos = [(0.0, 0.0)] + sorted(((x - 1) / float(n_ref - 1), v) for x, v in tabela_lote.items())
+        else:
+            self._lote_pontos = None
+        cp = self.razao.get("cpu_paralelo") or {}
+        self._cpu_paralelo_tabela = sorted((int(n) / 15.0, v) for n, v in cp.items())
+        self._cpu_paralelo_faixa = (
+            (min(v for _, v in self._cpu_paralelo_tabela), max(v for _, v in self._cpu_paralelo_tabela))
+            if self._cpu_paralelo_tabela else (1.0, 1.0)
+        )
 
     def cpu_por_papel(self, campo=1):
         """{papel: valor} da curva medida; campo 1 = inteiros, 2 = ponto flutuante."""
+        if campo in self._cpu_por_papel:
+            return self._cpu_por_papel[campo]
         papeis = papeis_cpu(self.nucleos, self.nucleos_rapidos)
         return {papeis[p[0]]: p[campo] for p in self.escala if p[0] in papeis and p[campo]}
 
     def nucleos_medidos(self):
         """Até quantos núcleos juntos a curva do processador foi medida. A análise
         rápida para antes do total; daí em diante ganho_paralelo prolonga a curva."""
-        pontos = [t for t, v, _ in self.escala if v]
-        return max(pontos) if pontos else 0
+        return self._nucleos_medidos
 
     def ganho_paralelo(self, k):
         """Quantas vezes k trabalhos em paralelo rendem o que rende 1, pela curva medida."""
-        pontos = [(t, v) for t, v, _ in self.escala if v]
+        pontos = self._pontos_escala
         k = max(1, min(int(k), self.nucleos))
         if not pontos:
             return float(min(k, self.nucleos_rapidos)) + 0.6 * max(0, k - self.nucleos_rapidos)
@@ -344,18 +375,29 @@ def memoria_modelo_bytes(modelo, contexto_tokens, bits, referencias, calibracao)
 # ---------------------------------------------------------------------------
 def medicao_do_modelo(maq, modelo):
     """Procura uma medição feita nesta máquina para este modelo do catálogo."""
+    cache = getattr(maq, "_cache_medicao", None)
+    chave = modelo.get("id") or id(modelo)
+    if cache is not None and chave in cache:
+        return cache[chave]
     apelidos = [a.lower() for a in modelo.get("apelidos", [])]
-    if not apelidos:
-        return None
-    for m in (maq.ia.get("medicoes") or []):
-        if m.get("erro") or not m.get("decode_tps"):
-            continue
-        nome = (m.get("modelo") or "").lower()
-        tamanho = m.get("tamanho_gb")
-        mesmo_tamanho = (not tamanho) or abs(tamanho - modelo["pesos_gb"]) <= 0.25 * modelo["pesos_gb"]
-        if mesmo_tamanho and any(a in nome for a in apelidos):
-            return m
-    return None
+    resultado = None
+    if apelidos:
+        norm = getattr(maq, "_medicoes_norm", None)
+        if norm is None:
+            norm = [
+                ((m.get("modelo") or "").lower(), m.get("tamanho_gb"), m)
+                for m in (maq.ia.get("medicoes") or [])
+                if not m.get("erro") and m.get("decode_tps")
+            ]
+        pesos = modelo["pesos_gb"]
+        for nome, tamanho, m in norm:
+            mesmo_tamanho = (not tamanho) or abs(tamanho - pesos) <= 0.25 * pesos
+            if mesmo_tamanho and any(a in nome for a in apelidos):
+                resultado = m
+                break
+    if cache is not None:
+        cache[chave] = resultado
+    return resultado
 
 
 def _contexto_da_medicao(real):
@@ -487,6 +529,10 @@ def geracao(modelo, contexto_tokens, bits, maq, referencias, calibracao):
     Devolve dict com valor, faixa (min, max), origem e nota."""
     if not maq.banda_modelo:
         return None
+    cache = getattr(maq, "_cache_geracao", None)
+    chave = (modelo.get("id") or id(modelo), contexto_tokens, id(referencias), id(calibracao))
+    if cache is not None and chave in cache:
+        return dict(cache[chave])
     g, razao = calibracao["geracao"], maq.razao
     e = g["erro_pct"]
     f_pub, f_min, f_max = ajuste_dos_publicados(referencias)
@@ -534,7 +580,11 @@ def geracao(modelo, contexto_tokens, bits, maq, referencias, calibracao):
             # Modelo denso com número publicado: a faixa passa a incluir o publicado.
             minimo = min(minimo, publicado[0] * f_min * escala * queda / contexto)
             maximo = max(maximo, publicado[1] * f_max * escala * queda / contexto)
-    return {"valor": round(v, 1), "min": round(minimo, 1), "max": round(maximo, 1), "origem": origem, "nota": nota}
+    res = {"valor": round(v, 1), "min": round(minimo, 1), "max": round(maximo, 1), "origem": origem, "nota": nota}
+    if cache is not None:
+        cache[chave] = res
+        return dict(res)
+    return res
 
 
 def leitura_prompt_s(modelo, n_tokens, maq, referencias, calibracao):
@@ -542,6 +592,11 @@ def leitura_prompt_s(modelo, n_tokens, maq, referencias, calibracao):
     O custo tem uma parte fixa, uma proporcional ao tamanho do modelo e outra que
     cresce com o quadrado do prompt (a atenção compara cada token com todos os outros).
     As faixas de erro são de velocidade; aqui viram faixa de tempo."""
+    cache = getattr(maq, "_cache_leitura_prompt", None)
+    chave = (modelo.get("id") or id(modelo), n_tokens, id(referencias), id(calibracao))
+    if cache is not None and chave in cache:
+        hit = cache[chave]
+        return dict(hit) if hit is not None else None
     lp, razao = calibracao["leitura_prompt"], maq.razao
     e = lp["erro_pct"]
     ms = _ms_prompt(modelo, n_tokens, lp)
@@ -559,6 +614,8 @@ def leitura_prompt_s(modelo, n_tokens, maq, referencias, calibracao):
             erro = _soma_erros(erro, e["pouca_energia"])
     else:
         if maq.fator_calculo is None:
+            if cache is not None:
+                cache[chave] = None
             return None
         origem = "estimado"
         ativos_b = modelo.get("ativos_b") or modelo["parametros_b"]
@@ -589,8 +646,12 @@ def leitura_prompt_s(modelo, n_tokens, maq, referencias, calibracao):
             ms /= razao["llm_leitura_prompt"]
             erro = _soma_erros(erro, e["pouca_energia"])
     s = ms / 1000.0
-    return {"valor": s, "min": s / (1 + erro[1] / 100.0), "max": s / (1 + erro[0] / 100.0),
-            "origem": origem, "nota": nota}
+    res = {"valor": s, "min": s / (1 + erro[1] / 100.0), "max": s / (1 + erro[0] / 100.0),
+           "origem": origem, "nota": nota}
+    if cache is not None:
+        cache[chave] = res
+        return dict(res)
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -909,7 +970,12 @@ def outro_regime(tarefa, estimativa, config, maq, referencias=None, calibracao=N
     elif tipo == "lote_cpu":
         # A queda da CPU em Pouca Energia depende de quantos núcleos trabalham; a
         # tabela da máquina de referência (15 núcleos) é lida pela fração de núcleos em uso.
-        tabela = sorted((int(n) / 15.0, v) for n, v in r["cpu_paralelo"].items())
+        tabela = getattr(maq, "_cpu_paralelo_tabela", None)
+        if tabela:
+            faixa = maq._cpu_paralelo_faixa
+        else:
+            tabela = sorted((int(n) / 15.0, v) for n, v in r["cpu_paralelo"].items())
+            faixa = (min(v for _, v in tabela), max(v for _, v in tabela))
         k = max(1, min(config.get("trabalhos_paralelos") or 1, maq.nucleos, tarefa["quantidade"]))
         x = k / float(maq.nucleos)
         q = tabela[-1][1]
@@ -919,7 +985,6 @@ def outro_regime(tarefa, estimativa, config, maq, referencias=None, calibracao=N
                 break
         if x <= tabela[0][0]:
             q = tabela[0][1]
-        faixa = (min(v for _, v in tabela), max(v for _, v in tabela))
     elif tipo == "texto":
         a, b = estimativa.get("leitura_s"), estimativa.get("geracao_s")
         if a is None or b is None or (a + b) <= 0:

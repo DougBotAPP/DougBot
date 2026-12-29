@@ -88,6 +88,19 @@ export const Meters = z
   })
   .openapi("OperatorMeters");
 
+const NANO_PER_USD = 1e9;
+const nanoEq = (a: number | null, b: number | null) =>
+  a === b || (a !== null && b !== null && Math.round(a * NANO_PER_USD) === Math.round(b * NANO_PER_USD));
+
+const sameLimits = (a: z.infer<typeof Limits>, b: z.infer<typeof Limits>) =>
+  a.members === b.members &&
+  a.membersMax === b.membersMax &&
+  a.payerUserId === b.payerUserId &&
+  a.storageBytes === b.storageBytes &&
+  a.uploadBytesPerDay === b.uploadBytesPerDay &&
+  nanoEq(a.platformUsdPerMonth, b.platformUsdPerMonth) &&
+  nanoEq(a.connectorUsdPerMonth, b.connectorUsdPerMonth);
+
 /** The limits in the API's shape. */
 export const limitsJson = ({ updatedAt, ...limits }: z.infer<typeof Limits> & { updatedAt: Date | null }) => ({
   ...limits,
@@ -127,11 +140,16 @@ export function registerOperatorLimits(api: OpenAPIHono, { db, pubsub, hub }: Op
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
+      const input = c.req.valid("json");
       const before = await getOrgLimits(db, orgId);
-      const limits = await setOrgLimits(db, orgId, c.req.valid("json"));
+      // The billing service sets the same limits on every pass, which leaves `updatedAt` as it was: skip the
+      // database write and cross-replica cache invalidation when the workspace already holds these exact limits.
+      if (before.updatedAt !== null && sameLimits(before, input)) {
+        return c.json(limitsJson(before), 200);
+      }
+      const limits = await setOrgLimits(db, orgId, input);
       if (!limits) return apiError(c, 404, "not_found", "No workspace with this id");
-      // A new plan shows in the apps within seconds. The billing service sets the same limits on every pass, which
-      // leaves `updatedAt` as it was: only a change is news.
+      // A new plan shows in the apps within seconds: only a change is news.
       if (limits.updatedAt?.getTime() !== before.updatedAt?.getTime()) {
         await publishOrgEvent(pubsub, { type: "org.broadcast", orgId, event: { type: "org.limits", orgId } });
       }

@@ -26,6 +26,14 @@ const RequestParams = OrgParams.extend({ requestId: z.uuid() });
 
 /** Base64 of at most `SIGNATURE_LIMITS.bytes`. */
 const MAX_BASE64 = Math.ceil(SIGNATURE_LIMITS.bytes / 3) * 4;
+const DATA_PNG_PREFIX = "data:image/png;base64,";
+
+/** Decodes a base64 PNG (with or without its data URL prefix) into a zero-copy `Uint8Array` view. */
+export function decodeSignaturePng(png: string): Uint8Array {
+  const raw = png.startsWith(DATA_PNG_PREFIX) ? png.slice(DATA_PNG_PREFIX.length) : png;
+  const buf = Buffer.from(raw, "base64");
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 /**
  * Draw to sign (docs/adr/doug-0171-draw-to-sign.md): the person an agent asked (`request_signature`) signs on its card
@@ -67,7 +75,7 @@ export function signatureRoutes(deps: AppDeps) {
           orgId,
           userId: c.get("user").id,
           requestId,
-          png: new Uint8Array(Buffer.from(png.replace(/^data:image\/png;base64,/, ""), "base64")),
+          png: decodeSignaturePng(png),
           ip: requestIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES),
           timeZone: timeZone ?? null,
         },

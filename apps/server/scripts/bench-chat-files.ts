@@ -73,20 +73,12 @@ function makeTestPhoto(w: number, h: number) {
       raw[p + 2] = (((x + y) * 127) / (w + h)) ^ ((seed >>> 14) & 31);
     }
   }
-  const crc32 = (buf: Buffer) => {
-    let c = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) {
-      c ^= buf[i] ?? 0;
-      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-    }
-    return (c ^ 0xffffffff) >>> 0;
-  };
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length, 0);
     const t = Buffer.from(type);
     const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    crc.writeUInt32BE(Bun.hash.crc32(Buffer.concat([t, data])) >>> 0, 0);
     return Buffer.concat([len, t, data, crc]);
   };
   const ihdr = Buffer.alloc(13);
@@ -272,16 +264,36 @@ try {
   const orgBase = `/api/app/organizations/${orgId}`;
 
   // Create 15 channels & 60 artifacts across channels (30 in generalChannelId) to simulate a real workspace
-  const otherChannels: string[] = [];
-  for (let i = 0; i < 15; i++) {
-    const cr = await apiFetch(`${orgBase}/channels`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: `chan-${i}`, visibility: i % 2 === 0 ? "public" : "private" }),
-    });
-    const { id } = (await cr.json()) as { id: string };
-    otherChannels.push(id);
-  }
+  const runBatched = async <T, R>(
+    items: readonly T[],
+    concurrency: number,
+    fn: (item: T) => Promise<R>,
+  ): Promise<R[]> => {
+    const out = new Array<R>(items.length);
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (cursor < items.length) {
+          const idx = cursor++;
+          out[idx] = await fn(items[idx] as T);
+        }
+      }),
+    );
+    return out;
+  };
+  const otherChannels = await runBatched(
+    Array.from({ length: 15 }, (_, i) => i),
+    6,
+    async (i) => {
+      const cr = await apiFetch(`${orgBase}/channels`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: `chan-${i}`, visibility: i % 2 === 0 ? "public" : "private" }),
+      });
+      const { id } = (await cr.json()) as { id: string };
+      return id;
+    },
+  );
   const smallPayload = new Uint8Array(8 * 1024).fill(65);
   const uploadOne = async (name: string, bytes: Uint8Array, type: string, channelId: string) => {
     const form = new FormData();
@@ -291,13 +303,19 @@ try {
     if (!r.ok) throw new Error(`upload failed: ${r.status} ${await r.text()}`);
     return (await r.json()) as { id: string; version: number };
   };
-  for (let i = 0; i < 30; i++) {
-    await uploadOne(`doc-${i}.txt`, smallPayload, "text/plain", generalChannelId);
-  }
-  for (let i = 0; i < 30; i++) {
-    const ch = otherChannels[i % otherChannels.length] ?? generalChannelId;
-    await uploadOne(`other-${i}.txt`, smallPayload, "text/plain", ch);
-  }
+  await runBatched(
+    Array.from({ length: 30 }, (_, i) => i),
+    6,
+    (i) => uploadOne(`doc-${i}.txt`, smallPayload, "text/plain", generalChannelId),
+  );
+  await runBatched(
+    Array.from({ length: 30 }, (_, i) => i),
+    6,
+    (i) => {
+      const ch = otherChannels[i % otherChannels.length] ?? generalChannelId;
+      return uploadOne(`other-${i}.txt`, smallPayload, "text/plain", ch);
+    },
+  );
 
   // Prepare realistic test photo (2400x1600 JPEG + 1600x1200 JPEG)
   const pngRaw = makeTestPhoto(2400, 1600);

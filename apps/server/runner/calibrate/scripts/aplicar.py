@@ -19,6 +19,7 @@ início de sessão do Claude Code).
 Só biblioteca padrão; funciona a partir do Python 3.9.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
@@ -165,6 +166,13 @@ def launchctl_ler(chave):
     return out if rc == 0 and out != "" else None
 
 
+def _launchctl_ler_varias(chaves):
+    if len(chaves) <= 1:
+        return {k: launchctl_ler(k) for k in chaves}
+    with ThreadPoolExecutor(max_workers=min(4, len(chaves))) as pool:
+        return dict(zip(chaves, pool.map(launchctl_ler, chaves)))
+
+
 # ---------------------------------------------------------------------------
 # Aplicar
 # ---------------------------------------------------------------------------
@@ -193,8 +201,10 @@ def aplicar(itens, simular=False, tipos=TIPOS_APLICAVEIS, nivel=None, area=None)
                 donos[k] = item
         elif tipo == "auto":
             mudancas = {}
-            for k, v in sorted(item["variaveis"].items()):
-                antes = launchctl_ler(k)
+            pares = sorted(item["variaveis"].items())
+            atuais = _launchctl_ler_varias([k for k, _ in pares])
+            for k, v in pares:
+                antes = atuais[k]
                 if antes == str(v):
                     continue
                 if not simular:
@@ -297,8 +307,10 @@ def desfazer(simular=False):
                 except OSError as e:
                     saida["erros"].append("Claude Code: não foi possível gravar o settings.json (%s)." % e)
 
-    for k, m in sorted(registro["launchctl"]["chaves"].items()):
-        atual = launchctl_ler(k)
+    pares_lc = sorted(registro["launchctl"]["chaves"].items())
+    atuais_lc = _launchctl_ler_varias([k for k, _ in pares_lc])
+    for k, m in pares_lc:
+        atual = atuais_lc[k]
         if atual != m["depois"]:
             saida["mantidos"].append({"chave": k, "onde": "launchctl", "atual": atual,
                                       "motivo": "o valor foi alterado depois ou o Mac foi reiniciado; ficou como está"})
@@ -397,7 +409,9 @@ def remover_gancho(simular=False):
         return False, "Claude Code: %s. Nada foi removido." % erro
     hooks = dados.get("hooks")
     lista = (hooks or {}).get("SessionStart") if isinstance(hooks, dict) else None
-    if not isinstance(lista, list) or not gancho_instalado():
+    if not isinstance(lista, list) or not any(
+        _eh_gancho(h) for entrada in lista for h in ((entrada or {}).get("hooks") or [])
+    ):
         return False, "O aviso de primeiro acesso não estava instalado."
     novas = []
     for entrada in lista:

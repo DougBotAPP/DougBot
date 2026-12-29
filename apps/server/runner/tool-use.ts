@@ -13,9 +13,13 @@ const BROWSER_NAME = /browser|chrome|chromium|playwright|puppeteer|webdriver|sel
 export function toolUseOf(name: string): ToolUse | null {
   const n = name.trim();
   if (!n) return null;
+  if (!n.startsWith("mcp__")) {
+    if (BROWSER_NAME.test(n)) return "browser";
+    if (COMPUTER_NAME.test(n)) return "computer";
+    return null;
+  }
   // An MCP tool: its server's name says the most (`mcp__<server>__<tool>`), its tool's next.
-  const parts = n.startsWith("mcp__") ? n.slice(5).split("__") : [n];
-  for (const part of parts) {
+  for (const part of n.slice(5).split("__")) {
     if (BROWSER_NAME.test(part)) return "browser";
     if (COMPUTER_NAME.test(part)) return "computer";
   }

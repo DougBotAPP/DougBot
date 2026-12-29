@@ -10,7 +10,7 @@
  * `SONY_AUDIO_BANK_S3_SECRET_ACCESS_KEY`. Never logs secrets.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { createS3BlobStore } from "../packages/adapters/src/s3";
@@ -91,11 +91,15 @@ if (import.meta.main) {
 
     const indexPath = join(root, "index.json");
     let index: AudioBankIndex;
+    let indexBytes: Uint8Array;
     if (existsSync(indexPath)) {
-      index = parseAudioBankIndex(JSON.parse(readFileSync(indexPath, "utf8")));
+      indexBytes = await Bun.file(indexPath).bytes();
+      index = parseAudioBankIndex(JSON.parse(new TextDecoder().decode(indexBytes)));
     } else {
       index = buildAudioBankIndex(root, { license: opts.license, probe: !opts.noProbe, out: indexPath });
-      writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`);
+      const serialized = `${JSON.stringify(index, null, 2)}\n`;
+      writeFileSync(indexPath, serialized);
+      indexBytes = new TextEncoder().encode(serialized);
     }
 
     const store = createS3BlobStore({
@@ -117,13 +121,12 @@ if (import.meta.main) {
         return;
       }
       const fullPath = join(root, entry.path);
-      const bytes = new Uint8Array(readFileSync(fullPath));
+      const bytes = await Bun.file(fullPath).bytes();
       const contentType = CONTENT_TYPES[extname(entry.path).toLowerCase()] ?? "application/octet-stream";
       await store.put(entry.path, bytes, { contentType });
       uploaded++;
     });
 
-    const indexBytes = new Uint8Array(readFileSync(indexPath));
     const indexSha = createHash("sha256").update(indexBytes).digest("hex");
     await store.put("index.json", indexBytes, { contentType: "application/json; charset=utf-8" });
 
