@@ -59,15 +59,19 @@ export function useDecisionRound(
   const failed = inbox.isError ? inbox : approvalIds.length && approvals.isError ? approvals : null;
   const busy = reply.isPending || deciding;
   const byKey = new Map(available.map((item) => [item.key, item]));
-  const pending = planned.filter((key) => byKey.has(key) && !session?.answered.some((item) => item.key === key));
-  const later = session?.later.filter((key) => pending.includes(key)) ?? [];
-  const next = pending.find((key) => !later.includes(key));
+  const answeredKeys = new Set(session?.answered.map((item) => item.key));
+  const pending = planned.filter((key) => byKey.has(key) && !answeredKeys.has(key));
+  const pendingSet = new Set(pending);
+  const later = session?.later.filter((key) => pendingSet.has(key)) ?? [];
+  const laterSet = new Set(later);
+  const next = pending.find((key) => !laterSet.has(key));
   const current = next && !session?.stopped && !failed ? byKey.get(next) : undefined;
+  const plannedSet = new Set(planned);
   const confirmed = (approvals.data ?? []).filter(
     (item) =>
       (item.status === "approved" || item.status === "refused") &&
       item.decidedByUserId === userId &&
-      planned.includes(`approval:${item.id}`),
+      plannedSet.has(`approval:${item.id}`),
   );
   const answered = (session?.answered.length ?? 0) + confirmed.length;
   const position = next ? planned.indexOf(next) + 1 : planned.length;
@@ -161,18 +165,23 @@ export function roundWords(
   const helping = partner && t("chat.consultPanel.helping", agentGrammar(shownName(partner)));
   const duration = (seconds: number) =>
     seconds === 180 ? t("missions.span.m", { m: 3 }) : t("missions.span.s", { s: seconds });
-  const receipts =
-    session && !current
-      ? [
-          ...session.answered,
-          ...round.confirmed.map((item) => ({
-            key: `approval:${item.id}`,
-            agentId: item.agentId,
-            title: approvalTitle(t, item),
-            answer: t(item.status === "approved" ? "approvals.status.approved" : "approvals.status.refused"),
-          })),
-        ].sort((first, second) => session.keys.indexOf(first.key) - session.keys.indexOf(second.key))
-      : [];
+  const receipts = (() => {
+    if (!session || current) return [];
+    const keyIndex = new Map<string, number>();
+    for (let i = 0; i < session.keys.length; i++) {
+      const k = session.keys[i] as string;
+      if (!keyIndex.has(k)) keyIndex.set(k, i);
+    }
+    return [
+      ...session.answered,
+      ...round.confirmed.map((item) => ({
+        key: `approval:${item.id}`,
+        agentId: item.agentId,
+        title: approvalTitle(t, item),
+        answer: t(item.status === "approved" ? "approvals.status.approved" : "approvals.status.refused"),
+      })),
+    ].sort((first, second) => (keyIndex.get(first.key) ?? -1) - (keyIndex.get(second.key) ?? -1));
+  })();
   return {
     receipts,
     error:

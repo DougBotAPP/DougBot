@@ -77,10 +77,16 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
 
 function idsOf(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
+  const len = value.length;
+  if (len === 0) return [];
+  if (len === 1) {
+    const id = idOf(value[0]);
+    return id ? [id] : [];
+  }
   const out: string[] = [];
   const seen = new Set<string>();
-  for (const item of value) {
-    const id = idOf(item);
+  for (let i = 0; i < len; i++) {
+    const id = idOf(value[i]);
     if (!id || seen.has(id)) continue;
     seen.add(id);
     out.push(id);
@@ -192,6 +198,41 @@ function bytesOf(state: PeerState): number {
 }
 
 /**
+ * Conservative upper bound on the UTF-8 byte size of `JSON.stringify(state)`.
+ * Every sanitized field has bounded length (worst-case 6 UTF-8 bytes per UTF-16 code unit for escaped control/lone
+ * surrogate chars; ASCII-validated IDs/keys take 1 byte per char), so `maxBytesOf(state) <= limit` guarantees the
+ * encoded JSON fits without running `JSON.stringify`.
+ */
+function maxBytesOf(state: PeerState): number {
+  // Base: {"user":{"kind":"person","id":"..."},"mode":"viewing"} (55 bytes + escaped id).
+  let bound = 64 + state.user.id.length * 6;
+  if (state.at) bound += 170;
+  if (state.cursor) bound += 100;
+  if (state.view) bound += 170;
+  if (state.presenting) bound += 130;
+  if (state.following !== undefined) bound += 30;
+  if (state.cursorPm !== undefined) bound += 1120;
+  if (state.sel) {
+    bound += 16;
+    if (state.sel.sheet) bound += 400;
+    if (state.sel.slide) bound += 16 + state.sel.slide.length * 67;
+    if (state.sel.canvas) bound += 16 + state.sel.canvas.length * 67;
+    if (state.sel.document) bound += 16 + state.sel.document.length * 67;
+  }
+  if (state.activity) {
+    bound += 100;
+    const params = state.activity.params;
+    if (params) {
+      bound += 16;
+      for (const k in params) {
+        if (Object.hasOwn(params, k)) bound += k.length + 5 + (params[k]?.length ?? 0) * 6;
+      }
+    }
+  }
+  return bound;
+}
+
+/**
  * A peer's presence as the server accepts it: `null` for a removal or anything that isn't an object; otherwise only
  * the known fields, each checked and capped (unknown keys dropped, ids and strings bounded, numbers finite), the
  * user forced to who the socket belongs to, `viewing` on a read-only socket, and at most `LIVE_LIMITS.awarenessBytes`
@@ -208,7 +249,12 @@ export function sanitizePeerState(input: unknown, forced: { user: PeerUser; view
   if (at) {
     const sheet = idOf(at.sheet);
     const slide = idOf(at.slide);
-    if (sheet || slide) state.at = { ...(sheet ? { sheet } : {}), ...(slide ? { slide } : {}) };
+    if (sheet || slide) {
+      const nextAt: NonNullable<PeerState["at"]> = {};
+      if (sheet) nextAt.sheet = sheet;
+      if (slide) nextAt.slide = slide;
+      state.at = nextAt;
+    }
   }
   const sel = recordOf(o.sel);
   if (sel) {
@@ -217,12 +263,12 @@ export function sanitizePeerState(input: unknown, forced: { user: PeerUser; view
     const canvas = idsOf(sel.canvas);
     const document = idsOf(sel.document);
     if (sheet || slide || canvas || document) {
-      state.sel = {
-        ...(sheet ? { sheet } : {}),
-        ...(slide ? { slide } : {}),
-        ...(canvas ? { canvas } : {}),
-        ...(document ? { document } : {}),
-      };
+      const nextSel: NonNullable<PeerState["sel"]> = {};
+      if (sheet) nextSel.sheet = sheet;
+      if (slide) nextSel.slide = slide;
+      if (canvas) nextSel.canvas = canvas;
+      if (document) nextSel.document = document;
+      state.sel = nextSel;
     }
   }
   const cursor = recordOf(o.cursor);
@@ -260,6 +306,7 @@ export function sanitizePeerState(input: unknown, forced: { user: PeerUser; view
 /** Drops the bulkiest optional fields until the state fits `LIVE_LIMITS.awarenessBytes`. */
 function fitBytes(state: PeerState): PeerState {
   const limit = LIVE_LIMITS.awarenessBytes;
+  if (maxBytesOf(state) <= limit) return state;
   if (bytesOf(state) <= limit) return state;
   const drops: ((s: PeerState) => void)[] = [
     (s) => {
@@ -303,37 +350,64 @@ export interface Peer {
 }
 
 /**
+ * Cache of sanitized remote awareness states keyed by raw state object identity.
+ * Remote entries in `y-protocols/awareness` are freshly parsed objects per update, whereas the local client's state
+ * object can be mutated in place by `setLocalStateField`, so only remote clients (`clientId !== local`) are cached.
+ */
+const remotePeerCache = new WeakMap<object, PeerState | null>();
+
+function readRemotePeerState(raw: unknown): PeerState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const cached = remotePeerCache.get(raw);
+  if (cached !== undefined) return cached;
+  const parsed = readPeerState(raw);
+  remotePeerCache.set(raw, parsed);
+  return parsed;
+}
+
+/**
  * Who is in the file, one entry per person or agent: several tabs of one person merge (this tab first, then the one
  * editing, then the one seen last). Ordered self first, then agents at work, then people editing, then agents and
  * people viewing; within a group by id, so faces don't jump around as states change.
  */
 export function peersOf(awareness: Awareness): Peer[] {
   const local = awareness.clientID;
-  const byUser = new Map<string, { clientId: number; state: PeerState; seen: number; self: boolean }[]>();
+  type PeerSlot = { clientId: number; state: PeerState; seen: number; self: boolean; editing: boolean };
+  const byUser = new Map<string, PeerSlot>();
   for (const [clientId, raw] of awareness.getStates()) {
-    const state = readPeerState(raw);
+    const isSelf = clientId === local;
+    const state = isSelf ? readPeerState(raw) : readRemotePeerState(raw);
     if (!state) continue;
     const key = `${state.user.kind}:${state.user.id}`;
     const seen = awareness.meta.get(clientId)?.lastUpdated ?? 0;
-    const list = byUser.get(key) ?? [];
-    list.push({ clientId, state, seen, self: clientId === local });
-    byUser.set(key, list);
+    const isEditing = state.mode === "editing";
+    const prev = byUser.get(key);
+    if (!prev) {
+      byUser.set(key, { clientId, state, seen, self: isSelf, editing: isEditing });
+      continue;
+    }
+    if (isEditing) prev.editing = true;
+    const prevEditing = prev.state.mode === "editing";
+    const better =
+      isSelf !== prev.self
+        ? isSelf
+        : isEditing !== prevEditing
+          ? isEditing
+          : seen !== prev.seen
+            ? seen > prev.seen
+            : clientId < prev.clientId;
+    if (better) {
+      prev.clientId = clientId;
+      prev.state = state;
+      prev.seen = seen;
+      prev.self = isSelf;
+    }
   }
   const peers: Peer[] = [];
-  for (const list of byUser.values()) {
-    list.sort(
-      (a, b) =>
-        Number(b.self) - Number(a.self) ||
-        Number(b.state.mode === "editing") - Number(a.state.mode === "editing") ||
-        b.seen - a.seen ||
-        a.clientId - b.clientId,
-    );
-    const best = list[0];
-    if (!best) continue;
-    const self = list.some((entry) => entry.self);
-    const editing = list.some((entry) => entry.state.mode === "editing");
-    const state: PeerState = editing && best.state.mode !== "editing" ? { ...best.state, mode: "editing" } : best.state;
-    peers.push({ clientId: best.clientId, user: state.user, state, self });
+  for (const slot of byUser.values()) {
+    const state: PeerState =
+      slot.editing && slot.state.mode !== "editing" ? { ...slot.state, mode: "editing" } : slot.state;
+    peers.push({ clientId: slot.clientId, user: state.user, state, self: slot.self });
   }
   return peers.sort((a, b) => rankOf(a) - rankOf(b) || (a.user.id < b.user.id ? -1 : a.user.id > b.user.id ? 1 : 0));
 }

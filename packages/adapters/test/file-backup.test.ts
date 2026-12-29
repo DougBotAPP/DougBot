@@ -112,4 +112,119 @@ describe("Google Drive backup", () => {
     expect(backupName("a/b\\c\n d")).toBe("a b c d");
     expect(backupName("   ")).toBe("sem nome");
   });
+
+  test("caches folder IDs across saves, coalesces concurrent token/folder calls, and retries once on 404", async () => {
+    let nowMs = 1_000_000;
+    let tokenCalls = 0;
+    let folderSearches = 0;
+    let folderCreates = 0;
+    const folders = new Map<string, string>(); // `${parent}/${name}` → id
+    const validFolders = new Set<string>(["root"]);
+
+    const http = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.host === "oauth2.googleapis.com") {
+        tokenCalls++;
+        await Bun.sleep(5);
+        return Response.json({ access_token: "tok", expires_in: 3600 });
+      }
+      if (url.pathname === "/drive/v3/files" && method === "GET") {
+        const q = url.searchParams.get("q") ?? "";
+        const parent = /'([^']+)' in parents/.exec(q)?.[1] ?? "";
+        const name = /name = '([^']+)'/.exec(q)?.[1] ?? "";
+        if (q.includes("mimeType = 'application/vnd.google-apps.folder'")) {
+          folderSearches++;
+          await Bun.sleep(2);
+          const id = folders.get(`${parent}/${name}`);
+          return Response.json({ files: id && validFolders.has(id) ? [{ id }] : [] });
+        }
+        return Response.json({ files: [] });
+      }
+      if (url.pathname === "/drive/v3/files" && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as { name: string; parents: string[] };
+        if (!validFolders.has(body.parents[0] ?? "")) return new Response("missing parent", { status: 404 });
+        folderCreates++;
+        const id = `folder-${folderCreates}`;
+        folders.set(`${body.parents[0]}/${body.name}`, id);
+        validFolders.add(id);
+        return Response.json({ id });
+      }
+      if (url.pathname === "/upload/drive/v3/files") {
+        const body = JSON.parse(String(init?.body)) as { name: string; parents: string[] };
+        if (!validFolders.has(body.parents[0] ?? "")) return new Response("folder deleted", { status: 404 });
+        return new Response(null, { status: 200, headers: { location: "https://upload.example/s" } });
+      }
+      return Response.json({ id: "file-ok", webViewLink: "https://d/file-ok" });
+    }) as typeof fetch;
+
+    const backup = createGoogleDriveBackup({
+      clientId: "client",
+      clientSecret: "secret",
+      refreshToken: "refresh",
+      folderId: "root",
+      fetch: http,
+      now: () => nowMs,
+    });
+
+    // 10 concurrent saves on cold token + cold 2-level folder path coalesce to 1 token call and 2 folder lookups.
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        backup.save({
+          folders: ["OrgA", "ProjectB"],
+          name: `clip-${i}.mp4`,
+          size: 4,
+          contentType: "video/mp4",
+          body: new Uint8Array([1, 2, 3, 4]),
+        }),
+      ),
+    );
+    expect(tokenCalls).toBe(1);
+    expect(folderSearches).toBe(2);
+    expect(folderCreates).toBe(2);
+
+    // 10 more sequential saves hit the folder cache: zero additional folder searches!
+    for (let i = 10; i < 20; i++) {
+      await backup.save({
+        folders: ["OrgA", "ProjectB"],
+        name: `clip-${i}.mp4`,
+        size: 4,
+        contentType: "video/mp4",
+        body: new Uint8Array([1, 2, 3, 4]),
+      });
+    }
+    expect(folderSearches).toBe(2);
+
+    // Externally delete the cached leaf folder; next save gets 404 on upload start, invalidates cache, recreates & succeeds even with a stream body.
+    const leafId = folders.get("folder-1/ProjectB");
+    expect(leafId).toBeDefined();
+    if (leafId) validFolders.delete(leafId);
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array([9, 8, 7, 6]));
+        c.close();
+      },
+    });
+    const recovered = await backup.save({
+      folders: ["OrgA", "ProjectB"],
+      name: "after-delete.mp4",
+      size: 4,
+      contentType: "video/mp4",
+      body: stream,
+    });
+    expect(recovered.id).toBe("file-ok");
+    expect(folderCreates).toBe(3);
+
+    // After TTL (10 minutes), cached folders expire and re-query Drive.
+    const searchesBeforeExpiry = folderSearches;
+    nowMs += 11 * 60_000;
+    await backup.save({
+      folders: ["OrgA", "ProjectB"],
+      name: "after-ttl.mp4",
+      size: 4,
+      contentType: "video/mp4",
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
+    expect(folderSearches).toBe(searchesBeforeExpiry + 2);
+  });
 });

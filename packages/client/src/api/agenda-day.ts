@@ -253,6 +253,34 @@ function useWriteTime(
   };
 }
 
+/** Matches JS RegExp `\s` (ASCII + Unicode whitespace and line terminators). */
+function isSpaceCode(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return (
+    c === 0xa0 ||
+    c === 0xfeff ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** Strips trailing periods and whitespace in O(N) without regex backtracking. */
+export function trimTrailingDotsAndSpace(text: string): string {
+  let end = text.length;
+  while (end > 0) {
+    const c = text.charCodeAt(end - 1);
+    if (c === 0x2e || isSpaceCode(c)) end--;
+    else break;
+  }
+  return end === text.length ? text : text.slice(0, end);
+}
+
 /** A line being written: what it says, read as it is typed, and the task it makes. */
 export function useAgendaWrite({
   write,
@@ -337,7 +365,8 @@ export function useAgendaWrite({
     },
     /** What was understood isn't that: its words go back into the title. */
     drop: (mark: PhraseMark) => setIgnore((was) => new Set([...was, phraseKey(mark)])),
-    say: (words: string) => setText((was) => [was.trimEnd(), words.replace(/[.\s]+$/, "")].filter(Boolean).join(" ")),
+    say: (words: string) =>
+      setText((was) => [was.trimEnd(), trimTrailingDotsAndSpace(words)].filter(Boolean).join(" ")),
     saving,
     submit,
   };

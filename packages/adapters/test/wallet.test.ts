@@ -439,4 +439,15 @@ describe("the wallet relay's client (§7)", () => {
     expect(r.client.available()).toBe(true);
     expect((await r.client.request("ping", { org: ORG })).ok).toBe(true);
   });
+
+  test("single-flight coalesces concurrent cold services() calls into one upstream request", async () => {
+    const r = relayed(async () => {
+      await Bun.sleep(10);
+      return Response.json({ pricing: { creditsPerUsd: 1000, marginBps: 1500 }, services: [{ id: "jev" }] });
+    });
+    r.store({ instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" });
+    const answers = await Promise.all(Array.from({ length: 10 }, () => r.client.services()));
+    expect(r.asked.filter((a) => a.path === "services")).toHaveLength(1);
+    expect(answers.every((a) => a?.services[0]?.id === "jev")).toBe(true);
+  });
 });

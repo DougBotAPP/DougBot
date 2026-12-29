@@ -21,31 +21,46 @@ export function inviteStart(
   added: InviteStart,
   removed: InviteStart,
 ): InviteStart {
-  const mine = roles.filter((r) => picked.includes(r.id));
-  const pick = (own: string[], extra: string[], gone: string[]) =>
-    [...new Set([...own, ...extra])].filter((id) => !gone.includes(id));
-  return {
-    channelIds: pick(
-      mine.flatMap((r) => r.channelIds ?? []),
-      added.channelIds,
-      removed.channelIds,
-    ),
-    agentIds: pick(
-      mine.flatMap((r) => r.agentIds ?? []),
-      added.agentIds,
-      removed.agentIds,
-    ),
+  const pickedSet = new Set(picked);
+  const removedChannels = new Set(removed.channelIds);
+  const removedAgents = new Set(removed.agentIds);
+  const channelSeen = new Set<string>();
+  const agentSeen = new Set<string>();
+  const channelIds: string[] = [];
+  const agentIds: string[] = [];
+  const pushAll = (items: readonly string[] | undefined, seen: Set<string>, gone: Set<string>, out: string[]) => {
+    if (!items) return;
+    for (const id of items) {
+      if (!seen.has(id) && !gone.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
   };
+  for (const r of roles) {
+    if (!pickedSet.has(r.id)) continue;
+    pushAll(r.channelIds, channelSeen, removedChannels, channelIds);
+    pushAll(r.agentIds, agentSeen, removedAgents, agentIds);
+  }
+  pushAll(added.channelIds, channelSeen, removedChannels, channelIds);
+  pushAll(added.agentIds, agentSeen, removedAgents, agentIds);
+  return { channelIds, agentIds };
 }
 
 /** What the picked cargos give with Todos: whether the person may talk to agents, and whether one is Administrador. */
 export function inviteReach(roles: readonly Pick<OrgRole, "id" | "kind" | "permissions">[], picked: readonly string[]) {
-  const held = roles.filter((r) => r.kind === "everyone" || picked.includes(r.id));
-  const keys = grants(held.flatMap((r) => r.permissions));
-  return {
-    talks: keys.has("talk_to_agents"),
-    admin: roles.some((r) => picked.includes(r.id) && r.permissions.includes("administrator")),
-  };
+  const pickedSet = new Set(picked);
+  const perms: string[] = [];
+  let admin = false;
+  for (const r of roles) {
+    const isPicked = pickedSet.has(r.id);
+    if (r.kind === "everyone" || isPicked) {
+      for (const p of r.permissions) perms.push(p);
+    }
+    if (isPicked && !admin && r.permissions.includes("administrator")) admin = true;
+  }
+  const keys = grants(perms);
+  return { talks: keys.has("talk_to_agents"), admin };
 }
 
 /**
@@ -56,10 +71,13 @@ export function inviteReach(roles: readonly Pick<OrgRole, "id" | "kind" | "permi
 export function invitableChannels<
   C extends Pick<Channel, "id" | "name" | "visibility" | "isMember" | "audienceRoleIds">,
 >(channels: readonly C[], picked: readonly string[]): C[] {
+  const pickedSet = picked.length > 0 ? new Set(picked) : null;
   return channels.filter(
     (c) =>
       c.name !== "general" &&
-      (c.visibility === "public" || c.isMember || (c.audienceRoleIds ?? []).some((r) => picked.includes(r))),
+      (c.visibility === "public" ||
+        c.isMember ||
+        (pickedSet !== null && (c.audienceRoleIds ?? []).some((r) => pickedSet.has(r)))),
   );
 }
 
@@ -123,11 +141,16 @@ export const linkFull = (link: Pick<InviteLink, "maxUses" | "uses">) =>
  * left out, and the request names them (`leftOut`, top first).
  */
 export function approvalCargos(roles: readonly OrgRole[], linkRoleIds: readonly string[]) {
+  const linkSet = new Set(linkRoleIds);
+  const givableIds = new Set<string>();
+  const leftOutRoles: OrgRole[] = [];
+  for (const r of roles) {
+    if (r.givable) givableIds.add(r.id);
+    else if (linkSet.has(r.id) && !isEveryone(r)) leftOutRoles.push(r);
+  }
   return {
-    given: linkRoleIds.filter((id) => roles.some((r) => r.id === id && r.givable)),
-    leftOut: sortRoles(roles.filter((r) => linkRoleIds.includes(r.id) && !isEveryone(r) && !r.givable)).map(
-      (r) => r.name,
-    ),
+    given: linkRoleIds.filter((id) => givableIds.has(id)),
+    leftOut: sortRoles(leftOutRoles).map((r) => r.name),
   };
 }
 

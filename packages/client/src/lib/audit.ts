@@ -91,6 +91,7 @@ const GUARDRAIL_REFUSALS = new Set([
 
 /** The guardrails' own audit actions (`GUARDRAIL_AUDIT_ACTIONS`), each with a sentence of its own. */
 const GUARDRAIL_ACTIONS = ["policies_updated", "pause_changed", "agent_pause_changed", "dlp_detected"] as const;
+const GUARDRAIL_ACTION_SET: ReadonlySet<string> = new Set(GUARDRAIL_ACTIONS);
 
 /** The audit action the Tool Gateway writes for a page that hid instructions for agents (ADR 0117 addendum). */
 export const PROMPT_INJECTION_ACTION = "guardrail.prompt_injection";
@@ -100,13 +101,26 @@ export const AUDIT_NAME_MAX = 80;
 
 /** A name or a title cut at `AUDIT_NAME_MAX` characters, with an ellipsis; whole when it fits. */
 export function auditCut(text: string, max = AUDIT_NAME_MAX): string {
-  const chars = [...text];
-  return chars.length > max
-    ? `${chars
-        .slice(0, max - 1)
-        .join("")
-        .trimEnd()}…`
-    : text;
+  const len = text.length;
+  if (len <= max) return text;
+  if (max <= 0)
+    return `${[...text]
+      .slice(0, max - 1)
+      .join("")
+      .trimEnd()}…`;
+  let i = 0;
+  let cp = 0;
+  let cut = 0;
+  while (i < len) {
+    const code = text.charCodeAt(i);
+    const step =
+      code >= 0xd800 && code <= 0xdbff && i + 1 < len && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00 ? 2 : 1;
+    i += step;
+    cp++;
+    if (cp === max - 1) cut = i;
+    if (cp > max) return `${text.slice(0, cut).trimEnd()}…`;
+  }
+  return text;
 }
 
 /**
@@ -140,7 +154,7 @@ export function auditSystemReason(t: TFunction, row: AuditRow): string | null {
 export function auditOperationText(t: TFunction, row: AuditRow): string | null {
   const op = row.operation;
   if (!op) return null;
-  const known = OPERATION_KINDS.find((k) => k === op.kind);
+  const known = OPERATION_KIND_SET.has(op.kind) ? (op.kind as (typeof OPERATION_KINDS)[number]) : undefined;
   return known
     ? t(`audit.operation.kind.${known}`, { n: op.count })
     : t("audit.operation.other", { summary: auditCut(op.summary), n: op.count });
@@ -148,6 +162,7 @@ export function auditOperationText(t: TFunction, row: AuditRow): string | null {
 
 /** The operations the apps have words for; any other reads as its summary. */
 const OPERATION_KINDS = ["duplicate_cleanup", "sync", "bulk_change"] as const;
+const OPERATION_KIND_SET: ReadonlySet<string> = new Set(OPERATION_KINDS);
 
 /** A correction over a row, in the reader's words where it is a known one; else its note as written. */
 export function auditAnnotationText(t: TFunction, a: AuditRow["annotations"][number]): string {
@@ -194,6 +209,20 @@ const DEV_ACTIONS = [
   "pull_updated",
   "check_rerun",
 ] as const;
+const DEV_ACTION_SET: ReadonlySet<string> = new Set(DEV_ACTIONS);
+const APPROVAL_STATUSES = ["approved", "refused", "expired"] as const;
+const APPROVAL_STATUS_SET: ReadonlySet<string> = new Set(APPROVAL_STATUSES);
+const MEMBER_ACTIONS = ["joined", "left", "role_changed"] as const;
+const MEMBER_ACTION_SET: ReadonlySet<string> = new Set(MEMBER_ACTIONS);
+const APPS_ACTIONS = [
+  "connected",
+  "scopes_changed",
+  "disconnected",
+  "token_created",
+  "token_revoked",
+  "message_sent",
+] as const;
+const APPS_ACTION_SET: ReadonlySet<string> = new Set(APPS_ACTIONS);
 
 /** "Usou o Gmail", "Criou uma tarefa", "Aprovou um pedido", "Criou uma rotina". */
 export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): string {
@@ -213,8 +242,10 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   }
   if (row.action === PROMPT_INJECTION_ACTION) return t("governance.incidents.kind.prompt_injection");
   if (row.action.startsWith("guardrails.")) {
-    const what = GUARDRAIL_ACTIONS.find((s) => s === row.action.slice("guardrails.".length));
-    if (what) return t(`audit.change.guardrails.${what}`);
+    const suffix = row.action.slice("guardrails.".length);
+    if (GUARDRAIL_ACTION_SET.has(suffix)) {
+      return t(`audit.change.guardrails.${suffix as (typeof GUARDRAIL_ACTIONS)[number]}`);
+    }
   }
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
@@ -239,13 +270,11 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (portalClient)
     return t(`audit.change.portalClient.${portalClient}`, { client: auditStr(row.details.client) ?? "" });
   const [area = "", rest = ""] = row.action.split(".");
-  if (area === "approval") {
-    const status = (["approved", "refused", "expired"] as const).find((s) => s === rest);
-    if (status) return t(`audit.change.approval.${status}`);
+  if (area === "approval" && APPROVAL_STATUS_SET.has(rest)) {
+    return t(`audit.change.approval.${rest as (typeof APPROVAL_STATUSES)[number]}`);
   }
-  if (area === "member") {
-    const what = (["joined", "left", "role_changed"] as const).find((s) => s === rest);
-    if (what) return t(`audit.change.member.${what}`);
+  if (area === "member" && MEMBER_ACTION_SET.has(rest)) {
+    return t(`audit.change.member.${rest as (typeof MEMBER_ACTIONS)[number]}`);
   }
   // "Quem pode…" (ADR 0085 addendum of 2026-11-13): the row, in the permission's own words.
   if (row.action === "role.permission_set") {
@@ -254,27 +283,24 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
     if (key) return t("audit.change.role.permission_set", { short: t(`permissions.${key}.short` as never) });
   }
   // AI apps (ADR 0119): the app's or the token's name, as it was shown when it happened.
-  if (area === "apps") {
-    const what = (
-      ["connected", "scopes_changed", "disconnected", "token_created", "token_revoked", "message_sent"] as const
-    ).find((s) => s === rest);
+  if (area === "apps" && APPS_ACTION_SET.has(rest)) {
     const app = auditStr(row.details.app) ?? auditStr(row.details.client);
-    if (what && app) return t(`audit.change.apps.${what}`, { app });
+    if (app) return t(`audit.change.apps.${rest as (typeof APPS_ACTIONS)[number]}`, { app });
   }
   // The Vault (ADR 0144): its own sentences, since a value shown or copied and a password manager connected don't
   // read as "<verb> <area>".
-  if (area === "vault") {
-    const what = VAULT_ACTIONS.find((s) => s === rest);
-    if (what) return t(`audit.change.vault.${what}`);
+  if (area === "vault" && VAULT_ACTION_SET.has(rest)) {
+    return t(`audit.change.vault.${rest as (typeof VAULT_ACTIONS)[number]}`);
   }
   // The DEV area (docs/adr/doug-0217-dev-area.md): what a person did to a mission's code with their own hands.
-  if (area === "dev") {
-    const what = DEV_ACTIONS.find((s) => s === rest);
-    if (what) return t(`devArea.audit.${what}`);
+  if (area === "dev" && DEV_ACTION_SET.has(rest)) {
+    return t(`devArea.audit.${rest as (typeof DEV_ACTIONS)[number]}`);
   }
-  const last = (rest.split("_").at(-1) ?? "").replace("cancelled", "canceled");
-  const verb = VERBS.find((v) => v === last) ?? "other";
-  const where = AREAS.find((a) => a === area) ?? "other";
+  const sep = rest.lastIndexOf("_");
+  const rawLast = sep >= 0 ? rest.slice(sep + 1) : rest;
+  const last = rawLast === "cancelled" ? "canceled" : rawLast;
+  const verb: (typeof VERBS)[number] | "other" = VERB_SET.has(last) ? (last as (typeof VERBS)[number]) : "other";
+  const where: (typeof AREAS)[number] | "other" = AREA_SET.has(area) ? (area as (typeof AREAS)[number]) : "other";
   return t("audit.change.pattern", {
     verb: t(`audit.change.verb.${verb}`),
     area: t(`audit.change.area.${where}`),
@@ -301,6 +327,7 @@ const VAULT_ACTIONS = [
   "connection_changed",
   "connection_removed",
 ] as const;
+const VAULT_ACTION_SET: ReadonlySet<string> = new Set(VAULT_ACTIONS);
 
 /** A change's action is `area.what_happened`: its last word is the verb ("page_created" → created). */
 const VERBS = [
@@ -339,6 +366,7 @@ const VERBS = [
   "copied",
   "used",
 ] as const;
+const VERB_SET: ReadonlySet<string> = new Set(VERBS);
 const AREAS = [
   "routine",
   "wiki",
@@ -373,6 +401,7 @@ const AREAS = [
   // Doug Wallet's services, switched on and off (docs/adr/doug-0135-doug-wallet.md §9).
   "wallet",
 ] as const;
+const AREA_SET: ReadonlySet<string> = new Set(AREAS);
 
 /** What a call or a change didn't go through with, in the tool's own words (often English): the technical part's. */
 export const auditToolSaid = (row: AuditRow) => (notThrough(row) ? auditStr(row.details.reason) : null);
@@ -637,7 +666,9 @@ export interface AuditDlpFinding {
 }
 
 const DLP_ACTIONS = ["audit", "approve", "block", "redact"] as const;
+const DLP_ACTION_SET: ReadonlySet<string> = new Set(DLP_ACTIONS);
 const DLP_DETECTORS = ["cpf", "cnpj", "creditCard", "email", "phoneBr", "pixKey", "customTerm"] as const;
+const DLP_DETECTOR_SET: ReadonlySet<string> = new Set(DLP_DETECTORS);
 
 /**
  * What a DLP detection found (`details.dlp`, ADR doug-0136): what the policy did, in words, and each detector's count
@@ -648,13 +679,16 @@ export function auditDlp(t: TFunction, row: AuditRow): { action: string | null; 
   const dlp = row.details.dlp;
   if (!dlp || typeof dlp !== "object" || Array.isArray(dlp)) return null;
   const d = dlp as { action?: unknown; findings?: unknown };
-  const mode = DLP_ACTIONS.find((a) => a === d.action);
+  const mode =
+    typeof d.action === "string" && DLP_ACTION_SET.has(d.action)
+      ? (d.action as (typeof DLP_ACTIONS)[number])
+      : undefined;
   const findings = (Array.isArray(d.findings) ? d.findings : []).flatMap((f): AuditDlpFinding[] => {
     if (!f || typeof f !== "object") return [];
     const { detector, count, samplesMasked } = f as { detector?: unknown; count?: unknown; samplesMasked?: unknown };
     const id = auditStr(detector);
     if (!id) return [];
-    const known = DLP_DETECTORS.find((k) => k === id);
+    const known = DLP_DETECTOR_SET.has(id) ? (id as (typeof DLP_DETECTORS)[number]) : undefined;
     const samples = (Array.isArray(samplesMasked) ? samplesMasked : [])
       .filter((v): v is string => typeof v === "string" && MASKED.test(v))
       .slice(0, 3);

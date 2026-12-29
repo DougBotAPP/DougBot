@@ -99,14 +99,42 @@ export function suggestedChannels<C extends { id: string; name: string }>(
 export const TASK_KEYS = ["a", "b", "c"] as const;
 export const BLANK_TASK_KEYS = ["a", "b"] as const;
 
+function isSpaceCode(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return (
+    c === 0xa0 ||
+    c === 0xfeff ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
 /**
  * One line of instructions short enough to say back ("Você me pediu: …"): what an agent from scratch was asked, without
  * its closing period, which the sentence saying it back closes.
  */
 export function askedLine(instructions: string): string | null {
   // "…tarde." said back as "“…tarde”.", never "“…tarde.”.".
-  const text = instructions.trim().replace(/[\s.…]+$/, "");
-  return text && !text.includes("\n") && text.length <= 200 ? text : null;
+  const len = instructions.length;
+  let start = 0;
+  while (start < len && isSpaceCode(instructions.charCodeAt(start))) start++;
+  let end = len;
+  while (end > start) {
+    const c = instructions.charCodeAt(end - 1);
+    if (c === 0x2e || c === 0x2026 || isSpaceCode(c)) end--;
+    else break;
+  }
+  const size = end - start;
+  if (size <= 0 || size > 200) return null;
+  const nl = instructions.indexOf("\n", start);
+  if (nl !== -1 && nl < end) return null;
+  return instructions.slice(start, end);
 }
 
 /**

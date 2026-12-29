@@ -228,6 +228,7 @@ export function createWalletRelayClient(o: {
   let identified = false;
   let probing = false;
   let services: { at: number; value: WalletRelayServices } | null = null;
+  let servicesFlight: Promise<WalletRelayServices | null> | null = null;
   /** Whether this process already said its identity is a newer one at an address with earlier credits. */
   let toldKnown = false;
   /** Said once a process (each boot), at registration and whenever the relay says so. */
@@ -391,33 +392,43 @@ export function createWalletRelayClient(o: {
 
   async function readServices(): Promise<WalletRelayServices | null> {
     if (services && now() - services.at < SERVICES_TTL_MS) return services.value;
-    try {
-      const res = await request("services", o.recoveryKey ? { headers: { "x-dougbot-recovery": o.recoveryKey } } : {});
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => undefined);
-        return services?.value ?? null;
+    if (servicesFlight) return servicesFlight;
+    const flight = (async () => {
+      try {
+        const res = await request(
+          "services",
+          o.recoveryKey ? { headers: { "x-dougbot-recovery": o.recoveryKey } } : {},
+        );
+        if (!res.ok) {
+          await res.body?.cancel().catch(() => undefined);
+          return services?.value ?? null;
+        }
+        const body = (await res.json()) as Partial<WalletRelayServices>;
+        const value: WalletRelayServices = {
+          pricing: body.pricing ?? null,
+          services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
+          ...(body.known === true ? { known: true } : {}),
+          ...(body.capabilities && typeof body.capabilities === "object"
+            ? {
+                capabilities: {
+                  gifs: body.capabilities.gifs === true,
+                  meetings: body.capabilities.meetings === true,
+                  meetingsInteractive: body.capabilities.meetingsInteractive === true,
+                },
+              }
+            : {}),
+        };
+        if (value.known) sayKnown();
+        services = { at: now(), value };
+        return value;
+      } catch {
+        return null;
       }
-      const body = (await res.json()) as Partial<WalletRelayServices>;
-      const value: WalletRelayServices = {
-        pricing: body.pricing ?? null,
-        services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
-        ...(body.known === true ? { known: true } : {}),
-        ...(body.capabilities && typeof body.capabilities === "object"
-          ? {
-              capabilities: {
-                gifs: body.capabilities.gifs === true,
-                meetings: body.capabilities.meetings === true,
-                meetingsInteractive: body.capabilities.meetingsInteractive === true,
-              },
-            }
-          : {}),
-      };
-      if (value.known) sayKnown();
-      services = { at: now(), value };
-      return value;
-    } catch {
-      return null;
-    }
+    })().finally(() => {
+      servicesFlight = null;
+    });
+    servicesFlight = flight;
+    return flight;
   }
 
   /** Asks the relay behind the scenes, once at a time and at most once a minute while it is away. */

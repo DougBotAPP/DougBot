@@ -459,8 +459,13 @@ export function decidersOf<P extends Pick<Person, "userId" | "name" | "role" | "
   // doesn't see its details, so there it names only the rest.
   if (p.settings?.[0]?.field === "skill" && agent.editors) {
     const e = agent.editors;
-    for (const m of people)
-      if (e.userIds.includes(m.userId) || (m.roleIds ?? []).some((r) => e.roleIds.includes(r))) ids.add(m.userId);
+    const editorUsers = new Set(e.userIds);
+    const editorRoles = e.roleIds.length > 0 ? new Set(e.roleIds) : null;
+    for (const m of people) {
+      if (editorUsers.has(m.userId) || (editorRoles !== null && (m.roleIds ?? []).some((r) => editorRoles.has(r)))) {
+        ids.add(m.userId);
+      }
+    }
   }
   const names = people.filter((m) => ids.has(m.userId)).map((m) => m.name);
   return p.decider.type === "user" ? [...new Set([p.decider.name, ...names])] : names;

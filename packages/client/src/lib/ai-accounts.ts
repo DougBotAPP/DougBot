@@ -75,12 +75,6 @@ export const stuckAtLimit = (a: Pick<MachineAccount, "status" | "usage">, now = 
 export const offersSignInAgain = (a: Pick<MachineAccount, "status" | "usage">) =>
   a.status === "signed_out" || stuckAtLimit(a);
 
-const newest = (usages: (PlanUsage | null)[]) =>
-  usages.reduce<PlanUsage | null>(
-    (best, u) => (u && (!best || Date.parse(u.at) > Date.parse(best.at)) ? u : best),
-    null,
-  );
-
 /**
  * The logins of one account together, as the server tells them apart: the same computer, owner, CLI and plan, and
  * the same email (any case) and Claude organization (one not said is any), or key's last 4. Never the label, which any rename can repeat.
@@ -89,28 +83,58 @@ const newest = (usages: (PlanUsage | null)[]) =>
 export function groupPlans<A extends MachineAccount & { machineId?: string }>(
   accounts: readonly A[],
 ): PlanAccount<A>[] {
-  const groups: { key: string; org: string | null; logins: A[] }[] = [];
+  type Group = { key: string; org: string | null; logins: A[] };
+  const groups: Group[] = [];
+  const byKey = new Map<string, Group[]>();
   for (const a of accounts) {
     const identity = a.provider ? a.keyHint : a.email?.toLowerCase();
     const key = identity ? JSON.stringify([a.machineId ?? null, a.ownerId, a.kind, a.provider, identity]) : a.id;
     const org = a.providerOrgId ?? null;
     // Like the server's, an organization not said matches any: only two known ones tell logins apart.
-    const same = groups.filter((g) => g.key === key);
-    const group = org === null ? same[0] : (same.find((g) => g.org === org) ?? same.find((g) => g.org === null));
-    if (!group) groups.push({ key, org, logins: [a] });
-    else {
+    const same = byKey.get(key);
+    const group = !same
+      ? undefined
+      : org === null
+        ? same[0]
+        : (same.find((g) => g.org === org) ?? same.find((g) => g.org === null));
+    if (!group) {
+      const next: Group = { key, org, logins: [a] };
+      groups.push(next);
+      if (same) same.push(next);
+      else byKey.set(key, [next]);
+    } else {
       group.logins.push(a);
       group.org ??= org;
     }
   }
-  return groups.map(({ logins }) => ({
-    key: logins[0]?.id ?? "",
-    logins,
-    usedBy: logins.flatMap((l) => l.usedBy),
-    usage: newest(logins.map((l) => l.usage)),
-    signedOut: logins.filter((l) => signInOf(l) === "signed_out"),
-    unknown: logins.filter((l) => signInOf(l) === "unknown"),
-  }));
+  return groups.map(({ logins }) => {
+    const usedBy: string[] = [];
+    const signedOut: A[] = [];
+    const unknown: A[] = [];
+    let usage: PlanUsage | null = null;
+    let bestAt = Number.NEGATIVE_INFINITY;
+    for (const l of logins) {
+      for (const u of l.usedBy) usedBy.push(u);
+      if (l.usage) {
+        const at = Date.parse(l.usage.at);
+        if (!usage || at > bestAt) {
+          usage = l.usage;
+          bestAt = at;
+        }
+      }
+      const signIn = signInOf(l);
+      if (signIn === "signed_out") signedOut.push(l);
+      else if (signIn === "unknown") unknown.push(l);
+    }
+    return {
+      key: logins[0]?.id ?? "",
+      logins,
+      usedBy,
+      usage,
+      signedOut,
+      unknown,
+    };
+  });
 }
 
 /** One account in an agent's account choice: the login it offers, and the agents on any of its logins. */
@@ -433,11 +457,12 @@ export function ownSignIns(
   view: (Pick<AiAccounts, "computers"> & Partial<Pick<AiAccounts, "accounts">>) | null | undefined,
 ): OwnSignInRow[] {
   const out: OwnSignInRow[] = [];
+  const accountKeys = view?.accounts?.length ? new Set(view.accounts.map((a) => `${a.machineId}\0${a.id}`)) : null;
   for (const c of view?.computers ?? []) {
     for (const kind of ["claude_code", "codex", "cursor"] as const) {
       const own = c.own?.[kind];
       if (!own) continue;
-      if (own.account && view?.accounts?.some((a) => a.id === own.account && a.machineId === c.machineId)) continue;
+      if (own.account && accountKeys?.has(`${c.machineId}\0${own.account}`)) continue;
       out.push({
         key: `${c.machineId}:${kind}`,
         machineId: c.machineId,

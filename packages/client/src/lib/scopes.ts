@@ -36,8 +36,41 @@ export function connectorName(t: TFunction, def: Pick<ConnectorDef, "id" | "labe
   return tt(`connectors.names.${safe(def.id)}`, { defaultValue: def.label });
 }
 
+function isSpaceCode(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return (
+    c === 0xa0 ||
+    c === 0xfeff ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** Strips a trailing `\s*\(.*\)$` variant note in O(N) without regex backtracking. */
+function stripTrailingParens(label: string): string {
+  const len = label.length;
+  if (len < 2 || label.charCodeAt(len - 1) !== 0x29) return label;
+  // `.*` without `/s` cannot cross a line terminator, so scan back to the last one to find the leftmost `(`.
+  let open = -1;
+  for (let i = len - 2; i >= 0; i--) {
+    const c = label.charCodeAt(i);
+    if (c === 0x0a || c === 0x0d || c === 0x2028 || c === 0x2029) break;
+    if (c === 0x28) open = i;
+  }
+  if (open < 0) return label;
+  let start = open;
+  while (start > 0 && isSpaceCode(label.charCodeAt(start - 1))) start--;
+  return label.slice(0, start);
+}
+
 /** Where one signs in: the brand, without what a variant is ("Supabase (read-only)" → "Supabase"). */
-export const connectorBrand = (def: Pick<ConnectorDef, "label">) => def.label.replace(/\s*\(.*\)$/, "");
+export const connectorBrand = (def: Pick<ConnectorDef, "label">) => stripTrailingParens(def.label);
 
 export function connectorDescription(t: TFunction, def: ConnectorDef) {
   const tt = t as unknown as (key: string, options: { defaultValue: string }) => string;
@@ -74,8 +107,13 @@ export function scopeGroups(
   const groups: ScopeGroup[] = [
     { id: "builtin", ...builtinName, scopes: catalog.builtinScopes.map((s) => row(null, s)) },
   ];
-  for (const c of connections.filter((x) => !x.revokedAt)) {
-    const def = catalog.connectors.find((d) => d.id === c.connector);
+  const byId = new Map<string, ConnectorDef>();
+  for (const d of catalog.connectors) {
+    if (!byId.has(d.id)) byId.set(d.id, d);
+  }
+  for (const c of connections) {
+    if (c.revokedAt) continue;
+    const def = byId.get(c.connector);
     if (!def) continue;
     groups.push({
       id: c.id,
@@ -85,7 +123,8 @@ export function scopeGroups(
     });
   }
   // Custom MCP servers come from their own endpoint; nothing is exposed until an admin reviews the tools.
-  for (const c of customServers.filter((x) => x.reviewedAt)) {
+  for (const c of customServers) {
+    if (!c.reviewedAt) continue;
     groups.push({
       id: c.id,
       name: c.label,

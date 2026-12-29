@@ -258,6 +258,8 @@ export function createGiphyGifs(options: GiphyOptions & { apiKey: string }): Gif
   const now = options.now ?? Date.now;
   const known = lru<GifEntry>(GIF_CACHE_SIZE, GIF_CACHE_MS, now);
   const pages = lru<{ entries: GifEntry[]; next: number | null }>(PAGE_CACHE_SIZE, PAGE_CACHE_MS, now);
+  const pageFlights = new Map<string, Promise<{ entries: GifEntry[]; next: number | null }>>();
+  const lookupFlights = new Map<string, Promise<GifEntry | null>>();
 
   /** One API call; `null` when GIPHY says the GIF isn't there (400 or 404), else its answer. Anything else throws. */
   async function api(path: string, params: Record<string, string | number | undefined>): Promise<GiphyAnswer | null> {
@@ -295,19 +297,33 @@ export function createGiphyGifs(options: GiphyOptions & { apiKey: string }): Gif
     const cacheKey = `${key}|${input.rating}|${limit}|${offset}`;
     let found = pages.get(cacheKey);
     if (!found) {
-      const answer = await api(path, { ...params, rating: input.rating, limit, offset });
-      const raw = answer?.data;
-      const data = Array.isArray(raw) ? raw : [];
-      const entries = data.flatMap((raw) => entryOf(raw) ?? []);
-      const count = data.length;
-      const total = Number(answer?.pagination?.total_count);
-      const after = offset + count;
-      const more =
-        count > 0 && after <= input.maxOffset && (Number.isFinite(total) && total > 0 ? after < total : count >= limit);
-      found = { entries, next: more ? after : null };
-      pages.set(cacheKey, found);
+      let flight = pageFlights.get(cacheKey);
+      if (!flight) {
+        flight = (async () => {
+          const answer = await api(path, { ...params, rating: input.rating, limit, offset });
+          const raw = answer?.data;
+          const data = Array.isArray(raw) ? raw : [];
+          const entries = data.flatMap((item) => entryOf(item) ?? []);
+          const count = data.length;
+          const total = Number(answer?.pagination?.total_count);
+          const after = offset + count;
+          const more =
+            count > 0 &&
+            after <= input.maxOffset &&
+            (Number.isFinite(total) && total > 0 ? after < total : count >= limit);
+          const result = { entries, next: more ? after : null };
+          pages.set(cacheKey, result);
+          for (const entry of entries) known.set(entry.gif.id, entry);
+          return result;
+        })().finally(() => {
+          pageFlights.delete(cacheKey);
+        });
+        pageFlights.set(cacheKey, flight);
+      }
+      found = await flight;
+    } else {
+      for (const entry of found.entries) known.set(entry.gif.id, entry);
     }
-    for (const entry of found.entries) known.set(entry.gif.id, entry);
     return {
       gifs: found.entries.filter((e) => gifRatingAllowed(e.rating, input.rating)).map((e) => e.gif),
       next: found.next,
@@ -319,11 +335,19 @@ export function createGiphyGifs(options: GiphyOptions & { apiKey: string }): Gif
     if (!GIF_ID_PATTERN.test(id)) return null;
     const cached = known.get(id);
     if (cached) return cached;
-    const data = (await api(`/${encodeURIComponent(id)}`, {}))?.data;
-    const entry = Array.isArray(data) ? null : entryOf(data);
-    if (!entry || entry.gif.id !== id) return null;
-    known.set(id, entry);
-    return entry;
+    const existing = lookupFlights.get(id);
+    if (existing) return existing;
+    const flight = (async () => {
+      const data = (await api(`/${encodeURIComponent(id)}`, {}))?.data;
+      const entry = Array.isArray(data) ? null : entryOf(data);
+      if (!entry || entry.gif.id !== id) return null;
+      known.set(id, entry);
+      return entry;
+    })().finally(() => {
+      lookupFlights.delete(id);
+    });
+    lookupFlights.set(id, flight);
+    return flight;
   }
 
   /** A file from GIPHY's hosts (redirects too), an image (or with `types`, a video) at most `GIF_FILE_MAX_BYTES`. */
@@ -475,6 +499,7 @@ export function createRelayedGifs(options: {
   const { relay, orgIdProvider } = options;
   const now = options.now ?? Date.now;
   const pages = lru<GifPage>(PAGE_CACHE_SIZE, PAGE_CACHE_MS, now);
+  const pageFlights = new Map<string, Promise<GifPage>>();
   let served: { at: number; gifs: boolean } | null = null;
   let asking = false;
 
@@ -523,13 +548,21 @@ export function createRelayedGifs(options: {
     const key = `${path}|${JSON.stringify(params)}`;
     const cached = pages.get(key);
     if (cached) return cached;
-    const res = await call(path, params);
-    const body = (res ? await res.json().catch(() => null) : null) as { gifs?: unknown; next?: unknown } | null;
-    const gifs = Array.isArray(body?.gifs) ? body.gifs.flatMap((g) => relayedGif(g) ?? []) : [];
-    const next = typeof body?.next === "number" && Number.isInteger(body.next) && body.next > 0 ? body.next : null;
-    const found = { gifs, next };
-    pages.set(key, found);
-    return found;
+    const existing = pageFlights.get(key);
+    if (existing) return existing;
+    const flight = (async () => {
+      const res = await call(path, params);
+      const body = (res ? await res.json().catch(() => null) : null) as { gifs?: unknown; next?: unknown } | null;
+      const gifs = Array.isArray(body?.gifs) ? body.gifs.flatMap((g) => relayedGif(g) ?? []) : [];
+      const next = typeof body?.next === "number" && Number.isInteger(body.next) && body.next > 0 ? body.next : null;
+      const found = { gifs, next };
+      pages.set(key, found);
+      return found;
+    })().finally(() => {
+      pageFlights.delete(key);
+    });
+    pageFlights.set(key, flight);
+    return flight;
   }
 
   /** A file the relay sent, only of the types this server serves and at most `GIF_FILE_MAX_BYTES`. */

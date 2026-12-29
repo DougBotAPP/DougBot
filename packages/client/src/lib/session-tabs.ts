@@ -12,7 +12,7 @@ export const FIRST_SESSION_KEY = "first";
 /** How many tabs stay open at most: past it the oldest tabs not in front close. */
 export const MAX_OPEN_TABS = 12;
 
-const isEpoch = (from: string) => new Date(from).getTime() === 0;
+const isEpoch = (from: string) => from === "1970-01-01T00:00:00.000Z" || Date.parse(from) === 0;
 
 type SessionKeyNode = Pick<ConversationSession, "id" | "continuesId" | "spans"> & {
   startedAt?: string;
@@ -22,6 +22,7 @@ type SessionKeyNode = Pick<ConversationSession, "id" | "continuesId" | "spans"> 
 interface SessionGraph {
   byId: Map<string, SessionKeyNode>;
   primaryChild: Map<string, SessionKeyNode>;
+  roots: Map<string, string>;
 }
 
 const timeOf = (at: string | undefined) => {
@@ -50,7 +51,8 @@ function directParentKey(node: SessionKeyNode, byId: ReadonlyMap<string, Session
 function buildSessionGraph(allSessions: readonly SessionKeyNode[], extra?: SessionKeyNode): SessionGraph {
   const byId = new Map<string, SessionKeyNode>();
   for (const s of allSessions) if (s.id) byId.set(s.id, s);
-  if (extra?.id && !byId.has(extra.id)) byId.set(extra.id, extra);
+  const extraIsNew = Boolean(extra && (!extra.id || !byId.has(extra.id)));
+  if (extra?.id && extraIsNew) byId.set(extra.id, extra);
 
   // When a session is reopened more than once (forked), the earliest non-pending continuation keeps its parent's
   // tab key and every sibling fork starts its own stable branch key so independent continuations never collide.
@@ -63,30 +65,83 @@ function buildSessionGraph(allSessions: readonly SessionKeyNode[], extra?: Sessi
     if (!kept || isEarlierNode(s, kept)) primaryChild.set(parentKey, s);
   };
   for (const s of allSessions) register(s);
-  if (extra && (!extra.id || !allSessions.some((s) => s.id === extra.id))) register(extra);
+  if (extra && extraIsNew) register(extra);
 
-  return { byId, primaryChild };
+  return { byId, primaryChild, roots: new Map() };
 }
 
 function rootKeyInGraph(session: SessionKeyNode, graph: SessionGraph): string {
-  const visited = new Set<string>();
-  let node = session;
+  if (session.id === null) return FIRST_SESSION_KEY;
+  if (!session.pending) {
+    const cached = graph.roots.get(session.id);
+    if (cached !== undefined) return cached;
+  }
+  const firstParentKey = directParentKey(session, graph.byId);
+  if (!firstParentKey) {
+    if (!session.pending) graph.roots.set(session.id, session.id);
+    return session.id;
+  }
+  if (!session.pending) {
+    const primary = graph.primaryChild.get(firstParentKey);
+    if (primary && primary.id !== session.id) {
+      graph.roots.set(session.id, session.id);
+      return session.id;
+    }
+  }
+  if (firstParentKey === FIRST_SESSION_KEY) {
+    if (!session.pending) graph.roots.set(session.id, FIRST_SESSION_KEY);
+    return FIRST_SESSION_KEY;
+  }
+  const firstParent = graph.byId.get(firstParentKey);
+  if (!firstParent) {
+    if (!session.pending) graph.roots.set(session.id, firstParentKey);
+    return firstParentKey;
+  }
+  const visited = new Set<string>([session.id]);
+  const path: string[] = session.pending ? [] : [session.id];
+  let node = firstParent;
+  let result: string;
   for (;;) {
-    if (node.id === null) return FIRST_SESSION_KEY;
+    if (node.id === null) {
+      result = FIRST_SESSION_KEY;
+      break;
+    }
+    if (!node.pending) {
+      const cached = graph.roots.get(node.id);
+      if (cached !== undefined) {
+        result = cached;
+        break;
+      }
+    }
     if (visited.has(node.id)) return node.id;
     visited.add(node.id);
+    if (!node.pending) path.push(node.id);
     const parentKey = directParentKey(node, graph.byId);
-    if (!parentKey) return node.id;
+    if (!parentKey) {
+      result = node.id;
+      break;
+    }
     // A pending local preview continues its target without splitting real siblings into a new branch.
     if (!node.pending) {
       const primary = graph.primaryChild.get(parentKey);
-      if (primary && primary.id !== node.id) return node.id;
+      if (primary && primary.id !== node.id) {
+        result = node.id;
+        break;
+      }
     }
-    if (parentKey === FIRST_SESSION_KEY) return FIRST_SESSION_KEY;
+    if (parentKey === FIRST_SESSION_KEY) {
+      result = FIRST_SESSION_KEY;
+      break;
+    }
     const parent = graph.byId.get(parentKey);
-    if (!parent) return parentKey;
+    if (!parent) {
+      result = parentKey;
+      break;
+    }
     node = parent;
   }
+  for (const id of path) graph.roots.set(id, result);
+  return result;
 }
 
 /**
@@ -159,12 +214,20 @@ export function resolveSessionTabs({
     return true;
   });
   if (!seen.has(currentRoot) && closing !== currentRoot) openKeys.push(currentRoot);
-  while (openKeys.length > MAX_OPEN_TABS) {
-    const inactive = openKeys.filter((key) => key !== currentRoot);
-    const oldest = inactive.reduce((a, b) =>
-      (latestByRoot.get(b)?.startedAt ?? "") < (latestByRoot.get(a)?.startedAt ?? "") ? b : a,
-    );
-    openKeys = openKeys.filter((key) => key !== oldest);
+  if (openKeys.length > MAX_OPEN_TABS) {
+    const excess = openKeys.length - MAX_OPEN_TABS;
+    const inactive: { key: string; idx: number; at: string }[] = [];
+    for (let i = 0; i < openKeys.length; i++) {
+      const key = openKeys[i] as string;
+      if (key !== currentRoot) inactive.push({ key, idx: i, at: latestByRoot.get(key)?.startedAt ?? "" });
+    }
+    inactive.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.idx - b.idx));
+    const evicted = new Set<string>();
+    for (let i = 0; i < excess && i < inactive.length; i++) {
+      const item = inactive[i];
+      if (item) evicted.add(item.key);
+    }
+    openKeys = openKeys.filter((key) => !evicted.has(key));
   }
 
   const tabs = openKeys.map((rootKey) => {
@@ -177,10 +240,11 @@ export function resolveSessionTabs({
     };
   });
   const open = new Set(openKeys);
-  const closed = [...latestByRoot.entries()]
-    .filter(([key, s]) => !open.has(key) && key !== currentRoot && hasContent(s))
-    .map(([, s]) => s)
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const closed: ConversationSession[] = [];
+  for (const [key, s] of latestByRoot) {
+    if (!open.has(key) && key !== currentRoot && hasContent(s)) closed.push(s);
+  }
+  closed.sort((a, b) => (b.startedAt < a.startedAt ? -1 : b.startedAt > a.startedAt ? 1 : 0));
   return { tabs, closed, openKeys, currentRoot };
 }
 

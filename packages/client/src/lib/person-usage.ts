@@ -62,23 +62,52 @@ export const filterPeople = (people: PersonRow[], f: PeopleFilter) =>
 export const PEOPLE_SORTS = ["name", "runs", "usage", "created", "last"] as const;
 export type PeopleSort = (typeof PEOPLE_SORTS)[number];
 
+const COLLATORS = new Map<string, Intl.Collator>();
+function collatorFor(locale?: string): Intl.Collator | null {
+  if (typeof Intl === "undefined" || typeof Intl.Collator !== "function") return null;
+  const key = locale ?? "";
+  let c = COLLATORS.get(key);
+  if (!c) {
+    c = new Intl.Collator(locale);
+    if (COLLATORS.size >= 16) COLLATORS.clear();
+    COLLATORS.set(key, c);
+  }
+  return c;
+}
+
 /** Every column sorts; ties by name. `usage`: the month's use against the limit, then the amount. */
 export function sortPeople(people: PersonRow[], by: PeopleSort, desc: boolean, locale?: string) {
-  const key = (p: PersonRow): number | string =>
-    by === "name"
-      ? p.name
-      : by === "runs"
-        ? p.runs
-        : by === "created"
-          ? p.created
-          : by === "last"
-            ? (p.lastActiveAt ?? "")
-            : p.costUsd;
+  const col = collatorFor(locale);
+  const cmpName = col
+    ? (a: string, b: string) => col.compare(a, b)
+    : (a: string, b: string) => a.localeCompare(b, locale);
+  const dir = desc ? -1 : 1;
+  if (by === "name") {
+    return [...people].sort((a, b) => dir * cmpName(a.name, b.name));
+  }
+  if (by === "last") {
+    return [...people].sort((a, b) => {
+      const x = a.lastActiveAt ?? "";
+      const y = b.lastActiveAt ?? "";
+      const c = x < y ? -1 : x > y ? 1 : 0;
+      return (c !== 0 ? dir * c : 0) || cmpName(a.name, b.name);
+    });
+  }
+  if (by === "runs") {
+    return [...people].sort((a, b) => {
+      const c = a.runs - b.runs;
+      return (c !== 0 ? dir * c : 0) || cmpName(a.name, b.name);
+    });
+  }
+  if (by === "created") {
+    return [...people].sort((a, b) => {
+      const c = a.created - b.created;
+      return (c !== 0 ? dir * c : 0) || cmpName(a.name, b.name);
+    });
+  }
   return [...people].sort((a, b) => {
-    const x = key(a);
-    const y = key(b);
-    const c = typeof x === "string" ? x.localeCompare(String(y), locale) : x - (y as number);
-    return (desc ? -c : c) || a.name.localeCompare(b.name, locale);
+    const c = a.costUsd - b.costUsd;
+    return (c !== 0 ? dir * c : 0) || cmpName(a.name, b.name);
   });
 }
 

@@ -27,6 +27,7 @@ export interface GoogleDriveBackupOptions {
   /** The folder everything goes under (its id, from its address); a shared drive's folder works too. */
   folderId: string;
   fetch?: typeof fetch;
+  now?: () => number;
 }
 
 const FOLDER = "application/vnd.google-apps.folder";
@@ -34,6 +35,8 @@ const FOLDER = "application/vnd.google-apps.folder";
 export const BACKUP_CHUNK_BYTES = 32 * 1024 * 1024;
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER_CACHE_MAX = 512;
+const FOLDER_CACHE_TTL_MS = 10 * 60_000;
 
 /** A name inside a Drive query: quotes and backslashes escaped. */
 const quoted = (text: string) => `'${text.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
@@ -97,25 +100,54 @@ export async function* pieces(body: ReadableStream<Uint8Array> | Uint8Array, siz
 
 export function createGoogleDriveBackup(options: GoogleDriveBackupOptions): FileBackup {
   const http = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
   let token: { value: string; until: number } | null = null;
+  let tokenFlight: Promise<string> | null = null;
+  const folderCache = new Map<string, { id: string; at: number }>();
+  const folderFlights = new Map<string, Promise<string>>();
 
-  const accessToken = async () => {
-    if (token && token.until > Date.now() + 60_000) return token.value;
-    const res = await http("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        client_id: options.clientId,
-        client_secret: options.clientSecret,
-        refresh_token: options.refreshToken,
-      }),
+  const getCachedFolder = (key: string): string | undefined => {
+    const hit = folderCache.get(key);
+    if (!hit) return undefined;
+    folderCache.delete(key);
+    if (now() - hit.at > FOLDER_CACHE_TTL_MS) return undefined;
+    folderCache.set(key, hit);
+    return hit.id;
+  };
+
+  const setCachedFolder = (key: string, id: string) => {
+    folderCache.delete(key);
+    folderCache.set(key, { id, at: now() });
+    if (folderCache.size > FOLDER_CACHE_MAX) {
+      const oldest = folderCache.keys().next().value;
+      if (oldest !== undefined) folderCache.delete(oldest);
+    }
+  };
+
+  const accessToken = async (): Promise<string> => {
+    if (token && token.until > now() + 60_000) return token.value;
+    if (tokenFlight) return tokenFlight;
+    const flight = (async () => {
+      const res = await http("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: options.clientId,
+          client_secret: options.clientSecret,
+          refresh_token: options.refreshToken,
+        }),
+      });
+      if (!res.ok) throw new FileBackupError(`Google refused the backup's sign-in (${res.status})`, res.status);
+      const data = (await res.json()) as { access_token?: string; expires_in?: number };
+      if (!data.access_token) throw new FileBackupError("Google answered no access token", 502);
+      token = { value: data.access_token, until: now() + (data.expires_in ?? 3600) * 1000 };
+      return token.value;
+    })().finally(() => {
+      tokenFlight = null;
     });
-    if (!res.ok) throw new FileBackupError(`Google refused the backup's sign-in (${res.status})`, res.status);
-    const data = (await res.json()) as { access_token?: string; expires_in?: number };
-    if (!data.access_token) throw new FileBackupError("Google answered no access token", 502);
-    token = { value: data.access_token, until: Date.now() + (data.expires_in ?? 3600) * 1000 };
-    return token.value;
+    tokenFlight = flight;
+    return flight;
   };
 
   const call = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
@@ -150,39 +182,81 @@ export function createGoogleDriveBackup(options: GoogleDriveBackupOptions): File
     return data.files ?? [];
   };
 
-  const folderIn = async (parent: string, name: string) => {
-    const [found] = await find(parent, name, true);
-    if (found) return found.id;
-    const made = await call<{ id: string }>(`${API}/files?supportsAllDrives=true&fields=id`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+  const folderIn = async (parent: string, name: string): Promise<{ id: string; key: string; cached: boolean }> => {
+    const key = `${parent}\0${name}`;
+    const cached = getCachedFolder(key);
+    if (cached) return { id: cached, key, cached: true };
+    const existing = folderFlights.get(key);
+    if (existing) return { id: await existing, key, cached: false };
+    const flight = (async () => {
+      const [found] = await find(parent, name, true);
+      const id =
+        found?.id ??
+        (
+          await call<{ id: string }>(`${API}/files?supportsAllDrives=true&fields=id`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+          })
+        ).id;
+      setCachedFolder(key, id);
+      return id;
+    })().finally(() => {
+      folderFlights.delete(key);
     });
-    return made.id;
+    folderFlights.set(key, flight);
+    return { id: await flight, key, cached: false };
   };
 
   return {
     name: "Google Drive",
     async save(input) {
-      let parent = options.folderId;
-      for (const folder of input.folders) parent = await folderIn(parent, backupName(folder));
+      const folderNames = input.folders.map(backupName);
       const name = backupName(input.name);
-      const same = (await find(parent, name, false)).find((f) => Number(f.size) === input.size);
-      if (same) return { id: same.id, link: same.webViewLink ?? null };
-      const start = await http(`${UPLOAD}?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${await accessToken()}`,
-          "content-type": "application/json; charset=UTF-8",
-          "x-upload-content-type": input.contentType,
-          "x-upload-content-length": String(input.size),
-        },
-        body: JSON.stringify({ name, parents: [parent] }),
-      });
-      const session = start.headers.get("location");
-      if (!start.ok || !session) {
-        throw new FileBackupError(`Google Drive did not start the upload (${start.status})`, start.status || 502);
+      let session: string | null = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let parent = options.folderId;
+        const touchedKeys: string[] = [];
+        let usedCache = false;
+        try {
+          for (const folder of folderNames) {
+            const resolved = await folderIn(parent, folder);
+            touchedKeys.push(resolved.key);
+            if (resolved.cached) usedCache = true;
+            parent = resolved.id;
+          }
+          const same = (await find(parent, name, false)).find((f) => Number(f.size) === input.size);
+          if (same) return { id: same.id, link: same.webViewLink ?? null };
+          const start = await http(`${UPLOAD}?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${await accessToken()}`,
+              "content-type": "application/json; charset=UTF-8",
+              "x-upload-content-type": input.contentType,
+              "x-upload-content-length": String(input.size),
+            },
+            body: JSON.stringify({ name, parents: [parent] }),
+          });
+          if (start.status === 404 && attempt === 0 && usedCache) {
+            await start.body?.cancel().catch(() => undefined);
+            for (const k of touchedKeys) folderCache.delete(k);
+            continue;
+          }
+          const loc = start.headers.get("location");
+          if (!start.ok || !loc) {
+            throw new FileBackupError(`Google Drive did not start the upload (${start.status})`, start.status || 502);
+          }
+          session = loc;
+          break;
+        } catch (err) {
+          if (attempt === 0 && usedCache && err instanceof FileBackupError && err.status === 404) {
+            for (const k of touchedKeys) folderCache.delete(k);
+            continue;
+          }
+          throw err;
+        }
       }
+      if (!session) throw new FileBackupError("Google Drive did not start the upload (502)", 502);
       let at = 0;
       let last: Response | null = null;
       for await (const piece of pieces(input.body, BACKUP_CHUNK_BYTES)) {

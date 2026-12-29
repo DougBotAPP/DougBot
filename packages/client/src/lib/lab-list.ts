@@ -18,9 +18,22 @@ export interface Listed {
   at: string | null;
 }
 
+let defaultCollator: Intl.Collator | null | undefined;
+function compareNames(a: string, b: string): number {
+  if (defaultCollator === undefined) {
+    defaultCollator = typeof Intl !== "undefined" && typeof Intl.Collator === "function" ? new Intl.Collator() : null;
+  }
+  return defaultCollator ? defaultCollator.compare(a, b) : a.localeCompare(b);
+}
+
 /** Newest first; never spoke, by name after them. */
 export const byLatest = <T extends Listed>(rows: readonly T[]) =>
-  [...rows].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "") || a.name.localeCompare(b.name));
+  [...rows].sort((a, b) => {
+    const atA = a.at ?? "";
+    const atB = b.at ?? "";
+    if (atA !== atB) return atB < atA ? -1 : 1;
+    return compareNames(a.name, b.name);
+  });
 
 /**
  * The list in its places: the pinned rows (newest first), each category with its rows (in the person's order of
@@ -32,17 +45,30 @@ export function arrangeConversations<T extends Listed>(
   pinned: ReadonlySet<string>,
   folders: readonly SidebarFolder[],
 ): { pinned: T[]; folders: { folder: SidebarFolder; rows: T[] }[]; rest: T[] } {
-  const top = byLatest(rows.filter((r) => pinned.has(r.key)));
   const inFolder = new Map<string, string>();
-  for (const f of folders) for (const k of f.items) if (!inFolder.has(k)) inFolder.set(k, f.id);
-  const loose = rows.filter((r) => !pinned.has(r.key));
+  const buckets = new Map<string, T[]>();
+  for (const f of folders) {
+    if (!buckets.has(f.id)) buckets.set(f.id, []);
+    for (const k of f.items) if (!inFolder.has(k)) inFolder.set(k, f.id);
+  }
+  const top: T[] = [];
+  const rest: T[] = [];
+  for (const r of rows) {
+    if (pinned.has(r.key)) {
+      top.push(r);
+      continue;
+    }
+    const fid = inFolder.get(r.key);
+    if (fid !== undefined) buckets.get(fid)?.push(r);
+    else rest.push(r);
+  }
   return {
-    pinned: top,
+    pinned: byLatest(top),
     folders: folders.map((folder) => ({
       folder,
-      rows: byLatest(loose.filter((r) => inFolder.get(r.key) === folder.id)),
+      rows: byLatest(buckets.get(folder.id) ?? []),
     })),
-    rest: byLatest(loose.filter((r) => !inFolder.has(r.key))),
+    rest: byLatest(rest),
   };
 }
 
@@ -162,13 +188,26 @@ export function bySector<S extends Sector, T extends Listed>(
   sectors: readonly S[],
 ): { sectors: { sector: S; rows: T[] }[]; rest: T[] } {
   const sectorOf = new Map<string, string>();
-  for (const s of sectors) for (const id of s.agentIds) if (!sectorOf.has(`a:${id}`)) sectorOf.set(`a:${id}`, s.id);
-  return {
-    sectors: sectors
-      .map((sector) => ({ sector, rows: rows.filter((r) => sectorOf.get(r.key) === sector.id) }))
-      .filter((s) => s.rows.length > 0),
-    rest: rows.filter((r) => !sectorOf.has(r.key)),
-  };
+  const buckets = new Map<string, T[]>();
+  for (const s of sectors) {
+    if (!buckets.has(s.id)) buckets.set(s.id, []);
+    for (const id of s.agentIds) {
+      const key = `a:${id}`;
+      if (!sectorOf.has(key)) sectorOf.set(key, s.id);
+    }
+  }
+  const rest: T[] = [];
+  for (const r of rows) {
+    const sid = sectorOf.get(r.key);
+    if (sid !== undefined) buckets.get(sid)?.push(r);
+    else rest.push(r);
+  }
+  const out: { sector: S; rows: T[] }[] = [];
+  for (const sector of sectors) {
+    const list = buckets.get(sector.id);
+    if (list && list.length > 0) out.push({ sector, rows: list });
+  }
+  return { sectors: out, rest };
 }
 
 /*
@@ -238,13 +277,23 @@ export function byFolder<T extends Listed>(
   folders: readonly SidebarFolder[],
 ): { folders: { folder: SidebarFolder; rows: T[] }[]; rest: T[] } {
   const inFolder = new Map<string, string>();
-  for (const f of folders) for (const k of f.items) if (!inFolder.has(k)) inFolder.set(k, f.id);
-  return {
-    folders: folders
-      .map((folder) => ({ folder, rows: rows.filter((r) => inFolder.get(r.key) === folder.id) }))
-      .filter((f) => f.rows.length > 0),
-    rest: rows.filter((r) => !inFolder.has(r.key)),
-  };
+  const buckets = new Map<string, T[]>();
+  for (const f of folders) {
+    if (!buckets.has(f.id)) buckets.set(f.id, []);
+    for (const k of f.items) if (!inFolder.has(k)) inFolder.set(k, f.id);
+  }
+  const rest: T[] = [];
+  for (const r of rows) {
+    const fid = inFolder.get(r.key);
+    if (fid !== undefined) buckets.get(fid)?.push(r);
+    else rest.push(r);
+  }
+  const out: { folder: SidebarFolder; rows: T[] }[] = [];
+  for (const folder of folders) {
+    const list = buckets.get(folder.id);
+    if (list && list.length > 0) out.push({ folder, rows: list });
+  }
+  return { folders: out, rest };
 }
 
 /*

@@ -175,14 +175,14 @@ export const useAccessReview = (orgId: string, reviewId: string | null) =>
 export const useOpenAccessReview = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => gov(api).openReview(orgId),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true }),
   }));
 
 export const useCloseAccessReview = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (reviewId: string) => gov(api).closeReview(orgId, reviewId),
     onSettled: (_data, _error, reviewId) => {
-      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true });
       if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
     },
   }));
@@ -196,14 +196,14 @@ export const useRefreshAccessReview = (orgId: string) =>
         items: result.items,
       });
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true }),
   }));
 
 export const useCancelAccessReview = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (reviewId: string) => gov(api).cancelReview(orgId, reviewId),
     onSettled: (_data, _error, reviewId) => {
-      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true });
       if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
     },
   }));
@@ -232,7 +232,7 @@ export const useDecideAccessReviewItem = (orgId: string, reviewId: string) =>
         return { review: { ...prev.review, decided, cut }, items };
       }),
     onSettled: (_item, _error, input) => {
-      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true });
       if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
     },
   }));
@@ -249,7 +249,7 @@ export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) =>
       });
     },
     onSettled: (_result, _error, input) => {
-      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true });
       if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
     },
   }));
@@ -257,7 +257,7 @@ export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) =>
 export const useSetAccessReviewCadence = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (everyMonths: number) => gov(api).setCadence(orgId, everyMonths),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId), exact: true }),
   }));
 
 export const useAiIncidents = (orgId: string, enabled = true) =>
