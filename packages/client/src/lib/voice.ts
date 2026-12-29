@@ -1,6 +1,12 @@
 import type { TFunction } from "i18next";
 import type { MessageVoice } from "../api/types";
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /**
  * Voice messages (ADR 0100), the half the web and the phone app share. To people a voice message is its audio, with
  * the text typed beside it above the player: a list, a quote or a notification shows that text or names the audio,
@@ -118,7 +124,7 @@ export const isVoiceMeta = (meta: Meta) => voiceLength(meta) !== undefined;
 /** Where a recording plays from. `base` is the server for the phone app (`""` on the web: the same origin). */
 export function voiceAudioUrl(orgId: string, clipId: string, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/voice/${encodeURIComponent(clipId)}/audio`;
-  return `${base.replace(/\/+$/, "")}${path}`;
+  return `${stripTrailingSlashes(base)}${path}`;
 }
 
 /**

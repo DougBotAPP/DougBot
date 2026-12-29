@@ -205,7 +205,10 @@ export function useDecideJoin(orgId: string, missionId: string) {
 /** Refetch what a mission change touches (one part, or all of them). */
 export function refreshMission(qc: QC, orgId: string, missionId: string, parts?: string[]) {
   void qc.invalidateQueries({ queryKey: keys.mission(orgId, missionId) });
-  void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "thread"] });
+  void qc.invalidateQueries({
+    queryKey: [...keys.missions(orgId), "thread"],
+    predicate: (q) => (q.state.data as Mission | null | undefined)?.id === missionId,
+  });
   void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "list"] });
   if (!parts) void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "part", missionId] });
   else for (const p of parts) void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, missionId, p) });

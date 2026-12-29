@@ -3,7 +3,6 @@ import type { WhatsAppVoice, WhatsAppVoices } from "../whatsapp/types";
 
 /** Where a voice stands in the list, in the order it is shown. */
 export type VoiceGroup = "recommended" | "own" | "portuguese" | "other";
-const ORDER: VoiceGroup[] = ["recommended", "own", "portuguese", "other"];
 
 /** The words a voice's line takes, the same on the web and the phone. */
 export interface VoiceWords {
@@ -11,14 +10,24 @@ export interface VoiceWords {
   tones: Record<NonNullable<WhatsAppVoice["tone"]>, string>;
 }
 
-const groupOf = (v: WhatsAppVoice): VoiceGroup =>
-  v.group === "recommended" || v.group === "own" ? v.group : v.language === "pt" ? "portuguese" : "other";
-
 /** The voices in the order they are shown, each with the group it opens or goes on. */
 export function groupedVoices(voices: WhatsAppVoice[]): { group: VoiceGroup; voice: WhatsAppVoice }[] {
-  return voices
-    .map((voice) => ({ group: groupOf(voice), voice }))
-    .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
+  const recommended: { group: VoiceGroup; voice: WhatsAppVoice }[] = [];
+  const own: { group: VoiceGroup; voice: WhatsAppVoice }[] = [];
+  const portuguese: { group: VoiceGroup; voice: WhatsAppVoice }[] = [];
+  const other: { group: VoiceGroup; voice: WhatsAppVoice }[] = [];
+  for (let i = 0; i < voices.length; i++) {
+    const voice = voices[i] as WhatsAppVoice;
+    if (voice.group === "recommended") recommended.push({ group: "recommended", voice });
+    else if (voice.group === "own") own.push({ group: "own", voice });
+    else if (voice.language === "pt") portuguese.push({ group: "portuguese", voice });
+    else other.push({ group: "other", voice });
+  }
+  for (let i = 0; i < own.length; i++) recommended.push(own[i] as { group: VoiceGroup; voice: WhatsAppVoice });
+  for (let i = 0; i < portuguese.length; i++)
+    recommended.push(portuguese[i] as { group: VoiceGroup; voice: WhatsAppVoice });
+  for (let i = 0; i < other.length; i++) recommended.push(other[i] as { group: VoiceGroup; voice: WhatsAppVoice });
+  return recommended;
 }
 
 /** "feminina, natural": how it sounds, in the reader's words, nothing the provider wrote. */

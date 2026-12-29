@@ -79,23 +79,41 @@ export function readDraftBook(raw: string | null, now: number): DraftBook {
 }
 
 function trimmed(next: DraftBook): DraftBook {
-  const keys = Object.keys(next);
-  if (keys.length <= MAX_DRAFTS) return next;
-  const kept = keys.sort((a, b) => (next[b]?.at ?? 0) - (next[a]?.at ?? 0)).slice(0, MAX_DRAFTS);
+  let count = 0;
+  let oldestKey = "";
+  let oldestAt = Number.POSITIVE_INFINITY;
+  for (const k in next) {
+    count++;
+    const at = next[k]?.at ?? 0;
+    if (at <= oldestAt) {
+      oldestAt = at;
+      oldestKey = k;
+    }
+  }
+  if (count <= MAX_DRAFTS) return next;
+  if (count === MAX_DRAFTS + 1) {
+    delete next[oldestKey];
+    return next;
+  }
+  const kept = Object.keys(next)
+    .sort((a, b) => (next[b]?.at ?? 0) - (next[a]?.at ?? 0))
+    .slice(0, MAX_DRAFTS);
   return Object.fromEntries(kept.map((k) => [k, next[k] as ComposerDraft]));
 }
 
 /** An entry, or nothing when it holds neither text nor files. */
 function entry(text: string, at: number, attachments: DraftAttachment[] | undefined): ComposerDraft | null {
   const files = attachments && attachments.length > 0 ? attachments : undefined;
-  if (!text.trim() && !files) return null;
-  return { text: text.trim() ? text : "", at, ...(files ? { attachments: files } : {}) };
+  const hasText = text.trim() !== "";
+  if (!hasText && !files) return null;
+  return { text: hasText ? text : "", at, ...(files ? { attachments: files } : {}) };
 }
 
 /** The book with `key`'s text set (blank and without files: removed), trimmed to the most recent `MAX_DRAFTS`. */
 export function withDraft(book: DraftBook, key: string, text: string, now: number): DraftBook {
-  const next: DraftBook = { ...book };
   const e = entry(text, now, book[key]?.attachments);
+  if (!e && !(key in book)) return book;
+  const next: DraftBook = { ...book };
   if (e) next[key] = e;
   else delete next[key];
   return trimmed(next);

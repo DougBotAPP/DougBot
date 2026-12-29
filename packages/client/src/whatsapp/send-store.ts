@@ -236,7 +236,35 @@ function mergePage0(
   lane: ChatSendLane | undefined,
   page: WhatsAppMessagePage,
 ): WhatsAppMessagePage {
-  const entries = lane?.entries ?? [];
+  const entries = lane?.entries;
+  if (!entries || entries.length === 0) {
+    const msgs = page.messages;
+    const serverToClient = store.serverToClient;
+    const hasMapped = serverToClient.size > 0;
+    let firstChange = -1;
+    for (let i = 0; i < msgs.length; i++) {
+      const m = msgs[i] as WhatsAppMessage;
+      if (m.local || (m.id.charCodeAt(0) === 108 && m.id.startsWith("local-"))) {
+        firstChange = i;
+        break;
+      }
+      if (hasMapped && m.clientId == null && serverToClient.has(m.id)) {
+        if (serverToClient.get(m.id)) {
+          firstChange = i;
+          break;
+        }
+      }
+    }
+    if (firstChange === -1) return page;
+    const base: WhatsAppMessage[] = msgs.slice(0, firstChange);
+    for (let i = firstChange; i < msgs.length; i++) {
+      const m = msgs[i] as WhatsAppMessage;
+      if (m.local || m.id.startsWith("local-")) continue;
+      const mapped = m.clientId ?? serverToClient.get(m.id);
+      base.push(mapped && mapped !== m.clientId ? { ...m, clientId: mapped } : m);
+    }
+    return { ...page, messages: base };
+  }
   const activeIds = new Set<string>();
   for (const entry of entries) {
     activeIds.add(entry.localId);
@@ -249,8 +277,8 @@ function mergePage0(
     base.push(mapped && mapped !== m.clientId ? { ...m, clientId: mapped } : m);
   }
   // Prepend active local entries in reverse enqueue order (newest at index 0) so latest-first pages render FIFO.
-  const prepended = entries.length > 0 ? [...entries].reverse().map((e) => e.message) : [];
-  const nextMessages = prepended.length > 0 ? [...prepended, ...base] : base;
+  const prepended = [...entries].reverse().map((e) => e.message);
+  const nextMessages = [...prepended, ...base];
   const nextChat = patchChatWithLane(page.chat, lane);
   if (
     nextChat === page.chat &&

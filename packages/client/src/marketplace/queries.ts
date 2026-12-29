@@ -43,6 +43,42 @@ export function useMarketplaceBotPublishPreview(orgId: string, agentId: string |
   );
 }
 
+const isAgentDetailKey = (queryKey: readonly unknown[]) => queryKey[4] === "detail";
+const isAgentSyncKey = (queryKey: readonly unknown[]) => queryKey[4] === "detail" || queryKey[4] === "memory";
+const isOrgSyncSkillKey = (queryKey: readonly unknown[]) =>
+  queryKey.length === 3 || queryKey[3] === "one" || queryKey[3] === "agent";
+
+export function invalidateMarketplaceSkillImport(qc: QueryClient, orgId: string, touchedAgentIds: Iterable<string>) {
+  void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+  for (const agentId of touchedAgentIds) {
+    void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId), exact: true });
+  }
+}
+
+export function invalidateMarketplaceListingChange(qc: QueryClient, orgId: string) {
+  void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.agentPages(orgId), predicate: (q) => isAgentDetailKey(q.queryKey) });
+}
+
+export function invalidateMarketplaceOrgSync(qc: QueryClient, orgId: string) {
+  void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.agentPages(orgId), predicate: (q) => isAgentSyncKey(q.queryKey) });
+  void qc.invalidateQueries({ queryKey: keys.skills(orgId), predicate: (q) => isOrgSyncSkillKey(q.queryKey) });
+}
+
+export function invalidateMarketplaceSkillAutoUpdate(qc: QueryClient, orgId: string, skillId: string) {
+  void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+  void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId), exact: true });
+}
+
 export function useImportMarketplaceBot(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
@@ -50,10 +86,10 @@ export function useImportMarketplaceBot(orgId: string) {
       api.marketplace.importBot(orgId, itemId, input),
     onSuccess: (result) => {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, result.agent.id) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, result.agent.id), exact: true });
     },
   }));
 }
@@ -64,16 +100,14 @@ export function useInstallMarketplaceOperation(orgId: string) {
     meta: { silent: true },
     mutationFn: ({ itemId, input }: { itemId: string; input: InstallMarketplaceOperationInput }) =>
       api.marketplace.installOperation(orgId, itemId, input),
-    onSuccess: () =>
-      invalidate(
-        qc,
-        keys.marketplace(orgId),
-        keys.agents(orgId),
-        keys.team(orgId),
-        keys.skills(orgId),
-        keys.routines(orgId),
-        keys.sidebarView(orgId),
-      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.sidebarView(orgId) });
+    },
   }));
 }
 
@@ -83,15 +117,12 @@ export function useImportMarketplaceSkill(orgId: string) {
     mutationFn: ({ itemId, input }: { itemId: string; input?: ImportMarketplaceSkillInput }) =>
       api.marketplace.importSkill(orgId, itemId, input),
     onSuccess: (result, variables) => {
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.team(orgId), keys.skills(orgId));
       const touched = new Set([
         ...(variables.input?.agentIds ?? []),
         ...result.assignedAgentIds,
         ...result.alreadyAssignedAgentIds,
       ]);
-      for (const agentId of touched) {
-        invalidate(qc, keys.agentSkills(orgId, agentId));
-      }
+      invalidateMarketplaceSkillImport(qc, orgId, touched);
     },
   }));
 }
@@ -116,8 +147,7 @@ export function useDeleteMarketplaceListing(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (listingId: string) => api.marketplace.deleteListing(orgId, listingId),
-    onSuccess: () =>
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.skills(orgId), keys.agentPages(orgId)),
+    onSuccess: () => invalidateMarketplaceListingChange(qc, orgId),
   }));
 }
 
@@ -135,8 +165,7 @@ export function usePublishMarketplaceVersion(orgId: string) {
     meta: { silent: true },
     mutationFn: ({ listingId, input }: { listingId: string; input?: PublishMarketplaceVersionInput }) =>
       api.marketplace.publishVersion(orgId, listingId, input),
-    onSuccess: () =>
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.skills(orgId), keys.agentPages(orgId)),
+    onSuccess: () => invalidateMarketplaceListingChange(qc, orgId),
   }));
 }
 
@@ -144,17 +173,15 @@ export function useSyncMarketplaceAgent(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (agentId: string) => api.marketplace.syncAgent(orgId, agentId),
-    onSuccess: (_res, agentId) =>
-      invalidate(
-        qc,
-        keys.marketplace(orgId),
-        keys.agents(orgId),
-        keys.team(orgId),
-        keys.agentDetail(orgId, agentId),
-        keys.memory(orgId, agentId),
-        keys.skills(orgId),
-        keys.agentSkills(orgId, agentId),
-      ),
+    onSuccess: (_res, agentId) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId), exact: true });
+    },
   }));
 }
 
@@ -162,15 +189,13 @@ export function useSyncMarketplaceSkill(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (skillId: string) => api.marketplace.syncSkill(orgId, skillId),
-    onSuccess: (_res, skillId) =>
-      invalidate(
-        qc,
-        keys.marketplace(orgId),
-        keys.skills(orgId),
-        keys.skill(orgId, skillId),
-        keys.agents(orgId),
-        keys.team(orgId),
-      ),
+    onSuccess: (_res, skillId) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+    },
   }));
 }
 
@@ -178,15 +203,7 @@ export function useSyncMarketplaceOrg(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: () => api.marketplace.syncAll(orgId),
-    onSuccess: () =>
-      invalidate(
-        qc,
-        keys.marketplace(orgId),
-        keys.agents(orgId),
-        keys.team(orgId),
-        keys.agentPages(orgId),
-        keys.skills(orgId),
-      ),
+    onSuccess: () => invalidateMarketplaceOrgSync(qc, orgId),
   }));
 }
 
@@ -195,8 +212,11 @@ export function useSetMarketplaceAgentAutoUpdate(orgId: string) {
     meta: { silent: true },
     mutationFn: ({ agentId, autoUpdate }: { agentId: string; autoUpdate: boolean }) =>
       api.marketplace.setAgentAutoUpdate(orgId, agentId, autoUpdate),
-    onSuccess: (_res, { agentId }) =>
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.agentDetail(orgId, agentId)),
+    onSuccess: (_res, { agentId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId), exact: true });
+    },
   }));
 }
 
@@ -205,8 +225,7 @@ export function useSetMarketplaceSkillAutoUpdate(orgId: string) {
     meta: { silent: true },
     mutationFn: ({ skillId, autoUpdate }: { skillId: string; autoUpdate: boolean }) =>
       api.marketplace.setSkillAutoUpdate(orgId, skillId, autoUpdate),
-    onSuccess: (_res, { skillId }) =>
-      invalidate(qc, keys.marketplace(orgId), keys.skills(orgId), keys.skill(orgId, skillId)),
+    onSuccess: (_res, { skillId }) => invalidateMarketplaceSkillAutoUpdate(qc, orgId, skillId),
   }));
 }
 
@@ -275,8 +294,12 @@ export function useImportSharedMarketplace() {
       shareId: string;
       input?: ImportSharedMarketplaceItemInput;
     }) => api.marketplace.importShared(orgId, shareId, input),
-    onSuccess: (_result, { orgId }) =>
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.team(orgId), keys.skills(orgId)),
+    onSuccess: (_result, { orgId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+    },
   }));
 }
 
@@ -302,7 +325,11 @@ export function useImportPublicMarketplace() {
       await api.marketplace.importSkill(orgId, itemId, { locale });
       return { kind: "skill" };
     },
-    onSuccess: (_result, { orgId }) =>
-      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.team(orgId), keys.skills(orgId)),
+    onSuccess: (_result, { orgId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId), exact: true });
+    },
   }));
 }

@@ -62,11 +62,25 @@ export function settingsNav<T extends { id: string }>(
   short: readonly string[],
   parts: SettingsParts = SETTINGS_PARTS,
 ): { main: T[]; advanced: T[] } {
-  const ids = new Set(open.map((s) => s.id));
-  return {
-    main: short.flatMap((id) => open.filter((s) => s.id === id)),
-    advanced: open.filter((s) => !short.includes(s.id) && settingsEntry(s.id, ids, short, parts) === s.id),
-  };
+  const byId = new Map<string, T>();
+  for (let i = 0; i < open.length; i++) {
+    const item = open[i] as T;
+    byId.set(item.id, item);
+  }
+  const shortSet = new Set(short);
+  const main: T[] = [];
+  for (let i = 0; i < short.length; i++) {
+    const item = byId.get(short[i] as string);
+    if (item) main.push(item);
+  }
+  const advanced: T[] = [];
+  for (let i = 0; i < open.length; i++) {
+    const item = open[i] as T;
+    if (shortSet.has(item.id)) continue;
+    const host = parts[item.id];
+    if (!host || host === item.id || !byId.has(host)) advanced.push(item);
+  }
+  return { main, advanced };
 }
 
 /**
@@ -80,6 +94,13 @@ export function settingsTabs(
   parts: SettingsParts = SETTINGS_PARTS,
 ): string[] {
   const ids = new Set(open);
-  const held = open.filter((id) => id !== entry && id !== "billing" && settingsEntry(id, ids, short, parts) === entry);
+  const shortSet = new Set(short);
+  const held: string[] = [];
+  for (let i = 0; i < open.length; i++) {
+    const id = open[i] as string;
+    if (id === entry || id === "billing" || shortSet.has(id)) continue;
+    const host = parts[id];
+    if (host === entry && ids.has(host)) held.push(id);
+  }
   return held.length > 0 ? [entry, ...held] : [];
 }

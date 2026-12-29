@@ -80,16 +80,38 @@ export const WIDGET_ICONS: Readonly<Record<HomeWidget, string>> = {
  * Drive's files they made. `now` is the day it is read.
  */
 export function weekBars(dates: readonly (string | null | undefined)[], now: Date): number[] {
-  const bars = [0, 0, 0, 0, 0, 0, 0];
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const DAY = 86_400_000;
-  for (const d of dates) {
+  const bars: [number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0];
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d0 = now.getDate();
+  const b0 = new Date(y, m, d0 - 6).getTime();
+  const b1 = new Date(y, m, d0 - 5).getTime();
+  const b2 = new Date(y, m, d0 - 4).getTime();
+  const b3 = new Date(y, m, d0 - 3).getTime();
+  const b4 = new Date(y, m, d0 - 2).getTime();
+  const b5 = new Date(y, m, d0 - 1).getTime();
+  const b6 = new Date(y, m, d0).getTime();
+  const b7 = new Date(y, m, d0 + 1).getTime();
+  const minIso = new Date(b0).toISOString();
+  const maxIso = new Date(b7).toISOString();
+  const isoCutoff = minIso.length === 24 && maxIso.length === 24;
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i];
     if (!d) continue;
-    const t = new Date(d);
-    if (Number.isNaN(t.getTime())) continue;
-    const day = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-    const ago = Math.round((today - day) / DAY);
-    if (ago >= 0 && ago < 7) bars[6 - ago] = (bars[6 - ago] ?? 0) + 1;
+    // Fast-reject canonical UTC ISO timestamps (`YYYY-MM-DDTHH:mm:ss.sssZ`) outside the 7-day window before Date.parse.
+    if (
+      isoCutoff &&
+      d.length === 24 &&
+      d.charCodeAt(23) === 90 &&
+      d.charCodeAt(10) === 84 &&
+      (d < minIso || d >= maxIso)
+    ) {
+      continue;
+    }
+    const ms = Date.parse(d);
+    if (!(ms >= b0 && ms < b7)) continue;
+    const slot = ms < b3 ? (ms < b1 ? 0 : ms < b2 ? 1 : 2) : ms < b5 ? (ms < b4 ? 3 : 4) : ms < b6 ? 5 : 6;
+    bars[slot]++;
   }
   return bars;
 }

@@ -1,5 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { agendaRange, withDone, withMoves } from "../lib/agenda";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -41,6 +41,20 @@ async function writeNow(qc: QueryClient, orgId: string, change: (data: Agenda) =
   qc.setQueriesData<Agenda>({ queryKey: keys.agenda(orgId) }, (data) => data && change(data));
 }
 
+/** Invalidates only the issue queries affected by an agenda mutation, sparing columns, projects, consultations, and unrelated tasks. */
+export function invalidateAgendaIssues(qc: QueryClient, orgId: string, touchedIds?: ReadonlySet<string> | null) {
+  void qc.invalidateQueries({
+    queryKey: keys.issues(orgId),
+    predicate: (q) => {
+      const part = q.queryKey[3];
+      if (part === "list" || part === "unread" || part === "agenda") return true;
+      if (part !== "one" || !touchedIds || touchedIds.size === 0) return false;
+      const cachedId = (q.state.data as { id?: string } | undefined)?.id;
+      return cachedId === undefined || touchedIds.has(cachedId);
+    },
+  });
+}
+
 /**
  * What the Agenda changes. Every one shows at once; the server's days are read again only after the last of a burst,
  * so an answer to the first never puts back what the second just moved. A refusal reads them again too, which undoes it.
@@ -49,34 +63,40 @@ export function useAgendaActions(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const mutationKey = MUTATION(orgId);
-  const settled = () => {
+  const pendingIds = useRef(new Set<string>());
+  const settled = (touched?: readonly string[]) => {
+    if (touched) {
+      for (const id of touched) pendingIds.current.add(id);
+    }
     if (qc.isMutating({ mutationKey }) > 1) return;
+    const ids = pendingIds.current.size > 0 ? new Set(pendingIds.current) : null;
+    pendingIds.current.clear();
     void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
-    void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    invalidateAgendaIssues(qc, orgId, ids);
   };
   const plan = useMutation({
     mutationKey,
     mutationFn: (moves: AgendaMove[]) => api.agenda.plan(orgId, moves),
     onMutate: (moves) => writeNow(qc, orgId, (data) => withMoves(data, moves)),
-    onSettled: settled,
+    onSettled: (_data, _error, moves) => settled(moves.map((m) => m.issueId)),
   });
   const finish = useMutation({
     mutationKey,
     mutationFn: ({ task, done }: { task: AgendaTask; done: boolean }) =>
       api.issues.update(orgId, task.id, { status: done ? "done" : task.status === "done" ? "todo" : task.status }),
     onMutate: ({ task, done }) => writeNow(qc, orgId, (data) => withDone(data, task.id, done, new Date())),
-    onSettled: settled,
+    onSettled: (_data, _error, { task }) => settled([task.id]),
   });
   const create = useMutation({
     mutationKey,
     mutationFn: (input: AgendaTaskInput) => api.agenda.create(orgId, input),
-    onSettled: settled,
+    onSettled: () => settled(),
   });
   const remove = useMutation({
     mutationKey,
     mutationFn: (id: string) => api.issues.delete(orgId, id),
     onMutate: (id) => writeNow(qc, orgId, (data) => ({ ...data, tasks: data.tasks.filter((t) => t.id !== id) })),
-    onSettled: settled,
+    onSettled: (_data, _error, id) => settled([id]),
   });
   const stopRepeat = useMutation({
     mutationKey,
@@ -86,7 +106,7 @@ export function useAgendaActions(orgId: string) {
         ...data,
         tasks: data.tasks.map((t) => (t.id === id ? { ...t, repeat: null } : t)),
       })),
-    onSettled: settled,
+    onSettled: (_data, _error, id) => settled([id]),
   });
   // `give`: an agent takes the task, and takes it back to the person ("Desfazer"): its run stops, the person has it.
   const give = useMutation({
@@ -112,7 +132,7 @@ export function useAgendaActions(orgId: string) {
           ...data.team.filter((i) => i.id !== task.id),
         ],
       })),
-    onSettled: settled,
+    onSettled: (_data, _error, { task }) => settled([task.id]),
   });
   const takeBack = useMutation({
     mutationKey,
@@ -121,7 +141,7 @@ export function useAgendaActions(orgId: string) {
       if (team?.runId) await api.agents.cancelRun(orgId, team.runId);
       await api.issues.update(orgId, task.id, { assignees: task.assignees, status: task.status });
     },
-    onSettled: settled,
+    onSettled: (_data, _error, task) => settled([task.id]),
   });
   return useMemo(
     () => ({

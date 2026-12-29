@@ -1,5 +1,11 @@
 import type { AnswerCard, AnswerSource } from "@dougbot/ui/answer/cards";
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /**
  * Rich answers in the apps (docs/adr/doug-0054-rich-answers.md): a reply's cards and sources from its message
  * (`meta.cards`, `meta.sources`) or its live run (`agent.draft`), and where their pictures and map tiles load from:
@@ -27,12 +33,12 @@ export function answerSourcesOf(meta: Record<string, unknown> | null | undefined
 /** A card's picture, through the server. */
 export function answerPictureUrl(orgId: string, runId: string, cardId: string, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}/cards/${encodeURIComponent(cardId)}/picture`;
-  return `${base.replace(/\/+$/, "")}${path}`;
+  return `${stripTrailingSlashes(base)}${path}`;
 }
 
 /** A map tile, through the server. */
 export function mapTileUrl(orgId: string, z: number, x: number, y: number, base = "") {
-  return `${base.replace(/\/+$/, "")}/api/app/organizations/${encodeURIComponent(orgId)}/map-tiles/${z}/${x}/${y}.png`;
+  return `${stripTrailingSlashes(base)}/api/app/organizations/${encodeURIComponent(orgId)}/map-tiles/${z}/${x}/${y}.png`;
 }
 
 /** Whether a card may have a picture to ask for: its own, or its page's. */

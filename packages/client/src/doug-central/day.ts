@@ -40,10 +40,19 @@ export const completeDougCentralTaskMutation = (api: ApiClient, qc: QueryClient)
   mutationOptions({
     meta: { silent: true },
     mutationFn: (task: DougCentralTaskRef) => dayApi(api).completeTask(task),
-    onSettled: async (_data, _error, { orgId }) => {
+    onSettled: async (_data, _error, { orgId, id }) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: days }),
-        qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
+        qc.invalidateQueries({
+          queryKey: keys.issues(orgId),
+          predicate: (q) => {
+            const part = q.queryKey[3];
+            if (part === "list" || part === "unread" || part === "agenda") return true;
+            if (part !== "one") return false;
+            const cachedId = (q.state.data as { id?: string } | undefined)?.id;
+            return cachedId === undefined || cachedId === id;
+          },
+        }),
         qc.invalidateQueries({ queryKey: keys.calendar(orgId) }),
       ]);
     },

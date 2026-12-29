@@ -403,9 +403,9 @@ export function createBrowserLiveConnection(options: BrowserLiveOptions): Browse
       watch();
     },
     handleMessage(raw) {
-      if (closed) return;
+      if (closed || !isObject(raw) || raw.agentId !== agentId) return;
       const m = parseBrowserLiveMessage(raw);
-      if (!m || m.agentId !== agentId) return;
+      if (!m) return;
       switch (m.type) {
         // The view works (a closed browser opened meanwhile, say): a pending retry would only restart it.
         case "browser.frame":
