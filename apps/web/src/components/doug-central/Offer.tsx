@@ -11,19 +11,10 @@ import "./entry.css";
 /** Closed with × or Esc: not asked again in this tab, but not a "no" either (only "Agora não" is). */
 const SKIPPED_KEY = "dougbot:doug-central-offer-skipped";
 
-/** Cached dismissal for this tab, reset automatically whenever `sessionStorage` is empty or cleared. */
-let skippedInTab = false;
-
 function skippedThisSession(): boolean {
   try {
-    if (sessionStorage.length === 0) {
-      skippedInTab = false;
-      return false;
-    }
-    if (skippedInTab) return true;
-    const skipped = sessionStorage.getItem(SKIPPED_KEY) === "1";
-    if (skipped) skippedInTab = true;
-    return skipped;
+    if (sessionStorage.length === 0) return false;
+    return sessionStorage.getItem(SKIPPED_KEY) === "1";
   } catch {
     return false;
   }
@@ -31,9 +22,8 @@ function skippedThisSession(): boolean {
 
 function markOfferSkipped(): void {
   try {
-    if (skippedInTab && sessionStorage.length > 0) return;
+    if (sessionStorage.length > 0 && sessionStorage.getItem(SKIPPED_KEY) === "1") return;
     sessionStorage.setItem(SKIPPED_KEY, "1");
-    skippedInTab = true;
   } catch {}
 }
 

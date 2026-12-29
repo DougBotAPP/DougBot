@@ -25,6 +25,7 @@ import {
 } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import { ChangeRows, DocPicture } from "@/components/ApprovalChanges";
@@ -318,31 +319,57 @@ describe("useDmTabs subscriber-scoped storage cache and parity", () => {
 describe("Doug Central workspace Map lookups", () => {
   test("DispatchResults resolves all workspaces in O(R+W) with exact first-match parity", () => {
     const workspaces = makeWorkspaces(50);
+    const first = workspaces[0];
+    const last = workspaces[49];
+    if (!first?.doug || !last?.doug) throw new Error("missing fixture workspaces");
+    workspaces[0] = { ...first, name: "Acme", doug: { ...first.doug, name: "Doug" } };
+    workspaces[49] = { ...last, name: "Gama", doug: { ...last.doug, name: "Doug" } };
     // Duplicate orgId verifies first-match parity with Array.prototype.find.
     const dup = { ...workspaces[0], name: "Duplicate Shadow" } as CentralWorkspace;
     const withDup = [...workspaces, dup];
     const results: DougCentralSendResult[] = [
       { orgId: "org-0", ok: true, channelId: "ch-0", messageId: "m-0" },
-      { orgId: "org-49", ok: false, code: "doug_central.not_member", message: "no" },
+      { orgId: "org-49", ok: true, channelId: "ch-49", messageId: "m-49" },
     ];
     const opened: string[] = [];
     const { container } = render(
       <I18nextProvider i18n={i18n}>
-        <DispatchResults
-          shown={{ body: "Check status", results }}
-          workspaces={withDup}
-          onOpenChat={(id) => opened.push(id)}
-          onClose={() => {}}
-        />
+        <div className="dgc">
+          <div className="dgc__page">
+            <DispatchResults
+              shown={{ body: "Check status", results }}
+              workspaces={withDup}
+              onOpenChat={(id) => opened.push(id)}
+              onClose={() => {}}
+            />
+          </div>
+        </div>
       </I18nextProvider>,
     );
     const items = [...container.querySelectorAll(".dgc-result")];
     expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toContain("Workspace 0");
+    expect(items[0]?.textContent).toContain("Acme");
     expect(items[0]?.textContent).not.toContain("Duplicate Shadow");
-    expect(items[1]?.textContent).toContain("Workspace 49");
+    expect(items[1]?.textContent).toContain("Gama");
     fireEvent.click(within(items[0] as HTMLElement).getByRole("button"));
     expect(opened).toEqual(["org-0"]);
+
+    // Also verify non-ok dispatch rows resolve workspace metadata from the orgId Map.
+    const failedHtml = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <DispatchResults
+          shown={{
+            body: "Check status",
+            results: [{ orgId: "org-49", ok: false, code: "doug_central.not_member", message: "no" }],
+          }}
+          workspaces={withDup}
+          onOpenChat={() => {}}
+          onClose={() => {}}
+        />
+      </I18nextProvider>,
+    );
+    expect(failedHtml).toContain("Gama");
+    expect(failedHtml).not.toContain("Duplicate Shadow");
   });
 
   test("DecisionDialogs resolves workspace metadata for decide and delegate sheets via Map", () => {
@@ -449,22 +476,28 @@ describe("5 storage helpers: caching, write skipping, and clear() safety", () =>
     }
   });
 
-  test("DougCentralOfferHost caches positive dismissal and resets cleanly on sessionStorage.clear()", () => {
+  test("DougCentralOfferHost reads storage once per mount, skips empty storage, and never stales after clear()", () => {
     const ss = wrapStorage("sessionStorage");
     try {
       sessionStorage.setItem("dougbot:doug-central-offer-skipped", "1");
-      for (let i = 0; i < 100; i++) {
-        const v = render(<DougCentralOfferHost workspaces={3} />);
-        expect(v.container.innerHTML).toBe("");
-        v.unmount();
-      }
+      const v = render(<DougCentralOfferHost workspaces={3} />);
+      expect(v.container.innerHTML).toBe("");
+      for (let i = 0; i < 100; i++) v.rerender(<DougCentralOfferHost workspaces={3 + (i % 2)} />);
+      expect(v.container.innerHTML).toBe("");
       expect(ss.counts.get).toBe(1);
+      v.unmount();
 
-      // Clearing sessionStorage resets the cached dismissal flag and hits the empty-storage fast path.
+      // Clearing sessionStorage hits the empty-storage fast path with zero getItem calls.
       sessionStorage.clear();
       ss.counts.get = 0;
       expect(() => render(<DougCentralOfferHost workspaces={3} />)).toThrow();
       expect(ss.counts.get).toBe(0);
+
+      // Adding an unrelated key after clear() never produces a stale skipped=true result.
+      sessionStorage.setItem("unrelated-key", "1");
+      ss.counts.get = 0;
+      expect(() => render(<DougCentralOfferHost workspaces={3} />)).toThrow();
+      expect(ss.counts.get).toBeGreaterThanOrEqual(1);
     } finally {
       ss.restore();
     }
