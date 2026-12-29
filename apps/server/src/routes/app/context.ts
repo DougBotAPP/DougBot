@@ -6,6 +6,8 @@ import {
   type ArtifactDeps,
   asPersonRequest,
   type ConnectorTriggerDeps,
+  caches,
+  cachesEnabled,
   closedRefusal,
   composioConnectorsOf,
   connectOverHttp,
@@ -13,6 +15,7 @@ import {
   type DougWallet,
   ForbiddenError,
   getMembership,
+  type Membership,
   MisconfiguredError,
   OrgDeletingError,
   orgStanding,
@@ -20,6 +23,7 @@ import {
   type RoutineHookDeps,
   requireAgentDetails,
   type WhatsAppHearDeps,
+  type WorkspaceStanding,
   withComposio,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
@@ -366,12 +370,32 @@ export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
       return next();
     // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
     if (OPEN_WHILE_DELETING.test(c.req.path)) return next();
-    const refusal = closedRefusal(await orgStanding(deps.db, orgId));
+    const user = c.get("user");
+    let standing: WorkspaceStanding | undefined = cachesEnabled()
+      ? ((caches.standing.get(`${orgId}:`) as WorkspaceStanding | undefined) ??
+        (user ? (caches.membership.get(`${orgId}:${user.id}`) as Membership | undefined)?.standing : undefined))
+      : undefined;
+    let loadedMembership: Membership | null | undefined;
+    if (!standing) {
+      if (cachesEnabled() && user) {
+        // When `requireSession` has already run and caches are on, loading membership once warms both
+        // `caches.membership` (reused by the route's permission check) and `caches.standing` (reused downstream).
+        loadedMembership = await getMembership(deps.db, user.id, orgId);
+        // Non-members are left to the route (which returns its own refusal without revealing deletion state).
+        if (!loadedMembership) return next();
+        standing = loadedMembership.standing ?? (await orgStanding(deps.db, orgId));
+      } else {
+        standing = await orgStanding(deps.db, orgId);
+      }
+    }
+    const refusal = closedRefusal(standing);
     if (!(refusal instanceof OrgDeletingError)) return next();
     return session(c, async () => {
       const me = c.get("user").id;
       const leaving = c.req.method === "DELETE" && c.req.path.endsWith(`/members/${me}`);
-      if (leaving || !(await getMembership(deps.db, me, orgId))) return next();
+      if (leaving) return next();
+      const membership = loadedMembership !== undefined ? loadedMembership : await getMembership(deps.db, me, orgId);
+      if (!membership) return next();
       throw refusal;
     });
   });

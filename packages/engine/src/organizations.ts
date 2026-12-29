@@ -66,7 +66,7 @@ import { followWorkspaceName } from "./machine-provisioning";
 import { addressDomain } from "./mail/text";
 import { recordOperatorEvent } from "./operator-events";
 import { enqueue } from "./outbox";
-import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } from "./permissions";
+import { MEMBER_ROLES_LATERAL_COLUMNS, memberRolesLateral, type Permission, resolvePermissions } from "./permissions";
 import { settlePlansOfOwners } from "./plan-access";
 import { ensureRightHand, followOwner } from "./right-hand";
 import { queueWelcome } from "./right-hand-welcome";
@@ -182,11 +182,11 @@ export const MEMBER_ROLE_IDS = sql<
 >`coalesce((select array_agg(mr.role_id::text) from organization_member_roles mr
     where mr.org_id = ${organizationMembers.orgId} and mr.user_id = ${organizationMembers.userId}), '{}'::text[])`;
 
-const ROLE_COLUMNS = {
-  keys: memberKeysSql({ orgId: organizationMembers.orgId, userId: organizationMembers.userId }),
-  rank: memberRankSql({ orgId: organizationMembers.orgId, userId: organizationMembers.userId }),
-  roleIds: MEMBER_ROLE_IDS,
-};
+const MEMBER_ROLES_JOIN = memberRolesLateral({
+  orgId: organizationMembers.orgId,
+  userId: organizationMembers.userId,
+  role: organizationMembers.role,
+});
 
 export async function listMemberships(
   db: Database,
@@ -218,22 +218,31 @@ export async function listMemberships(
       mode: schema.organizationSettings.mode,
       hiddenTools: schema.organizationSettings.hiddenTools,
       projectManagement: schema.organizationSettings.projectManagement,
-      ...ROLE_COLUMNS,
+      ...MEMBER_ROLES_LATERAL_COLUMNS,
     })
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
+    .leftJoinLateral(MEMBER_ROLES_JOIN, sql`true`)
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
     .orderBy(...sort);
-  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
-    ...withPermissions(row),
-    hiddenTools: hiddenToolsOf(hiddenTools),
-    projectManagement: projectManagement ?? true,
-    chatPrefs: chatPrefsOf(chatPrefs),
-    mode: isWorkspaceMode(mode) ? mode : "team",
-    start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
-  }));
+  const memberships = rows.map(
+    ({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
+      ...withPermissions(row),
+      hiddenTools: hiddenToolsOf(hiddenTools),
+      projectManagement: projectManagement ?? true,
+      chatPrefs: chatPrefsOf(chatPrefs),
+      mode: isWorkspaceMode(mode) ? mode : "team",
+      start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
+    }),
+  );
+  if (cachesEnabled() && !("rollback" in db)) {
+    for (const m of memberships) {
+      if (m.standing) caches.standing.set(`${m.orgId}:`, m.standing);
+    }
+  }
+  return memberships;
 }
 
 /**
@@ -246,18 +255,21 @@ export async function getMembership(
   orgId: string,
   options: { includeBlocked?: boolean } = {},
 ): Promise<Membership | null> {
+  let loaded = false;
   const load = async () => {
+    loaded = true;
     const [row] = await db
       .select({
         orgId: organizations.id,
         orgName: organizations.name,
         role: organizationMembers.role,
         standing: STANDING_COLUMNS,
-        ...ROLE_COLUMNS,
+        ...MEMBER_ROLES_LATERAL_COLUMNS,
       })
       .from(organizationMembers)
       .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
       .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .leftJoinLateral(MEMBER_ROLES_JOIN, sql`true`)
       .where(
         and(
           eq(organizationMembers.userId, userId),
@@ -269,7 +281,12 @@ export async function getMembership(
   };
   // `includeBlocked` reads come before acting on the person, and a transaction's read may never commit: both fresh.
   if (options.includeBlocked || "rollback" in db) return load();
-  return (await caches.membership.getOrLoad(`${orgId}:${userId}`, load, (m) => m !== null)) as Membership | null;
+  const key = `${orgId}:${userId}`;
+  const membership = (await caches.membership.getOrLoad(key, load, (m) => m !== null)) as Membership | null;
+  if (loaded && cachesEnabled() && membership?.standing && caches.membership.get(key) === membership) {
+    caches.standing.set(`${orgId}:`, membership.standing);
+  }
+  return membership;
 }
 
 /**

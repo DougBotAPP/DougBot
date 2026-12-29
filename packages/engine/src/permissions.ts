@@ -199,6 +199,51 @@ export const memberRankSql = ({ orgId, userId }: { orgId: unknown; userId: unkno
   where r.org_id = ${qualified(orgId)} and mr.user_id = ${qualified(userId)} and r.kind = 'custom')`;
 
 /**
+ * Single-pass lateral join returning a member's permission keys, highest custom role rank, and assigned role ids
+ * (`member_roles.keys`, `member_roles.rank`, `member_roles.role_ids`) for `getMembership` and `listMemberships`.
+ * Scans `organization_member_roles` once per row and short-circuits `keys` and `rank` (skipping `org_roles`) for
+ * workspace owners while preserving their exact `role_ids`.
+ */
+export function memberRolesLateral({ orgId, userId, role }: { orgId: unknown; userId: unknown; role: unknown }) {
+  const m = { orgId: qualified(orgId), userId: qualified(userId), role: qualified(role) };
+  return sql`(
+    with assigned as (
+      select mr.role_id, r.position, r.permissions
+      from organization_member_roles mr
+      left join org_roles r
+        on ${m.role} <> 'owner'
+       and r.org_id = mr.org_id
+       and r.id = mr.role_id
+       and r.kind = 'custom'
+      where mr.org_id = ${m.orgId}
+        and mr.user_id = ${m.userId}
+    )
+    select
+      case when ${m.role} = 'owner' then '{}'::text[]
+      else coalesce(
+        (select array_agg(k) from (
+          select unnest(a.permissions) as k from assigned a where a.permissions is not null
+          union all
+          select unnest(e.permissions) as k from org_roles e
+          where e.org_id = ${m.orgId} and e.kind = 'everyone'
+        ) p),
+        '{}'::text[]
+      ) end as keys,
+      case when ${m.role} = 'owner' then null::int
+      else min(assigned.position) end as rank,
+      coalesce(array_agg(assigned.role_id::text), '{}'::text[]) as role_ids
+    from assigned
+  ) as member_roles`;
+}
+
+/** Selected columns exposed by `memberRolesLateral`. */
+export const MEMBER_ROLES_LATERAL_COLUMNS = {
+  keys: sql<string[]>`member_roles.keys`,
+  rank: sql<number | null>`member_roles.rank`,
+  roleIds: sql<string[]>`member_roles.role_ids`,
+};
+
+/**
  * Whether the member `userId` of `orgId` may `permission`, as a SQL condition: an owner, or a role of theirs (or
  * `everyone`) holding the key or `administrator`. For checks inside one statement (the message insert's runs,
  * lists of who may decide).
