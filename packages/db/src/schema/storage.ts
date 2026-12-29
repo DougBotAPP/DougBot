@@ -339,7 +339,11 @@ export const artifactVersions = pgTable(
     runId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.artifactId, t.version), index().on(t.orgId, t.storageConfigId)],
+  (t) => [
+    unique().on(t.artifactId, t.version),
+    index().on(t.orgId, t.storageConfigId),
+    index("artifact_versions_run_id_idx").on(t.runId).where(sql`${t.runId} is not null`),
+  ],
 );
 
 /**

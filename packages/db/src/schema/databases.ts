@@ -53,7 +53,10 @@ export const dbConnections = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId)],
+  (t) => [
+    index().on(t.orgId),
+    index("db_connections_created_by_user_id_idx").on(t.createdByUserId).where(sql`${t.createdByUserId} is not null`),
+  ],
 );
 
 /**
@@ -79,7 +82,11 @@ export const dbAgentPolicies = pgTable(
     updatedByUserId: text(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.agentId, t.connectionId] }), index().on(t.orgId)],
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.connectionId] }),
+    index().on(t.orgId),
+    index("db_agent_policies_connection_id_idx").on(t.connectionId),
+  ],
 );
 
 /** Every query an agent ran (the daily cap; audit). The rows it returned are never stored. */
@@ -106,5 +113,9 @@ export const dbQueries = pgTable(
     error: text(),
     ranAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.agentId, t.connectionId, t.ranAt), index().on(t.orgId)],
+  (t) => [
+    index().on(t.agentId, t.connectionId, t.ranAt),
+    index().on(t.orgId),
+    index("db_queries_connection_id_idx").on(t.connectionId),
+  ],
 );

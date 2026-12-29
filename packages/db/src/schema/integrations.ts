@@ -41,7 +41,11 @@ export const integrationApps = pgTable(
     /** Bumped at most once a minute. */
     lastUsedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId), check("integration_apps_name", sql`char_length(${t.name}) between 1 and 64`)],
+  (t) => [
+    index().on(t.orgId),
+    index("integration_apps_created_by_user_id_idx").on(t.createdByUserId).where(sql`${t.createdByUserId} is not null`),
+    check("integration_apps_name", sql`char_length(${t.name}) between 1 and 64`),
+  ],
 );
 
 /** The channels an app reads (agents' replies come back to it) and, with `can_post`, posts in. */
@@ -62,5 +66,6 @@ export const integrationAppChannels = pgTable(
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
     // An agent's message looks up the apps that read its channel (the webhook's outbox row).
     index().on(t.channelId),
+    index("integration_app_channels_org_id_idx").on(t.orgId),
   ],
 );

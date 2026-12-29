@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
@@ -52,5 +53,12 @@ export const signatureRequests = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     endedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId, t.state), index().on(t.runId)],
+  (t) => [
+    index().on(t.orgId, t.state),
+    index().on(t.runId),
+    index("signature_requests_agent_id_idx").on(t.agentId),
+    index("signature_requests_requested_for_user_id_idx")
+      .on(t.requestedForUserId)
+      .where(sql`${t.requestedForUserId} is not null`),
+  ],
 );

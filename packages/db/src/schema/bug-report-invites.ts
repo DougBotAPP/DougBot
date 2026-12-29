@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -26,5 +27,8 @@ export const bugReportInvites = pgTable(
     /** When the person who used it last opened `/reportabug` (at most every five minutes). */
     lastSeenAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId)],
+  (t) => [
+    index().on(t.orgId),
+    index("bug_report_invites_user_org_idx").on(t.usedByUserId, t.orgId).where(sql`${t.usedByUserId} is not null`),
+  ],
 );
