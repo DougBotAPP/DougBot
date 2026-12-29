@@ -658,4 +658,39 @@ describe("live file connection", () => {
     await step(LIVE_BACKOFF_MS[0] as number);
     expect(a.connection.state.status).toBe("live");
   });
+
+  test("offline bursts exceeding 1 MiB compact into <=256 KiB chunks and sync on reconnect without too_large", async () => {
+    const { server, join, step } = setup();
+    const a = join();
+    await step();
+    server.offline = true;
+    server.closeSockets(FILE, 1006);
+    await step();
+    expect(a.connection.state.status).toBe("offline");
+
+    // 4,500 offline edits totaling >1.3 MiB triggers both level-1 and level-2 compaction.
+    const map = a.doc.getMap<string>("cells");
+    const payload = "p".repeat(280);
+    for (let i = 0; i < 4500; i++) {
+      map.set(`K${i}`, `${payload}_${i}`);
+    }
+    expect(a.connection.state.unsent).toBe(true);
+    const totalUnsent = a.connection.unsentUpdate();
+    expect(totalUnsent).not.toBeNull();
+    expect((totalUnsent as Uint8Array).byteLength).toBeGreaterThan(LIVE_MAX_FRAME_BYTES);
+
+    // Reconnect: step 2 exceeds 1 MiB, so flush sends the size-capped chunks cleanly with zero too_large error.
+    server.offline = false;
+    await step(LIVE_BACKOFF_MS[0] as number);
+    await step(10_000);
+    expect(a.errors).toEqual([]);
+    expect(a.connection.state.status).toBe("live");
+    expect(a.connection.state.error).toBeNull();
+    expect(a.connection.state.unsent).toBe(false);
+    const synced = cells(server.file(FILE).doc);
+    expect(synced.K0).toBe(`${payload}_0`);
+    expect(synced.K2250).toBe(`${payload}_2250`);
+    expect(synced.K4499).toBe(`${payload}_4499`);
+    expect(Object.keys(synced)).toHaveLength(4501);
+  });
 });

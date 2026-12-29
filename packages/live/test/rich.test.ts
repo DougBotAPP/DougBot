@@ -316,6 +316,35 @@ describe("light Markdown", () => {
     expect(markdown).toBe("- a **bold** end\n  1. x\\*y_z \\[k\\]\n  2. [*go*](https://example.com)\n~~struck~~");
     expect(richFromText(markdown)).toEqual(normalizeRich(rich));
   });
+
+  test("unclosed and mixed delimiters stay linear and preserve exact nesting parity", () => {
+    // Nested * inside unclosed ** with space after opening ** still parses *c* as italic.
+    expect(richFromText("*a ** b *c*d**")).toEqual([
+      { runs: [{ text: "*a ** b " }, { text: "c", italic: true }, { text: "d**" }] },
+    ]);
+    // A trailing unclosed ** seen while scanning for * does not block an earlier valid **…** span.
+    expect(richFromText("_ *****_*)[a .(c\\~~-***_https://a.b_--https://a.b**~~\\]._**a")).toEqual([
+      {
+        runs: [
+          { text: "_ " },
+          { text: "*", bold: true },
+          { text: "_*)[a .(c~~-" },
+          { text: "*_https://a.b_--https://a.b", bold: true },
+          { text: "~~]._**a" },
+        ],
+      },
+    ]);
+    // Nested "[" before a valid link still parses the inner link.
+    expect(richFromText("[outer [inner](https://example.com)")).toEqual([
+      { runs: [{ text: "[outer " }, { text: "inner", link: "https://example.com" }] },
+    ]);
+    // Thousands of unclosed delimiters finish in linear time.
+    const unclosed = Array.from({ length: 400 }, (_, i) => `*a${i} **b${i} _c${i} ~~d${i} [e${i}`).join(" ");
+    const t0 = performance.now();
+    const parsed = richFromText(unclosed);
+    expect(performance.now() - t0).toBeLessThan(100);
+    expect(parsed).toEqual([{ runs: [{ text: unclosed }] }]);
+  });
 });
 
 describe("writing and the phone's editor", () => {
@@ -381,5 +410,40 @@ describe("writing and the phone's editor", () => {
     const expected = [{ runs: [{ text: "first, by Ada" }] }, { runs: [{ text: "second, by Atlas" }] }];
     expect(readRich(a.fragment)).toEqual(expected);
     expect(readRich(fb)).toEqual(expected);
+  });
+
+  test("fragmentText skips deleted items and matches richText(readRich) across edits and sync", () => {
+    const { doc, fragment } = fragmentWith([
+      {
+        list: "bullet",
+        level: 1,
+        runs: [
+          { text: "hello ", bold: true },
+          { text: "cruel\nworld", italic: true },
+        ],
+      },
+      { align: "right", runs: [{ text: "remove me" }] },
+      { runs: [{ text: "keep", link: "https://example.com" }] },
+    ]);
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+    const peerFrag = peer.getXmlFragment("f");
+    // Local edits + deletions create deleted Yjs items (tombstones) in both XmlText and XmlFragment.
+    editParagraphTexts(fragment, ["hello world", "keep!"]);
+    // Concurrent peer deletes inside paragraph 0 and inserts multiple paragraphs inheriting attributes.
+    editParagraphTexts(peerFrag, ["hello\nworld", "extra 1", "extra 2", "keep"]);
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer));
+    expect(fragmentText(fragment)).toBe(richText(readRich(fragment)));
+
+    // Bulk insert at the start inherits fallback template attributes consistently.
+    const bulk = fragmentWith([{ list: "ordered", level: 2, runs: [{ text: "tail", bold: true }] }]);
+    editParagraphTexts(bulk.fragment, ["a", "b", "c", "tail"]);
+    expect(readRich(bulk.fragment)).toEqual([
+      { list: "ordered", level: 2, runs: [{ text: "a" }] },
+      { list: "ordered", level: 2, runs: [{ text: "b" }] },
+      { list: "ordered", level: 2, runs: [{ text: "c" }] },
+      { list: "ordered", level: 2, runs: [{ text: "tail", bold: true }] },
+    ]);
+    expect(fragmentText(bulk.fragment)).toBe("a\nb\nc\ntail");
   });
 });

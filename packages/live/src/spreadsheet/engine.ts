@@ -49,8 +49,11 @@ export const MAX_DEPTH = 100;
 /** Rows per block of a column's remembered values (large ranges read whole blocks). */
 const BLOCK = 256;
 /** Rows and columns per bucket of the index that finds the ranges a changed cell falls in. */
-const BUCKET_ROWS = 512;
-const BUCKET_COLS = 32;
+const BUCKET_ROWS = 256;
+const BUCKET_COLS = 1;
+const BUCKET_STRIDE = 65536;
+/** Ranges covering more than this many buckets stay in `wideRanges` instead of populating hundreds of buckets. */
+const MAX_RANGE_BUCKETS = 128;
 /** Past this many changed cells on a sheet, ranges are checked against all of them at once. */
 const SWEEP_AT = 256;
 
@@ -109,6 +112,7 @@ interface RangeEntry {
   c2: number;
   readers: Set<FState>;
   buckets: number[];
+  wide: boolean;
   /** Times read; from the second read on its values are kept (`cache`) until anything in it changes. */
   reads: number;
   cache: ArrValue | null;
@@ -120,8 +124,14 @@ interface SheetCalc {
   readers: Map<string, FState | Set<FState>>;
   ranges: Map<string, RangeEntry>;
   buckets: Map<number, Set<RangeEntry>>;
-  /** Remembered values by column, then block of rows. */
-  blocks: Map<number, Map<number, CellValue[]>>;
+  /** Ranges spanning more than `MAX_RANGE_BUCKETS` buckets, checked directly when their columns change. */
+  wideRanges: Set<RangeEntry>;
+  /** Number of ranges (width <= `MAX_RANGE_BUCKETS`) covering each column, to skip untouched columns. */
+  rangeColCount: Map<number, number>;
+  /** Ranges wider than `MAX_RANGE_BUCKETS` columns (when > 0, any column may belong to a wide range). */
+  anyColWideRanges: number;
+  /** Remembered values by column, then sparse lazy block of rows (`undefined` = not yet read). */
+  blocks: Map<number, Map<number, (CellValue | undefined)[]>>;
 }
 
 interface SheetInfo {
@@ -149,6 +159,18 @@ class Deeper extends Error {
   ) {
     super("Deeper");
   }
+}
+
+function hasInRange(sorted: readonly number[], r1: number, r2: number): boolean {
+  if ((sorted[sorted.length - 1] as number) < r1 || (sorted[0] as number) > r2) return false;
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((sorted[mid] as number) < r1) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < sorted.length && (sorted[lo] as number) <= r2;
 }
 
 const SEP = "\u0001";
@@ -411,7 +433,16 @@ export class SheetEngine {
   private calcOf(sheetId: string): SheetCalc {
     let s = this.sheets.get(sheetId);
     if (!s) {
-      s = { memo: new Map(), readers: new Map(), ranges: new Map(), buckets: new Map(), blocks: new Map() };
+      s = {
+        memo: new Map(),
+        readers: new Map(),
+        ranges: new Map(),
+        buckets: new Map(),
+        wideRanges: new Set(),
+        rangeColCount: new Map(),
+        anyColWideRanges: 0,
+        blocks: new Map(),
+      };
       this.sheets.set(sheetId, s);
     }
     return s;
@@ -636,11 +667,24 @@ export class SheetEngine {
     const calc = this.sheets.get(r.sheet);
     if (!calc || calc.ranges.get(r.id) !== r) return;
     calc.ranges.delete(r.id);
-    for (const b of r.buckets) {
-      const set = calc.buckets.get(b);
-      if (!set) continue;
-      set.delete(r);
-      if (set.size === 0) calc.buckets.delete(b);
+    if (r.wide) {
+      calc.wideRanges.delete(r);
+    } else {
+      for (const b of r.buckets) {
+        const set = calc.buckets.get(b);
+        if (!set) continue;
+        set.delete(r);
+        if (set.size === 0) calc.buckets.delete(b);
+      }
+    }
+    if (r.c2 - r.c1 + 1 <= MAX_RANGE_BUCKETS) {
+      for (let c = r.c1; c <= r.c2; c++) {
+        const n = (calc.rangeColCount.get(c) ?? 0) - 1;
+        if (n <= 0) calc.rangeColCount.delete(c);
+        else calc.rangeColCount.set(c, n);
+      }
+    } else {
+      calc.anyColWideRanges = Math.max(0, calc.anyColWideRanges - 1);
     }
   }
 
@@ -649,6 +693,11 @@ export class SheetEngine {
     const id = `${ref.r1},${ref.c1},${ref.r2},${ref.c2}`;
     let r = calc.ranges.get(id);
     if (r) return r;
+    const br1 = Math.floor(ref.r1 / BUCKET_ROWS);
+    const br2 = Math.floor(ref.r2 / BUCKET_ROWS);
+    const bc1 = Math.floor(ref.c1 / BUCKET_COLS);
+    const bc2 = Math.floor(ref.c2 / BUCKET_COLS);
+    const wide = (br2 - br1 + 1) * (bc2 - bc1 + 1) > MAX_RANGE_BUCKETS;
     r = {
       id,
       sheet: ref.sheet,
@@ -658,73 +707,95 @@ export class SheetEngine {
       c2: ref.c2,
       readers: new Set(),
       buckets: [],
+      wide,
       reads: 0,
       cache: null,
     };
-    for (let br = Math.floor(ref.r1 / BUCKET_ROWS); br <= Math.floor(ref.r2 / BUCKET_ROWS); br++) {
-      for (let bc = Math.floor(ref.c1 / BUCKET_COLS); bc <= Math.floor(ref.c2 / BUCKET_COLS); bc++) {
-        const b = br * 1024 + bc;
-        r.buckets.push(b);
-        let set = calc.buckets.get(b);
-        if (!set) {
-          set = new Set();
-          calc.buckets.set(b, set);
+    if (wide) {
+      calc.wideRanges.add(r);
+    } else {
+      for (let br = br1; br <= br2; br++) {
+        const rowOff = br * BUCKET_STRIDE;
+        for (let bc = bc1; bc <= bc2; bc++) {
+          const b = rowOff + bc;
+          r.buckets.push(b);
+          let set = calc.buckets.get(b);
+          if (!set) {
+            set = new Set();
+            calc.buckets.set(b, set);
+          }
+          set.add(r);
         }
-        set.add(r);
       }
+    }
+    if (ref.c2 - ref.c1 + 1 <= MAX_RANGE_BUCKETS) {
+      for (let c = ref.c1; c <= ref.c2; c++) {
+        calc.rangeColCount.set(c, (calc.rangeColCount.get(c) ?? 0) + 1);
+      }
+    } else {
+      calc.anyColWideRanges++;
     }
     calc.ranges.set(id, r);
     return r;
-  }
-
-  /** A cell's value by position, for formulas; empty past the grid's end. */
-  private read(sheet: string, row: number, col: number): CellValue {
-    const info = this.info(sheet);
-    const rowId = info?.rows.ids[row];
-    const colId = info?.cols.ids[col];
-    if (rowId === undefined || colId === undefined) return null;
-    return this.valueOf(sheet, rowId, colId);
-  }
-
-  /** A block of a column's values, remembered until one of its cells changes. */
-  private block(sheet: string, col: number, b: number): CellValue[] {
-    const calc = this.calcOf(sheet);
-    let byCol = calc.blocks.get(col);
-    const hit = byCol?.get(b);
-    if (hit) return hit;
-    const start = b * BLOCK;
-    const end = Math.min(start + BLOCK, this.rows(sheet).ids.length);
-    const out = new Array<CellValue>(Math.max(0, end - start));
-    for (let r = start; r < end; r++) out[r - start] = this.read(sheet, r, col);
-    if (!byCol) {
-      byCol = new Map();
-      calc.blocks.set(col, byCol);
-    }
-    byCol.set(b, out);
-    return out;
   }
 
   private readRange(ref: RefValue): ArrValue {
     const rows = ref.r2 - ref.r1 + 1;
     const cols = ref.c2 - ref.c1 + 1;
     const out = new Array<CellValue>(rows * cols);
-    const lasting = this.transient === null;
-    const size = this.rows(ref.sheet).ids.length;
+    const info = this.info(ref.sheet);
+    if (!info) {
+      out.fill(null);
+      return makeArr(rows, cols, out);
+    }
+    const rowIds = info.rows.ids;
+    const colIds = info.cols.ids;
+    const rowCount = rowIds.length;
+    const blocks = this.transient === null ? this.calcOf(ref.sheet).blocks : null;
     for (let c = ref.c1; c <= ref.c2; c++) {
       const x = c - ref.c1;
+      const colId = colIds[c];
+      if (colId === undefined) {
+        for (let r = ref.r1; r <= ref.r2; r++) out[(r - ref.r1) * cols + x] = null;
+        continue;
+      }
+      let byCol = blocks ? blocks.get(c) : undefined;
       let r = ref.r1;
       while (r <= ref.r2) {
         const b = Math.floor(r / BLOCK);
         const blockStart = b * BLOCK;
-        const blockEnd = blockStart + BLOCK - 1;
-        if (lasting && r === blockStart && blockEnd <= ref.r2 && blockEnd < size) {
-          const values = this.block(ref.sheet, c, b);
-          for (let i = 0; i < values.length; i++) out[(r + i - ref.r1) * cols + x] = values[i] as CellValue;
-          r = blockEnd + 1;
-          continue;
+        const stop = Math.min(ref.r2, blockStart + BLOCK - 1);
+        if (blocks) {
+          let blk = byCol?.get(b);
+          if (!blk) {
+            blk = new Array<CellValue | undefined>(BLOCK).fill(undefined);
+            if (!byCol) {
+              byCol = new Map();
+              blocks.set(c, byCol);
+            }
+            byCol.set(b, blk);
+          }
+          for (; r <= stop; r++) {
+            const idx = r - blockStart;
+            let v = blk[idx];
+            if (v === undefined) {
+              if (r < rowCount) {
+                const rowId = rowIds[r];
+                v = rowId === undefined ? null : this.valueOf(ref.sheet, rowId, colId);
+              } else {
+                v = null;
+              }
+              // Never cache an in-progress cycle marker so sibling formulas on the same cycle still record it.
+              if (v !== CIRCULAR) blk[idx] = v;
+            }
+            out[(r - ref.r1) * cols + x] = v;
+          }
+        } else {
+          for (; r <= stop; r++) {
+            const rowId = r < rowCount ? rowIds[r] : undefined;
+            out[(r - ref.r1) * cols + x] = rowId === undefined ? null : this.valueOf(ref.sheet, rowId, colId);
+          }
         }
-        const stop = Math.min(ref.r2, blockEnd);
-        for (; r <= stop; r++) out[(r - ref.r1) * cols + x] = this.read(ref.sheet, r, c);
       }
     }
     return makeArr(rows, cols, out);
@@ -965,19 +1036,22 @@ export class SheetEngine {
     const calc = this.sheets.get(sheetId);
     this.note(sheetId);
     if (calc) {
-      for (const r of [...calc.ranges.values()]) for (const s of [...r.readers]) this.dropState(s, work);
-      for (const s of [...calc.memo.values()]) this.dropState(s, work);
+      for (const r of calc.ranges.values()) for (const s of r.readers) this.dropState(s, work);
+      for (const s of calc.memo.values()) this.dropState(s, work);
       calc.blocks.clear();
       calc.ranges.clear();
       calc.buckets.clear();
+      calc.wideRanges.clear();
+      calc.rangeColCount.clear();
+      calc.anyColWideRanges = 0;
     }
     const readers = this.sheetReaders.get(sheetId);
-    if (readers) for (const s of [...readers]) this.dropState(s, work);
+    if (readers) for (const s of readers) this.dropState(s, work);
   }
 
   private dropCells(sheetId: string, keys: Set<string>, work: [string, string][]): void {
     const calc = this.sheets.get(sheetId);
-    const changed: [string, string][] = [];
+    const changed: string[] = [];
     for (const key of keys) {
       this.note(sheetId, key);
       const state = calc?.memo.get(key);
@@ -988,54 +1062,78 @@ export class SheetEngine {
         calc?.memo.delete(key);
         this.unlink(state);
       }
-      changed.push([sheetId, key]);
+      changed.push(key);
     }
-    if (!calc) return;
+    if (!calc || changed.length === 0) return;
     if (changed.length > SWEEP_AT) {
       this.sweep(sheetId, changed, work);
-      for (const [s, key] of changed) this.dropReaders(s, key, work, false);
+      for (let i = 0; i < changed.length; i++) this.dropDirectReaders(calc, changed[i] as string, work);
     } else {
-      for (const [s, key] of changed) this.dropReaders(s, key, work, true);
+      for (let i = 0; i < changed.length; i++) this.dropReaders(sheetId, changed[i] as string, work, true);
     }
   }
 
   /** Many changed cells at once: each range is checked once against all of them. */
-  private sweep(sheetId: string, changed: readonly [string, string][], work: [string, string][]): void {
+  private sweep(sheetId: string, changed: readonly string[], work: [string, string][]): void {
     const calc = this.sheets.get(sheetId);
     if (!calc) return;
-    const rows = this.rows(sheetId).pos;
-    const cols = this.cols(sheetId).pos;
-    const byCol = new Map<number, number[]>();
-    for (const [, key] of changed) {
+    const hasBlocks = calc.blocks.size > 0;
+    const hasRanges = calc.ranges.size > 0;
+    if (!hasBlocks && !hasRanges) return;
+    const info = this.info(sheetId);
+    if (!info) return;
+    const rows = info.rows.pos;
+    const cols = info.cols.pos;
+    const anyWideCol = calc.anyColWideRanges > 0;
+    const byCol = hasRanges ? new Map<number, number[]>() : null;
+    for (let i = 0; i < changed.length; i++) {
+      const key = changed[i] as string;
       const colon = key.indexOf(":");
-      const r = rows.get(key.slice(0, colon));
       const c = cols.get(key.slice(colon + 1));
-      if (r === undefined || c === undefined) continue;
-      this.forgetBlock(calc, r, c);
-      let list = byCol.get(c);
-      if (!list) {
-        list = [];
-        byCol.set(c, list);
+      if (c === undefined) continue;
+      const colBlocks = hasBlocks ? calc.blocks.get(c) : undefined;
+      const colRanges = hasRanges && (anyWideCol || calc.rangeColCount.has(c));
+      if (!colBlocks && !colRanges) continue;
+      const r = rows.get(key.slice(0, colon));
+      if (r === undefined) continue;
+      if (colBlocks) {
+        colBlocks.delete(Math.floor(r / BLOCK));
+        if (colBlocks.size === 0) calc.blocks.delete(c);
       }
-      list.push(r);
-    }
-    for (const list of byCol.values()) list.sort((a, b) => a - b);
-    for (const range of [...calc.ranges.values()]) {
-      let hit = false;
-      for (let c = range.c1; c <= range.c2 && !hit; c++) {
-        const list = byCol.get(c);
-        if (!list) continue;
-        let lo = 0;
-        let hi = list.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if ((list[mid] as number) < range.r1) lo = mid + 1;
-          else hi = mid;
+      if (colRanges && byCol) {
+        let list = byCol.get(c);
+        if (!list) {
+          list = [];
+          byCol.set(c, list);
         }
-        if (lo < list.length && (list[lo] as number) <= range.r2) hit = true;
+        list.push(r);
+      }
+    }
+    if (!byCol || byCol.size === 0) return;
+    for (const list of byCol.values()) list.sort((a, b) => a - b);
+    for (const range of calc.ranges.values()) {
+      let hit = false;
+      const width = range.c2 - range.c1 + 1;
+      if (byCol.size < width) {
+        for (const [c, list] of byCol) {
+          if (c < range.c1 || c > range.c2) continue;
+          if (hasInRange(list, range.r1, range.r2)) {
+            hit = true;
+            break;
+          }
+        }
+      } else {
+        for (let c = range.c1; c <= range.c2; c++) {
+          const list = byCol.get(c);
+          if (!list) continue;
+          if (hasInRange(list, range.r1, range.r2)) {
+            hit = true;
+            break;
+          }
+        }
       }
       if (!hit) continue;
-      for (const s of [...range.readers]) this.dropState(s, work);
+      for (const s of range.readers) this.dropState(s, work);
       this.dropRange(range);
     }
   }
@@ -1047,31 +1145,76 @@ export class SheetEngine {
     if (byCol.size === 0) calc.blocks.delete(col);
   }
 
+  private dropDirectReaders(calc: SheetCalc, key: string, work: [string, string][]): void {
+    const readers = calc.readers.get(key);
+    if (readers instanceof Set) for (const s of readers) this.dropState(s, work);
+    else if (readers) this.dropState(readers, work);
+  }
+
   /** Drops the formulas that read a changed cell, directly or through a range (with `ranges`). */
   private dropReaders(sheetId: string, key: string, work: [string, string][], ranges: boolean): void {
     const calc = this.sheets.get(sheetId);
     if (!calc) return;
-    const readers = calc.readers.get(key);
-    if (readers instanceof Set) for (const s of [...readers]) this.dropState(s, work);
-    else if (readers) this.dropState(readers, work);
+    this.dropDirectReaders(calc, key, work);
+    if (calc.blocks.size === 0 && (!ranges || calc.ranges.size === 0)) return;
+    const info = this.info(sheetId);
+    if (!info) return;
     const colon = key.indexOf(":");
-    const r = this.rows(sheetId).pos.get(key.slice(0, colon));
-    const c = this.cols(sheetId).pos.get(key.slice(colon + 1));
-    if (r === undefined || c === undefined) return;
-    this.forgetBlock(calc, r, c);
-    if (!ranges) return;
-    const bucket = calc.buckets.get(Math.floor(r / BUCKET_ROWS) * 1024 + Math.floor(c / BUCKET_COLS));
-    if (!bucket) return;
-    for (const range of [...bucket]) {
-      if (r < range.r1 || r > range.r2 || c < range.c1 || c > range.c2) continue;
-      for (const s of [...range.readers]) this.dropState(s, work);
-      this.dropRange(range);
+    const c = info.cols.pos.get(key.slice(colon + 1));
+    if (c === undefined) return;
+    const hasColBlock = calc.blocks.has(c);
+    const hasColRange = ranges && calc.ranges.size > 0 && (calc.anyColWideRanges > 0 || calc.rangeColCount.has(c));
+    if (!hasColBlock && !hasColRange) return;
+    const r = info.rows.pos.get(key.slice(0, colon));
+    if (r === undefined) return;
+    if (hasColBlock) this.forgetBlock(calc, r, c);
+    if (!hasColRange) return;
+    const bucket = calc.buckets.get(Math.floor(r / BUCKET_ROWS) * BUCKET_STRIDE + Math.floor(c / BUCKET_COLS));
+    if (bucket) {
+      for (const range of bucket) {
+        if (r < range.r1 || r > range.r2 || c < range.c1 || c > range.c2) continue;
+        for (const s of range.readers) this.dropState(s, work);
+        this.dropRange(range);
+      }
+    }
+    if (calc.wideRanges.size > 0) {
+      for (const range of calc.wideRanges) {
+        if (r < range.r1 || r > range.r2 || c < range.c1 || c > range.c2) continue;
+        for (const s of range.readers) this.dropState(s, work);
+        this.dropRange(range);
+      }
     }
   }
 
   /** Follows dropped formulas to the formulas that read them, and so on. */
   private propagate(work: [string, string][]): void {
     while (work.length > 0) {
+      if (work.length > SWEEP_AT) {
+        const batch = work.splice(0);
+        const bySheet = new Map<string, string[]>();
+        for (let i = 0; i < batch.length; i++) {
+          const [sheetId, key] = batch[i] as [string, string];
+          this.note(sheetId, key);
+          let keys = bySheet.get(sheetId);
+          if (!keys) {
+            keys = [];
+            bySheet.set(sheetId, keys);
+          }
+          keys.push(key);
+        }
+        for (const [sheetId, keys] of bySheet) {
+          if (keys.length > SWEEP_AT) {
+            this.sweep(sheetId, keys, work);
+            const calc = this.sheets.get(sheetId);
+            if (calc) {
+              for (let i = 0; i < keys.length; i++) this.dropDirectReaders(calc, keys[i] as string, work);
+            }
+          } else {
+            for (let i = 0; i < keys.length; i++) this.dropReaders(sheetId, keys[i] as string, work, true);
+          }
+        }
+        continue;
+      }
       const [sheetId, key] = work.pop() as [string, string];
       this.note(sheetId, key);
       this.dropReaders(sheetId, key, work, true);

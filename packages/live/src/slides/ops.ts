@@ -611,11 +611,22 @@ export function deleteElements(doc: Y.Doc, slideId: string, ids: readonly string
 /** Brings elements to the front or the back, or one step forward or backward. */
 export function arrange(doc: Y.Doc, slideId: string, ids: readonly string[], how: StackMove, origin: unknown): void {
   const slide = needSlide(doc, slideId);
-  const items = readElements(slide).map((el) => ({ id: el.id, z: el.z }));
+  const elements = elementsMapOf(slide);
+  if (!elements) return;
+  const items: { id: string; z: string }[] = [];
+  elements.forEach((value, id) => {
+    if (!(value instanceof Y.Map)) return;
+    if (!isElementType(value.get("type"))) return;
+    const z = value.get("z");
+    items.push({ id, z: typeof z === "string" ? z : "" });
+  });
   const keys = restack(items, ids, how);
   if (!keys.size) return;
   doc.transact(() => {
-    for (const [id, z] of keys) elementMapOf(slide, id)?.set("z", z);
+    for (const [id, z] of keys) {
+      const el = elements.get(id);
+      if (el instanceof Y.Map) el.set("z", z);
+    }
   }, origin);
 }
 

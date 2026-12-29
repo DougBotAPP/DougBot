@@ -172,16 +172,42 @@ export function setRichText(fragment: Y.XmlFragment, text: string, origin?: unkn
 
 /** The plain text of a fragment, paragraphs joined by "\n". */
 export function fragmentText(fragment: Y.XmlFragment): string {
-  return fragment
-    .toArray()
-    .map((child) => (child instanceof Y.XmlElement || child instanceof Y.XmlText ? plainOf(child) : ""))
-    .join("\n");
+  const parts: string[] = [];
+  for (let item = fragment._start; item !== null; item = item.right) {
+    if (item.deleted || !item.countable) continue;
+    const content = item.content;
+    if (content instanceof Y.ContentType) {
+      const child = content.type;
+      parts.push(child instanceof Y.XmlElement || child instanceof Y.XmlText ? plainOf(child) : "");
+    } else {
+      for (let i = 0; i < item.length; i++) parts.push("");
+    }
+  }
+  return parts.join("\n");
+}
+
+function textPlain(text: Y.XmlText): string {
+  let out = "";
+  for (let item = text._start; item !== null; item = item.right) {
+    if (!item.deleted && item.content instanceof Y.ContentString) out += item.content.str;
+  }
+  return out;
 }
 
 function plainOf(node: Y.XmlElement | Y.XmlText): string {
-  return paragraphOf(node)
-    .runs.map((r) => r.text)
-    .join("");
+  if (node instanceof Y.XmlText) return textPlain(node);
+  let out = "";
+  for (let item = node._start; item !== null; item = item.right) {
+    if (item.deleted) continue;
+    const content = item.content;
+    if (!(content instanceof Y.ContentType)) continue;
+    const child = content.type;
+    if (child instanceof Y.XmlText) out += textPlain(child);
+    else if (child instanceof Y.XmlElement) {
+      out += child.nodeName === "hard_break" ? "\n" : plainOf(child);
+    }
+  }
+  return out;
 }
 
 /**
@@ -219,6 +245,21 @@ export function editParagraphTexts(fragment: Y.XmlFragment, texts: readonly stri
     const steps = alignTexts(old.slice(start, endOld), next.slice(start, endNew));
     // Each new paragraph takes the attributes of the paragraph before it in the new order (a new line in a list
     // stays in the list): worked out before anything changes.
+    const kept = steps.find((s): s is Exclude<AlignStep, { kind: "insert" }> => s.kind !== "insert");
+    const fallbackTemplate = (kept ? nodes[start + kept.i] : undefined) ?? nodes[endOld];
+    const attrsCache = new Map<Y.XmlElement | Y.XmlText, Omit<RichParagraph, "runs">>();
+    const attrsOf = (template: Y.XmlElement | Y.XmlText | undefined): Omit<RichParagraph, "runs"> => {
+      if (!template) return {};
+      let cached = attrsCache.get(template);
+      if (!cached) {
+        cached =
+          template instanceof Y.XmlElement && template.nodeName === "paragraph"
+            ? paragraphAttrs(template.getAttributes())
+            : {};
+        attrsCache.set(template, cached);
+      }
+      return cached;
+    };
     const attrsAt: (Omit<RichParagraph, "runs"> | null)[] = [];
     let before: Y.XmlElement | Y.XmlText | undefined = nodes[start - 1];
     for (const step of steps) {
@@ -227,14 +268,7 @@ export function editParagraphTexts(fragment: Y.XmlFragment, texts: readonly stri
         attrsAt.push(null);
         continue;
       }
-      const kept = steps.find((s): s is Exclude<AlignStep, { kind: "insert" }> => s.kind !== "insert");
-      const template = before ?? (kept ? nodes[start + kept.i] : undefined) ?? nodes[endOld];
-      const attrs = template ? paragraphOf(template) : { runs: [] };
-      attrsAt.push({
-        ...(attrs.align ? { align: attrs.align } : {}),
-        ...(attrs.level ? { level: attrs.level } : {}),
-        ...(attrs.list ? { list: attrs.list } : {}),
-      });
+      attrsAt.push(attrsOf(before ?? fallbackTemplate));
     }
     // Applied from the end, so the positions of what comes before stay put.
     let oldAfter = endOld - start;

@@ -360,6 +360,25 @@ describe("elements", () => {
     expect(readSlide(doc, slide)?.elements.at(-1)?.id).toBe(box);
     arrange(doc, slide, [box], "back", LOCAL);
     expect(readSlide(doc, slide)?.elements[0]?.id).toBe(box);
+    arrange(doc, slide, [box], "forward", LOCAL);
+    expect(readSlide(doc, slide)?.elements[1]?.id).toBe(box);
+    arrange(doc, slide, [box], "backward", LOCAL);
+    expect(readSlide(doc, slide)?.elements[0]?.id).toBe(box);
+    // Broken or non-map entries in elements map are skipped by arrange just like readElements.
+    const rawElements = slideMapOf(doc, slide)?.get("elements") as Y.Map<unknown>;
+    const broken = new Y.Map<unknown>();
+    broken.set("type", "hologram");
+    broken.set("z", "a0");
+    doc.transact(() => {
+      rawElements.set("broken-type", broken);
+      rawElements.set("broken-scalar", "not-a-map");
+    });
+    arrange(doc, slide, [box], "front", LOCAL);
+    expect(readSlide(doc, slide)?.elements.at(-1)?.id).toBe(box);
+    doc.transact(() => {
+      rawElements.delete("broken-type");
+      rawElements.delete("broken-scalar");
+    });
     deleteElements(doc, slide, [box, "nope"], LOCAL);
     expect(readSlide(doc, slide)?.elements.some((el) => el.id === box)).toBe(false);
   });
