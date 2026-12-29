@@ -100,8 +100,7 @@ html:not([data-pointer]) .office-monitor__picture:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.office-desk[data-selected],
-.office-desk:has(.office-desk__open:hover) {
+.office-desk[data-selected] {
   outline: 1px solid var(--line-strong);
 }
 .office-desk__foot {
@@ -139,6 +138,7 @@ html:not([data-pointer]) .office-monitor__picture:focus-visible {
 }
 .office-desk__open:hover::after {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
+  outline: 1px solid var(--line-strong);
 }
 .office-monitor {
   --office-now: var(--vd-accent);

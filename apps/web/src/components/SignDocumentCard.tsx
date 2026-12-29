@@ -291,6 +291,7 @@ function SignaturePad({
   const { t } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<PadPoint[] | null>(null);
+  const boxRef = useRef<DOMRect | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   const draw = useCallback(() => {
@@ -303,11 +304,46 @@ function SignaturePad({
     paintStrokes(ctx, live.current ? [...strokes, live.current] : strokes);
   }, [strokes]);
 
+  /** Draws only the newly appended segments of the active stroke in O(1) without clearing or repainting prior strokes. */
+  const drawIncremental = (stroke: readonly PadPoint[], fromIndex: number) => {
+    const el = canvas.current;
+    const ctx = el?.getContext("2d");
+    if (!el || !ctx || stroke.length === 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.strokeStyle = SIGNATURE_INK;
+    ctx.lineWidth = SIGNATURE_PEN;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (stroke.length === 1) {
+      const p0 = stroke[0] as PadPoint;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p0.x + 0.1, p0.y);
+      ctx.stroke();
+      return;
+    }
+    if (stroke.length < 3) return;
+    const start = Math.max(1, fromIndex - 1);
+    ctx.beginPath();
+    for (let i = start; i < stroke.length - 1; i++) {
+      const p = stroke[i] as PadPoint;
+      const next = stroke[i + 1] as PadPoint;
+      const prev = stroke[i - 1] as PadPoint;
+      const sx = i === 1 ? prev.x : (prev.x + p.x) / 2;
+      const sy = i === 1 ? prev.y : (prev.y + p.y) / 2;
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2);
+    }
+    ctx.stroke();
+  };
+
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
     const measure = () => {
       const box = el.getBoundingClientRect();
+      boxRef.current = null;
       const ratio = window.devicePixelRatio || 1;
       el.width = Math.round(box.width * ratio);
       el.height = Math.round(box.height * ratio);
@@ -323,11 +359,6 @@ function SignaturePad({
     if (size.width > 0) draw();
   }, [draw, size]);
 
-  const pointAt = (e: React.PointerEvent<HTMLCanvasElement>): PadPoint => {
-    const box = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - box.left, y: e.clientY - box.top };
-  };
-
   return (
     <div className="sign-pad" data-empty={strokes.length === 0 || undefined}>
       <canvas
@@ -338,27 +369,32 @@ function SignaturePad({
         onPointerDown={(e) => {
           if (disabled || (e.pointerType === "mouse" && e.button !== 0)) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          live.current = [pointAt(e)];
-          draw();
+          const box = e.currentTarget.getBoundingClientRect();
+          boxRef.current = box;
+          live.current = [{ x: e.clientX - box.left, y: e.clientY - box.top }];
+          drawIncremental(live.current, 0);
         }}
         onPointerMove={(e) => {
           if (!live.current) return;
           // Coalesced events keep a quick stroke's curve: one move event can carry several points.
           const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
           const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
-          const box = e.currentTarget.getBoundingClientRect();
+          const box = boxRef.current ?? e.currentTarget.getBoundingClientRect();
+          const prevLen = live.current.length;
           let moved = false;
           for (const ev of events)
             moved = addPoint(live.current, { x: ev.clientX - box.left, y: ev.clientY - box.top }) || moved;
-          if (moved) draw();
+          if (moved) drawIncremental(live.current, prevLen);
         }}
         onPointerUp={() => {
+          boxRef.current = null;
           if (!live.current) return;
           const done = live.current;
           live.current = null;
           onChange([...strokes, done]);
         }}
         onPointerCancel={() => {
+          boxRef.current = null;
           live.current = null;
           draw();
         }}

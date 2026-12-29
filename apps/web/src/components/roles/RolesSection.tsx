@@ -435,7 +435,8 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
   const row = (r: OrgRole) => (
     <div
       key={r.id}
-      className="roles-row"
+      className="roles-row roles-row--open"
+      data-more={manages || undefined}
       data-drop={mark?.id === r.id ? mark.where : undefined}
       data-lifted={held(r) ? true : undefined}
       {...(movable(r) ? drop(r) : {})}
@@ -517,7 +518,7 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
                   }
                 />
                 <List className="roles-list">
-                  <div className="roles-row">
+                  <div className="roles-row roles-row--open" data-more={manages || undefined}>
                     <span className="roles-row__slot" />
                     <button type="button" className="roles-row__open" onClick={() => nav.open("everyone")}>
                       <RoleMark color={everyone.color} icon={everyone.icon} size={18} className="roles-row__mark" />
@@ -549,7 +550,7 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
                 />
                 <List className="roles-list">
                   {ownerShown && (
-                    <div className="roles-row">
+                    <div className="roles-row roles-row--open" data-more={manages || undefined}>
                       <span className="roles-row__slot" />
                       <button type="button" className="roles-row__open" onClick={() => nav.open("owner")}>
                         <RoleMark color="violet" icon="audienceOwner" size={18} className="roles-row__mark" />

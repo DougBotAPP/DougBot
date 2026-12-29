@@ -9,6 +9,7 @@ import {
 import { Button, monthGrid, Segmented, ymd } from "@dougbot/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { stageName } from "./stage";
 
 /** How many chips a day shows before "+N more" opens the rest. */
@@ -36,9 +37,8 @@ export function PlanCalendar({
   const [open, setOpen] = useState<string | null>(null);
   const days = useMemo(() => portalCalendar(plan, by), [plan, by]);
   const grid = monthGrid(month, 1);
-  const weekdays = grid
-    .slice(0, 7)
-    .map((d) => capitalize(new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d), i18n.language));
+  const weekdayFmt = cachedDateTimeFormat(i18n.language, "weekday:short", { weekday: "short" });
+  const weekdays = grid.slice(0, 7).map((d) => capitalize(weekdayFmt.format(d), i18n.language));
   const name = capitalize(
     portalMonthName(i18n.language, `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`),
     i18n.language,

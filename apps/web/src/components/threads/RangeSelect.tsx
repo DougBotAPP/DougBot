@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -144,7 +145,11 @@ export function RangeRows({
   const dir = useDirectory(org.id);
   const { list, sel, info, open } = adjust;
   const selRef = useRef(sel);
-  selRef.current = sel;
+  const changeRef = useRef(adjust.change);
+  useLayoutEffect(() => {
+    selRef.current = sel;
+    changeRef.current = adjust.change;
+  });
   const runs = useMemo(() => (sel ? excludedRuns(list, sel, open) : null), [list, sel, open]);
   const [dragging, setDragging] = useState<"a" | "b" | null>(null);
   // Brings the start cap into view once the selection is there.
@@ -157,42 +162,87 @@ export function RangeRows({
   // A cap being dragged: follows the pointer over the rows and scrolls near the edges.
   useEffect(() => {
     if (!dragging) return;
-    const move = (e: globalThis.PointerEvent) => {
-      const el = scroller.current;
-      const current = selRef.current;
-      if (!el || !current) return;
-      e.preventDefault();
-      const box = el.getBoundingClientRect();
-      if (e.clientY < box.top + EDGE_SCROLL) el.scrollTop -= 14;
-      else if (e.clientY > box.bottom - EDGE_SCROLL) el.scrollTop += 14;
-      let best: HTMLElement | null = null;
-      let distance = Number.POSITIVE_INFINITY;
-      for (const row of Array.from(el.querySelectorAll<HTMLElement>("[data-sid]"))) {
+    const el = scroller.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    let cachedScrollHeight = -1;
+    let cachedRows: { id: string; top: number; bottom: number }[] = [];
+    const ensureRows = () => {
+      const sh = el.scrollHeight;
+      if (sh === cachedScrollHeight && cachedRows.length > 0) return cachedRows;
+      cachedScrollHeight = sh;
+      const scrollTop = el.scrollTop;
+      const next: { id: string; top: number; bottom: number }[] = [];
+      for (const row of el.querySelectorAll<HTMLElement>("[data-sid]")) {
+        const id = row.dataset.sid;
+        if (!id) continue;
         const r = row.getBoundingClientRect();
         if (!r.height) continue;
-        if (e.clientY >= r.top && e.clientY < r.bottom) {
-          best = row;
-          break;
-        }
-        const d = Math.min(Math.abs(e.clientY - r.top), Math.abs(e.clientY - r.bottom));
-        if (d < distance) {
-          distance = d;
-          best = row;
+        next.push({ id, top: r.top + scrollTop, bottom: r.bottom + scrollTop });
+      }
+      cachedRows = next;
+      return next;
+    };
+    let raf = 0;
+    let lastY = 0;
+    let lastId: string | undefined;
+    const sample = () => {
+      raf = 0;
+      const current = selRef.current;
+      if (!current) return;
+      if (lastY < box.top + EDGE_SCROLL) el.scrollTop -= 14;
+      else if (lastY > box.bottom - EDGE_SCROLL) el.scrollTop += 14;
+      const probeX = box.left + box.width / 2;
+      const probeY = Math.min(Math.max(lastY, box.top + 1), box.bottom - 1);
+      const hit = document.elementFromPoint?.(probeX, probeY)?.closest<HTMLElement>("[data-sid]");
+      let id = hit && el.contains(hit) ? hit.dataset.sid : undefined;
+      if (!id) {
+        const rows = ensureRows();
+        if (rows.length > 0) {
+          const yContent = lastY + el.scrollTop;
+          let lo = 0;
+          let hi = rows.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            const row = rows[mid];
+            if (row && yContent < row.bottom) hi = mid;
+            else lo = mid + 1;
+          }
+          const cand = rows[lo];
+          const prev = lo > 0 ? rows[lo - 1] : undefined;
+          if (cand && yContent >= cand.top && yContent < cand.bottom) {
+            id = cand.id;
+          } else if (cand && prev) {
+            const dCand = Math.min(Math.abs(yContent - cand.top), Math.abs(yContent - cand.bottom));
+            const dPrev = Math.min(Math.abs(yContent - prev.top), Math.abs(yContent - prev.bottom));
+            id = dPrev < dCand ? prev.id : cand.id;
+          } else {
+            id = cand?.id;
+          }
         }
       }
-      const id = best?.dataset.sid;
-      if (id) adjust.change(moveEdge(list, current, dragging, id));
+      if (!id || id === lastId) return;
+      lastId = id;
+      changeRef.current(moveEdge(list, current, dragging, id));
+    };
+    const move = (e: globalThis.PointerEvent) => {
+      if (!selRef.current) return;
+      e.preventDefault();
+      lastY = e.clientY;
+      if (raf) return;
+      raf = requestAnimationFrame(sample);
     };
     const up = () => setDragging(null);
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
-  }, [dragging, list, scroller, adjust]);
+  }, [dragging, list, scroller]);
 
   if (!sel || !info || !runs) {
     return (

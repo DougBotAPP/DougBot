@@ -3,6 +3,7 @@ import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Segmented } fro
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChartView } from "@/components/ChartBlock";
+import { cachedNumberFormat } from "@/lib/intl";
 
 /**
  * A chart's data, typed in a small table (ADR 0196 §2): its kind, its title, one row per label and one column per
@@ -22,17 +23,29 @@ interface Draft {
   delta: string;
 }
 
+const MAX_MARKS_CACHE = 64;
+const marksCache = new Map<string, { group: string; decimal: string }>();
+
 /** How the person's language writes 1234.5: its group and decimal marks. */
 function marks(locale: string): { group: string; decimal: string } {
+  const hit = marksCache.get(locale);
+  if (hit) return hit;
+  let result: { group: string; decimal: string };
   try {
-    const parts = new Intl.NumberFormat(locale).formatToParts(1234.5);
-    return {
+    const parts = cachedNumberFormat(locale).formatToParts(1234.5);
+    result = {
       group: parts.find((p) => p.type === "group")?.value ?? ",",
       decimal: parts.find((p) => p.type === "decimal")?.value ?? ".",
     };
   } catch {
-    return { group: ",", decimal: "." };
+    result = { group: ",", decimal: "." };
   }
+  if (marksCache.size >= MAX_MARKS_CACHE) {
+    const oldest = marksCache.keys().next().value;
+    if (oldest !== undefined) marksCache.delete(oldest);
+  }
+  marksCache.set(locale, result);
+  return result;
 }
 
 /** A number as the person typed it, or null. "1.234,5" in pt-BR and "1,234.5" in English are both 1234.5. */
@@ -54,13 +67,13 @@ export function parseTypedNumber(text: string, locale: string): number | null {
 /** A number written the person's way, for the fields. */
 function typed(n: number, locale: string): string {
   try {
-    return new Intl.NumberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(n);
+    return cachedNumberFormat(locale, "plain6", { maximumFractionDigits: 6, useGrouping: false }).format(n);
   } catch {
     return String(n);
   }
 }
 
-function draftOf(chart: SlideChart | null, locale: string, words: { item: string; series: string }): Draft {
+export function draftOf(chart: SlideChart | null, locale: string, words: { item: string; series: string }): Draft {
   if (!chart) {
     return {
       type: "bar",

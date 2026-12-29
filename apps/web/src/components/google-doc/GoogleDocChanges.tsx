@@ -9,6 +9,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChangeRows } from "@/components/ApprovalChanges";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { DocNote } from "./DocNote";
 
@@ -18,11 +19,16 @@ type Words = (key: string, options?: Record<string, unknown>) => string;
 function whenOf(iso: string, locale: string): string {
   const at = new Date(iso);
   const today = at.toDateString() === new Date().toDateString();
-  return at.toLocaleString(locale, {
-    ...(today ? {} : { day: "2-digit", month: "short" }),
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return (
+    today
+      ? cachedDateTimeFormat(locale, "hm-2d", { hour: "2-digit", minute: "2-digit" })
+      : cachedDateTimeFormat(locale, "d2-mshort-hm2d", {
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+  ).format(at);
 }
 
 /**

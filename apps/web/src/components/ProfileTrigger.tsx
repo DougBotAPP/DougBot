@@ -54,10 +54,10 @@ export function ProfileTrigger({
   // draws two triggers a message, nearly all of them never right-clicked.
   const [menuWanted, setMenuWanted] = useState(false);
   const build = useRef<(() => MenuEntry[]) | null>(null);
-  const menu = entityMenu(() => {
+  const buildEntries = () => {
     if (!build.current) flushSync(() => setMenuWanted(true));
     return build.current?.() ?? [];
-  });
+  };
   return (
     <>
       {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
@@ -70,7 +70,8 @@ export function ProfileTrigger({
           <button
             ref={button}
             type="button"
-            {...menu}
+            onContextMenu={(e) => entityMenu(buildEntries).onContextMenu(e)}
+            onKeyDown={(e) => entityMenu(buildEntries).onKeyDown(e)}
             className={className ? `profile-trigger ${className}` : "profile-trigger"}
             aria-label={label}
             aria-describedby={describedBy}
@@ -102,7 +103,7 @@ export function ProfileTrigger({
 /** The entries of a trigger's right click, as the agent's or the person's menu has them (`ProfileTrigger`). */
 function ProfileMenuBuilder({
   actor,
-  build,
+  build: buildRef,
   openCard,
 }: {
   actor: Actor;
@@ -114,7 +115,7 @@ function ProfileMenuBuilder({
   const agentEntries = useAgentMenu();
   const personEntries = usePersonMenu();
   useLayoutEffect(() => {
-    build.current = () => {
+    buildRef.current = () => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
         return agent ? agentEntries(agent) : [];

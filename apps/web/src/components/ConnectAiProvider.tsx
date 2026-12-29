@@ -21,6 +21,16 @@ import { useToast } from "@/lib/toast";
 const LazyConnectAiDialog = lazy(() => import("./ai/ConnectAiModal").then((m) => ({ default: m.ConnectAiDialog })));
 const LazyConnectDialog = lazy(() => import("./devices/ConnectDialog").then((m) => ({ default: m.ConnectDialog })));
 
+const loadErrorHelpers = () => import("@dougbot/client/lib/errors");
+
+function withoutEntry<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next: Record<string, T> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k !== key) next[k] = v;
+  }
+  return next;
+}
+
 export interface ConnectAiRequest {
   addAccount?: { machineId?: string; assign?: AiAccounts["accounts"][number] };
   /** The step the message asked for (Jev); `any`, `task` or none: the first step. */
@@ -130,10 +140,10 @@ export function ConnectAiProvider({
         await api.chat.answerNow(org.id, from);
         setAnswered((a) => ({ ...a, [from]: "answering" }));
       } catch (error) {
-        const { errorCode, errorText } = await import("@dougbot/client/lib/errors");
+        const { errorCode, errorText } = await loadErrorHelpers();
         const missing = errorCode(error) === "ai.still_missing";
         setAnswered((a) => {
-          const { [from]: _pending, ...rest } = a;
+          const rest = withoutEntry(a, from);
           return missing ? { ...rest, [from]: "still_missing" } : rest;
         });
         if (!missing) toast.show(errorText(t, error), "error");

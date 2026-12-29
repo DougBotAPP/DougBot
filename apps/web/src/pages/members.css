@@ -2,9 +2,8 @@
  * Configurações › Membros e convites (ADR 0068, 0085, 0090). Tokens only, so light and dark follow the theme.
  */
 
-/* A request, an invitation or a suggestion, a MediaRow: the face and who on one line, the actions at its end (under
-   everything where the list is under 480px), what it is and its state under them, a note in a well last. */
-.ac-list:has(> .members-row) {
+/* A request, an invitation, a suggestion, a person or an agent: its list sizes rows by container width. */
+.ac-list[data-members-list] {
   container-type: inline-size;
 }
 /* A request, a link or an invitation keeps the app's row room, as the people under Membros do: 12 above its face and
@@ -78,7 +77,7 @@
 }
 /* The role picker and both decision buttons need their own line before a narrow panel squeezes the name. */
 @container (width <= 640px) {
-  .members-row__acts:has(.roles-picker) {
+  .members-row__acts--roles {
     grid-area: auto / 1 / auto / -1;
     order: 1;
     justify-self: start;
@@ -122,9 +121,6 @@
 /* A person, a face line (`.ac-faceline`): the face at the row's top, the name's capitals on its top edge
    (`.ac-captop`), when they were last here and the row's menu on the name's line (`.ac-captail`) however the @handle
    and email wrap, their roles one step under those. The kit gives a list's face line its padding. */
-.ac-list:has(> .members-person) {
-  container-type: inline-size;
-}
 .ac-list__row.members-person {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -190,9 +186,6 @@
 
 /* An agent, the kit's FoldRow: its glyph, its name and who answers for it on one line, its plan's word at the end only
    when it needs someone. Its account and usage open under it. */
-.ac-list:has(> .members-agent) {
-  container-type: inline-size;
-}
 /* The bar reads as a meter, not a rule across the list. */
 .members-agent__usage {
   max-width: 320px;

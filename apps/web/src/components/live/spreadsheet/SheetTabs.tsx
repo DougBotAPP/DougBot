@@ -50,7 +50,22 @@ export function SheetTabs(props: SheetTabsProps) {
   const [coloring, setColoring] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
-  const press = useRef<{ id: string; x: number; moved: boolean } | null>(null);
+  const press = useRef<{
+    id: string;
+    x: number;
+    moved: boolean;
+    mids: number[];
+    to: number;
+    lastX: number;
+    raf: number;
+  } | null>(null);
+
+  useEffect(
+    () => () => {
+      if (press.current?.raf) cancelAnimationFrame(press.current.raf);
+    },
+    [],
+  );
 
   const entries = (tab: SheetTab): MenuEntry[] =>
     props.editable
@@ -95,39 +110,62 @@ export function SheetTabs(props: SheetTabsProps) {
     if (list.length) openContextMenu(x, y, list, undefined, opener);
   };
 
-  /** Where a tab dropped at `x` lands in the order. */
-  const slotAt = (x: number): number => {
-    const tabs = [...(strip.current?.querySelectorAll<HTMLElement>("[data-sheet]") ?? [])];
-    for (let i = 0; i < tabs.length; i++) {
-      const r = (tabs[i] as HTMLElement).getBoundingClientRect();
-      if (x < r.left + r.width / 2) return i;
+  /** Where a tab dropped at `x` lands in the order, binary-searching cached scroll-adjusted midpoints. */
+  const slotFrom = (mids: readonly number[], x: number): number => {
+    const target = x + (strip.current?.scrollLeft ?? 0);
+    let lo = 0;
+    let hi = mids.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (target < (mids[mid] ?? 0)) hi = mid;
+      else lo = mid + 1;
     }
-    return tabs.length;
+    return lo;
   };
 
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>, tab: SheetTab) => {
     if (e.button !== 0 || !props.editable || renaming) return;
-    press.current = { id: tab.id, x: e.clientX, moved: false };
+    press.current = { id: tab.id, x: e.clientX, moved: false, mids: [], to: -1, lastX: e.clientX, raf: 0 };
   };
   const onMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const p = press.current;
     if (!p) return;
+    p.lastX = e.clientX;
     if (!p.moved && Math.abs(e.clientX - p.x) < DRAG_SLOP) return;
     if (!p.moved) {
       p.moved = true;
       e.currentTarget.setPointerCapture?.(e.pointerId);
+      const scrollLeft = strip.current?.scrollLeft ?? 0;
+      p.mids = [...(strip.current?.querySelectorAll<HTMLElement>("[data-sheet]") ?? [])].map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left + r.width / 2 + scrollLeft;
+      });
+      const next = slotFrom(p.mids, p.lastX);
+      p.to = next;
+      setDrag({ id: p.id, to: next });
+      return;
     }
-    setDrag({ id: p.id, to: slotAt(e.clientX) });
+    if (p.raf) return;
+    p.raf = requestAnimationFrame(() => {
+      p.raf = 0;
+      const next = slotFrom(p.mids, p.lastX);
+      if (next !== p.to) {
+        p.to = next;
+        setDrag({ id: p.id, to: next });
+      }
+    });
   };
   const onUp = (e: ReactPointerEvent<HTMLButtonElement>, tab: SheetTab) => {
     const p = press.current;
+    if (p?.raf) cancelAnimationFrame(p.raf);
     press.current = null;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
-    if (p?.moved && drag) {
-      const from = props.sheets.findIndex((s) => s.id === drag.id);
-      const to = drag.to > from ? drag.to - 1 : drag.to;
+    if (p?.moved) {
+      const finalTo = p.mids.length > 0 ? slotFrom(p.mids, p.lastX) : (drag?.to ?? -1);
+      const from = props.sheets.findIndex((s) => s.id === p.id);
+      const to = finalTo > from ? finalTo - 1 : finalTo;
       setDrag(null);
-      if (from >= 0 && to !== from) props.onMove(drag.id, to);
+      if (from >= 0 && finalTo >= 0 && to !== from) props.onMove(p.id, to);
       return;
     }
     setDrag(null);
@@ -213,6 +251,7 @@ export function SheetTabs(props: SheetTabsProps) {
                 onPointerMove={onMove}
                 onPointerUp={(e) => onUp(e, tab)}
                 onPointerCancel={() => {
+                  if (press.current?.raf) cancelAnimationFrame(press.current.raf);
                   press.current = null;
                   setDrag(null);
                 }}

@@ -902,16 +902,16 @@ html:not([data-pointer]) :is(a, button).dv-option:focus-visible {
   position: relative;
   z-index: 1;
 }
-.dv-option--stretch:has(.dv-option__hit:hover) {
+.dv-option--stretch[data-hit-hover] {
   background: var(--plate-soft);
 }
-.dv-option--stretch:has(.dv-option__hit:hover) .dv-option__arrow {
+.dv-option--stretch[data-hit-hover] .dv-option__arrow {
   color: var(--ink);
 }
 html:not([data-pointer]) .dv-option__hit:focus-visible {
   outline: none;
 }
-html:not([data-pointer]) .dv-option--stretch:has(.dv-option__hit:focus-visible) {
+html:not([data-pointer]) .dv-option__hit:focus-visible::after {
   box-shadow: var(--focus-ring-inset);
 }
 .dv-option__text {

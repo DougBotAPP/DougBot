@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const MOUSE_SLOP = 5;
 const EDGE = 60;
@@ -32,15 +32,18 @@ export function useQueueDrag({
   const [drop, setDrop] = useState<{ id: string; where: "before" | "after" } | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
   const latest = useRef(onDrop);
-  latest.current = onDrop;
+  useLayoutEffect(() => {
+    latest.current = onDrop;
+  });
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!enabled || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || stop.current) return;
     const row = e.currentTarget.closest<HTMLElement>("[data-queue-row]");
-    const list = row?.closest<HTMLElement>("[data-queue]");
-    if (!row || !list) return;
+    const container = row?.closest<HTMLElement>("[data-queue]");
+    if (!row || !container) return;
+    const list = container;
     const lane = list.dataset.queue ?? "";
     const touch = e.pointerType !== "mouse";
     const pointerId = e.pointerId;
@@ -51,40 +54,76 @@ export function useQueueDrag({
     let y = y0;
     let started = false;
     let index = -1;
-    let frame = 0;
+    let placeFrame = 0;
+    let scrollFrame = 0;
+    let items: { id: string; mid: number }[] = [];
+    let lastDropId = "";
+    let lastDropWhere: "before" | "after" | "" = "";
 
+    const nearEdge = () => y > window.innerHeight - EDGE || y < EDGE;
     const place = () => {
-      row.style.transform = `translateY(${y - y0 + (scroller.scrollTop - scroll0)}px)`;
-      const others = [...list.querySelectorAll<HTMLElement>("[data-queue-row]")].filter((r) => r !== row);
-      let at = others.length;
-      for (let i = 0; i < others.length; i++) {
-        const r = (others[i] as HTMLElement).getBoundingClientRect();
-        if (y < r.top + r.height / 2) {
-          at = i;
-          break;
-        }
+      placeFrame = 0;
+      const scrollTop = scroller.scrollTop;
+      row.style.transform = `translate3d(0, ${y - y0 + (scrollTop - scroll0)}px, 0)`;
+      const targetY = y + scrollTop;
+      let lo = 0;
+      let hi = items.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (targetY < (items[mid]?.mid ?? 0)) hi = mid;
+        else lo = mid + 1;
       }
+      const at = lo;
       index = at;
-      const target = others[at] ?? others[at - 1];
-      const targetId = target?.dataset.queueRow;
-      setDrop(targetId ? { id: targetId, where: at < others.length ? "before" : "after" } : null);
+      const target = items[at] ?? items[at - 1];
+      const targetId = target?.id ?? "";
+      const where: "before" | "after" | "" = targetId ? (at < items.length ? "before" : "after") : "";
+      if (targetId !== lastDropId || where !== lastDropWhere) {
+        lastDropId = targetId;
+        lastDropWhere = where;
+        setDrop(targetId && where ? { id: targetId, where } : null);
+      }
+    };
+    const schedulePlace = () => {
+      if (placeFrame) return;
+      placeFrame = requestAnimationFrame(place);
     };
     const tick = () => {
+      scrollFrame = 0;
+      if (!nearEdge()) return;
       const was = scroller.scrollTop;
       if (y > window.innerHeight - EDGE) scroller.scrollTop += SCROLL_STEP;
       else if (y < EDGE) scroller.scrollTop -= SCROLL_STEP;
       if (scroller.scrollTop !== was) place();
-      frame = requestAnimationFrame(tick);
+      scrollFrame = requestAnimationFrame(tick);
+    };
+    const ensureEdgeScroll = () => {
+      if (!scrollFrame && nearEdge()) scrollFrame = requestAnimationFrame(tick);
     };
     function start() {
       started = true;
+      const startScroll = scroller.scrollTop;
+      items = [...list.querySelectorAll<HTMLElement>("[data-queue-row]")]
+        .filter((r) => r !== row)
+        .map((r) => {
+          const rect = r.getBoundingClientRect();
+          return { id: r.dataset.queueRow ?? "", mid: rect.top + rect.height / 2 + startScroll };
+        });
       setLifted(id);
       document.body.classList.add("queue-dragging");
       place();
-      frame = requestAnimationFrame(tick);
+      ensureEdgeScroll();
     }
     const end = (commit: boolean) => {
-      cancelAnimationFrame(frame);
+      if (placeFrame) {
+        cancelAnimationFrame(placeFrame);
+        placeFrame = 0;
+        if (commit && started) place();
+      }
+      if (scrollFrame) {
+        cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+      }
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onCancel);
@@ -111,8 +150,10 @@ export function useQueueDrag({
       if (!started) {
         if (Math.hypot(m.clientX - x0, m.clientY - y0) < MOUSE_SLOP) return;
         start();
+        return;
       }
-      place();
+      schedulePlace();
+      ensureEdgeScroll();
     };
     const onUp = (u: PointerEvent) => u.pointerId === pointerId && end(true);
     const onCancel = (u: PointerEvent) => u.pointerId === pointerId && end(false);

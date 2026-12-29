@@ -12,6 +12,7 @@ import { useAuthorName } from "@/components/artifacts/ArtifactViewer";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { itemIcon } from "./DriveItems";
 
@@ -91,7 +92,7 @@ export function DriveTrash() {
                 <Chip
                   icon="clock"
                   tone={soon ? "waiting" : "neutral"}
-                  title={new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(
+                  title={cachedDateTimeFormat(i18n.language, "d-short", { day: "numeric", month: "short" }).format(
                     new Date(a.purgeAt),
                   )}
                 >

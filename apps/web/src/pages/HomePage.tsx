@@ -100,11 +100,12 @@ export function HomePage() {
 
   const listed = (id: string) => listsAgent(org, dir.agentById.get(id));
   const waiting = homeWaiting(allItems(waitingList.data), now);
+  const inboxItems = allItems(inbox.data);
   // My widgets that stopped updating wait on me too (ADR 0135), with Resolve.
-  const failures = homeWidgetFailures(allItems(inbox.data), now);
+  const failures = homeWidgetFailures(inboxItems, now);
   const missions = mine.filter((m) => waitingParts(m).length > 0);
-  const mentions = homeMentions(allItems(inbox.data), now);
-  const done = homeDone(allItems(inbox.data), now);
+  const mentions = homeMentions(inboxItems, now);
+  const done = homeDone(inboxItems, now);
   // A run stopped on my ok or my answer waits on me: it is in "Esperando você", not working.
   const working = workByAgent(
     workingNow(runs.data, active.data?.missions).filter((w) => !w.waiting && listed(w.agentId)),
@@ -151,6 +152,7 @@ export function HomePage() {
   return (
     <div className="page page--list home">
       <PageHeader
+        className="home-head"
         title={t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) })}
         meta={loaded && summary}
         actions={
@@ -625,7 +627,16 @@ function WidgetNoticeRow({ n, dir, now }: { n: AppNotification; dir: Dir; now: n
   // press), a failure has Resolve there. A request to publish keeps its choices under the text.
   const kind = widgetNoticeOf(n)?.kind;
   return (
-    <li className={kind === "proposal" ? "home-wrow" : "home-wrow home-wrow--side"} onContextMenu={menu(n, open)}>
+    <li
+      className={
+        kind === "proposal"
+          ? "home-wrow"
+          : kind === "failed"
+            ? "home-wrow home-wrow--side home-wrow--with-side"
+            : "home-wrow home-wrow--side"
+      }
+      onContextMenu={menu(n, open)}
+    >
       <button type="button" className="home-row ac-mediarow ac-mediarow--row" onClick={open}>
         <RowBody
           action={kind === "alert" ? t("widgets.notice.openWidget") : undefined}

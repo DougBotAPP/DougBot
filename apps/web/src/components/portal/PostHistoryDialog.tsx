@@ -3,6 +3,7 @@ import { useApi, usePortalHistory } from "@dougbot/client";
 import { Button, Dialog, DialogBody, Icon } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { cachedDateTimeFormat } from "@/lib/intl";
 
 /**
  * A post's request and history for the team (docs/adr/doug-0105-client-portal-loop.md §4): every point the client
@@ -90,7 +91,7 @@ function History({ item }: { item: PortalItem }) {
 
 function useWhen() {
   const { i18n } = useTranslation();
-  const format = new Intl.DateTimeFormat(i18n.language, {
+  const format = cachedDateTimeFormat(i18n.language, "d-mshort-hm2d", {
     day: "numeric",
     month: "short",
     hour: "2-digit",

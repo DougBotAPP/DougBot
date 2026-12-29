@@ -113,6 +113,19 @@ const errorWords = async (i18n: I18n) => {
   return errors;
 };
 
+const burstSkyOn = (target: HTMLElement) => void import("@/components/Sky").then((m) => m.prepareBurst(target)());
+
+async function fetchSignInOptions(
+  check: Parameters<typeof withHumanCheck>[0],
+  call: (token: string | undefined) => Promise<SignInOptions>,
+): Promise<{ ok: true; data: SignInOptions } | { ok: false; error: unknown }> {
+  try {
+    return { ok: true, data: await withHumanCheck(check, call) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 export { resolvePostAuthRedirect };
 
 /** Help under a new password, live: what's missing, or "Senha ok." */
@@ -335,19 +348,18 @@ export function AuthPage({
   const lookUp = async (value = email) => {
     setPending(true);
     setError(null);
-    try {
-      const found = await withHumanCheck(human.check, (token) =>
-        api.account.signInOptions({ email: value.trim(), ...(access ? { access } : {}) }, token),
-      );
-      setOptions(found);
-      setPassword("");
-      if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
-      else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setPending(false);
+    const payload = access ? { email: value.trim(), access } : { email: value.trim() };
+    const result = await fetchSignInOptions(human.check, (token) => api.account.signInOptions(payload, token));
+    setPending(false);
+    if (!result.ok) {
+      fail(result.error);
+      return;
     }
+    const found = result.data;
+    setOptions(found);
+    setPassword("");
+    if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
+    else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
   };
 
   // Came with the e-mail (an invitation's "Entrar"): straight to the next step. Back from a refused provider, the
@@ -361,7 +373,7 @@ export function AuthPage({
   // OAuth callback that waited for this sign-in) is the server's: a full load.
   const enter = async (to: string) => {
     const burstTarget = header.current ?? document.body;
-    void import("@/components/Sky").then((m) => m.prepareBurst(burstTarget)());
+    burstSkyOn(burstTarget);
     // An account added beside another (ADR 0183): the browser's other tabs were the other one's.
     if (adding) announceAccountChange();
     qc.clear();

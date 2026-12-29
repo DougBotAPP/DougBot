@@ -413,9 +413,9 @@ export function useIssueProjectAction(orgId: string) {
 
 // ── Routines ─────────────────────────────────────────────────────────────────
 
-export const useRoutines = (orgId: string) => {
+export const useRoutines = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ ...routinesQuery(api, orgId), refetchInterval: (q) => usagePauseRefetchMs(q.state.data) });
+  return useQuery({ ...routinesQuery(api, orgId), enabled, refetchInterval: (q) => usagePauseRefetchMs(q.state.data) });
 };
 
 const routineIndexes = new WeakMap<readonly Routine[], Map<string, Routine>>();

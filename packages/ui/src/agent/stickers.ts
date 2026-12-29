@@ -17,15 +17,9 @@ import {
   rgbOf,
 } from "./engine.js";
 
-/** The moods, in the picker's order (the server's `STICKER_MOODS`). */
-export const STICKER_MOODS = ["celebrate", "love", "deal", "thinking", "wow", "dizzy", "wave"] as const;
-export type StickerMood = (typeof STICKER_MOODS)[number];
+import { STICKER_MOODS, type StickerMood, WAVE_SECONDS } from "./sticker-constants";
 
-/**
- * One wave of the hand: the sticker waves this long, then rests as long with the hand up. The right hand's hello on a
- * person's first visit to its DM (ADR 0137 §6) plays one wave and stops on its still frame.
- */
-export const WAVE_SECONDS = 1.6;
+export { STICKER_MOODS, type StickerMood, WAVE_SECONDS };
 
 /** An agent's look as stored (unknown values draw the default look). */
 export interface StickerLook {

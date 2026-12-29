@@ -72,21 +72,42 @@ export function watchDoug(hero: HTMLElement, preference: MediaQueryList, initial
     face.style.backgroundSize = "1300% 100%";
     pose();
   };
-  const follow = (event: PointerEvent) => {
-    if (event.pointerType !== "mouse" || !preference.matches) return;
+  let center: { x: number; y: number } | null = null;
+  let lastTs = -16;
+  const invalidate = () => {
+    center = null;
+    if (!hero.isConnected) {
+      window.removeEventListener("resize", invalidate);
+      window.removeEventListener("scroll", invalidate, true);
+    }
+  };
+  window.addEventListener("resize", invalidate, { passive: true });
+  window.addEventListener("scroll", invalidate, { capture: true, passive: true });
+  const apply = (clientX: number, clientY: number) => {
+    if (!preference.matches) return;
     if (!strip.src) strip.src = "/landing/doug-turn.webp";
-    const box = portrait.getBoundingClientRect();
-    const across = Math.round(6 * Math.tanh((event.clientX - box.left - box.width / 2) / 290));
-    const down = Math.round(3 * Math.tanh((event.clientY - box.top - box.height / 2) / 180));
+    if (!center) {
+      const box = portrait.getBoundingClientRect();
+      center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    }
+    const across = Math.round(6 * Math.tanh((clientX - center.x) / 290));
+    const down = Math.round(3 * Math.tanh((clientY - center.y) / 180));
     if (tracking && yaw === across && pitch === down) return;
     tracking = true;
     yaw = across;
     pitch = down;
     pose();
   };
+  const follow = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse" || !preference.matches) return;
+    if (event.timeStamp - lastTs < 16) return;
+    lastTs = event.timeStamp;
+    apply(event.clientX, event.clientY);
+  };
   hero.onpointermove = follow;
-  if (initial && hero.matches(":hover")) follow(initial);
+  if (initial && hero.matches(":hover") && initial.pointerType === "mouse") apply(initial.clientX, initial.clientY);
   hero.onpointerleave = () => {
+    lastTs = -16;
     tracking = false;
     yaw = rest;
     pitch = 0;

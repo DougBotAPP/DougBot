@@ -30,6 +30,7 @@ import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
 import { showPhone, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { copyText } from "@/lib/context-menu";
+import { cachedNumberFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 
 export interface ContactDossierPanelProps {
@@ -70,7 +71,7 @@ const wordOf = (words: Record<string, string>, key: string) => (Object.hasOwn(wo
 
 function formatBrl(locale: string, value: number): string {
   try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(value);
+    return cachedNumberFormat(locale, "brl", { style: "currency", currency: "BRL" }).format(value);
   } catch {
     return `R$ ${value.toFixed(2)}`;
   }

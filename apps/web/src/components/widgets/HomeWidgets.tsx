@@ -31,6 +31,7 @@ import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { approvalPictureId, usePictureUrl } from "@/pages/Decisions";
 import { useOrg } from "../org-context";
 import { usePortalOn } from "../SidebarSetup";
@@ -92,8 +93,10 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   const has = (w: HomeWidget) => shown.includes(w);
   const waiting = useWaitingOnMe(org.id).data?.items;
   // The first decision's piece and who asks: its picture (an approval's own), "Rosa · amanhã 10h".
-  const firstApprovalId = waiting?.[0]?.source.approvalId;
-  const approval = useApprovals(org.id).data?.find((a) => a.id === firstApprovalId);
+  const firstApprovalId = has("decisions") ? waiting?.[0]?.source.approvalId : undefined;
+  const approval = useApprovals(org.id, has("decisions") && Boolean(firstApprovalId)).data?.find(
+    (a) => a.id === firstApprovalId,
+  );
   const firstPicture = usePictureUrl(approvalPictureId(approval?.params));
   // The same count as Decisões in the sidebar, on its page and in the phone's tab bar.
   const waitingCount = useDecisionsCount();
@@ -102,18 +105,18 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   // The clients' latest words for Alterações ("“Verde claro?”", "Ipê · há 1 h"), from the same read as Decisões'.
   const asked = clientChangeRequests(usePortalPipeline(org.id, portalOn && has("changes")).data?.entries)[0];
   const portal = portalQuery.data;
-  const workingQuery = useWorkingRuns(org.id, has("working"));
+  const workingQuery = useWorkingRuns(org.id, has("working") || has("aiUsage"));
   const weekQuery = useArtifactsWeek(org.id, "agents", has("deliveries"));
   const working = workingQuery.data;
-  const reviewsQuery = useVideoReviews(org.id);
-  const routinesQuery = useRoutines(org.id);
-  const missionsQuery = useMissionList(org.id, MISSIONS_WAITING_COUNT);
+  const reviewsQuery = useVideoReviews(org.id, has("review"));
+  const routinesQuery = useRoutines(org.id, has("routines"));
+  const missionsQuery = useMissionList(org.id, MISSIONS_WAITING_COUNT, has("tasks"));
   const day = useMemo(() => {
     const from = new Date();
     from.setHours(0, 0, 0, 0);
     return { from: from.toISOString(), to: new Date(from.getTime() + 86_400_000).toISOString() };
   }, []);
-  const agendaQuery = useCalendar(org.id, day.from, day.to);
+  const agendaQuery = useCalendar(org.id, day.from, day.to, has("agenda"));
   const agenda = agendaQuery.data;
   const clients = portal?.clients ?? [];
   const totals = portalTotals(clients);
@@ -123,7 +126,8 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   const firstEvent = agenda?.events[0];
   const inReview = (reviewsQuery.data ?? []).filter((r) => r.status === "in_review");
   const activeRoutines = (routinesQuery.data ?? []).filter((r) => r.pausedReason === null);
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const timeFmt = cachedDateTimeFormat(i18n.language, "hm-2d", { hour: "2-digit", minute: "2-digit" });
+  const time = (iso: string) => timeFmt.format(new Date(iso));
   const portalCount = (count: () => number) => countOf(portalQuery, count);
   return {
     decisions: {
@@ -206,9 +210,13 @@ export function HomeWidgets() {
   // The clients' changes come from the portal: when its read failed they are unknown, and the widget steps aside rather
   // than say "0 de clientes" (it comes back once a later read works).
   // Editing, the person's whole list (what is saved keeps it).
-  const portalUnknown = usePortalOverview(org.id, portalOn).isError;
+  const rawList = homeWidgetsOf(org.chatPrefs, portalOn);
+  const portalUnknown = usePortalOverview(
+    org.id,
+    portalOn && (rawList.includes("changes") || rawList.includes("portal")),
+  ).isError;
   const [editing, setEditing] = useState(false);
-  const list = homeWidgetsOf(org.chatPrefs, portalOn).filter((w) => editing || !(portalUnknown && w === "changes"));
+  const list = rawList.filter((w) => editing || !(portalUnknown && w === "changes"));
   const faces = useWidgetFaces(list);
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(0);

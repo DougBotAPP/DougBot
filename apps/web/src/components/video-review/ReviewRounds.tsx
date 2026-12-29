@@ -5,6 +5,7 @@ import { Button, Dialog, DialogBody, DialogFooter, Field, FormStack, Icon, Selec
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { useReviewWords } from "./words";
 import "./review-rounds.css";
 
@@ -16,13 +17,13 @@ import "./review-rounds.css";
 /** `2026-11-15T14:02` → "15/11 14:02", in the reader's own clock. */
 export function useWhen() {
   const { i18n } = useTranslation();
-  return (iso: string) =>
-    new Date(iso).toLocaleString(i18n.language, {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const fmt = cachedDateTimeFormat(i18n.language, "d2-m2-hm2d", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (iso: string) => fmt.format(new Date(iso));
 }
 
 /** "2 h 43 min", "12 min", "3 d". */

@@ -1,13 +1,31 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { LegalFacts } from "@dougbot/client";
 import { cleanup, fireEvent } from "@testing-library/react";
-import { fillLegal, legalText, stripDraftBanner } from "@/legal/text";
+import {
+  cachedLegalText,
+  fillLegal,
+  type LegalDoc,
+  type LegalLang,
+  loadLegalText,
+  stripDraftBanner,
+} from "@/legal/text";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+
+beforeAll(async () => {
+  await Promise.all([
+    loadLegalText("terms", "pt-BR"),
+    loadLegalText("terms", "en"),
+    loadLegalText("privacy", "pt-BR"),
+    loadLegalText("privacy", "en"),
+  ]);
+});
+
+const legalText = (doc: LegalDoc, lang: LegalLang): string => cachedLegalText(doc, lang) ?? "";
 
 afterEach(() => {
   cleanup();

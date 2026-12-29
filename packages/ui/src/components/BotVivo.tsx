@@ -212,6 +212,7 @@ export function BotVivo({
   const sightPaused = botVivoPaused(estado, currentSight);
   const isDesktop = typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
   const atuais = useRef<OpcoesDoAvatar | null>(null);
+  let nextOpcoes: OpcoesDoAvatar | null = null;
   let chave = "";
   if (live) {
     // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
@@ -225,11 +226,12 @@ export function BotVivo({
       parado: still || sightPaused,
       rotulo: "",
     };
-    atuais.current = opcoes;
+    nextOpcoes = opcoes;
     chave = `${opcoes.bot ?? ""}|${opcoes.classico ? 1 : 0}|${opcoes.forma ?? ""}|${opcoes.cor ?? ""}|${opcoes.olho ?? ""}|${opcoes.acessorio ?? ""}|${opcoes.material ?? ""}|${opcoes.estado ?? ""}|${opcoes.seguir ? 1 : 0}|${opcoes.fundo ?? ""}|${opcoes.parado ? 1 : 0}`;
-  } else {
-    atuais.current = null;
   }
+  useLayoutEffect(() => {
+    atuais.current = nextOpcoes;
+  });
   // Before the browser paints: the kit takes the box's size and draws its first frame at once, so the face never
   // shows an empty box between the still one and the living one.
   useLayoutEffect(() => {

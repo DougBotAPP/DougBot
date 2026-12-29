@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -52,9 +53,27 @@ export function useFloatDrag<T extends HTMLElement>(key: string) {
   const [offset, setOffset] = useState<Offset>(() => readOffset(key));
   const [dragging, setDragging] = useState(false);
   const latest = useRef(offset);
-  latest.current = offset;
-  const drag = useRef<{ id: number; sx: number; sy: number; start: Offset; rect: DOMRect; moved: boolean } | null>(
-    null,
+  useLayoutEffect(() => {
+    latest.current = offset;
+  });
+  const drag = useRef<{
+    id: number;
+    sx: number;
+    sy: number;
+    start: Offset;
+    rect: DOMRect;
+    w: number;
+    h: number;
+    moved: boolean;
+    raf: number;
+    next: Offset | null;
+  } | null>(null);
+
+  useEffect(
+    () => () => {
+      if (drag.current?.raf) cancelAnimationFrame(drag.current.raf);
+    },
+    [],
   );
 
   // Back inside the window after a resize, or when a remembered place no longer fits.
@@ -70,22 +89,23 @@ export function useFloatDrag<T extends HTMLElement>(key: string) {
     return () => window.removeEventListener("resize", fit);
   }, []);
 
-  const onPointerDown = useCallback(
-    (e: ReactPointerEvent<T>) => {
-      if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
-      const el = ref.current;
-      if (!el) return;
-      drag.current = {
-        id: e.pointerId,
-        sx: e.clientX,
-        sy: e.clientY,
-        start: offset,
-        rect: el.getBoundingClientRect(),
-        moved: false,
-      };
-    },
-    [offset],
-  );
+  const onPointerDown = useCallback((e: ReactPointerEvent<T>) => {
+    if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
+    const el = ref.current;
+    if (!el) return;
+    drag.current = {
+      id: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      start: latest.current,
+      rect: el.getBoundingClientRect(),
+      w: window.innerWidth,
+      h: window.innerHeight,
+      moved: false,
+      raf: 0,
+      next: null,
+    };
+  }, []);
 
   const onPointerMove = useCallback((e: ReactPointerEvent<T>) => {
     const d = drag.current;
@@ -98,19 +118,32 @@ export function useFloatDrag<T extends HTMLElement>(key: string) {
       ref.current?.setPointerCapture(e.pointerId);
       setDragging(true);
     }
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const x = Math.min(Math.max(dx, EDGE - d.rect.left), w - EDGE - d.rect.right);
-    const y = Math.min(Math.max(dy, EDGE - d.rect.top), h - EDGE - d.rect.bottom);
-    setOffset({ x: d.start.x + x, y: d.start.y + y });
+    const x = Math.min(Math.max(dx, EDGE - d.rect.left), d.w - EDGE - d.rect.right);
+    const y = Math.min(Math.max(dy, EDGE - d.rect.top), d.h - EDGE - d.rect.bottom);
+    d.next = { x: d.start.x + x, y: d.start.y + y };
+    if (d.raf) return;
+    d.raf = requestAnimationFrame(() => {
+      d.raf = 0;
+      const next = d.next;
+      const el = ref.current;
+      if (!next || !el) return;
+      latest.current = next;
+      el.style.setProperty("--float-x", `${next.x}px`);
+      el.style.setProperty("--float-y", `${next.y}px`);
+    });
   }, []);
 
   const end = useCallback(
     (e: ReactPointerEvent<T>) => {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
+      if (d.raf) cancelAnimationFrame(d.raf);
       drag.current = null;
       if (!d.moved) return;
+      if (d.next) {
+        latest.current = d.next;
+        setOffset(d.next);
+      }
       setDragging(false);
       if (ref.current?.hasPointerCapture(e.pointerId)) ref.current.releasePointerCapture(e.pointerId);
       writeOffset(key, latest.current);

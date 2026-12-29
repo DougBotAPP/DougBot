@@ -19,7 +19,7 @@ import {
 } from "@dougbot/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskApp } from "@/hooks/useAskApp";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -42,7 +42,7 @@ import { MyFace } from "./ProfilePhoto";
 import { useSaveStatus } from "./save-status";
 import { announceSwitch, openElsewhere, useWorkspaceLook } from "./WorkspaceSwitcher";
 
-const LazyProviderLogo = lazy(() => import("@dougbot/ui").then((m) => ({ default: m.ProviderLogo })));
+const LazyProviderLogo = lazy(() => import("@dougbot/ui/provider-logo").then((m) => ({ default: m.ProviderLogo })));
 
 const LazyProfileDialog = lazy(() => import("./AccountSettings").then((m) => ({ default: m.ProfileDialog })));
 const LazyEmailDialog = lazy(() => import("./AccountSettings").then((m) => ({ default: m.EmailDialog })));
@@ -83,7 +83,7 @@ export function AccountMenu({
   side = "left",
   sub,
   onWorkspace,
-  actions,
+  actions: actionsRef,
   rail,
 }: {
   personal?: boolean;
@@ -166,8 +166,9 @@ export function AccountMenu({
     setSupportCameFrom(pathname);
     openSettings("support");
   };
-  if (actions)
-    actions.current = {
+  useLayoutEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = {
       status: () => setStatusOpen(true),
       profile: () => setProfile(true),
       photo: () => setPhoto(true),
@@ -175,6 +176,7 @@ export function AccountMenu({
       signOut: () => void signOut(),
       who: { presence, presenceWord, handle, line: line?.text ?? null },
     };
+  });
   // A dialog opens once the menu is gone and focus is back on this row, so closing the dialog lands here too.
   const afterMenu = useRef<(() => void) | null>(null);
   const openAfter = (open: () => void) => () => {

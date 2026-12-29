@@ -4,6 +4,7 @@ import { planName } from "@dougbot/client/lib/plans";
 import { Icon, modelQuota, ProviderLogo, planWindowSections, planWindows, useNow } from "@dougbot/ui";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
+import { cachedNumberFormat } from "@/lib/intl";
 import { planMeterText } from "@/lib/plan-usage";
 import {
   type ApiSpendSummary,
@@ -36,7 +37,7 @@ export function RailUsageCard({
   const { t, i18n } = useTranslation();
   const now = useNow(CLOCK_MS);
   const text = planMeterText(t, i18n.language, new Date(now));
-  const number = new Intl.NumberFormat(i18n.language);
+  const number = cachedNumberFormat(i18n.language);
 
   return (
     <>

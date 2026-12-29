@@ -178,7 +178,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
             />
           )}
           {peopleQuery.isLoading && <LoadingList count={3} trailing />}
-          <List>
+          <List data-members-list="">
             {people.map((m) => {
               const isMe = m.userId === me.user.id;
               const held = rolesOf(m, orgRoles);
@@ -322,7 +322,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
 
         <section aria-labelledby="sec-agents" className="section section--tight">
           <GroupHeading id="sec-agents" title={t("members.agents")} aside={makesAgents(org) && <CreateAgentLink />} />
-          <List>
+          <List data-members-list="">
             {dir.agents.length === 0 && <div className="ac-list__row muted">{t("members.noAgents")}</div>}
             {dir.agents.map((a) => {
               const owner = a.ownerUserId ? dir.memberById.get(a.ownerUserId) : undefined;
@@ -517,7 +517,7 @@ function Suggestions() {
       {waiting.length > 0 && (
         <section aria-labelledby="sec-mine" className="section section--tight">
           <GroupHeading id="sec-mine" title={t("members.suggest.mine")} />
-          <List>
+          <List data-members-list="">
             {waiting.map((s: MySuggestion) => (
               // biome-ignore lint/a11y/useSemanticElements: a row of the list, named for whom it suggests
               <div

@@ -241,7 +241,7 @@ test("where nothing drags, a cargo's row ends in its ⋯ instead of a grip and a
     const css = atRule(roles, block);
     expect([block, last(css, ".roles-row__slot", "display")]).toEqual([block, "none"]);
     expect([block, last(css, ".roles-row > .roles-row__more", "display")]).toEqual([block, "flex"]);
-    expect([block, last(css, ".roles-row:has(> .roles-row__more)", "--role-chevron")]).toEqual([block, "none"]);
+    expect([block, last(css, ".roles-row[data-more]", "--role-chevron")]).toEqual([block, "none"]);
   }
 });
 

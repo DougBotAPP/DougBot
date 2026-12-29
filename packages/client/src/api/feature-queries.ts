@@ -90,10 +90,11 @@ import type {
 // ── Approvals ───────────────────────────────────────────────────────────────
 
 /** Every approval you can see (pending and decided); `canDecide` says if you may act. */
-export const useApprovals = (orgId: string) =>
+export const useApprovals = (orgId: string, enabled = true) =>
   useApiQuery(keys.approvals(orgId), (api) => api.approvals.list(orgId), {
     staleTime: 15_000,
     refetchOnMount: unlessBooting,
+    enabled,
   });
 
 const cardApprovalsKey = (orgId: string, messageId: string) => [...keys.approvals(orgId), "card", messageId];

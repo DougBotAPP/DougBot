@@ -1,6 +1,6 @@
 import type { AgendaTask } from "@dougbot/client";
 import { dropTime, taskMinutes } from "@dougbot/client/lib/agenda";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const SLOP = 6;
 const EDGE = 56;
@@ -21,7 +21,9 @@ export type AgendaDrop =
 export function useAgendaDrag(onDrop: (task: AgendaTask, drop: AgendaDrop) => void) {
   const [state, setState] = useState<{ id: string; over: AgendaDrop | null } | null>(null);
   const latest = useRef(onDrop);
-  latest.current = onDrop;
+  useLayoutEffect(() => {
+    latest.current = onDrop;
+  });
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
@@ -45,26 +47,40 @@ export function useAgendaDrag(onDrop: (task: AgendaTask, drop: AgendaDrop) => vo
     if ((e.target as HTMLElement).closest("[data-nodrag], input, a")) return;
     const { clientX: x0, clientY: y0 } = e;
     let name: HTMLElement | null = null;
+    let nameWidth = 0;
     let over: AgendaDrop | null = null;
     let [x, y] = [x0, y0];
-    let frame = 0;
+    let placeFrame = 0;
+    let scrollFrame = 0;
     const scroller = scrollerOf(e.currentTarget);
+    const nearEdge = () => y > window.innerHeight - EDGE || y < EDGE;
     const place = () => {
+      placeFrame = 0;
       if (!name) return;
-      name.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - name.offsetWidth - 8))}px`;
-      name.style.top = `${y + 10}px`;
+      const px = Math.max(8, Math.min(x + 12, window.innerWidth - nameWidth - 8));
+      const py = y + 10;
+      name.style.transform = `translate3d(${px}px, ${py}px, 0)`;
       const next = read(x, y, task);
       if (next?.key === over?.key && (next?.kind !== "gap" || (over?.kind === "gap" && next.time === over.time)))
         return;
       over = next;
       setState({ id: task.id, over });
     };
+    const schedulePlace = () => {
+      if (placeFrame) return;
+      placeFrame = requestAnimationFrame(place);
+    };
     const tick = () => {
+      scrollFrame = 0;
+      if (!nearEdge()) return;
       const was = scroller.scrollTop;
       if (y > window.innerHeight - EDGE) scroller.scrollTop += STEP;
       else if (y < EDGE) scroller.scrollTop -= STEP;
       if (scroller.scrollTop !== was) place();
-      frame = requestAnimationFrame(tick);
+      scrollFrame = requestAnimationFrame(tick);
+    };
+    const ensureEdgeScroll = () => {
+      if (!scrollFrame && nearEdge()) scrollFrame = requestAnimationFrame(tick);
     };
     const move = (m: PointerEvent) => {
       [x, y] = [m.clientX, m.clientY];
@@ -72,16 +88,30 @@ export function useAgendaDrag(onDrop: (task: AgendaTask, drop: AgendaDrop) => vo
         if (Math.hypot(x - x0, y - y0) < SLOP) return;
         name = document.createElement("div");
         name.className = "agenda-fly";
+        name.style.left = "0px";
+        name.style.top = "0px";
         name.textContent = task.title;
         document.body.append(name);
+        nameWidth = name.offsetWidth;
         document.body.classList.add("agenda-dragging");
         setState({ id: task.id, over: null });
-        frame = requestAnimationFrame(tick);
+        place();
+        ensureEdgeScroll();
+        return;
       }
-      place();
+      schedulePlace();
+      ensureEdgeScroll();
     };
     const end = (commit: boolean) => {
-      cancelAnimationFrame(frame);
+      if (placeFrame) {
+        cancelAnimationFrame(placeFrame);
+        placeFrame = 0;
+        if (commit && name) place();
+      }
+      if (scrollFrame) {
+        cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);

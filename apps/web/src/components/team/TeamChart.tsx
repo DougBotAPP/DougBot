@@ -202,6 +202,10 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
   const setReportsTo = useSetReportsTo();
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<{ agentId: string } | { groupId: string } | null>(null);
+  const teamById = new Map<string, TeamAgent>();
+  for (const member of team) teamById.set(member.id, member);
+  const groupById = new Map<string, AgentGroup>();
+  for (const group of groups) groupById.set(group.id, group);
   const end = () => {
     setDragging(null);
     setOver(null);
@@ -209,10 +213,10 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
   const accepts = (target: string | null) => {
     if (!dragging) return false;
     // A supervisor changes too when someone is put under it: only one the person manages (ADR 0085 addendum).
-    const supervises = (id: string) => team.find((a) => a.id === id)?.canManage === true;
+    const supervises = (id: string) => teamById.get(id)?.canManage === true;
     if ("groupId" in dragging) return target !== null && supervises(target);
-    if (target === null) return !!team.find((a) => a.id === dragging.agentId)?.reportsToAgentId;
-    const agent = team.find((a) => a.id === dragging.agentId);
+    const agent = teamById.get(dragging.agentId);
+    if (target === null) return !!agent?.reportsToAgentId;
     return (
       !!agent && agent.reportsToAgentId !== target && supervises(target) && mayReportTo(team, dragging.agentId, target)
     );
@@ -222,7 +226,7 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
     end();
     if (!what || !accepts(target)) return;
     if ("agentId" in what) return setReportsTo([{ agentId: what.agentId, reportsToAgentId: target }]);
-    const group = groups.find((g) => g.id === what.groupId);
+    const group = groupById.get(what.groupId);
     if (!group || !target) return;
     const changes = sectorLineChanges(group, team, target);
     if (changes.length > 0)
@@ -231,7 +235,7 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
         t("team.sectors.supervisorDone", {
           count: changes.length,
           sector: group.name,
-          name: team.find((a) => a.id === target)?.name ?? "",
+          name: teamById.get(target)?.name ?? "",
         }),
       );
   };
@@ -254,7 +258,7 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
   });
   const agent = (id: string): NodeDrag => {
     if (id === lodiId) return {};
-    if (!managesAgent(team.find((a) => a.id === id))) return target(id);
+    if (!managesAgent(teamById.get(id))) return target(id);
     return {
       draggable: true,
       onDragStart: (e: DragEvent<HTMLElement>) => {
@@ -267,8 +271,12 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
     };
   };
   const setsSector = (groupId: string) => {
-    const ids = groups.find((g) => g.id === groupId)?.agentIds ?? [];
-    return team.filter((a) => ids.includes(a.id)).every((a) => managesAgent(a));
+    const ids = groupById.get(groupId)?.agentIds ?? [];
+    for (const id of ids) {
+      const member = teamById.get(id);
+      if (member && !managesAgent(member)) return false;
+    }
+    return true;
   };
   const sector = (groupId: string) => ({
     draggable: true,
@@ -494,7 +502,7 @@ function BySector({ team, groups }: { team: Team; groups: AgentGroup[] }) {
     const leads = [...new Set(agents.map((a) => reportsTo(a, groups, look.members, team.agents)).filter(Boolean))];
     const supervised = group ? sectorSupervisor(group, team.agents) : null;
     const others = agents.filter((a) => a.id !== drag.dragging);
-    const lineAt = drag.over?.groupId === (group?.id ?? null) && group ? drag.over.index : null;
+    const lineAt = group && drag.over?.groupId === group.id ? drag.over.index : null;
     const dropLine = <span className="sidebar__drop-line" aria-hidden="true" />;
     const dragsSector = arranges && !!group && line.setsSector(group.id);
     return (

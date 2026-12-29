@@ -56,15 +56,24 @@ export function AskPeek({
   useEffect(() => {
     const host = box.current;
     if (!host) return;
+    let raf = 0;
     const draw = () => {
+      raf = 0;
       const top = host.scrollTop;
       host.replaceChildren(copyOfCard(card));
       host.scrollTop = top;
     };
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(draw);
+    };
     draw();
-    const watch = new MutationObserver(draw);
+    const watch = new MutationObserver(schedule);
     watch.observe(card, { childList: true, subtree: true, attributes: true, characterData: true });
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [card]);
   const press = (e: MouseEvent<HTMLDivElement>) => {
     const host = box.current;
