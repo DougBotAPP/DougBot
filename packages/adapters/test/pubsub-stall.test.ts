@@ -84,18 +84,22 @@ test("a NOTIFY that hangs holds nothing behind it, and once NOTIFY works every s
     notifyTimeoutMs: 20,
     onTrouble: (kind) => troubles.push(kind),
   });
+  const peer = await createPostgresPubSub(notifier, { heartbeatMs: 10_000 });
   const { got, resumed } = watch(pubsub);
+  const peerWatch = watch(peer);
   await pubsub.publish("t", { type: "x", n: 1 });
   await until(() => troubles.length > 0);
   expect(troubles).toEqual(["notify_timeout"]);
   state.notify = "ok";
   await pubsub.publish("t", { type: "x", n: 2 });
-  await until(() => resumed.length > 0);
-  // The first never went out; the second did, with the mark that tells every replica to read again.
-  expect(got).toEqual([2]);
+  await until(() => resumed.length > 0 && peerWatch.resumed.length > 0);
+  // Local subscribers receive events immediately; peer replicas missed the first and get the second + resumed mark.
+  expect(got).toEqual([1, 2]);
+  expect(peerWatch.got).toEqual([2]);
   expect(resumed).toEqual([{ type: "pubsub.resumed" }]);
+  expect(peerWatch.resumed).toEqual([{ type: "pubsub.resumed" }]);
   expect(troubles).toEqual(["notify_timeout", "resumed"]);
-  await pubsub.close?.();
+  await Promise.all([pubsub.close?.(), peer.close?.()]);
 });
 
 test("NOTIFY failing is reported once, counted, and its end said with how many statements were lost", async () => {
@@ -106,19 +110,23 @@ test("NOTIFY failing is reported once, counted, and its end said with how many s
     heartbeatMs: 10_000,
     onTrouble: (kind, detail) => troubles.push([kind, detail]),
   });
+  const peer = await createPostgresPubSub(notifier, { heartbeatMs: 10_000 });
   const { got, resumed } = watch(pubsub);
+  const peerWatch = watch(peer);
   await pubsub.publish("t", { type: "x", n: 1 });
   await until(() => troubles.length > 0);
   await pubsub.publish("t", { type: "x", n: 2 });
   await new Promise((r) => setTimeout(r, 20));
   state.notify = "ok";
   await pubsub.publish("t", { type: "x", n: 3 });
-  await until(() => resumed.length > 0);
-  expect(got).toEqual([3]);
+  await until(() => resumed.length > 0 && peerWatch.resumed.length > 0);
+  expect(got).toEqual([1, 2, 3]);
+  expect(peerWatch.got).toEqual([3]);
   expect(resumed).toHaveLength(1);
+  expect(peerWatch.resumed).toHaveLength(1);
   expect(troubles.map(([kind]) => kind)).toEqual(["notify_failed", "resumed"]);
   expect(troubles[1]?.[1]).toMatchObject({ failedStatements: 2 });
-  await pubsub.close?.();
+  await Promise.all([pubsub.close?.(), peer.close?.()]);
 });
 
 test("a LISTEN whose connection died without closing is made again on a new one, never waiting on the old", async () => {

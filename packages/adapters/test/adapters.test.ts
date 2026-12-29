@@ -203,7 +203,7 @@ test("postgres pub/sub: postgres.js listening again after its connection came ba
   pubsub.subscribe("t", (e) => got.push(e.n));
   back();
   await pubsub.publish("t", { type: "x", n: 1 });
-  await until(() => got.length > 0);
+  await until(() => got.length > 0 && resumed.length > 0);
   expect(got).toEqual([1]);
   expect(resumed).toEqual([{ type: "pubsub.resumed" }]);
   await pubsub.close?.();

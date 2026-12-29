@@ -711,7 +711,7 @@ export async function insertMessage(tx: Executor, input: NewMessage): Promise<Me
   return (await insertMessageWithRuns(tx, input, { startRuns: false })).message;
 }
 
-interface RawMessage {
+interface RawMessageRow {
   id: string;
   created_at: Date | string;
   org_id: string;
@@ -730,6 +730,9 @@ interface RawMessage {
   origin: schema.MessageOrigin;
   edited_at: Date | string | null;
   deleted_at: Date | string | null;
+}
+
+interface RawMessage extends RawMessageRow {
   runs: { id: string; agentId: string; replyInThread: boolean }[] | string | null;
   /** Agents the sender addressed but can't talk to. */
   blocked?: string[] | string | null;
@@ -739,6 +742,29 @@ interface RawMessage {
   answered?: { id: string | null; agentId: string } | string | null;
   /** The reply reopened a closed thread. */
   reopened?: boolean | null;
+}
+
+function rowToMessage(row: RawMessageRow): Message {
+  return {
+    id: row.id,
+    createdAt: asDate(row.created_at) as Date,
+    orgId: row.org_id,
+    channelId: row.channel_id,
+    threadId: row.thread_id,
+    authorType: row.author_type,
+    authorUserId: row.author_user_id,
+    authorAgentId: row.author_agent_id,
+    body: row.body,
+    mentionedAgentIds: parseUuidArray(row.mentioned_agent_ids),
+    mentionedUserIds: parseUuidArray(row.mentioned_user_ids),
+    hop: row.hop,
+    stretchId: row.stretch_id,
+    agentRunId: row.agent_run_id,
+    meta: parseJson(row.meta, {}),
+    origin: row.origin,
+    editedAt: asDate(row.edited_at),
+    deletedAt: asDate(row.deleted_at),
+  };
 }
 
 async function isThreadArchived(db: Executor, orgId: string, rootId: string) {
@@ -1385,7 +1411,7 @@ export async function insertMessageWithRuns(
         -- What a run that answers under its trigger (ADR 0214 / 0261) first posts there opens that thread, as
         -- "Responder" does: from then on the channel shows one line for it.
         insert into ${threads} (id, org_id, channel_id, root_message_id, opened_by_reply_at)
-        select gen_random_uuid(), m.org_id, m.channel_id, m.thread_id, m.created_at from m
+        select dougbot_uuidv7(), m.org_id, m.channel_id, m.thread_id, m.created_at from m
         join ${agentRuns} orun on orun.id = m.agent_run_id and orun.reply_in_thread and orun.thread_root_id = m.thread_id
         on conflict (org_id, root_message_id) do update set opened_by_reply_at = excluded.opened_by_reply_at,
           updated_at = now()
@@ -1411,7 +1437,7 @@ export async function insertMessageWithRuns(
         sql`
         insert into ${agentRuns} (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop,
           stretch_id, reply_in_thread)
-        select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
+        select dougbot_uuidv7(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
           coalesce(${threadId}::uuid, ${id}::uuid), ${id}::uuid, an.trig::agent_run_trigger, ${hop} + 1, ${id}::uuid,
           ${repliesInThreadSql(input.channelId, threadId, panelSession)}
         from (select agent_id, trig from answering
@@ -1424,17 +1450,17 @@ export async function insertMessageWithRuns(
       )}
       ), jobs as (
         insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
           'agent_run.execute:' || r.id, 4 from runs r
         union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),
           'agent_run.execute:' || a.run_id || ':question:' || a.id, 4 from answered a
         union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'search.index',
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'search.index',
           jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
           where not ${mediaOnly || localReport}::boolean
         union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
           'message.posted:' || m.id, 8 from m
           -- An agent's message without a mention goes to the router too: another agent may chime in (ADR 0034).
           -- A GIF or a sticker alone goes to nobody, an agent's silent one after its reply included (ADR 0091).
@@ -1443,7 +1469,7 @@ export async function insertMessageWithRuns(
         union all
         -- In-app notifications: people mentioned, a reply in a thread, a person's DM, an agent's answer to whoever
         -- is behind its run (ADR 0071), a routine's report (it may have no mention and no run).
-        select gen_random_uuid(), ${input.orgId}::uuid, 'notifications.message', jsonb_build_object('messageId', m.id),
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'notifications.message', jsonb_build_object('messageId', m.id),
           'notifications.message:' || m.id, 4 from m
           where not ${silent}::boolean and (cardinality(m.mentioned_user_ids) > 0 or m.thread_id is not null
             or m.agent_run_id is not null or m.meta -> 'routine' is not null
@@ -1453,7 +1479,7 @@ export async function insertMessageWithRuns(
         union all
         -- An agent's message where an integration app reads, for the app's webhook (ADR 0251). Notices and a
         -- confidential thread's words never leave.
-        select gen_random_uuid(), ${input.orgId}::uuid, ${INTEGRATION_DELIVERY_JOB},
+        select dougbot_uuidv7(), ${input.orgId}::uuid, ${INTEGRATION_DELIVERY_JOB},
           jsonb_build_object('appId', ia.id, 'messageId', m.id), ${INTEGRATION_DELIVERY_JOB} || ':' || ia.id || ':' || m.id,
           ${INTEGRATION_DELIVERY_ATTEMPTS}
         from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id
@@ -1471,7 +1497,7 @@ export async function insertMessageWithRuns(
         -- a newer reply's job takes over. An agent's silent sticker or GIF
         -- after its reply leaves it to the reply's own job (the assessment doesn't count it as newer).
         insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts, next_attempt_at)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'threads.assess',
+        select dougbot_uuidv7(), ${input.orgId}::uuid, 'threads.assess',
           jsonb_build_object('threadRootId', m.thread_id, 'messageId', m.id), 'threads.assess:' || m.id, 2,
           now() + ${THREAD_ASSESS_DELAY_MS / 1000}::int * interval '1 second'
         from m where m.thread_id is not null and not ${silent}::boolean
@@ -1507,26 +1533,7 @@ export async function insertMessageWithRuns(
     }
     throw new ValidationError("threadId must be a top-level message of this channel");
   }
-  const message: Message = {
-    id: row.id,
-    createdAt: asDate(row.created_at) as Date,
-    orgId: row.org_id,
-    channelId: row.channel_id,
-    threadId: row.thread_id,
-    authorType: row.author_type,
-    authorUserId: row.author_user_id,
-    authorAgentId: row.author_agent_id,
-    body: row.body,
-    mentionedAgentIds: parseUuidArray(row.mentioned_agent_ids),
-    mentionedUserIds: parseUuidArray(row.mentioned_user_ids),
-    hop: row.hop,
-    stretchId: row.stretch_id,
-    agentRunId: row.agent_run_id,
-    meta: parseJson(row.meta, {}),
-    origin: row.origin,
-    editedAt: asDate(row.edited_at),
-    deletedAt: asDate(row.deleted_at),
-  };
+  const message = rowToMessage(row);
   // `[[…]]` links become backlinks of the pages they name (ADR 0023).
   if (body.includes("[[")) {
     await syncWikiLinks(tx, input.orgId, { type: "message", id: message.id, channelId: input.channelId }, body);
@@ -2463,7 +2470,20 @@ async function listWithRepliesBatched(db: Database, orgId: string, roots: Messag
   if (roots.length === 0) return [];
   const ids = roots.map((r) => r.id);
   const idArray = `{${ids.join(",")}}`;
-  const [counts, recent] = await Promise.all([
+  const firstChannelId = roots[0]?.channelId;
+  const singleChannelId = firstChannelId && roots.every((r) => r.channelId === firstChannelId) ? firstChannelId : null;
+  // Normal replies are always created after their root, so a lower bound on `created_at` lets Postgres prune older
+  // monthly partitions of `messages`. Range threads with moved context (`meta.threadStart`) can hold older messages.
+  const hasMovedContext = roots.some((r) => Boolean(r.meta?.threadStart));
+  let minMs = Number.POSITIVE_INFINITY;
+  if (!hasMovedContext) {
+    for (const r of roots) {
+      const t = r.createdAt instanceof Date ? r.createdAt.getTime() : new Date(r.createdAt).getTime();
+      if (Number.isFinite(t) && t < minMs) minMs = t;
+    }
+  }
+  const minReplyAt = Number.isFinite(minMs) ? new Date(minMs - 1_000) : null;
+  const [counts, recentResult] = await Promise.all([
     db
       .select({
         threadId: messages.threadId,
@@ -2474,7 +2494,10 @@ async function listWithRepliesBatched(db: Database, orgId: string, roots: Messag
       .where(
         and(
           eq(messages.orgId, orgId),
+          singleChannelId ? eq(messages.channelId, singleChannelId) : undefined,
+          sql`${messages.threadId} is not null`,
           sql`${messages.threadId} = any(${idArray}::uuid[])`,
+          minReplyAt ? sql`${messages.createdAt} >= ${minReplyAt.toISOString()}::timestamptz` : undefined,
           isNull(messages.deletedAt),
           // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
           sql`${messages.meta}->>'mediaAfter' is null`,
@@ -2483,24 +2506,31 @@ async function listWithRepliesBatched(db: Database, orgId: string, roots: Messag
         ),
       )
       .groupBy(messages.threadId),
-    db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          sql`${messages.threadId} = any(${idArray}::uuid[])`,
-          isNull(messages.deletedAt),
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
-        ),
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(Math.min(600, ids.length * 20)),
+    db.execute(sql`
+      select m.id, m.created_at, m.org_id, m.channel_id, m.thread_id, m.author_type,
+        m.author_user_id, m.author_agent_id, m.body, m.mentioned_agent_ids, m.mentioned_user_ids,
+        m.hop, m.stretch_id, m.agent_run_id, m.meta, m.origin, m.edited_at, m.deleted_at
+      from unnest(${idArray}::uuid[]) as r(id)
+      cross join lateral (
+        select mm.*
+        from ${messages} mm
+        where mm.org_id = ${orgId}::uuid
+          ${singleChannelId ? sql`and mm.channel_id = ${singleChannelId}::uuid` : sql``}
+          and mm.thread_id is not null
+          and mm.thread_id = r.id
+          ${minReplyAt ? sql`and mm.created_at >= ${minReplyAt.toISOString()}::timestamptz` : sql``}
+          and mm.deleted_at is null
+          and not ${quietNoticeSql(sql`mm.meta`)}
+          and not ${silentAutoWorkSql(sql`mm.meta`)}
+        order by mm.created_at desc, mm.id desc
+        limit 3
+      ) m
+    `),
   ]);
   const latestByThread = new Map<string, Message[]>();
   const allReplies: Message[] = [];
-  for (const m of recent) {
+  for (const raw of rowsOf<RawMessageRow>(recentResult)) {
+    const m = rowToMessage(raw);
     const key = m.threadId ?? "";
     let list = latestByThread.get(key);
     if (!list) {

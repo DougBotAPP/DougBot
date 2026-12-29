@@ -238,7 +238,7 @@ export async function queueEmbeddingBackfill(db: Database, input: { model: strin
   // later than the same timestamp read back by the worker as a Date.
   const queued =
     await db.execute(sql`insert into ${schema.outbox} (id, org_id, kind, payload, dedupe_key, next_attempt_at)
-    select gen_random_uuid(), ${o.id}, 'search.reindex', ${JSON.stringify({ kinds })}::jsonb,
+    select dougbot_uuidv7(), ${o.id}, 'search.reindex', ${JSON.stringify({ kinds })}::jsonb,
       'search.reindex:' || ${o.id} || ':' || ${input.model}::text || ':' || ${kinds.join(",")}::text,
       ${new Date().toISOString()}::timestamptz
     from ${o}

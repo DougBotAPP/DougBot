@@ -45,6 +45,11 @@ export interface DatabaseHandle {
    */
   listenClient: (() => postgres.Sql) | null;
   /**
+   * A dedicated 1-connection postgres.js client for pub/sub `NOTIFY` batches and heartbeats; null on PGlite.
+   * Keeps realtime notifications from waiting behind busy main-pool SQL queries.
+   */
+  notifyClient: (() => postgres.Sql) | null;
+  /**
    * Applies pending migrations, after checking that the applied ones are
    * exactly this build's (`assertMigrationsMatch`). Processes booting
    * together (the app and its workers) take turns on an advisory lock
@@ -3393,7 +3398,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "person_phones_verify_relay_index" ON "person_phones" ("user_id") WHERE "verify_relay_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_created_index" ON "agent_runs" ("org_id", "channel_id", "created_at")`,
   // Hot-path partial/GIN/composite indexes for channel feeds, memory marks, outbox polls, active runs, read markers, and wiki links.
-  `CREATE INDEX IF NOT EXISTS "context_items_source_ids_gin_idx" ON "context_items" USING gin ("source_ids") WHERE "status" = 'active' AND "agent_id" IS NOT NULL AND "superseded_by" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "context_items_source_ids_gin_idx" ON "context_items" USING gin ("source_ids") WITH (fastupdate = off) WHERE "status" = 'active' AND "agent_id" IS NOT NULL AND "superseded_by" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "messages_org_channel_root_created_id_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC, "id" DESC) WHERE "thread_id" IS NULL AND "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "messages_org_channel_mentions_created_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC) WHERE cardinality("mentioned_user_ids") > 0 AND "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "agent_runs_active_org_channel_idx" ON "agent_runs" ("org_id", "channel_id", "status") WHERE "status" IN ('queued', 'running', 'waiting_approval', 'waiting_input')`,
@@ -3403,7 +3408,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "channel_reads_org_user_channel_idx" ON "channel_reads" ("org_id", "user_id", "channel_id")`,
   `CREATE INDEX IF NOT EXISTS "thread_reads_org_user_root_idx" ON "thread_reads" ("org_id", "user_id", "root_message_id")`,
   `CREATE INDEX IF NOT EXISTS "thread_follows_org_user_root_idx" ON "thread_follows" ("org_id", "user_id", "root_message_id")`,
-  `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WITH (fastupdate = off) WHERE "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
   // WhatsApp hot paths (`lid` lookup, `@mention` sender-name resolution, DESC pagination) and idle background sweeps.
@@ -3679,6 +3684,58 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Disable GIN pending-list buffering (`fastupdate`) on hot GIN indexes so concurrent searches and writes avoid
+  // sudden pending-list cleanup stalls.
+  `ALTER INDEX IF EXISTS "search_documents_tsv_idx" SET (fastupdate = off)`,
+  `ALTER INDEX IF EXISTS "team_actions_targets_idx" SET (fastupdate = off)`,
+  `ALTER INDEX IF EXISTS "context_items_source_ids_gin_idx" SET (fastupdate = off)`,
+  `ALTER INDEX IF EXISTS "wiki_pages_aliases_gin_idx" SET (fastupdate = off)`,
+  // Replace the unpartial `(thread_id, created_at)` index on `messages` (which indexed every top-level row with
+  // `thread_id IS NULL`) with a partial index covering only thread replies.
+  `CREATE INDEX IF NOT EXISTS "messages_thread_id_partial_idx" ON "messages" USING btree ("thread_id", "created_at") WHERE "thread_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "messages_thread_id_created_at_index"`,
+  // Monotonic RFC 9562 UUIDv7 generator for SQL-side primary keys: delegates to PostgreSQL 18's native `uuidv7()` when
+  // available and falls back to a pure-SQL sub-millisecond UUIDv7 generator on PostgreSQL 15-17 and PGlite.
+  `DO $$
+  BEGIN
+    IF to_regprocedure('pg_catalog.uuidv7()') IS NOT NULL THEN
+      EXECUTE $ddl$
+        CREATE OR REPLACE FUNCTION dougbot_uuidv7() RETURNS uuid
+        LANGUAGE sql VOLATILE AS $fn$ SELECT pg_catalog.uuidv7(); $fn$
+      $ddl$;
+    ELSE
+      EXECUTE $ddl$
+        CREATE OR REPLACE FUNCTION dougbot_uuidv7() RETURNS uuid
+        LANGUAGE sql VOLATILE AS $fn$
+          SELECT encode(
+            set_byte(
+              set_byte(
+                overlay(
+                  uuid_send(gen_random_uuid())
+                  placing substring(int8send(t.ms) from 3 for 6)
+                  from 1 for 6
+                ),
+                6,
+                112 | ((t.sub >> 8) & 15)
+              ),
+              7,
+              t.sub & 255
+            ),
+            'hex'
+          )::uuid
+          FROM (
+            SELECT
+              (us / 1000) AS ms,
+              (((us % 1000) * 4096) / 1000)::int AS sub
+            FROM (
+              SELECT trunc(extract(epoch from clock_timestamp()) * 1000000)::bigint AS us
+            ) u
+          ) t;
+        $fn$
+      $ddl$;
+    END IF;
+  END
+  $$`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3699,17 +3756,32 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   });
   const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
   serializeDates(client);
+  fetchTypesOnce(client);
+  const notifyClients = new Set<postgres.Sql>();
   return {
     db: db as unknown as Database,
     client,
     // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
     // when its own heartbeat stops coming back.
-    listenClient: () => postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} }),
+    listenClient: () => postgres(options.url, { max: 1, fetch_types: false, max_lifetime: null, onnotice: () => {} }),
+    notifyClient: () => {
+      const nc = postgres(options.url, {
+        max: 1,
+        fetch_types: false,
+        max_lifetime: null,
+        idle_timeout: 0,
+        connect_timeout: 10,
+        keep_alive: 30,
+        onnotice: () => {},
+      });
+      notifyClients.add(nc);
+      return nc;
+    },
     migrate: async () => {
       // On a connection of its own: with a pool of one, the migrations need that one. Never closed for its age, as
       // postgres.js closes an idle connection after 30 to 60 minutes: the lock is its session's, and a migration that
       // builds an index concurrently can wait that long behind a dump.
-      const lock = postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} });
+      const lock = postgres(options.url, { max: 1, fetch_types: false, max_lifetime: null, onnotice: () => {} });
       try {
         // Asked for again and again, never waited for: a session waiting inside `pg_advisory_lock` holds a snapshot
         // until the lock is its own, and a concurrent index build, in the process that has the lock, ends only when
@@ -3731,8 +3803,33 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     ping: async () => {
       await client`select 1`;
     },
-    close: () => client.end({ timeout: 5 }),
+    close: async () => {
+      await Promise.all([client.end({ timeout: 5 }), ...[...notifyClients].map((nc) => nc.end({ timeout: 5 }))]);
+      notifyClients.clear();
+    },
   };
+}
+
+/**
+ * postgres.js runs a `pg_type` self-join on every new pool connection and every reconnect to populate the pool-wide
+ * `options.shared.typeArrayMap` and array parsers/serializers. Turning `fetch_types` into a getter backed by
+ * `typeArrayMap` lets the first connection discover all built-in and extension array OIDs once per process while
+ * skipping the redundant `pg_type` query on connections #2..N and all subsequent reconnects.
+ */
+export function fetchTypesOnce(client: postgres.Sql) {
+  const opts = client.options as unknown as {
+    fetch_types?: boolean;
+    shared?: { typeArrayMap?: Record<string, number> };
+  };
+  if (opts.fetch_types === false || !opts.shared?.typeArrayMap) return;
+  const typeArrayMap = opts.shared.typeArrayMap;
+  Object.defineProperty(opts, "fetch_types", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return Object.keys(typeArrayMap).length === 0;
+    },
+  });
 }
 
 /**
@@ -3752,6 +3849,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
     db: db as unknown as Database,
     client: null,
     listenClient: null,
+    notifyClient: null,
     migrate: async () => {
       await ready;
       await assertMigrationsMatch(db as unknown as Database, migrationsFolder);

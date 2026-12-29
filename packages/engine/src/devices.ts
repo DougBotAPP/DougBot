@@ -584,7 +584,7 @@ export async function noticeLendingComputers(db: Database): Promise<number> {
       RETURNING "id", "org_id", "name", "kind", "deleted_at", "egress_share", "belongs_to_workspace", "paired_by_user_id"
     )
     INSERT INTO "notifications" ("id", "org_id", "user_id", "kind", "group_key", "source", "latest")
-    SELECT gen_random_uuid(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
+    SELECT dougbot_uuidv7(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
       jsonb_build_object('machineId', d."id", 'label', d."name"),
       jsonb_build_object('title', d."name")
     FROM "due" d

@@ -175,8 +175,8 @@ const HEARTBEAT_TOPIC = "pubsub.heartbeat";
 const MISSED_TOPIC = "pubsub.missed";
 
 /**
- * A payload's topic, read without parsing it: `publish` writes `{"t":"<topic>","e":…}`, the topic first. Null for
- * anything else, or a topic JSON had to escape, which the caller parses whole.
+ * A payload's topic, read without parsing it: `publish` writes `{"t":"<topic>","r":"<replica>","e":…}`, the topic
+ * first. Null for anything else, or a topic JSON had to escape, which the caller parses whole.
  */
 export function topicOf(payload: string): string | null {
   if (!payload.startsWith('{"t":"')) return null;
@@ -184,6 +184,25 @@ export function topicOf(payload: string): string | null {
   if (end < 0) return null;
   const topic = payload.slice(6, end);
   return topic.includes("\\") ? null : topic;
+}
+
+/**
+ * A payload's originating replica id, read without parsing it: `publish` writes
+ * `{"t":"<topic>","r":"<replica>","e":…}`. Null for internal payloads (`pubsub.heartbeat`, `pubsub.missed`), older
+ * replicas that omit `"r"`, or a topic JSON had to escape.
+ */
+export function replicaOf(payload: string): string | null {
+  if (!payload.startsWith('{"t":"')) return null;
+  const topicEnd = payload.indexOf('"', 6);
+  if (topicEnd < 0) return null;
+  const escapedInTopic = payload.indexOf("\\", 6);
+  if (escapedInTopic !== -1 && escapedInTopic < topicEnd) return null;
+  if (!payload.startsWith(',"r":"', topicEnd + 1)) return null;
+  const start = topicEnd + 7;
+  const end = payload.indexOf('"', start);
+  if (end < 0) return null;
+  const id = payload.slice(start, end);
+  return id.includes("\\") ? null : id;
 }
 
 class TimedOut extends Error {
@@ -238,8 +257,8 @@ export async function createPostgresPubSub(
   } = {},
 ): Promise<PubSub> {
   const registry = new Registry();
-  /** This process, in its heartbeats: another replica's heartbeat proves nothing about this one's queue or LISTEN. */
-  const replica = crypto.randomUUID();
+  /** Short id for this process: stamps outgoing payloads for zero-parse echo skipping and identifies its own heartbeats. */
+  const replica = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
   let started = false;
   /** This replica's LISTEN missed events: the next payload heard proves it back, and the subscribers hear so then. */
   let gap = false;
@@ -285,6 +304,13 @@ export async function createPostgresPubSub(
       PG_CHANNEL,
       (payload) => {
         if (mine !== generation) return;
+        // Own regular publishes were already delivered locally in `publish()`: skip the echoed payload without parsing,
+        // while still advancing `gap` to confirm LISTEN is alive again. Heartbeats and missed marks omit top-level `"r"`
+        // so they always round-trip through Postgres.
+        if (replicaOf(payload) === replica) {
+          if (gap) resumed();
+          return;
+        }
         // Every replica hears every event: one whose topic nobody here listens to isn't parsed at all.
         const peeked = topicOf(payload);
         if (peeked !== null && !registry.topics.has(peeked) && peeked !== HEARTBEAT_TOPIC && peeked !== MISSED_TOPIC) {
@@ -293,11 +319,11 @@ export async function createPostgresPubSub(
         }
         let topic = "";
         try {
-          const { t, e } = JSON.parse(payload) as { t: string; e: RealtimeEvent };
+          const { t, r, e } = JSON.parse(payload) as { t: string; r?: string; e: RealtimeEvent };
           topic = t;
           if (t === HEARTBEAT_TOPIC) {
             if (e.replica === replica && typeof e.n === "number") beatHeard = Math.max(beatHeard, e.n);
-          } else if (t !== MISSED_TOPIC) deliver(registry.topics.get(t), e);
+          } else if (t !== MISSED_TOPIC && r !== replica) deliver(registry.topics.get(t), e);
         } catch {
           // Ignore malformed payloads from other software on the same channel.
         }
@@ -413,9 +439,18 @@ export async function createPostgresPubSub(
 
   return {
     async publish(topic, event) {
-      const payload = JSON.stringify({ t: topic, e: event });
+      const payload = JSON.stringify({ t: topic, r: replica, e: event });
       const bytes = Buffer.byteLength(payload);
       if (bytes > MAX_NOTIFY_BYTES) throw new PayloadTooLargeError(bytes);
+      // Deliver locally first on a microtask so same-replica subscribers do not wait for a Postgres round-trip; the
+      // echoed LISTEN payload is skipped without parsing via `replicaOf`.
+      if (topic !== HEARTBEAT_TOPIC && topic !== MISSED_TOPIC) {
+        const handlers = registry.topics.get(topic);
+        if (handlers !== undefined && handlers.size > 0) {
+          const copy = structuredClone(event);
+          queueMicrotask(() => deliver(registry.topics.get(topic), copy));
+        }
+      }
       queue.push(payload);
       if (queue.length > MAX_QUEUED) {
         const dropped = queue.splice(0, queue.length - MAX_QUEUED).length;
@@ -446,38 +481,58 @@ type PostgresJsClient = {
   unsafe?(query: string, params: string[]): Promise<unknown>;
 };
 
+type ClosablePostgresJsClient = PostgresJsClient & { end(options?: { timeout?: number }): Promise<void> };
+
 /**
  * Adapts a postgres.js client (`createDatabase().client`). With `listenClient` (`createDatabase().listenClient`) the
  * LISTEN runs on a client of its own, which `restart` ends at once, without waiting for an UNLISTEN a dead connection
- * would never answer, so the next LISTEN opens a new connection.
+ * would never answer, so the next LISTEN opens a new connection. With `notifyClient` (`createDatabase().notifyClient`),
+ * `NOTIFY` batches and heartbeats run on a dedicated 1-connection client so they never wait behind busy main-pool
+ * queries.
  */
 export function postgresJsNotifier(
   client: PostgresJsClient,
-  listenClient?: (() => PostgresJsClient & { end(options?: { timeout?: number }): Promise<void> }) | null,
+  listenClient?: (() => ClosablePostgresJsClient) | null,
+  notifyClient?: (() => ClosablePostgresJsClient) | null,
 ): PgNotifier {
-  let own: ReturnType<NonNullable<typeof listenClient>> | null = null;
-  const drop = async () => {
-    const old = own;
-    own = null;
+  let ownListen: ClosablePostgresJsClient | null = null;
+  let ownNotify: ClosablePostgresJsClient | null = null;
+  const dropListen = async () => {
+    const old = ownListen;
+    ownListen = null;
     await old?.end({ timeout: 0 });
+  };
+  const dropNotify = async () => {
+    const old = ownNotify;
+    ownNotify = null;
+    await old?.end({ timeout: 5 });
+  };
+  const notifierClient = (): PostgresJsClient => {
+    if (notifyClient && !ownNotify) ownNotify = notifyClient();
+    return ownNotify ?? client;
+  };
+  const close = async () => {
+    await Promise.all([dropListen(), dropNotify()]);
   };
   return {
     async listen(channel, onPayload, onListen) {
-      if (listenClient && !own) own = listenClient();
-      const sub = await (own ?? client).listen(channel, onPayload, onListen);
+      if (listenClient && !ownListen) ownListen = listenClient();
+      const sub = await (ownListen ?? client).listen(channel, onPayload, onListen);
       return () => sub.unlisten();
     },
-    ...(listenClient ? { restart: drop, close: drop } : {}),
+    ...(listenClient ? { restart: dropListen } : {}),
+    ...(listenClient || notifyClient ? { close } : {}),
     async notify(channel, payload) {
-      await client.notify(channel, payload);
+      await notifierClient().notify(channel, payload);
     },
     async notifyMany(channel, payloads) {
-      if (!client.unsafe) {
-        for (const p of payloads) await client.notify(channel, p);
+      const target = notifierClient();
+      if (!target.unsafe) {
+        for (const p of payloads) await target.notify(channel, p);
         return;
       }
       const calls = payloads.map((_, i) => `pg_notify($1, $${i + 2})`).join(", ");
-      await client.unsafe(`select ${calls}`, [channel, ...payloads]);
+      await target.unsafe(`select ${calls}`, [channel, ...payloads]);
     },
   };
 }

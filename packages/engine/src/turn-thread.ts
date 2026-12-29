@@ -133,7 +133,7 @@ export async function closeDoneTurnThread(
           and not exists (select 1 from issues i where i.org_id = r.org_id and i.thread_root_id = r.thread_root_id)
       )
       insert into threads (id, org_id, channel_id, root_message_id, state, closed_at)
-      select gen_random_uuid(), org_id, channel_id, thread_root_id, 'closed', now() from quiet
+      select dougbot_uuidv7(), org_id, channel_id, thread_root_id, 'closed', now() from quiet
       on conflict (org_id, root_message_id) do update set state = 'closed', closed_by = null, closed_at = now(),
         resolved_suggested_at = null, updated_at = now()
         where threads.state = 'open'
