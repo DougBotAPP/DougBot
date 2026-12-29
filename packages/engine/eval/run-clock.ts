@@ -19,6 +19,7 @@ import { eq, schema } from "@dougbot/db";
 import { createModelProviders, type ModelResult } from "@dougbot/providers";
 import { MODEL_CATALOG } from "@dougbot/providers/catalog";
 import { createJobHandlers, drainOutbox, postPersonMessage } from "../src";
+import { mapPool, parseConcurrencyArg } from "./pool";
 import { turnsWorld } from "./turns";
 
 const arg = (name: string) => {
@@ -29,6 +30,7 @@ const model = arg("model") ?? "deepseek-flash";
 const cap = Math.max(4, Number(arg("cap") ?? 12));
 const repeat = Math.max(1, Number(arg("repeat") ?? 2));
 const pace = Number(arg("pace") ?? 0);
+const concurrency = parseConcurrencyArg(process.argv, pace > 0 ? 1 : 4);
 const only = arg("only")?.split(",");
 const providerId = MODEL_CATALOG[model]?.provider;
 if (!providerId) {
@@ -89,72 +91,73 @@ async function stream(request: Parameters<typeof real.stream>[0], options: Param
 }
 
 const LEFT = /\b(falta|faltam|ficou|ficaram|restam|resta|pendente|não deu|continuar|continuo|left|remaining)\b/i;
-const rows: Record<string, unknown>[] = [];
+const tasks: Array<{ n: number; c: Case; clock: boolean }> = [];
 for (let n = 0; n < repeat; n++) {
   for (const c of CASES.filter((x) => !only || only.includes(x.id))) {
     for (const clock of [false, true]) {
-      const w = await turnsWorld();
-      try {
-        const handlers = createJobHandlers({
-          ...w.jobDeps,
-          maxToolTurns: cap,
-          // The test world's 1000 is cut by a thinking model's first call; production gives room.
-          maxOutputTokens: 16_000,
-          autoContinue: 0,
-          runClock: clock ? "all" : "unattended",
-        });
-        const results: ModelResult[] = [];
-        w.provider.stream = async (request, options) => {
-          const result = await stream(request, options);
-          results.push(result);
-          return result;
-        };
-        const started = Date.now();
-        await postPersonMessage({ db: w.db, pubsub: w.pubsub }, w.owner.id, w.org.id, w.dm.id, { body: c.body });
-        await drainOutbox(w.db, handlers);
-        const called = results.flatMap((r) =>
-          r.content.flatMap((b) =>
-            b.type === "tool_use" ? [b.name === "use_tool" ? String(b.input.tool) : b.name] : [],
-          ),
-        );
-        const posted = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
-          (m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack,
-        );
-        const last = posted.at(-1);
-        const made = Math.min(c.asked, called.filter((t) => c.makes.includes(t)).length);
-        const metLimit = posted.some((m) => Boolean(m.meta.stepLimit));
-        const saidLeft = made < c.asked ? LEFT.test(last?.body ?? "") : true;
-        const tokens = results.reduce(
-          (s, r) => ({ input: s.input + r.usage.inputTokens, output: s.output + r.usage.outputTokens }),
-          { input: 0, output: 0 },
-        );
-        console.log(
-          `${clock ? "on " : "off"} ${c.id}${repeat > 1 ? ` #${n + 1}` : ""}: made ${made}/${c.asked} · limit=${metLimit} · saidLeft=${saidLeft} · calls=${results.length} · in=${tokens.input} out=${tokens.output}`,
-        );
-        rows.push({
-          case: c.id,
-          clock,
-          run: n + 1,
-          made,
-          asked: c.asked,
-          complete: made >= c.asked,
-          metLimit,
-          saidLeft,
-          calls: results.length,
-          ...tokens,
-          ms: Date.now() - started,
-          called,
-          last: last?.body ?? "",
-        });
-      } catch (error) {
-        console.log(`ERR ${clock ? "on " : "off"} ${c.id}: ${String(error).slice(0, 200)}`);
-        rows.push({ case: c.id, clock, run: n + 1, error: String(error) });
-      } finally {
-        await w.close();
-      }
+      tasks.push({ n, c, clock });
     }
   }
 }
+const rows: Record<string, unknown>[] = await mapPool(tasks, concurrency, async ({ n, c, clock }) => {
+  const w = await turnsWorld();
+  try {
+    const handlers = createJobHandlers({
+      ...w.jobDeps,
+      maxToolTurns: cap,
+      // The test world's 1000 is cut by a thinking model's first call; production gives room.
+      maxOutputTokens: 16_000,
+      autoContinue: 0,
+      runClock: clock ? "all" : "unattended",
+    });
+    const results: ModelResult[] = [];
+    w.provider.stream = async (request, options) => {
+      const result = await stream(request, options);
+      results.push(result);
+      return result;
+    };
+    const started = Date.now();
+    await postPersonMessage({ db: w.db, pubsub: w.pubsub }, w.owner.id, w.org.id, w.dm.id, { body: c.body });
+    await drainOutbox(w.db, handlers);
+    const called = results.flatMap((r) =>
+      r.content.flatMap((b) => (b.type === "tool_use" ? [b.name === "use_tool" ? String(b.input.tool) : b.name] : [])),
+    );
+    const posted = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
+      (m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack,
+    );
+    const last = posted.at(-1);
+    const made = Math.min(c.asked, called.filter((t) => c.makes.includes(t)).length);
+    const metLimit = posted.some((m) => Boolean(m.meta.stepLimit));
+    const saidLeft = made < c.asked ? LEFT.test(last?.body ?? "") : true;
+    const tokens = results.reduce(
+      (s, r) => ({ input: s.input + r.usage.inputTokens, output: s.output + r.usage.outputTokens }),
+      { input: 0, output: 0 },
+    );
+    console.log(
+      `${clock ? "on " : "off"} ${c.id}${repeat > 1 ? ` #${n + 1}` : ""}: made ${made}/${c.asked} · limit=${metLimit} · saidLeft=${saidLeft} · calls=${results.length} · in=${tokens.input} out=${tokens.output}`,
+    );
+    return {
+      case: c.id,
+      clock,
+      run: n + 1,
+      made,
+      asked: c.asked,
+      complete: made >= c.asked,
+      metLimit,
+      saidLeft,
+      calls: results.length,
+      ...tokens,
+      ms: Date.now() - started,
+      called,
+      last: last?.body ?? "",
+    };
+  } catch (error) {
+    console.log(`ERR ${clock ? "on " : "off"} ${c.id}: ${String(error).slice(0, 200)}`);
+    return { case: c.id, clock, run: n + 1, error: String(error) };
+  } finally {
+    await w.close();
+  }
+});
 
 const arm = (on: boolean) => rows.filter((r) => r.clock === on && !r.error);
 const sum = (on: boolean, k: string) => arm(on).reduce((s, r) => s + Number(r[k] ?? 0), 0);

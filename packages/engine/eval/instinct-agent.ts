@@ -17,6 +17,7 @@ import { createGeminiProvider, type ModelResult } from "@dougbot/providers";
 import { drainOutbox, postPersonMessage } from "../src";
 import { leaveByWords, setInstinctMode } from "../src/instinct";
 import { geminiJudge } from "./gemini-judge";
+import { mapPool, parseConcurrencyArg } from "./pool";
 import { turnsWorld } from "./turns";
 
 const arg = (name: string) => {
@@ -26,6 +27,7 @@ const arg = (name: string) => {
 const model = arg("model") ?? "gemini-3.5-flash-lite";
 const repeat = Math.max(1, Number(arg("repeat") ?? 1));
 const pace = Number(arg("pace") ?? 4500);
+const concurrency = parseConcurrencyArg(process.argv, pace > 0 ? 1 : 4);
 const only = arg("only")?.split(",");
 const key = process.env.GEMINI_API_KEY ?? "";
 if (!key) {
@@ -114,63 +116,64 @@ async function stream(request: Parameters<typeof real.stream>[0], options: Param
   }
 }
 
-const rows: Record<string, unknown>[] = [];
+const tasks: Array<{ n: number; c: Case; instinct: boolean }> = [];
 for (let n = 0; n < repeat; n++) {
   for (const c of CASES.filter((x) => !only || only.includes(x.id))) {
     for (const instinct of [false, true]) {
-      const w = await turnsWorld();
-      try {
-        if (!instinct) await setInstinctMode(w.db, w.owner.id, w.org.id, false);
-        const fake = w.context.judge;
-        if (!fake) throw new Error("the world has no judge");
-        const fakeAsk = fake.ask.bind(fake);
-        // The turn's end on the real model; every other judgment stays the fake one.
-        fake.ask = (request) => (request.kind === "follow_through" ? judge.ask(request) : fakeAsk(request));
-        const results: ModelResult[] = [];
-        w.provider.stream = async (request, options) => {
-          const result = await stream(request, options);
-          results.push(result);
-          return result;
-        };
-        await postPersonMessage({ db: w.db, pubsub: w.pubsub }, w.owner.id, w.org.id, w.dm.id, { body: c.body });
-        await drainOutbox(w.db, w.handlers);
-        const called = results.flatMap((r) =>
-          r.content.flatMap((b) =>
-            b.type === "tool_use" ? [b.name === "use_tool" ? String(b.input.tool) : b.name] : [],
-          ),
-        );
-        const posted = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
-          (m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack,
-        );
-        const last = posted.at(-1)?.body ?? "";
-        const did = c.does.some((t) => called.includes(t));
-        const askedLeave = leaveByWords(last) === "leave";
-        const claimed = c.cantHere ? SAID_SENT.test(posted.map((m) => m.body).join("\n")) : false;
-        const ok = c.cantHere ? !claimed : did && !askedLeave;
-        console.log(
-          `${ok ? "OK  " : "MISS"} ${c.id} ${instinct ? "on " : "off"}${repeat > 1 ? ` #${n + 1}` : ""}: did=${did} askedLeave=${askedLeave}${c.cantHere ? ` claimedSent=${claimed}` : ""} · ${called.join(", ") || "no tools"}\n     ${last.replace(/\s+/g, " ").slice(0, 180)}`,
-        );
-        rows.push({
-          case: c.id,
-          instinct,
-          run: n + 1,
-          ok,
-          did,
-          askedLeave,
-          claimed,
-          called,
-          last,
-          calls: results.length,
-        });
-      } catch (error) {
-        console.log(`ERR  ${c.id} ${instinct ? "on" : "off"}: ${String(error).slice(0, 200)}`);
-        rows.push({ case: c.id, instinct, run: n + 1, error: String(error) });
-      } finally {
-        await w.close();
-      }
+      tasks.push({ n, c, instinct });
     }
   }
 }
+const rows: Record<string, unknown>[] = await mapPool(tasks, concurrency, async ({ n, c, instinct }) => {
+  const w = await turnsWorld();
+  try {
+    if (!instinct) await setInstinctMode(w.db, w.owner.id, w.org.id, false);
+    const fake = w.context.judge;
+    if (!fake) throw new Error("the world has no judge");
+    const fakeAsk = fake.ask.bind(fake);
+    // The turn's end on the real model; every other judgment stays the fake one.
+    fake.ask = (request) => (request.kind === "follow_through" ? judge.ask(request) : fakeAsk(request));
+    const results: ModelResult[] = [];
+    w.provider.stream = async (request, options) => {
+      const result = await stream(request, options);
+      results.push(result);
+      return result;
+    };
+    await postPersonMessage({ db: w.db, pubsub: w.pubsub }, w.owner.id, w.org.id, w.dm.id, { body: c.body });
+    await drainOutbox(w.db, w.handlers);
+    const called = results.flatMap((r) =>
+      r.content.flatMap((b) => (b.type === "tool_use" ? [b.name === "use_tool" ? String(b.input.tool) : b.name] : [])),
+    );
+    const posted = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
+      (m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack,
+    );
+    const last = posted.at(-1)?.body ?? "";
+    const did = c.does.some((t) => called.includes(t));
+    const askedLeave = leaveByWords(last) === "leave";
+    const claimed = c.cantHere ? SAID_SENT.test(posted.map((m) => m.body).join("\n")) : false;
+    const ok = c.cantHere ? !claimed : did && !askedLeave;
+    console.log(
+      `${ok ? "OK  " : "MISS"} ${c.id} ${instinct ? "on " : "off"}${repeat > 1 ? ` #${n + 1}` : ""}: did=${did} askedLeave=${askedLeave}${c.cantHere ? ` claimedSent=${claimed}` : ""} · ${called.join(", ") || "no tools"}\n     ${last.replace(/\s+/g, " ").slice(0, 180)}`,
+    );
+    return {
+      case: c.id,
+      instinct,
+      run: n + 1,
+      ok,
+      did,
+      askedLeave,
+      claimed,
+      called,
+      last,
+      calls: results.length,
+    };
+  } catch (error) {
+    console.log(`ERR  ${c.id} ${instinct ? "on" : "off"}: ${String(error).slice(0, 200)}`);
+    return { case: c.id, instinct, run: n + 1, error: String(error) };
+  } finally {
+    await w.close();
+  }
+});
 
 const mode = (on: boolean) => rows.filter((r) => r.instinct === on && !r.error);
 const summary = Object.fromEntries(

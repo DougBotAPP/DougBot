@@ -9,7 +9,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "typecheck:eval": "tsc -p tsconfig.eval.json"
   },
   "dependencies": {
     "@dougbot/adapters": "workspace:*",

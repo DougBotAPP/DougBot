@@ -14,6 +14,7 @@ import { deferrableGroups } from "../src/tools/directory";
 import { toolKind } from "../src/tools/run-policy";
 import { verifyDelivery } from "../src/verify-delivery";
 import { createWebToolSource } from "../src/web-tools";
+import { mapPool } from "./pool";
 
 const snapshot = JSON.parse(await Bun.stdin.text());
 const pairs: LabeledPair[] = snapshot.pairs;
@@ -95,26 +96,29 @@ try {
       sql`select org_id,agent_id,channel_id,json_agg(distinct item_id) as ids from votes group by 1,2,3`,
     ),
   );
-  let scored = 0;
-  for (const batch of batches) {
+  const scoredCounts = await mapPool(batches, 6, async (batch) => {
     const scores = await correctionFeedback(db, batch.org_id, batch.agent_id, batch.channel_id, batch.ids);
     assert.equal(scores.size, batch.ids.length);
     assert([...scores.values()].every((value) => Math.abs(value) < 0.02));
-    scored += scores.size;
-  }
+    return scores.size;
+  });
+  const scored = scoredCounts.reduce((acc, n) => acc + n, 0);
   console.log({ scored });
-  let verified = 0,
-    deleted = 0;
-  for (const file of snapshot.files) {
-    const operation = verifyDelivery(db, file.org_id, [{ id: file.id, version: file.current_version }]);
-    if (file.deleted_at) {
-      await assert.rejects(operation, /no longer available/);
-      deleted++;
-    } else {
+  const deliveryStates = await mapPool(
+    snapshot.files as Array<{ org_id: string; id: string; current_version: number; deleted_at?: string | null }>,
+    8,
+    async (file) => {
+      const operation = verifyDelivery(db, file.org_id, [{ id: file.id, version: file.current_version }]);
+      if (file.deleted_at) {
+        await assert.rejects(operation, /no longer available/);
+        return "deleted" as const;
+      }
       await operation;
-      verified++;
-    }
-  }
+      return "verified" as const;
+    },
+  );
+  const verified = deliveryStates.filter((s) => s === "verified").length;
+  const deleted = deliveryStates.filter((s) => s === "deleted").length;
   assert(verified > 0);
   console.log({ verified, deleted });
   const runs = rowsOf<Parameters<typeof previousThreadRun>[1] & { topic: string | null }>(
@@ -129,18 +133,20 @@ try {
   const blobs = createBlobStoreResolver({ db, platform: createPostgresBlobStore(db), keyWrappers: [] });
   const groups = deferrableGroups(await createIssueToolSource({ db, blobs }).tools(ctx));
 
-  let histories = 0,
-    matched = 0;
-  for (const row of runs) {
+  const historyChecks = await mapPool(runs, 6, async (row) => {
     const previous = await previousThreadRun(
       db,
       { ...row, createdAt: new Date(row.createdAt) },
       { history: true, model: false },
     );
-    if (!previous?.successes?.length) continue;
-    histories++;
-    if (row.topic && recurringGroup(row.topic, previous.successes, groups, [])) matched++;
-  }
+    if (!previous?.successes?.length) return { hasHistory: false, isMatched: false };
+    return {
+      hasHistory: true,
+      isMatched: Boolean(row.topic && recurringGroup(row.topic, previous.successes, groups, [])),
+    };
+  });
+  const histories = historyChecks.filter((h) => h.hasHistory).length;
+  const matched = historyChecks.filter((h) => h.isMatched).length;
   assert(histories);
   console.log({ histories, matched });
   const web = (await createWebToolSource().tools(ctx)).find((t) => t.name === "web_fetch");
@@ -148,17 +154,22 @@ try {
   const other = runs.find((r) => r.orgId === first.orgId && r.agentId !== first.agentId);
   assert(other, "Need two agents in one workspace");
   const otherContext = { ...other, db, runId: other.id };
-  for (const url of [
-    "https://cdn.jsdelivr.net/npm/react@19.2.0/README.md",
-    "https://unpkg.com/react@19.2.0/README.md",
-    "https://dougbot.app/",
-  ]) {
-    const results = await Promise.all([web.execute({ url }, ctx), web.execute({ url }, otherContext)]);
-    assert(results.every((output) => !output.isError));
-    const reused = results.some((output) => output.data?.kept);
-    console.log({ host: new URL(url).hostname, reused });
-    if (url.includes("dougbot.app")) assert(!reused);
-  }
+  const hostChecks = await mapPool(
+    [
+      "https://cdn.jsdelivr.net/npm/react@19.2.0/README.md",
+      "https://unpkg.com/react@19.2.0/README.md",
+      "https://dougbot.app/",
+    ],
+    3,
+    async (url) => {
+      const results = await Promise.all([web.execute({ url }, ctx), web.execute({ url }, otherContext)]);
+      assert(results.every((output) => !output.isError));
+      const reused = results.some((output) => output.data?.kept);
+      if (url.includes("dougbot.app")) assert(!reused);
+      return { host: new URL(url).hostname, reused };
+    },
+  );
+  for (const entry of hostChecks) console.log(entry);
   const urls = [
     "https://dougbot.app/",
     "https://agentes.chat/",
