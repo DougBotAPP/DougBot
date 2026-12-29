@@ -85,6 +85,18 @@ export function createDiskBlobStore(root: string): BlobStore {
       await rm(`${path}.type`, { force: true });
       await rm(path, { force: true });
     },
+    async deleteMany(keys) {
+      if (keys.length === 0) return;
+      const unique = [...new Set(keys)];
+      for (let i = 0; i < unique.length; i += 32) {
+        await Promise.all(
+          unique.slice(i, i + 32).map(async (key) => {
+            const path = pathOf(key);
+            await Promise.all([rm(`${path}.type`, { force: true }), rm(path, { force: true })]);
+          }),
+        );
+      }
+    },
     async deletePrefix(prefix) {
       const path = pathOf(prefix);
       // Recursive, so the prefix must name its folder as written: `orgs//` resolves to every workspace's folder.

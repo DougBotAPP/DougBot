@@ -425,19 +425,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       ...uploads.map((u, position) => ({ u, position, role: "media" as const })),
       ...(cover ? [{ u: cover, position: 0, role: "cover" as const }] : []),
     ];
-    for (const { u, position, role } of files) {
-      await tx.insert(portalPostFiles).values({
-        orgId,
-        postId: post.id,
-        version,
-        position,
-        role,
-        name: u.name,
-        contentType: u.contentType,
-        size: u.size,
-        blobKey: u.blobKey,
-        storageConfigId: u.storageConfigId,
-      });
+    if (files.length > 0) {
+      await tx.insert(portalPostFiles).values(
+        files.map(({ u, position, role }) => ({
+          orgId,
+          postId: post.id,
+          version,
+          position,
+          role,
+          name: u.name,
+          contentType: u.contentType,
+          size: u.size,
+          blobKey: u.blobKey,
+          storageConfigId: u.storageConfigId,
+        })),
+      );
     }
     // Keep the previous version's reel cover when the replacement send omits a new cover.
     let hasCover = Boolean(cover);
@@ -470,8 +472,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         hasCover = true;
       }
     }
-    await tx.delete(portalUploads).where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, input.files)));
-    if (cover) await tx.delete(portalUploads).where(eq(portalUploads.id, cover.id));
+    const consumedIds = cover ? [...input.files, cover.id] : input.files;
+    if (consumedIds.length > 0) {
+      await tx.delete(portalUploads).where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, consumedIds)));
+    }
     let caption = post.caption;
     const given = input.caption?.trim() ?? "";
     if (given) {
@@ -537,23 +541,27 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     items: async () => {
       const posts = await postsOf(orgId);
-      const [files, notes] = await Promise.all([
-        filesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-        notesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-      ]);
-      return posts.map((post) =>
-        itemOf(
-          post,
-          files.filter((f) => f.postId === post.id),
-          notes.filter((n) => n.postId === post.id),
-        ),
-      );
+      const postIds = posts.map((p) => p.id);
+      const [files, notes] = await Promise.all([filesOf(orgId, postIds), notesOf(orgId, postIds)]);
+      const filesByPost = new Map<string, (typeof files)[number][]>();
+      for (const f of files) {
+        let list = filesByPost.get(f.postId);
+        if (!list) {
+          list = [];
+          filesByPost.set(f.postId, list);
+        }
+        list.push(f);
+      }
+      const notesByPost = new Map<string, (typeof notes)[number][]>();
+      for (const n of notes) {
+        let list = notesByPost.get(n.postId);
+        if (!list) {
+          list = [];
+          notesByPost.set(n.postId, list);
+        }
+        list.push(n);
+      }
+      return posts.map((post) => itemOf(post, filesByPost.get(post.id) ?? [], notesByPost.get(post.id) ?? []));
     },
 
     cards: async (client) => {
@@ -787,19 +795,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .select()
         .from(portalLists)
         .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)));
-      if (ids.length !== rows.length || rows.some((l) => !ids.includes(l.id))) {
+      const idSet = new Set(ids);
+      if (ids.length !== rows.length || rows.some((l) => !idSet.has(l.id))) {
         throw new ApprovalPortalError(409, "the order must carry every list once");
       }
-      for (const [position, id] of ids.entries()) {
-        await db
-          .update(portalLists)
-          .set({ position })
-          .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)));
+      if (ids.length > 0) {
+        const positions = ids.map((_, position) => position);
+        await db.execute(sql`
+          update ${portalLists} as l
+          set position = v.position
+          from unnest(${`{${ids.join(",")}}`}::uuid[], ${`{${positions.join(",")}}`}::int4[]) as v(id, position)
+          where l.org_id = ${orgId}::uuid and l.id = v.id
+        `);
       }
-      return ids.map((id) => {
-        const row = rows.find((l) => l.id === id) as (typeof rows)[number];
-        return listView(row);
-      });
+      const byId = new Map(rows.map((l) => [l.id, l]));
+      return ids.map((id) => listView(byId.get(id) as (typeof rows)[number]));
     },
 
     deleteList: async (id) => {
@@ -840,14 +850,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     deleteLabel: async (id) => {
       await db.delete(portalLabels).where(and(eq(portalLabels.orgId, orgId), eq(portalLabels.id, id)));
-      const cards = await db.select().from(portalCards).where(eq(portalCards.orgId, orgId));
-      for (const card of cards) {
-        if (!card.labels.includes(id)) continue;
-        await db
-          .update(portalCards)
-          .set({ labels: card.labels.filter((l) => l !== id) })
-          .where(eq(portalCards.id, card.id));
-      }
+      await db
+        .update(portalCards)
+        .set({ labels: sql`${portalCards.labels} - ${id}::text` })
+        .where(and(eq(portalCards.orgId, orgId), sql`${portalCards.labels} ? ${id}::text`));
     },
 
     clientLooks: async () => {
@@ -944,6 +950,35 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       // One send per key, whatever arrives at the same moment: the job's `(org_id, key)` is unique, so a second
       // request's insert loses and answers the first one's row instead of sending a second post. Without a key the
       // insert always goes, as the contract says (a key is the caller's own way of making a send idempotent).
+      if (input.key) {
+        const existing = await jobForKey(orgId, input.key);
+        if (existing) return jobOf(existing);
+      }
+      // Prefetch upload metadata and verify every referenced blob exists in parallel BEFORE opening the DB
+      // transaction or taking `pg_advisory_xact_lock`, so slow S3/R2 reads never hold locks or pool connections.
+      // Ownership, existence, and idempotency are still re-verified atomically inside the transaction.
+      const probeIds = [...new Set([...input.files, ...(input.cover ? [input.cover] : [])])].filter((id) =>
+        /^[0-9a-f-]{36}$/i.test(id),
+      );
+      const blobExists = new Map<string, boolean>();
+      if (probeIds.length > 0) {
+        const prefetched = await db
+          .select({ size: portalUploads.size, blobKey: portalUploads.blobKey })
+          .from(portalUploads)
+          .where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, probeIds)));
+        const keysToCheck = [...new Set(prefetched.filter((u) => u.size > 0).map((u) => u.blobKey))];
+        if (keysToCheck.length > 0) {
+          const checked = await Promise.all(
+            keysToCheck.map(async (blobKey) => {
+              const present = blobs.getRange
+                ? await blobs.getRange(blobKey, 0, 0).catch(() => null)
+                : await blobs.get(blobKey).catch(() => null);
+              return [blobKey, Boolean(present)] as const;
+            }),
+          );
+          for (const [k, ok] of checked) blobExists.set(k, ok);
+        }
+      }
       const [job] = await db
         .transaction(async (tx) => {
           // One send at a time for this key, across every process on the database: a transaction-scoped advisory lock
@@ -954,8 +989,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           );
           const before = input.key ? await jobForKey(orgId, input.key, tx) : null;
           if (before) return [before];
-          const uploads = await uploadsOf(orgId, input.files, tx);
-          const cover = input.cover ? (await uploadsOf(orgId, [input.cover], tx))[0] : null;
+          const neededUploadIds = input.cover ? [...input.files, input.cover] : input.files;
+          const loadedUploads = await uploadsOf(orgId, neededUploadIds, tx);
+          const uploads = input.cover ? loadedUploads.slice(0, input.files.length) : loadedUploads;
+          const cover = input.cover ? (loadedUploads[input.files.length] ?? null) : null;
           if (uploads.length === 0) {
             throw new ApprovalPortalError(400, "Nothing to send: at least one file is required");
           }
@@ -975,9 +1012,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             if (u.size <= 0) {
               throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is empty`);
             }
-            const present = blobs.getRange
-              ? await blobs.getRange(u.blobKey, 0, 0).catch(() => null)
-              : await blobs.get(u.blobKey).catch(() => null);
+            const present = blobExists.has(u.blobKey)
+              ? blobExists.get(u.blobKey)
+              : Boolean(
+                  blobs.getRange
+                    ? await blobs.getRange(u.blobKey, 0, 0).catch(() => null)
+                    : await blobs.get(u.blobKey).catch(() => null),
+                );
             if (!present) {
               throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is missing from storage`);
             }
@@ -1012,19 +1053,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             ...uploads.map((u, position) => ({ u, position, role: "media" as const })),
             ...(cover ? [{ u: cover, position: 0, role: "cover" as const }] : []),
           ];
-          for (const { u, position, role } of files) {
-            await tx.insert(portalPostFiles).values({
-              orgId,
-              postId: post.id,
-              version: 1,
-              position,
-              role,
-              name: u.name,
-              contentType: u.contentType,
-              size: u.size,
-              blobKey: u.blobKey,
-              storageConfigId: u.storageConfigId,
-            });
+          if (files.length > 0) {
+            await tx.insert(portalPostFiles).values(
+              files.map(({ u, position, role }) => ({
+                orgId,
+                postId: post.id,
+                version: 1,
+                position,
+                role,
+                name: u.name,
+                contentType: u.contentType,
+                size: u.size,
+                blobKey: u.blobKey,
+                storageConfigId: u.storageConfigId,
+              })),
+            );
           }
           // Confirm every expected post file is stored before touching or consuming any card.
           const verifiedFiles = await tx
@@ -1042,10 +1085,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           if (verifiedMedia.length !== uploads.length || (cover && verifiedCover.length !== 1)) {
             throw new ApprovalPortalError(500, "Post files could not be verified at the portal");
           }
+          const consumedIds = cover ? [...input.files, cover.id] : input.files;
           await tx
             .delete(portalUploads)
-            .where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, input.files)));
-          if (cover) await tx.delete(portalUploads).where(eq(portalUploads.id, cover.id));
+            .where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, consumedIds)));
           // A card that is sent stays in its list, tied to the post it became only after all post files are verified.
           if (input.card) {
             const [existingCard] = await tx
@@ -1124,19 +1167,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         }
         const uploads = await uploadsOf(orgId, input.files, tx);
         const version = post.version + 1;
-        for (const [position, u] of uploads.entries()) {
-          await tx.insert(portalPostFiles).values({
-            orgId,
-            postId: post.id,
-            version,
-            position,
-            role: "media",
-            name: u.name,
-            contentType: u.contentType,
-            size: u.size,
-            blobKey: u.blobKey,
-            storageConfigId: u.storageConfigId,
-          });
+        if (uploads.length > 0) {
+          await tx.insert(portalPostFiles).values(
+            uploads.map((u, position) => ({
+              orgId,
+              postId: post.id,
+              version,
+              position,
+              role: "media" as const,
+              name: u.name,
+              contentType: u.contentType,
+              size: u.size,
+              blobKey: u.blobKey,
+              storageConfigId: u.storageConfigId,
+            })),
+          );
         }
         await tx
           .delete(portalUploads)
@@ -1380,16 +1425,30 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(and(eq(portalPosts.orgId, orgId), inArray(portalPosts.id, ids)));
       const [files, notes] = await Promise.all([filesOf(orgId, ids), notesOf(orgId, ids)]);
       const byId = new Map(posts.map((p) => [p.id, p]));
+      const filesByPost = new Map<string, (typeof files)[number][]>();
+      for (const f of files) {
+        let list = filesByPost.get(f.postId);
+        if (!list) {
+          list = [];
+          filesByPost.set(f.postId, list);
+        }
+        list.push(f);
+      }
+      const notesByPost = new Map<string, (typeof notes)[number][]>();
+      for (const n of notes) {
+        let list = notesByPost.get(n.postId);
+        if (!list) {
+          list = [];
+          notesByPost.set(n.postId, list);
+        }
+        list.push(n);
+      }
       return rows.flatMap((r) => {
         const post = byId.get(r.postId);
         if (!post) return [];
         return [
           {
-            ...itemOf(
-              post,
-              files.filter((f) => f.postId === post.id),
-              notes.filter((n) => n.postId === post.id),
-            ),
+            ...itemOf(post, filesByPost.get(post.id) ?? [], notesByPost.get(post.id) ?? []),
             archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
             archivedBy: r.archivedBy,
           },

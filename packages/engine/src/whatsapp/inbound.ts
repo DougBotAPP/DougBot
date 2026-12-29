@@ -426,6 +426,7 @@ export async function storeWhatsAppHistory(
   names: { jid: string; name: string }[] = [],
 ) {
   const nameOf = new Map(names.map((entry) => [entry.jid, entry.name]));
+  const latestByChat = new Map<string, (typeof chats)[number]["messages"][number]>();
   let added = 0;
   for (const history of chats) {
     const group = history.jid.endsWith("@g.us");
@@ -465,33 +466,48 @@ export async function storeWhatsAppHistory(
       null,
     );
     if (!latest) continue;
-    await db
-      .update(schema.whatsappChats)
-      .set({
-        lastAt: latest.at,
-        lastText: whatsappPreview(latest),
-        lastKind: latest.kind,
-        lastFromMe: latest.fromMe,
-      })
-      .where(
-        and(
-          eq(schema.whatsappChats.id, chat.id),
-          sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} < ${latest.at.toISOString()}::timestamptz)`,
-        ),
-      );
+    const prev = latestByChat.get(chat.id);
+    if (!prev || latest.at > prev.at) latestByChat.set(chat.id, latest);
+  }
+  if (latestByChat.size > 0) {
+    const latestEntries = [...latestByChat.entries()].map(([id, message]) => ({
+      id,
+      lastAt: message.at.toISOString(),
+      lastText: whatsappPreview(message),
+      lastKind: message.kind,
+      lastFromMe: message.fromMe,
+    }));
+    for (let from = 0; from < latestEntries.length; from += HISTORY_BATCH) {
+      const chunk = latestEntries.slice(from, from + HISTORY_BATCH);
+      await db.execute(sql`
+        update ${schema.whatsappChats} as c
+        set
+          last_at = v."lastAt",
+          last_text = v."lastText",
+          last_kind = v."lastKind",
+          last_from_me = v."lastFromMe"
+        from jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb)
+          as v(id uuid, "lastAt" timestamptz, "lastText" text, "lastKind" text, "lastFromMe" boolean)
+        where c.id = v.id
+          and (c.last_at is null or c.last_at < v."lastAt")
+      `);
+    }
   }
   // People's own names, for the conversations that have none yet.
+  const nameEntries: { jid: string; name: string }[] = [];
   for (const [jid, name] of nameOf) {
-    await db
-      .update(schema.whatsappChats)
-      .set({ name })
-      .where(
-        and(
-          eq(schema.whatsappChats.accountId, account.id),
-          eq(schema.whatsappChats.jid, jid),
-          eq(schema.whatsappChats.name, ""),
-        ),
-      );
+    if (name !== "") nameEntries.push({ jid, name });
+  }
+  for (let from = 0; from < nameEntries.length; from += HISTORY_BATCH) {
+    const chunk = nameEntries.slice(from, from + HISTORY_BATCH);
+    await db.execute(sql`
+      update ${schema.whatsappChats} as c
+      set name = v.name
+      from jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) as v(jid text, name text)
+      where c.account_id = ${account.id}::uuid
+        and c.jid = v.jid
+        and c.name = ''
+    `);
   }
   return added;
 }

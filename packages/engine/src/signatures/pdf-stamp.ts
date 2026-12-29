@@ -176,9 +176,10 @@ class Lexer {
 }
 
 function latin1(b: Uint8Array, start: number, end: number): string {
-  let out = "";
-  for (let i = start; i < end; i += 8192) out += String.fromCharCode(...b.subarray(i, Math.min(end, i + 8192)));
-  return out;
+  const from = Math.max(0, start);
+  const to = Math.min(b.length, end);
+  if (from >= to) return "";
+  return Buffer.from(b.buffer, b.byteOffset + from, to - from).toString("latin1");
 }
 
 const dictOf = (v: PdfValue | undefined): Dict | null => (v?.k === "dict" ? v.v : null);
@@ -187,8 +188,6 @@ const nameOf = (v: PdfValue | undefined): string | null => (v?.k === "name" ? v.
 
 // ── Serializing ──────────────────────────────────────────────────────────────
 
-const hex2 = (n: number) => n.toString(16).padStart(2, "0");
-
 export function serialize(v: PdfValue): string {
   switch (v.k) {
     case "num":
@@ -196,7 +195,7 @@ export function serialize(v: PdfValue): string {
     case "name":
       return `/${v.v}`;
     case "str":
-      return `<${Array.from(v.bytes, hex2).join("")}>`;
+      return `<${Buffer.from(v.bytes.buffer, v.bytes.byteOffset, v.bytes.byteLength).toString("hex")}>`;
     case "bool":
       return v.v ? "true" : "false";
     case "null":

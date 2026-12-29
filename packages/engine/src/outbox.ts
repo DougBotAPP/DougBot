@@ -53,6 +53,32 @@ export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolea
   return rows.length > 0;
 }
 
+/** Inserts many outbox jobs in chunked multi-row statements, skipping conflicting `dedupeKey` rows. */
+export async function enqueueMany(db: Executor, inputs: readonly EnqueueInput[]): Promise<number> {
+  if (inputs.length === 0) return 0;
+  let inserted = 0;
+  const fallbackNow = new Date();
+  for (let i = 0; i < inputs.length; i += 500) {
+    const chunk = inputs.slice(i, i + 500);
+    const rows = await db
+      .insert(outbox)
+      .values(
+        chunk.map((input) => ({
+          orgId: input.orgId,
+          kind: input.kind,
+          payload: input.payload,
+          dedupeKey: input.dedupeKey,
+          nextAttemptAt: input.runAt ?? fallbackNow,
+          maxAttempts: input.maxAttempts ?? 8,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: outbox.id });
+    inserted += rows.length;
+  }
+  return inserted;
+}
+
 /**
  * A claimed job is invisible to other workers for this long; `runJob` renews it every third of it while the handler
  * runs. Also how late the jobs of a worker that died come back.

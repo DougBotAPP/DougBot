@@ -866,7 +866,15 @@ async function purgePrefixes(platform: BlobStore, prefixes: string[], limit: num
   let full = false;
   for (const prefix of prefixes) {
     const keys = await platform.list(prefix, limit);
-    for (const key of keys) await platform.delete(key);
+    if (keys.length > 0) {
+      if (platform.deleteMany) {
+        await platform.deleteMany(keys);
+      } else {
+        for (let i = 0; i < keys.length; i += 16) {
+          await Promise.all(keys.slice(i, i + 16).map((key) => platform.delete(key)));
+        }
+      }
+    }
     full ||= keys.length >= limit;
   }
   return full;
