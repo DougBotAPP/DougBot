@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
-import { createStackParser, type Event, nodeStackLineParser } from "@sentry/core";
+import type { Event } from "@sentry/core";
 import {
   createErrorReporter,
   hermesStackFrame,
   hermesStackLineParser,
   noErrorReports,
+  parseSentryDsn,
+  parseStackFrames,
   sendSignal,
 } from "../src/error-reports";
 import { scrubBreadcrumb, scrubEvent, scrubText, urlPattern } from "../src/error-scrub";
@@ -115,11 +119,18 @@ describe("scrubbing (ADR 0104)", () => {
 
 /** A reporter whose server is a fake `fetch` that keeps every envelope it is sent. */
 async function reporterToFakeServer(
-  from: { platform?: string; runtime: { name: string } } = { runtime: { name: "bun" } },
+  from: { platform?: string; runtime: { name: string }; dsn?: string } = { runtime: { name: "bun" } },
 ) {
-  const sent: { url: string; body: string }[] = [];
+  const sent: { url: string; body: string; headers: Record<string, string> }[] = [];
   const fake = (async (url: string | URL | Request, init?: RequestInit) => {
-    sent.push({ url: String(url), body: String(init?.body) });
+    const rawHeaders = init?.headers;
+    const headers: Record<string, string> =
+      rawHeaders instanceof Headers
+        ? Object.fromEntries(rawHeaders.entries())
+        : Array.isArray(rawHeaders)
+          ? Object.fromEntries(rawHeaders)
+          : { ...(rawHeaders as Record<string, string> | undefined) };
+    sent.push({ url: String(url), body: String(init?.body), headers });
     return new Response("{}", { status: 200 });
   }) as typeof fetch;
   const reporter = await createErrorReporter({
@@ -135,18 +146,54 @@ async function reporterToFakeServer(
 /** The event of an envelope: its third line, after the envelope's header and the item's. */
 const eventOf = (body: string) => JSON.parse(body.split("\n")[2] ?? "{}");
 
+describe("DSN parsing", () => {
+  test("parses standard, secret, custom-port and path-prefixed DSNs", () => {
+    expect(parseSentryDsn("https://abc123@sentry.example.com/42")).toEqual({
+      dsn: "https://abc123@sentry.example.com/42",
+      envelopeUrl: "https://sentry.example.com/api/42/envelope/",
+      publicKey: "abc123",
+      projectId: "42",
+    });
+    expect(parseSentryDsn("http://pub:sec@localhost:9000/prefix/sub/7/")).toEqual({
+      dsn: "http://pub:sec@localhost:9000/prefix/sub/7/",
+      envelopeUrl: "http://localhost:9000/prefix/sub/api/7/envelope/",
+      publicKey: "pub",
+      secretKey: "sec",
+      projectId: "7",
+    });
+  });
+
+  test("rejects malformed, non-HTTP(S), keyless or non-numeric project DSNs", () => {
+    for (const bad of [
+      "",
+      "not-a-url",
+      "ftp://key@example.com/1",
+      "https://example.com/1",
+      "https://key@example.com/",
+      "https://key@example.com/not-a-number",
+    ]) {
+      expect(parseSentryDsn(bad)).toBeNull();
+    }
+  });
+});
+
 describe("the reporter", () => {
-  test("without a DSN nothing is reported and the SDK is never loaded", async () => {
-    let loaded = false;
-    const load = async () => {
-      loaded = true;
-      return import("@sentry/core");
-    };
-    expect(await createErrorReporter({ environment: "production", release: "1", runtime: { name: "bun" } }, load)).toBe(
+  test("without a valid DSN nothing is reported and the module pulls no runtime Sentry SDK", async () => {
+    expect(await createErrorReporter({ environment: "production", release: "1", runtime: { name: "bun" } })).toBe(
       noErrorReports,
     );
-    expect(loaded).toBe(false);
+    expect(
+      await createErrorReporter({
+        dsn: "not-a-dsn",
+        environment: "production",
+        release: "1",
+        runtime: { name: "bun" },
+      }),
+    ).toBe(noErrorReports);
     expect(noErrorReports.capture(new Error("x"))).toBeUndefined();
+    const source = readFileSync(join(import.meta.dir, "../src/error-reports.ts"), "utf8");
+    expect(source).not.toContain('import("@sentry/core")');
+    expect(source).not.toMatch(/import\s+(?!type\b)[^;]+from\s+["']@sentry\//);
   });
 
   test("with one, a report reaches the server scrubbed, with its release, environment and tags", async () => {
@@ -166,8 +213,18 @@ describe("the reporter", () => {
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect(await reporter.flush(2000)).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.url).toStartWith("https://example.invalid/api/1/envelope/");
+    expect(sent[0]?.url).toBe("https://example.invalid/api/1/envelope/");
+    expect(sent[0]?.headers["Content-Type"]).toBe("application/x-sentry-envelope");
+    expect(sent[0]?.headers["X-Sentry-Auth"]).toContain("sentry_version=7");
+    expect(sent[0]?.headers["X-Sentry-Auth"]).toContain("sentry_key=public");
     const body = sent[0]?.body ?? "";
+    const lines = body.split("\n");
+    expect(lines).toHaveLength(3);
+    const envelopeHeader = JSON.parse(lines[0] ?? "{}");
+    const itemHeader = JSON.parse(lines[1] ?? "{}");
+    expect(envelopeHeader).toMatchObject({ event_id: id, dsn: DSN });
+    expect(typeof envelopeHeader.sent_at).toBe("string");
+    expect(itemHeader).toEqual({ type: "event", length: Buffer.byteLength(lines[2] ?? "", "utf8") });
     for (const value of PRIVATE) expect(body).not.toContain(value);
     const event = eventOf(body);
     expect(event).toMatchObject({
@@ -309,16 +366,14 @@ describe("Hermes stack lines (ADR 0104's addendum of 2026-11-29)", () => {
       lineno: 1,
       colno: 234,
     });
-    // What the SDK's own parser reads, through the parser that comes after ours (priority 90).
-    const parser = createStackParser(hermesStackLineParser, nodeStackLineParser());
-    const frames = parser(
+    const frames = parseStackFrames(
       [
         "Error: boom",
         "    at send (/app/packages/engine/src/executor.ts:120:9)",
         "    at doWork (address at index.ios.bundle:1:23456)",
       ].join("\n"),
     );
-    // Newest first, as Sentry keeps them.
+    // Outermost first, crash site last, as Sentry keeps them.
     expect(frames.map((f) => ({ file: f.filename, line: f.lineno, col: f.colno }))).toEqual([
       { file: "index.ios.bundle", line: 1, col: 23456 },
       { file: "/app/packages/engine/src/executor.ts", line: 120, col: 9 },
@@ -418,6 +473,92 @@ describe("the report's other annotations", () => {
     const { signal, done } = sendSignal(50);
     expect(signal).toBeInstanceOf(AbortSignal);
     done();
+  });
+
+  test("Envelope v7 UTF-8 byte length, path prefix, non-Error values and circular causes all serialize safely", async () => {
+    const { reporter, sent } = await reporterToFakeServer({
+      dsn: "https://pub:sec@sentry.example.invalid/sub/99",
+      runtime: { name: "bun" },
+    });
+    reporter.capture("falha crítica com acentuação 🚀");
+    const circular: Record<string, unknown> = { message: "loop" };
+    circular.cause = circular;
+    reporter.capture(circular);
+    expect(await reporter.flush(2000)).toBe(true);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.url).toBe("https://sentry.example.invalid/sub/api/99/envelope/");
+    expect(sent[0]?.headers["X-Sentry-Auth"]).toContain("sentry_secret=sec");
+    const lines = (sent[0]?.body ?? "").split("\n");
+    expect(JSON.parse(lines[1] ?? "{}").length).toBe(Buffer.byteLength(lines[2] ?? "", "utf8"));
+    expect(eventOf(sent[0]?.body ?? "").exception.values[0].value).toBe("falha crítica com acentuação 🚀");
+    expect(eventOf(sent[1]?.body ?? "").exception.values).toHaveLength(1);
+  });
+
+  test("deduplicates back-to-back identical errors while still sending distinct ones", async () => {
+    const { reporter, sent } = await reporterToFakeServer();
+    const err = new Error("same crash");
+    expect(reporter.capture(err)).toBeString();
+    expect(reporter.capture(err)).toBeUndefined();
+    expect(reporter.capture(new Error("different crash"))).toBeString();
+    expect(await reporter.flush(2000)).toBe(true);
+    expect(sent).toHaveLength(2);
+  });
+
+  test("honors X-Sentry-Rate-Limits and swallows network failures without throwing", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response("{}", { status: 429, headers: { "x-sentry-rate-limits": "60:error:project" } });
+      }
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+    const reporter = await createErrorReporter({
+      dsn: DSN,
+      environment: "production",
+      release: "1.0.0",
+      fetch: fake,
+      runtime: { name: "bun" },
+    });
+    expect(reporter.capture(new Error("first"))).toBeString();
+    expect(await reporter.flush(2000)).toBe(true);
+    // Rate-limited by the first response: dropped immediately without calling fetch again.
+    expect(reporter.capture(new Error("second"))).toBeUndefined();
+    expect(calls).toBe(1);
+
+    // Network failure on a fresh reporter must never reject or throw.
+    const failing = await createErrorReporter({
+      dsn: DSN,
+      environment: "production",
+      release: "1.0.0",
+      fetch: (async () => {
+        throw new Error("ECONNREFUSED");
+      }) as unknown as typeof fetch,
+      runtime: { name: "bun" },
+    });
+    expect(failing.capture(new Error("boom"))).toBeString();
+    expect(await failing.flush(2000)).toBe(true);
+  });
+
+  test("flush returns false when a slow send outlasts its timeout", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reporter = await createErrorReporter({
+      dsn: DSN,
+      environment: "production",
+      release: "1.0.0",
+      fetch: (async () => {
+        await gate;
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof fetch,
+      runtime: { name: "bun" },
+    });
+    expect(reporter.capture(new Error("slow"))).toBeString();
+    expect(await reporter.flush(20)).toBe(false);
+    release();
+    expect(await reporter.flush(2000)).toBe(true);
   });
 });
 

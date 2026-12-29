@@ -1,4 +1,4 @@
-import type { Breadcrumb, StackFrame, StackLineParser } from "@sentry/core";
+import type { Breadcrumb, Event, Exception, StackFrame, StackLineParser } from "@sentry/core";
 import { REPORT_OPTIONS } from "./error-scrub";
 
 /**
@@ -44,8 +44,24 @@ export interface ErrorReportsOptions {
   runtime: { name: string; version?: string };
 }
 
+/** Parsed components of a Sentry DSN (`https://<publicKey>[:<secret>]@<host>[:<port>][<path>]/<projectId>`). */
+export interface ParsedSentryDsn {
+  dsn: string;
+  envelopeUrl: string;
+  publicKey: string;
+  secretKey?: string;
+  projectId: string;
+}
+
 /** Reports wait at most this long for the server that takes them. */
 const SEND_TIMEOUT_MS = 10_000;
+/** Maximum frames kept per exception stacktrace (Sentry's own cap). */
+const MAX_STACK_FRAMES = 50;
+/** Maximum `error.cause` chain depth walked when building linked exceptions. */
+const MAX_CAUSE_DEPTH = 5;
+/** Maximum concurrent outbound envelopes tracked so an error storm stays bounded in memory. */
+const MAX_IN_FLIGHT = 30;
+const SDK_INFO = { name: "dougbot.error-reporter", version: "1.0.0" };
 
 /**
  * The time budget of one send, as a signal. `AbortSignal.timeout` is newer than some JavaScript engines a phone app
@@ -62,6 +78,36 @@ export function sendSignal(timeoutMs: number): { signal: AbortSignal; done: () =
 }
 
 /**
+ * Parses a Sentry DSN into its Envelope v7 endpoint URL and auth key, supporting standard DSNs and deployments
+ * hosted under a path prefix. Returns `null` when the DSN is malformed or uses a non-HTTP(S) protocol.
+ */
+export function parseSentryDsn(raw: string): ParsedSentryDsn | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const publicKey = decodeURIComponent(url.username);
+  if (!publicKey || !url.host) return null;
+  const segments = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  const projectId = segments.pop();
+  if (!projectId || !/^\d+$/.test(projectId)) return null;
+  const prefix = segments.length > 0 ? `/${segments.join("/")}` : "";
+  const secretKey = url.password ? decodeURIComponent(url.password) : undefined;
+  return {
+    dsn: trimmed,
+    envelopeUrl: `${url.protocol}//${url.host}${prefix}/api/${projectId}/envelope/`,
+    publicKey,
+    ...(secretKey ? { secretKey } : {}),
+    projectId,
+  };
+}
+
+/**
  * Hermes' and V8's stack lines as Sentry's frames (ADR 0104 addendum of 2026-11-29). A release build of the phone app
  * runs on Hermes, whose frames name an address in the bundle, never a file:
  *
@@ -70,8 +116,7 @@ export function sendSignal(timeoutMs: number): { signal: AbortSignal; done: () =
  *   fn@app:///index.ios.bundle:1:234
  *
  * Both are `filename` + `lineno` + `colno`, which is what source maps are found by; a URL's query (a bundle's
- * `?platform=ios&dev=true`) is dropped so every build's frames match the one map. This parser goes ahead of the SDK's
- * `nodeStackLineParser` (priority 90), whose own pattern reads the `address at …` prefix as the file's name.
+ * `?platform=ios&dev=true`) is dropped so every build's frames match the one map.
  */
 export const hermesStackFrame = (line: string): StackFrame | undefined => {
   const rest = /^\s*at\s+(.*)$/.exec(line)?.[1];
@@ -100,7 +145,7 @@ function splitFrame(rest: string): StackFrame | undefined {
   return frameOf(fn, file, position[1] ?? "0", position[2] ?? "0");
 }
 
-/** The parser as the SDK takes one, with a priority under its own. */
+/** The parser as a prioritized tuple, ordered ahead of Node's default stack parser (priority 90). */
 export const hermesStackLineParser: StackLineParser = [10, hermesStackFrame];
 
 function frameOf(fn: string | undefined, file: string, line: string | undefined, col: string | undefined): StackFrame {
@@ -115,68 +160,267 @@ function frameOf(fn: string | undefined, file: string, line: string | undefined,
   };
 }
 
+/** Parses a JavaScript/Hermes/V8/JSC stack string into Sentry frames (outermost frame first, crash site last). */
+export function parseStackFrames(stack: string): StackFrame[] {
+  const frames: StackFrame[] = [];
+  for (const line of stack.split("\n")) {
+    if (frames.length >= MAX_STACK_FRAMES) break;
+    const frame = hermesStackFrame(line);
+    if (frame) frames.push(frame);
+  }
+  return frames.reverse();
+}
+
+function randomEventId(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += (bytes[i] ?? 0).toString(16).padStart(2, "0");
+  return hex;
+}
+
+function errorLike(value: unknown): value is { name?: unknown; message?: unknown; stack?: unknown; cause?: unknown } {
+  return (
+    value instanceof Error || (typeof value === "object" && value !== null && ("message" in value || "stack" in value))
+  );
+}
+
+function safeValueString(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return String(value);
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function exceptionFromUnknown(error: unknown, handled: boolean, mechanismType: "generic" | "chained"): Exception {
+  if (errorLike(error)) {
+    const type = typeof error.name === "string" && error.name ? error.name : "Error";
+    const value = typeof error.message === "string" && error.message ? error.message : String(error);
+    const frames = typeof error.stack === "string" ? parseStackFrames(error.stack) : [];
+    return {
+      type,
+      value,
+      mechanism: { type: mechanismType, handled },
+      ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
+    };
+  }
+  return {
+    type: "Error",
+    value: safeValueString(error),
+    mechanism: { type: mechanismType, handled },
+  };
+}
+
 /**
- * Error reports to a Sentry-compatible server, through the Sentry SDK: errors only, scrubbed (`scrubEvent`), each
- * deduplicated and held back while the server rate-limits. Without a DSN nothing is sent and the SDK is never loaded.
+ * Walks `error.cause` up to `MAX_CAUSE_DEPTH` levels (guarding against cycles) and returns exceptions oldest/root
+ * cause first and outermost error last, matching Sentry's linked-errors convention.
  */
-export async function createErrorReporter(
-  options: ErrorReportsOptions,
-  load = () => import("@sentry/core"),
-): Promise<ErrorReporter> {
+function exceptionValuesFromError(error: unknown, unhandled: boolean): Exception[] {
+  const handled = !unhandled;
+  const chain: Exception[] = [];
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  let depth = 0;
+  while (current !== undefined && current !== null && depth <= MAX_CAUSE_DEPTH) {
+    if (typeof current === "object") {
+      if (seen.has(current)) break;
+      seen.add(current);
+    }
+    chain.push(exceptionFromUnknown(current, handled, depth === 0 ? "generic" : "chained"));
+    if (!errorLike(current) || current.cause === undefined || current.cause === null) break;
+    current = current.cause;
+    depth++;
+  }
+  if (chain.length === 0) chain.push(exceptionFromUnknown(error, handled, "generic"));
+  return chain.reverse();
+}
+
+function isSameStacktrace(a: StackFrame[] | undefined, b: StackFrame[] | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const fa = a[i];
+    const fb = b[i];
+    if (
+      fa?.filename !== fb?.filename ||
+      fa?.lineno !== fb?.lineno ||
+      fa?.colno !== fb?.colno ||
+      fa?.function !== fb?.function
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Drops immediate back-to-back duplicate exceptions (same type, value, and stacktrace). */
+function isDuplicateEvent(current: Event, previous: Event | undefined): boolean {
+  if (!previous) return false;
+  const cur = current.exception?.values?.[0];
+  const prev = previous.exception?.values?.[0];
+  if (!cur || !prev) return false;
+  if (cur.type !== prev.type || cur.value !== prev.value) return false;
+  return isSameStacktrace(cur.stacktrace?.frames, prev.stacktrace?.frames);
+}
+
+/** Parses Sentry's `x-sentry-rate-limits` or HTTP `retry-after` headers into a backoff duration in ms. */
+function parseRateLimitMs(headers: Headers, status: number): number {
+  const limits = headers.get("x-sentry-rate-limits");
+  if (limits) {
+    let maxSeconds = 0;
+    for (const part of limits.split(",")) {
+      const [rawSeconds, rawCategories] = part.trim().split(":");
+      const seconds = Number(rawSeconds);
+      if (!Number.isFinite(seconds) || seconds <= 0) continue;
+      const categories = (rawCategories ?? "").split(";").filter(Boolean);
+      if (categories.length === 0 || categories.includes("error")) {
+        if (seconds > maxSeconds) maxSeconds = seconds;
+      }
+    }
+    if (maxSeconds > 0) return maxSeconds * 1000;
+  }
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+    const target = Date.parse(retryAfter);
+    if (Number.isFinite(target)) return Math.max(0, target - Date.now());
+  }
+  return status === 429 ? 60_000 : 0;
+}
+
+function utf8ByteLength(text: string): number {
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(text).byteLength;
+  return text.length;
+}
+
+function buildAuthHeader(dsn: ParsedSentryDsn): string {
+  const parts = [
+    "sentry_version=7",
+    `sentry_client=${SDK_INFO.name}/${SDK_INFO.version}`,
+    `sentry_key=${dsn.publicKey}`,
+  ];
+  if (dsn.secretKey) parts.push(`sentry_secret=${dsn.secretKey}`);
+  return `Sentry ${parts.join(", ")}`;
+}
+
+function buildEnvelope(dsn: ParsedSentryDsn, event: Event, eventId: string): string {
+  const header = JSON.stringify({
+    event_id: eventId,
+    sent_at: new Date().toISOString(),
+    dsn: dsn.dsn,
+    sdk: SDK_INFO,
+  });
+  const payload = JSON.stringify(event);
+  const itemHeader = JSON.stringify({
+    type: "event",
+    length: utf8ByteLength(payload),
+  });
+  return `${header}\n${itemHeader}\n${payload}`;
+}
+
+/**
+ * Error reports to a Sentry-compatible server over the Sentry Envelope v7 HTTP protocol: errors only, scrubbed
+ * (`scrubEvent`), deduplicated, and held back while the server rate-limits. Zero runtime SDK dependencies;
+ * without a valid DSN nothing is sent.
+ */
+export async function createErrorReporter(options: ErrorReportsOptions): Promise<ErrorReporter> {
   if (!options.dsn) return noErrorReports;
-  const sentry = await load();
+  const parsed = parseSentryDsn(options.dsn);
+  if (!parsed) return noErrorReports;
+
   const send = options.fetch ?? fetch;
-  const client = new sentry.ServerRuntimeClient({
-    ...REPORT_OPTIONS,
-    dsn: options.dsn,
-    environment: options.environment,
-    release: options.release,
-    ...(options.dist !== undefined ? { dist: options.dist } : {}),
-    platform: options.platform ?? "node",
-    runtime: options.runtime,
-    _metadata: { sdk: { name: "sentry.javascript.core", version: sentry.SDK_VERSION } },
-    integrations: [sentry.dedupeIntegration(), sentry.linkedErrorsIntegration()],
-    // Hermes' frames first (the phone app), then the SDK's for Node and V8: only the first parser that reads a line
-    // answers, and each declines what it doesn't know.
-    stackParser: sentry.createStackParser(hermesStackLineParser, sentry.nodeStackLineParser()),
-    transport: (transport) =>
-      sentry.createTransport(transport, async ({ body }) => {
+  const authHeader = buildAuthHeader(parsed);
+  const inFlight = new Set<Promise<void>>();
+  let previousEvent: Event | undefined;
+  let rateLimitedUntil = 0;
+
+  return {
+    capture(error, tags = {}, unhandled = false, extra) {
+      if (Date.now() < rateLimitedUntil || inFlight.size >= MAX_IN_FLIGHT) return undefined;
+      const eventId = randomEventId();
+      const nowSec = Date.now() / 1000;
+
+      const cleanTags: Record<string, string> = {};
+      for (const [name, value] of Object.entries(tags)) {
+        if (value !== undefined && value !== null && value !== "") cleanTags[name] = String(value);
+      }
+
+      const breadcrumbs: Breadcrumb[] = [];
+      for (const crumb of extra?.breadcrumbs ?? []) {
+        breadcrumbs.push({ timestamp: nowSec, ...crumb });
+      }
+
+      const contexts: Record<string, Record<string, unknown>> = {
+        runtime: { ...options.runtime },
+      };
+      if (extra?.componentStack) contexts.react = { componentStack: extra.componentStack };
+
+      const rawEvent: Event = {
+        event_id: eventId,
+        timestamp: nowSec,
+        level: "error",
+        platform: options.platform ?? "node",
+        environment: options.environment,
+        release: options.release,
+        ...(options.dist !== undefined ? { dist: options.dist } : {}),
+        sdk: SDK_INFO,
+        contexts,
+        ...(Object.keys(cleanTags).length > 0 ? { tags: cleanTags } : {}),
+        ...(breadcrumbs.length > 0 ? { breadcrumbs } : {}),
+        exception: { values: exceptionValuesFromError(error, unhandled) },
+      };
+
+      const scrubbed = REPORT_OPTIONS.beforeSend(rawEvent);
+      if (!scrubbed || isDuplicateEvent(scrubbed, previousEvent)) return undefined;
+      previousEvent = scrubbed;
+
+      const body = buildEnvelope(parsed, scrubbed, eventId);
+      const task = (async () => {
         const { signal, done } = sendSignal(SEND_TIMEOUT_MS);
         try {
-          const res = await send(transport.url, {
+          const res = await send(parsed.envelopeUrl, {
             method: "POST",
-            // A string, or bytes only for an attachment, which these reports never carry.
-            body: body as string,
-            headers: transport.headers,
+            body,
+            headers: {
+              "Content-Type": "application/x-sentry-envelope",
+              "X-Sentry-Auth": authHeader,
+            },
             signal,
           });
-          return {
-            statusCode: res.status,
-            headers: {
-              "x-sentry-rate-limits": res.headers.get("x-sentry-rate-limits"),
-              "retry-after": res.headers.get("retry-after"),
-            },
-          };
+          const backoffMs = parseRateLimitMs(res.headers, res.status);
+          if (backoffMs > 0) rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + backoffMs);
+        } catch {
+          // Reporting failures must never crash or create unhandled rejections in the host app.
         } finally {
           done();
         }
-      }),
-  });
-  client.init();
-  return {
-    capture(error, tags = {}, unhandled = false, extra) {
-      const scope = new sentry.Scope();
-      scope.setClient(client);
-      for (const [name, value] of Object.entries(tags)) {
-        if (value !== undefined && value !== null && value !== "") scope.setTag(name, String(value));
-      }
-      if (extra?.componentStack) scope.setContext("react", { componentStack: extra.componentStack });
-      // Added through the client's `beforeBreadcrumb` as they go (which the scope's own already has from
-      // `REPORT_OPTIONS`), so whatever a caller hands over is scrubbed like the rest.
-      for (const crumb of extra?.breadcrumbs ?? []) scope.addBreadcrumb(crumb);
-      return scope.captureException(error, { data: { mechanism: { type: "generic", handled: !unhandled } } });
+      })();
+      inFlight.add(task);
+      void task.finally(() => inFlight.delete(task));
+      return eventId;
     },
-    flush: async (timeoutMs) => client.flush(timeoutMs),
+
+    async flush(timeoutMs: number): Promise<boolean> {
+      if (inFlight.size === 0) return true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const done = Promise.allSettled([...inFlight]).then(() => true);
+        const timeout = new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), timeoutMs);
+        });
+        return await Promise.race([done, timeout]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    },
   };
 }
 

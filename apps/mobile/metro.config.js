@@ -11,8 +11,10 @@
  *   React Native's renderer needs the exact React this app pins. Every import of them, from any package,
  *   resolves from this app's folder, so the bundle never carries two Reacts.
  */
+const fs = require("node:fs");
 const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
+const { resolveLocaleAssetRequest } = require("./src/i18n/locale-asset-transformer");
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
@@ -92,6 +94,34 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return context.resolveRequest({ ...context, originModulePath: fromApp }, moduleName, platform);
   }
   return context.resolveRequest(context, moduleName, platform);
+};
+
+// Emit the 12 non-default locale JSONs as raw UTF-8 Expo static assets instead of compiling them into JS/Hermes
+// bytecode, while keeping every other `.json` file on Metro's standard JSON module path.
+config.transformerPath = path.join(projectRoot, "src/i18n/locale-asset-transformer.js");
+
+const baseEnhanceMiddleware = config.server?.enhanceMiddleware;
+config.server = {
+  ...config.server,
+  enhanceMiddleware: (middleware, metroServer) => {
+    const next = baseEnhanceMiddleware ? baseEnhanceMiddleware(middleware, metroServer) : middleware;
+    return (req, res, fallback) => {
+      const localeFile = resolveLocaleAssetRequest(req.url, projectRoot, workspaceRoot);
+      if (localeFile) {
+        fs.readFile(localeFile, (err, body) => {
+          if (err) {
+            next(req, res, fallback);
+            return;
+          }
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Content-Length", String(body.length));
+          res.end(body);
+        });
+        return;
+      }
+      return next(req, res, fallback);
+    };
+  },
 };
 
 module.exports = config;
