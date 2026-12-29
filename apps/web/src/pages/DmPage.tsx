@@ -25,9 +25,9 @@ import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { SessionTabs } from "@/components/lab/SessionTabs";
 import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ProfileTrigger } from "@/components/ProfileCard";
+import { ProfileTrigger } from "@/components/ProfileTrigger";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
-import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
+import { useAgentTasks } from "@/components/tasks/agent-tasks-context";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -41,6 +41,20 @@ import { ChannelPage, type DmSideControl } from "./ChannelPage";
 // needs none of those modules until the greeting itself is on screen.
 const AgentSetupIntro = lazy(() => import("@/components/AgentSetup").then((m) => ({ default: m.AgentSetupIntro })));
 const RightHandIntro = lazy(() => import("@/components/RightHandIntro").then((m) => ({ default: m.RightHandIntro })));
+const LazyAgentTasksPill = lazy(() =>
+  import("@/components/tasks/AgentTasksPanel").then((m) => ({ default: m.AgentTasksPill })),
+);
+
+/** Loads `AgentTasksPanel` only when the agent actually has visible tasks so chat keeps its lazy split. */
+function DmTasksPill() {
+  const control = useAgentTasks();
+  if (!control || control.tasks.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyAgentTasksPill />
+    </Suspense>
+  );
+}
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
@@ -226,7 +240,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           <div className="channel__acts">
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
             {/* The docked pane's "Agora" already shows its work (the mock's header has only the toggle and the pill). */}
-            {agent && !side?.docked && <AgentTasksPill />}
+            {agent && !side?.docked && <DmTasksPill />}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
               card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. */}
             {/* Doug: the header leaves how it thinks to the side panel's Como pensa while that panel says it (open

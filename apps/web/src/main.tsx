@@ -89,11 +89,22 @@ const api = createApiClient({
   // app opens the ones the web and the phone open (doug-0056 addendum 2026-12-21 (2)).
   ...(inExtension() ? { dmSurface: "chrome" as const } : {}),
 });
-const authConfig = api.account.authConfig();
-void authConfig.then(
-  (config) => startErrorReports(config.errorReports ?? null),
-  () => startErrorReports(null),
-);
+const asAccountEarly = accountInLink(window.location.search);
+const earlyOrgId = /^\/org\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null;
+// Mirror index.html's early-fetch split: workspace boots (/org/*) prioritize /me, /boot and messages and defer
+// /api/app/auth-config and /api/instance until after first paint (or on demand if a screen/error needs them first).
+const defersBootConfig = Boolean(earlyOrgId && !asAccountEarly);
+let errorReportsStarted = false;
+const wireErrorReports = (promise: Promise<{ errorReports?: Parameters<typeof startErrorReports>[0] }>) => {
+  if (errorReportsStarted) return;
+  errorReportsStarted = true;
+  void promise.then(
+    (config) => startErrorReports(config.errorReports ?? null),
+    () => startErrorReports(null),
+  );
+};
+const authConfig = defersBootConfig ? null : api.account.authConfig();
+if (authConfig) wireErrorReports(authConfig);
 // The language's file is the app's own too: index.html's boot fallback reloads or says so, and the error is reported.
 // The first screen waits for it, and for nothing else: a server deployed for one client (ADR doug-0032) is named
 // beside it, the strings load as they do on any server, and the name reaches them when its answer does.
@@ -112,13 +123,11 @@ function capturePromise<T>(promise: Promise<T>): () => Promise<T> {
     });
 }
 
-const instanceAnswer = api.system.instance();
-const asAccountEarly = accountInLink(window.location.search);
+const instanceAnswer = defersBootConfig ? null : api.system.instance();
 const skipsEarlyMe =
   /^\/(?:forgot-password|reset-password|invite|terms|privacy|termos|privacidade|download|empresas)(?:\/|$)/.test(
     window.location.pathname,
   );
-const earlyOrgId = /^\/org\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null;
 const accountMoved = takeAccountMove();
 const hasSavedSnapshot = (() => {
   try {
@@ -134,6 +143,7 @@ const readEarlyMe = !asAccountEarly && !skipsEarlyMe ? capturePromise(api.accoun
 const readEarlyBoot =
   !asAccountEarly && earlyOrgId && api.orgs.boot ? capturePromise<WorkspaceBoot>(api.orgs.boot(earlyOrgId)) : null;
 const i18n = await loadI18n(savedLocale()).catch((error: unknown) => {
+  if (defersBootConfig) wireErrorReports(api.account.authConfig());
   window.__agentesBootFailed?.();
   throw error;
 });
@@ -177,21 +187,24 @@ if (!(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRON
 startVitals(api, queryClient);
 
 // The answers above are the cache's: the sign-in guards don't ask again, and the first render's `useClientLook` reads
-// the client's name without a second request.
-void queryClient.prefetchQuery({ ...authConfigQuery(api), queryFn: () => authConfig });
-void queryClient.prefetchQuery({ ...instanceQuery(api), queryFn: () => instanceAnswer });
-void instanceAnswer.then(
-  (instance) => {
-    // The language's bundle was branded when it downloaded, before the answer was here (ADR doug-0032): the bundles
-    // already in the instance are branded again, so every string drawn from now on reads the client's name — and the
-    // tab's title, already written as the build's, follows. A second call (the render's `ClientBrand`) is a no-op.
-    if (instance.client?.name) {
-      setClientProductName(instance.client.name);
-      rebrandLoaded(i18n);
-    }
-  },
-  () => {},
-);
+// the client's name without a second request. On workspace routes (`/org/*`), both wait until `afterBoot` unless a
+// screen or error asks for them earlier.
+const applyInstanceBrand = (instance: { client?: { name?: string | null } }) => {
+  // The language's bundle was branded when it downloaded, before the answer was here (ADR doug-0032): the bundles
+  // already in the instance are branded again, so every string drawn from now on reads the client's name — and the
+  // tab's title, already written as the build's, follows. A second call (the render's `ClientBrand`) is a no-op.
+  if (instance.client?.name) {
+    setClientProductName(instance.client.name);
+    rebrandLoaded(i18n);
+  }
+};
+if (authConfig) {
+  void queryClient.prefetchQuery({ ...authConfigQuery(api), queryFn: () => authConfig });
+}
+if (instanceAnswer) {
+  void queryClient.prefetchQuery({ ...instanceQuery(api), queryFn: () => instanceAnswer });
+  void instanceAnswer.then(applyInstanceBrand, () => {});
+}
 
 // The last lists and chats saved on this device show at once; everything revalidates as usual.
 const bootSnapshotStore = earlySnapshotRead
@@ -396,6 +409,7 @@ const restored = arrived
 /** A render error a boundary caught (the error screen) or none did: logged as React would, and reported. */
 const renderError = (error: unknown) => {
   console.error(error);
+  if (defersBootConfig && !errorReportsStarted) wireErrorReports(queryClient.ensureQueryData(authConfigQuery(api)));
   reportError(error);
 };
 
@@ -462,9 +476,13 @@ void arrived
       if (!paintsFromCriticalCss(window.location.pathname)) fire();
     };
     const schedulePostBoot = () => {
-      afterBoot(
-        () => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient })),
-      );
+      afterBoot(() => {
+        if (defersBootConfig) {
+          wireErrorReports(queryClient.ensureQueryData(authConfigQuery(api)));
+          void queryClient.ensureQueryData(instanceQuery(api)).then(applyInstanceBrand, () => {});
+        }
+        void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient }));
+      });
     };
     if (document.readyState === "complete") {
       scheduleDeferredCss();

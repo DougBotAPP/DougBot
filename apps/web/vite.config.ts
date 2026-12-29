@@ -160,10 +160,10 @@ export default defineConfig({
               priority: 15,
             },
             {
-              // Coalesce tiny universal boot leaves (Logo + SVG data, navigate) shared by login and app shell into one chunk.
+              // Coalesce tiny universal boot leaves (Logo + SVG data, FieldCore, BootChip, navigate) shared by login and app shell into one chunk.
               name: "boot-shared",
               includeDependenciesRecursively: false,
-              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/]Logo|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
+              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:Logo|FieldCore|BootChip)|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
               priority: 15,
             },
             {
@@ -171,6 +171,13 @@ export default defineConfig({
               name: "live-avatar",
               includeDependenciesRecursively: false,
               test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/]BotVivo\.tsx|brand[\\/](?:bot-kit\.ts|dougbot-avatares\.js))$/,
+              priority: 16,
+            },
+            {
+              // Keep the lazy emoji picker and its unicode catalog isolated from shared Radix primitives.
+              name: "emoji-picker",
+              includeDependenciesRecursively: false,
+              test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/]EmojiPicker\.tsx|emoji-data\.ts)(?:\?|$)/,
               priority: 16,
             },
             // Group the static faces and pixel animations separately so neither forces sign-in to load them.
@@ -188,7 +195,7 @@ export default defineConfig({
             },
             {
               name: "vendor-radix",
-              test: /node_modules[\\/](?:@radix-ui[\\/](?!react-slot|react-compose-refs)|@floating-ui)[\\/]/,
+              test: /node_modules[\\/](?:@radix-ui[\\/](?!(?:react-slot|react-compose-refs)[\\/])[^\\/]+|@floating-ui|radix-ui)[\\/]/,
               priority: 12,
             },
             {
@@ -203,12 +210,13 @@ export default defineConfig({
               priority: 10,
             },
             {
-              // Consolidate login/signup UI leaves into one chunk without touching TanStack Router route facades.
+              // Consolidate login/signup UI leaves into one chunk without touching TanStack Router route facades
+              // or shared workspace primitives (FieldCore, BootChip, GitHubMark, legal-links, auth-text).
               name: "auth-ui",
               includeDependenciesRecursively: false,
               test: (id) =>
                 !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/](?:AuthPage|auth-redirect)|components[\\/](?:AuthLayout|SocialButtons|GitHubMark)|lib[\\/]human-check)|packages[\\/]client[\\/]src[\\/]lib[\\/](?:human-check|legal-links|auth-text)|packages[\\/]ui[\\/]src[\\/]components[\\/](?:FieldCore|BootChip))\.(?:ts|tsx)(?:\?|$)/.test(
+                /apps[\\/]web[\\/]src[\\/](?:pages[\\/](?:AuthPage|auth-redirect)|components[\\/](?:AuthLayout|SocialButtons)|lib[\\/]human-check)\.(?:ts|tsx)(?:\?|$)/.test(
                   id,
                 ),
               priority: 10,

@@ -2,8 +2,10 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
+  lazy,
   type ReactNode,
   type Ref,
+  Suspense,
   useEffect,
   useState,
 } from "react";
@@ -14,10 +16,11 @@ import { Icon, type IconName } from "../icons/Icon";
 import type { MeterSegment } from "../plan-state";
 import type { AgentAppearance } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
-import { DougPeek } from "./DougScenes";
 import { InfoHint } from "./InfoHint";
 import { SkyGlow } from "./PixelSky";
 import { ProviderLogo } from "./ProviderLogo";
+
+const LazyDougPeek = lazy(() => import("./DougScenes").then((m) => ({ default: m.DougPeek })));
 
 /** Neutral card (`surface-raised` + `line`). State never tints it: use a Chip. */
 export function Card({
@@ -192,7 +195,9 @@ export function EmptyState({
       {sky && <SkyGlow className="ac-empty__sky" surface="--empty-surface" />}
       {doug && (
         <div className="ac-empty__agent ac-empty__doug" aria-hidden="true">
-          <DougPeek />
+          <Suspense fallback={<svg width={120} height={66} className="db-peek" aria-hidden="true" />}>
+            <LazyDougPeek />
+          </Suspense>
         </div>
       )}
       {stands && !doug && (

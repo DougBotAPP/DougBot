@@ -501,10 +501,9 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   const deferredExtra: string[] = [];
 
   /** `crit`: what paints the first frame; `all`: every style rule in order, the critical ones as `crit` has them. */
-  function walk(nodes: CssNode[], top: boolean): { crit: string[]; all: string[]; fontsDef: string[] } {
+  function walk(nodes: CssNode[]): { crit: string[]; all: string[] } {
     const crit: string[] = [];
     const all: string[] = [];
-    const fontsDef: string[] = [];
 
     for (const node of nodes) {
       if (node.kind === "stmt") {
@@ -515,8 +514,9 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
 
       const h = node.header;
       if (h.startsWith("@font-face")) {
-        if (!top || /Inter Variable/i.test(node.body)) crit.push(node.raw);
-        else fontsDef.push(node.raw);
+        // Keep every @font-face descriptor in critical CSS (browsers fetch .woff2 files lazily only when glyphs render)
+        // so injecting app-deferred.css never invalidates CSSFontSelector and triggers full-document style recalc.
+        crit.push(node.raw);
       } else if (h.startsWith("@property")) {
         crit.push(node.raw);
       } else if (h.startsWith("@keyframes") || h.startsWith("@-webkit-keyframes")) {
@@ -539,7 +539,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
           all.push(node.raw);
           continue;
         }
-        const inner = walk(parseCssBlocks(node.body), false);
+        const inner = walk(parseCssBlocks(node.body));
         if (inner.crit.length > 0) crit.push(`${h}{${inner.crit.join("")}}`);
         if (inner.all.length > 0) all.push(`${h}{${inner.all.join("")}}`);
       } else if (isCriticalSelector(h)) {
@@ -551,11 +551,11 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
       }
     }
 
-    return { crit, all, fontsDef };
+    return { crit, all };
   }
 
   // A layer statement (`@layer base;`) stays where the bundle had it, in both files.
-  const { crit, all, fontsDef } = walk(parseCssBlocks(css), true);
+  const { crit, all } = walk(parseCssBlocks(css));
 
   let criticalCss = crit.join("");
 
@@ -571,7 +571,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   }
   criticalCss += usedKeyframes.join("");
 
-  const deferredCss = `${fontsDef.join("")}${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
+  const deferredCss = `${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
   return { critical: criticalCss, deferred: deferredCss };
 }
 

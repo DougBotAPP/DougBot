@@ -28,6 +28,7 @@ import {
   useWhatsApp,
 } from "@dougbot/client";
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
+import { CHANGELOG_IDS, unseenChangeIds } from "@dougbot/client/lib/changelog-ids";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { frontRow } from "@dougbot/client/lib/dm-tabs";
@@ -145,7 +146,6 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useStreamsStructural } from "@/realtime/context";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
-import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { UsageBadge } from "../UsageLine";
@@ -156,13 +156,13 @@ const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) =
 
 const LazyWhatsAppParts = lazy(() => import("./WhatsAppParts").then((m) => ({ default: m.WhatsAppParts })));
 
+const LazyUpdatesPanel = lazy(() => import("../updates/UpdatesPanel").then((m) => ({ default: m.UpdatesPanel })));
+
 import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
 import { openPalette, openRailSetup, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
-import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
-import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useCustomLayout } from "./custom-layout";
@@ -2108,6 +2108,37 @@ interface RailPage {
   aria?: string;
 }
 
+/** Matches `UpdatesPanel.tsx` so the rail badge reads only `CHANGELOG_IDS` without pulling the full changelog. */
+const UPDATES_SEEN_KEY = "dougbot.updates.seen";
+
+function readSeenUpdate(): string | null {
+  try {
+    return localStorage.getItem(UPDATES_SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function useUnseenUpdates(): { unseen: number; markSeen: () => void } {
+  const [seen, setSeen] = useState(readSeenUpdate);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === UPDATES_SEEN_KEY && setSeen(e.newValue);
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const markSeen = useCallback(() => {
+    const newest = CHANGELOG_IDS[0] ?? null;
+    if (!newest) return;
+    try {
+      localStorage.setItem(UPDATES_SEEN_KEY, newest);
+    } catch {
+      // A private window keeps no storage: the dot just shows again next time.
+    }
+    setSeen(newest);
+  }, []);
+  return { unseen: unseenChangeIds(CHANGELOG_IDS, seen), markSeen };
+}
+
 /** Every page this person has here, in the default order, with what waits in each, and the bar before any choice. */
 function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const { t, i18n } = useTranslation();
@@ -2120,9 +2151,9 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const localAppsOn = useLocalAppsOn();
   const homeWidgetsOn = useHomeWidgetsOn();
   const reviews = useVideoReviews(orgId);
-  const reviewWords = useReviewWords();
+  const isPt = i18n.language?.toLowerCase().startsWith("pt") === true;
+  const reviewTitle = isPt ? "Revisão" : "Review";
   const localAppsWords = useLocalAppsWords();
-  const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
   const inReview = reviewQueue(reviews.data ?? [], me.user.id).all.length;
   const decisions = useDecisionsCount() ?? 0;
@@ -2142,7 +2173,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
-      ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
+      ? page("review", "/org/$orgId/review", "video", reviewTitle, inReview + decisions).map((p) => ({
           ...p,
           ...(reviewWaits.length > 0 ? { aria: `${p.label} · ${reviewWaits.join(", ")}` } : {}),
         }))
@@ -2162,7 +2193,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
           },
         ]
       : []),
-    ...page("marketplace", "/org/$orgId/marketplace", "store", marketplaceWords.title),
+    ...page("marketplace", "/org/$orgId/marketplace", "store", "Marketplace"),
     {
       id: "apps",
       to: "/org/$orgId/settings/$section",
@@ -2204,7 +2235,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
  * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
   const navigate = useNavigate();
@@ -2225,7 +2256,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
   const [showingUpdates, setShowingUpdates] = useState(false);
   const updates = useUnseenUpdates();
-  const updatesWords = useUpdatesWords();
+  const updatesTitle = i18n.language?.toLowerCase().startsWith("pt") ? "Novidades" : "What's new";
   const railRef = useRef<HTMLElement>(null);
   const mainGroupRef = useRef<HTMLDivElement>(null);
   const endGroupRef = useRef<HTMLDivElement>(null);
@@ -2317,7 +2348,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
               updates.markSeen();
             }}
           >
-            {updatesWords.title}
+            {updatesTitle}
           </MenuItem>
           <MenuItem icon="question" onSelect={() => go("/org/$orgId/settings/$section", { section: "support" })}>
             {t("lab.help")}
@@ -2367,7 +2398,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Link>
         <AccountMenu face side={opens} names={names} />
       </div>
-      {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
+      {showingUpdates && (
+        <Suspense fallback={null}>
+          <LazyUpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />
+        </Suspense>
+      )}
     </nav>
   );
 }

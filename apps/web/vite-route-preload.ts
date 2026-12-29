@@ -68,8 +68,21 @@ export function preloadRoutes(): Plugin {
       order: "post",
       handler(html, ctx) {
         const chunks = new Map<string, BundleChunk>();
-        for (const out of Object.values(ctx.bundle ?? {}))
-          if (out.type === "chunk") chunks.set(out.fileName, out as unknown as BundleChunk);
+        const emptyAssets = new Set<string>();
+        for (const out of Object.values(ctx.bundle ?? {})) {
+          if (out.type === "chunk") {
+            chunks.set(out.fileName, out as unknown as BundleChunk);
+          } else if (out.type === "asset") {
+            const source = (out as { source?: string | Uint8Array }).source;
+            const empty =
+              typeof source === "string"
+                ? source.trim().length === 0
+                : source instanceof Uint8Array
+                  ? source.byteLength === 0
+                  : false;
+            if (empty) emptyAssets.add(out.fileName);
+          }
+        }
         // What the first load has already: the page's entry and everything it imports.
         const entry = ctx.chunk && chunks.get(ctx.chunk.fileName);
         const first = new Set<string>();
@@ -79,6 +92,10 @@ export function preloadRoutes(): Plugin {
           for (const dep of chunks.get(name)?.imports ?? []) walk(dep, into, skip);
         };
         if (entry) walk(entry.fileName, first);
+        const firstCss = new Set<string>();
+        for (const name of first) {
+          for (const css of chunks.get(name)?.viteMetadata?.importedCss ?? []) firstCss.add(css);
+        }
         // One list of files and each route's places in it: the routes share most of their files.
         const files: string[] = [];
         const place = new Map<string, number>();
@@ -108,10 +125,22 @@ export function preloadRoutes(): Plugin {
             own.clear();
             own.add(chunk.fileName);
           }
-          const mine = [...own].flatMap((name) => [
-            at(base + name),
-            ...[...(chunks.get(name)?.viteMetadata?.importedCss ?? [])].map((css) => at(base + css)),
-          ]);
+          // Deduplicate per-route preload entries and omit empty/stub stylesheets (e.g. redirected boot stubs).
+          const seen = new Set<number>();
+          const mine: number[] = [];
+          const push = (href: string) => {
+            const idx = at(href);
+            if (seen.has(idx)) return;
+            seen.add(idx);
+            mine.push(idx);
+          };
+          for (const name of own) {
+            push(base + name);
+            for (const css of chunks.get(name)?.viteMetadata?.importedCss ?? []) {
+              if (emptyAssets.has(css) || firstCss.has(css)) continue;
+              push(base + css);
+            }
+          }
           routes.push([pattern, mine]);
         }
         routes.sort((a, b) => a[0].localeCompare(b[0]));
