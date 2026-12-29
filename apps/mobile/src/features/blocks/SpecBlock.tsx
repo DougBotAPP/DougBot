@@ -298,8 +298,43 @@ export function SpecBlock({
   });
   actionsRef.current = { reply, acting, approve, content, toast, version, blockKey, language: i18n.language, t };
 
+  const say: SayFn = async (key, text, label, approves, openingIndex) => {
+    const current = actionsRef.current;
+    if (current.reply.isPending || saying.current) return;
+    tapHaptic();
+    // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
+    // card with its next step opens under the block, and the agent's run that the message starts already reads that
+    // the card has the next step (it never hands the work on a second time). The message goes either way.
+    if (current.content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
+      saying.current = true;
+      try {
+        await approveWork(key, text, label ?? null);
+      } finally {
+        saying.current = false;
+      }
+    }
+    actionsRef.current.reply.mutate(
+      {
+        text,
+        clientId: randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version: current.version, index: openingIndex },
+      },
+      {
+        onSuccess: () => {
+          setSaid((prev) => {
+            const next = new Set(prev).add(key);
+            keptOf(current.blockKey).said = next;
+            return next;
+          });
+          haptics.success();
+        },
+        onError: () => actionsRef.current.toast({ title: actionsRef.current.t("mobile.blocks.sendFailed"), icon: "x" }),
+      },
+    );
+  };
+
   // Settles either way: a failed approval is said in a toast, and the message to the agent still goes.
-  const approveWork = useCallback(async (key: string, text: string, label: string | null) => {
+  const approveWork = async (key: string, text: string, label: string | null) => {
     const current = actionsRef.current;
     if (current.approve.isPending) return;
     setAsked((n) => n + 1);
@@ -314,46 +349,11 @@ export function SpecBlock({
     } catch {
       actionsRef.current.toast({ title: pipelineWords(actionsRef.current.language).failed, icon: "x" });
     }
-  }, []);
+  };
 
-  const say: SayFn = useCallback(
-    async (key, text, label, approves, openingIndex) => {
-      const current = actionsRef.current;
-      if (current.reply.isPending || saying.current) return;
-      tapHaptic();
-      // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
-      // card with its next step opens under the block, and the agent's run that the message starts already reads that
-      // the card has the next step (it never hands the work on a second time). The message goes either way.
-      if (current.content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
-        saying.current = true;
-        try {
-          await approveWork(key, text, label ?? null);
-        } finally {
-          saying.current = false;
-        }
-      }
-      actionsRef.current.reply.mutate(
-        {
-          text,
-          clientId: randomUUID(),
-          opening: openingIndex === undefined ? undefined : { version: current.version, index: openingIndex },
-        },
-        {
-          onSuccess: () => {
-            setSaid((prev) => {
-              const next = new Set(prev).add(key);
-              keptOf(current.blockKey).said = next;
-              return next;
-            });
-            haptics.success();
-          },
-          onError: () =>
-            actionsRef.current.toast({ title: actionsRef.current.t("mobile.blocks.sendFailed"), icon: "x" }),
-        },
-      );
-    },
-    [approveWork],
-  );
+  const sayRef = useRef(say);
+  sayRef.current = say;
+  const stableSay: SayFn = useCallback((...args) => sayRef.current(...args), []);
 
   const note = useCallback(
     (text: string) =>
@@ -397,7 +397,7 @@ export function SpecBlock({
     () => ({
       accent: tones.mark,
       accentInk: tones.markInk,
-      say,
+      say: stableSay,
       said,
       busy: reply.isPending,
       agentName,
@@ -406,7 +406,7 @@ export function SpecBlock({
       acting: acting.isPending,
       open: openPlace,
     }),
-    [tones.mark, tones.markInk, say, said, reply.isPending, agentName, note, act, acting.isPending, openPlace],
+    [tones.mark, tones.markInk, stableSay, said, reply.isPending, agentName, note, act, acting.isPending, openPlace],
   );
   const userId = me?.user?.id;
   const userName = me?.user?.name;
