@@ -160,6 +160,7 @@ export { startRoutineRun } from "./routine-room";
 const {
   routines,
   routineRuns,
+  outbox,
   agentRuns,
   agents,
   approvals,
@@ -1285,9 +1286,18 @@ export async function getRoutineView(
 /** The reader of schedule phrases; none without the context deps (then only cron expressions are read). */
 const readerOf = (deps: RoutineDeps) => (deps.context ? schedulesOf(deps.context) : null);
 
+const MAX_TIMEZONE_FORMATTERS = 128;
+const timeZoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
 const isTimeZone = (tz: string) => {
+  if (timeZoneFormatters.has(tz)) return true;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    const formatter = new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    if (timeZoneFormatters.size >= MAX_TIMEZONE_FORMATTERS) {
+      const oldest = timeZoneFormatters.keys().next().value;
+      if (oldest !== undefined) timeZoneFormatters.delete(oldest);
+    }
+    timeZoneFormatters.set(tz, formatter);
     return true;
   } catch {
     return false;
@@ -2877,8 +2887,7 @@ async function onceMissed(deps: RoutineDeps, run: Pick<RunRow, "id" | "orgId" | 
  * computer (`missStaleRoutineRun`, ADR 0053 §6.4), and the routine's latest slot inside those 12 hours runs instead.
  */
 export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
-  const missed: { run: RunRow; once: boolean }[] = [];
-  const count = await deps.db.transaction(async (tx) => {
+  const { count, missed } = await deps.db.transaction(async (tx) => {
     const due = await tx
       .select()
       .from(routines)
@@ -2894,45 +2903,98 @@ export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
       .orderBy(firesAt)
       .limit(100)
       .for("update", { skipLocked: true });
-    let fired = 0;
-    for (const r of due) {
-      const lock = rowsOf<{ ok: boolean }>(
-        await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${`routine:${r.id}`}, 0)) as ok`),
-      );
-      if (lock[0]?.ok === false) continue;
+    if (due.length === 0) return { count: 0, missed: [] as { run: RunRow; once: boolean }[] };
+
+    const dueIdsLiteral = `{${due.map((r) => r.id).join(",")}}`;
+    const locks = rowsOf<{ id: string; ok: boolean }>(
+      await tx.execute(
+        sql`select u.id::text as id, pg_try_advisory_xact_lock(hashtextextended('routine:' || u.id::text, 0)) as ok
+          from unnest(${dueIdsLiteral}::uuid[]) as u(id)`,
+      ),
+    );
+    const lockedIds = new Set<string>();
+    for (const row of locks) {
+      if (row.ok !== false) lockedIds.add(row.id);
+    }
+    const locked = due.filter((r) => lockedIds.has(r.id));
+    if (locked.length === 0) return { count: 0, missed: [] as { run: RunRow; once: boolean }[] };
+
+    const plans = locked.map((r) => {
       const slot = r.nextRunAt as Date;
       const next = r.triggerType === "schedule" ? nextRoutineTime(r, now) : null;
-      await tx.update(routines).set({ nextRunAt: next, updatedAt: now }).where(eq(routines.id, r.id));
       const late = tooLate(slot, now);
       const at = late ? latestSlotInTime(r, now) : slot;
-      if (late) {
-        const [gone] = await tx
-          .insert(routineRuns)
-          .values({
-            orgId: r.orgId,
-            routineId: r.id,
-            at: slot,
+      return { routine: r, slot, next, late, at };
+    });
+
+    const lockedIdsLiteral = `{${plans.map((p) => p.routine.id).join(",")}}`;
+    const nextRunsLiteral = `{${plans.map((p) => (p.next ? `"${p.next.toISOString()}"` : "NULL")).join(",")}}`;
+    await tx.execute(sql`
+      update ${routines} as r
+      set next_run_at = v.next_run_at, updated_at = ${now.toISOString()}::timestamptz
+      from unnest(${lockedIdsLiteral}::uuid[], ${nextRunsLiteral}::timestamptz[]) as v(id, next_run_at)
+      where r.id = v.id
+    `);
+
+    const txMissed: { run: RunRow; once: boolean }[] = [];
+    const missedPlans = plans.filter((p) => p.late);
+    if (missedPlans.length > 0) {
+      const insertedMissed = await tx
+        .insert(routineRuns)
+        .values(
+          missedPlans.map((p) => ({
+            orgId: p.routine.orgId,
+            routineId: p.routine.id,
+            at: p.slot,
             trigger: "schedule",
             status: "missed",
             code: "stale",
             finishedAt: now,
-          })
-          .onConflictDoNothing()
-          .returning();
-        // With a newer slot about to run, nothing follows the old one's end.
-        if (gone && !at) missed.push({ run: gone, once: r.triggerType === "once" });
-      }
-      if (!at) continue;
-      const [run] = await tx
-        .insert(routineRuns)
-        .values({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" })
+          })),
+        )
         .onConflictDoNothing()
         .returning();
-      if (!run) continue;
-      await enqueueRoutineJob(tx, run);
-      fired++;
+      const goneByRoutineId = new Map(insertedMissed.map((row) => [row.routineId, row]));
+      for (const p of missedPlans) {
+        const gone = goneByRoutineId.get(p.routine.id);
+        // With a newer slot about to run, nothing follows the old one's end.
+        if (gone && !p.at) txMissed.push({ run: gone, once: p.routine.triggerType === "once" });
+      }
     }
-    return fired;
+
+    const runPlans = plans.filter((p): p is (typeof plans)[number] & { at: Date } => p.at !== null);
+    if (runPlans.length === 0) return { count: 0, missed: txMissed };
+
+    const insertedRuns = await tx
+      .insert(routineRuns)
+      .values(
+        runPlans.map((p) => ({
+          orgId: p.routine.orgId,
+          routineId: p.routine.id,
+          at: p.at,
+          trigger: "schedule",
+        })),
+      )
+      .onConflictDoNothing()
+      .returning();
+    if (insertedRuns.length === 0) return { count: 0, missed: txMissed };
+
+    const enqueuedAt = new Date();
+    await tx
+      .insert(outbox)
+      .values(
+        insertedRuns.map((run) => ({
+          orgId: run.orgId,
+          kind: "routine.run",
+          payload: { routineRunId: run.id },
+          dedupeKey: `routine.run:${run.id}`,
+          nextAttemptAt: enqueuedAt,
+          maxAttempts: 3,
+        })),
+      )
+      .onConflictDoNothing();
+
+    return { count: insertedRuns.length, missed: txMissed };
   });
   for (const { run, once } of missed) {
     await afterRoutineRunEnded(deps, {
