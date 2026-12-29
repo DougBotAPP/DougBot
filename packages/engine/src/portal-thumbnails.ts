@@ -1,8 +1,9 @@
 import type { BlobStore } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { and, asc, desc, eq, schema, sql } from "@dougbot/db";
-import { type ArtifactDeps, artifactThumbnail, thumbKindOf } from "./artifacts";
-import { cachedPicture, makePicture, type Picture } from "./picture";
+import { type ArtifactDeps, artifactThumbnail, extractVideoPosterFrame, thumbKindOf } from "./artifacts";
+import { pictureKey } from "./file-reader";
+import { cachedPicture, loadOrMakePicture, type Picture, renderPicture } from "./picture";
 
 /**
  * A portal post's thumbnail for the apps' lists (Decisões' rows: "Pronto para agendar" and the rest), the post's own
@@ -78,13 +79,27 @@ async function embeddedThumbnail(deps: PortalThumbDeps, orgId: string, client: s
   const key = `portal:${source.id}:thumb`;
   const hit = cachedPicture(key);
   if (hit) return hit;
-  const object = await deps.blobs.get(source.blobKey);
-  if (!object) return null;
-  if (thumbKindOf(source.contentType) === "picture")
-    return makePicture(key, { body: object.body, contentType: source.contentType }, "thumb");
-  const glance = await deps.artifacts.glance?.(object.body, { frames: 1 }).catch(() => null);
-  const frame = glance?.frames[0];
-  return frame ? makePicture(key, { body: frame, contentType: "image/jpeg" }, "thumb") : null;
+  const sidecar = pictureKey(source.blobKey, "thumb");
+  const kind = thumbKindOf(source.contentType);
+  return loadOrMakePicture(key, async () => {
+    const stored = await deps.blobs.get(sidecar).catch(() => null);
+    if (stored) return { body: stored.body, contentType: stored.contentType };
+    if (kind === "picture") {
+      const object = await deps.blobs.get(source.blobKey);
+      if (!object) return null;
+      const original = { body: object.body, contentType: source.contentType };
+      const out = await renderPicture(original, "thumb");
+      if (out && out !== original) {
+        void deps.blobs.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
+      }
+      return out;
+    }
+    const frame = await extractVideoPosterFrame(deps.blobs, source.blobKey, deps.artifacts.glance);
+    if (!frame || frame === "missing") return null;
+    const out = await renderPicture({ body: frame, contentType: "image/jpeg" }, "thumb");
+    if (out) void deps.blobs.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
+    return out;
+  });
 }
 
 async function reviewThumbnail(deps: PortalThumbDeps, userId: string, orgId: string, client: string, itemId: string) {

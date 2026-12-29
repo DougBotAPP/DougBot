@@ -14,6 +14,7 @@ import json
 import os
 import re
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -56,9 +57,47 @@ def form_fields(content_type, body):
     return fields
 
 
+def _decode_wav_pcm16(audio):
+    """Fast-path for 16 kHz mono 16-bit PCM WAV (zero ffmpeg subprocess, zero temp file); None falls back to ffmpeg."""
+    if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return None
+    import numpy as np
+
+    pos = 12
+    fmt = channels = sample_rate = bits = 0
+    data = None
+    total = len(audio)
+    while pos + 8 <= total:
+        chunk_id = audio[pos : pos + 4]
+        chunk_size = struct.unpack_from("<I", audio, pos + 4)[0]
+        body_start = pos + 8
+        body_end = body_start + chunk_size
+        if body_end > total:
+            return None
+        if chunk_id == b"fmt ":
+            if chunk_size < 16:
+                return None
+            fmt, channels, sample_rate, _, _, bits = struct.unpack_from("<HHIIHH", audio, body_start)
+        elif chunk_id == b"data":
+            data = audio[body_start:body_end]
+            break
+        pos = body_end + (chunk_size & 1)
+    if fmt != 1 or channels != 1 or sample_rate != RATE or bits != 16 or not data:
+        return None
+    usable = len(data) - (len(data) % 2)
+    if usable <= 0:
+        return None
+    max_samples = (MAX_SECONDS + 1) * RATE
+    samples = np.frombuffer(data, dtype="<i2", count=min(usable // 2, max_samples))
+    return samples.astype(np.float32) * np.float32(1.0 / 32768.0)
+
+
 def decode(audio):
-    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. From a file, not a pipe: an MP4 may
-    keep its index at the end."""
+    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. Uses a zero-subprocess fast-path for
+    16 kHz mono PCM16 WAV; otherwise decodes from a file, not a pipe, because an MP4 may keep its index at the end."""
+    fast = _decode_wav_pcm16(audio)
+    if fast is not None:
+        return fast
     import numpy as np
 
     with tempfile.NamedTemporaryFile() as file:
@@ -183,28 +222,38 @@ class Speech:
         self.key = key
 
     def transcribe(self, audio):
-        asked = time.monotonic()
-        if self.models is None or not self.gate.enter():
+        models = self.models
+        if models is None:
             log(event="busy")
             return failure(503, "busy", "Busy or still loading: the next engine should take this one")
+        # Decode, validate length, and check silence before entering the ONNX inference gate so ffmpeg decode,
+        # invalid uploads, and muted audio never hold an inference slot idle.
         try:
-            started = time.monotonic()
-            samples = self.models.decode(audio)
+            samples = models.decode(audio)
             if samples is None:
                 return failure(400, "unreadable_audio", "ffmpeg can't read this recording")
             seconds = round(len(samples) / RATE, 1)
             if seconds > MAX_SECONDS:
                 return failure(413, "too_long", f"Recordings go up to {MAX_SECONDS} seconds")
-            if self.models.silent(samples):
+            if models.silent(samples):
                 log(event="silent", seconds=seconds)
                 return 200, {"text": ""}
-            shares = self.models.guess(samples)
+        except Exception as error:  # Any failure is the next engine's turn; the server stays up.
+            log(event="failed", error=type(error).__name__)
+            return failure(500, "failed", "The recording couldn't be transcribed here")
+        asked = time.monotonic()
+        if not self.gate.enter():
+            log(event="busy")
+            return failure(503, "busy", "Busy or still loading: the next engine should take this one")
+        try:
+            started = time.monotonic()
+            shares = models.guess(samples)
             heard = max(shares, key=shares.get)
             share = round(sum(p for code, p in shares.items() if code in PARAKEET), 3)
             if share < self.language_min:
                 log(event="not_for_me", seconds=seconds, heard=heard, share=share)
                 return failure(422, "unsupported_language", f"Parakeet doesn't know this language (it heard {heard})")
-            text = self.models.words(samples)
+            text = models.words(samples)
             if not text:
                 log(event="no_words", seconds=seconds, heard=heard, share=share)
                 return failure(422, "no_words", "Parakeet heard no words: the next engine should try this one")

@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type BlobLocation,
   type BlobStore,
@@ -872,6 +875,69 @@ async function purgePrefixes(platform: BlobStore, prefixes: string[], limit: num
   return full;
 }
 
+/** Flush interval for streaming migration spool writes so FileSink stays bounded in RAM. */
+const SPOOL_FLUSH_BYTES = 1024 * 1024;
+
+/**
+ * Copies one object from `source` to `target` without holding multi-GB files in JS memory when `source.stream()` and
+ * `target.putFile()` are available: streams through a temporary disk spool while hashing incrementally, always unlinking
+ * the spool directory in `finally`. Falls back to `get()` + `put()` for memory/DB stores.
+ */
+async function copyBlob(
+  source: BlobStore,
+  fromKey: string,
+  target: BlobStore,
+  toKey: string,
+  contentType: string,
+): Promise<void> {
+  if (source.stream && target.putFile) {
+    const stream = await source.stream(fromKey);
+    if (!stream) throw new StorageError("not_found", `missing object ${fromKey}`);
+    const dir = await mkdtemp(join(tmpdir(), "migrate-"));
+    try {
+      const spool = join(dir, "blob");
+      const sink = Bun.file(spool).writer();
+      const hasher = new Bun.CryptoHasher("sha256");
+      let size = 0;
+      let pending = 0;
+      const reader = stream.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
+          hasher.update(value);
+          size += value.byteLength;
+          pending += value.byteLength;
+          sink.write(value);
+          if (pending >= SPOOL_FLUSH_BYTES) {
+            await sink.flush();
+            pending = 0;
+          }
+        }
+        await sink.end();
+      } catch (error) {
+        await reader.cancel().catch(() => undefined);
+        await Promise.resolve(sink.end()).catch(() => undefined);
+        throw error;
+      } finally {
+        reader.releaseLock();
+      }
+      await target.putFile(toKey, spool, {
+        contentType: contentType || "application/octet-stream",
+        size,
+        sha256: hasher.digest("hex"),
+      });
+      return;
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  const object = await source.get(fromKey);
+  if (!object) throw new StorageError("not_found", `missing object ${fromKey}`);
+  await target.put(toKey, object.body, { contentType: object.contentType });
+}
+
 /** Job `storage.migrate`: copies in batches, saving progress after each object. */
 export async function runMigration(deps: StorageDeps, migrationId: string, options: { batch?: number } = {}) {
   const { db } = deps;
@@ -900,10 +966,8 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
     for (const v of batch) {
       try {
         const source = await resolver.forConfig(m.orgId, v.storageConfigId);
-        const object = await source.get(v.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${v.blobKey}`);
         const key = `${target.prefix}artifacts/${v.artifactId}/v${v.version}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
+        await copyBlob(source, v.blobKey, target.store, key, v.contentType);
         await db
           .update(artifactVersions)
           .set({ storageConfigId: target.storageConfigId, blobKey: key })
@@ -946,10 +1010,8 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
     for (const clip of batch) {
       try {
         const source = await resolver.forConfig(m.orgId, clip.storageConfigId);
-        const object = await source.get(clip.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${clip.blobKey}`);
         const key = `${target.prefix}voice/${clip.id}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
+        await copyBlob(source, clip.blobKey, target.store, key, clip.contentType);
         await db
           .update(voiceClips)
           .set({ storageConfigId: target.storageConfigId, blobKey: key })
@@ -979,10 +1041,8 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
     for (const asset of batch) {
       try {
         const source = await resolver.forConfig(m.orgId, asset.storageConfigId);
-        const object = await source.get(asset.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${asset.blobKey}`);
         const key = `${target.prefix}artifacts/${asset.artifactId}/assets/${asset.id}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
+        await copyBlob(source, asset.blobKey, target.store, key, asset.contentType);
         await db
           .update(liveAssets)
           .set({ storageConfigId: target.storageConfigId, blobKey: key })

@@ -3244,6 +3244,45 @@ async function versionFile(deps: Pick<VideoReviewDeps, "db" | "artifacts">, orgI
   return { ...row, store };
 }
 
+const LIGHT_SIZE_CACHE_MAX = 2048;
+const lightSizesByStore = new WeakMap<BlobStore, Map<string, number>>();
+
+function lightSizeMap(store: BlobStore): Map<string, number> {
+  let map = lightSizesByStore.get(store);
+  if (!map) {
+    map = new Map();
+    lightSizesByStore.set(store, map);
+  }
+  return map;
+}
+
+function rememberLightSize(store: BlobStore, key: string, size: number) {
+  if (!Number.isFinite(size) || size < 0) return;
+  const map = lightSizeMap(store);
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= LIGHT_SIZE_CACHE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, size);
+}
+
+function closedRangeOf(header: string | undefined): { start: number; end: number } | null {
+  if (!header || header.includes(",")) return null;
+  const match = /^bytes=(\d+)-(\d+)$/.exec(header.trim());
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return null;
+  return { start, end };
+}
+
+async function probeBlobSize(store: BlobStore, key: string): Promise<number | null> {
+  if (!store.getRange) return null;
+  const probe = await store.getRange(key, 0, 0).catch(() => null);
+  return probe ? probe.total : null;
+}
+
 /**
  * Job `video_review.light`: the version's light copy, kept beside its bytes. One that comes out no smaller than the
  * original isn't kept (`none`): the apps play the original.
@@ -3258,15 +3297,27 @@ export async function makeLightCopy(
   const settle = (lightState: string) =>
     deps.db.update(videoReviewVersions).set({ lightState }).where(eq(videoReviewVersions.id, versionId));
   const file = await versionFile(deps, v.orgId, v.artifactId);
-  // An editor's master (up to 2 GB) is copied from disk, never whole in memory (doug-0012).
+  // Always prefer disk-streaming `videoCopies` when configured so neither small nor 2 GB masters are buffered whole in
+  // memory (doug-0012).
   const copies = deps.videoCopies;
-  if (file && copies && (file.size > WHOLE_READ_BYTES || !deps.lightCopy)) {
+  if (file && copies) {
     try {
+      let lightSize = 0;
       await onDisk(file.store, file.blobKey, async (input, dir) => {
         const output = join(dir, "light.mp4");
         await copies("light", input, output);
+        lightSize = (await stat(output)).size;
+        if (lightSize === 0 || (file.size <= WHOLE_READ_BYTES && lightSize >= file.size * 0.9)) {
+          lightSize = 0;
+          return;
+        }
         await putFromDisk(file.store, lightKey(file.blobKey), output);
       });
+      if (lightSize === 0) {
+        await settle("none");
+        return;
+      }
+      rememberLightSize(file.store, lightKey(file.blobKey), lightSize);
       await settle("ready");
     } catch (error) {
       if (options.finalAttempt) await settle("failed");
@@ -3290,6 +3341,7 @@ export async function makeLightCopy(
       return;
     }
     await file.store.put(lightKey(file.blobKey), light, { contentType: "video/mp4" });
+    rememberLightSize(file.store, lightKey(file.blobKey), light.byteLength);
     await settle("ready");
   } catch (error) {
     // Asked again by the job's next attempt; the last one leaves the original to be played.
@@ -3302,10 +3354,10 @@ export async function makeLightCopy(
  * A version's video for the player, after the same check as the review itself: its light copy when there is one
  * (unless `original`), else the file. A light copy that went missing (the files moved) is made again.
  *
- * The original plays at once, the light copy being made or not (doug-0012, addendum 2026-11-27): a `range` the player
- * sends is read from the store as that part alone (`part`, a `206`), so an editor's master of 2 GB starts in a second
- * and never passes whole through this server. Without a part to read here (no range, a store that reads only whole
- * objects) a master too large to hold is the file's own download, which streams (`redirect`).
+ * Both the light copy and the original stream a `Range` directly from the store (`streamRange`, a `206`), so a player's
+ * chunks and timeline scrubs never buffer the whole MP4 in server memory (doug-0012, addendum 2026-11-27). Without a
+ * part to read here (no range, a store that reads only whole objects) a master too large to hold is the file's own
+ * download, which streams (`redirect`).
  */
 export async function reviewVideo(
   deps: Pick<VideoReviewDeps, "db" | "artifacts" | "lightCopy" | "videoCopies">,
@@ -3316,13 +3368,13 @@ export async function reviewVideo(
   options: { original?: boolean; range?: string } = {},
 ): Promise<
   | { body: Uint8Array; contentType: string; light: boolean }
-  | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: false }
+  | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: boolean }
   | {
-      part: { start: number; end: number };
+      part: { start: number; end: number } | null;
       size: number;
       stream: ReadableStream<Uint8Array>;
       contentType: string;
-      light: false;
+      light: boolean;
     }
   | { bad: true; size: number }
   | { redirect: string }
@@ -3336,8 +3388,8 @@ export async function reviewVideo(
   const file = await versionFile(deps, orgId, v.artifactId);
   if (!file) throw new NotFoundError("The video of this version was removed");
   if (!options.original && v.lightState === "ready") {
-    const light = await file.store.get(lightKey(file.blobKey)).catch(() => null);
-    if (light) return { body: light.body, contentType: "video/mp4", light: true };
+    const served = await serveLightCopy(file.store, lightKey(file.blobKey), options.range);
+    if (served) return served;
     await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, v.id));
     await queueLight(deps, orgId, v.id);
   }
@@ -3377,6 +3429,118 @@ export async function reviewVideo(
   const object = await file.store.get(file.blobKey);
   if (!object) throw new NotFoundError("The stored file is missing");
   return { body: object.body, contentType: object.contentType || "video/mp4", light: false };
+}
+
+/**
+ * Streams a version's light copy directly from the store (206 via `streamRange` or 200 via `stream`), avoiding full
+ * blob buffering on every player Range request. Returns null when the light copy is missing from the store.
+ */
+async function serveLightCopy(
+  store: BlobStore,
+  key: string,
+  range: string | undefined,
+): Promise<
+  | { body: Uint8Array; contentType: string; light: true }
+  | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: true }
+  | {
+      part: { start: number; end: number } | null;
+      size: number;
+      stream: ReadableStream<Uint8Array>;
+      contentType: string;
+      light: true;
+    }
+  | { bad: true; size: number }
+  | null
+> {
+  const sizes = lightSizeMap(store);
+  let knownSize = sizes.get(key);
+  if (range && store.streamRange) {
+    // Fast-path for closed ranges (e.g. `bytes=0-1`, `bytes=0-1048575`) on a cold size cache: 1 RTT, 0 probes.
+    if (knownSize === undefined) {
+      const closed = closedRangeOf(range);
+      if (closed) {
+        const read = await store.streamRange(key, closed.start, closed.end).catch((error: unknown) => {
+          if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+          return null;
+        });
+        if (read && read !== "bad") {
+          rememberLightSize(store, key, read.total);
+          return {
+            stream: read.stream,
+            part: { start: closed.start, end: Math.min(closed.end, read.total - 1) },
+            size: read.total,
+            contentType: read.contentType || "video/mp4",
+            light: true,
+          };
+        }
+      }
+      const probed = await probeBlobSize(store, key);
+      if (probed === null) {
+        if (store.getRange) return null;
+      } else {
+        knownSize = probed;
+        rememberLightSize(store, key, probed);
+      }
+    }
+    if (knownSize !== undefined) {
+      const asked = rangePart(range, knownSize, Number.POSITIVE_INFINITY);
+      if (asked === "bad") return { bad: true, size: knownSize };
+      if (asked) {
+        const read = await store.streamRange(key, asked.start, asked.end).catch((error: unknown) => {
+          if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+          throw error;
+        });
+        if (read === "bad") return { bad: true, size: knownSize };
+        if (read) {
+          rememberLightSize(store, key, read.total);
+          return {
+            stream: read.stream,
+            part: { start: asked.start, end: Math.min(asked.end, read.total - 1) },
+            size: read.total,
+            contentType: read.contentType || "video/mp4",
+            light: true,
+          };
+        }
+      }
+    }
+  }
+  if (range && store.getRange) {
+    if (knownSize === undefined) {
+      const probed = await probeBlobSize(store, key);
+      if (probed === null) return null;
+      knownSize = probed;
+      rememberLightSize(store, key, probed);
+    }
+    const part = rangePart(range, knownSize);
+    if (part === "bad") return { bad: true, size: knownSize };
+    if (part) {
+      const read = await store.getRange(key, part.start, part.end).catch((error: unknown) => {
+        if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+        throw error;
+      });
+      if (read === "bad") return { bad: true, size: knownSize };
+      if (!read) return null;
+      rememberLightSize(store, key, read.total);
+      return { part, size: read.total, body: read.body, contentType: read.contentType || "video/mp4", light: true };
+    }
+  }
+  if (store.stream) {
+    if (knownSize === undefined && store.getRange) {
+      const probed = await probeBlobSize(store, key);
+      if (probed === null) return null;
+      knownSize = probed;
+      rememberLightSize(store, key, probed);
+    }
+    if (knownSize !== undefined) {
+      const stream = await store.stream(key).catch(() => null);
+      if (!stream) return null;
+      return { part: null, size: knownSize, stream, contentType: "video/mp4", light: true };
+    }
+  }
+  const light = await store.get(key).catch(() => null);
+  if (!light) return null;
+  rememberLightSize(store, key, light.body.length);
+  return { body: light.body, contentType: "video/mp4", light: true };
 }
 
 // ---------- files on disk ----------

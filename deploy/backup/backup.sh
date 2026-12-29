@@ -49,20 +49,121 @@ db_url() {
   printf '%s/%s%s' "${base%/*}" "$1" "$query"
 }
 
+# Multi-threaded fast gzip when pigz is available (10x+ faster on media volumes), else fast single-threaded gzip -1.
+# Preserves standard .tar.gz output so restore.sh (`gzip -t` / `tar -xzf`) remains 100% compatible.
+compress_files() {
+  if command -v pigz >/dev/null 2>&1; then
+    pigz -1
+  else
+    gzip -1
+  fi
+}
+
+# True when `rclone` supports streaming uploads via `rcat` (0 MB temp disk).
+can_rcat() {
+  [ -n "$(rclone rcat --help 2>/dev/null || true)" ]
+}
+
 # upload FILE NAME: FILE (removed after) as NAME in the bucket, encrypted to BACKUP_AGE_RECIPIENT when set.
+# Streams age encryption straight into `rclone rcat` when supported to avoid creating a 2nd copy in $tmp.
 upload() {
   file=$1
   name=$2
   if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
     # Only the public key sits on this server: the part is readable where the private key is, not here.
+    name="${name}.age"
+    if can_rcat; then
+      err="$tmp/dougbot.upload.err.$$"
+      rm -f "$err"
+      ok=0
+      if { age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" <"$file" || echo age >"$err"; } |
+        rclone rcat "${bucket}/${name}"; then
+        ok=1
+      fi
+      if [ "$ok" -ne 1 ] || [ -s "$err" ]; then
+        rm -f "$err"
+        rclone deletefile "${bucket}/${name}" 2>/dev/null || true
+        return 1
+      fi
+      rm -f "$err" "$file"
+      echo "backup: ${name} uploaded"
+      return 0
+    fi
     age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" <"$file" >"${file}.age" || return 1
     rm "$file"
     file="${file}.age"
-    name="${name}.age"
   fi
   # rclone fails unless the uploaded object's size and checksum match the file.
   rclone copyto "$file" "${bucket}/${name}" || return 1
   rm "$file"
+  echo "backup: ${name} uploaded"
+}
+
+# stream_files DIR NAME: archives DIR (without ./.tmp) as .tar.gz, optionally encrypts with age, and streams straight
+# into `rclone rcat` (0 MB $tmp disk) when supported; falls back to a single temp file for `rclone copyto`.
+stream_files() {
+  dir=$1
+  name=$2
+  if [ ! -r "$dir" ] || [ ! -x "$dir" ]; then
+    return 1
+  fi
+  if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+    name="${name}.age"
+  fi
+  err="$tmp/dougbot.files.err.$$"
+  rm -f "$err"
+  if can_rcat; then
+    ok=0
+    if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+      if (umask 077 &&
+        { tar -cf - --exclude=./.tmp -C "$dir" . || echo tar >"$err"; } |
+        { compress_files || echo compress >"$err"; } |
+        { age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" || echo age >"$err"; } |
+        rclone rcat "${bucket}/${name}"); then
+        ok=1
+      fi
+    else
+      if (umask 077 &&
+        { tar -cf - --exclude=./.tmp -C "$dir" . || echo tar >"$err"; } |
+        { compress_files || echo compress >"$err"; } |
+        rclone rcat "${bucket}/${name}"); then
+        ok=1
+      fi
+    fi
+    if [ "$ok" -ne 1 ] || [ -s "$err" ]; then
+      rm -f "$err"
+      rclone deletefile "${bucket}/${name}" 2>/dev/null || true
+      return 1
+    fi
+    rm -f "$err"
+    echo "backup: ${name} uploaded"
+    return 0
+  fi
+  out="$tmp/dougbot.files.tar.gz"
+  if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+    out="${out}.age"
+  fi
+  rm -f "$out"
+  ok=0
+  if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+    if (umask 077 &&
+      { tar -cf - --exclude=./.tmp -C "$dir" . || echo tar >"$err"; } |
+      { compress_files || echo compress >"$err"; } |
+      age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" >"$out"); then
+      ok=1
+    fi
+  else
+    if (umask 077 &&
+      { tar -cf - --exclude=./.tmp -C "$dir" . || echo tar >"$err"; } |
+      compress_files >"$out"); then
+      ok=1
+    fi
+  fi
+  if [ "$ok" -ne 1 ] || [ -s "$err" ] || ! rclone copyto "$out" "${bucket}/${name}"; then
+    rm -f "$err" "$out"
+    return 1
+  fi
+  rm -f "$err" "$out"
   echo "backup: ${name} uploaded"
 }
 
@@ -94,8 +195,7 @@ case "${1:-}" in
     # (apps/server/src/temp-dir.ts): gigabytes that mean nothing to another server.
     files=${BACKUP_FILES_DIR:-/data/files}
     if [ "${BACKUP_FILES:-on}" != off ] && [ -d "$files" ] && { [ ! -r "$files" ] || [ ! -x "$files" ] || [ -n "$(ls -A "$files")" ]; }; then
-      if [ -r "$files" ] && [ -x "$files" ] && (umask 077 && tar -czf "$tmp/dougbot.files.tar.gz" --exclude=./.tmp -C "$files" .) &&
-        upload "$tmp/dougbot.files.tar.gz" "dougbot-${stamp}.files.tar.gz"; then :; else
+      if stream_files "$files" "dougbot-${stamp}.files.tar.gz"; then :; else
         rm -f "$tmp/dougbot.files.tar.gz" "$tmp/dougbot.files.tar.gz.age"
         echo "backup: couldn't back up the files in $files (readable by this service's user? the compose file runs it as the app's)" >&2
         failed=$((failed + 1))

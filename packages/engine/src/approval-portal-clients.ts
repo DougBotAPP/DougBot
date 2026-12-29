@@ -540,20 +540,88 @@ export interface ClientPortalFileRead {
   part: { start: number; end: number } | null;
 }
 
+/** Streamed form of `ClientPortalFileRead`, avoiding buffering chunks or whole videos in server memory. */
+export interface ClientPortalFileStream {
+  stream: ReadableStream<Uint8Array>;
+  contentType: string;
+  name: string;
+  /** The file's whole length, for the `Content-Range` the answer carries. */
+  size: number;
+  /** The part read, when a `Range` asked for one; null: the whole file. */
+  part: { start: number; end: number } | null;
+}
+
+const WEB_COPY_CACHE_MAX = 4096;
+const WEB_COPY_HIT_TTL_MS = 10 * 60_000;
+const WEB_COPY_MISS_TTL_MS = 15_000;
+const webCopyCacheByStore = new WeakMap<BlobStore, Map<string, { size: number | null; expiresAt: number }>>();
+
+/**
+ * Resolves the byte size of `<blobKey>.portal.mp4` (or null when absent) with a bounded per-store TTL cache so
+ * video playback Range requests do not pay an extra 1-byte S3 probe on every chunk.
+ */
+async function resolvePortalWebCopySize(blobs: BlobStore, webKey: string): Promise<number | null> {
+  if (!blobs.getRange && !blobs.streamRange) return null;
+  let cache = webCopyCacheByStore.get(blobs);
+  if (!cache) {
+    cache = new Map();
+    webCopyCacheByStore.set(blobs, cache);
+  }
+  const now = Date.now();
+  const hit = cache.get(webKey);
+  if (hit && hit.expiresAt > now) return hit.size;
+  let size: number | null = null;
+  if (blobs.getRange) {
+    const probe = await blobs.getRange(webKey, 0, 0).catch(() => null);
+    size = probe ? probe.total : null;
+  } else if (blobs.streamRange) {
+    const probe = await blobs.streamRange(webKey, 0, 0).catch(() => null);
+    if (probe) {
+      size = probe.total;
+      await probe.stream.cancel().catch(() => undefined);
+    }
+  }
+  if (cache.has(webKey)) cache.delete(webKey);
+  else if (cache.size >= WEB_COPY_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(webKey, {
+    size,
+    expiresAt: now + (size !== null ? WEB_COPY_HIT_TTL_MS : WEB_COPY_MISS_TTL_MS),
+  });
+  return size;
+}
+
 /**
  * A post's file through the token's client, read whole or just the part a `Range` asks for: a store that can read a
- * part without the whole of it in memory (`getRange`: S3, the disk) is asked for only those bytes, and one that only
- * reads whole ones answers the slice, as `rangedResponse` made before. A range off the end of the file is `"bad"`
- * (`416`, with `bytes *` and the file's size in `Content-Range`), not a read; a multi-range header is ignored (the
- * whole file, `200`), as the RFC lets a server do. An open range (`bytes=0-`) ends after `PORTAL_FILE_RANGE_BYTES`.
- * The file must belong to the token's client's post, as `clientPortalFile` asks.
+ * part without the whole of it in memory (`streamRange` / `getRange`: S3, the disk) is asked for only those bytes, and
+ * one that only reads whole ones answers the slice, as `rangedResponse` made before. A range off the end of the file is
+ * `"bad"` (`416`, with `bytes *` and the file's size in `Content-Range`), not a read; a multi-range header is ignored
+ * (the whole file, `200`), as the RFC lets a server do. An open range (`bytes=0-`) ends after `PORTAL_FILE_RANGE_BYTES`
+ * when buffered, or streams the exact range when `{ stream: true }` is requested. The file must belong to the token's
+ * client's post, as `clientPortalFile` asks.
  */
 export async function clientPortalFileRange(
   deps: { db: Database; blobs: BlobStore },
   clientRow: { orgId: string; client: string },
   fileId: string,
   range: string | undefined,
-): Promise<ClientPortalFileRead | "bad" | null> {
+): Promise<ClientPortalFileRead | "bad" | null>;
+export async function clientPortalFileRange(
+  deps: { db: Database; blobs: BlobStore },
+  clientRow: { orgId: string; client: string },
+  fileId: string,
+  range: string | undefined,
+  options: { stream: true },
+): Promise<ClientPortalFileRead | ClientPortalFileStream | "bad" | null>;
+export async function clientPortalFileRange(
+  deps: { db: Database; blobs: BlobStore },
+  clientRow: { orgId: string; client: string },
+  fileId: string,
+  range: string | undefined,
+  options?: { stream?: boolean },
+): Promise<ClientPortalFileRead | ClientPortalFileStream | "bad" | null> {
   const [row] = await deps.db
     .select({ file: portalPostFiles })
     .from(portalPostFiles)
@@ -568,15 +636,44 @@ export async function clientPortalFileRange(
     );
   if (!row) return null;
   // Stream the pre-transcoded web copy beside the original bytes when present so slow links play cleanly, while
-  // downloads keep the original file.
-  if (row.file.contentType.startsWith("video/") && deps.blobs.getRange) {
+  // downloads keep the original file. Cached per store so each Range chunk avoids an extra S3 probe RTT.
+  if (row.file.contentType.startsWith("video/") && (deps.blobs.getRange || deps.blobs.streamRange)) {
     const webKey = `${row.file.blobKey}.portal.mp4`;
-    const probe = await deps.blobs.getRange(webKey, 0, 0).catch(() => null);
-    if (probe) row.file = { ...row.file, blobKey: webKey, size: probe.total, contentType: "video/mp4" };
+    const webSize = await resolvePortalWebCopySize(deps.blobs, webKey);
+    if (webSize !== null) {
+      row.file = { ...row.file, blobKey: webKey, size: webSize, contentType: "video/mp4" };
+    }
+  }
+  const base = { contentType: row.file.contentType, name: row.file.name };
+  if (options?.stream) {
+    if (range && deps.blobs.streamRange) {
+      const asked = rangePart(range, row.file.size, Number.POSITIVE_INFINITY);
+      if (asked === "bad") return "bad";
+      if (asked) {
+        const read = await deps.blobs.streamRange(row.file.blobKey, asked.start, asked.end).catch((error: unknown) => {
+          if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+          throw error;
+        });
+        if (read === "bad") return "bad";
+        if (read) {
+          return {
+            ...base,
+            stream: read.stream,
+            size: read.total,
+            part: { start: asked.start, end: Math.min(asked.end, read.total - 1) },
+          };
+        }
+      }
+    }
+    const part = rangePart(range, row.file.size);
+    if (part === "bad") return "bad";
+    if (!part && deps.blobs.stream) {
+      const stream = await deps.blobs.stream(row.file.blobKey);
+      return stream ? { ...base, stream, size: row.file.size, part: null } : null;
+    }
   }
   const part = rangePart(range, row.file.size);
   if (part === "bad") return "bad";
-  const base = { contentType: row.file.contentType, name: row.file.name };
   if (!part) {
     const whole = await deps.blobs.get(row.file.blobKey);
     return whole ? { ...base, body: whole.body, size: whole.body.length, part: null } : null;

@@ -76,10 +76,48 @@ const readOrNull = (path: string) =>
     () => null,
   );
 
-/** ffmpeg on this server's path, or null: without it the apps receive the original picture. */
+/** Maximum input canvas allowed into native in-process decoding (matching `picture.ts`). */
+const MAX_PREVIEW_PIXELS = 50_000_000;
+
+const isJpegBytes = (bytes: Uint8Array) =>
+  bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+/**
+ * In-process preview via Bun's native `Bun.Image`: zero temp disk I/O and zero subprocess spawn (~8-30x faster than
+ * ffmpeg). Encodes opaque JPEGs as JPEG and PNG/WebP as WebP (preserving alpha). Returns null on unsupported formats
+ * so the caller can fall back to ffmpeg.
+ */
+async function nativeImagePreview(
+  bytes: Uint8Array,
+  width: number,
+): Promise<{ body: Uint8Array; contentType: string } | null> {
+  if (typeof Bun === "undefined" || !("Image" in Bun)) return null;
+  const w = Math.max(1, Math.round(width));
+  try {
+    const resized = new Bun.Image(bytes, { maxPixels: MAX_PREVIEW_PIXELS }).resize(w, undefined, {
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+    const jpeg = isJpegBytes(bytes);
+    const body = jpeg ? await resized.jpeg({ quality: 82 }).bytes() : await resized.webp({ quality: 82 }).bytes();
+    if (body.byteLength === 0) return null;
+    return { body, contentType: jpeg ? "image/jpeg" : "image/webp" };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Native `Bun.Image` in-process preview with `ffmpeg` fallback for exotic formats (HEIC/TIFF/AVIF), or null when
+ * neither is available.
+ */
 export function createFfmpegImagePreview(binary = findFfmpeg()): ImagePreview | null {
-  if (!binary) return null;
+  const hasNative = typeof Bun !== "undefined" && "Image" in Bun;
+  if (!binary && !hasNative) return null;
   return async (bytes, { width }) => {
+    const fast = await nativeImagePreview(bytes, width);
+    if (fast) return fast;
+    if (!binary) return null;
     const dir = await mkdtemp(join(tmpdir(), "img-preview-"));
     try {
       const input = join(dir, "in");

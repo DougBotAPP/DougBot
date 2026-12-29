@@ -386,13 +386,15 @@ export function videoReviewRoutes(deps: AppDeps) {
   app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/video", async (c) => {
     const version = Number(c.req.param("version"));
     if (!Number.isInteger(version) || version < 1) throw new ValidationError("Bad version", "video_review.bad_version");
+    const askedOriginal = c.req.query("quality") === "original";
+    const rangeHeader = c.req.header("range");
     const video = await reviewVideo(
       reviews(),
       c.get("user").id,
       c.req.param("orgId"),
       c.req.param("reviewId"),
       version,
-      { original: c.req.query("quality") === "original", range: c.req.header("range") },
+      { original: askedOriginal, range: rangeHeader },
     );
     if ("redirect" in video) return c.redirect(video.redirect, 302);
     if ("bad" in video) {
@@ -401,19 +403,50 @@ export function videoReviewRoutes(deps: AppDeps) {
         headers: { "accept-ranges": "bytes", "content-range": `bytes */${video.size}` },
       });
     }
+    const quality = video.light ? "light" : "original";
+    const etag = `"vr-${c.req.param("reviewId")}-v${version}-${quality}"`;
+    // A version's light copy and explicit `?quality=original` bytes never change; when falling back to original while
+    // a light copy is still transcoding, keep a short cache so the player upgrades once ready.
+    const cacheControl =
+      video.light || askedOriginal
+        ? "private, max-age=31536000, immutable, no-transform"
+        : "private, max-age=300, no-transform";
+    const ifNoneMatch = c.req.header("if-none-match") ?? "";
+    if (!rangeHeader && ifNoneMatch.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
+      if ("stream" in video) await video.stream.cancel().catch(() => undefined);
+      return new Response(null, {
+        status: 304,
+        headers: { etag, "cache-control": cacheControl, "x-video-quality": quality },
+      });
+    }
+    const common = {
+      etag,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "x-video-quality": quality,
+      "cache-control": cacheControl,
+    };
     if ("stream" in video) {
+      if (!video.part) {
+        return new Response(video.stream, {
+          status: 200,
+          headers: {
+            ...common,
+            "content-type": video.contentType,
+            "content-length": String(video.size),
+            "accept-ranges": "bytes",
+          },
+        });
+      }
       const { start, end } = video.part;
       return new Response(video.stream, {
         status: 206,
         headers: {
+          ...common,
           "content-type": video.contentType,
           "content-length": String(end - start + 1),
           "content-range": `bytes ${start}-${end}/${video.size}`,
           "accept-ranges": "bytes",
-          "x-content-type-options": "nosniff",
-          "content-security-policy": "sandbox",
-          "x-video-quality": "original",
-          "cache-control": "private, no-store, no-transform",
         },
       });
     }
@@ -422,23 +455,17 @@ export function videoReviewRoutes(deps: AppDeps) {
       return new Response(video.body as Uint8Array<ArrayBuffer>, {
         status: 206,
         headers: {
+          ...common,
           "content-type": video.contentType,
           "content-length": String(video.body.length),
           "content-range": `bytes ${start}-${start + video.body.length - 1}/${video.size}`,
           "accept-ranges": "bytes",
-          "x-content-type-options": "nosniff",
-          "content-security-policy": "sandbox",
-          "x-video-quality": "original",
-          "cache-control": "private, no-store, no-transform",
         },
       });
     }
-    return rangedResponse(video.body, c.req.header("range"), {
+    return rangedResponse(video.body, rangeHeader, {
+      ...common,
       "content-type": video.contentType,
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox",
-      "x-video-quality": video.light ? "light" : "original",
-      "cache-control": "private, no-store, no-transform",
     });
   });
 
