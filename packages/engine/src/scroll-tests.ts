@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { StorageError } from "@dougbot/adapters";
-import { and, count, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, count, type Database, desc, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, fileContentType, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -129,7 +129,73 @@ async function answersOf(db: Database, testId: string): Promise<ScrollTestAnswer
   }));
 }
 
-function viewOf(row: TestRow, answers: ScrollTestAnswerView[], secret: string, publicUrl: string): ScrollTestView {
+const emptySummary = (): ScrollTestSummary => ({
+  answers: 0,
+  seen: { yes: 0, no: 0, unsure: 0 },
+  recalled: 0,
+  understood: 0,
+  medianDwellMs: null,
+  dwellMeasured: 0,
+});
+
+/** Aggregates answer summaries for multiple tests in one SQL pass without fetching answer bodies. */
+async function summariesOf(db: Database, testIds: string[]): Promise<Map<string, ScrollTestSummary>> {
+  const byTest = new Map<string, ScrollTestSummary>();
+  if (testIds.length === 0) return byTest;
+  const inIds = sql.join(
+    testIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const aggRows = rowsOf<{
+    test_id: string;
+    answers: number;
+    seen_yes: number;
+    seen_no: number;
+    seen_unsure: number;
+    recalled: number;
+    understood: number;
+    dwell_measured: number;
+    median_dwell_ms: number | null;
+  }>(
+    await db.execute(sql`
+      with capped as (
+        select test_id, seen, recall, understood, dwell_ms
+        from (
+          select test_id, seen, recall, understood, dwell_ms,
+                 row_number() over (partition by test_id order by created_at desc) as rn
+          from ${scrollTestAnswers}
+          where test_id in (${inIds})
+        ) s
+        where rn <= ${SCROLL_TEST_LIMITS.answersPerLink}
+      )
+      select
+        test_id,
+        count(*)::int as answers,
+        count(*) filter (where seen = 'yes')::int as seen_yes,
+        count(*) filter (where seen = 'no')::int as seen_no,
+        count(*) filter (where seen not in ('yes', 'no'))::int as seen_unsure,
+        count(*) filter (where recall is not null and recall <> '')::int as recalled,
+        count(*) filter (where understood is not null and understood <> '')::int as understood,
+        count(dwell_ms)::int as dwell_measured,
+        floor(percentile_cont(0.5) within group (order by dwell_ms) + 0.5)::int as median_dwell_ms
+      from capped
+      group by test_id
+    `),
+  );
+  for (const r of aggRows) {
+    byTest.set(r.test_id, {
+      answers: Number(r.answers),
+      seen: { yes: Number(r.seen_yes), no: Number(r.seen_no), unsure: Number(r.seen_unsure) },
+      recalled: Number(r.recalled),
+      understood: Number(r.understood),
+      medianDwellMs: r.median_dwell_ms === null ? null : Number(r.median_dwell_ms),
+      dwellMeasured: Number(r.dwell_measured),
+    });
+  }
+  return byTest;
+}
+
+function viewOfSummary(row: TestRow, summary: ScrollTestSummary, secret: string, publicUrl: string): ScrollTestView {
   const token = scrollTestToken(secret, row.id);
   // The address is only worth showing while it would open the feed: the same test `scrollTestOfToken` makes.
   const live = !row.revokedAt && sha256(token) === row.tokenHash;
@@ -143,8 +209,12 @@ function viewOf(row: TestRow, answers: ScrollTestAnswerView[], secret: string, p
     createdAt: row.createdAt.toISOString(),
     revokedAt: row.revokedAt?.toISOString() ?? null,
     url: live ? scrollTestUrl(publicUrl, token) : null,
-    summary: summarizeScrollAnswers(answers),
+    summary,
   };
+}
+
+function viewOf(row: TestRow, answers: ScrollTestAnswerView[], secret: string, publicUrl: string): ScrollTestView {
+  return viewOfSummary(row, summarizeScrollAnswers(answers), secret, publicUrl);
 }
 
 interface MakerDeps {
@@ -244,9 +314,12 @@ export async function listScrollTests(
     .where(and(eq(scrollTests.orgId, orgId), eq(scrollTests.artifactId, artifactId), eq(scrollTests.createdBy, userId)))
     .orderBy(desc(scrollTests.createdAt))
     .limit(50);
-  return Promise.all(
-    rows.map(async (row) => viewOf(row, await answersOf(deps.db, row.id), deps.secret, deps.publicUrl)),
+  if (rows.length === 0) return [];
+  const byTest = await summariesOf(
+    deps.db,
+    rows.map((r) => r.id),
   );
+  return rows.map((row) => viewOfSummary(row, byTest.get(row.id) ?? emptySummary(), deps.secret, deps.publicUrl));
 }
 
 async function ownTest(db: Database, userId: string, orgId: string, testId: string): Promise<TestRow> {
@@ -296,7 +369,8 @@ export async function revokeScrollTest(
       details: { testId: row.id },
     });
   }
-  return viewOf(current, await answersOf(deps.db, row.id), deps.secret, deps.publicUrl);
+  const byTest = await summariesOf(deps.db, [row.id]);
+  return viewOfSummary(current, byTest.get(row.id) ?? emptySummary(), deps.secret, deps.publicUrl);
 }
 
 /** The live test a link's token opens, or null: revoked, unknown or not this server's own. */

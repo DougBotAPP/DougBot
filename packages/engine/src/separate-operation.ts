@@ -11,7 +11,7 @@
  * that this one doesn't know as well.
  */
 
-import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -35,8 +35,21 @@ const KEPT_NAME_MAX = 80;
 /** A name shorter than this says too little to tell companies apart ("FG" is kept by hand, not from the context). */
 const MIN_NAME = 3;
 
+function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
 /** Lower case, no accents, words split by single spaces: names are found as whole words. */
 export function fold(text: string): string {
+  if (isAscii(text)) {
+    return ` ${text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()} `;
+  }
   return ` ${text
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
@@ -108,6 +121,7 @@ async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgN
   const out = new Map<string, OrgNames>(
     orgIds.map((id) => [id, { own: new Set(), known: new Set(), members: new Set() }]),
   );
+  if (orgIds.length === 0) return out;
   const own = (orgId: string, name: string, minimum = MIN_NAME) => {
     const f = fold(name).trim();
     if (f.length < minimum) return;
@@ -118,68 +132,67 @@ async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgN
     const f = fold(name ?? "").trim();
     if (f) out.get(orgId)?.known.add(f);
   };
-  const orgs = await db
-    .select({ id: organizations.id, name: organizations.name, kept: organizationSettings.keptNames })
-    .from(organizations)
-    .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizations.id))
-    .where(inArray(organizations.id, orgIds));
+  const [orgs, ctxRows, people, team] = await Promise.all([
+    db
+      .select({ id: organizations.id, name: organizations.name, kept: organizationSettings.keptNames })
+      .from(organizations)
+      .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizations.id))
+      .where(inArray(organizations.id, orgIds)),
+    // Single context_items scan covering both entity profiles and workspace-local facts
+    // (docs/adr/doug-0096-memory-reviewer.md).
+    db
+      .select({
+        orgId: contextItems.orgId,
+        kind: contextItems.kind,
+        title: sql<string>`case when ${contextItems.kind} = 'entity_profile' then ${contextItems.title} else '' end`,
+        content: sql<string>`case when ${contextItems.kind} = 'fact' then ${contextItems.content} else '' end`,
+      })
+      .from(contextItems)
+      .where(
+        and(
+          inArray(contextItems.orgId, orgIds),
+          eq(contextItems.status, "active"),
+          isNull(contextItems.supersededBy),
+          or(
+            eq(contextItems.kind, "entity_profile"),
+            and(eq(contextItems.kind, "fact"), eq(contextItems.reach, "here")),
+          ),
+        ),
+      ),
+    db
+      .select({ orgId: organizationMembers.orgId, userId: users.id, name: users.name })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(inArray(organizationMembers.orgId, orgIds)),
+    db
+      .select({ orgId: agents.orgId, name: agents.name, handle: agents.handle })
+      .from(agents)
+      .where(and(inArray(agents.orgId, orgIds), isNull(agents.deletedAt))),
+  ]);
   for (const o of orgs) {
     own(o.id, o.name);
     // Kept by hand: a person wrote it, so a short one ("FG") counts.
     for (const name of o.kept ?? []) own(o.id, name, 1);
   }
-  const entities = await db
-    .select({ orgId: contextItems.orgId, title: contextItems.title })
-    .from(contextItems)
-    .where(
-      and(
-        inArray(contextItems.orgId, orgIds),
-        eq(contextItems.kind, "entity_profile"),
-        eq(contextItems.status, "active"),
-        isNull(contextItems.supersededBy),
-      ),
-    );
-  for (const e of entities) {
-    const m = /^(.*)\(([^()]*)\)\s*$/.exec(e.title);
-    const name = (m?.[1] ?? e.title).trim();
-    if (m && OWN_ENTITY.test(m[2] ?? "")) own(e.orgId, name);
-    else known(e.orgId, name);
-  }
-  // Complementary protection when background memory review replaces `reflectThread` (docs/adr/doug-0096-memory-reviewer.md):
-  // workspace-local facts (`reach = 'here'`) that explicitly name a client, company, project or brand stay fenced.
-  const localFacts = await db
-    .select({ orgId: contextItems.orgId, content: contextItems.content })
-    .from(contextItems)
-    .where(
-      and(
-        inArray(contextItems.orgId, orgIds),
-        eq(contextItems.kind, "fact"),
-        eq(contextItems.reach, "here"),
-        eq(contextItems.status, "active"),
-        isNull(contextItems.supersededBy),
-      ),
-    );
-  for (const f of localFacts) {
-    for (const m of f.content.matchAll(NAMED_LOCAL_ENTITY)) {
-      const name = (m[1] ?? "").trim();
-      if (name) own(f.orgId, name);
+  for (const row of ctxRows) {
+    if (row.kind === "entity_profile") {
+      const m = /^(.*)\(([^()]*)\)\s*$/.exec(row.title);
+      const name = (m?.[1] ?? row.title).trim();
+      if (m && OWN_ENTITY.test(m[2] ?? "")) own(row.orgId, name);
+      else known(row.orgId, name);
+    } else {
+      for (const m of row.content.matchAll(NAMED_LOCAL_ENTITY)) {
+        const name = (m[1] ?? "").trim();
+        if (name) own(row.orgId, name);
+      }
     }
   }
-  const people = await db
-    .select({ orgId: organizationMembers.orgId, userId: users.id, name: users.name })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(inArray(organizationMembers.orgId, orgIds));
   for (const p of people) {
     out.get(p.orgId)?.members.add(p.userId);
     known(p.orgId, p.name);
     // A person is known by their first name too.
     known(p.orgId, (p.name ?? "").split(/\s+/)[0] ?? "");
   }
-  const team = await db
-    .select({ orgId: agents.orgId, name: agents.name, handle: agents.handle })
-    .from(agents)
-    .where(and(inArray(agents.orgId, orgIds), isNull(agents.deletedAt)));
   for (const a of team) {
     known(a.orgId, a.name);
     known(a.orgId, a.handle);
@@ -202,25 +215,77 @@ export async function namesFence(db: Database, orgIds: readonly string[]): Promi
   const ids = [...new Set(orgIds)];
   const names = await namesOf(db, ids);
   const cache = new Map<string, boolean>();
+  const wordsCache = new Map<string, string[]>();
+  const indexByOrg = new Map<string, { single: Set<string>; multi: Map<string, string[][]> }>();
+  const matcherFor = (toOrgId: string) => {
+    let idx = indexByOrg.get(toOrgId);
+    if (idx) return idx;
+    const here = names.get(toOrgId);
+    const single = new Set<string>();
+    const multi = new Map<string, string[][]>();
+    for (const [orgId, n] of names) {
+      if (orgId === toOrgId) continue;
+      for (const name of n.own) {
+        if (here?.known.has(name)) continue;
+        if (!name.includes(" ")) {
+          single.add(name);
+        } else {
+          const parts = name.split(" ");
+          const head = parts[0] as string;
+          let list = multi.get(head);
+          if (!list) {
+            list = [];
+            multi.set(head, list);
+          }
+          list.push(parts.slice(1));
+        }
+      }
+    }
+    idx = { single, multi };
+    indexByOrg.set(toOrgId, idx);
+    return idx;
+  };
   return {
     on: true,
     foreignTo(text, toOrgId) {
       const key = `${toOrgId}\u0000${text}`;
       const hit = cache.get(key);
       if (hit !== undefined) return hit;
-      const folded = fold(text);
-      const here = names.get(toOrgId);
       let foreign = false;
-      for (const [orgId, n] of names) {
-        if (orgId === toOrgId) continue;
-        for (const name of n.own) {
-          if (here?.known.has(name)) continue;
-          if (folded.includes(` ${name} `)) {
+      const { single, multi } = matcherFor(toOrgId);
+      if (single.size > 0 || multi.size > 0) {
+        let words = wordsCache.get(text);
+        if (!words) {
+          const folded = fold(text).trim();
+          words = folded ? folded.split(" ") : [];
+          wordsCache.set(text, words);
+        }
+        const len = words.length;
+        outer: for (let i = 0; i < len; i++) {
+          const w = words[i] as string;
+          if (single.has(w)) {
             foreign = true;
             break;
           }
+          const tails = multi.get(w);
+          if (tails) {
+            for (let t = 0; t < tails.length; t++) {
+              const tail = tails[t] as string[];
+              if (i + tail.length >= len) continue;
+              let ok = true;
+              for (let k = 0; k < tail.length; k++) {
+                if (words[i + 1 + k] !== tail[k]) {
+                  ok = false;
+                  break;
+                }
+              }
+              if (ok) {
+                foreign = true;
+                break outer;
+              }
+            }
+          }
         }
-        if (foreign) break;
       }
       cache.set(key, foreign);
       return foreign;
@@ -243,15 +308,18 @@ export async function getSeparateOperation(
   const membership = await getMembership(db, userId, orgId);
   if (!membership) throw new NotFoundError("Organization not found");
   if (!can(membership, "configure")) throw new ForbiddenError("You can't see this workspace's settings");
-  const [row] = await db
-    .select({ on: organizationSettings.separateOperation, names: organizationSettings.keptNames })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
+  const [[row], sharedSignIns] = await Promise.all([
+    db
+      .select({ on: organizationSettings.separateOperation, names: organizationSettings.keptNames })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId)),
+    sharedSignInsOf(db, orgId),
+  ]);
   return {
     on: row?.on ?? false,
     names: row?.names ?? [],
     canEdit: can(membership, "manage_owners"),
-    sharedSignIns: await sharedSignInsOf(db, orgId),
+    sharedSignIns,
   };
 }
 

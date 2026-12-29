@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, gte, isNull, lte, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { takenHandles } from "./agents";
@@ -14,6 +14,7 @@ import { dougTeamTextsLoaded, dougTeamTrouble, dougTextsState } from "./doug-tea
 import { ConflictError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { firstName } from "./format";
+import { PLACE_KEPT_MS } from "./message-place";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
@@ -492,21 +493,23 @@ export async function sayTeamHello(
       ...made.sort((a, b) => a.at - b.at || rank(a) - rank(b)),
     ];
     const now = Date.now();
-    for (const [i, a] of greeters.entries()) {
-      await enqueue(deps.db, {
-        orgId,
-        kind: TEAM_HELLO_JOB,
-        payload: { agentId: a.id, userId, how, ...(a.doug ? { doug: a.doug } : {}) },
-        dedupeKey: `${TEAM_HELLO_JOB}:${orgId}:${a.id}`,
-        runAt: new Date(now + i * HELLO_GAP_MS),
-      });
-    }
+    await Promise.all(
+      greeters.map((a, i) =>
+        enqueue(deps.db, {
+          orgId,
+          kind: TEAM_HELLO_JOB,
+          payload: { agentId: a.id, userId, how, ...(a.doug ? { doug: a.doug } : {}) },
+          dedupeKey: `${TEAM_HELLO_JOB}:${orgId}:${a.id}`,
+          runAt: new Date(now + i * HELLO_GAP_MS),
+        }),
+      ),
+    );
     return;
   }
   const agentId = payload.agentId;
   const userId = String(payload.userId);
   const [agent] = await deps.db
-    .select({ handle: agents.handle, builtin: agents.builtin })
+    .select({ handle: agents.handle, builtin: agents.builtin, createdAt: agents.createdAt })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
   const doug = agent && !agent.builtin && typeof payload.doug === "string" ? payload.doug : null;
@@ -517,8 +520,11 @@ export async function sayTeamHello(
     .from(messages)
     .where(
       and(
+        eq(messages.orgId, orgId),
         eq(messages.channelId, general.id),
         eq(messages.authorAgentId, agentId),
+        gte(messages.createdAt, new Date(agent.createdAt.getTime() - PLACE_KEPT_MS)),
+        lte(messages.createdAt, new Date(Date.now() + 60_000)),
         sql`${messages.meta}->>'greeting' = 'true'`,
       ),
     )

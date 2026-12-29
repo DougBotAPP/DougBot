@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, desc, eq, schema } from "@dougbot/db";
+import { and, desc, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createArtifact, updateArtifact } from "../artifacts";
 import { runAuthorityById, runPerson, UUID } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
@@ -440,12 +440,33 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         .for("update");
       if (!appRow || appRow.sample) throw new NotFoundError("App not found", "local_app.not_found");
 
-      const [latest] = await tx
-        .select()
-        .from(localAppVersions)
-        .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
-        .orderBy(desc(localAppVersions.rev))
-        .limit(1);
+      const latest =
+        "edits" in change
+          ? (
+              await tx
+                .select({
+                  rev: localAppVersions.rev,
+                  html: localAppVersions.html,
+                  manifest: localAppVersions.manifest,
+                  uses: localAppVersions.uses,
+                })
+                .from(localAppVersions)
+                .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+                .orderBy(desc(localAppVersions.rev))
+                .limit(1)
+            )[0]
+          : (
+              await tx
+                .select({
+                  rev: localAppVersions.rev,
+                  manifest: localAppVersions.manifest,
+                  uses: localAppVersions.uses,
+                })
+                .from(localAppVersions)
+                .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+                .orderBy(desc(localAppVersions.rev))
+                .limit(1)
+            )[0];
       const currentRev = latest?.rev ?? 0;
       if ("edits" in change && !latest)
         throw new NotFoundError("App revision not found", "local_app.version_not_found");
@@ -456,7 +477,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
             : `Version conflict: expected rev ${baseRev}, but latest is rev ${currentRev}. Read the app and retry.`;
         throw new ConflictError(message, "local_app.rev_conflict");
       }
-      let html = "html" in change ? change.html : (latest?.html ?? "");
+      let html = "html" in change ? change.html : ((latest as { html?: string } | undefined)?.html ?? "");
       if ("edits" in change) {
         const { edits } = change;
         for (const [i, { find, replace }] of edits.entries()) {
@@ -663,21 +684,14 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           await agentCanAccessApp(ctx, appId);
         }
 
-        const [latest] = await ctx.db
-          .select()
-          .from(localAppVersions)
-          .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
-          .orderBy(desc(localAppVersions.rev))
-          .limit(1);
-        if (!latest) throw new NotFoundError("App version not found", "local_app.version_not_found");
-
-        const [site] = await ctx.db
-          .select()
-          .from(localAppSites)
-          .where(and(eq(localAppSites.orgId, ctx.orgId), eq(localAppSites.appId, appId)));
-        const manifest = versionManifest(latest.manifest, latest.uses);
-
         if (part === "source") {
+          const [latest] = await ctx.db
+            .select({ rev: localAppVersions.rev, html: localAppVersions.html })
+            .from(localAppVersions)
+            .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+            .orderBy(desc(localAppVersions.rev))
+            .limit(1);
+          if (!latest) throw new NotFoundError("App version not found", "local_app.version_not_found");
           const lines = latest.html.split("\n");
           const totalLines = lines.length;
           const start =
@@ -710,33 +724,22 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           };
         }
 
-        if (part === "scan") {
-          const visibility = site?.visibility ?? "private";
-          const report =
-            (latest.securityReport as ReturnType<typeof scanApp> | null) ??
-            scanApp(latest.html, manifest, visibility, new Date().toISOString());
-          return {
-            content: JSON.stringify(
-              {
-                appId,
-                rev: latest.rev,
-                htmlSha256: latest.htmlSha256 ?? appHtmlHash(latest.html),
-                visibility,
-                scanReport: report,
-              },
-              null,
-              2,
-            ),
-          };
-        }
-
         if (part === "errors") {
-          const rows = await ctx.db
-            .select()
-            .from(localAppErrors)
-            .where(and(eq(localAppErrors.orgId, ctx.orgId), eq(localAppErrors.appId, appId)))
-            .orderBy(desc(localAppErrors.lastSeenAt))
-            .limit(50);
+          const [[latest], rows] = await Promise.all([
+            ctx.db
+              .select({ rev: localAppVersions.rev })
+              .from(localAppVersions)
+              .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+              .orderBy(desc(localAppVersions.rev))
+              .limit(1),
+            ctx.db
+              .select()
+              .from(localAppErrors)
+              .where(and(eq(localAppErrors.orgId, ctx.orgId), eq(localAppErrors.appId, appId)))
+              .orderBy(desc(localAppErrors.lastSeenAt))
+              .limit(50),
+          ]);
+          if (!latest) throw new NotFoundError("App version not found", "local_app.version_not_found");
           const formatted = rows.map(({ orgId: _, ...r }) => ({
             ...r,
             firstSeenAt: r.firstSeenAt.toISOString(),
@@ -750,16 +753,99 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           };
         }
 
-        // Default: summary
-        const cols = await ctx.db
-          .select()
-          .from(localAppCollections)
-          .where(and(eq(localAppCollections.orgId, ctx.orgId), eq(localAppCollections.appId, appId)));
-        const errRows = await ctx.db
-          .select({ id: localAppErrors.id })
-          .from(localAppErrors)
-          .where(and(eq(localAppErrors.orgId, ctx.orgId), eq(localAppErrors.appId, appId)))
-          .limit(100);
+        const readHtmlForRev = async (rev: number) => {
+          const [row] = await ctx.db
+            .select({ html: localAppVersions.html })
+            .from(localAppVersions)
+            .where(
+              and(
+                eq(localAppVersions.orgId, ctx.orgId),
+                eq(localAppVersions.appId, appId),
+                eq(localAppVersions.rev, rev),
+              ),
+            );
+          return row?.html ?? "";
+        };
+
+        if (part === "scan") {
+          const [[latest], siteRows] = await Promise.all([
+            ctx.db
+              .select({
+                rev: localAppVersions.rev,
+                htmlSha256: localAppVersions.htmlSha256,
+                manifest: localAppVersions.manifest,
+                uses: localAppVersions.uses,
+                securityReport: localAppVersions.securityReport,
+              })
+              .from(localAppVersions)
+              .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+              .orderBy(desc(localAppVersions.rev))
+              .limit(1),
+            appView
+              ? Promise.resolve([])
+              : ctx.db
+                  .select({ visibility: localAppSites.visibility })
+                  .from(localAppSites)
+                  .where(and(eq(localAppSites.orgId, ctx.orgId), eq(localAppSites.appId, appId))),
+          ]);
+          if (!latest) throw new NotFoundError("App version not found", "local_app.version_not_found");
+          const visibility = appView ? (appView.site?.visibility ?? "private") : (siteRows[0]?.visibility ?? "private");
+          const manifest = versionManifest(latest.manifest, latest.uses);
+          let report = latest.securityReport as ReturnType<typeof scanApp> | null;
+          let htmlSha256 = latest.htmlSha256;
+          if (!report || !htmlSha256) {
+            const html = await readHtmlForRev(latest.rev);
+            if (!report) report = scanApp(html, manifest, visibility, new Date().toISOString());
+            if (!htmlSha256) htmlSha256 = appHtmlHash(html);
+          }
+          return {
+            content: JSON.stringify(
+              {
+                appId,
+                rev: latest.rev,
+                htmlSha256,
+                visibility,
+                scanReport: report,
+              },
+              null,
+              2,
+            ),
+          };
+        }
+
+        // Default: summary (project metadata columns only, avoiding TOAST html fetch)
+        const [[latest], siteRows, cols, errCountRes] = await Promise.all([
+          ctx.db
+            .select({
+              rev: localAppVersions.rev,
+              htmlSha256: localAppVersions.htmlSha256,
+              manifest: localAppVersions.manifest,
+              uses: localAppVersions.uses,
+              securityReport: localAppVersions.securityReport,
+            })
+            .from(localAppVersions)
+            .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+            .orderBy(desc(localAppVersions.rev))
+            .limit(1),
+          appView
+            ? Promise.resolve([])
+            : ctx.db
+                .select()
+                .from(localAppSites)
+                .where(and(eq(localAppSites.orgId, ctx.orgId), eq(localAppSites.appId, appId))),
+          ctx.db
+            .select()
+            .from(localAppCollections)
+            .where(and(eq(localAppCollections.orgId, ctx.orgId), eq(localAppCollections.appId, appId))),
+          ctx.db.execute(
+            sql`select count(*)::int as n from (select 1 from ${localAppErrors} where ${localAppErrors.orgId} = ${ctx.orgId}::uuid and ${localAppErrors.appId} = ${appId} limit 100) t`,
+          ),
+        ]);
+        if (!latest) throw new NotFoundError("App version not found", "local_app.version_not_found");
+        const site = siteRows[0];
+        const manifest = versionManifest(latest.manifest, latest.uses);
+        const htmlSha256 = latest.htmlSha256 ?? appHtmlHash(await readHtmlForRev(latest.rev));
+        const errorsCount = Number(rowsOf<{ n: number }>(errCountRes)[0]?.n ?? 0);
 
         const summary = {
           appId,
@@ -767,7 +853,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           latestRev: latest.rev,
           activeRev: appView?.activeRev ?? latest.rev,
           pinnedRev: appView?.pinnedRev ?? null,
-          htmlSha256: latest.htmlSha256 ?? appHtmlHash(latest.html),
+          htmlSha256,
           manifest,
           site:
             appView?.site ??
@@ -792,7 +878,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
             bytesUsed: c.bytesUsed,
           })),
           scanReport: latest.securityReport ?? null,
-          errorsCount: errRows.length,
+          errorsCount,
         };
         return { content: JSON.stringify(summary, null, 2) };
       }),
