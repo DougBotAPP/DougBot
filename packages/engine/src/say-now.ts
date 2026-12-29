@@ -13,6 +13,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { publishMessageCreated } from "./events";
 import { cutText } from "./format";
 import { insertMessage, markMessageResources, messageView } from "./messages";
@@ -25,7 +26,7 @@ import { maskCredentials, scrubSignIns } from "./tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { openTurnThreadAfterWork, TURN_THREAD_AFTER_MS } from "./turn-thread";
 import { withWikiLinks } from "./wiki-links";
-import { inTaskRoom, movableRun } from "./works";
+import { sayNowConversation } from "./works";
 
 const { agentRuns, messages } = schema;
 
@@ -54,14 +55,28 @@ export interface SaidNow {
   main?: true;
 }
 
+type SayNowRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "background"
+  | "workId"
+  | "status"
+  | "transcript"
+> & { replyInThread?: boolean };
+
 /**
  * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM, or a task's own
  * conversation, which everyone who sees the task follows; not an agents' DM, a mission's thread, background work or a
  * routine's run). Elsewhere the tool refuses with the reason, and the prompt doesn't speak of it.
  */
-export async function sayNowApplies(db: Executor, run: AgentRun) {
+export async function sayNowApplies(db: Executor, run: SayNowRun) {
   if (run.background || run.workId) return false;
-  return (await movableRun(db, run)) || (await inTaskRoom(db, run));
+  return sayNowConversation(db, run);
 }
 
 /** The words people read, as the line goes out: one line, no secret, no mention, cut to `max`. */
@@ -98,27 +113,25 @@ export type OnTheWay =
   | { kind: "already"; body: string }
   | { kind: "ended" | "wroteAgain" | "nobody" | "work" | "words" | "empty" };
 
+type MidWorkRun = Pick<
+  AgentRun,
+  | "orgId"
+  | "channelId"
+  | "threadRootId"
+  | "replyInThread"
+  | "triggerMessageId"
+  | "pendingMessageIds"
+  | "afterMessageIds"
+  | "createdAt"
+>;
+
 /**
  * The newest message of a person this run read mid-work and hasn't answered on the way; null when nothing is owed.
- * Measured from the message last answered, never from the last line: one sent just before the opening went out is read
- * after it. Message ids are in time order (UUIDv7).
+ * Measured from the message last answered (`lastAnswers`, already read in the same pass as the latest line), never
+ * from the last line: one sent just before the opening went out is read after it. Message ids are in time order
+ * (UUIDv7).
  */
-async function readMidWork(tx: Executor, run: AgentRun) {
-  const [last] = await tx
-    .select({ answers: sql<string>`${messages.meta}->'sayNow'->>'answers'` })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, run.channelId),
-        eq(messages.authorAgentId, run.agentId),
-        gte(messages.createdAt, run.createdAt),
-        sql`${messages.meta}->'sayNow'->>'runId' = ${run.id}`,
-        sql`${messages.meta}->'sayNow' ? 'answers'`,
-      ),
-    )
-    .orderBy(desc(messages.createdAt))
-    .limit(1);
+async function readMidWork(tx: Executor, run: MidWorkRun, lastAnswers: string | null) {
   const waiting = [run.triggerMessageId, ...run.pendingMessageIds, ...run.afterMessageIds];
   const thread = replyThreadOf(run);
   const [message] = await tx
@@ -132,7 +145,7 @@ async function readMidWork(tx: Executor, run: AgentRun) {
         isNotNull(messages.authorUserId),
         isNull(messages.deletedAt),
         gte(messages.createdAt, run.createdAt),
-        gt(messages.id, last?.answers ?? run.triggerMessageId),
+        gt(messages.id, lastAnswers ?? run.triggerMessageId),
         notInArray(messages.id, waiting),
       ),
     )
@@ -148,7 +161,7 @@ async function readMidWork(tx: Executor, run: AgentRun) {
  */
 export async function sayOnTheWay(
   deps: { db: Database; pubsub?: PubSub },
-  run: AgentRun,
+  run: SayNowRun,
   raw: unknown,
   options: { only?: LineKind } = {},
 ): Promise<OnTheWay> {
@@ -163,11 +176,55 @@ export async function sayOnTheWay(
   if (run.workId) return { kind: "work" };
   if (!(await sayNowApplies(deps.db, run))) return { kind: "nobody" };
   const outcome = await deps.db.transaction(async (tx) => {
-    // Under the run's lock: two calls at once post one line.
-    const [locked] = await tx.select().from(agentRuns).where(eq(agentRuns.id, run.id)).for("update");
+    // Under the run's lock: two calls at once post one line. Project only the scalar fields and transcript keys used
+    // here so a multi-MB TOASTed transcript is not shipped across the wire on every line.
+    const [locked] = await tx
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        channelId: agentRuns.channelId,
+        threadRootId: agentRuns.threadRootId,
+        replyInThread: agentRuns.replyInThread,
+        triggerMessageId: agentRuns.triggerMessageId,
+        hop: agentRuns.hop,
+        stretchId: agentRuns.stretchId,
+        status: agentRuns.status,
+        background: agentRuns.background,
+        pendingMessageIds: agentRuns.pendingMessageIds,
+        afterMessageIds: agentRuns.afterMessageIds,
+        createdAt: agentRuns.createdAt,
+        transcript: sql<Record<
+          string,
+          unknown
+        > | null>`case when ${agentRuns.status} in ('done', 'failed', 'canceled') then null else ${transcriptKeys("steeredBy", "steeredRelayed", "harnessTried", "answerOwed")} end`,
+      })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, run.id))
+      .for("update");
     if (!locked || isTerminal(locked.status)) return { kind: "ended" } as const;
-    const [before] = await linesSaid(tx, locked, 1, true);
-    const answers = await readMidWork(tx, locked);
+    // One scan over this run's sayNow messages reads both the newest body and the newest answered person message id.
+    const [said] = await tx
+      .select({
+        body: sql<
+          string | null
+        >`(array_agg(${messages.body} order by ${messages.createdAt} desc, ${messages.id} desc))[1]`,
+        answers: sql<
+          string | null
+        >`(array_agg(${messages.meta}->'sayNow'->>'answers' order by ${messages.createdAt} desc, ${messages.id} desc) filter (where ${messages.meta}->'sayNow' ? 'answers'))[1]`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, locked.orgId),
+          eq(messages.channelId, locked.channelId),
+          eq(messages.authorAgentId, locked.agentId),
+          gte(messages.createdAt, locked.createdAt),
+          sql`${messages.meta}->'sayNow'->>'runId' = ${locked.id}`,
+        ),
+      );
+    const before = said?.body != null ? { text: said.body } : undefined;
+    const answers = await readMidWork(tx, locked, said?.answers ?? null);
     const line: LineKind = answers ? "answer" : "opening";
     if (before && !answers) return { kind: "already", body: before.text } as const;
     if (options.only && options.only !== line) return { kind: "wroteAgain" } as const;
@@ -194,11 +251,14 @@ export async function sayOnTheWay(
         ...((await runReadOutside(tx, locked)) ? { readOutside: true } : {}),
       },
     });
-    // It promised something: the run can't end quiet now (`pass`, the quiet end read this on the row).
-    await tx
-      .update(agentRuns)
-      .set({ transcript: sql`coalesce(${agentRuns.transcript}, '{}'::jsonb) || '{"answerOwed":true}'::jsonb` })
-      .where(eq(agentRuns.id, locked.id));
+    // It promised something: the run can't end quiet now (`pass`, the quiet end read this on the row). Skip the
+    // TOAST rewrite when `answerOwed` is already set (e.g. repeat mid-work answers).
+    if (locked.transcript?.answerOwed !== true) {
+      await tx
+        .update(agentRuns)
+        .set({ transcript: sql`coalesce(${agentRuns.transcript}, '{}'::jsonb) || '{"answerOwed":true}'::jsonb` })
+        .where(eq(agentRuns.id, locked.id));
+    }
     return { kind: "posted", message, text, line } as const;
   });
   if (outcome.kind !== "posted") return outcome;
@@ -223,10 +283,22 @@ export async function sayOnTheWay(
 const refused = (content: string, isError = true): ToolOutput => ({ content, isError });
 
 /** The run the call comes from, as it is now (never a mission's task: those report to their mission). */
-async function runOf(ctx: ToolContext) {
+async function runOf(ctx: ToolContext): Promise<SayNowRun | null> {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
   const [run] = await ctx.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      replyInThread: agentRuns.replyInThread,
+      triggerMessageId: agentRuns.triggerMessageId,
+      background: agentRuns.background,
+      workId: agentRuns.workId,
+      status: agentRuns.status,
+      transcript: transcriptKeys("steeredBy", "steeredRelayed"),
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
   return run ?? null;

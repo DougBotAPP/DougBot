@@ -1,4 +1,4 @@
-import { and, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { isDocEdit } from "./connectors/google-doc-round";
 import type { Approval } from "./tools/gateway";
 
@@ -13,6 +13,38 @@ const { approvals } = schema;
  * ahead (`run_at`, done at their routine's time) and a mission's requests (no run) stand outside.
  */
 
+export type NotRunApproval = Pick<
+  Approval,
+  | "id"
+  | "orgId"
+  | "status"
+  | "messageId"
+  | "runId"
+  | "runAt"
+  | "createdAt"
+  | "decidedAt"
+  | "tool"
+  | "params"
+  | "preview"
+>;
+
+type EligibleNotRunApproval = NotRunApproval & {
+  messageId: string;
+  runId: string;
+  decidedAt: Date;
+};
+
+function isEligibleForNotRun(approval: NotRunApproval): approval is EligibleNotRunApproval {
+  return (
+    approval.status === "approved" &&
+    Boolean(approval.messageId) &&
+    Boolean(approval.runId) &&
+    !approval.runAt &&
+    Boolean(approval.decidedAt) &&
+    !isDocEdit(approval)
+  );
+}
+
 /**
  * Why an approved action must not run: a request its own run asked before it on its card was refused, or expired
  * unanswered, after this one was approved. The person approved it counting on that earlier one; one approved after the
@@ -20,26 +52,112 @@ const { approvals } = schema;
  * (doug-0233, decision 17): refusing one change of a round never knocks down another, and its excerpt tells whether it
  * still fits.
  */
-export async function notRunAfter(
-  db: Executor,
-  approval: Pick<
-    Approval,
-    "id" | "status" | "messageId" | "runId" | "runAt" | "decidedAt" | "tool" | "params" | "preview"
-  >,
-): Promise<NotRunBefore | null> {
-  if (approval.status !== "approved" || !approval.messageId || !approval.runId || approval.runAt) return null;
-  if (!approval.decidedAt || isDocEdit(approval)) return null;
+export async function notRunAfter(db: Executor, approval: NotRunApproval): Promise<NotRunBefore | null> {
+  if (!isEligibleForNotRun(approval)) return null;
+  // Direct single-table lookup using the in-memory approval fields (no self-join); truncate to milliseconds so
+  // Postgres timestamptz compares symmetrically with JS Date values read through Drizzle.
   const [row] = rowsOf<NotRunBefore>(
-    await db.execute(sql`select b.id, b.title, b.status, b.params from approvals a
-      join approvals b on b.org_id = a.org_id and b.message_id = a.message_id and b.id <> a.id
-        and b.run_id = a.run_id and b.run_at is null
-        and (b.created_at, b.id) < (a.created_at, a.id)
-      where a.id = ${approval.id}::uuid and b.status in ('refused', 'expired')
-        and coalesce(b.decided_at, b.expires_at) > a.decided_at
-      order by b.created_at, b.id
+    await db.execute(sql`select id, title, status, params from approvals
+      where org_id = ${approval.orgId}::uuid
+        and message_id = ${approval.messageId}::uuid
+        and run_id = ${approval.runId}::uuid
+        and run_at is null
+        and id <> ${approval.id}::uuid
+        and status in ('refused', 'expired')
+        and (date_trunc('milliseconds', created_at), id) < (date_trunc('milliseconds', ${approval.createdAt.toISOString()}::timestamptz), ${approval.id}::uuid)
+        and date_trunc('milliseconds', coalesce(decided_at, expires_at)) > date_trunc('milliseconds', ${approval.decidedAt.toISOString()}::timestamptz)
+      order by created_at, id
       limit 1`),
   );
   return row ?? null;
+}
+
+/**
+ * Batch form of `notRunAfter`: checks every eligible approval in one single-table SQL query and returns a map of
+ * skipped approval id to the earliest earlier refused or expired request on its card.
+ */
+export async function notRunAfterBatch(
+  db: Executor,
+  items: readonly NotRunApproval[],
+): Promise<Map<string, NotRunBefore>> {
+  const skipped = new Map<string, NotRunBefore>();
+  const eligible = items.filter(isEligibleForNotRun);
+  if (eligible.length === 0) return skipped;
+  if (eligible.length === 1) {
+    const only = eligible[0] as EligibleNotRunApproval;
+    const before = await notRunAfter(db, only);
+    if (before) skipped.set(only.id, before);
+    return skipped;
+  }
+  const orgIds = [...new Set(eligible.map((a) => a.orgId))];
+  const runIds = [...new Set(eligible.map((a) => a.runId))];
+  const messageIds = [...new Set(eligible.map((a) => a.messageId))];
+  const minDecidedAt = new Date(Math.min(...eligible.map((a) => a.decidedAt.getTime())));
+  const maxCreatedAt = new Date(Math.max(...eligible.map((a) => a.createdAt.getTime())));
+  const blockers = await db
+    .select({
+      id: approvals.id,
+      orgId: approvals.orgId,
+      runId: approvals.runId,
+      messageId: approvals.messageId,
+      title: approvals.title,
+      status: approvals.status,
+      params: approvals.params,
+      createdAt: approvals.createdAt,
+      decidedAt: approvals.decidedAt,
+      expiresAt: approvals.expiresAt,
+    })
+    .from(approvals)
+    .where(
+      and(
+        orgIds.length === 1 ? eq(approvals.orgId, orgIds[0] as string) : inArray(approvals.orgId, orgIds),
+        runIds.length === 1 ? eq(approvals.runId, runIds[0] as string) : inArray(approvals.runId, runIds),
+        messageIds.length === 1
+          ? eq(approvals.messageId, messageIds[0] as string)
+          : inArray(approvals.messageId, messageIds),
+        isNull(approvals.runAt),
+        inArray(approvals.status, ["refused", "expired"]),
+        sql`date_trunc('milliseconds', ${approvals.createdAt}) <= date_trunc('milliseconds', ${maxCreatedAt.toISOString()}::timestamptz)`,
+        sql`date_trunc('milliseconds', coalesce(${approvals.decidedAt}, ${approvals.expiresAt})) > date_trunc('milliseconds', ${minDecidedAt.toISOString()}::timestamptz)`,
+      ),
+    )
+    .orderBy(asc(approvals.createdAt), asc(approvals.id));
+  if (blockers.length === 0) return skipped;
+  const byCard = new Map<string, typeof blockers>();
+  for (const b of blockers) {
+    if (!b.runId || !b.messageId) continue;
+    const key = `${b.orgId}:${b.runId}:${b.messageId}`;
+    let list = byCard.get(key);
+    if (!list) {
+      list = [];
+      byCard.set(key, list);
+    }
+    list.push(b);
+  }
+  for (const a of eligible) {
+    const cardBlockers = byCard.get(`${a.orgId}:${a.runId}:${a.messageId}`);
+    if (!cardBlockers) continue;
+    const aCreated = a.createdAt.getTime();
+    const aDecided = a.decidedAt.getTime();
+    const aId = a.id.toLowerCase();
+    for (const b of cardBlockers) {
+      const bCreated = b.createdAt.getTime();
+      if (bCreated > aCreated) break;
+      const bId = b.id.toLowerCase();
+      if (bId === aId || (bCreated === aCreated && bId >= aId)) continue;
+      const bEnded = (b.decidedAt ?? b.expiresAt).getTime();
+      if (bEnded > aDecided) {
+        skipped.set(a.id, {
+          id: b.id,
+          title: b.title,
+          status: b.status as "refused" | "expired",
+          params: b.params,
+        });
+        break;
+      }
+    }
+  }
+  return skipped;
 }
 
 /** The earlier request that keeps an approved action from running (`notRunAfter`). */
