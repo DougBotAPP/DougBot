@@ -80,6 +80,15 @@ import { ownerSignIn, serverHasAccounts } from "./owner-claim";
 import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
 
 /**
+ * Custom password hasher injected into Better Auth's `emailAndPassword.password`.
+ * Test-only DI: production callers omit this so Better Auth's default scrypt stays active.
+ */
+export type PasswordHasher = {
+  hash: (password: string) => Promise<string>;
+  verify: (data: { hash: string; password: string }) => Promise<boolean>;
+};
+
+/**
  * Sign-in for people, built on Better Auth (ADR 0006):
  * Better Auth owns users, sessions, passwords and social sign-in; DougBot
  * owns organizations, memberships, roles and invitations
@@ -108,6 +117,8 @@ export function createAuth(deps: {
   pubsub?: PubSub;
   /** Outbound HTTP to the Google relay (docs/adr/doug-0061-google-relay.md); tests pass a fake. */
   http?: typeof fetch;
+  /** Test-only password hasher override; omit in production to keep Better Auth's default scrypt. */
+  password?: PasswordHasher;
 }) {
   const { db, config, log, rateLimiter } = deps;
   const emailEnabled = deps.emailDelivers === true;
@@ -240,6 +251,7 @@ export function createAuth(deps: {
       enabled: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
+      ...(deps.password ? { password: deps.password } : {}),
       revokeSessionsOnPasswordReset: true,
       // The reset email says the link works for an hour.
       resetPasswordTokenExpiresIn: 60 * 60,
