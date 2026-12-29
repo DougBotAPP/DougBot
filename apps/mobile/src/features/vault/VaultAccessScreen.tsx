@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GroupedFooter, RoleMark, useToast } from "@/ui";
@@ -81,6 +81,8 @@ function AccessForm({
   const updateItem = useUpdateVaultItem(orgId);
   const updateConnection = useUpdateVaultConnection(orgId);
   const [draft, setDraft] = useState<VaultAccess>(initial);
+  const draftRoleIds = useMemo(() => new Set(draft.roleIds), [draft.roleIds]);
+  const draftUserIds = useMemo(() => new Set(draft.userIds), [draft.userIds]);
   const changed = !sameAccess(forScope(draft, scope), forScope(initial, scope));
   const busy = updateItem.isPending || updateConnection.isPending;
 
@@ -102,24 +104,51 @@ function AccessForm({
 
   const levelName = (level: Level) =>
     level === "in" ? t("mobile.vault.access.levelIn") : t("mobile.vault.access.levelOut");
-  const pick = (list: "roleIds" | "userIds", id: string): AccessListRow<Level> => {
-    const on = draft[list].includes(id);
-    return {
-      key: id,
-      icon: list === "roleIds" ? "shield" : "person",
-      label: list === "roleIds" ? names.role(id) : names.person(id),
-      ...(list === "userIds" && dir.memberById.get(id)?.email ? { hint: dir.memberById.get(id)?.email ?? "" } : {}),
-      level: on ? "in" : "out",
-      levels: ["out", "in"],
-      onChange: (next) =>
-        setDraft((d) => ({
-          ...d,
-          [list]: next === "in" ? [...d[list].filter((x) => x !== id), id] : d[list].filter((x) => x !== id),
-        })),
-    };
-  };
-  const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
-  const people = [...dir.memberById.values()];
+  const pick = useCallback(
+    (
+      list: "roleIds" | "userIds",
+      id: string,
+      selected: ReadonlySet<string>,
+      label?: string,
+      hint?: string | null,
+    ): AccessListRow<Level> => {
+      const on = selected.has(id);
+      const member =
+        list === "userIds" && (label === undefined || hint === undefined) ? dir.memberById.get(id) : undefined;
+      const email = hint !== undefined ? hint : member?.email;
+      return {
+        key: id,
+        icon: list === "roleIds" ? "shield" : "person",
+        label: label ?? (list === "roleIds" ? names.role(id) : (member?.name ?? names.person(id))),
+        ...(email ? { hint: email } : {}),
+        level: on ? "in" : "out",
+        levels: ["out", "in"],
+        onChange: (next) =>
+          setDraft((d) => ({
+            ...d,
+            [list]: next === "in" ? [...d[list].filter((x) => x !== id), id] : d[list].filter((x) => x !== id),
+          })),
+      };
+    },
+    [dir.memberById, names],
+  );
+  const roleList = useMemo(
+    () => sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))),
+    [roles.data?.roles],
+  );
+  const people = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
+  const roleRows = useMemo(
+    () =>
+      roleList.map((r) => ({
+        ...pick("roleIds", r.id, draftRoleIds, r.name),
+        leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
+      })),
+    [roleList, pick, draftRoleIds],
+  );
+  const peopleRows = useMemo(
+    () => people.map((m) => pick("userIds", m.userId, draftUserIds, m.name ?? names.person(m.userId), m.email ?? null)),
+    [people, pick, draftUserIds, names],
+  );
 
   return (
     <SettingsPage
@@ -155,19 +184,8 @@ function AccessForm({
           />
           {draft.everyone ? null : (
             <>
-              <AccessList
-                title={t("mobile.vault.access.roles")}
-                levelName={levelName}
-                rows={roleList.map((r) => ({
-                  ...pick("roleIds", r.id),
-                  leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
-                }))}
-              />
-              <AccessList
-                title={t("mobile.vault.access.persons")}
-                levelName={levelName}
-                rows={people.map((m) => pick("userIds", m.userId))}
-              />
+              <AccessList title={t("mobile.vault.access.roles")} levelName={levelName} rows={roleRows} />
+              <AccessList title={t("mobile.vault.access.persons")} levelName={levelName} rows={peopleRows} />
             </>
           )}
           <View style={styles.inset}>

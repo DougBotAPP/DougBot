@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { defaultVoiceOf, groupedVoices, voiceSounds } from "@dougbot/client/lib/whatsapp-voices";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import {
@@ -356,6 +356,7 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
 
 /** The sample that plays in this screen, among the app's one-at-a-time sounds. */
 const SAMPLE = "whatsapp-voice-sample";
+const isSamplePlaying = () => playingId() === SAMPLE;
 
 /**
  * The voice of the agent's voice notes, as the web's settings: the recommended ones first, and its sample to hear.
@@ -366,17 +367,25 @@ function useVoiceRows(voice: string | null, agentName: string, onPick: (voice: s
   const orgId = useOrgId();
   const toast = useToast();
   const voices = useWhatsAppVoices(orgId);
-  const playing = useSyncExternalStore(subscribePlayback, playingId) === SAMPLE;
+  const playing = useSyncExternalStore(subscribePlayback, isSamplePlaying);
+  const list = voices.data?.voices;
+  const voiceById = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof list>[number]>();
+    if (!list) return map;
+    for (const v of list) {
+      if (!map.has(v.id)) map.set(v.id, v);
+    }
+    return map;
+  }, [list]);
   useEffect(
     () => () => {
       if (playingId() === SAMPLE) stopPlayback();
     },
     [],
   );
-  if (!voices.data?.on) return null;
-  const list = voices.data.voices;
+  if (!voices.data?.on || !list) return null;
   const usual = defaultVoiceOf(voices.data, agentName);
-  const nameOf = (id: string) => list.find((v) => v.id === id)?.name;
+  const nameOf = (id: string) => voiceById.get(id)?.name;
   const unheard = () => toast({ title: w.style.noSample, icon: "x" });
   const listen = () => {
     if (playing) return stopPlayback();

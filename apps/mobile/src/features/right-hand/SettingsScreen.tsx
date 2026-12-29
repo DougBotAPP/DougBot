@@ -24,7 +24,7 @@ import { type LodiPrefsPatch, type LodiSwitch, teamWeekOn } from "@dougbot/clien
 import { dayText, hourText } from "@dougbot/client/lib/team-week";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -523,12 +523,16 @@ function OwnRows({ name }: { name: string }) {
   const set = useSetTeamWeekPrefs(orgId);
   const settings = useSettings(orgId).data;
   const setSettings = useUpdateSettings(orgId);
+  const locale = i18n.language;
+  const hours = useMemo(
+    () => Array.from({ length: 24 }, (_, h) => ({ value: h, label: hourText(locale, h) })),
+    [locale],
+  );
+  const days = useMemo(() => [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: dayText(locale, d) })), [locale]);
   if (!prefs) return null;
   const g = agentGrammar(name);
   const save = (patch: LodiPrefsPatch) => set.mutate(patch, { onError: failed });
-  const locale = i18n.language;
   const about = (label: string, text: string) => ({ name: t("common.about", { label }), text });
-  const hours = Array.from({ length: 24 }, (_, h) => ({ value: h, label: hourText(locale, h) }));
   const dayOn = teamWeekOn(prefs, "day", admin);
   const weekOn = teamWeekOn(prefs, "week", admin);
   const dayLabel = t("teamWeek.settings.dayLabel");
@@ -581,12 +585,7 @@ function OwnRows({ name }: { name: string }) {
           />
         ) : null}
         {admin && weekOn ? (
-          <Pills
-            label={t("teamWeek.schedule.day")}
-            value={prefs.day}
-            options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: dayText(locale, d) }))}
-            onPick={(day) => save({ day })}
-          />
+          <Pills label={t("teamWeek.schedule.day")} value={prefs.day} options={days} onPick={(day) => save({ day })} />
         ) : null}
         {admin && weekOn ? (
           <Pills

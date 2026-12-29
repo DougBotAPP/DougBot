@@ -1,5 +1,5 @@
 import { dayLabel } from "@dougbot/client/lib/format";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 import Animated, { type SharedValue, useAnimatedReaction, useAnimatedStyle } from "react-native-reanimated";
@@ -15,7 +15,15 @@ export const DATE_PILL_IDLE_MS = 1200;
  * `<Glass liquid>` only while `shown.value > 0.01` so `expo-glass-effect` stays unmounted at rest; the day lines in
  * the list say it to screen readers.
  */
-export function DatePill({ day, shown, top }: { day: string | null; shown: SharedValue<number>; top: number }) {
+export const DatePill = memo(function DatePill({
+  day,
+  shown,
+  top,
+}: {
+  day: string | null;
+  shown: SharedValue<number>;
+  top: number;
+}) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -26,6 +34,10 @@ export function DatePill({ day, shown, top }: { day: string | null; shown: Share
     },
   );
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
+  const label = useMemo(
+    () => (day && mounted ? dayLabel(t, i18n.language || "en", day) : null),
+    [t, i18n.language, day, mounted],
+  );
   if (!day || !mounted) return null;
   return (
     <Animated.View
@@ -42,12 +54,12 @@ export function DatePill({ day, shown, top }: { day: string | null; shown: Share
         style={[styles.pill, { borderColor: colors.line2 }]}
       >
         <Text variant="footnote" tone="muted" style={styles.text}>
-          {dayLabel(t, i18n.language || "en", day)}
+          {label}
         </Text>
       </Glass>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, alignItems: "center" },

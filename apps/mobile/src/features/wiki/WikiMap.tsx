@@ -7,7 +7,7 @@ import { Button, Filters, Icon, Text, useTheme } from "@/ui";
 import { usePane } from "@/ui/pane";
 import { Stage } from "@/ui/Stage";
 import { Constellation } from "../constellation/Constellation";
-import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
+import { mostLinked, pagesMap, type Star, type StarMap } from "../constellation/logic";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { openWikiPage } from "./WikiScreen";
@@ -17,15 +17,17 @@ type MapFilter = "all" | "agent" | `folder:${string}`;
 /** The stars a filter keeps, and only the links between them (as the web's graph filters). */
 export function filterMap(map: StarMap, filter: MapFilter): StarMap {
   if (filter === "all") return map;
-  const keep = new Set(
-    map.stars
-      .filter((s) =>
-        filter === "agent" ? Boolean(s.agentId) : (s.folder ?? "").split("/")[0] === filter.slice("folder:".length),
-      )
-      .map((s) => s.id),
-  );
+  const folder = filter === "agent" ? null : filter.slice("folder:".length);
+  const stars: Star[] = [];
+  const keep = new Set<string>();
+  for (const s of map.stars) {
+    if (folder === null ? Boolean(s.agentId) : (s.folder ?? "").split("/")[0] === folder) {
+      stars.push(s);
+      keep.add(s.id);
+    }
+  }
   return {
-    stars: map.stars.filter((s) => keep.has(s.id)),
+    stars,
     links: map.links.filter((l) => keep.has(l.from) && keep.has(l.to)),
   };
 }
@@ -47,17 +49,39 @@ export function WikiMapScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const full = useMemo(() => (graph.data ? pagesMap(graph.data) : null), [graph.data]);
   const map = useMemo(() => (full ? filterMap(full, filter) : null), [full, filter]);
-  const heart = map ? mostLinked(map) : null;
-  const star = map?.stars.find((s) => s.id === picked) ?? map?.stars.find((s) => s.id === heart);
+  const heart = useMemo(() => (map ? mostLinked(map) : null), [map]);
+  const starById = useMemo(() => {
+    const byId = new Map<string, Star>();
+    if (!map) return byId;
+    for (const s of map.stars) {
+      if (!byId.has(s.id)) byId.set(s.id, s);
+    }
+    return byId;
+  }, [map]);
+  const linkCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!map) return counts;
+    for (const l of map.links) {
+      counts.set(l.from, (counts.get(l.from) ?? 0) + 1);
+      if (l.to !== l.from) counts.set(l.to, (counts.get(l.to) ?? 0) + 1);
+    }
+    return counts;
+  }, [map]);
+  const star =
+    (picked !== null ? starById.get(picked) : undefined) ?? (heart !== null ? starById.get(heart) : undefined);
   const folders = useMemo(
     () => [...new Set((full?.stars ?? []).map((s) => (s.folder ?? "").split("/")[0] ?? ""))].filter(Boolean).sort(),
     [full],
   );
-  const items = [
-    { key: "all", label: t("wiki.allPages") },
-    ...(full?.stars.some((s) => s.agentId) ? [{ key: "agent", label: t("wiki.graphAgents") }] : []),
-    ...folders.map((f) => ({ key: `folder:${f}`, label: f })),
-  ];
+  const hasAgentStars = useMemo(() => Boolean(full?.stars.some((s) => s.agentId)), [full]);
+  const items = useMemo(
+    () => [
+      { key: "all", label: t("wiki.allPages") },
+      ...(hasAgentStars ? [{ key: "agent", label: t("wiki.graphAgents") }] : []),
+      ...folders.map((f) => ({ key: `folder:${f}`, label: f })),
+    ],
+    [t, hasAgentStars, folders],
+  );
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       <Stage />
@@ -114,7 +138,9 @@ export function WikiMapScreen() {
               {star.title}
             </Text>
             <Text variant="footnote" tone="muted" numberOfLines={1}>
-              {[star.folder, t("mobile.wiki.links", { count: linkCount(map, star.id) })].filter(Boolean).join(" · ")}
+              {[star.folder, t("mobile.wiki.links", { count: linkCounts.get(star.id) ?? 0 })]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
           </View>
           <Icon name="right" size={16} color={c.faint} />

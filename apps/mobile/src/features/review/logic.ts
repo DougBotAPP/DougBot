@@ -26,16 +26,27 @@ export const reviewOpen = (review: Pick<VideoReview, "status" | "version">, show
   review.status === "in_review" && shown === review.version;
 
 /** The notes not yet sent on the newest version: "Pedir ajustes" needs one, or a word. */
-export const unsentOf = (review: Pick<VideoReview, "notes" | "version">) =>
-  review.notes.filter((n) => n.version === review.version && !n.sent).length;
+export function unsentOf(review: Pick<VideoReview, "notes" | "version">): number {
+  let count = 0;
+  const { notes, version } = review;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (n && n.version === version && !n.sent) count++;
+  }
+  return count;
+}
 
 /** The rings to draw now: notes with a point whose time (or stretch) is around `ms`. */
 export function ringsAt(notes: VideoReviewNote[], ms: number): VideoReviewNote[] {
-  return notes.filter((n) => {
-    if (n.atMs === null || n.x === null || n.y === null) return false;
+  const out: VideoReviewNote[] = [];
+  const halfRing = RING_MS / 2;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (!n || n.atMs === null || n.x === null || n.y === null) continue;
     const end = n.endMs ?? n.atMs;
-    return ms >= n.atMs - RING_MS / 2 && ms <= end + RING_MS;
-  });
+    if (ms >= n.atMs - halfRing && ms <= end + RING_MS) out.push(n);
+  }
+  return out;
 }
 
 /** A fraction kept on the picture. */
@@ -110,9 +121,33 @@ export function noteTime(ms: number): string {
 export function notePins(
   notes: readonly Pick<VideoReviewNote, "id" | "atMs" | "endMs" | "sent">[],
 ): { id: string; at: number; sent: boolean }[] {
-  const timed = notes.filter((n): n is typeof n & { atMs: number } => n.atMs !== null).sort((a, b) => a.atMs - b.atMs);
-  const end = timed.reduce((x, n) => Math.max(x, n.endMs ?? n.atMs, n.atMs), 0);
-  if (timed.length === 0) return [];
-  const span = end > 0 ? end / 0.9 : 1;
-  return timed.map((n) => ({ id: n.id, at: end > 0 ? fraction(n.atMs / span) : 0.5, sent: n.sent }));
+  const out: { id: string; at: number; sent: boolean }[] = [];
+  let end = 0;
+  let prevAt = Number.NEGATIVE_INFINITY;
+  let sorted = true;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (!n || n.atMs === null) continue;
+    const atMs = n.atMs;
+    if (atMs < prevAt) sorted = false;
+    prevAt = atMs;
+    if (atMs > end) end = atMs;
+    if (n.endMs !== null && n.endMs > end) end = n.endMs;
+    out.push({ id: n.id, at: atMs, sent: n.sent });
+  }
+  if (out.length === 0) return out;
+  if (!sorted) out.sort((a, b) => a.at - b.at);
+  if (end > 0) {
+    const span = end / 0.9;
+    for (let i = 0; i < out.length; i++) {
+      const pin = out[i];
+      if (pin) pin.at = fraction(pin.at / span);
+    }
+  } else {
+    for (let i = 0; i < out.length; i++) {
+      const pin = out[i];
+      if (pin) pin.at = 0.5;
+    }
+  }
+  return out;
 }

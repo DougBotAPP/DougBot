@@ -1,5 +1,6 @@
-import { useChannels } from "@dougbot/client";
+import { type Channel, useChannels } from "@dougbot/client";
 import { channelOptions } from "@dougbot/client/lib/channel-refs";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -7,15 +8,24 @@ import { Icon, OPTION_ROW, Text, useTheme } from "@/ui";
 import { useOpenMotion } from "@/ui/motion/light";
 import { useOrgId } from "../shared/hooks";
 
+const EMPTY_CHANNELS: Channel[] = [];
+
 /**
  * The "#" picker (the "@" picker's card): channels I can see whose name has the query (`channelOptions`), each
  * with its topic. Tapping one inserts "#name ". Nothing when none matches.
  */
-export function ChannelPicker({ query, pick }: { query: string; pick: (name: string) => void }) {
+export const ChannelPicker = memo(function ChannelPicker({
+  query,
+  pick,
+}: {
+  query: string;
+  pick: (name: string) => void;
+}) {
   const { t } = useTranslation();
   const { colors: c, shadows } = useTheme();
   const open = useOpenMotion();
-  const options = channelOptions(query, useChannels(useOrgId()).data ?? [], 6);
+  const channels = useChannels(useOrgId()).data ?? EMPTY_CHANNELS;
+  const options = useMemo(() => channelOptions(query, channels, 6), [query, channels]);
   if (options.length === 0) return null;
   return (
     <Animated.View
@@ -55,7 +65,7 @@ export function ChannelPicker({ query, pick }: { query: string; pick: (name: str
       ))}
     </Animated.View>
   );
-}
+});
 
 /** A row's inset, its mark and the gap to the name: the hairline above starts where the name does. */
 const INSET = 16;
