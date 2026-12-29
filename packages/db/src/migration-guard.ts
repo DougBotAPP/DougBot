@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
-import { readMigrationFiles } from "drizzle-orm/migrator";
+import { type MigrationMeta, readMigrationFiles } from "drizzle-orm/migrator";
 import type { Database } from "./client";
 
 export interface AppliedMigration {
@@ -12,6 +13,11 @@ export interface KnownMigration {
   tag: string;
   hash: string;
   when: number;
+}
+
+export interface LoadedMigrations {
+  known: KnownMigration[];
+  files: MigrationMeta[];
 }
 
 /**
@@ -92,23 +98,61 @@ export function migrationMismatch(applied: AppliedMigration[], known: KnownMigra
   return null;
 }
 
-/** This build's migrations, with drizzle's own hashing (sha256 of the SQL file). */
-export function knownMigrations(migrationsFolder: string): KnownMigration[] {
-  const journal = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8")) as {
+/** Postgres SQLSTATE code from a driver error or Drizzle's wrapper (`cause` chain). */
+export function pgErrorCode(error: unknown): string | undefined {
+  let e: unknown = error;
+  for (let depth = 0; depth < 10 && e && typeof e === "object"; depth++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/** True when Postgres reports a missing relation (`42P01`) or schema (`3F000`). */
+export function isUndefinedTable(error: unknown): boolean {
+  const code = pgErrorCode(error);
+  return code === "42P01" || code === "3F000";
+}
+
+/** Immutable migrations shipped with this build; cached once per process while custom folders always read fresh. */
+const BUNDLED_MIGRATIONS_FOLDER = resolve(import.meta.dir, "../migrations");
+let bundledMigrations: LoadedMigrations | undefined;
+
+function readLoadedMigrations(folder: string): LoadedMigrations {
+  const journal = JSON.parse(readFileSync(`${folder}/meta/_journal.json`, "utf8")) as {
     entries: { tag: string; when: number }[];
   };
-  const files = readMigrationFiles({ migrationsFolder });
-  return journal.entries.map((e, i) => ({ tag: e.tag, when: e.when, hash: files[i]?.hash ?? "" }));
+  const files = readMigrationFiles({ migrationsFolder: folder });
+  return {
+    known: journal.entries.map((e, i) => ({ tag: e.tag, when: e.when, hash: files[i]?.hash ?? "" })),
+    files,
+  };
+}
+
+/** Reads the journal and SQL migration files once, returning both guard metadata and Drizzle's migration list. */
+export function loadMigrations(migrationsFolder: string): LoadedMigrations {
+  if (migrationsFolder === BUNDLED_MIGRATIONS_FOLDER) {
+    if (!bundledMigrations) bundledMigrations = readLoadedMigrations(migrationsFolder);
+    return bundledMigrations;
+  }
+  return readLoadedMigrations(migrationsFolder);
+}
+
+/** This build's migrations, with drizzle's own hashing (sha256 of the SQL file). */
+export function knownMigrations(migrationsFolder: string): KnownMigration[] {
+  return [...loadMigrations(migrationsFolder).known];
 }
 
 /** Migrations recorded in `drizzle.__drizzle_migrations` (none on a fresh database). */
 export async function appliedMigrations(db: Database): Promise<AppliedMigration[]> {
-  const exists = (await db.execute(sql`select to_regclass('drizzle.__drizzle_migrations') as t`)) as unknown;
-  const rows = (Array.isArray(exists) ? exists : (exists as { rows: { t: unknown }[] }).rows) as { t: unknown }[];
-  if (!rows[0]?.t) return [];
-  const result = (await db.execute(
-    sql`select hash, created_at from drizzle.__drizzle_migrations order by created_at, id`,
-  )) as unknown;
+  let result: unknown;
+  try {
+    result = await db.execute(sql`select hash, created_at from drizzle.__drizzle_migrations order by created_at, id`);
+  } catch (error) {
+    if (isUndefinedTable(error)) return [];
+    throw error;
+  }
   const list = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as {
     hash: string;
     created_at: string | number;
@@ -117,7 +161,14 @@ export async function appliedMigrations(db: Database): Promise<AppliedMigration[
 }
 
 /** Boot guard: throws (before anything is migrated) when the database and this build disagree. */
-export async function assertMigrationsMatch(db: Database, migrationsFolder: string) {
-  const problem = migrationMismatch(await appliedMigrations(db), knownMigrations(migrationsFolder));
+export async function assertMigrationsMatch(
+  db: Database,
+  migrationsFolder: string,
+  preloaded?: LoadedMigrations,
+): Promise<AppliedMigration[]> {
+  const applied = await appliedMigrations(db);
+  const known = preloaded ? preloaded.known : loadMigrations(migrationsFolder).known;
+  const problem = migrationMismatch(applied, known);
   if (problem) throw new MigrationMismatchError(problem.message, problem.kind);
+  return applied;
 }
