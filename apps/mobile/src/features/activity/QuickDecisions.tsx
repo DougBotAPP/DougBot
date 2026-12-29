@@ -1,7 +1,7 @@
 import { errorText } from "@dougbot/client/lib/errors";
 import { roundWords, useDecisionRound } from "@dougbot/client/lib/use-decision-round";
 import { useIsFocused } from "expo-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button, Icon, Segmented, Sheet, Text } from "@/ui";
@@ -16,6 +16,15 @@ export function QuickDecisions({ compact = false, meetingOnly = false }: { compa
   const userId = useMeId();
   if (!userId) return null;
   return <Round key={`${orgId}:${userId}`} orgId={orgId} userId={userId} compact={compact} meetingOnly={meetingOnly} />;
+}
+
+/** Subscribes to the shared 30 s clock only while the host screen is focused (stops off-screen Home/tab re-renders). */
+function NowTick({ onTick }: { onTick: (now: number) => void }) {
+  const now = useNow();
+  useEffect(() => {
+    onTick(now);
+  }, [now, onTick]);
+  return null;
 }
 
 function Round({
@@ -33,12 +42,17 @@ function Round({
   const focused = useIsFocused();
   const colors = useColors();
   const dir = useDirectory();
-  const round = useDecisionRound(orgId, userId, useNow());
+  const [now, setNow] = useState(() => Date.now());
+  const onTick = useCallback((next: number) => setNow((was) => (next > was ? next : was)), []);
+  const round = useDecisionRound(orgId, userId, now);
   const { current, session, busy } = round;
-  if (!session && (!round.available || (meetingOnly && !round.meeting))) return null;
+  if (!session && (!round.available || (meetingOnly && !round.meeting))) {
+    return focused && round.available ? <NowTick onTick={onTick} /> : null;
+  }
   const words = roundWords(t, i18n.language, round, (id) => dir.anyAgent(id)?.name);
   return (
     <View style={[styles.invite, !compact && styles.inset]}>
+      {focused ? <NowTick onTick={onTick} /> : null}
       {words.meeting ? (
         <Text variant="footnote" tone="muted">
           {words.meeting}

@@ -1,5 +1,4 @@
 import {
-  AGENT_ARROW,
   CURSOR_IDLE_MS,
   CURSOR_REST_OPACITY,
   type CursorSpot,
@@ -20,7 +19,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { G, Path, Rect } from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 import { motion, useReducedMotion } from "@/ui";
 import { usePane } from "@/ui/pane";
 import { AgentFace } from "../../shared/Face";
@@ -52,12 +51,10 @@ const FADE_MS = 600;
 const PAPER = "#ffffff";
 const INK = "#111111";
 const SHADOW = "#0a1428";
-/** Points per pixel of an agent's arrow, and its hard shadow's offset in pixels. */
+/** Points per unit of the arrow's 8 × 12 box, and its hard shadow's offset in units (matching `AgentPointer`). */
 const CELL = 2;
 const DROP = 0.75;
-const PIXELS = AGENT_ARROW.flatMap((row, y) =>
-  [...row].flatMap((c, x) => (c === "." ? [] : [{ x, y, edge: c === "X" }])),
-);
+const AGENT_ARROW_PATH = "M0.5 0.5 L0.5 10 L2.7 8 L4.4 11.6 L5.8 11 L4.1 7.4 L7.4 7.4 Z";
 
 export const LivePointer = memo(function LivePointer({ user, name, tint, at, view }: LivePointerProps) {
   const reduced = useReducedMotion();
@@ -170,18 +167,14 @@ const PersonArrow = memo(function PersonArrow({ tint }: { tint: string }) {
   );
 });
 
-/** An agent's pointer: its pixel arrow in its deep tone with a hard shadow, as on its computer. */
+/** An agent's pointer: 2 `<Path>` elements (shadow + body) matching `AgentPointer`, replacing 112 `<Rect>` views. */
 const PixelArrow = memo(function PixelArrow({ deep }: { deep: string }) {
   return (
     <Svg width={(8 + DROP) * CELL} height={(12 + DROP) * CELL} viewBox={`0 0 ${8 + DROP} ${12 + DROP}`}>
-      <G opacity={0.38}>
-        {PIXELS.map((c) => (
-          <Rect key={`s${c.x}-${c.y}`} x={c.x + DROP} y={c.y + DROP} width={1.02} height={1.02} fill={SHADOW} />
-        ))}
+      <G opacity={0.38} transform={`translate(${DROP} ${DROP})`}>
+        <Path d={AGENT_ARROW_PATH} fill={SHADOW} />
       </G>
-      {PIXELS.map((c) => (
-        <Rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width={1.02} height={1.02} fill={c.edge ? PAPER : deep} />
-      ))}
+      <Path d={AGENT_ARROW_PATH} fill={deep} stroke={PAPER} strokeWidth={0.7} strokeLinejoin="round" />
     </Svg>
   );
 });

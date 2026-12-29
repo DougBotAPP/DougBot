@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import { useOrgMaybe } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { followLiveActivities, liveActivitiesChanged } from "./follow";
+import { isLiveActivityEvent } from "./logic";
 
 export { leaveFaces, liveAgentColor, liveAgentOf } from "./face";
 export { startLiveActivity } from "./follow";
-export { startsLiveActivity } from "./logic";
+export { isLiveActivityEvent, startsLiveActivity } from "./logic";
 
 /**
  * The person's Live Activities while the app runs (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): the app
@@ -29,5 +30,11 @@ export function useLiveActivities() {
     if (!ready) return;
     return followLiveActivities({ api: () => apiRef.current, locale: () => localeRef.current, queryClient: () => qc });
   }, [ready, qc]);
-  useEffect(() => connection?.onUserEvent(() => liveActivitiesChanged()), [connection]);
+  useEffect(
+    () =>
+      connection?.onUserEvent((event) => {
+        if (isLiveActivityEvent(event.type)) liveActivitiesChanged();
+      }),
+    [connection],
+  );
 }

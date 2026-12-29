@@ -1,6 +1,7 @@
 import type { StickerLook, StickerMood } from "@dougbot/ui/agent/stickers";
+import { Image as ExpoImage } from "expo-image";
 import { createContext, memo, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { View } from "react-native";
+import { PixelRatio, Platform, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -12,11 +13,22 @@ import Animated, {
 import { SvgXml } from "react-native-svg";
 import { botDoAgente, svgDoBot } from "@/brand/bots";
 import type { DougBotEstado, DougBotOlhar } from "@/brand/dougbot-avatar.js";
+import { useAppInFront } from "@/ui/motion/light";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import {
+  avatarPixelSize,
+  cachedAvatarSource,
+  createLruCache,
+  peekBotAvatarUri,
+  rasterizeBotAvatarUri,
+} from "./bot-bitmap-cache";
 import { frameClock } from "./clock";
 import { useLivePaused } from "./live";
 import type { AgentLookInput } from "./looks";
 import type { StickerStage } from "./sticker-stage";
+
+/** Bounded cache of sticker SVG strings keyed by visual properties so repeated stickers reuse one XML payload. */
+const stickerSvgCache = createLruCache<string, string>(64);
 
 /** The stage of the list the stickers are in (none: they stand still). */
 export const StickerStageContext = createContext<StickerStage | null>(null);
@@ -71,8 +83,11 @@ function StickerCanvasView({
 }) {
   const reduced = useReducedMotion();
   const paused = useLivePaused();
+  const appActive = useAppInFront();
   const { scheme } = useTheme();
-  const id = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const rawId = useId();
+  // On native, each SvgXml parses its own document so a fixed id lets identical stickers share cached XML & bitmaps.
+  const scopeId = Platform.OS === "web" ? `s${rawId.replace(/[^a-zA-Z0-9]/g, "")}` : "st";
   const [shownAt] = useState(() => frameClock.time());
   const start = from ?? shownAt;
   const m = MOODS[mood] ?? MOODS.wave;
@@ -95,18 +110,50 @@ function StickerCanvasView({
       ),
     [named, look.name, look.handle, look.role, look.id, look.shape, look.color, look.eyes, look.accessory, seed],
   );
-  const xml = useMemo(
+  const brilho = scheme === "dark" && size >= 44;
+  const stickerKey = useMemo(
     () =>
-      svgDoBot({
-        ...bot,
-        estado: m.estado,
-        ...(bot.bot === "doug" ? { olhar: m.olhar } : {}),
-        tamanho: size,
-        brilho: scheme === "dark" && size >= 44,
-        id,
-      }),
-    [bot, m.estado, m.olhar, size, scheme, id],
+      [
+        "stk",
+        bot.bot ?? "",
+        bot.forma ?? "",
+        bot.figura ?? "",
+        bot.cor ?? "",
+        bot.olhos ?? "",
+        bot.acessorio ?? "",
+        bot.material ?? "",
+        bot.materialDoKit ?? "",
+        m.estado,
+        bot.bot === "doug" ? m.olhar : "",
+        size,
+        brilho ? 1 : 0,
+      ].join("|"),
+    [bot, m.estado, m.olhar, size, brilho],
   );
+  const xml = useMemo(() => {
+    const cacheKey = `${stickerKey}|${scopeId}`;
+    const hit = stickerSvgCache.get(cacheKey);
+    if (hit !== undefined) return hit;
+    const built = svgDoBot({
+      ...bot,
+      estado: m.estado,
+      ...(bot.bot === "doug" ? { olhar: m.olhar } : {}),
+      tamanho: size,
+      brilho,
+      id: scopeId,
+    });
+    stickerSvgCache.set(cacheKey, built);
+    return built;
+  }, [stickerKey, scopeId, bot, m.estado, m.olhar, size, brilho]);
+
+  const bitmapUri = useMemo(() => {
+    if (Platform.OS !== "android") return null;
+    const px = avatarPixelSize(size, PixelRatio.get());
+    const bitmapKey = `${stickerKey}|${px}`;
+    const hit = peekBotAvatarUri(bitmapKey);
+    if (hit !== undefined) return hit;
+    return rasterizeBotAvatarUri(bitmapKey, xml, px);
+  }, [stickerKey, size, xml]);
 
   // How many loops are left of a play-once (none once it is over); `undefined` loops for as long as it is live.
   const loops = useMemo(() => {
@@ -114,7 +161,7 @@ function StickerCanvasView({
     const left = start + playFor - frameClock.time();
     return left <= 0 ? 0 : Math.max(1, Math.round((left * 1000) / m.ms));
   }, [playFor, start, m.ms]);
-  const moving = live && !reduced && !paused && loops !== 0;
+  const moving = live && !reduced && !paused && appActive && loops !== 0;
 
   const p = useSharedValue(0);
   useEffect(() => {
@@ -155,7 +202,18 @@ function StickerCanvasView({
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <Animated.View style={[{ width: size, height: size, transformOrigin: "50% 90%" }, motion]}>
-        <SvgXml xml={xml} width={size} height={size} />
+        {bitmapUri ? (
+          <ExpoImage
+            source={cachedAvatarSource(bitmapUri)}
+            recyclingKey={stickerKey}
+            cachePolicy="memory"
+            transition={0}
+            contentFit="contain"
+            style={{ width: size, height: size }}
+          />
+        ) : (
+          <SvgXml xml={xml} width={size} height={size} />
+        )}
       </Animated.View>
     </View>
   );

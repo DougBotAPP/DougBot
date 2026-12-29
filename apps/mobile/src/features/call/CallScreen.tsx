@@ -230,11 +230,17 @@ function RoomView({ call, active }: { call: PhoneRoom; active: ActiveCall }) {
   );
 }
 
+/** Isolated 1 Hz timer leaf so `AgentView` (Stage, VoiceOrb, VoiceWave, AgentFaces) does not re-render every second. */
+function ElapsedText({ startedAt }: { startedAt: number }) {
+  const { t } = useTranslation();
+  const now = useTick();
+  return <>{t("mobile.vidro.chat.liveSince", { time: elapsedText(startedAt, now) })}</>;
+}
+
 function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall }) {
   const { t, i18n } = useTranslation();
   const calls = useCalls();
   const s = useAgentCallState(call);
-  const now = useTick();
   const dir = useDirectory();
   const name = dir.nameOf({ type: "agent", id: call.agentId });
   const hasStage = s.screenOn || s.stageWork !== null;
@@ -242,7 +248,7 @@ function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall 
     <AgentCallView
       name={active.title || name}
       face={(size) => <AgentFace agentId={call.agentId} size={size} mode={s.level > 0.1 ? "run" : "idle"} />}
-      since={elapsedText(s.startedAt, now)}
+      since={<ElapsedText startedAt={s.startedAt} />}
       connecting={s.phase === "connecting"}
       failed={s.phase === "failed" ? errorText(t, s.error, i18n.language) : null}
       level={s.level}

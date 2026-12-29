@@ -1,11 +1,11 @@
 import type { ArtifactContent, ArtifactDetail } from "@dougbot/client";
-import { documentStart, parseDelimited, patchCounts } from "@dougbot/client/lib/artifacts";
+import { documentStart, parseDelimited } from "@dougbot/client/lib/artifacts";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
@@ -17,7 +17,15 @@ import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
 import { glassSurface, MONO } from "../shared/parts";
 import { useFileActions } from "./actions";
-import { encodeFileList, extensionOf, fileInfo } from "./logic";
+import {
+  type DiffCountsSummary,
+  type DiffFileSummary,
+  encodeFileList,
+  extensionOf,
+  fileInfo,
+  firstLines,
+  summarizeDiffFiles,
+} from "./logic";
 import { useLightPicture } from "./source";
 
 /**
@@ -66,7 +74,9 @@ export interface TileFile {
   title: string;
 }
 
-export function AttachmentTile({
+export { type DiffCountsSummary, type DiffFileSummary, firstLines, summarizeDiffFiles };
+
+export const AttachmentTile = memo(function AttachmentTile({
   file,
   detail,
   failed = false,
@@ -90,8 +100,10 @@ export function AttachmentTile({
   const c = useColors();
   const { scheme } = useTheme();
   const simple = useSimpleMode();
-  const info = detail ? fileInfo(detail) : null;
+  const info = useMemo(() => (detail ? fileInfo(detail) : null), [detail]);
   const content = detail?.content;
+  const diffFiles = content?.kind === "diff" ? content.files : null;
+  const diffSummary = useMemo(() => (diffFiles ? summarizeDiffFiles(diffFiles, COVER_FILES) : null), [diffFiles]);
   const name = detail?.kind === "file" ? info?.name || file.title : detail?.title || file.title;
   const picture = info ? info.view === "image" : seen;
   // A preview that fails or keeps loading past its time gives way to the file's row, which opens the file: never a
@@ -104,7 +116,7 @@ export function AttachmentTile({
       : gaveWay
         ? ext
         : t("mobile.common.loading")
-    : metaOf(t, detail, i18n.language || "en");
+    : metaOf(t, detail, i18n.language || "en", diffSummary?.total);
   const icon: IconName =
     !content || content.kind === "file" ? (picture ? "image" : fileIconOf(info?.type)) : KIND_ICON[content.kind];
   // Without its details (they never came), the file screen and the picture viewer load the file by its id themselves.
@@ -186,7 +198,13 @@ export function AttachmentTile({
             {failed ? <TypeCover icon="file" label={extensionOf(file.title).toUpperCase()} /> : null}
           </View>
         ) : (
-          <Cover detail={detail} fileId={file.id} width={width} height={single ? 150 : 104} />
+          <Cover
+            detail={detail}
+            fileId={file.id}
+            width={width}
+            height={single ? 150 : 104}
+            diffCoverFiles={diffSummary?.coverFiles}
+          />
         )}
       </View>
       {picture ? null : (
@@ -204,7 +222,7 @@ export function AttachmentTile({
       )}
     </Pressable>
   );
-}
+});
 
 function fileIconOf(type: string | undefined): IconName {
   switch (type) {
@@ -230,7 +248,7 @@ function fileIconOf(type: string | undefined): IconName {
 }
 
 /** Under a tile's name: its kind and how big it is ("Tabela · 15 linhas", "2 arquivos · +58 −31", "PDF · 1,2 MB"). */
-function metaOf(t: TFunction, detail: ArtifactDetail, locale: string) {
+function metaOf(t: TFunction, detail: ArtifactDetail, locale: string, diffTotal?: { added: number; removed: number }) {
   const content = detail.content;
   if (content.kind === "file") {
     const ext = extensionOf(content.name || detail.title).toUpperCase();
@@ -245,27 +263,24 @@ function metaOf(t: TFunction, detail: ArtifactDetail, locale: string) {
   if (content.kind === "slides") return `${kind} · ${t("mobile.live.card.slides", { count: content.preview.count })}`;
   if (content.kind === "canvas") return kind;
   if (content.kind === "diff") {
-    const total = { added: 0, removed: 0 };
-    for (const f of content.files) {
-      const n = patchCounts(f.patch);
-      total.added += n.added;
-      total.removed += n.removed;
-    }
+    const total = diffTotal ?? summarizeDiffFiles(content.files, COVER_FILES).total;
     return `${t("artifacts.files", { count: content.files.length })} · ${t("artifacts.counts", total)}`;
   }
   return `${kind} · ${t("artifacts.version", { version: detail.shownVersion })}`;
 }
 
-function Cover({
+const Cover = memo(function Cover({
   detail,
   fileId,
   width,
   height,
+  diffCoverFiles,
 }: {
   detail: ArtifactDetail;
   fileId: string;
   width: number;
   height: number;
+  diffCoverFiles?: DiffFileSummary[] | undefined;
 }) {
   const content = detail.content;
   switch (content.kind) {
@@ -274,11 +289,11 @@ function Cover({
     case "canvas":
       return <LiveCover content={content} width={width} height={height} />;
     case "document":
-      return <TextCover markdown={documentStart(content.markdown, COVER_CHARS)} />;
+      return <DocumentCover markdown={content.markdown} />;
     case "table":
       return <TableCover columns={content.columns} rows={content.rows} />;
     case "diff":
-      return <FilesCover files={content.files} />;
+      return <FilesCover files={diffCoverFiles ?? summarizeDiffFiles(content.files, COVER_FILES).coverFiles} />;
     case "file": {
       const info = fileInfo(detail);
       if (info.view === "image") return <PictureCover fileId={fileId} version={detail.shownVersion} />;
@@ -286,10 +301,9 @@ function Cover({
       const text = content.text;
       if (text?.trim()) {
         if (ext === "csv" || ext === "tsv") {
-          const [head = [], ...rows] = parseDelimited(text, ext === "tsv" ? "\t" : ",", COVER_ROWS + 1);
-          return <TableCover columns={head} rows={rows} />;
+          return <DelimitedCover text={text} sep={ext === "tsv" ? "\t" : ","} />;
         }
-        if (info.view === "markdown") return <TextCover markdown={documentStart(text, COVER_CHARS)} />;
+        if (info.view === "markdown") return <DocumentCover markdown={text} />;
         return <LinesCover text={text} code={CODE_EXT.has(ext)} />;
       }
       return <TypeCover icon={fileIconOf(info.type)} label={ext.toUpperCase()} />;
@@ -298,13 +312,27 @@ function Cover({
       // A diagram or a page draws only in the file screen (a web view): here its kind's icon.
       return <TypeCover icon={KIND_ICON[content.kind]} label="" />;
   }
-}
+});
 
 /** Fades a cover's text out at its foot. */
-function Fade() {
+const Fade = memo(function Fade() {
   const c = useColors();
-  return <LinearGradient pointerEvents="none" colors={[`${c.raised}00`, c.raised]} style={styles.fade} />;
-}
+  const colors = useMemo(() => [`${c.raised}00`, c.raised] as const, [c.raised]);
+  return <LinearGradient pointerEvents="none" colors={colors} style={styles.fade} />;
+});
+
+const DocumentCover = memo(function DocumentCover({ markdown }: { markdown: string }) {
+  const preview = useMemo(() => documentStart(markdown, COVER_CHARS), [markdown]);
+  return <TextCover markdown={preview} />;
+});
+
+const DelimitedCover = memo(function DelimitedCover({ text, sep }: { text: string; sep: "," | "\t" }) {
+  const [head, rows] = useMemo(() => {
+    const [first = [], ...rest] = parseDelimited(text, sep, COVER_ROWS + 1);
+    return [first, rest] as const;
+  }, [text, sep]);
+  return <TableCover columns={head} rows={rows} />;
+});
 
 function TextCover({ markdown }: { markdown: string }) {
   return (
@@ -315,17 +343,16 @@ function TextCover({ markdown }: { markdown: string }) {
   );
 }
 
-function LinesCover({ text, code }: { text: string; code: boolean }) {
+const LinesCover = memo(function LinesCover({ text, code }: { text: string; code: boolean }) {
   const c = useColors();
+  const preview = useMemo(() => firstLines(text, COVER_LINES), [text]);
   return (
     <View style={styles.pad}>
-      <RNText style={[code ? styles.code : styles.lines, { color: c.ink2 }]}>
-        {text.split("\n").slice(0, COVER_LINES).join("\n")}
-      </RNText>
+      <RNText style={[code ? styles.code : styles.lines, { color: c.ink2 }]}>{preview}</RNText>
       <Fade />
     </View>
   );
-}
+});
 
 function TableCover({ columns, rows }: { columns: string[]; rows: string[][] }) {
   const c = useColors();
@@ -362,25 +389,22 @@ function TableCover({ columns, rows }: { columns: string[]; rows: string[][] }) 
   );
 }
 
-function FilesCover({ files }: { files: { path: string; patch: string }[] }) {
+const FilesCover = memo(function FilesCover({ files }: { files: readonly DiffFileSummary[] }) {
   const c = useColors();
   return (
     <View>
-      {files.slice(0, COVER_FILES).map((f) => {
-        const n = patchCounts(f.patch);
-        return (
-          <View key={f.path} style={[styles.row, styles.fileRow, { borderBottomColor: c.line }]}>
-            <RNText numberOfLines={1} ellipsizeMode="head" style={[styles.path, { color: c.ink2 }]}>
-              {f.path}
-            </RNText>
-            <RNText style={[styles.count, { color: c.ok }]}>+{n.added}</RNText>
-            <RNText style={[styles.count, { color: c.danger }]}>−{n.removed}</RNText>
-          </View>
-        );
-      })}
+      {files.map((f) => (
+        <View key={f.path} style={[styles.row, styles.fileRow, { borderBottomColor: c.line }]}>
+          <RNText numberOfLines={1} ellipsizeMode="head" style={[styles.path, { color: c.ink2 }]}>
+            {f.path}
+          </RNText>
+          <RNText style={[styles.count, { color: c.ok }]}>+{f.added}</RNText>
+          <RNText style={[styles.count, { color: c.danger }]}>−{f.removed}</RNText>
+        </View>
+      ))}
     </View>
   );
-}
+});
 
 function PictureCover({ fileId, version }: { fileId: string; version: number }) {
   const orgId = useOrgId();

@@ -121,8 +121,8 @@ export function AgentCallView({
 }: {
   name: string;
   face: (size: number) => ReactNode;
-  /** "0:48" since it started; empty while it rings. */
-  since: string;
+  /** "0:48" since it started (or an isolated ticking leaf); empty while it rings. */
+  since: ReactNode;
   connecting: boolean;
   /** The reason it failed, said under the name. */
   failed: string | null;
@@ -248,7 +248,7 @@ export function AgentCallView({
           ) : null}
           {since && !connecting && !failed ? (
             <Text variant="caption" style={[styles.center, styles.since, { color: ink.ink3 }]}>
-              {t("mobile.vidro.chat.liveSince", { time: since })}
+              {typeof since === "string" ? t("mobile.vidro.chat.liveSince", { time: since }) : since}
             </Text>
           ) : null}
         </View>

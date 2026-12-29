@@ -2,7 +2,7 @@ import { type PendingReturn, useCancelFollowUp, useFollowUps } from "@dougbot/cl
 import { returnClock, returnFaces, returnSentence, returnsHere, returnWhen } from "@dougbot/client/lib/agent-work";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -24,13 +24,25 @@ export function useReturnsHere(channelId: string, threadId: string | null) {
   return returnsHere(useFollowUps(useOrgId(), channelId).data, threadId);
 }
 
+/** Rounds and deduplicates layout widths so sub-pixel jitter does not trigger cascading re-renders. */
+export function roundLayoutWidth(prev: number, next: number): number {
+  const rounded = Math.round(next);
+  return prev === rounded ? prev : rounded;
+}
+
 /**
  * The dock's line at rest, in the working line's slot while nobody works here (the web's resting bar): 28 points,
  * bare, up to three faces (one per agent), the clock (the amber wait mark when it waits on the reader's answer),
  * "Ada retorna às 00:32", her words after " · " only when they fit whole beside it, "+1", then ⋯. The whole line
  * opens the Retornos sheet.
  */
-export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOpen: () => void }) {
+export const ReturnLine = memo(function ReturnLine({
+  returns,
+  onOpen,
+}: {
+  returns: PendingReturn[];
+  onOpen: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const { colors: c } = useTheme();
@@ -82,7 +94,10 @@ export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOp
             ))}
           </View>
           {first.held ? <WaitMark size={8} /> : <Icon name="clock" size={14} color={c.faint} />}
-          <View style={styles.words} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+          <View
+            style={styles.words}
+            onLayout={about ? (e) => setRoom((was) => roundLayoutWidth(was, e.nativeEvent.layout.width)) : undefined}
+          >
             {/* The name gives way ("…"), never the time after it. */}
             <View style={styles.said}>{pieces}</View>
             {shows ? (
@@ -92,29 +107,32 @@ export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOp
               </Text>
             ) : null}
             {/*
-              The sentence's and her words' own widths, unseen. The row above shrinks the name to make room, so its
-              width would keep her words in once they showed, cutting the name instead.
+              The sentence's and her words' own widths, unseen. Only mounted when `about` is non-empty (when empty,
+              `shows` is always false). The row above shrinks the name to make room, so its width would keep her words
+              in once they showed, cutting the name instead.
             */}
-            <View
-              style={[styles.said, styles.measure]}
-              importantForAccessibility="no-hide-descendants"
-              accessibilityElementsHidden
-              onLayout={(e) => setSaid(e.nativeEvent.layout.width)}
-            >
-              {pieces}
-            </View>
             {about ? (
-              <Text
-                variant="caption"
-                numberOfLines={1}
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={styles.measure}
-                importantForAccessibility="no-hide-descendants"
-                accessibilityElementsHidden
-                onLayout={(e) => setAboutWidth(e.nativeEvent.layout.width)}
-              >
-                {about}
-              </Text>
+              <>
+                <View
+                  style={[styles.said, styles.measure]}
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                  onLayout={(e) => setSaid((was) => roundLayoutWidth(was, e.nativeEvent.layout.width))}
+                >
+                  {pieces}
+                </View>
+                <Text
+                  variant="caption"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={styles.measure}
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                  onLayout={(e) => setAboutWidth((was) => roundLayoutWidth(was, e.nativeEvent.layout.width))}
+                >
+                  {about}
+                </Text>
+              </>
             ) : null}
           </View>
           {more ? (
@@ -129,7 +147,7 @@ export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOp
       </Animated.View>
     </View>
   );
-}
+});
 
 /**
  * "Retornos": the returns here, the soonest first, as the pins' sheet builds them: her face, her name, her words whole

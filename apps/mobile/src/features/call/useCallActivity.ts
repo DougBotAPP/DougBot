@@ -5,7 +5,10 @@ import { leaveFaces, liveAgentColor, liveAgentOf } from "../live-activity/face";
 import { useDirectory } from "../shared/hooks";
 import { talkEntry } from "../shortcuts/native";
 import type { ActiveCall } from "./CallProvider";
+import { type CallActivitySnapshot, sameCallActivityState } from "./logic";
 import { voiceState } from "./voice-look";
+
+export { type CallActivitySnapshot, sameCallActivityState };
 
 /**
  * A call with an agent on the lock screen and in the Dynamic Island (docs/adr/doug-0126-talk-from-the-button.md): it
@@ -20,7 +23,7 @@ export function useCallActivity(current: ActiveCall | null, hangUp: () => void) 
   latest.current = { t, dir, hangUp };
   useEffect(() => {
     if (!call) return;
-    const read = () => {
+    const read = (): CallActivitySnapshot => {
       const s = call.getState();
       const phase = voiceState({
         connecting: s.phase === "connecting",
@@ -31,7 +34,7 @@ export function useCallActivity(current: ActiveCall | null, hangUp: () => void) 
       });
       return { line: latest.current.t(`mobile.shortcuts.bar.${phase}`), phase, muted: !s.micOn };
     };
-    let said = "";
+    let said: CallActivitySnapshot | null = null;
     let alive = true;
     const known = latest.current.dir.agentById.get(call.agentId);
     const agent = known ? liveAgentOf(known) : { name: title, handle: "", id: call.agentId };
@@ -44,9 +47,8 @@ export function useCallActivity(current: ActiveCall | null, hangUp: () => void) 
       const s = call.getState().phase;
       if (s === "ended" || s === "failed") return talkEntry.callEnd();
       const now = read();
-      const key = JSON.stringify(now);
-      if (key === said) return;
-      said = key;
+      if (sameCallActivityState(said, now)) return;
+      said = now;
       talkEntry.callUpdate(now);
     });
     const actions = talkEntry.onCallAction(({ action }) => {

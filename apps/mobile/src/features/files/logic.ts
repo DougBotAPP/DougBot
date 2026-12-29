@@ -1,4 +1,5 @@
 import type { ArtifactDetail, ArtifactKind } from "@dougbot/client";
+import { patchCounts } from "@dougbot/client/lib/artifacts";
 import { fileIcon, previewKind, previewType } from "@dougbot/client/lib/files";
 import { filePath } from "@dougbot/client/lib/message-links";
 import { opensLive } from "../live-files/routes";
@@ -379,4 +380,51 @@ export function generationFacts(
     { key: "cost", value: g.credits },
   ];
   return facts.filter((f): f is { key: typeof f.key; value: string | number } => f.value !== null);
+}
+
+export interface DiffFileSummary {
+  path: string;
+  added: number;
+  removed: number;
+}
+
+export interface DiffCountsSummary {
+  total: { added: number; removed: number };
+  coverFiles: DiffFileSummary[];
+}
+
+/**
+ * Returns at most the first `maxLines` lines of `text` via an O(`maxLines`) newline scan, avoiding splitting an entire
+ * multi-megabyte log/text attachment into tens of thousands of strings just to draw a 10-line tile cover.
+ */
+export function firstLines(text: string, maxLines = 10): string {
+  if (maxLines <= 0 || !text) return "";
+  let end = -1;
+  let lines = 0;
+  while (lines < maxLines) {
+    const nl = text.indexOf("\n", end + 1);
+    if (nl === -1) return text;
+    end = nl;
+    lines += 1;
+  }
+  return text.slice(0, end);
+}
+
+/** Computes total + per-cover-file diff line counts in a single pass over `files`. */
+export function summarizeDiffFiles(
+  files: readonly { path: string; patch: string }[],
+  coverLimit = 3,
+): DiffCountsSummary {
+  let added = 0;
+  let removed = 0;
+  const coverFiles: DiffFileSummary[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (!f) continue;
+    const n = patchCounts(f.patch);
+    added += n.added;
+    removed += n.removed;
+    if (i < coverLimit) coverFiles.push({ path: f.path, added: n.added, removed: n.removed });
+  }
+  return { total: { added, removed }, coverFiles };
 }

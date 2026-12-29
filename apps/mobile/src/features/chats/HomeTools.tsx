@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, Text, useTheme } from "@/ui";
@@ -8,7 +8,7 @@ import { useColors } from "../shared/hooks";
 import { MentionCount } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { WhatsAppMark } from "../whatsapp/look";
-import { AllSheet, openTool, useAllTools } from "./AllSheet";
+import { AllSheet, openTool, type ToolShown, useAllTools } from "./AllSheet";
 import { waitingBehind } from "./all-tools";
 
 export { WhatsAppMark };
@@ -32,12 +32,20 @@ const GLYPH = 21;
  * taking the places of the ones this workspace lacks. "Mais" opens "Tudo": every tool, Buscar, and what to create
  * (the bar keeps no "+"). Threads aren't a tool: work is in Tarefas, missions included (ADR doug-0018).
  */
-export function HomeTools() {
+export const HomeTools = memo(function HomeTools() {
   const { t } = useTranslation();
   const sheet = useSheet();
   const { tools, front, counts } = useAllTools({ whatsappCount: true });
-  const shown = front.flatMap((key) => tools.filter((tool) => tool.key === key));
-  const waiting = waitingBehind(tools, front, counts);
+  const shown = useMemo(() => {
+    const byKey = new Map(tools.map((tool) => [tool.key, tool]));
+    const out: ToolShown[] = [];
+    for (const key of front) {
+      const tool = byKey.get(key);
+      if (tool) out.push(tool);
+    }
+    return out;
+  }, [tools, front]);
+  const waiting = useMemo(() => waitingBehind(tools, front, counts), [tools, front, counts]);
   return (
     <View style={styles.row} accessibilityLabel={t("mobile.homeTools.title")}>
       {shown.map((tool) => (
@@ -59,9 +67,9 @@ export function HomeTools() {
       />
     </View>
   );
-}
+});
 
-export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void }) {
+export const ToolTile = memo(function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void }) {
   const c = useColors();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
@@ -86,7 +94,7 @@ export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void })
       </Text>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Room above and below: the plates' hairline and shadow are never cut.

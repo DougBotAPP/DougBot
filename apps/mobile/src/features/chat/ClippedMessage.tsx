@@ -1,7 +1,17 @@
 import { fullMessagesOf } from "@dougbot/client/lib/chat-look";
 import { clippedHeight, LONG_MESSAGE } from "@dougbot/client/lib/message-length";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  createContext,
+  memo,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -14,6 +24,73 @@ import { withOpacity } from "./turn";
 
 /** How much of the clipped words fades out at their end. */
 const FADE = 96;
+
+interface RgbaColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseColor(color: string): RgbaColor | null {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(color.trim());
+  if (hex) {
+    return {
+      r: Number.parseInt(hex[1] ?? "0", 16),
+      g: Number.parseInt(hex[2] ?? "0", 16),
+      b: Number.parseInt(hex[3] ?? "0", 16),
+      a: hex[4] ? Number.parseInt(hex[4], 16) / 255 : 1,
+    };
+  }
+  const rgba = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(color.trim());
+  if (rgba) {
+    return {
+      r: Number(rgba[1]),
+      g: Number(rgba[2]),
+      b: Number(rgba[3]),
+      a: rgba[4] === undefined ? 1 : Number(rgba[4]),
+    };
+  }
+  return null;
+}
+
+/**
+ * Composites stacked `behind` color layers bottom-to-top into a single equivalent color so clipped messages mount one
+ * `LinearGradient` instead of stacking multiple native gradient views. Returns `null` if any layer cannot be parsed.
+ */
+export function compositeBehind(behind: readonly string[]): string | null {
+  if (behind.length === 0) return null;
+  if (behind.length === 1) return behind[0] ?? null;
+  let acc: RgbaColor | null = null;
+  for (const raw of behind) {
+    const src = parseColor(raw);
+    if (!src) return null;
+    if (!acc) {
+      acc = src;
+      continue;
+    }
+    const outA: number = src.a + acc.a * (1 - src.a);
+    if (outA <= 0) {
+      acc = { r: 0, g: 0, b: 0, a: 0 };
+      continue;
+    }
+    const prev: RgbaColor = acc;
+    acc = {
+      r: (src.r * src.a + prev.r * prev.a * (1 - src.a)) / outA,
+      g: (src.g * src.a + prev.g * prev.a * (1 - src.a)) / outA,
+      b: (src.b * src.a + prev.b * prev.a * (1 - src.a)) / outA,
+      a: outA,
+    };
+  }
+  if (!acc) return null;
+  const r = Math.round(acc.r);
+  const g = Math.round(acc.g);
+  const b = Math.round(acc.b);
+  if (acc.a >= 0.999) {
+    return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  }
+  return `rgba(${r}, ${g}, ${b}, ${Number(acc.a.toFixed(3))})`;
+}
 
 /**
  * The messages opened in place on a conversation's screen, kept above the rows: its list unmounts a row that leaves
@@ -33,7 +110,7 @@ export const OpenedMessagesContext = createContext<OpenedMessages | null>(null);
  * `behind`: the colours painted behind the words, bottom layer first (a tint over the screen's colour is two), so the
  * fade ends on exactly what is there.
  */
-export function ClippedMessage({
+export const ClippedMessage = memo(function ClippedMessage({
   id,
   behind,
   ink,
@@ -76,6 +153,31 @@ export function ClippedMessage({
   useEffect(() => {
     if (tapped && words.current) AccessibilityInfo.sendAccessibilityEvent(words.current, "focus");
   }, [tapped]);
+  const fadeLayers = useMemo(() => {
+    if (shows === null) return null;
+    const flat = compositeBehind(behind);
+    return flat ? [flat] : behind;
+  }, [shows, behind]);
+  const body = (
+    <View
+      ref={words}
+      onLayout={
+        open
+          ? undefined
+          : (e) => {
+              const next = keptHeightAfter(height, e.nativeEvent.layout.height, folded);
+              if (next === null) return;
+              keepSize(sizeKey, next);
+              setHeight(next);
+            }
+      }
+    >
+      {open || lead == null ? children : lead}
+    </View>
+  );
+  // Already open from the start (e.g. `fullMessages` on or previously opened): plain View with no Animated.View or
+  // `onLayout` measurement pass.
+  if (open && !tapped) return <View>{body}</View>;
   return (
     // One tree whether it clips or not: the words never remount when their height is first known.
     <View>
@@ -89,18 +191,8 @@ export function ClippedMessage({
               : undefined
         }
       >
-        <View
-          ref={words}
-          onLayout={(e) => {
-            const next = keptHeightAfter(height, e.nativeEvent.layout.height, folded);
-            if (next === null) return;
-            keepSize(sizeKey, next);
-            setHeight(next);
-          }}
-        >
-          {open || lead == null ? children : lead}
-        </View>
-        {(shows === null ? [] : behind).map((color, i) => (
+        {body}
+        {(fadeLayers ?? []).map((color, i) => (
           <LinearGradient
             // biome-ignore lint/suspicious/noArrayIndexKey: the layers behind one text, in order
             key={i}
@@ -128,7 +220,7 @@ export function ClippedMessage({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   clip: { overflow: "hidden" },

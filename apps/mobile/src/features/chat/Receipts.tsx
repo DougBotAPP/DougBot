@@ -12,7 +12,7 @@ import {
 import { managesRoutinesOf } from "@dougbot/client/lib/audience";
 import { handedTasksOf } from "@dougbot/client/lib/issues";
 import { can } from "@dougbot/client/lib/permissions";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
@@ -29,6 +29,9 @@ import { groupStart, receiptIcon, receiptLayout, targetHref } from "./actions";
 import { DOUBLE_TAP_MS } from "./logic";
 import { useCardTop } from "./look";
 
+const EMPTY_ACTIONS: AgentAction[] = [];
+const EMPTY_ROWS: ReceiptRow[] = [];
+
 /**
  * What the agent changed with this reply (ADR 0037 round 2), on the card of the reply's tools (a hairline, the cut
  * corner): one change is a row (A); two or more are a group with "N mudanças · há X" and a row each, those of one kind
@@ -37,7 +40,7 @@ import { useCardTop } from "./look";
  * its words lists each change whole in a sheet. One undone elsewhere stays as history: struck through, with
  * "Desfeito por …".
  */
-export function Receipts({
+export const Receipts = memo(function Receipts({
   message: m,
   onTap,
   onLongPress,
@@ -52,22 +55,29 @@ export function Receipts({
   const meId = useMeId();
   const dir = useDirectory();
   const sheet = useSheetIfAny();
-  // A task the right hand handed on is its chip (`HandedTaskChips`): its agent is at work on it already.
-  const handed = new Set(handedTasksOf(m.meta).map((h) => h.issueId));
-  // A workspace change's card says what was applied and has its own Undo.
-  const onCard = actionCardOf(m.meta)?.kind === "workspace_action";
-  const list = (m.actions ?? []).filter(
-    (a) =>
-      !(a.kind === "issue.created" && handed.has(a.target.id)) &&
-      !(onCard && a.kind === "workspace.changed") &&
-      // A swapped strategy has its own card, in every mode (`StrategyCards`).
-      a.kind !== "strategy.changed",
-  );
+  const list = useMemo(() => {
+    const actions = m.actions;
+    if (!actions?.length) return EMPTY_ACTIONS;
+    // A task the right hand handed on is its chip (`HandedTaskChips`): its agent is at work on it already.
+    const handed = new Set(handedTasksOf(m.meta).map((h) => h.issueId));
+    // A workspace change's card says what was applied and has its own Undo.
+    const onCard = actionCardOf(m.meta)?.kind === "workspace_action";
+    return actions.filter(
+      (a) =>
+        !(a.kind === "issue.created" && handed.has(a.target.id)) &&
+        !(onCard && a.kind === "workspace.changed") &&
+        // A swapped strategy has its own card, in every mode (`StrategyCards`).
+        a.kind !== "strategy.changed",
+    );
+  }, [m.actions, m.meta]);
   const layout = receiptLayout(list);
+  const rows = useMemo(
+    () => (layout === "none" ? EMPTY_ROWS : receiptRows(list, t, meId ?? undefined)),
+    [layout, list, t, meId],
+  );
   // A card under the message's words: the body's card gap above it, as every card in a message.
   const cardTop = useCardTop();
   if (layout === "none") return null;
-  const rows = receiptRows(list, t, meId ?? undefined);
   const title = t("agentActions.group", { name: dir.nameOf(m.author) });
   const undoneName = (a: AgentAction) =>
     a.undoneByUserId && a.undoneByUserId === meId
@@ -137,14 +147,14 @@ export function Receipts({
       </LayoutAnimationConfig>
     </View>
   );
-}
+});
 
 /**
  * The sentence, whole ("Criei a tarefa **#23** · …"): its bold parts open their own thing when the phone has its
  * screen ("Criei as tarefas **#58**, **#59**"), as do a memory's words; a tap on the rest of its words lists each change
  * whole (`whole`), once the message's double tap can no longer be what it was.
  */
-function Sentence({
+const Sentence = memo(function Sentence({
   row,
   channelId,
   struck,
@@ -164,6 +174,7 @@ function Sentence({
   const { t } = useTranslation();
   const meId = useMeId();
   const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pieces = useMemo(() => receiptPieces(row, t, meId ?? undefined), [row, t, meId]);
   useEffect(
     () => () => {
       if (waiting.current) clearTimeout(waiting.current);
@@ -196,7 +207,7 @@ function Sentence({
       accessibilityRole={whole ? "button" : undefined}
       suppressHighlighting
     >
-      {receiptPieces(row, t, meId ?? undefined).map((p, i) => {
+      {pieces.map((p, i) => {
         if (!p.bold && !p.opens) return p.text;
         const href = p.opens ? targetHref(p.opens.target, channelId) : null;
         return (
@@ -217,7 +228,7 @@ function Sentence({
       })}
     </Text>
   );
-}
+});
 
 /** A row's changes whole, one a line, each opening its own thing where the phone has it (no tip on a phone). */
 function ChangesSheet({

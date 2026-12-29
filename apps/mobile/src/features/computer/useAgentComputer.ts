@@ -49,7 +49,7 @@ export function useAgentComputer(agentId: string, poll: number | false = false) 
     queryFn: () => api.browser.agentHandoff(orgId, agentId),
     enabled: watches,
     retry: false,
-    refetchInterval: HANDOFF_POLL_MS,
+    refetchInterval: poll ? HANDOFF_POLL_MS : false,
   });
   // A run going now, as the web says it: an active mission between its runs isn't at work on the computer.
   const working = (useWorkingRuns(orgId).data ?? []).some((r) => r.agentId === agentId && r.status === "running");

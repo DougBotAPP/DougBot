@@ -18,7 +18,7 @@ import {
   union,
   updateShape,
 } from "@dougbot/live/canvas";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -134,6 +134,49 @@ const shapeSize = (kind: CanvasShapeKind) => (kind === "rect" ? { w: 240, h: 160
 /** How long a new line is (world units). */
 const LINE_W = 240;
 
+/**
+ * Subscribes to `useLivePeers(room)` only while following a peer (`followId !== null`), isolating 10–30 Hz peer
+ * awareness updates from re-rendering the entire 900-line `LiveCanvas` tree when nobody is being followed.
+ */
+const FollowPeerSync = memo(function FollowPeerSync({
+  room,
+  fileId,
+  followId,
+  liveStatus,
+  onView,
+  onStop,
+}: {
+  room: LiveRoom;
+  fileId: string;
+  followId: number;
+  liveStatus: LiveDoc["status"];
+  onView: (view: PeerView | null) => void;
+  onStop: () => void;
+}) {
+  const { t } = useTranslation();
+  const peers = useLivePeers(room);
+  const look = usePeerLook();
+  const followed = peers.find((p) => p.clientId === followId && !p.self) ?? null;
+  const gone = followed === null && liveStatus === "live";
+  useEffect(() => {
+    if (gone) setFollowing(fileId, null);
+  }, [gone, fileId]);
+  const theirView = (followed?.state.view as PeerView | undefined) ?? null;
+  useEffect(() => {
+    onView(theirView);
+  }, [theirView, onView]);
+  useEffect(() => () => onView(null), [onView]);
+  if (!followed) return null;
+  return (
+    <HereIsland
+      who={followed.user}
+      words={t("mobile.live.here.followingName", { name: look(followed.user).name })}
+      action={t("mobile.live.here.stop")}
+      onAction={onStop}
+    />
+  );
+});
+
 function LiveCanvas({
   live,
   room,
@@ -197,15 +240,8 @@ function LiveCanvas({
   };
 
   // ── Following someone ──────────────────────────────────────────────────────────────────────────────────────────
-  const peers = useLivePeers(room);
-  const look = usePeerLook();
   const followId = useFollowing(fileId);
-  const followed = followId === null ? null : (peers.find((p) => p.clientId === followId && !p.self) ?? null);
-  const gone = followId !== null && followed === null && live.status === "live";
-  useEffect(() => {
-    if (gone) setFollowing(fileId, null);
-  }, [gone, fileId]);
-  const theirView = (followed?.state.view as PeerView | undefined) ?? null;
+  const [theirView, setTheirView] = useState<PeerView | null>(null);
   const stopFollowing = useCallback(() => {
     if (followId !== null) setFollowing(fileId, null);
   }, [followId, fileId]);
@@ -513,6 +549,14 @@ function LiveCanvas({
         : tool === "comment"
           ? t("mobile.live.canvas.commentHint")
           : null;
+  const planePen = useMemo(
+    () => ({ color: pen.color, width: PEN_WIDTHS[pen.tool][pen.size], marker: pen.tool === "marker" }),
+    [pen.color, pen.tool, pen.size],
+  );
+  const handlePin = useCallback(
+    (pin: { messageId: string }) => openTalk({ messageId: pin.messageId, selection: null }),
+    [openTalk],
+  );
   const fade = reduced ? {} : { entering: FadeIn.duration(motion.fast), exiting: FadeOut.duration(motion.fast) };
   const toggle = (next: PlaneTool) => pick(tool === next ? "select" : next);
   return (
@@ -534,11 +578,11 @@ function LiveCanvas({
           onMoved={stopFollowing}
           tool={tool}
           onDraw={draw}
-          pen={{ color: pen.color, width: PEN_WIDTHS[pen.tool][pen.size], marker: pen.tool === "marker" }}
+          pen={planePen}
           onArrow={drawArrow}
           onComment={comment}
           pins={pins}
-          onPin={(pin) => openTalk({ messageId: pin.messageId, selection: null })}
+          onPin={handlePin}
         />
         {shapes.length === 0 && tool === "select" ? (
           <View style={[styles.empty, { paddingBottom: lineRoom + DOCK_H }]} pointerEvents="none">
@@ -550,12 +594,14 @@ function LiveCanvas({
             />
           </View>
         ) : null}
-        {followed ? (
-          <HereIsland
-            who={followed.user}
-            words={t("mobile.live.here.followingName", { name: look(followed.user).name })}
-            action={t("mobile.live.here.stop")}
-            onAction={stopFollowing}
+        {followId !== null ? (
+          <FollowPeerSync
+            room={room}
+            fileId={fileId}
+            followId={followId}
+            liveStatus={live.status}
+            onView={setTheirView}
+            onStop={stopFollowing}
           />
         ) : onePicture ? (
           <Animated.View {...fade} style={styles.barAt} pointerEvents="box-none">
@@ -855,7 +901,7 @@ function BarButton({
   );
 }
 
-/** The plane's shape while the canvas opens: its dots, quiet. */
+/** Lightweight loading placeholder for the canvas (replaces 109-view 12×8 dot grid with 4 native views). */
 function CanvasBones() {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
@@ -867,15 +913,11 @@ function CanvasBones() {
       accessibilityLabel={t("live.canvas.loading")}
       accessibilityState={{ busy: true }}
     >
-      {Array.from({ length: 12 }, (_, row) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
-        <View key={row} style={styles.boneRow}>
-          {Array.from({ length: 8 }, (_, col) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
-            <View key={col} style={[styles.dot, { backgroundColor: c.line2 }]} />
-          ))}
-        </View>
-      ))}
+      <View style={[styles.boneCard, { backgroundColor: c.sunken, borderColor: c.line2 }]} />
+      <View style={styles.boneRow}>
+        <View style={[styles.boneTile, { backgroundColor: c.sunken, borderColor: c.line2 }]} />
+        <View style={[styles.boneTile, { backgroundColor: c.sunken, borderColor: c.line2 }]} />
+      </View>
     </Animated.View>
   );
 }
@@ -933,7 +975,8 @@ const styles = StyleSheet.create({
   penSizeWord: { fontWeight: "600" },
   divider: { width: StyleSheet.hairlineWidth, height: 24, marginHorizontal: 4 },
   swatch: { width: 24, height: 24, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
-  bones: { paddingTop: 24, gap: 24, alignItems: "center" },
-  boneRow: { flexDirection: "row", gap: 40 },
-  dot: { width: 3, height: 3, borderRadius: 1.5 },
+  bones: { justifyContent: "center", alignItems: "center", gap: 16, paddingHorizontal: 28 },
+  boneCard: { width: "100%", maxWidth: 280, height: 112, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  boneRow: { flexDirection: "row", gap: 16, width: "100%", maxWidth: 280 },
+  boneTile: { flex: 1, height: 76, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
 });
