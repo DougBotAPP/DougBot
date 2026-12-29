@@ -371,4 +371,23 @@ describe("pictures and tiles", () => {
     expect(asked).toEqual(["https://tile.openstreetmap.org/3/1/2.png"]);
     expect(await mapTile(tile, { ...deps, template: "off" })).toBeNull();
   });
+
+  test("tiles: concurrent cold fetches for the same tile share one upstream request", async () => {
+    const gate = Promise.withResolvers<void>();
+    let calls = 0;
+    const deps = {
+      fetch: async () => {
+        calls++;
+        await gate.promise;
+        return new Response(PNG, { headers: { "content-type": "image/png" } });
+      },
+    };
+    const tile = { z: 4, x: 5, y: 6 };
+    const pending = Promise.all(Array.from({ length: 12 }, () => mapTile(tile, deps)));
+    await Bun.sleep(5);
+    gate.resolve();
+    const results = await pending;
+    expect(calls).toBe(1);
+    expect(results.every((r) => r?.bytes.byteLength === PNG.byteLength)).toBe(true);
+  });
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   DEFAULT_VOICE_OUT,
   DEFAULT_VOICE_OUT_FEMALE,
@@ -1112,13 +1113,19 @@ export function whatsappRoutes(deps: AppDeps) {
     const got = await reaching(c, () => whatsappChatPhoto(wa, user.id, orgId, accountId, chatId));
     if (got.refused) return got.refused;
     const photo = got.value;
+    const etag = `"wa-photo-${chatId}-${bytesHash(photo.bytes)}"`;
+    const cacheControl = "private, max-age=21600";
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
+    }
     return new Response(photo.bytes, {
       headers: {
         "Content-Type": photo.mimeType,
         "Content-Length": String(photo.bytes.byteLength),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, max-age=21600",
+        "Cache-Control": cacheControl,
+        ETag: etag,
       },
     });
   });
@@ -1150,6 +1157,11 @@ export function whatsappRoutes(deps: AppDeps) {
     const got = await reaching(c, () => whatsappMessageFileOnDisk(wa, user.id, orgId, accountId, messageId, { as }));
     if (got.refused) return got.refused;
     const file = got.value;
+    const etag = `"wa-file-${messageId}-${as ?? "raw"}-${file.size}"`;
+    const cacheControl = "private, max-age=86400, immutable";
+    if (!range && ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
+    }
     const type = file.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
     const inline = INLINE_TYPES.test(type);
     const name = (file.fileName ?? `whatsapp-${messageId.slice(0, 8)}.${EXTENSIONS[type] ?? "bin"}`).replace(
@@ -1161,7 +1173,8 @@ export function whatsappRoutes(deps: AppDeps) {
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
-      "Cache-Control": "private, max-age=86400, immutable",
+      "Cache-Control": cacheControl,
+      ETag: etag,
     });
   });
 
@@ -1177,14 +1190,22 @@ export function whatsappRoutes(deps: AppDeps) {
     const got = await reaching(c, () => whatsappMessageThumb(wa, user.id, orgId, accountId, messageId));
     if (got.refused) return got.refused;
     if (!got.value) return apiError(c, 404, "not_found", "This message has no picture");
-    const body =
-      "bytes" in got.value ? new Blob([got.value.bytes as Uint8Array<ArrayBuffer>]) : Bun.file(got.value.path);
+    const thumb = got.value;
+    const size = "bytes" in thumb ? thumb.bytes.byteLength : thumb.size;
+    const kind = "bytes" in thumb ? "inline" : "disk";
+    const etag = `"wa-thumb-${messageId}-${kind}-${size}"`;
+    const cacheControl = "private, max-age=86400";
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
+    }
+    const body = "bytes" in thumb ? new Blob([thumb.bytes as Uint8Array<ArrayBuffer>]) : Bun.file(thumb.path);
     return new Response(body, {
       headers: {
         "Content-Type": "image/jpeg",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, max-age=86400",
+        "Cache-Control": cacheControl,
+        ETag: etag,
       },
     });
   });
@@ -1382,13 +1403,19 @@ export function whatsappRoutes(deps: AppDeps) {
     const allowed = wa.voiceOut && (await mayUseVoice(wa, orgId, voiceId));
     const sample = allowed ? await wa.voiceOut?.preview(voiceId, orgId).catch(() => null) : null;
     if (!sample) return apiError(c, 404, "not_found", "This voice has no sample");
+    const etag = `"voice-preview-${voiceId}-${bytesHash(sample.bytes)}"`;
+    const cacheControl = "private, max-age=86400";
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
+    }
     return new Response(sample.bytes, {
       headers: {
         "Content-Type": sample.mimeType,
         "Content-Length": String(sample.bytes.byteLength),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, max-age=86400",
+        "Cache-Control": cacheControl,
+        ETag: etag,
       },
     });
   });
@@ -2431,4 +2458,24 @@ export function whatsappRoutes(deps: AppDeps) {
   );
 
   return app;
+}
+
+const byteHashCache = new WeakMap<Uint8Array, string>();
+function bytesHash(bytes: Uint8Array): string {
+  let hash = byteHashCache.get(bytes);
+  if (!hash) {
+    hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+    byteHashCache.set(bytes, hash);
+  }
+  return hash;
+}
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
 }

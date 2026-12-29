@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BlockList, isIP } from "node:net";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { withoutTrailingSlashes } from "../../runner/install-script";
@@ -24,6 +25,10 @@ const LATEST_TTL_MS = 5 * 60_000;
 const LATEST_STALE_MS = 60 * 60_000;
 /** How long after a failed read GitHub is asked again. */
 const RETRY_MS = 60_000;
+/** How long a missing release tag (404) is remembered and the max tags kept in memory. */
+const RELEASE_TAG_MISS_TTL_MS = 60_000;
+const RELEASE_TAG_MAX = 64;
+const MIRROR_KNOWN_MAX = 512;
 /** The most a read of a list, a checksum, a signature or a manifest takes: one that hangs would hold its refresh. */
 const READ_TIMEOUT_MS = 15_000;
 const GITHUB_API = "https://api.github.com";
@@ -405,6 +410,9 @@ function releaseReader<T, K extends string>(
   const latest = new Map<K, { good?: Answer; pending?: Promise<T | null>; retryAt: number }>();
   type Answer = { at: number; value: T | null };
   let list: Catalog | null = null;
+  let listPending: Promise<Catalog> | null = null;
+  const tagCache = new Map<string, { at: number; release: GitHubRelease | null }>();
+  const tagPending = new Map<string, Promise<GitHubRelease | null>>();
   const headers = () => ({
     authorization: `Bearer ${options.token}`,
     accept: "application/vnd.github+json",
@@ -448,10 +456,53 @@ function releaseReader<T, K extends string>(
   async function releaseList(): Promise<Catalog> {
     if (options.publicCatalog) return options.publicCatalog();
     if (list && now() - list.at < LATEST_TTL_MS) return list;
+    if (listPending) return listPending;
     const at = now();
-    const releases = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
-    list = { at, releases };
-    return list;
+    listPending = getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)
+      .then((releases) => {
+        list = { at, releases: releases ?? [] };
+        return list;
+      })
+      .finally(() => {
+        listPending = null;
+      });
+    return listPending;
+  }
+
+  async function releaseByTag(tag: string): Promise<GitHubRelease | null> {
+    if (options.publicCatalog) {
+      return (await options.publicCatalog()).releases.find((entry) => entry.tag_name === tag) ?? null;
+    }
+    const t = now();
+    // Reuse the fresh release list before hitting GitHub's per-tag endpoint.
+    if (list && t - list.at < LATEST_TTL_MS) {
+      const fromList = list.releases.find((entry) => entry.tag_name === tag);
+      if (fromList) return fromList;
+    }
+    const cached = tagCache.get(tag);
+    if (cached && t - cached.at < (cached.release ? LATEST_TTL_MS : RELEASE_TAG_MISS_TTL_MS)) {
+      tagCache.delete(tag);
+      tagCache.set(tag, cached);
+      return cached.release;
+    }
+    const inflight = tagPending.get(tag);
+    if (inflight) return inflight;
+    const pending = getJson<GitHubRelease>(`/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`)
+      .then((release) => {
+        tagCache.delete(tag);
+        tagCache.set(tag, { at: now(), release });
+        while (tagCache.size > RELEASE_TAG_MAX) {
+          const oldest = tagCache.keys().next().value;
+          if (oldest === undefined) break;
+          tagCache.delete(oldest);
+        }
+        return release;
+      })
+      .finally(() => {
+        tagPending.delete(tag);
+      });
+    tagPending.set(tag, pending);
+    return pending;
   }
 
   async function readLatest(key: K): Promise<Answer> {
@@ -474,9 +525,7 @@ function releaseReader<T, K extends string>(
   async function releaseAsset(version: string, file: string): Promise<GitHubAsset | null> {
     if (!enabled || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
     const tag = `${options.prefix}${version}`;
-    const release = options.publicCatalog
-      ? (await options.publicCatalog()).releases.find((entry) => entry.tag_name === tag)
-      : await getJson<GitHubRelease>(`/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`);
+    const release = await releaseByTag(tag);
     if (!release || release.draft || release.tag_name !== tag) return null;
     return (release.assets ?? []).find((a) => a.name === file) ?? null;
   }
@@ -539,6 +588,24 @@ function releaseReader<T, K extends string>(
       // 416: the range asked past the end of the file, which the client must hear.
       return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
+
+    /**
+     * Resolves an asset once and either redirects a whole download to the public mirror or streams it from the release.
+     */
+    async downloadAsset(
+      version: string,
+      file: string,
+      opts: { range?: string | null; mirror?: DownloadMirror } = {},
+    ): Promise<{ redirect: string } | { response: Response; name: string } | null> {
+      const asset = await releaseAsset(version, file);
+      if (!asset) return null;
+      if (opts.mirror && !opts.range) {
+        const there = await opts.mirror.url(`${options.prefix}${version}`, asset.name, asset.size);
+        if (there) return { redirect: there };
+      }
+      const response = await assetResponse(asset, opts.range);
+      return response.ok || response.status === 416 ? { response, name: asset.name } : null;
+    },
   };
 }
 
@@ -558,15 +625,21 @@ function desktopReader(options: ReleaseSource) {
       const file = findAnyAsset(assets, names.download);
       if (!file) return null;
       const sumAsset = assets.find((a) => a.name === `${file.name}.sha256`);
-      const sha256 = sumAsset ? parseSha256(await text(sumAsset)) : null;
-      if (!sha256) return null;
-      const { notes, minVersion } = parseReleaseBody(release.body);
+      if (!sumAsset) return null;
       const bundle = findAnyAsset(assets, names.updater);
       const sigAsset = bundle ? assets.find((a) => a.name === `${bundle.name}.sig`) : undefined;
-      const signature = bundle && sigAsset ? (await text(sigAsset)).trim() : "";
       // On Linux the updater bundle is the AppImage, which is also a download when its checksum is there.
       const imageSum = onLinux(target) && bundle ? assets.find((a) => a.name === `${bundle.name}.sha256`) : undefined;
-      const imageSha = imageSum ? parseSha256(await text(imageSum)) : null;
+      const [sumText, sigText, imageSumText] = await Promise.all([
+        text(sumAsset),
+        bundle && sigAsset ? text(sigAsset) : Promise.resolve(""),
+        imageSum ? text(imageSum) : Promise.resolve(null),
+      ]);
+      const sha256 = parseSha256(sumText);
+      if (!sha256) return null;
+      const { notes, minVersion } = parseReleaseBody(release.body);
+      const signature = sigText.trim();
+      const imageSha = imageSumText ? parseSha256(imageSumText) : null;
       return {
         version,
         url: `/api/desktop/download/${version}/${file.name}`,
@@ -629,6 +702,26 @@ export interface ElectronManifest {
   yaml: string;
 }
 
+const manifestEtags = new WeakMap<ElectronManifest, string>();
+function manifestEtag(manifest: ElectronManifest): string {
+  let etag = manifestEtags.get(manifest);
+  if (!etag) {
+    etag = `"${createHash("sha256").update(manifest.yaml).digest("hex").slice(0, 16)}"`;
+    manifestEtags.set(manifest, etag);
+  }
+  return etag;
+}
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
+}
+
 export function createElectronFeed(options: ReleaseSource) {
   return releaseReader<ElectronManifest, string>({
     ...options,
@@ -667,7 +760,8 @@ export function createNativeReleases(options: ReleaseSource) {
       const manifest = assets.find((a) => a.name === NATIVE_MANIFEST);
       const signature = assets.find((a) => a.name === `${NATIVE_MANIFEST}.sig`);
       if (!manifest || !signature) return null;
-      return { version, manifest: await text(manifest), signature: (await text(signature)).trim() };
+      const [manifestText, sigText] = await Promise.all([text(manifest), text(signature)]);
+      return { version, manifest: manifestText, signature: sigText.trim() };
     },
   });
   return { ...reader, latest: () => reader.latest("native") };
@@ -688,28 +782,47 @@ export function createDownloadMirror(options: { repo: string; fetch?: typeof fet
   const http = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const known = new Map<string, { at: number; url: string | null }>();
+  const pending = new Map<string, Promise<string | null>>();
   return {
     /** GitHub's public address for `name` in the release tagged `tag`, or null when the mirror doesn't have that very file. */
     async url(tag: string, name: string, size: number | undefined): Promise<string | null> {
       const url = publicAssetUrl(options.repo, tag, name);
       const key = `${url} ${size ?? ""}`;
       const kept = known.get(key);
-      if (kept && now() - kept.at < (kept.url ? MIRROR_FOUND_TTL_MS : MIRROR_MISSING_TTL_MS)) return kept.url;
-      try {
-        const res = await http(url, {
-          method: "HEAD",
-          redirect: "follow",
-          headers: { "user-agent": "DougBot" },
-          signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
-        });
-        const length = Number(res.headers.get("content-length") ?? Number.NaN);
-        const same = res.ok && (size === undefined || length === size);
-        known.set(key, { at: now(), url: same ? url : null });
-        return same ? url : null;
-      } catch {
-        // Not kept: the next download asks again.
-        return null;
+      if (kept && now() - kept.at < (kept.url ? MIRROR_FOUND_TTL_MS : MIRROR_MISSING_TTL_MS)) {
+        known.delete(key);
+        known.set(key, kept);
+        return kept.url;
       }
+      const inflight = pending.get(key);
+      if (inflight) return inflight;
+      const check = (async () => {
+        try {
+          const res = await http(url, {
+            method: "HEAD",
+            redirect: "follow",
+            headers: { "user-agent": "DougBot" },
+            signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
+          });
+          const length = Number(res.headers.get("content-length") ?? Number.NaN);
+          const same = res.ok && (size === undefined || length === size);
+          known.delete(key);
+          known.set(key, { at: now(), url: same ? url : null });
+          while (known.size > MIRROR_KNOWN_MAX) {
+            const oldest = known.keys().next().value;
+            if (oldest === undefined) break;
+            known.delete(oldest);
+          }
+          return same ? url : null;
+        } catch {
+          // Not kept: the next download asks again.
+          return null;
+        }
+      })().finally(() => {
+        pending.delete(key);
+      });
+      pending.set(key, check);
+      return check;
     },
   };
 }
@@ -949,10 +1062,16 @@ function registerElectronUpdate(
     if (manifest) {
       const found = await feed.latest(file).catch(() => null);
       if (!found) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
+      const etag = manifestEtag(found);
+      const cacheControl = "public, max-age=60";
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+        return c.body(null, 304, { etag, "cache-control": cacheControl });
+      }
       return c.body(found.yaml, 200, {
         "content-type": "text/yaml; charset=utf-8",
-        "cache-control": "public, max-age=60",
+        "cache-control": cacheControl,
         "x-content-type-options": "nosniff",
+        etag,
       });
     }
     const range = c.req.header("range");
@@ -961,13 +1080,9 @@ function registerElectronUpdate(
     if (range?.includes(",")) return c.body(null, 416, { "accept-ranges": "bytes" });
     // A whole build goes to the public mirror's copy when it has the very same file, as a download does: 240 MB never
     // pass through this server.
-    if (mirror && !ranged) {
-      const asset = await releases.asset(version ?? "", file).catch(() => null);
-      const there = asset ? await mirror.url(asset.tag, asset.name, asset.size) : null;
-      if (there) return c.redirect(there, 302);
-    }
-    const found = await releases.download(version ?? "", file, range).catch(() => null);
+    const found = await releases.downloadAsset(version ?? "", file, { range, mirror }).catch(() => null);
     if (!found) return apiError(c, 404, "desktop.not_found", "This build is not available");
+    if ("redirect" in found) return c.redirect(found.redirect, 302);
     const upstream = found.response;
     const headers = new Headers({
       "content-type": upstream.headers.get("content-type") || "application/octet-stream",
@@ -1007,13 +1122,11 @@ function registerDownload(
     const range = c.req.header("range");
     // A whole download goes to the public mirror's copy when it has the very same file; a piece (a resumed download)
     // keeps coming from here, where it started.
-    if (mirror && !range) {
-      const asset = await releases.asset(c.req.param("version"), c.req.param("file")).catch(() => null);
-      const there = asset ? await mirror.url(asset.tag, asset.name, asset.size) : null;
-      if (there) return c.redirect(there, 302);
-    }
-    const found = await releases.download(c.req.param("version"), c.req.param("file"), range).catch(() => null);
+    const found = await releases
+      .downloadAsset(c.req.param("version"), c.req.param("file"), { range, mirror })
+      .catch(() => null);
     if (!found) return apiError(c, 404, `${kind}.not_found`, "This build is not available");
+    if ("redirect" in found) return c.redirect(found.redirect, 302);
     const upstream = found.response;
     const headers = new Headers({
       "content-type": upstream.headers.get("content-type") || "application/octet-stream",

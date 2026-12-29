@@ -42,6 +42,11 @@ export function answerRoutes(deps: AppDeps) {
     }
     const card = await answerCardForViewer(db, { userId: user.id, orgId }, runId, cardId);
     if (!card) return apiError(c, 404, "not_found", "Card not found");
+    const etag = `"card-pic-${runId}-${cardId}"`;
+    const cacheControl = "private, max-age=86400";
+    if (etagMatchesExact(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     const picture = await answerPicture(`${runId}:${cardId}`, card, {
       googlePlacesKey: config.GOOGLE_PLACES_API_KEY,
       resolveHost: deps.extras?.resolveHost,
@@ -49,7 +54,7 @@ export function answerRoutes(deps: AppDeps) {
     if (!picture) return apiError(c, 404, "not_found", "No picture");
     return imageFile(
       { body: picture.bytes, contentType: picture.contentType },
-      { "cache-control": "private, max-age=86400" },
+      { "cache-control": cacheControl, etag },
     );
   });
 
@@ -64,9 +69,17 @@ export function answerRoutes(deps: AppDeps) {
     if (!(await adapters.rateLimiter.consume(`map-tiles:${user.id}`, MAP_TILES_PER_PERSON)).allowed) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
+    if ((config.MAP_TILES_URL ?? "").trim().toLowerCase() === "off") {
+      return apiError(c, 404, "maps.off", "No map here");
+    }
+    const etag = `"map-tile-${tile.z}-${tile.x}-${tile.y}"`;
+    const cacheControl = "private, max-age=604800";
+    if (etagMatchesExact(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     const got = await mapTile(tile, { template: config.MAP_TILES_URL });
     if (!got) return apiError(c, 404, "maps.off", "No map here");
-    return imageFile({ body: got.bytes, contentType: got.contentType }, { "cache-control": "private, max-age=604800" });
+    return imageFile({ body: got.bytes, contentType: got.contentType }, { "cache-control": cacheControl, etag });
   });
 
   // A YouTube link's card (docs/adr/doug-0150-youtube-cards.md): the video's title and channel, then its picture.
@@ -97,13 +110,26 @@ export function answerRoutes(deps: AppDeps) {
     const refused = await youtubeAsked(orgId, videoId, c.get("user").id);
     if (refused === "invalid") return apiError(c, 400, "invalid_request", "Not a video");
     if (refused === "limited") return apiError(c, 429, "rate_limited", "Slow down");
+    const etag = `"yt-pic-${videoId}"`;
+    const cacheControl = "private, max-age=86400";
+    if (etagMatchesExact(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     const picture = await youtubePicture(videoId, youtubeDeps);
     if (!picture) return apiError(c, 404, "not_found", "No picture");
     return imageFile(
       { body: picture.bytes, contentType: picture.contentType },
-      { "cache-control": "private, max-age=86400" },
+      { "cache-control": cacheControl, etag },
     );
   });
 
   return app;
+}
+
+/** Matches a concrete ETag (never `*`, since the check runs before probing upstream existence). */
+function etagMatchesExact(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => norm(part) === target);
 }

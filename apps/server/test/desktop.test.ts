@@ -4,6 +4,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   createDesktopReleases,
   createDesktopSource,
+  createDownloadMirror,
   createElectronFeed,
   DESKTOP_TAG_PREFIX,
   electronBuildVersion,
@@ -1497,4 +1498,121 @@ test("split macOS releases serve arm64 and x64 builds independently while keepin
   expect((await server().app.request("/api/desktop/electron-update/latest-mac.yml")).status).toBe(200);
   expect((await server().app.request("/api/desktop/electron-update/DougBot_0.9.0_arm64.zip")).status).toBe(200);
   expect((await server().app.request("/api/desktop/electron-update/DougBot_0.9.0_x64.zip")).status).toBe(200);
+});
+
+test("desktop cache, singleflight, mirror deduplication, and manifest ETag 304", async () => {
+  const gate = Promise.withResolvers<void>();
+  let holdList = true;
+  let listCalls = 0;
+  let tagCalls = 0;
+  let headCalls = 0;
+  const rel = release("0.9.1", {
+    assets: [
+      { ...asset("DougBot_0.9.1_arm64.dmg"), size: 9 },
+      asset("DougBot_0.9.1_arm64.dmg.sha256"),
+      { ...asset("DougBot_0.9.1_arm64.zip"), size: 9 },
+      asset("latest-mac.yml"),
+    ],
+  });
+  const baseGithub = fakeGithub([rel]);
+  const desktopFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/releases?per_page=30")) {
+      listCalls++;
+      if (holdList) {
+        holdList = false;
+        await gate.promise;
+      }
+    }
+    if (url.includes("/releases/tags/")) tagCalls++;
+    if (url.startsWith("https://github.com/")) {
+      headCalls++;
+      return new Response(null, { status: 404 });
+    }
+    return baseGithub.fetch(input, init);
+  }) as typeof fetch;
+
+  let clock = 10_000;
+  const desktop = createDesktopReleases({
+    token: "ghp_test",
+    repo: "agentes-chat/agentes-chat",
+    fetch: desktopFetch,
+    now: () => clock,
+  });
+
+  // 1) releaseList singleflight: 10 concurrent cold callers for different targets trigger 1 list fetch.
+  const latestBatch = Promise.all([
+    desktop.latest("darwin"),
+    desktop.latest("darwin-x64"),
+    desktop.latest("windows"),
+    desktop.latest("linux"),
+    desktop.latest("darwin"),
+  ]);
+  await Bun.sleep(5);
+  gate.resolve();
+  await latestBatch;
+  expect(listCalls).toBe(1);
+
+  // 2) releaseAsset reuses fresh releaseList (0 tag calls) and caches per-tag lookups after list expires.
+  for (let i = 0; i < 10; i++) {
+    const dl = await desktop.download("0.9.1", "DougBot_0.9.1_arm64.zip", `bytes=${i}-${i}`);
+    expect(dl).not.toBeNull();
+  }
+  expect(tagCalls).toBe(0);
+
+  // Past 5 min list TTL, 10 range calls for the same tag trigger only 1 /releases/tags/ call (cached 5 min).
+  clock += 6 * 60_000;
+  await Promise.all(
+    Array.from({ length: 10 }, () => desktop.download("0.9.1", "DougBot_0.9.1_arm64.zip", "bytes=0-1")),
+  );
+  expect(tagCalls).toBe(1);
+
+  // Missing tag 404 is cached for 60s.
+  expect(await desktop.asset("9.9.9", "DougBot_9.9.9_arm64.zip")).toBeNull();
+  expect(await desktop.asset("9.9.9", "DougBot_9.9.9_arm64.zip")).toBeNull();
+  expect(tagCalls).toBe(2);
+  clock += 61_000;
+  expect(await desktop.asset("9.9.9", "DougBot_9.9.9_arm64.zip")).toBeNull();
+  expect(tagCalls).toBe(3);
+
+  // 3) createDownloadMirror singleflight: 20 concurrent HEAD checks coalesce into 1.
+  const mirrorGate = Promise.withResolvers<void>();
+  let mirrorHeads = 0;
+  const mirror = createDownloadMirror({
+    repo: "DougBotAPP/dougbot",
+    now: () => clock,
+    fetch: (async () => {
+      mirrorHeads++;
+      await mirrorGate.promise;
+      return new Response(null, { status: 200, headers: { "content-length": "9" } });
+    }) as unknown as typeof fetch,
+  });
+  const mirrorBatch = Promise.all(
+    Array.from({ length: 20 }, () => mirror.url("dougbot-desktop-v0.9.1", "DougBot_0.9.1_arm64.dmg", 9)),
+  );
+  await Bun.sleep(5);
+  mirrorGate.resolve();
+  const urls = await mirrorBatch;
+  expect(mirrorHeads).toBe(1);
+  expect(urls.every((u) => u?.endsWith("DougBot_0.9.1_arm64.dmg"))).toBe(true);
+
+  // 4) HTTP: manifest ETag + 304 and mirror miss does not double-fetch tag metadata.
+  tagCalls = 0;
+  headCalls = 0;
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch });
+  const m1 = await server().app.request("/api/desktop/electron-update/latest-mac.yml");
+  expect(m1.status).toBe(200);
+  const etag = m1.headers.get("etag");
+  expect(etag).toBeTruthy();
+  const m304 = await server().app.request("/api/desktop/electron-update/latest-mac.yml", {
+    headers: { "if-none-match": etag ?? "" },
+  });
+  expect(m304.status).toBe(304);
+  expect(m304.headers.get("etag")).toBe(etag);
+  expect(await m304.text()).toBe("");
+
+  const dlMiss = await server().app.request("/api/desktop/download/0.9.1/DougBot_0.9.1_arm64.dmg");
+  expect(dlMiss.status).toBe(200);
+  expect(headCalls).toBe(1);
+  expect(tagCalls).toBe(1);
 });

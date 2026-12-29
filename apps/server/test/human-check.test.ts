@@ -195,6 +195,35 @@ test("a pass counts for ten minutes, from the network it was given to", () => {
   expect(passes.accepts(pass, at)).toBe(false);
 });
 
+test("createHumanPasses throttles sweeps, enforces 5 uses, and rejects expired entries even between sweeps", () => {
+  let clock = 100_000;
+  let nowCalls = 0;
+  const passes = createHumanPasses("sweep-secret", () => {
+    nowCalls++;
+    return clock;
+  });
+  const at = { action: "sign-in" as const, email: "ana@example.com", network: "203.0.113.7" };
+  const p1 = passes.issue("ana@example.com", "203.0.113.7");
+  // Five uses accepted, sixth refused; each accepts() reads now() only once.
+  for (let i = 0; i < 5; i++) {
+    const before = nowCalls;
+    expect(passes.accepts(p1, at)).toBe(true);
+    expect(nowCalls - before).toBe(1);
+  }
+  expect(passes.accepts(p1, at)).toBe(false);
+
+  // Fill >4096 passes, advance past expiry, and ensure rapid accept still works and sweeps cleanly after 1s.
+  for (let i = 0; i < 4100; i++) {
+    const p = passes.issue(`u${i}@example.com`, "203.0.113.7");
+    expect(passes.accepts(p, { action: "sign-in", email: `u${i}@example.com`, network: "203.0.113.7" })).toBe(true);
+  }
+  clock += 10 * 60_000 + 1;
+  expect(passes.accepts(p1, at)).toBe(false);
+  const fresh = passes.issue("fresh@example.com", "203.0.113.7");
+  clock += 1_500;
+  expect(passes.accepts(fresh, { action: "sign-in", email: "fresh@example.com", network: "203.0.113.7" })).toBe(true);
+});
+
 test("a token made on the landing page counts for its waiting lists only; one made on any other host, for nothing", async () => {
   const { token } = await start(turnstile(fakeCloudflare().fetch));
   expect(await outcomes(await guardedCalls(token, madeOn(LANDING_HOST)))).toEqual({

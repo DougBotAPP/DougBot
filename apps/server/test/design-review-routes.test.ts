@@ -317,3 +317,72 @@ test("pages.zip sends the first slide while the next is still being read, and ne
     store.get = get;
   }
 }, 20_000);
+
+test("design page and source routes emit ETag, return 304 before blob GET, and preserve 404 after delete", async () => {
+  t = await createTestServer();
+  const b = browser(t);
+  await signUp(b, "ana@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(b);
+  const deps = t.engine.videoReviews;
+  const actor = { type: "agent" as const, agentId, channelId, runId: null };
+  const slide = await createFileArtifact(deps.artifacts, actor, orgId, {
+    title: "01.png",
+    name: "01.png",
+    bytes: PNG,
+    contentType: "image/png",
+    channelId,
+  });
+  const html = await createFileArtifact(deps.artifacts, actor, orgId, {
+    title: "peca.html",
+    name: "peca.html",
+    bytes: new TextEncoder().encode(PAGE),
+    contentType: "text/html",
+    channelId,
+  });
+  const { review } = await sendDesignForReview(
+    deps,
+    { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" },
+    { pages: [slide.id], sourceArtifactId: html.id, title: "Post" },
+  );
+  const base = `/api/app/organizations/${orgId}/video-reviews/${review.id}`;
+
+  const store = await deps.artifacts.blobs.forConfig(orgId, null);
+  const realGet = store.get.bind(store);
+  let gets = 0;
+  store.get = async (key) => {
+    gets++;
+    return realGet(key);
+  };
+  try {
+    const p1 = await b(`${base}/versions/1/pages/1`);
+    expect(p1.status).toBe(200);
+    const pEtag = p1.headers.get("etag") ?? "";
+    expect(pEtag).toMatch(/^"design-page-/);
+    expect(gets).toBe(1);
+
+    const p304 = await b(`${base}/versions/1/pages/1`, { headers: { "if-none-match": pEtag } });
+    expect(p304.status).toBe(304);
+    expect(p304.headers.get("etag")).toBe(pEtag);
+    expect(gets).toBe(1);
+
+    const s1 = await b(`${base}/versions/1/source`);
+    expect(s1.status).toBe(200);
+    const sEtag = s1.headers.get("etag") ?? "";
+    expect(sEtag).toMatch(/^"design-source-/);
+    expect(gets).toBe(2);
+
+    const s304 = await b(`${base}/versions/1/source`, { headers: { "if-none-match": sEtag } });
+    expect(s304.status).toBe(304);
+    expect(s304.headers.get("etag")).toBe(sEtag);
+    expect(gets).toBe(2);
+
+    // Unauthenticated requests still get 401 even with If-None-Match.
+    expect((await browser(t)(`${base}/versions/1/pages/1`, { headers: { "if-none-match": pEtag } })).status).toBe(401);
+
+    // Trashing the slide turns a cached ETag request into 404.
+    expect((await b(`/api/app/organizations/${orgId}/artifacts/${slide.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await b(`${base}/versions/1/pages/1`, { headers: { "if-none-match": pEtag } })).status).toBe(404);
+  } finally {
+    store.get = realGet;
+  }
+});

@@ -190,4 +190,72 @@ describe("a person's work in review", () => {
     expect(row?.channelId).toBe(at.channelId);
     expect(row?.threadId).toBe(at.rootId);
   });
+
+  test("batched slide validation checks many slides in order and rejects missing, hidden, wrong-channel, or non-picture files", async () => {
+    f = await setup();
+    const d = deps();
+    const member = await addMember(f.db, f.org.id, "member", "bia");
+    const slides = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        upload(f.owner.id, f.general.id, `slide-${String(i + 1).padStart(2, "0")}.png`),
+      ),
+    );
+    const ids = slides.map((s) => s.id);
+    const sent = await sendPersonWork(d, f.owner.id, f.org.id, {
+      medium: "design",
+      files: ids,
+      title: "Carrossel 12",
+      channelId: f.general.id,
+    });
+    const [ver] = await f.db
+      .select({ pages: schema.videoReviewVersions.pages })
+      .from(schema.videoReviewVersions)
+      .where(eq(schema.videoReviewVersions.reviewId, sent.review.id));
+    expect(ver?.pages?.map((p) => p.artifactId)).toEqual(ids);
+
+    // Invalid UUID and nonexistent artifact throw Artifact not found.
+    await expect(
+      sendPersonWork(d, f.owner.id, f.org.id, {
+        medium: "design",
+        files: ["not-a-uuid"],
+        title: "Bad",
+        channelId: f.general.id,
+      }),
+    ).rejects.toThrow("Artifact not found");
+
+    // Private channel file not visible to member is rejected as not found.
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: f.general.id, userId: member.id })
+      .onConflictDoNothing();
+    const [priv] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, name: "secret", kind: "channel", visibility: "private" })
+      .returning();
+    if (!priv) throw new Error("no channel");
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: priv.id, userId: f.owner.id })
+      .onConflictDoNothing();
+    const hidden = await upload(f.owner.id, priv.id, "hidden.png");
+    await expect(
+      sendPersonWork(d, member.id, f.org.id, {
+        medium: "design",
+        files: [ids[0] as string, hidden.id],
+        title: "Hidden",
+        channelId: f.general.id,
+      }),
+    ).rejects.toThrow("Artifact not found");
+
+    // Non-picture mixed into a batch still fails with video_review.not_picture.
+    const vid = await upload(f.owner.id, f.general.id, "clip.mp4");
+    await expect(
+      sendPersonWork(d, f.owner.id, f.org.id, {
+        medium: "design",
+        files: [ids[0] as string, vid.id],
+        title: "Mixed",
+        channelId: f.general.id,
+      }),
+    ).rejects.toMatchObject({ code: "video_review.not_picture" });
+  });
 });

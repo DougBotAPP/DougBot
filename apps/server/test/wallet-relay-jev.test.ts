@@ -458,4 +458,40 @@ describe("a Jev call holds the most it can cost (§8.4)", () => {
     expect(res.status).toBe(413);
     expect(ts.calls).toEqual([]);
   });
+
+  test("header-only base64 decode reads PNG, tiered JPEG headers (1 KB / 64 KB / >64 KB fallback), and rejects garbage", () => {
+    const base = jevRequestMostTokens(REQUEST);
+    const pngBig = Buffer.concat([pngHeader(1920, 1080), Buffer.alloc(128 * 1024, 0xaa)]).toString("base64");
+    const pngTokens = jevRequestMostTokens({ ...REQUEST, assets: { p: { data_base64: pngBig, format: "png" } } });
+    expect(pngTokens - base).toBeGreaterThanOrEqual((1920 * 1080) / JEV_HOLD_RULES.pixelsPerImageToken);
+
+    // JPEG with APP1 metadata segment of `padBytes` before SOF0.
+    const jpegWithExif = (width: number, height: number, padBytes: number) => {
+      const chunks: Buffer[] = [Buffer.from([0xff, 0xd8])];
+      let left = padBytes;
+      while (left > 0) {
+        const chunk = Math.min(left, 60_000);
+        const seg = Buffer.alloc(4 + chunk, 0x41);
+        seg[0] = 0xff;
+        seg[1] = 0xe1;
+        seg.writeUInt16BE(chunk + 2, 2);
+        chunks.push(seg);
+        left -= chunk;
+      }
+      chunks.push(jpegHeader(width, height).subarray(2), Buffer.alloc(64 * 1024, 0xbb));
+      return Buffer.concat(chunks).toString("base64");
+    };
+
+    for (const padBytes of [128, 12_000, 80_000]) {
+      const b64 = jpegWithExif(1280, 720, padBytes);
+      const got = jevRequestMostTokens({ ...REQUEST, assets: { j: { data_base64: b64, format: "jpeg" } } });
+      expect(got - base).toBeGreaterThanOrEqual((1280 * 720) / JEV_HOLD_RULES.pixelsPerImageToken);
+    }
+
+    // Large non-JPEG garbage is rejected without crashing.
+    const garbage = Buffer.alloc(128 * 1024, 0x20).toString("base64");
+    expect(() =>
+      jevRequestMostTokens({ ...REQUEST, assets: { bad: { data_base64: garbage, format: "jpeg" } } }),
+    ).toThrow();
+  });
 });

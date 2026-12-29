@@ -24,6 +24,7 @@ const TIMEOUT_MS = 8_000;
 const USER_AGENT = "DougBot/1.0 (+https://dougbot.app)";
 
 const cache = new Map<string, MapTile>();
+const inflight = new Map<string, Promise<MapTile | null>>();
 let cachedBytes = 0;
 
 /** Whether maps are on for this server. */
@@ -57,29 +58,41 @@ export async function mapTile(
     .replaceAll("{x}", String(tile.x))
     .replaceAll("{y}", String(tile.y));
   if (!/^https:\/\//i.test(url)) return null;
+  const pending = inflight.get(key);
+  if (pending) return pending;
   const open = deps.fetch ?? ((u: string, init?: RequestInit) => fetch(u, init));
-  const res = await open(url, {
-    headers: { "user-agent": USER_AGENT, accept: "image/png,image/webp,image/*" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  }).catch(() => null);
-  if (!res?.ok) return null;
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!/^image\/(png|jpeg|webp)/.test(contentType)) return null;
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength === 0 || bytes.byteLength > TILE_BYTES) return null;
-  const got = { bytes, contentType };
-  cache.set(key, got);
-  cachedBytes += bytes.byteLength;
-  for (const [k, v] of cache) {
-    if (cachedBytes <= CACHE_BYTES) break;
-    cachedBytes -= v.bytes.byteLength;
-    cache.delete(k);
-  }
-  return got;
+  const load = (async () => {
+    const res = await open(url, {
+      headers: { "user-agent": USER_AGENT, accept: "image/png,image/webp,image/*" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    }).catch(() => null);
+    if (!res?.ok) return null;
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!/^image\/(png|jpeg|webp)/.test(contentType)) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength === 0 || bytes.byteLength > TILE_BYTES) return null;
+    const got = { bytes, contentType };
+    const prev = cache.get(key);
+    if (prev) cachedBytes -= prev.bytes.byteLength;
+    cache.delete(key);
+    cache.set(key, got);
+    cachedBytes += bytes.byteLength;
+    for (const [k, v] of cache) {
+      if (cachedBytes <= CACHE_BYTES) break;
+      cachedBytes -= v.bytes.byteLength;
+      cache.delete(k);
+    }
+    return got;
+  })().finally(() => {
+    inflight.delete(key);
+  });
+  inflight.set(key, load);
+  return load;
 }
 
 /** Test seam. */
 export function forgetMapTiles() {
   cache.clear();
+  inflight.clear();
   cachedBytes = 0;
 }

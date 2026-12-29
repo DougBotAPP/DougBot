@@ -185,17 +185,26 @@ export function customConnectorRoutes(deps: AppDeps) {
   };
 
   // A server's icon, for the org's members.
-  app.get("/connector-icons/:orgId/:connectionId/:file", async (c) =>
-    imageFile(
-      await connectorIconFile(
-        { db, blobs: adapters.platformBlobs },
-        c.get("user").id,
-        c.req.param("orgId"),
-        c.req.param("connectionId"),
-        c.req.param("file"),
-      ),
-    ),
-  );
+  app.get("/connector-icons/:orgId/:connectionId/:file", async (c) => {
+    const icon = await connectorIconFile(
+      { db, blobs: adapters.platformBlobs },
+      c.get("user").id,
+      c.req.param("orgId"),
+      c.req.param("connectionId"),
+      c.req.param("file"),
+      { ifNoneMatch: c.req.header("if-none-match") },
+    );
+    if ("notModified" in icon) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          etag: icon.etag,
+          "cache-control": "private, max-age=31536000, immutable",
+        },
+      });
+    }
+    return imageFile(icon, { etag: icon.etag });
+  });
 
   endpoints.get(
     "/organizations/{orgId}/connectors/custom",

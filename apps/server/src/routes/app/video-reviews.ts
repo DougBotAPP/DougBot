@@ -502,13 +502,20 @@ export function videoReviewRoutes(deps: AppDeps) {
       c.req.param("reviewId"),
       version,
       page,
-      width !== undefined ? { width } : {},
+      { ...(width !== undefined ? { width } : {}), ifNoneMatch: c.req.header("if-none-match") },
     );
+    if ("notModified" in picture) {
+      return c.body(null, 304, {
+        etag: picture.etag,
+        "cache-control": "private, max-age=86400, immutable",
+      });
+    }
     return c.body(picture.body as Uint8Array<ArrayBuffer>, 200, {
       "content-type": picture.contentType,
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
       "x-design-preview": picture.previewWidth ? String(picture.previewWidth) : "original",
+      etag: picture.etag,
       // A version never changes: the same address is the same picture.
       "cache-control": "private, max-age=86400, immutable",
     });
@@ -518,17 +525,25 @@ export function videoReviewRoutes(deps: AppDeps) {
   app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/source", async (c) => {
     const version = Number(c.req.param("version"));
     if (!Number.isInteger(version) || version < 1) throw new ValidationError("Bad version", "video_review.bad_version");
-    const html = await designSource(
+    const source = await designSource(
       reviews(),
       c.get("user").id,
       c.req.param("orgId"),
       c.req.param("reviewId"),
       version,
+      { ifNoneMatch: c.req.header("if-none-match") },
     );
-    return c.body(html, 200, {
+    if (source.notModified) {
+      return c.body(null, 304, {
+        etag: source.etag,
+        "cache-control": "private, max-age=86400, immutable",
+      });
+    }
+    return c.body(source.html, 200, {
       "content-type": "text/plain; charset=utf-8",
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
+      etag: source.etag,
       "cache-control": "private, max-age=86400, immutable",
     });
   });
