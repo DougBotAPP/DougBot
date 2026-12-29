@@ -174,11 +174,9 @@ export const issues = pgTable(
     index().on(t.orgId, t.status),
     index().on(t.orgId, t.dueDate),
     index().on(t.orgId, t.projectId),
-    index().on(t.parentIssueId),
+    index("issues_parent_issue_id_partial_idx").on(t.parentIssueId).where(sql`${t.parentIssueId} is not null`),
     uniqueIndex().on(t.conversationChannelId),
     uniqueIndex().on(t.threadRootId),
-    // Of the two columns nothing reads any more; dropped with them.
-    index().on(t.orgId, t.assigneeType, t.assigneeId, t.updatedAt),
   ],
 );
 

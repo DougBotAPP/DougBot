@@ -204,14 +204,12 @@ export const agentRuns = pgTable(
     // One run per (trigger, agent): redelivered outbox events can't double-answer.
     unique().on(t.triggerMessageId, t.agentId),
     index().on(t.orgId, t.status),
-    index().on(t.threadRootId),
-    // A channel's usage (a conversation since it began, or a sidebar section's day) finds its runs (`EXTRA_COLUMNS`, ADR 0063 addendum).
-    index("agent_runs_org_channel_idx").on(t.orgId, t.channelId),
+    index("agent_runs_thread_root_id_partial_idx").on(t.threadRootId).where(sql`${t.threadRootId} is not null`),
     // An agent's recent work across conversations (context: "Seu trabalho recente").
     index().on(t.orgId, t.agentId, t.createdAt),
     // The operator's work analytics read every workspace's runs in a range of dates.
     index().on(t.createdAt),
-    index().on(t.issueId, t.createdAt),
+    index("agent_runs_issue_id_created_at_partial_idx").on(t.issueId, t.createdAt).where(sql`${t.issueId} is not null`),
     // A stretch's runs, counted before an agent starts another (`stretchStop`).
     index().on(t.orgId, t.stretchId).where(sql`${t.stretchId} is not null`),
     // Runs waiting for a computer, found when it reconnects (only those rows are indexed).
@@ -220,8 +218,9 @@ export const agentRuns = pgTable(
     // the workspace ever finished. Built CONCURRENTLY (its migration), as agent_runs is large.
     index("agent_runs_done_finished_idx").on(t.orgId, t.finishedAt).where(sql`${t.status} = 'done'`),
     // Ended runs still holding unread/queued messages (`sweepEndedInboxes`, every 30s; `EXTRA_COLUMNS`).
-    index("agent_runs_ended_inbox_idx")
-      .on(t.updatedAt)
+    // Keyed on `finished_at` (never `updated_at`) so active-turn checkpoints remain PostgreSQL HOT-eligible.
+    index("agent_runs_ended_inbox_finished_idx")
+      .on(t.finishedAt)
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
       ),

@@ -44,7 +44,10 @@ export const pushDevices = pgTable(
     /** Last time the device registered it (each launch, each page load). */
     lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.userId), index().on(t.sessionId)],
+  (t) => [
+    index().on(t.userId),
+    index("push_devices_session_id_partial_idx").on(t.sessionId).where(sql`${t.sessionId} is not null`),
+  ],
 );
 
 /**

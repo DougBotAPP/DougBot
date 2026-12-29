@@ -190,7 +190,6 @@ export const kanbanCards = pgTable(
   },
   (t) => [
     index("kanban_cards_list").on(t.listId, t.position),
-    index("kanban_cards_board").on(t.boardId),
     index("kanban_cards_contact").on(t.orgId, t.contactId),
     index("kanban_cards_company").on(t.orgId, t.companyId),
     index("kanban_cards_board_archived").on(t.boardId, t.archivedAt),

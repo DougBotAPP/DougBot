@@ -1623,7 +1623,6 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "kanban_cards_list" ON "kanban_cards" ("list_id", "position")`,
-  `CREATE INDEX IF NOT EXISTS "kanban_cards_board" ON "kanban_cards" ("board_id")`,
   // A computer's last runner sockets that closed, why it went offline (the original project's migration 0308).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disconnects" jsonb DEFAULT '[]'::jsonb NOT NULL`,
   // Live files (ADR 0196, 0199, 0200; the original project's migration 0300_live_files, without its image requests,
@@ -3340,8 +3339,6 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "approval_grants_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
-  // Per-conversation and per-section usage lookups (ADR 0063 addendum): `usage_records_run_id_index` is already above.
-  `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_idx" ON "agent_runs" ("org_id", "channel_id")`,
   // The house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): the relay's
   // calls, what the calling service reported on them and its number checks, read by the installation that asked; and,
   // on the installation, the last relayed event applied to a call and the relay's id of a number check.
@@ -3409,7 +3406,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "whatsapp_chats_lid" ON "whatsapp_chats" ("account_id", "lid") WHERE "lid" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_messages_sender_name" ON "whatsapp_messages" ("account_id", "sender_jid", "at" DESC) WHERE "sender_name" <> ''`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_order" ON "whatsapp_messages" ("chat_id", "at" DESC, "id" DESC)`,
-  `CREATE INDEX IF NOT EXISTS "agent_runs_ended_inbox_idx" ON "agent_runs" ("updated_at") WHERE "status" IN ('done', 'failed', 'canceled') AND (cardinality("pending_message_ids") + cardinality("after_message_ids")) > 0`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_ended_inbox_finished_idx" ON "agent_runs" ("finished_at") WHERE "status" IN ('done', 'failed', 'canceled') AND (cardinality("pending_message_ids") + cardinality("after_message_ids")) > 0`,
   `CREATE INDEX IF NOT EXISTS "portal_post_notes_draft_idx" ON "portal_post_notes" ("at") WHERE "draft" = true`,
   // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
   // shares by hand, and the answers people gave. Only the link's token hash is kept.
@@ -3547,7 +3544,6 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "home_widget_installs_token_hash" ON "home_widget_installs" ("token_hash")`,
-  `CREATE INDEX IF NOT EXISTS "home_widget_installs_org_token_idx" ON "home_widget_installs" ("org_id", "token_hash")`,
   `CREATE INDEX IF NOT EXISTS "home_widget_installs_widget_idx" ON "home_widget_installs" ("org_id", "widget_id")`,
   `ALTER TABLE "home_widget_installs" ADD COLUMN IF NOT EXISTS "paused_at" timestamp with time zone`,
   `CREATE TABLE IF NOT EXISTS "home_widget_requests" (
@@ -3678,6 +3674,78 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Unblock PostgreSQL HOT updates on `agent_runs` and `issues` by dropping indexes that touch `updated_at`
+  // (`agent_runs_ended_inbox_idx` is replaced by `agent_runs_ended_inbox_finished_idx` above; the legacy assignee
+  // index on `issues` is unread). Also drop strict prefix-duplicate B-tree indexes covered by wider composites.
+  `DROP INDEX IF EXISTS "agent_runs_ended_inbox_idx"`,
+  `DROP INDEX IF EXISTS "issues_org_id_assignee_type_assignee_id_updated_at_index"`,
+  `DROP INDEX IF EXISTS "agent_runs_org_channel_idx"`,
+  `DROP INDEX IF EXISTS "outbox_due_idx"`,
+  `DROP INDEX IF EXISTS "outbox_leased_idx"`,
+  `DROP INDEX IF EXISTS "search_documents_org_id_kind_index"`,
+  `DROP INDEX IF EXISTS "kanban_cards_board"`,
+  `DROP INDEX IF EXISTS "home_widget_installs_org_token_idx"`,
+  // Production `en_US.utf8` collation `LIKE 'prefix%'` support (`text_pattern_ops`): standard B-tree cannot satisfy
+  // prefix LIKE under non-C locales, causing silent Seq Scans in production PostgreSQL that PGlite (`C` locale) hides.
+  `CREATE INDEX IF NOT EXISTS "verifications_identifier_pattern_idx" ON "verifications" ("identifier" text_pattern_ops, "expires_at")`,
+  `CREATE INDEX IF NOT EXISTS "notifications_open_group_pattern_idx" ON "notifications" ("org_id", "group_key" text_pattern_ops) WHERE "done_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "outbox_other_dedupe_pattern_idx" ON "outbox" ("dedupe_key" text_pattern_ops) WHERE "dedupe_key" IS NOT NULL AND "kind" <> 'agent_run.execute'`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_org_action_pattern_idx" ON "audit_log" ("org_id", "action" text_pattern_ops)`,
+  // `team_actions` run-scoped lookups (`run-proof.ts`, `executor.ts`) and disabling GIN pending-list flush stalls.
+  `CREATE INDEX IF NOT EXISTS "team_actions_org_run_id_idx" ON "team_actions" ("org_id", "run_id", "id") WHERE "run_id" IS NOT NULL`,
+  `DO $$ BEGIN IF to_regclass('"team_actions_targets_idx"') IS NOT NULL THEN ALTER INDEX "team_actions_targets_idx" SET (fastupdate = off); END IF; END $$`,
+  // Replace 90-95% NULL-bloated non-partial B-tree indexes with partial `WHERE col IS NOT NULL` equivalents.
+  `CREATE INDEX IF NOT EXISTS "messages_thread_id_created_at_partial_idx" ON "messages" ("thread_id", "created_at") WHERE "thread_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "messages_thread_id_created_at_index"`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_thread_root_id_partial_idx" ON "agent_runs" ("thread_root_id") WHERE "thread_root_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "agent_runs_thread_root_id_index"`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_issue_id_created_at_partial_idx" ON "agent_runs" ("issue_id", "created_at") WHERE "issue_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "agent_runs_issue_id_created_at_index"`,
+  `CREATE INDEX IF NOT EXISTS "push_devices_session_id_partial_idx" ON "push_devices" ("session_id") WHERE "session_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "push_devices_session_id_index"`,
+  `CREATE INDEX IF NOT EXISTS "issues_parent_issue_id_partial_idx" ON "issues" ("parent_issue_id") WHERE "parent_issue_id" IS NOT NULL`,
+  `DROP INDEX IF EXISTS "issues_parent_issue_id_index"`,
+  // Substring `ILIKE '%...%'` trigram GIN acceleration on real PostgreSQL (skipped safely where `pg_trgm` is unavailable, e.g. PGlite).
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_trgm') THEN
+      CREATE EXTENSION IF NOT EXISTS pg_trgm;
+      CREATE INDEX IF NOT EXISTS "whatsapp_messages_body_trgm_idx" ON "whatsapp_messages" USING gin ("body" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "whatsapp_chats_name_trgm_idx" ON "whatsapp_chats" USING gin ("name" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "artifacts_title_trgm_idx" ON "artifacts" USING gin ("title" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "issues_title_trgm_idx" ON "issues" USING gin ("title" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "kanban_cards_title_trgm_idx" ON "kanban_cards" USING gin ("title" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "wiki_pages_title_trgm_idx" ON "wiki_pages" USING gin ("title" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "agent_mail_messages_subject_trgm_idx" ON "agent_mail_messages" USING gin ("subject" gin_trgm_ops) WITH (fastupdate = off);
+      CREATE INDEX IF NOT EXISTS "crm_contacts_name_trgm_idx" ON "crm_contacts" USING gin ("name" gin_trgm_ops) WITH (fastupdate = off);
+    END IF;
+  END $$`,
+  // Missing partial/composite worker sweep & dedup indexes across previously untouched schemas.
+  `CREATE INDEX IF NOT EXISTS "house_ai_uses_owed_idx" ON "house_ai_uses" ("created_at") WHERE "charged_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_activities_ended_at_idx" ON "live_activities" ("ended_at") WHERE "ended_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_activities_org_user_open_idx" ON "live_activities" ("org_id", "user_id") WHERE "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_assets_artifact_sha_size_idx" ON "live_assets" ("artifact_id", "sha256", "size")`,
+  `CREATE INDEX IF NOT EXISTS "google_doc_edits_org_run_idx" ON "google_doc_edits" ("org_id", "run_id") WHERE "run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_open_idx" ON "ai_limit_alerts" ("org_id", "account_id") WHERE "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_active_lease_idx" ON "meeting_sessions" ("status", "lease_expires_at") WHERE "status" NOT IN ('ended', 'failed')`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_missing_transcript_idx" ON "meeting_sessions" ("finalized_at") WHERE "transcript_artifact_id" IS NULL AND "finalized_at" IS NOT NULL`,
+  // Untouched-schema foreign-key cascade indexes to prevent full child-table seq scans on deletes.
+  `CREATE INDEX IF NOT EXISTS "integration_app_channels_org_channel_idx" ON "integration_app_channels" ("org_id", "channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "integration_apps_created_by_idx" ON "integration_apps" ("created_by_user_id") WHERE "created_by_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "db_agent_policies_connection_idx" ON "db_agent_policies" ("connection_id")`,
+  `CREATE INDEX IF NOT EXISTS "db_queries_connection_idx" ON "db_queries" ("connection_id")`,
+  `CREATE INDEX IF NOT EXISTS "db_connections_created_by_idx" ON "db_connections" ("created_by_user_id") WHERE "created_by_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "kanban_lists_org_idx" ON "kanban_lists" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "kanban_card_activity_board_idx" ON "kanban_card_activity" ("board_id")`,
+  `CREATE INDEX IF NOT EXISTS "connection_requests_agent_idx" ON "connection_requests" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_agent_idx" ON "signature_requests" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_artifact_idx" ON "scroll_tests" ("artifact_id")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_created_by_idx" ON "scroll_tests" ("created_by")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_test_answers_org_idx" ON "scroll_test_answers" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "machine_calibrations_org_idx" ON "machine_calibrations" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "media_generations_user_idx" ON "media_generations" ("user_id") WHERE "user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_pictures_user_idx" ON "agent_pictures" ("user_id") WHERE "user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_blocked_user_idx" ON "user_blocks" ("blocked_user_id")`,
+  `CREATE INDEX IF NOT EXISTS "content_reports_reporter_idx" ON "content_reports" ("reporter_user_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3694,7 +3762,9 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
     // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
     // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
-    connection: { jit: "off" },
+    // `idle_in_transaction_session_timeout` guards pool slots and PostgreSQL's global MVCC xmin horizon against leaked
+    // transactions (applied only to the app pool, never the migrations lock client).
+    connection: { jit: "off", idle_in_transaction_session_timeout: 30_000 },
   });
   const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
   serializeDates(client);

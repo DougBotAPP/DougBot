@@ -42,6 +42,7 @@ export const teamActions = pgTable(
     index().on(t.orgId, t.createdAt),
     index("team_actions_targets_idx").using("gin", t.targets),
     index().on(t.orgId, t.ref),
+    index("team_actions_org_run_id_idx").on(t.orgId, t.runId, t.id).where(sql`${t.runId} is not null`),
   ],
 );
 

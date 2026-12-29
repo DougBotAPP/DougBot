@@ -854,10 +854,10 @@ export async function sweepEndedInboxes(
         inArray(agentRuns.status, ["done", "failed", "canceled"]),
         // Unread, or left for after its task.
         sql`cardinality(${agentRuns.pendingMessageIds}) + cardinality(${agentRuns.afterMessageIds}) > 0`,
-        sql`coalesce(${agentRuns.finishedAt}, ${agentRuns.updatedAt}) < ${cutoff.toISOString()}::timestamptz`,
+        sql`(${agentRuns.finishedAt} < ${cutoff.toISOString()}::timestamptz or (${agentRuns.finishedAt} is null and ${agentRuns.updatedAt} < ${cutoff.toISOString()}::timestamptz))`,
       ),
     )
-    .orderBy(asc(agentRuns.updatedAt))
+    .orderBy(sql`${agentRuns.finishedAt} asc nulls first`)
     .limit(options.limit ?? 100);
   let swept = 0;
   for (const run of ended) {
