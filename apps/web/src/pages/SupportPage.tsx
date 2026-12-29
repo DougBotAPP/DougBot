@@ -2,10 +2,10 @@ import { useAuthConfig } from "@dougbot/client";
 import { LEGAL_EMAIL } from "@dougbot/client/lib/errors";
 import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { supportContactOf, whatsAppHref } from "@dougbot/client/lib/support";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { Logo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { BRAND } from "@/docs/doug-docs";
 import { useDocumentTitle } from "@/lib/desktop";
 import "./legal.css";
 
@@ -81,7 +81,7 @@ export function SupportPage() {
   const here = window.location.origin;
   const terms = legalLinkFor("/terms", "terms", i18n.language, here);
   const privacy = legalLinkFor("/privacy", "privacy", i18n.language, here);
-  useDocumentTitle(`${w.title} · ${BRAND}`);
+  useDocumentTitle(`${w.title} · ${BRAND_NAME}`);
   return (
     <div className="legal" lang={pt ? "pt-BR" : "en"}>
       <header className="legal__bar">

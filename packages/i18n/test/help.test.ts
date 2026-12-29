@@ -14,6 +14,7 @@ import {
   INSTALL_PAGE,
   isHelpSlug,
 } from "../src/help";
+import { cachedHelpLocale, loadHelpDocument, loadHelpLocale } from "../src/help/load";
 import { en, ptBR, STRINGS } from "../src/index";
 import { bannedIn, CLOUD_BANNED, SELFHOST_BANNED, TECHNICAL } from "./edition-words";
 import { MAKER_WORDS, sourceFiles, withoutComments } from "./maker-words";
@@ -366,4 +367,15 @@ describe("help pages in every language", () => {
       for (const slug of SLUGS) expect(helpDocument(slug, code)).toBe(pages[slug] ?? (HELP.en[slug] as HelpDocument));
     });
   }
+
+  test("loadHelpLocale / loadHelpDocument dynamically match HELP and cache per locale", async () => {
+    const p1 = loadHelpLocale("pt-PT");
+    const p2 = loadHelpLocale("pt-BR");
+    expect(p1).toBe(p2);
+    const pt = await p1;
+    expect(cachedHelpLocale("pt-BR")).toBe(pt);
+    expect(pt).toBe(HELP["pt-BR"]);
+    expect(await loadHelpDocument("memory", "ja-JP")).toBe(helpDocument("memory", "ja"));
+    expect(await loadHelpDocument("memory", "xx-YY")).toBe(helpDocument("memory", "en"));
+  });
 });

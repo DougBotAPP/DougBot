@@ -438,6 +438,12 @@ function NextStep({
   return <Decision key={seedKeyOf(plan)} pipe={pipe} plan={plan} w={w} x={x} open={open} close={head} />;
 }
 
+const normalizeSearch = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
 function Decision({
   pipe,
   plan,
@@ -476,26 +482,36 @@ function Decision({
   const picksCard = action === "attach_to_card" || (form.mode === "attach_to_card" && cards.length > 0);
   const canPutExisting = usable && makesCard && cards.length > 0;
   const inExisting = canPutExisting && form.existingOpen;
-  const clientCards = form.client ? cards.filter((c) => c.client === form.client) : cards;
+  const clientNameBySlug = useMemo(
+    () => new Map(plan.options.clients.map((c) => [c.client, c.name])),
+    [plan.options.clients],
+  );
+  const multiClient = plan.options.clients.length > 1;
   // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
-  const existingPool = clientCards;
+  const existingPool = useMemo(
+    () => (form.client ? cards.filter((c) => c.client === form.client) : cards),
+    [cards, form.client],
+  );
   /** Whose a card is, said wherever cards of more than one client are listed. */
-  const clientNameOf = (slug: string) =>
-    plan.options.clients.length > 1 ? (plan.options.clients.find((c) => c.client === slug)?.name ?? slug) : null;
-  const normalizedQuery = form.cardQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  const filteredCards = normalizedQuery
-    ? existingPool.filter((c) => {
-        const hay = `${c.title} ${clientNameOf(c.client) ?? ""} ${c.listName ?? ""}`
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "");
-        return hay.includes(normalizedQuery);
-      })
-    : existingPool;
+  const clientNameOf = (slug: string) => (multiClient ? (clientNameBySlug.get(slug) ?? slug) : null);
+  const indexedPool = useMemo(
+    () =>
+      existingPool.map((card) => ({
+        card,
+        haystack: normalizeSearch(
+          `${card.title} ${multiClient ? (clientNameBySlug.get(card.client) ?? card.client) : ""} ${card.listName ?? ""}`,
+        ),
+      })),
+    [existingPool, multiClient, clientNameBySlug],
+  );
+  const normalizedQuery = normalizeSearch(form.cardQuery.trim());
+  const filteredCards = useMemo(
+    () =>
+      normalizedQuery
+        ? indexedPool.filter((item) => item.haystack.includes(normalizedQuery)).map((item) => item.card)
+        : existingPool,
+    [normalizedQuery, indexedPool, existingPool],
+  );
   const chosenExisting = inExisting ? (existingPool.find((c) => c.id === form.cardId) ?? null) : null;
   const altProducers =
     !inExisting && makesCard && usable ? (r.alternativeAgents ?? []).filter((alt) => alt.id !== form.agentId) : [];

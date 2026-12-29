@@ -1,13 +1,17 @@
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import {
+  cachedHelpLocale,
+  HELP_PAGES,
   type HelpBlock,
   type HelpDocument,
   type HelpInline,
+  type HelpLocalePages,
   type HelpSlug,
-  helpDocument,
   helpInline,
   isHelpSlug,
-} from "@dougbot/i18n/help";
+  loadHelpDocument,
+  loadHelpLocale,
+} from "@dougbot/i18n/help/load";
 
 /** The help pages plus the open source credits linked from the public footer. */
 export const BRAND = BRAND_NAME;
@@ -101,9 +105,9 @@ export interface DocPage {
   sections: DocSection[];
 }
 
-/** A docs page in `locale` (English where that language has none), its headings under DougBot's name. */
-export function docPage(slug: DocSlug, locale: string): DocPage {
-  const doc: HelpDocument = slug === ABOUT_SLUG ? aboutPage(locale) : helpDocument(slug, locale);
+const HELP_SLUGS = Object.keys(HELP_PAGES) as HelpSlug[];
+
+function formatDocPage(slug: DocSlug, doc: HelpDocument): DocPage {
   const named = slug === ABOUT_SLUG ? doc.sections.map((s) => s.id) : (NAMED[slug] ?? []);
   const words = (text: string) => (slug === ABOUT_SLUG ? text : brandProse(text));
   return {
@@ -117,6 +121,30 @@ export function docPage(slug: DocSlug, locale: string): DocPage {
       named: named.includes(s.id),
     })),
   };
+}
+
+/** Synchronously returns a locale's help pages when already loaded. */
+export const cachedDocLocale = (locale: string): HelpLocalePages | undefined => cachedHelpLocale(locale);
+
+/** Loads the active locale's help pages lazily (only fetching English if a slug is missing). */
+export async function loadDocLocale(locale: string): Promise<HelpLocalePages> {
+  const pages = await loadHelpLocale(locale);
+  if (HELP_SLUGS.every((slug) => Boolean(pages[slug]))) return pages;
+  const english = await loadHelpLocale("en");
+  return { ...english, ...pages };
+}
+
+/** Builds a docs page from already-loaded locale pages (the open-source page works synchronously). */
+export function docPageFrom(slug: DocSlug, locale: string, pages?: HelpLocalePages): DocPage | undefined {
+  if (slug === ABOUT_SLUG) return formatDocPage(slug, aboutPage(locale));
+  const doc = pages?.[slug] ?? cachedHelpLocale(locale)?.[slug];
+  return doc ? formatDocPage(slug, doc) : undefined;
+}
+
+/** Lazily loads one docs page in `locale` (English where that language has none), under DougBot's name. */
+export async function loadDocPage(slug: DocSlug, locale: string): Promise<DocPage> {
+  const doc: HelpDocument = slug === ABOUT_SLUG ? aboutPage(locale) : await loadHelpDocument(slug, locale);
+  return formatDocPage(slug, doc);
 }
 
 const portuguese = (locale: string) => locale.toLowerCase().startsWith("pt");

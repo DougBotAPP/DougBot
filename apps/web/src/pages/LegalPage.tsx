@@ -1,10 +1,10 @@
 import { useLegalFacts } from "@dougbot/client";
 import { headingId, parseMarkdown } from "@dougbot/client/lib/markdown";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { Alert, Logo, Select, Skeleton, SkeletonGroup } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { BRAND } from "@/docs/doug-docs";
 import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, usePageT } from "@/i18n";
 import { fillLegal, type LegalDoc, type LegalLang, legalText, stripDraftBanner } from "@/legal/text";
@@ -62,7 +62,7 @@ export function LegalPage({ kind, lang }: { kind: LegalDoc; lang: LegalLang }) {
   const otherTitle = useMemo(() => docTitle(fillLegal(legalText(other, lang), facts, lang)), [other, lang, facts]);
   // The static heading of the document (before the facts arrive) keeps the tab and the page from showing nothing.
   const heading = title || docTitle(legalText(kind, lang));
-  useDocumentTitle(heading ? `${heading} · ${BRAND}` : BRAND);
+  useDocumentTitle(heading ? `${heading} · ${BRAND_NAME}` : BRAND_NAME);
   useDocumentLang(lang);
 
   return (

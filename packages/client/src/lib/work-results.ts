@@ -1,6 +1,6 @@
 import type { ReturnRates, WorkResults } from "@dougbot/ui/app-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import { formatPercent, formatShortDate, formatTime, formatUsd } from "./format";
@@ -151,12 +151,37 @@ const en: typeof pt = {
   edit: "Edit rates",
   retry: "Try again",
 };
+const MAX_FORMAT_CACHE = 32;
+const cashFormats = new Map<string, Intl.NumberFormat>();
+const hoursFormats = new Map<string, Intl.NumberFormat>();
+
+function cashFormat(locale: string): Intl.NumberFormat {
+  let fmt = cashFormats.get(locale);
+  if (!fmt) {
+    if (cashFormats.size >= MAX_FORMAT_CACHE) cashFormats.clear();
+    fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" });
+    cashFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function hoursFormat(locale: string): Intl.NumberFormat {
+  let fmt = hoursFormats.get(locale);
+  if (!fmt) {
+    if (hoursFormats.size >= MAX_FORMAT_CACHE) hoursFormats.clear();
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+    hoursFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
 export const resultWords = (locale: string) => (locale.startsWith("pt") ? pt : en);
 export type Metric = [label: string, value: string];
 export function resultView(data: WorkResults, locale: string) {
   const w = resultWords(locale);
-  const cash = new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" });
-  const hours = (value: number) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} h`;
+  const cash = cashFormat(locale);
+  const hoursFmt = hoursFormat(locale);
+  const hours = (value: number) => `${hoursFmt.format(value)} h`;
   const { rates, agents, continuity } = data;
   const tasks = agents.reduce((n, a) => n + a.tasks, 0);
   const autonomous = agents.reduce((n, a) => n + a.autonomous, 0);
@@ -233,7 +258,8 @@ export function useWorkResults(orgId: string, locale: string) {
       void qc.invalidateQueries({ queryKey });
     },
   });
-  const values = form ? parseRates(form) : null;
+  const values = useMemo(() => (form ? parseRates(form) : null), [form]);
+  const view = useMemo(() => (query.data ? resultView(query.data, locale) : null), [query.data, locale]);
   return {
     open,
     toggle: () => setOpen(!open),
@@ -241,7 +267,7 @@ export function useWorkResults(orgId: string, locale: string) {
     available: Boolean(api.orgs.workResults),
     w: resultWords(locale),
     data: query.data,
-    view: query.data ? resultView(query.data, locale) : null,
+    view,
     form,
     edit: () => {
       save.reset();

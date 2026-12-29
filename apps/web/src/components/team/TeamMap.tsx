@@ -55,6 +55,7 @@ const NO_CHANNEL = "none";
 const ALL_SECTORS = "__all__";
 const AGENT_DRAG = "application/x-dougbot-map-agent";
 const LAYER_KINDS: readonly MapEdgeKind[] = ["owner", "line", "ask"];
+const EMPTY_ROUTINES: Routine[] = [];
 
 const sameFocus = (a: MapFocusTarget | null, b: MapFocusTarget | null) =>
   a !== null && b !== null && a.kind === b.kind && a.id === b.id;
@@ -165,15 +166,44 @@ export function TeamMap({ team }: { team: Team }) {
     ask: edgeSpecs.ask.length,
   };
 
-  const waiting = (id: string) => approvals.filter((a) => a.agentId === id && a.status === "pending").length;
+  const pendingByAgent = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of approvals) {
+      if (a.status !== "pending") continue;
+      map.set(a.agentId, (map.get(a.agentId) ?? 0) + 1);
+    }
+    return map;
+  }, [approvals]);
+  const activeRoutinesByAgent = useMemo(() => {
+    const map = new Map<string, Routine[]>();
+    for (const r of routines) {
+      if (!r.active) continue;
+      const list = map.get(r.agentId);
+      if (list) list.push(r);
+      else map.set(r.agentId, [r]);
+    }
+    return map;
+  }, [routines]);
+  const reportCountBySup = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of filteredAgents) {
+      if (!a.reportsToAgentId) continue;
+      map.set(a.reportsToAgentId, (map.get(a.reportsToAgentId) ?? 0) + 1);
+    }
+    return map;
+  }, [filteredAgents]);
+
+  const waiting = (id: string) => pendingByAgent.get(id) ?? 0;
   // A routine shows in the column of the channel it posts to, else in its agent's first column.
-  const routinesIn = (agent: TeamAgent, channelId: string | null, first: boolean) =>
-    routines.filter((r) => {
-      if (r.agentId !== agent.id || !r.active) return false;
+  const routinesIn = (agent: TeamAgent, channelId: string | null, first: boolean): Routine[] => {
+    const list = activeRoutinesByAgent.get(agent.id);
+    if (!list) return EMPTY_ROUTINES;
+    return list.filter((r) => {
       const target = "channelId" in r.target ? r.target.channelId : null;
       const here = target !== null && agent.channelIds?.includes(target);
       return here ? target === channelId : first;
     });
+  };
 
   // Its line changes only for who manages the agent dragged (`setReportsTo`, ADR 0085 addendum of 2026-11-17). While
   // they drag it, the band also offers every agent it may report to: the first supervisor is made here too, not only
@@ -235,7 +265,12 @@ export function TeamMap({ team }: { team: Team }) {
         colRectById.set(id, rect);
       }
 
-      // Locate each visible agent's card; if its column is collapsed, anchor to that column's vertical center.
+      // Index visible agent cards in one pass; collapsed columns fall back to their column's vertical center.
+      const agentCards = new Map<string, HTMLElement>();
+      for (const node of el.querySelectorAll<HTMLElement>("[data-map-agent]")) {
+        const id = node.dataset.mapAgent;
+        if (id && !agentCards.has(id)) agentCards.set(id, node);
+      }
       const agents = new Map<string, MapAgentAnchor>();
       for (const c of columns) {
         const cid = c.channelId ?? NO_CHANNEL;
@@ -244,7 +279,7 @@ export function TeamMap({ team }: { team: Team }) {
         const isColCollapsed = collapsedCols.has(cid);
         for (const a of c.agents) {
           if (agents.has(a.id)) continue;
-          const card = el.querySelector<HTMLElement>(`[data-map-agent="${a.id}"]`);
+          const card = agentCards.get(a.id);
           if (card) {
             const cardRect = toLocalRect(card.getBoundingClientRect(), base);
             const hostColId = card.closest<HTMLElement>("[data-map-col]")?.dataset.mapCol ?? cid;
@@ -594,7 +629,7 @@ export function TeamMap({ team }: { team: Team }) {
                       <span className="muted">
                         {sups.includes(s)
                           ? t("team.agents", {
-                              count: filteredAgents.filter((a) => a.reportsToAgentId === s.id).length,
+                              count: reportCountBySup.get(s.id) ?? 0,
                             })
                           : s.role}
                       </span>

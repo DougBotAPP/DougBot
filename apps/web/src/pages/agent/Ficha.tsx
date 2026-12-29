@@ -33,11 +33,12 @@ import { useToast } from "@/lib/toast";
 import { useRoutineControls } from "@/pages/routines-helpers";
 import { MailNow } from "./AgentInbox";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
+import { Cell } from "./Cell";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";
 import { useRepoSuffix } from "./Repos";
 import { BudgetEditor, ChannelsEditor, EditorsEditor, OwnerEditor } from "./SettingsTab";
-import { Cell, WorkCard } from "./Work";
+import { WorkCard } from "./Work";
 
 /** The fact sheet's own dialogs; who thinks, where it works and the browser open the page's (`openWork`). */
 type FichaDialog = "access" | "usage" | "budget" | "owner" | "editors" | "channels" | "routines";

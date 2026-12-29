@@ -82,12 +82,52 @@ const en: typeof pt = {
   reload: "Reload",
 };
 
+const MAX_FORMAT_CACHE = 16;
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+const whenFormats = new Map<string, Intl.DateTimeFormat>();
+
+function moneyFormat(locale: string): Intl.NumberFormat {
+  let fmt = moneyFormats.get(locale);
+  if (!fmt) {
+    if (moneyFormats.size >= MAX_FORMAT_CACHE) moneyFormats.clear();
+    fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" });
+    moneyFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function whenFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = whenFormats.get(locale);
+  if (!fmt) {
+    if (whenFormats.size >= MAX_FORMAT_CACHE) whenFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+    whenFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
+export function formatFunnelMoney(locale: string, cents: number): string {
+  return moneyFormat(locale).format(cents / 100);
+}
+
+export function formatFunnelWhen(locale: string, time: string): string {
+  return whenFormat(locale).format(new Date(time));
+}
+
+const WORDS_BY_LOCALE = {
+  "pt-BR": {
+    ...pt,
+    money: (cents: number) => formatFunnelMoney("pt-BR", cents),
+    when: (time: string) => formatFunnelWhen("pt-BR", time),
+  },
+  en: {
+    ...en,
+    money: (cents: number) => formatFunnelMoney("en", cents),
+    when: (time: string) => formatFunnelWhen("en", time),
+  },
+} as const;
+
 export function useFunnelWords() {
   const { i18n } = useTranslation();
-  const locale = i18n.language.startsWith("pt") ? "pt-BR" : "en";
-  return {
-    ...(locale === "pt-BR" ? pt : en),
-    money: (cents: number) => (cents / 100).toLocaleString(locale, { style: "currency", currency: "BRL" }),
-    when: (time: string) => new Date(time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }),
-  };
+  return WORDS_BY_LOCALE[i18n.language.startsWith("pt") ? "pt-BR" : "en"];
 }
