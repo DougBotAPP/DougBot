@@ -807,6 +807,74 @@ export const lookSettings = (home: string, o: LookOptions) => settingsOf(lookFil
  * over what xfconfd wrote back. Exits 1: a file wasn't written; 2: no session on that display; 3: a setting wasn't
  * taken; 4: the panel didn't start over.
  */
+/**
+ * Single-process batch applier for live xfconf settings: reads all base64 NUL-separated `xfconf-query` argument rows
+ * from stdin in one invocation (eliminating ~140+ `base64` / `xargs` / pipe forks), uses one D-Bus session connection
+ * via `gi.repository.Gio` when `org.xfce.Xfconf` is active on the session bus, and falls back directly to
+ * `xfconf-query` subprocesses otherwise (stopping immediately with exit 3 on the first refusal).
+ * Contains no single quotes so it embeds directly in `LOOK_SCRIPT`'s single-quoted `python3 -I -c` argument.
+ */
+const XFCONF_BATCH_PY = [
+  "import base64, os, subprocess, sys",
+  "rows = []",
+  "for line in sys.stdin:",
+  "  s = line.strip()",
+  "  if not s: continue",
+  '  parts = base64.b64decode(s).decode("utf-8").split("\\0")',
+  '  if parts and parts[-1] == "": parts.pop()',
+  "  if parts: rows.append(parts)",
+  "if not rows: sys.exit(0)",
+  "bus = None",
+  "try:",
+  "  from gi.repository import Gio, GLib",
+  '  addr = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")',
+  "  if addr:",
+  "    conn = Gio.DBusConnection.new_for_address_sync(addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)",
+  '    has = conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", ("org.xfce.Xfconf",)), GLib.VariantType("(b)"), Gio.DBusCallFlags.NONE, 2000, None)',
+  "    if has.unpack()[0]: bus = (conn, GLib)",
+  "except Exception:",
+  "  bus = None",
+  "def to_var(GLib, k, v):",
+  '  if k == "string": return GLib.Variant("s", v)',
+  '  if k == "int": return GLib.Variant("i", int(v))',
+  '  if k == "uint": return GLib.Variant("u", int(v))',
+  '  if k == "bool": return GLib.Variant("b", v == "true")',
+  '  if k == "double": return GLib.Variant("d", float(v))',
+  "  return None",
+  "def apply_dbus(conn, GLib, args):",
+  "  ch = prop = None; reset = arr = False; items = []; i = 0",
+  "  while i < len(args):",
+  "    a = args[i]",
+  '    if a == "-c" and i + 1 < len(args): ch = args[i + 1]; i += 2',
+  '    elif a == "-p" and i + 1 < len(args): prop = args[i + 1]; i += 2',
+  '    elif a == "-r": reset = True; i += 1',
+  '    elif a == "-n": i += 1',
+  '    elif a == "-a": arr = True; i += 1',
+  '    elif a == "-t" and i + 3 < len(args) and args[i + 2] == "-s": items.append((args[i + 1], args[i + 3])); i += 4',
+  "    else: return False",
+  "  if not ch or not prop: return False",
+  "  if reset:",
+  '    conn.call_sync("org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf", "ResetProperty", GLib.Variant("(ssb)", (ch, prop, False)), None, Gio.DBusCallFlags.NONE, 5000, None)',
+  "    return True",
+  "  if arr:",
+  "    vs = [to_var(GLib, k, v) for k, v in items]",
+  "    if any(v is None for v in vs): return False",
+  '    val = GLib.Variant("av", vs)',
+  "  elif len(items) == 1:",
+  "    val = to_var(GLib, items[0][0], items[0][1])",
+  "    if val is None: return False",
+  "  else: return False",
+  '  conn.call_sync("org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf", "SetProperty", GLib.Variant("(ssv)", (ch, prop, val)), None, Gio.DBusCallFlags.NONE, 5000, None)',
+  "  return True",
+  "for args in rows:",
+  "  if bus is not None:",
+  "    try:",
+  "      if apply_dbus(bus[0], bus[1], args): continue",
+  "    except Exception:",
+  "      sys.exit(3)",
+  '  if subprocess.run(["xfconf-query", *args]).returncode != 0: sys.exit(3)',
+].join("\n");
+
 export const LOOK_SCRIPT = [
   'h=$1 v=$2 m="$1/$3" n=$4 && umask 077',
   '[ -f "$m" ] && [ "$(cat "$m")" = "$v" ] && exit 0',
@@ -824,7 +892,7 @@ export const LOOK_SCRIPT = [
   "  done",
   '  [ -n "$DISPLAY" ] && [ -n "$s" ] || exit 2',
   '  export DBUS_SESSION_BUS_ADDRESS="$s"',
-  '  while read -r l; do printf %s "$l" | base64 -d | xargs -0 xfconf-query || exit 3; done',
+  `  if command -v python3 >/dev/null 2>&1; then python3 -I -c '${XFCONF_BATCH_PY}' || exit 3; else while read -r l; do printf %s "$l" | base64 -d | xargs -0 xfconf-query || exit 3; done; fi`,
   '  if [ -n "$q" ]; then',
   "    up() { dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.xfce.Panel 2>/dev/null | grep -q 'boolean true'; }",
   "    dbus-send --session --print-reply --dest=org.xfce.Panel /org/xfce/Panel org.xfce.Panel.Terminate boolean:false > /dev/null || exit 4",

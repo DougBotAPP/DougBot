@@ -240,7 +240,7 @@ export const DEFAULT_LIMITS = {
   maxConcurrentTasks: 3,
   taskMaxSeconds: 4 * 3600,
   brainIdleMinutes: MEMORY_READ ? 10 : 3,
-  brainMaxProcesses: 1,
+  brainMaxProcesses: MEMORY_READ ? 3 : 1,
 } as const;
 
 /** Custom `idleMs` override when `brainIdleMinutes` is set in `config.json` (or on a host without memory reads). */
@@ -1786,6 +1786,7 @@ export class RunnerDaemon implements RequestObserver {
           users: this.accountUsers,
           workers: supervisor,
           grants: (agentId) => realFoldersFor(this.access(), agentId),
+          agentAccount: (agentId) => this.agentAccount(agentId),
           relay: this.self.command,
           shared: () => this.stored?.claudeSharedLogin,
           ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),

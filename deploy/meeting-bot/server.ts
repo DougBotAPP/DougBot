@@ -18,6 +18,9 @@ import {
   UNREADABLE_LIST_REPOST_MS,
 } from "./gate";
 import { MEDIA, MediaController, mediaError } from "./media";
+import { ACTIVE_POLL_MS, IDLE_POLL_MS, MEDIA_ACTIVE_HOLD_MS, meetingPollIntervalMs } from "./poll";
+
+export { ACTIVE_POLL_MS, IDLE_POLL_MS, MEDIA_ACTIVE_HOLD_MS, meetingPollIntervalMs };
 
 /**
  * Single-session meeting-bot worker (docs/adr/doug-0126-meeting-bot.md).
@@ -65,6 +68,8 @@ interface ActiveRun {
   browser: BrowserHandle | null;
   capturer: SpeakerAudioCapturer | null;
   startedAtMs: number;
+  lastMediaActivityMs: number;
+  wakeLoop?: () => void;
 }
 
 let active: ActiveRun | null = null;
@@ -271,6 +276,10 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
           run.buffer.push({ kind: "gap_marked", reason: "clock_drift", startMs, endMs });
         },
         onParticipantSpeech: (speaking, speaker) => {
+          if (speaking) {
+            run.lastMediaActivityMs = Date.now();
+            run.wakeLoop?.();
+          }
           run.media?.setParticipantActivity(speaking, speaker || undefined);
         },
         onBargeIn: (speaker) => {
@@ -303,6 +312,20 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
     type PendingNotice = { trigger: "late_join" | "periodic_fallback"; result?: Notice };
     let pendingNotice: PendingNotice | undefined;
     let pausedSinceMs: number | null = null;
+    let idlePolls = 0;
+
+    const sleepPoll = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          run.wakeLoop = undefined;
+          resolve();
+        }, ms);
+        run.wakeLoop = () => {
+          clearTimeout(timer);
+          run.wakeLoop = undefined;
+          resolve();
+        };
+      });
 
     while (!run.cancelled) {
       const now = Date.now();
@@ -518,7 +541,18 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
         run.capturer?.setPaused(false);
       }
 
-      await Bun.sleep(run.media ? 200 : 1000);
+      const mediaActive = Boolean(
+        run.media &&
+          (run.media.speaking ||
+            !run.media.open ||
+            run.capturer?.getSpeechActivity().speaking ||
+            pendingNotice !== undefined ||
+            chatLostSinceMs !== null ||
+            Date.now() - run.lastMediaActivityMs < MEDIA_ACTIVE_HOLD_MS),
+      );
+      if (mediaActive) idlePolls = 0;
+      else idlePolls++;
+      await sleepPoll(meetingPollIntervalMs({ hasMedia: Boolean(run.media), mediaActive, idlePolls }));
     }
 
     await run.media?.shutdown();
@@ -605,6 +639,10 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092), f
           (req.method !== "GET" && active.state !== "live")
         )
           return mediaError(409);
+        if (req.method !== "GET") {
+          active.lastMediaActivityMs = Date.now();
+          active.wakeLoop?.();
+        }
         return active.media.handle(req, url, mediaPath[2]!);
       }
       const sessionMatch = /^\/v1\/sessions\/([\w-]{1,128})(?:\/(feed|ack|leave)|\/audio\/(\d+))?$/.exec(url.pathname);
@@ -653,6 +691,7 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092), f
           browser: null,
           capturer: null,
           startedAtMs: Date.now(),
+          lastMediaActivityMs: Date.now(),
         };
         active = run;
         void runSession(run, body, fixture);
@@ -691,6 +730,7 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092), f
         if (active?.sessionId === sessionId) {
           active.cancelled = true;
           active.state = "leaving";
+          active.wakeLoop?.();
           await active.media?.shutdown();
         }
         return Response.json({ ok: true });
@@ -700,6 +740,7 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092), f
         if (active?.sessionId === sessionId) {
           active.cleanup = true;
           active.cancelled = true;
+          active.wakeLoop?.();
           await active.media?.shutdown();
         }
         finishedBuffers.get(sessionId)?.buffer.clear();

@@ -86,6 +86,55 @@ def pieces(samples, low=15 * RATE, high=25 * RATE, step=RATE // 10):
     return out
 
 
+def session_options(rt, threads):
+    """One shared ONNX Runtime thread pool across all sessions, with the CPU memory arena enabled.
+
+    Memory returns to the OS at the end of each run via `shrink_run_options`, instead of disabling the CPU arena
+    and spinning on every intra-op barrier.
+    """
+    options = rt.SessionOptions()
+    if hasattr(rt, "set_global_thread_pool_sizes"):
+        try:
+            rt.set_global_thread_pool_sizes(threads, 1)
+        except Exception:
+            # Global thread pools can only be sized once per process (e.g. reloads or tests).
+            pass
+        options.use_per_session_threads = False
+    else:
+        options.intra_op_num_threads = threads
+        options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = True
+    options.add_session_config_entry("session.use_env_allocators", "1")
+    options.add_session_config_entry("session.intra_op.allow_spinning", "1")
+    return options
+
+
+def shrink_run_options(rt):
+    """Per-run options that shrink the shared CPU memory arena back to the OS when a run finishes."""
+    run_options = rt.RunOptions()
+    run_options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+    return run_options
+
+
+def _attach_encoder_shrinkage(model, rt, run_options):
+    """Apply arena shrinkage to Parakeet's top-level encoder session without slowing per-step TDT decoding."""
+    if run_options is None:
+        return
+    inner = getattr(model, "asr", model)
+    session_cls = getattr(rt, "InferenceSession", None)
+    for attr in ("_encoder", "encoder"):
+        sess = getattr(inner, attr, None)
+        if sess is None or (isinstance(session_cls, type) and not isinstance(sess, session_cls)):
+            continue
+        raw_run = sess.run
+
+        def run_with_shrink(output_names, input_feed, run_options=None, _raw=raw_run, _opts=run_options):
+            return _raw(output_names, input_feed, run_options=_opts if run_options is None else run_options)
+
+        sess.run = run_with_shrink
+        return
+
+
 class Models:
     """Parakeet and the language guess, loaded once for every worker, on one pool of `threads` ONNX Runtime threads: a
     recording alone gets them all, recordings at once share them."""
@@ -96,17 +145,14 @@ class Models:
         import onnxruntime as rt
         from onnx_asr.preprocessors.numpy_preprocessor import WhisperPreprocessorNumpy
 
-        options = rt.SessionOptions()
-        options.intra_op_num_threads = threads
-        options.inter_op_num_threads = 1
-        # The machine is shared: idle threads sleep instead of spinning, and a note's memory goes back when it ends.
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        options.enable_cpu_mem_arena = False
+        options = session_options(rt, threads)
+        self.run_options = shrink_run_options(rt)
         cpu = ["CPUExecutionProvider"]
         self.np = np
         self.parakeet = onnx_asr.load_model(
             "nemo-parakeet-tdt-0.6b-v3", f"{MODELS}/parakeet", quantization="int8", sess_options=options, providers=cpu
         )
+        _attach_encoder_shrinkage(self.parakeet, rt, self.run_options)
         self.features = WhisperPreprocessorNumpy("whisper80")
         self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
         self.decoder = rt.InferenceSession(f"{MODELS}/whisper/decoder_model_int8.onnx", options, providers=cpu)
@@ -132,9 +178,17 @@ class Models:
         np = self.np
         clip = samples[None, : 30 * RATE]
         features, _ = self.features(clip, np.array([clip.shape[1]]))
-        (hidden,) = self.encoder.run(["last_hidden_state"], {"input_features": features})
-        start = np.array([[self.start]], np.int64)
-        (logits,) = self.decoder.run(["logits"], {"input_ids": start, "encoder_hidden_states": hidden})
+        run_options = getattr(self, "run_options", None)
+        if run_options is not None:
+            (hidden,) = self.encoder.run(["last_hidden_state"], {"input_features": features}, run_options=run_options)
+            start = np.array([[self.start]], np.int64)
+            (logits,) = self.decoder.run(
+                ["logits"], {"input_ids": start, "encoder_hidden_states": hidden}, run_options=run_options
+            )
+        else:
+            (hidden,) = self.encoder.run(["last_hidden_state"], {"input_features": features})
+            start = np.array([[self.start]], np.int64)
+            (logits,) = self.decoder.run(["logits"], {"input_ids": start, "encoder_hidden_states": hidden})
         scores = logits[0, -1, self.ids].astype(np.float64)
         shares = np.exp(scores - scores.max())
         return dict(zip(self.codes, (shares / shares.sum()).tolist(), strict=True))
