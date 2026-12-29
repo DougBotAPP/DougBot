@@ -12,7 +12,7 @@ import {
   type VoiceTake,
   voiceRecordingSupported,
 } from "@dougbot/ui";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDictation } from "@/hooks/useDictation";
@@ -75,7 +75,9 @@ export function AnswerField({
   /** Send was asked while it recorded or wrote the words down: they go as soon as they are here. */
   const [goes, setGoes] = useState(false);
   const latest = useRef({ value, onChange, onSend, goes });
-  latest.current = { value, onChange, onSend, goes };
+  useLayoutEffect(() => {
+    latest.current = { value, onChange, onSend, goes };
+  });
   const asked = (on: boolean) => {
     latest.current.goes = on;
     setGoes(on);
@@ -103,22 +105,33 @@ export function AnswerField({
   const read = async (take: VoiceTake) => {
     if (!dictate || !channelId) return;
     setReading(true);
+    const language = i18n.language.split("-")[0] ?? null;
+    let text: string | null = null;
+    let failed = false;
     try {
-      const { text } = await dictate(org.id, channelId, {
+      const res = await dictate(org.id, channelId, {
         blob: take.blob,
         durationMs: take.durationMs,
-        language: i18n.language.split("-")[0] ?? null,
+        language,
       });
-      if (!alive.current) return;
-      if (text.trim()) said(text.trim());
-      else unheard(t("composer.dictation.nothing"));
+      text = res.text;
     } catch {
-      if (alive.current) unheard(t("composer.dictation.failed"));
-    } finally {
-      if (alive.current) setReading(false);
+      failed = true;
     }
+    if (!alive.current) return;
+    setReading(false);
+    if (failed) unheard(t("composer.dictation.failed"));
+    else if (text?.trim()) said(text.trim());
+    else unheard(t("composer.dictation.nothing"));
   };
-  const rec = useVoiceRecorder(
+  const {
+    active: recActive,
+    phase: recPhase,
+    timer: recTimer,
+    send: recSend,
+    discard: recDiscard,
+    micProps,
+  } = useVoiceRecorder(
     recorded
       ? {
           allowed: async () => {
@@ -149,7 +162,7 @@ export function AnswerField({
     onError: unheard,
   });
   const dictation = recorded ? undefined : browser;
-  const listening = rec.active || dictation?.state === "listening";
+  const listening = recActive || dictation?.state === "listening";
   const working = reading || dictation?.state === "working";
 
   const ready = Boolean(value.trim()) && !overLimit(value, limit);
@@ -157,7 +170,7 @@ export function AnswerField({
     if (disabled || sending || goes) return;
     if (listening || working) {
       asked(true);
-      if (rec.active) void rec.send();
+      if (recActive) void recSend();
       else if (listening) dictation?.onToggle();
       return;
     }
@@ -198,11 +211,11 @@ export function AnswerField({
         >
           {t("channel.send")}
         </Button>
-        {rec.active ? (
+        {recActive ? (
           // biome-ignore lint/a11y/useSemanticElements: a recording's controls, named as one
           <div className="answer__take" role="group" aria-label={t("voice.recording")}>
             <span className="ac-composer__voice-dot" aria-hidden="true" />
-            <span ref={rec.timer} className="answer__time">
+            <span ref={recTimer} className="answer__time">
               0:00
             </span>
             <canvas ref={wave} className="ac-composer__wave" />
@@ -215,7 +228,7 @@ export function AnswerField({
               aria-keyshortcuts="Escape"
               title={t("voice.discard")}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => rec.discard(true)}
+              onClick={() => recDiscard(true)}
             />
             <Button
               size="sm"
@@ -225,7 +238,7 @@ export function AnswerField({
               aria-keyshortcuts="Enter"
               title={t("composer.dictation.stop")}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void rec.send()}
+              onClick={() => void recSend()}
             />
           </div>
         ) : working ? (
@@ -253,10 +266,10 @@ export function AnswerField({
                 aria-label={dictationLabel && listening ? dictationLabel : t("voice.record")}
                 title={dictationLabel && listening ? dictationLabel : t("voice.record")}
                 disabled={disabled || sending}
-                loading={rec.phase === "starting"}
+                loading={recPhase === "starting"}
                 // The field keeps the focus: Enter and Esc stay where the person is writing.
                 onMouseDown={(e) => e.preventDefault()}
-                {...(dictation ? { onClick: dictation.onToggle } : rec.micProps)}
+                {...(dictation ? { onClick: dictation.onToggle } : micProps)}
               />
             )}
           </>

@@ -128,13 +128,15 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   };
   const applyAll = async () => {
     setApplying(true);
-    try {
+    const runAll = async () => {
       for (const r of bulk) await apply(r.row);
+    };
+    try {
+      await runAll();
     } catch (e) {
       failed(e);
-    } finally {
-      setApplying(false);
     }
+    setApplying(false);
   };
   const { stats } = card;
   const dismissed = !!card.dismissedAt;

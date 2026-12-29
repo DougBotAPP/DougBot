@@ -67,10 +67,9 @@ export function useDontRun(runId: string | null) {
       toast.show(t("usageCard.canceled"));
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
-      void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
     }
+    setPending(false);
+    void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
   };
   return { run, pending };
 }
@@ -194,10 +193,9 @@ export function AnswerAnywayButton({
           await api.agents.continueRun(org.id, runId);
         } catch (error) {
           toast.show(errorText(t, error), "error");
-        } finally {
-          setPending(false);
-          void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
         }
+        setPending(false);
+        void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
       }}
     >
       {t("usageCard.answerAnyway")}
@@ -243,9 +241,8 @@ export function UsagePauseCardView({ message, card }: { message: Message; card: 
       await api.chat.answerNow(org.id, message.id);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
     }
+    setPending(false);
   };
   if (card.state === "continued" && by)
     return (

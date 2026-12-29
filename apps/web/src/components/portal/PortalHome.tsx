@@ -77,8 +77,9 @@ export function PortalHome({
     { mode: "scheduled", label: t("portalHome.chips.scheduled", { count: scheduled.length }) },
     { mode: "full", label: t("portalHome.chips.full") },
   ];
+  const foldedDeferred = deferred ? fold(deferred) : "";
   const matches = (e: PortalPipelineEntry) =>
-    !deferred || fold(`${portalClientName(e.client)} ${e.title}`).includes(fold(deferred));
+    !foldedDeferred || fold(`${portalClientName(e.client)} ${e.title}`).includes(foldedDeferred);
 
   return (
     <div className="ph" data-mode={mode}>
@@ -191,7 +192,50 @@ const visitText = (t: TFunction, locale: string, iso: string) =>
  */
 function useVisits(): ReadonlyMap<string, string> {
   const list = usePortalClientsQuery();
-  return new Map((list.data?.clients ?? []).flatMap((c) => (c.visitedAt ? [[c.client, c.visitedAt] as const] : [])));
+  const visits = new Map<string, string>();
+  for (const c of list.data?.clients ?? []) {
+    if (c.visitedAt) visits.set(c.client, c.visitedAt);
+  }
+  return visits;
+}
+
+/** First channel icon per lowercased channel name with its list index, so matching either client id or name is O(1). */
+export function indexChannelIcons(
+  channels: readonly { name: string; icon?: string | null }[],
+): Map<string, { icon: string; index: number }> {
+  const byName = new Map<string, { icon: string; index: number }>();
+  for (let i = 0; i < channels.length; i++) {
+    const c = channels[i];
+    if (!c?.icon) continue;
+    const key = c.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, { icon: c.icon, index: i });
+  }
+  return byName;
+}
+
+/** Resolves a client's photo from the pre-indexed channel map, keeping the same first-match order as `channels.find`. */
+export function clientChannelIcon(
+  byName: ReadonlyMap<string, { icon: string; index: number }>,
+  client: string,
+  name: string,
+): string | undefined {
+  const fromClient = byName.get(client);
+  const fromName = byName.get(name.toLowerCase());
+  if (!fromClient) return fromName?.icon;
+  if (!fromName) return fromClient.icon;
+  return fromClient.index <= fromName.index ? fromClient.icon : fromName.icon;
+}
+
+/** Stage counts for one client computed in a single `pipelineSteps` pass. */
+export function clientStageCounts(own: readonly PortalPipelineEntry[]) {
+  const counts = new Map<PortalPipelineEntry["stage"], number>();
+  for (const step of pipelineSteps(own)) counts.set(step.stage, step.count);
+  return {
+    approved: (counts.get("approved") ?? 0) + (counts.get("scheduled") ?? 0),
+    waiting: counts.get("approval") ?? 0,
+    adjusting: counts.get("adjusting") ?? 0,
+    making: (counts.get("todo") ?? 0) + (counts.get("doing") ?? 0),
+  };
 }
 
 /**
@@ -217,26 +261,25 @@ function Clients({
   const logos = usePortalClientLogos();
   const channels = useChannels(org.id).data ?? [];
   const visits = useVisits();
+  const foldedQuery = query ? fold(query) : "";
   const rows = pipelineClients(names, entries).filter(
-    (row) => !query || fold(portalClientName(row.client)).includes(fold(query)),
+    (row) => !foldedQuery || fold(portalClientName(row.client)).includes(foldedQuery),
   );
   if (rows.length === 0) return <EmptyState size="panel" icon="search" title={t("portalHome.noMatch", { query })} />;
+  const clientById = new Map(clients.map((c) => [c.client, c]));
+  const channelIconByName = indexChannelIcons(channels);
   return (
     <section className="ph-part" aria-label={t("portalHome.clients")}>
       <ul className="ph-grid">
         {rows.map(({ client, entries: own }) => {
           const name = portalClientName(client);
           const ring = clientRing(own);
-          const count = (stage: PortalPipelineEntry["stage"]) =>
-            pipelineSteps(own).find((s) => s.stage === stage)?.count ?? 0;
-          const approved = count("approved") + count("scheduled");
-          const waiting = count("approval");
-          const adjusting = count("adjusting");
-          const making = count("todo") + count("doing");
-          const waits = own.filter((e) => pipelineFocusHas("you", e)).length;
+          const { approved, waiting, adjusting, making } = clientStageCounts(own);
+          let waits = 0;
+          for (const e of own) if (pipelineFocusHas("you", e)) waits += 1;
           const visit = visits.get(client);
           const line = [
-            clients.find((c) => c.client === client)?.madeAs === "project" && t("portalHome.project"),
+            clientById.get(client)?.madeAs === "project" && t("portalHome.project"),
             approved > 0 && t("portalHome.approved", { count: approved }),
             waiting > 0 && t("portalHome.waiting", { count: waiting }),
             adjusting > 0 && t("portalHome.adjusting", { count: adjusting }),
@@ -245,9 +288,7 @@ function Clients({
             making > 0 && t("portalHome.making", { count: making }),
           ].filter(Boolean);
           // A group named after the client lends it its photo, as on the full overview.
-          const photo = channels.find(
-            (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
-          )?.icon;
+          const photo = clientChannelIcon(channelIconByName, client, name);
           return (
             <li key={client}>
               <Link

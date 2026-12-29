@@ -51,11 +51,12 @@ export function useGiveRole() {
     for (const userId of userIds) {
       const p = people.find((x) => x.userId === userId);
       if (!p) continue;
+      const nextRoleIds = [...(p.roleIds ?? []), role.id];
       try {
-        await set.mutateAsync({ userId, roleIds: [...(p.roleIds ?? []), role.id], mailLossSeen: seen });
+        await set.mutateAsync({ userId, roleIds: nextRoleIds, mailLossSeen: seen });
         added++;
       } catch (e) {
-        failed ??= e;
+        if (failed == null) failed = e;
       }
     }
     return { added, failed };
@@ -372,13 +373,14 @@ export function AddPeopleDialog({
               loading={busy}
               onClick={async () => {
                 setBusy(true);
+                let done = false;
                 try {
-                  if (await onAdd([...picked], ask)) close(false);
+                  done = await onAdd([...picked], ask);
                 } catch (e) {
                   toast.show(errorText(t, e), "error");
-                } finally {
-                  setBusy(false);
                 }
+                setBusy(false);
+                if (done) close(false);
               }}
             >
               {picked.size ? t("rolesPage.addCount", { count: picked.size }) : t("rolesPage.add")}

@@ -99,11 +99,24 @@ export function loadPaneWidth() {
 }
 
 const subscribe = (cb: () => void) => {
+  let frame: number | null = null;
+  const onResize = () => {
+    if (frame !== null) return;
+    if (typeof requestAnimationFrame !== "function") {
+      cb();
+      return;
+    }
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      cb();
+    });
+  };
   window.addEventListener(EVENT, cb);
-  window.addEventListener("resize", cb);
+  window.addEventListener("resize", onResize);
   return () => {
     window.removeEventListener(EVENT, cb);
-    window.removeEventListener("resize", cb);
+    window.removeEventListener("resize", onResize);
+    if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
   };
 };
 

@@ -124,7 +124,17 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
     if (!agent || !goal || tooLong || busy || noFolder || screen.recording) return;
     setError(null);
     const on = devPlaceOf(project, { id: agent.id, machineId: agent.machine?.id });
-    try {
+    const fullGoal = on && "named" in on ? `${goal}\n\n${t("devArea.inProject", { name: on.named })}` : goal;
+    const repoPart = on && "repo" in on ? { repo: on.repo, ...(giveAccess ? { giveAccess: true } : {}) } : {};
+    const folderPart = on && "folder" in on ? { folder: on.folder } : {};
+    const approvalPart = lead.pickedApproval ? { commandApproval: lead.pickedApproval } : {};
+    const aiPart = ai ? { ai } : {};
+    const teamPart = team.length > 0 ? { team } : {};
+    const onError = (e: unknown) => {
+      if (agent.canManage && e instanceof ApiError && e.code === "dev.github_no_access") setLacksGitHub(agent.id);
+      else setError(errorText(t, e));
+    };
+    const runSubmit = async () => {
       const channelId = await lead.where();
       const attachments: string[] = [];
       for (const [i, f] of draft.files.entries()) {
@@ -139,24 +149,25 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
       }
       const mission = await create.mutateAsync({
         agentId: agent.id,
-        goal: on && "named" in on ? `${goal}\n\n${t("devArea.inProject", { name: on.named })}` : goal,
-        ...(on && "repo" in on ? { repo: on.repo, ...(giveAccess ? { giveAccess: true } : {}) } : {}),
-        ...(on && "folder" in on ? { folder: on.folder } : {}),
+        goal: fullGoal,
+        ...repoPart,
+        ...folderPart,
         channelId,
-        ...(lead.pickedApproval ? { commandApproval: lead.pickedApproval } : {}),
-        ...(ai ? { ai } : {}),
-        ...(team.length > 0 ? { team } : {}),
+        ...approvalPart,
+        ...aiPart,
+        ...teamPart,
         ...(attachments.length > 0 ? { attachments } : {}),
       });
       clearDevDraft(org.id);
       toast.show(t("missions.new.created", { name: agent.name }));
       void navigate({ to: "/org/$orgId/dev", params: { orgId: org.id }, search: { m: mission.id } });
+    };
+    try {
+      await runSubmit();
     } catch (e) {
-      if (agent.canManage && e instanceof ApiError && e.code === "dev.github_no_access") setLacksGitHub(agent.id);
-      else setError(errorText(t, e));
-    } finally {
-      setSending(null);
+      onError(e);
     }
+    setSending(null);
   };
 
   const withRepo = [...picks, ...repos].filter((p) => p.name.includes("/"));

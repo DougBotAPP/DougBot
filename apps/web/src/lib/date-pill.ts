@@ -7,11 +7,28 @@ export const DATE_PILL_IDLE_MS = 1200;
  * there would float over them), and with none.
  */
 export function dayAtTop(list: HTMLElement): string | null {
-  const edge = list.getBoundingClientRect().top;
-  let day: string | null = null;
-  for (const divider of list.querySelectorAll<HTMLElement>("[data-day]")) {
-    if (divider.getBoundingClientRect().top > edge + 1) return day;
-    day = divider.dataset.day ?? day;
+  const dividers = list.querySelectorAll<HTMLElement>("[data-day]");
+  const len = dividers.length;
+  if (len === 0) return null;
+  const edge = list.getBoundingClientRect().top + 1;
+  let lo = 0;
+  let hi = len - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const divider = dividers[mid];
+    if (!divider) break;
+    if (divider.getBoundingClientRect().top <= edge) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
-  return day;
+  while (idx >= 0) {
+    const day = dividers[idx]?.dataset.day;
+    if (day !== undefined) return day;
+    idx -= 1;
+  }
+  return null;
 }

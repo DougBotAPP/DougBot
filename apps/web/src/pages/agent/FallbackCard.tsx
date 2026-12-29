@@ -205,14 +205,13 @@ export function FallbackCard() {
   const save = async () => {
     if (!editable || !dirty || busy) return;
     setBusy(true);
+    const payload = {
+      fallbackMode: draftMode,
+      ...(draftMode === "custom" ? { fallbacks: fallbackToInputs(draftSlots) } : {}),
+    };
+    let updated: AgentBrain | null = null;
     try {
-      const updated = await api.agents.setBrain(org.id, agent.id, {
-        fallbackMode: draftMode,
-        ...(draftMode === "custom" ? { fallbacks: fallbackToInputs(draftSlots) } : {}),
-      });
-      setDraftMode(modeOfView(updated));
-      setDraftSlots(updated.fallbacks ?? draftSlots);
-      toast.show(t("agentFallback.saved"), "success");
+      updated = await api.agents.setBrain(org.id, agent.id, payload);
       await Promise.all([
         qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) }),
         qc.invalidateQueries({ queryKey: keys.agents(org.id) }),
@@ -220,9 +219,12 @@ export function FallbackCard() {
       ]);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    if (!updated) return;
+    setDraftMode(modeOfView(updated));
+    setDraftSlots(updated.fallbacks ?? draftSlots);
+    toast.show(t("agentFallback.saved"), "success");
   };
 
   if (rightHand) return null;
@@ -442,10 +444,12 @@ export function FallbackCard() {
                       description={c.description}
                       onSelect={() => {
                         if (draftSlots.length >= AGENT_FALLBACKS_MAX) return;
-                        if (c.slot.machineAccountId && c.accountProvider !== undefined) {
+                        const accountId = c.slot.machineAccountId;
+                        if (accountId && c.accountProvider !== undefined) {
+                          const provider = c.accountProvider ?? null;
                           setAccountProviders((prev) => ({
                             ...prev,
-                            [c.slot.machineAccountId as string]: c.accountProvider ?? null,
+                            [accountId]: provider,
                           }));
                         }
                         setDraftSlots((prev) => [...prev, draftSlotFromCandidate(c, prev.length)]);

@@ -169,11 +169,9 @@ export function EndpointForm({
             disabled={closing}
             onClick={async () => {
               setClosing(true);
-              try {
-                await onDone(withChecks(saved.cred, saved.checks));
-              } finally {
-                setClosing(false);
-              }
+              await Promise.resolve()
+                .then(() => onDone(withChecks(saved.cred, saved.checks)))
+                .finally(() => setClosing(false));
             }}
           >
             {t("endpoint.done")}

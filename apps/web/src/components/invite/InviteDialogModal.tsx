@@ -147,13 +147,15 @@ export function InviteDialog({
       channelIds: channelsToSend(choices, channels),
       agentIds: agentsToSend(choices),
     };
+    const trimmedNote = note?.trim();
+    const batch: InviteBatch = {
+      emails: ready.map((c) => c.email),
+      ...sending,
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    };
     let results: BatchInviteResult[];
     try {
-      results = await send.mutateAsync({
-        emails: ready.map((c) => c.email),
-        ...sending,
-        ...(note?.trim() ? { note: note.trim() } : {}),
-      });
+      results = await send.mutateAsync(batch);
     } catch (e) {
       const said: Failure | null = noAnswer(e) ? { kind: "offline" } : inviteRefusal(e);
       if (said) setFailure(said);
