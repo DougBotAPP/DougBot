@@ -160,7 +160,11 @@ export const portalPostFiles = pgTable(
     storageConfigId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("portal_post_files_post").on(t.postId, t.version, t.role, t.position)],
+  (t) => [
+    index("portal_post_files_post").on(t.postId, t.version, t.role, t.position),
+    // Covering columns INCLUDE ("size", "storage_config_id") are applied in EXTRA_COLUMNS.
+    index("portal_post_files_org_size_idx").on(t.orgId),
+  ],
 );
 
 /**

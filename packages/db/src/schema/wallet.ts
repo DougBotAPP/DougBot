@@ -153,6 +153,9 @@ export const walletRelaySessions = pgTable(
   (t) => [
     unique("wallet_relay_sessions_installation_key").on(t.installationId, t.key),
     index("wallet_relay_sessions_open_index").on(t.startedAt).where(sql`${t.chargedAt} IS NULL`),
+    index("wallet_relay_sessions_live_heartbeat_idx")
+      .on(sql`(coalesce(${t.watchedAt}, ${t.startedAt}))`)
+      .where(sql`${t.endedAt} is null`),
   ],
 );
 
@@ -176,7 +179,10 @@ export const walletRelayHolds = pgTable(
     /** When the wallet service took what it holds (a passthrough write); null while the call runs. */
     takenAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("wallet_relay_holds_wallet_index").on(t.wallet)],
+  (t) => [
+    index("wallet_relay_holds_wallet_index").on(t.wallet),
+    index("wallet_relay_holds_expires_at_idx").on(t.expiresAt),
+  ],
 );
 
 /**

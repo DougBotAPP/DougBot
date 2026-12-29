@@ -62,6 +62,58 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("additive ASC hot-path and sweep indexes install cleanly", async () => {
+    const wanted = [
+      "wallet_relay_phone_calls_ended_at_idx",
+      "wallet_relay_holds_expires_at_idx",
+      "wallet_relay_phone_verifications_created_at_idx",
+      "app_tokens_expires_at_idx",
+      "app_tokens_revoked_at_idx",
+      "mail_accounts_external_account_idx",
+      "wallet_relay_phone_calls_open_created_idx",
+      "verifications_expires_at_idx",
+      "organization_join_requests_decided_at_idx",
+      "organization_join_requests_pending_expires_idx",
+      "machine_accounts_active_usage_idx",
+      "mail_watches_external_trigger_idx",
+      "issue_activity_org_agent_asked_msg_idx",
+      "app_grants_revoked_at_idx",
+      "wallet_relay_sessions_live_heartbeat_idx",
+      "meeting_utterances_turn_kind_idx",
+      "video_review_versions_org_artifact_idx",
+      "vault_uses_org_run_idx",
+      "meeting_usage_org_session_idx",
+      "users_deletion_due_idx",
+      "mission_events_mission_kind_created_idx",
+      "organizations_reset_requested_idx",
+      "organizations_deletion_due_idx",
+      "mail_watches_poll_due_idx",
+      "machine_accounts_id_idx",
+      "portal_post_files_org_size_idx",
+      "marketplace_installs_item_key_idx",
+      "routines_ronda_org_agent_user_idx",
+      "approvals_org_pending_thread_idx",
+      "agent_questions_org_open_thread_idx",
+    ];
+    const rows = rowsOf<{ indexname: string; indexdef: string }>(
+      await db.execute(sql`
+        select indexname, indexdef from pg_indexes
+        where schemaname = 'public'
+          and indexname = any(array[${sql.join(
+            wanted.map((n) => sql`${n}`),
+            sql`, `,
+          )}]::text[])
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+    for (const row of rows) {
+      expect(row.indexdef).toContain("USING btree");
+      expect(row.indexdef).not.toMatch(/\bDESC\b/);
+    }
+    const covering = rows.find((r) => r.indexname === "portal_post_files_org_size_idx");
+    expect(covering?.indexdef).toContain("INCLUDE (size, storage_config_id)");
+  });
 });
 
 describe("agents", () => {

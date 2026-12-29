@@ -53,77 +53,84 @@ export type StartPage = (typeof START_PAGES)[number];
  * Top-level tenant. agentes.chat Cloud has many; a self-hosted install usually
  * has one. Every tenant-owned table carries `org_id` (docs/adr/0002-editions-and-modules.md).
  */
-export const organizations = pgTable("organizations", {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull(),
-  /**
-   * Free-form description of the company (what it does, how it works, house
-   * rules). Goes into the system prompt of every agent of the organization.
-   */
-  context: text().notNull().default(""),
-  /** The workspace logo (`/api/app/org-logos/{orgId}/{hash}.{ext}`), uploaded by an admin; null = the agent mark. */
-  logo: text(),
-  /**
-   * Set by the people who run this server through the operator API (ADR 0056): `hold` stops its agents,
-   * `suspended` the whole workspace. With the notice `silent` the workspace is told only that it is paused,
-   * never why (`standing.ts`).
-   */
-  standing: text().$type<"active" | "hold" | "suspended">().notNull().default("active"),
-  standingReason: text(),
-  /** The operator's own note: never shown to the workspace. */
-  standingNote: text(),
-  standingNotice: text().$type<"shown" | "silent">().notNull().default("shown"),
-  /** When `standing` last changed; null: never. */
-  standingChangedAt: timestamp({ withTimezone: true }),
-  /** The furthest step its owner's onboarding reached (`done` for one set up any other way). */
-  onboardingStep: text().$type<OnboardingStep>().notNull().default("done"),
-  /**
-   * When its owner finished the onboarding; null while they haven't, and the apps open the onboarding instead of
-   * the workspace. Only a workspace made through the app starts null (`createOrganization` with `onboarding`): the
-   * default counts every other one, and every one made before the onboarding was kept, as set up.
-   */
-  onboardedAt: timestamp({ withTimezone: true }).defaultNow(),
-  /**
-   * Limits a billing service sets through the operator API (ADR 0079, `limits.ts`); null: no limit, all a
-   * self-hosted server ever has. The platform's AI per UTC month is kept in nano-US$, the unit of
-   * `usage_records.cost_nano_usd`.
-   */
-  limitMembers: integer(),
-  /** The most people the workspace's plan takes with seats bought: past `limitMembers` up to it, a seat can be added. */
-  limitMembersMax: integer(),
-  /**
-   * Who pays for the plan, the only one the billing service lets add seats or change plans; null: not said. No
-   * foreign key: an id that left the workspace or never was in it just means no one here pays.
-   */
-  payerUserId: text(),
-  limitStorageBytes: bigint({ mode: "number" }),
-  limitUploadBytesPerDay: bigint({ mode: "number" }),
-  limitPlatformNanoUsd: bigint({ mode: "number" }),
-  /** What vendors that bill this server per call (X) may charge for the workspace in a UTC month (ADR 0079). */
-  limitConnectorNanoUsd: bigint({ mode: "number" }),
-  /** When a limit last changed; null: never set. */
-  limitsUpdatedAt: timestamp({ withTimezone: true }),
-  /** The month (`YYYY-MM`) and highest share (50, 100) of the platform's AI already told (`platform_ai.threshold`). */
-  platformAlertMonth: text(),
-  platformAlertPercent: smallint(),
-  /**
-   * Set while an owner's deletion is pending: when the workspace goes for good. It is read-only meanwhile, its work
-   * stopped (`closedRefusal`, `openOrg` in `standing.ts`), and restoring it clears the three.
-   */
-  deletionDueAt: timestamp({ withTimezone: true }),
-  deletionRequestedAt: timestamp({ withTimezone: true }),
-  deletionRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
-  /** The operator's deletion hold (a legal hold): the deletion waits while it is set. Never shown to the workspace. */
-  deletionHoldAt: timestamp({ withTimezone: true }),
-  deletionHoldReason: text(),
-  /**
-   * Set while an owner's reset is under way (`org.reset` job): its content goes and it starts over as a new one. The
-   * job clears both in the transaction that erases it, so a retry after that erases nothing new.
-   */
-  resetRequestedAt: timestamp({ withTimezone: true }),
-  resetRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    /**
+     * Free-form description of the company (what it does, how it works, house
+     * rules). Goes into the system prompt of every agent of the organization.
+     */
+    context: text().notNull().default(""),
+    /** The workspace logo (`/api/app/org-logos/{orgId}/{hash}.{ext}`), uploaded by an admin; null = the agent mark. */
+    logo: text(),
+    /**
+     * Set by the people who run this server through the operator API (ADR 0056): `hold` stops its agents,
+     * `suspended` the whole workspace. With the notice `silent` the workspace is told only that it is paused,
+     * never why (`standing.ts`).
+     */
+    standing: text().$type<"active" | "hold" | "suspended">().notNull().default("active"),
+    standingReason: text(),
+    /** The operator's own note: never shown to the workspace. */
+    standingNote: text(),
+    standingNotice: text().$type<"shown" | "silent">().notNull().default("shown"),
+    /** When `standing` last changed; null: never. */
+    standingChangedAt: timestamp({ withTimezone: true }),
+    /** The furthest step its owner's onboarding reached (`done` for one set up any other way). */
+    onboardingStep: text().$type<OnboardingStep>().notNull().default("done"),
+    /**
+     * When its owner finished the onboarding; null while they haven't, and the apps open the onboarding instead of
+     * the workspace. Only a workspace made through the app starts null (`createOrganization` with `onboarding`): the
+     * default counts every other one, and every one made before the onboarding was kept, as set up.
+     */
+    onboardedAt: timestamp({ withTimezone: true }).defaultNow(),
+    /**
+     * Limits a billing service sets through the operator API (ADR 0079, `limits.ts`); null: no limit, all a
+     * self-hosted server ever has. The platform's AI per UTC month is kept in nano-US$, the unit of
+     * `usage_records.cost_nano_usd`.
+     */
+    limitMembers: integer(),
+    /** The most people the workspace's plan takes with seats bought: past `limitMembers` up to it, a seat can be added. */
+    limitMembersMax: integer(),
+    /**
+     * Who pays for the plan, the only one the billing service lets add seats or change plans; null: not said. No
+     * foreign key: an id that left the workspace or never was in it just means no one here pays.
+     */
+    payerUserId: text(),
+    limitStorageBytes: bigint({ mode: "number" }),
+    limitUploadBytesPerDay: bigint({ mode: "number" }),
+    limitPlatformNanoUsd: bigint({ mode: "number" }),
+    /** What vendors that bill this server per call (X) may charge for the workspace in a UTC month (ADR 0079). */
+    limitConnectorNanoUsd: bigint({ mode: "number" }),
+    /** When a limit last changed; null: never set. */
+    limitsUpdatedAt: timestamp({ withTimezone: true }),
+    /** The month (`YYYY-MM`) and highest share (50, 100) of the platform's AI already told (`platform_ai.threshold`). */
+    platformAlertMonth: text(),
+    platformAlertPercent: smallint(),
+    /**
+     * Set while an owner's deletion is pending: when the workspace goes for good. It is read-only meanwhile, its work
+     * stopped (`closedRefusal`, `openOrg` in `standing.ts`), and restoring it clears the three.
+     */
+    deletionDueAt: timestamp({ withTimezone: true }),
+    deletionRequestedAt: timestamp({ withTimezone: true }),
+    deletionRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
+    /** The operator's deletion hold (a legal hold): the deletion waits while it is set. Never shown to the workspace. */
+    deletionHoldAt: timestamp({ withTimezone: true }),
+    deletionHoldReason: text(),
+    /**
+     * Set while an owner's reset is under way (`org.reset` job): its content goes and it starts over as a new one. The
+     * job clears both in the transaction that erases it, so a retry after that erases nothing new.
+     */
+    resetRequestedAt: timestamp({ withTimezone: true }),
+    resetRequestedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("organizations_reset_requested_idx").on(t.resetRequestedAt).where(sql`${t.resetRequestedAt} is not null`),
+    index("organizations_deletion_due_idx").on(t.deletionDueAt).where(sql`${t.deletionDueAt} is not null`),
+  ],
+);
 
 export const memberRoleEnum = pgEnum("member_role", ["owner", "member"]);
 
@@ -404,6 +411,10 @@ export const organizationJoinRequests = pgTable(
   (t) => [
     uniqueIndex("organization_join_requests_pending").on(t.orgId, t.email).where(sql`${t.status} = 'pending'`),
     index().on(t.orgId, t.email),
+    index("organization_join_requests_decided_at_idx")
+      .on(t.decidedAt)
+      .where(sql`${t.status} <> 'pending' and ${t.decidedAt} is not null`),
+    index("organization_join_requests_pending_expires_idx").on(t.expiresAt).where(sql`${t.status} = 'pending'`),
   ],
 );
 

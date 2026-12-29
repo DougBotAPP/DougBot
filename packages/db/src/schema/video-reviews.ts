@@ -184,7 +184,10 @@ export const videoReviewVersions = pgTable(
     scenes: jsonb().$type<ReviewScene[]>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.reviewId, t.version)],
+  (t) => [
+    uniqueIndex().on(t.reviewId, t.version),
+    index("video_review_versions_org_artifact_idx").on(t.orgId, t.artifactId),
+  ],
 );
 
 /**

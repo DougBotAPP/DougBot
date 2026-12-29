@@ -101,6 +101,7 @@ export const appGrants = pgTable(
     check("app_grants_kind", sql`${t.kind} in ('oauth', 'token')`),
     uniqueIndex("app_grants_oauth_unique").on(t.userId, t.orgId, t.clientId).where(sql`${t.kind} = 'oauth'`),
     index("app_grants_active_idx").on(t.orgId, t.userId).where(sql`${t.revokedAt} is null`),
+    index("app_grants_revoked_at_idx").on(t.revokedAt).where(sql`${t.revokedAt} is not null`),
   ],
 );
 
@@ -145,6 +146,8 @@ export const appTokens = pgTable(
     index().on(t.grantId),
     index().on(t.familyId),
     index().on(t.requestId),
+    index("app_tokens_expires_at_idx").on(t.expiresAt).where(sql`${t.expiresAt} is not null`),
+    index("app_tokens_revoked_at_idx").on(t.revokedAt).where(sql`${t.revokedAt} is not null`),
   ],
 );
 
