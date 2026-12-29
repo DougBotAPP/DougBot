@@ -152,13 +152,18 @@ import { GROK_ACCOUNT_HOMES, RUNNER_COMMAND } from "./names";
 import {
   AgentNetworks,
   desktopUsesHostNetwork,
+  EMPTY_NETWORK_PROCESS_INDEX,
+  indexNetworkProcesses,
   type NetworkConfig,
   NetworkDrain,
   type NetworkProcess,
+  type NetworkProcessIndex,
+  needsNetworkProcessScan,
   networkConfig,
   networkKey,
   readNetworkPins,
   readNetworkProcesses,
+  readNetworkProcessesAsync,
   readNetworkTransitions,
   uidHasOtherProcesses,
   writeNetworkState,
@@ -455,6 +460,12 @@ export interface DaemonOptions {
   pairSleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Tests (system mode): how agents' users are found and their workers started. */
   workers?: Pick<SupervisorOptions, "user" | "start">;
+  /** Tests (system mode): process observation hooks (default: Linux root `/proc` reads when real workers run). */
+  networkProcesses?: {
+    readSync?: () => NetworkProcess[] | null;
+    readAsync?: () => Promise<NetworkProcess[] | null>;
+    intervalMs?: number;
+  };
   /**
    * Tests (system mode): where the account folders are (Grok Build's under `root` too unless `grokRoot`), how one is
    * handed to an agent's user, and what goes before root's Claude CLIs (none when left out).
@@ -540,12 +551,16 @@ export class RunnerDaemon implements RequestObserver {
   private egressGeneration = 0;
   private readonly uidNetworks: AgentNetworks;
   private readonly networkUsers = new Map<number, AgentUser>();
+  private readonly networkUsersByAgent = new Map<string, AgentUser>();
   private writtenNetworkPins = "";
   private readonly networkDrain: NetworkDrain;
   private sentNetworkTransition = "";
   private readonly retiredNetworkAgents = new Set<string>();
   private readonly networkRetirementWarnings = new Set<string>();
-  private networkProcesses: NetworkProcess[] | null = null;
+  private activeNetworkProcesses: NetworkProcessIndex | null = null;
+  private inNetworkObservation = false;
+  private networkProcessScan: Promise<void> | null = null;
+  private networkProcessScanDirty = false;
   private readonly jobs = new Map<string, ControlJob>();
   /** The tray's per-agent Stop on the screen and browsers (`COMPUTER_USE_STOP_PROTOCOL`). */
   private readonly computerUse = new ComputerUseStops(() => this.now());
@@ -990,7 +1005,7 @@ export class RunnerDaemon implements RequestObserver {
       this.observeNetwork();
       if (this.session && this.config && networkKey(this.session.network) !== networkKey(this.config))
         void this.reconcile();
-    }, 2000);
+    }, this.opts.networkProcesses?.intervalMs ?? 2000);
     network.unref?.();
     this.timers.push(network);
     const sizes = setInterval(() => this.measureShared(), SHARED_SIZE_MS);
@@ -1458,7 +1473,7 @@ export class RunnerDaemon implements RequestObserver {
         s.connection.send({ type: "pong", at: this.now(), egress: { ip: null } });
         s.supervisor.setNetwork(next);
         s.supervisor.stateChanged();
-        this.observeNetwork();
+        this.observeNetwork(true);
         void this.sampleEgress();
       }
       return;
@@ -1484,7 +1499,6 @@ export class RunnerDaemon implements RequestObserver {
     const workspaceReal = prepareWorkspace(config.workspace);
     const network = networkConfig(config);
     this.uidNetworks.set(network);
-    this.refreshNetworkProcesses();
     const prepared = new Map<number, string>();
     let guard: LoopbackGuard | undefined;
     // Tests of system mode (`workers`) never touch the computer's groups.
@@ -1626,27 +1640,34 @@ export class RunnerDaemon implements RequestObserver {
       const range = config.agentUidRange ?? DEFAULT_AGENT_UID_RANGE;
       const users = new AgentUsers({ home, range, log, ...(sharedSpec && this.shared ? { shared: sharedSpec } : {}) });
       for (const user of readAgentUsers(home)) {
-        this.networkUsers.set(user.uid, user);
+        this.recordNetworkUser(user);
         // Keep already-running users out of cron/at even when their network must drain before preparation.
         if (!this.opts.workers) denySchedulers(user.user);
       }
       const resolveNetwork = (user: AgentUser): NetworkConfig => {
-        this.networkUsers.set(user.uid, user);
+        this.recordNetworkUser(user);
         const running = supervisor?.runningNetwork(user.id) != null;
-        if (!running) this.refreshNetworkProcesses();
-        if (
-          !this.uidNetworks.has(user.uid) &&
-          this.networkProcesses === null &&
-          process.platform === "linux" &&
-          process.getuid?.() === 0 &&
-          !this.opts.workers
-        )
+        const canInspect = this.canInspectNetworkProcesses();
+        const configured = this.networkIsolationConfigured();
+        const hasPin = this.uidNetworks.has(user.uid);
+        const needsSyncScan =
+          canInspect &&
+          configured &&
+          (!hasPin || (!running && !this.uidNetworks.matchesCurrent(user.uid) && !this.networkScopesBusy(user.id)));
+        const index = this.inNetworkObservation
+          ? this.activeNetworkProcesses
+          : !canInspect || !configured
+            ? EMPTY_NETWORK_PROCESS_INDEX
+            : needsSyncScan
+              ? indexNetworkProcesses(this.readNetworkProcessesSync())
+              : null;
+        if (!hasPin && index === null && canInspect && configured)
           throw new Error(
             "Cannot determine the agent's existing network context; retry once process inspection is available",
           );
         const desktop = this.desktops.processId(user.id);
-        const previous = this.networkProcesses?.filter((proc) => proc.uids.includes(user.uid)) ?? [];
-        if (!this.uidNetworks.has(user.uid) && (desktop !== null || previous.length > 0)) {
+        const previous = index?.byUid.get(user.uid) ?? [];
+        if (!hasPin && (desktop !== null || previous.length > 0)) {
           if (
             (desktop !== null && !desktopUsesHostNetwork(desktop)) ||
             previous.some((proc) => !desktopUsesHostNetwork(proc.pid))
@@ -1658,10 +1679,10 @@ export class RunnerDaemon implements RequestObserver {
         }
         const effective = this.uidNetworks.resolve(
           user.uid,
-          running || this.networkScopesBusy(user.id) || this.networkProcessesBusy(user),
+          running || this.networkScopesBusy(user.id) || this.networkProcessesBusy(user, index),
         );
         // Save the pin before any child can outlive this daemon, including a desktop still starting.
-        this.uidNetworks.pending((uid) => uid === user.uid || this.networkUidBusy(uid));
+        this.uidNetworks.pending((uid) => uid === user.uid || this.networkUidBusy(uid, index));
         this.persistNetworkPins(network);
         if (this.config?.networkDrainSeconds && networkKey(effective) !== networkKey(network)) {
           throw new NetworkChangingError(this.config.networkDrainSeconds);
@@ -1724,8 +1745,10 @@ export class RunnerDaemon implements RequestObserver {
           return effective;
         },
         networkBusy: (agentId) => {
-          const user = [...this.networkUsers.values()].find((u) => u.id === agentId);
-          return this.networkScopesBusy(agentId) || (!!user && this.networkProcessesBusy(user));
+          const user = this.networkUsersByAgent.get(agentId);
+          return (
+            this.networkScopesBusy(agentId) || (!!user && this.networkProcessesBusy(user, this.activeNetworkProcesses))
+          );
         },
         user: agentUser,
         start: launchWorker(this.self.command, policy, undefined, log, (id) => this.containersAllowed(id)),
@@ -2067,7 +2090,7 @@ export class RunnerDaemon implements RequestObserver {
         void this.borrowEgress(welcome.egressProxy);
         this.updateFromServer(welcome.runnerSha256);
         this.sentNetworkTransition = "";
-        this.observeNetwork();
+        this.observeNetwork(true);
         this.egressGeneration++;
         this.egress.reset();
         this.updateStartPages();
@@ -2099,8 +2122,9 @@ export class RunnerDaemon implements RequestObserver {
         delete network.networkRevision;
         Object.assign(network, value);
         this.uidNetworks.set(value);
-        this.refreshNetworkProcesses();
-        this.uidNetworks.pending((uid) => this.networkUidBusy(uid));
+        const index =
+          this.canInspectNetworkProcesses() && this.networkIsolationConfigured() ? null : EMPTY_NETWORK_PROCESS_INDEX;
+        this.uidNetworks.pending((uid) => this.networkUidBusy(uid, index));
         prepared.clear();
         return true;
       },
@@ -2126,7 +2150,7 @@ export class RunnerDaemon implements RequestObserver {
     // Asked before this session started (a runner started again mid-standby): it stays off the server.
     if (this.standby) connection.standby();
     supervisor?.boot();
-    this.observeNetwork();
+    this.observeNetwork(true);
     log(
       `${RUNNER_COMMAND} ${RUNNER_VERSION}: connecting to ${config.server} (workspace ${workspaceReal}${this.access().tools.commands ? "" : ", commands off"})`,
     );
@@ -2192,37 +2216,70 @@ export class RunnerDaemon implements RequestObserver {
       });
   }
 
+  private recordNetworkUser(user: AgentUser) {
+    this.networkUsers.set(user.uid, user);
+    this.networkUsersByAgent.set(user.id, user);
+  }
+
+  private canInspectNetworkProcesses(): boolean {
+    return (
+      Boolean(this.opts.networkProcesses) ||
+      (process.platform === "linux" && process.getuid?.() === 0 && !this.opts.workers)
+    );
+  }
+
+  private networkIsolationConfigured(): boolean {
+    return Boolean(
+      this.config?.networkLauncher ||
+        this.config?.networkMark ||
+        this.config?.networkRevision ||
+        this.uidNetworks.hasIsolatedPin(),
+    );
+  }
+
+  private readNetworkProcessesSync(): NetworkProcess[] | null {
+    return this.opts.networkProcesses ? (this.opts.networkProcesses.readSync?.() ?? null) : readNetworkProcesses();
+  }
+
+  private readNetworkProcessesAsync(): Promise<NetworkProcess[] | null> {
+    if (this.opts.networkProcesses) {
+      if (this.opts.networkProcesses.readAsync) return this.opts.networkProcesses.readAsync();
+      return Promise.resolve(this.opts.networkProcesses.readSync?.() ?? null);
+    }
+    return readNetworkProcessesAsync();
+  }
+
+  private needsNetworkProcessScan(session: Session): boolean {
+    return needsNetworkProcessScan({
+      canInspect: this.canInspectNetworkProcesses(),
+      isolationConfigured: this.networkIsolationConfigured(),
+      hasWorkerTransition: Boolean(session.supervisor?.hasNetworkTransition()),
+      uidNetworks: this.uidNetworks,
+      hasKnownUser: (uid) => this.networkUsers.has(uid),
+      hasLiveScope: (uid) => {
+        const user = this.networkUsers.get(uid);
+        return !!user && (session.supervisor?.runningNetwork(user.id) != null || this.networkScopesBusy(user.id));
+      },
+    });
+  }
+
   private networkScopesBusy(agentId: string): boolean {
     return this.desktops.hasActivity(agentId) || this.terminals.count(agentId) > 0;
   }
 
-  private networkUidBusy(uid: number): boolean {
+  private networkUidBusy(uid: number, index: NetworkProcessIndex | null): boolean {
     const user = this.networkUsers.get(uid);
     return (
       !!user &&
       (this.session?.supervisor?.runningNetwork(user.id) != null ||
         this.networkScopesBusy(user.id) ||
-        this.networkProcessesBusy(user))
+        this.networkProcessesBusy(user, index))
     );
   }
 
-  private refreshNetworkProcesses() {
-    const configured =
-      this.config?.networkLauncher ||
-      this.config?.networkMark ||
-      this.config?.networkRevision ||
-      this.uidNetworks.snapshot().some((pin) => pin.networkLauncher || pin.networkMark || pin.networkRevision);
-    if (!configured) {
-      this.networkProcesses = [];
-      return;
-    }
-    if (process.platform === "linux" && process.getuid?.() === 0 && !this.opts.workers)
-      this.networkProcesses = readNetworkProcesses();
-  }
-
-  private networkProcessesBusy(user: AgentUser): boolean {
-    if (process.platform !== "linux" || process.getuid?.() !== 0 || this.opts.workers) return false;
-    return uidHasOtherProcesses(this.networkProcesses, user.uid, this.session?.supervisor?.runningPid(user.id));
+  private networkProcessesBusy(user: AgentUser, index: NetworkProcessIndex | null): boolean {
+    if (!this.canInspectNetworkProcesses()) return false;
+    return uidHasOtherProcesses(index, user.uid, this.session?.supervisor?.runningPid(user.id));
   }
 
   private persistNetworkPins(network: NetworkConfig, pending?: number[]) {
@@ -2243,12 +2300,69 @@ export class RunnerDaemon implements RequestObserver {
     this.writtenNetworkPins = key;
   }
 
-  private observeNetwork() {
+  private scheduleNetworkProcessScan(session: Session, followUp: boolean) {
+    if (this.networkProcessScan) {
+      if (followUp) this.networkProcessScanDirty = true;
+      return;
+    }
+    this.networkProcessScanDirty = false;
+    const scan = this.readNetworkProcessesAsync()
+      .then(
+        (processes) => indexNetworkProcesses(processes),
+        () => null,
+      )
+      .then((index) => {
+        if (this.stopped || this.session !== session) return;
+        this.applyNetworkObservation(session, index);
+      })
+      .finally(() => {
+        if (this.networkProcessScan === scan) this.networkProcessScan = null;
+        if (this.networkProcessScanDirty && !this.stopped && this.session === session) {
+          this.networkProcessScanDirty = false;
+          if (this.needsNetworkProcessScan(session)) this.scheduleNetworkProcessScan(session, false);
+        }
+      });
+    this.networkProcessScan = scan;
+  }
+
+  private observeNetwork(immediate = false) {
     const session = this.session;
     if (!session?.supervisor || this.stopped) return;
-    this.refreshNetworkProcesses();
-    const pending = new Set(session.supervisor.drainNetwork());
-    for (const uid of this.uidNetworks.pending((uid) => this.networkUidBusy(uid))) pending.add(uid);
+    if (!this.canInspectNetworkProcesses() || !this.networkIsolationConfigured()) {
+      this.applyNetworkObservation(session, EMPTY_NETWORK_PROCESS_INDEX);
+      return;
+    }
+    if (!this.needsNetworkProcessScan(session)) {
+      // Steady state: all workers and pins match the active policy and remain held by known scopes (0 `/proc` scans).
+      this.applyNetworkObservation(session, null);
+      return;
+    }
+    const activeTransition =
+      session.supervisor.hasNetworkTransition() ||
+      this.uidNetworks.hasPendingPin() ||
+      this.networkDrain.snapshot().length > 0;
+    if (immediate || (this.networkProcessScan !== null && activeTransition)) {
+      // Fail-closed update right away so deadlines, pongs and network-state.json never wait on `/proc` I/O.
+      this.applyNetworkObservation(session, null);
+    }
+    this.scheduleNetworkProcessScan(session, immediate);
+  }
+
+  private applyNetworkObservation(session: Session, index: NetworkProcessIndex | null) {
+    const supervisor = session.supervisor;
+    if (!supervisor || this.stopped || this.session !== session) return;
+    const prevIndex = this.activeNetworkProcesses;
+    const prevInObs = this.inNetworkObservation;
+    this.activeNetworkProcesses = index;
+    this.inNetworkObservation = true;
+    const pending = new Set<number>();
+    try {
+      for (const uid of supervisor.drainNetwork()) pending.add(uid);
+      for (const uid of this.uidNetworks.pending((uid) => this.networkUidBusy(uid, index))) pending.add(uid);
+    } finally {
+      this.activeNetworkProcesses = prevIndex;
+      this.inNetworkObservation = prevInObs;
+    }
     const transitions = this.networkDrain.update(
       [...pending].flatMap((uid) => {
         const user = this.networkUsers.get(uid);
@@ -2301,7 +2415,7 @@ export class RunnerDaemon implements RequestObserver {
           }
         };
         try {
-          session.supervisor.retireNetworkAgent(transition.agentId, why);
+          supervisor.retireNetworkAgent(transition.agentId, why);
           this.terminals.closeAgent(transition.agentId, why);
           // Ownership comes from the restored desktop registry, even when the current agent roster is missing.
           void this.desktops.stop({ id: transition.agentId }).catch(failed);

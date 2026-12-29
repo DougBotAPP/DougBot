@@ -1045,6 +1045,14 @@ export class Supervisor {
     return w?.proc ? networkConfig(w.user) : null;
   }
 
+  hasNetworkTransition(): boolean {
+    const currentKey = networkKey(this.network);
+    for (const w of this.workers.values()) {
+      if (networkKey(w.user) !== currentKey) return true;
+    }
+    return false;
+  }
+
   private withNetwork(user: AgentUser): AgentUser {
     const { networkLauncher: _launcher, networkMark: _mark, networkRevision: _revision, ...identity } = user;
     return { ...identity, ...(this.opts.resolveNetwork?.(user) ?? this.network) };

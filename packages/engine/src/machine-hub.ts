@@ -14,6 +14,7 @@ import {
   HELLO_TIMEOUT_MS,
   IPHONE_WIFI_PROTOCOL,
   KEEP_RUNNING_PROTOCOL,
+  listenResumedTopic,
   MACHINE_CLOSE,
   MAX_FRAME_BYTES,
   type MachineErrorCode,
@@ -322,7 +323,7 @@ export interface MachineHubDeps {
   replicaId?: string;
   heartbeatMs?: number;
   helloTimeoutMs?: number;
-  /** Cross-replica callers read the `machine_rpc` row this often (the signal usually comes first). */
+  /** Cross-replica callers' fallback `machine_rpc` poll interval (default: pub/sub wake with stepped 1 s → 3 s → 10 s fallback). */
   rpcPollMs?: number;
   /** A machine offline this long has its running tasks interrupted (default `TASK_OFFLINE_GRACE_MS`). */
   taskOfflineGraceMs?: number;
@@ -330,7 +331,7 @@ export interface MachineHubDeps {
   mcpRepeatWaitMs?: number;
   /** A brain turn with no frame of its own (event, tool call) for this long fails (default `BRAIN_IDLE_TIMEOUT_MS`). */
   brainIdleMs?: number;
-  /** A cross-replica caller checks this often that the replica it asked still holds the socket (default 5 s). */
+  /** A cross-replica caller checks this often that the replica it asked still holds the socket (default 10 s). */
   rpcLivenessMs?: number;
   /** The server sends email: the workspace's own computer, ready after a long wait, is emailed to its owners. */
   readyEmail?: Omit<ReadyEmailDeps, "machines"> | null;
@@ -592,16 +593,23 @@ export interface MachineBrowserHooks {
   connected?(machineId: string): void;
 }
 
+/** Fallback `machine_rpc` poll schedule when pub/sub is quiet: fast 1 s recovery for lost notifications, backing off to 10 s. */
+const RPC_FALLBACK_POLL_MAX_MS = 10_000;
+export const RPC_FALLBACK_POLL_STEPS_MS = [1_000, 3_000, RPC_FALLBACK_POLL_MAX_MS] as const;
+export const RPC_LIVENESS_MS = 10_000;
+const MCP_REPEAT_POLL_MS = 500;
+
 export function createMachineHub(deps: MachineHubDeps) {
   const { db, pubsub } = deps;
   const replicaId = deps.replicaId ?? crypto.randomUUID();
   const heartbeatMs = deps.heartbeatMs ?? HEARTBEAT_MS;
   const helloTimeoutMs = deps.helloTimeoutMs ?? HELLO_TIMEOUT_MS;
-  const rpcPollMs = deps.rpcPollMs ?? 500;
+  const customRpcPollMs = deps.rpcPollMs !== undefined ? Math.max(1, deps.rpcPollMs) : undefined;
+  const mcpRepeatPollMs = customRpcPollMs ?? MCP_REPEAT_POLL_MS;
   const taskOfflineGraceMs = deps.taskOfflineGraceMs ?? TASK_OFFLINE_GRACE_MS;
   const mcpRepeatWaitMs = deps.mcpRepeatWaitMs ?? MCP_REPEAT_WAIT_MS;
   const brainIdleMs = deps.brainIdleMs ?? BRAIN_IDLE_TIMEOUT_MS;
-  const rpcLivenessMs = deps.rpcLivenessMs ?? 5000;
+  const rpcLivenessMs = deps.rpcLivenessMs !== undefined ? Math.max(1, deps.rpcLivenessMs) : RPC_LIVENESS_MS;
   /** Sockets on this replica, by machine id. */
   const local = new Map<string, MachineConnection>();
   const personalControlWrites = new Map<string, Promise<void>>();
@@ -1205,7 +1213,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       const [row] = await db.select({ result: machineMcpCalls.result }).from(machineMcpCalls).where(key);
       if (row?.result) return row.result as McpOutcome;
       if (!row || Date.now() >= until) return { ok: false, error: { code: "bridge.cut_off", message: MCP_CUT_OFF } };
-      await Bun.sleep(rpcPollMs);
+      await Bun.sleep(Math.min(mcpRepeatPollMs, Math.max(0, until - Date.now())));
     }
   }
 
@@ -1451,46 +1459,94 @@ export function createMachineHub(deps: MachineHubDeps) {
               () => undefined,
             )
         : Promise.resolve();
+    // Level-triggered wake so a reply (or LISTEN reconnect) arriving before the wait Promise is registered is never missed.
+    let woken = false;
     let wake: (() => void) | null = null;
-    const off = pubsub.subscribe(machineRpcReplyTopic(rpc.id), () => wake?.());
+    const notifyWake = () => {
+      woken = true;
+      wake?.();
+    };
+    const off = pubsub.subscribe(machineRpcReplyTopic(rpc.id), notifyWake);
+    const offResumed = pubsub.subscribe(listenResumedTopic, notifyWake);
     const onAbort = () => {
       void pubsub
         .publish(machineRpcTopic(machine.connectedReplica), { type: "machine.rpc.cancel", rpcId: rpc.id })
         .catch(() => undefined);
     };
     options.signal?.addEventListener("abort", onAbort, { once: true });
-    const deadline = Date.now() + (options.timeoutMs ?? requestTimeoutMs(request)) + 10_000;
-    let checkedAt = Date.now();
+    const startedAt = Date.now();
+    const deadline = startedAt + (options.timeoutMs ?? requestTimeoutMs(request)) + 10_000;
+    const nextPollDelay = (step: number): number =>
+      customRpcPollMs ??
+      RPC_FALLBACK_POLL_STEPS_MS[Math.min(step, RPC_FALLBACK_POLL_STEPS_MS.length - 1)] ??
+      RPC_FALLBACK_POLL_MAX_MS;
+    let pollStep = 0;
+    let nextPollAt = startedAt + nextPollDelay(pollStep);
+    let nextLivenessAt = startedAt + rpcLivenessMs;
+
+    const readReply = async () => {
+      const [row] = await db
+        .select({ status: machineRpc.status, reply: machineRpc.reply })
+        .from(machineRpc)
+        .where(eq(machineRpc.id, rpc.id));
+      if (!row || (row.status !== "done" && row.status !== "failed")) return { done: false as const, row };
+      const reply = row.reply as RpcReply | null;
+      if (reply?.ok) return { done: true as const, value: reply.data as MachineReplies[Op] };
+      const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
+      if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
+      if (error.code === "paused") throw new MachinePausedError(machine.name, error.until ?? null);
+      if (error.code === "dropped" || error.code === "server_stop") {
+        throw new MachineDroppedError(machine.name, {
+          serverStop: error.code === "server_stop",
+          message: error.message,
+        });
+      }
+      throw new MachineRequestError(error.code as MachineErrorCode, error.message);
+    };
+
     try {
       await pubsub.publish(machineRpcTopic(machine.connectedReplica), { type: "machine.rpc", rpcId: rpc.id });
       for (;;) {
-        const [row] = await db
-          .select({ status: machineRpc.status, reply: machineRpc.reply })
-          .from(machineRpc)
-          .where(eq(machineRpc.id, rpc.id));
-        if (row && (row.status === "done" || row.status === "failed")) {
-          const reply = row.reply as RpcReply | null;
-          if (reply?.ok) return reply.data as MachineReplies[Op];
-          const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
-          if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
-          if (error.code === "paused") throw new MachinePausedError(machine.name, error.until ?? null);
-          if (error.code === "dropped" || error.code === "server_stop") {
-            throw new MachineDroppedError(machine.name, {
-              serverStop: error.code === "server_stop",
-              message: error.message,
-            });
-          }
-          throw new MachineRequestError(error.code as MachineErrorCode, error.message);
+        const nowMs = Date.now();
+        const waitMs = Math.max(0, Math.min(nextPollAt, nextLivenessAt, deadline) - nowMs);
+        let wokeByPubsub = false;
+        if (woken) {
+          woken = false;
+          wokeByPubsub = true;
+        } else if (waitMs > 0) {
+          wokeByPubsub = await new Promise<boolean>((resolve) => {
+            const timer = setTimeout(() => done(false), waitMs);
+            function done(byPubsub: boolean) {
+              clearTimeout(timer);
+              wake = null;
+              woken = false;
+              resolve(byPubsub);
+            }
+            wake = () => done(true);
+          });
         }
+
+        const afterWait = Date.now();
+        if (wokeByPubsub || afterWait >= nextPollAt) {
+          const res = await readReply();
+          if (res.done) return res.value;
+          if (afterWait >= nextPollAt) {
+            pollStep++;
+            nextPollAt = Date.now() + nextPollDelay(pollStep);
+          }
+        }
+
         // The replica asked no longer holds the socket (the runner came back elsewhere, or that replica
         // died): its answer will never come, so the request ends now as offline.
-        if (Date.now() - checkedAt >= rpcLivenessMs) {
-          checkedAt = Date.now();
+        if (Date.now() >= nextLivenessAt) {
+          nextLivenessAt = Date.now() + rpcLivenessMs;
           const now = await getMachineById(db, machine.id).catch(() => undefined);
           if (
             now !== undefined &&
             (!now || now.deletedAt || !machineOnline(now) || now.connectedReplica !== machine.connectedReplica)
           ) {
+            const latest = await readReply();
+            if (latest.done) return latest.value;
             const [gone] = await db
               .update(machineRpc)
               .set({ status: "failed", repliedAt: new Date() })
@@ -1500,32 +1556,28 @@ export function createMachineHub(deps: MachineHubDeps) {
             if (gone) {
               onAbort();
               // Already being served there when that replica went: it may have run.
-              throw row?.status === "running"
+              throw latest.row?.status === "running"
                 ? new MachineDroppedError(machine.name)
                 : new MachineOfflineError(machine.name, machine.kind);
             }
+            woken = true;
             continue;
           }
         }
+
         if (Date.now() >= deadline) {
+          const latest = await readReply();
+          if (latest.done) return latest.value;
           await db
             .update(machineRpc)
             .set({ status: "failed", repliedAt: new Date() })
             .where(and(eq(machineRpc.id, rpc.id), eq(machineRpc.status, "pending")));
           throw new MachineRequestError("timeout", `the computer ${machine.name} did not answer in time`);
         }
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(done, Math.min(rpcPollMs, Math.max(0, deadline - Date.now())));
-          function done() {
-            clearTimeout(timer);
-            wake = null;
-            resolve();
-          }
-          wake = done;
-        });
       }
     } finally {
       off();
+      offResumed();
       options.signal?.removeEventListener("abort", onAbort);
       await scrub();
     }
