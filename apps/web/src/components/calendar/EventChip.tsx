@@ -300,7 +300,7 @@ export function ItemDetails({
         </ul>
       )}
       {rsvp && <span className="small">{t(`calendar.rsvp.mine.${rsvp.status}`)}</span>}
-      <div className="cal-details__actions">
+      <div className="cal-details__actions" data-has-btn={onCancel || onDelete || rsvp || onEdit ? "" : undefined}>
         {item.kind === "deadline" && item.issueNumber !== undefined && (
           <Link
             to="/org/$orgId/issues/$number"

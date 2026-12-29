@@ -229,6 +229,7 @@ function Section({
   count,
   action,
   hint,
+  hasRows = false,
   children,
 }: {
   title: string;
@@ -236,10 +237,12 @@ function Section({
   action?: ReactNode;
   /** What the section is for, behind an ⓘ after its title, on the title's capitals. */
   hint?: { name: string; text: ReactNode };
+  /** True when the section's immediate body is a `.dm-side__rows` list. */
+  hasRows?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="dm-side__sec" aria-label={title}>
+    <section className="dm-side__sec" aria-label={title} data-has-rows={hasRows ? "" : undefined}>
       <GroupHeading
         level={3}
         title={
@@ -457,6 +460,7 @@ function RoutinesSection({ agent }: { agent: Agent }) {
     <Section
       title={t("agentPage.overview.routines")}
       count={mine.length}
+      hasRows
       action={
         <Link to="/org/$orgId/routines" params={{ orgId: org.id }} className="ac-link dm-side__all">
           {t("agentSide.seeAll")}
@@ -605,7 +609,10 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
   }
   return (
     <>
-      <Section title={except ? t("agentSide.now.alsoTitle") : t("agentSide.now.title")}>
+      <Section
+        title={except ? t("agentSide.now.alsoTitle") : t("agentSide.now.title")}
+        hasRows={tasks.length > 0 || (Boolean(except) && returns.length > 0)}
+      >
         {tasks.length === 0 ? (
           !except && <p className="vd-muted">{t("agentSide.now.free")}</p>
         ) : (
@@ -658,7 +665,7 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
         {paceBars}
       </Section>
       {!except && done.length > 0 && (
-        <Section title={t("agentSide.now.today")} count={done.length}>
+        <Section title={t("agentSide.now.today")} count={done.length} hasRows>
           <ul className="dm-side__rows vd-now">
             {done.slice(0, 4).map((x) => (
               <li key={x.runId} className="vd-now__task ac-iconline" data-state={x.status}>
@@ -688,6 +695,7 @@ function TasksSection({ agent }: { agent: Agent }) {
   return (
     <Section
       title={t("agentSide.tasks")}
+      hasRows
       action={
         <Link to="/org/$orgId/issues" params={{ orgId: org.id }} className="ac-link dm-side__all">
           {t("agentSide.seeAll")}

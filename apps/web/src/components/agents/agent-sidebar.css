@@ -95,7 +95,7 @@
   border-top-color: var(--line2);
 }
 /* Over its rows, whose plates reach 8 past the section's sides: the heading's words start on the plates' edge. */
-.dm-side__sec > .ac-grouphead:has(+ .dm-side__rows) {
+.dm-side__sec[data-has-rows] > .ac-grouphead {
   margin-inline: -8px;
 }
 .dm-side__all {

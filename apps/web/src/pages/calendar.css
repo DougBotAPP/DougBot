@@ -681,7 +681,7 @@ html:not([data-pointer]) .cal-band:focus-visible {
   margin-inline: calc(-1 * var(--popover-in));
   margin-bottom: calc(-1 * var(--popover-in));
 }
-.cal-pop .cal-details__actions > .ac-link:is(.ac-btn ~ *, :has(~ .ac-btn)) {
+.cal-pop .cal-details__actions[data-has-btn] > .ac-link {
   margin-left: var(--popover-in);
 }
 .cal-details {

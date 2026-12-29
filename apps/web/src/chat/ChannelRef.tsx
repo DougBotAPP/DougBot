@@ -40,6 +40,7 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
   // The pill shows its display name (and photo) when it has one; `#name` in the text still is what mentions it.
   const target = ref.known ?? lookup.data;
   const shown = target ? channelTitle(target) : name;
+  const hasPhoto = Boolean(target?.icon);
   const mark = target?.icon ? <ChannelPhoto icon={target.icon} size={14} className="channel-ref__photo" /> : "#";
   const archived = !ref.known && lookup.data?.archived === true;
   const label = archived ? t("channelRefs.archivedLabel", { name: shown }) : t("channelRefs.label", { name: shown });
@@ -65,7 +66,14 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
       className="profile-card channel-card"
       trigger={
         archived ? (
-          <button type="button" className={className} aria-label={label} aria-haspopup="dialog" {...focus}>
+          <button
+            type="button"
+            className={className}
+            data-has-photo={hasPhoto ? "" : undefined}
+            aria-label={label}
+            aria-haspopup="dialog"
+            {...focus}
+          >
             {mark}
             {shown}
           </button>
@@ -75,6 +83,7 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
             to="/org/$orgId/c/$channelId"
             params={{ orgId: org.id, channelId: ref.id }}
             className={className}
+            data-has-photo={hasPhoto ? "" : undefined}
             aria-label={label}
             aria-keyshortcuts="ArrowDown Space"
             // Before the hover card's own click, which would pin the card it shows instead of following the link.

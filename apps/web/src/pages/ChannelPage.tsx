@@ -6892,7 +6892,7 @@ function ActivityBar({
         askHere &&
         createPortal(
           <div className="vd-inl-list vd-inl-list--ask">
-            <div className="vd-inl vd-inl--ask" role="status">
+            <div className="vd-inl vd-inl--ask" role="status" data-no-faces="">
               <span className="vd-inl__dot" aria-hidden="true" />
               <span className="vd-inl__text">
                 {ask ? (
@@ -6909,7 +6909,9 @@ function ActivityBar({
                 )}
                 {ask && asks.length > 1 && ` · ${t("ask.bar.more", { count: asks.length - 1 })}`}
               </span>
-              <span aria-hidden="true">·</span>
+              <span className="vd-inl__see-sep" aria-hidden="true">
+                ·
+              </span>
               <button
                 type="button"
                 className="vd-inl__see"
@@ -7110,7 +7112,7 @@ function InlineWorkTogether({
   const parts = new Intl.ListFormat(i18n.language, { type: "conjunction" }).formatToParts(ids);
   const list = typers.length > 0 ? new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(typers) : "";
   return (
-    <div className="vd-inl" role="status">
+    <div className="vd-inl" role="status" data-no-faces={ids.length === 0 ? "" : undefined}>
       {ids.length > 0 && <LineFaces ids={ids} runs={runs} nameOf={nameOf} onSee={onSee} />}
       <span className="vd-inl__text">
         {parts.map((part, i) =>
@@ -7664,6 +7666,9 @@ const TimelineRow = memo(function TimelineRow({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = msgLook?.style === "bubbles";
+  const hasVdWho = Boolean(
+    m.author.type !== "app" && m.author.id && agent && namesShown && !live && (!askOnly || roleLine),
+  );
   const authorNode =
     m.author.type === "app" ? (
       <AppAuthorTags name={name} sender={app?.sender ?? null} />
@@ -7718,6 +7723,7 @@ const TimelineRow = memo(function TimelineRow({
       {pair}
       <Message
         agent={m.author.type === "agent"}
+        hasWho={hasVdWho}
         data-message-id={live ? undefined : m.id}
         data-run-id={live?.runId}
         data-live={live?.status}
@@ -7913,7 +7919,7 @@ const TimelineRow = memo(function TimelineRow({
           // Ended badly while at work: what went wrong, how to fix it, and its tools as far as they got.
           <Parts resetKey={m}>
             {liveFailed && (
-              <div className="ac-msg__error-row" role="alert">
+              <div className="ac-msg__error-row" role="alert" data-has-acts="">
                 <p className="ac-msg__error ac-iconline">
                   <Icon name="alert" size={16} />
                   {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the

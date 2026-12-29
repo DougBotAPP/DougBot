@@ -187,7 +187,7 @@ export function AnswerField({
         disabled={disabled || sending}
         onChange={(e) => onChange(e.target.value)}
       />
-      <div className="answer__acts">
+      <div className="answer__acts" data-recording={rec.active ? "" : undefined}>
         <Button
           size="sm"
           variant="primary"

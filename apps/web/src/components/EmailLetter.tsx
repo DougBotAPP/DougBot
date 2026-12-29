@@ -59,7 +59,7 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
             </div>
           ) : null,
         )}
-        <div className="email-letter__row">
+        <div className="email-letter__row email-letter__row--subject">
           <dt>{t("approval.email.subject")}</dt>
           <dd className="email-letter__subject">{email.subject || t("approval.email.noSubject")}</dd>
         </div>

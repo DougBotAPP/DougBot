@@ -518,7 +518,7 @@ export function RequestCard({
       {topLine && (
         // Who asks and what, in one quiet line: the message's name in bubbles, the kind (none when the title says it),
         // where it was asked, then at its end who else decides (on a card with no heading) and when it was asked.
-        <div className="rq__head">
+        <div className="rq__head" data-has-name={head?.who ? "" : undefined}>
           {head?.who && <span className="rq__name">{head.who}</span>}
           {!headless && (kindShown || who || source) && (
             <span className="rq__kind">
@@ -633,6 +633,7 @@ export function RequestCard({
       data-ask-id={ended ? undefined : id}
       data-ask-kind={kind}
       data-ask-mine={mine ? "" : undefined}
+      data-no-foot={folded || !foot ? "" : undefined}
     >
       {inner}
     </div>
@@ -696,6 +697,7 @@ export function ProposalDialog({
       closeLabel={t("common.close")}
       width={560}
       className="proposal-review"
+      scrimClassName="proposal-review__scrim"
       actions={
         proposals.length > 1 && (
           <span className="proposal-review__steps">
@@ -920,7 +922,7 @@ export function RequestNote({
   const { t } = useTranslation();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
-    <div className="rq rq--note" role="group" aria-label={title}>
+    <div className="rq rq--note" role="group" aria-label={title} data-no-foot={!actions ? "" : undefined}>
       <CardSky color={colorOf(agent)} />
       <p className="rq__title">
         <span className="ac-hintline">

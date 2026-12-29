@@ -537,13 +537,19 @@ export function AccountSlotsCard({
     );
   };
 
+  const hasPrimaryConnect = Boolean(mayConnect && connectAi && partition.all.length === 0);
   return (
-    <Card padded aria-labelledby={headingId} data-setting="account-slots">
+    <Card
+      padded
+      aria-labelledby={headingId}
+      data-setting="account-slots"
+      data-has-primary={hasPrimaryConnect ? "" : undefined}
+    >
       <CardHeader
         id={headingId}
         title={t("aiCockpit.slotsTitle")}
         action={
-          <div className="slots-head-acts">
+          <div className="slots-head-acts" data-has-primary={hasPrimaryConnect ? "" : undefined}>
             {(computers.length > 1 || missing) && (
               <Select
                 size="sm"

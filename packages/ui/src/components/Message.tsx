@@ -102,6 +102,8 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
    * the row while it is open. A mouse or a keyboard gets the row's bar (`.ac-msg__actions`) instead.
    */
   menu?: { label: string; items: ReactNode };
+  /** True when the author slot renders a `.vd-who` role/time tag (replaces `:has(.vd-who)` on every message row). */
+  hasWho?: boolean;
 }
 
 /** Taps on these keep doing their own thing (no menu opens), a popover's or a menu's trigger too (`aria-haspopup`). */
@@ -160,6 +162,7 @@ export function Message({
   via,
   foot,
   menu,
+  hasWho = false,
   className,
   onClick,
   onFocus,
@@ -253,7 +256,9 @@ export function Message({
             : "ac-msg__head"
       }
     >
-      <span className="ac-msg__author">{author}</span>
+      <span className="ac-msg__author" data-has-who={hasWho ? "" : undefined}>
+        {author}
+      </span>
       {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
       {(!inBubble || mine) && viaMark(false)}
       {(!inBubble || mine) && clock}
@@ -348,6 +353,7 @@ export function Message({
       data-faces={look?.faces === false && !mine ? "false" : undefined}
       data-run={mine || drawn === "bubbles" ? run : undefined}
       data-menu-open={menuOpen ? "true" : undefined}
+      data-has-who={hasWho ? "" : undefined}
       onFocus={(e) => {
         onFocus?.(e);
         if (footed) setKeysIn(movesByKeys());
@@ -387,7 +393,11 @@ export function Message({
       ) : (
         <span className="ac-msg__avatar">{avatar}</span>
       )}
-      <div className="ac-msg__body" style={stacked ? { display: "flex", flexDirection: "column" } : undefined}>
+      <div
+        className="ac-msg__body"
+        data-own-head={headed ? "" : undefined}
+        style={stacked ? { display: "flex", flexDirection: "column" } : undefined}
+      >
         {(!inBubble || mine) && head}
         {headed && (
           <div className="ac-msg__own-head" aria-hidden="true">

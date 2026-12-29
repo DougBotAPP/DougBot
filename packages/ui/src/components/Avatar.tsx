@@ -355,6 +355,9 @@ export function Avatar({
       !hasHardwareWebGL2());
   const staticFallback = svgOnly || stillOnly;
   const [photoFailed, setPhotoFailed] = useState(false);
+  const isLogoOnly = bot && logo && spec.bot === "doug" && !imageUrl && !canDrawPortraits();
+  const stillWorking =
+    bot && look === "trabalhando" && !isLogoOnly && (Boolean(imageUrl && !photoFailed) || staticFallback);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
   // The photo in the bot's state (doug-0167), where it moves at all; a GIF that doesn't load leaves the photo.
@@ -395,6 +398,7 @@ export function Avatar({
       data-kind={kind}
       data-state={agent ? mood : undefined}
       data-estado={bot ? look : undefined}
+      data-still-working={stillWorking ? "" : undefined}
       data-accessory={
         agent && appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined
       }
@@ -462,7 +466,7 @@ export function Avatar({
       {presence && (
         // Pixels of 1 px on the small faces, 1.5 px from the profile cards' 56 px up. A bot's face says its state, and
         // its dot says it to a glance across the list (DougBot, the owner's note of 2026-11-13).
-        <span className="ac-avatar__badge" title={presenceLabel}>
+        <span className="ac-avatar__badge" title={presenceLabel} data-presence={presence}>
           <PresenceBadge presence={presence} size={size === "lg" || size === "xl" ? "lg" : "sm"} />
         </span>
       )}

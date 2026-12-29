@@ -29,7 +29,7 @@ export function SaveBar({
   const problem = firstErrorField ? errors[firstErrorField] : undefined;
   const problemChange = firstErrorField ? changes.find((c) => c.field === firstErrorField) : undefined;
   return (
-    <section className="agp-savebar" aria-label={t("edit.unsaved")}>
+    <section className="agp-savebar" aria-label={t("edit.unsaved")} data-has-hint="">
       <span
         className="agp-savebar__hint ac-iconline"
         data-bad={problem ? true : undefined}

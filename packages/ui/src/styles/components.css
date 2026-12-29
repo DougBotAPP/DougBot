@@ -15103,3 +15103,21 @@ html:not([data-pointer]) .ac-slide:focus-visible {
     transform: none;
   }
 }
+
+/* CPU renderer & reduced transparency: skip GPU backdrop blur readbacks and use solid glass tokens. */
+html[data-renderer="cpu"] :is(.ac-menu, .ac-toast, .ac-glass, .ac-video__waiting, .ac-video__bar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-solid);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ac-menu,
+  .ac-toast,
+  .ac-glass,
+  .ac-video__waiting,
+  .ac-video__bar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--glass-solid);
+  }
+}

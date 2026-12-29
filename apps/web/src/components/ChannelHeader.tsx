@@ -85,10 +85,15 @@ export function ChannelHeader({
   const settings = t("shell.sidebarMenu.channelSettings");
   const total = people.length + agents.length;
   return (
-    <header className="channel__header">
+    <header className="channel__header" data-has-head-text="">
       <NavBack />
       <div className="ac-actline channel__line">
-        <div className="channel__head-text" {...entityMenu(() => channelEntries(channel))}>
+        <div
+          className="channel__head-text"
+          data-has-faces={faces.length > 0 ? "" : undefined}
+          data-has-hit=""
+          {...entityMenu(() => channelEntries(channel))}
+        >
           {faces.length > 0 && (
             <span className="channel__faces" aria-hidden="true">
               {faces.map((a) => (

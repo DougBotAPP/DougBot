@@ -26,7 +26,7 @@ export function EditDirection({
   const pacing = choices(["slow", "keep", "fast"]);
   const fx = choices(["less", "keep", "more"]);
   return (
-    <div ref={panel} className="vr-direction">
+    <div ref={panel} className="vr-direction" data-open={open ? "" : undefined}>
       <Button size="sm" icon="sparkle" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
         {s.direction}
       </Button>

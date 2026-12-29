@@ -19,7 +19,7 @@
   margin: 4px 0 8px;
 }
 /* Nothing left to decide, so no footer: the card closes on its own padding. */
-.rq:not(:has(.rq__foot)) {
+.rq[data-no-foot] {
   padding-bottom: 12px;
 }
 .rq > :not(.ac-approval__sky),
@@ -84,11 +84,11 @@
   text-overflow: ellipsis;
 }
 @media (max-width: 640px) {
-  .rq__head:has(> .rq__name) {
+  .rq__head[data-has-name] {
     flex-wrap: wrap;
     row-gap: 2px;
   }
-  .rq__head:has(> .rq__name) > .rq__name {
+  .rq__head[data-has-name] > .rq__name {
     order: 1;
     flex: 1 1 0%;
     display: flex;
@@ -98,13 +98,13 @@
     overflow: visible;
     white-space: normal;
   }
-  .rq__head:has(> .rq__name) > .rq__state,
-  .rq__head:has(> .rq__name) > .rq__asked {
+  .rq__head[data-has-name] > .rq__state,
+  .rq__head[data-has-name] > .rq__asked {
     order: 2;
     flex: 0 1 auto;
     min-width: 0;
   }
-  .rq__head:has(> .rq__name) > .rq__kind {
+  .rq__head[data-has-name] > .rq__kind {
     order: 3;
     flex: 1 0 100%;
   }
@@ -384,7 +384,7 @@
 .rq-round > .rq-diff {
   padding: 0;
 }
-.rq__item:has(> .rq-round) > .rq__item-acts {
+.rq__item[data-has-round] > .rq__item-acts {
   flex: 1 1 100%;
   margin: 12px 0 0;
 }
@@ -1660,9 +1660,19 @@ html[data-shape="lab"][data-theme="light"] .q-card__letter {
 }
 
 /* Only the proposal being reviewed frosts the chat, including in the desktop app's solid theme. */
-html[data-theme] .ac-dialog__scrim:has(+ .ac-dialog.proposal-review) {
+html[data-theme] .ac-dialog__scrim.proposal-review__scrim {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+}
+html[data-renderer="cpu"] .ac-dialog__scrim.proposal-review__scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme] .ac-dialog__scrim.proposal-review__scrim {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .proposal-review .ac-dialog__body {
   overscroll-behavior: contain;

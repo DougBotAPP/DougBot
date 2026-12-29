@@ -23,7 +23,7 @@ html:not([data-pointer]) .vr-picture:focus-visible {
 .vr-area-hint > :last-child,
 .vr-picture:focus-visible .vr-area-hint > :first-child,
 .vr-picture:focus-visible .vr-area-hint + .vr-tap-hint,
-.vr-picture:has([data-draft]) .vr-tap-hint {
+.vr-picture[data-has-draft] .vr-tap-hint {
   display: none;
 }
 .vr-picture:focus-visible .vr-area-hint,
@@ -31,7 +31,7 @@ html:not([data-pointer]) .vr-picture:focus-visible {
   display: block;
 }
 @media (hover: hover) and (pointer: fine) {
-  .vr-area-hint:has(+ .vr-tap-hint) {
+  .vr-area-hint[data-over-tap] {
     display: block;
   }
   .vr-area-hint + .vr-tap-hint {

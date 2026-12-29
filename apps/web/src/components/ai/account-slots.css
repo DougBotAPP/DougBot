@@ -12,8 +12,8 @@
 }
 
 @media (max-width: 639px) {
-  .ac-card__action:has(> .slots-head-acts > .ac-btn--primary),
-  .slots-head-acts:has(> .ac-btn--primary),
+  [data-setting="account-slots"][data-has-primary] > .ac-card__head > .ac-card__action,
+  .slots-head-acts[data-has-primary],
   .slots-head-acts > .ac-btn--primary {
     width: 100%;
   }

@@ -33,7 +33,7 @@ export function EventPill({
 }: EventPillProps) {
   return (
     <div className={cx("ac-eventpill", waiting && "ac-eventpill--waiting", className)} {...rest}>
-      <span className="ac-eventpill__frame">
+      <span className="ac-eventpill__frame" data-has-actions={actions ? "" : undefined}>
         <span className="ac-eventpill__main">
           <span className="ac-eventpill__mark">{mark}</span>
           <span className="ac-eventpill__text">{children}</span>

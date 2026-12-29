@@ -832,7 +832,7 @@ function GroupItem({
     );
   }
   return (
-    <li className="rq__item ac-actline" data-status={approval.status}>
+    <li className="rq__item ac-actline" data-status={approval.status} data-has-round={shown ? "" : undefined}>
       <div className="rq__well">
         <span className="rq__wt">
           {asker ?? <b>{title}</b>}

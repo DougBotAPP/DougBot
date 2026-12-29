@@ -366,7 +366,7 @@ export function ConnectorsSection({
           <span>{t("connectors.personal.note")}</span>
         </p>
       )}
-      <Card id="conn-sec" aria-labelledby="sec-conn">
+      <Card id="conn-sec" aria-labelledby="sec-conn" data-bring-over={!noneYet && loaded && mayAdd ? "" : undefined}>
         {noneYet || !loaded ? (
           // The tab and the page already say it: the empty state (and the list while it loads) is the whole card.
           <h2 id="sec-conn" className="ac-visually-hidden">

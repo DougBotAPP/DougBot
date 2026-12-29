@@ -68,7 +68,7 @@ export function ChannelSkeleton({
           </header>
         ) : (
           // `ChannelHeader`'s rows: the # and the name on its line, the glyphs after them.
-          <header className="channel__header">
+          <header className="channel__header" data-has-head-text="">
             <NavToggle />
             <div className="ac-actline channel__line">
               <div className="channel__head-text">
