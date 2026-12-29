@@ -45,6 +45,60 @@ interface StoredWindowEntry {
 const openWindows = new Map<string, BrowserWindow>();
 /** Each Mini-App window's workspace and app, and the server it belongs to (with several open side by side). */
 const windowMeta = new Map<number, { key: string; orgId: string; appId: string; origin: string }>();
+let powerLocked = false;
+let stopPowerWatch: (() => void) | null = null;
+
+function setThrottle(win: BrowserWindow, throttled: boolean): void {
+  if (win.isDestroyed()) return;
+  (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(throttled);
+}
+
+function getPowerMonitor(): NodeJS.EventEmitter | null {
+  try {
+    const pm = (api() as { powerMonitor?: Partial<NodeJS.EventEmitter> }).powerMonitor;
+    return typeof pm?.on === "function" && typeof pm?.removeListener === "function"
+      ? (pm as NodeJS.EventEmitter)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function ensurePowerWatch(): void {
+  if (stopPowerWatch) return;
+  const pm = getPowerMonitor();
+  if (!pm) return;
+  const onPause = () => {
+    powerLocked = true;
+    for (const w of openWindows.values()) setThrottle(w, true);
+  };
+  const onResume = () => {
+    powerLocked = false;
+    for (const w of openWindows.values()) {
+      if (w.isDestroyed()) continue;
+      const visible = typeof w.isVisible === "function" ? w.isVisible() : true;
+      const minimized = typeof w.isMinimized === "function" ? w.isMinimized() : false;
+      const focused = typeof w.isFocused === "function" ? w.isFocused() : true;
+      setThrottle(w, !visible || minimized || !focused);
+    }
+  };
+  pm.on("lock-screen", onPause);
+  pm.on("suspend", onPause);
+  pm.on("unlock-screen", onResume);
+  pm.on("resume", onResume);
+  stopPowerWatch = () => {
+    pm.removeListener("lock-screen", onPause);
+    pm.removeListener("suspend", onPause);
+    pm.removeListener("unlock-screen", onResume);
+    pm.removeListener("resume", onResume);
+  };
+}
+
+function releasePowerWatch(): void {
+  stopPowerWatch?.();
+  stopPowerWatch = null;
+  powerLocked = false;
+}
 
 const keyOf = (orgId: string, appId: string) => `${orgId}:${appId}`;
 
@@ -278,11 +332,19 @@ export async function openLocalAppWindow(input: {
 
   win.on("move", scheduleBounds);
   win.on("resize", scheduleBounds);
+  win.on("hide", () => setThrottle(win, true));
+  win.on("minimize", () => setThrottle(win, true));
+  win.on("blur", () => setThrottle(win, true));
+  win.on("focus", () => setThrottle(win, powerLocked));
+  win.on("show", () => setThrottle(win, powerLocked));
+  win.on("restore", () => setThrottle(win, powerLocked));
+  ensurePowerWatch();
   win.on("close", () => rememberBounds(key, win));
   win.on("closed", () => {
     if (saveTimer) clearTimeout(saveTimer);
     openWindows.delete(key);
     windowMeta.delete(senderId);
+    if (openWindows.size === 0) releasePowerWatch();
   });
 
   const targetUrl = buildLocalAppPageUrl(site, input.orgId, input.appId, true);
@@ -295,6 +357,7 @@ export function closeAllLocalAppWindows(): void {
   }
   openWindows.clear();
   windowMeta.clear();
+  releasePowerWatch();
 }
 
 export function isLocalAppSender(event: IpcMainInvokeEvent): { orgId: string; appId: string; origin: string } | null {

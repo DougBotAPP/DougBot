@@ -39,9 +39,10 @@ export function labelOf(contents: { readonly id: number }): PageLabel | null {
 }
 
 /** Every app window hears `event` (the server windows' remote pages and their covers hear nothing). */
-export function emit(event: string, payload?: unknown): void {
+export function emit(event: string, payload?: unknown, exclude?: readonly PageLabel[]): void {
   for (const [label, page] of pages) {
     if (isMainLabel(label) || isCoverLabel(label) || page.isDestroyed()) continue;
+    if (exclude?.includes(label)) continue;
     page.send(CHANNELS.event, { event, payload: payload ?? null });
   }
 }

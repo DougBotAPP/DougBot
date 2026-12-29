@@ -10,14 +10,14 @@
  */
 
 import type { Account, Org, ServerWorkspaces, SiteAnswer } from "../shared/types";
+import { api } from "./api";
 import { APP_CLIENT_HEADERS } from "./app-client";
-import { cookieHeader, cookiesHeaderFor, readAll, sentTo } from "./cookies";
+import { cookiesHeaderFor } from "./cookies";
 import { servedHere } from "./discover";
 import { hooks } from "./hooks";
 import { goodId, hasControl, takeChars } from "./ids";
 import { homeDir } from "./paths";
 import { agentsHere, CLOUD_SERVER, onServersChanged, get as serversGet } from "./servers";
-import { partitionFor } from "./sessions";
 import { emit } from "./windows";
 
 /** How often every server is asked. */
@@ -31,6 +31,8 @@ const TIMEOUT_MS = 10_000;
 const MAX_ORGS = 50;
 /** A workspace's logo, as a data URL (larger ones show the workspace's mark instead). */
 const LOGO_MAX = 256 * 1024;
+/** Maximum cached logo entries kept across refreshes so rotated/removed org logos never accumulate in RAM. */
+export const MAX_LOGOS = 64;
 /** A JSON answer's size. */
 const BODY_MAX = 2 * 1024 * 1024;
 /** Accounts kept per server (a browser keeps five signed in). */
@@ -294,12 +296,27 @@ async function getJson(url: string, cookie: string): Promise<Read> {
   }
 }
 
+/** Drops cached logo entries no longer referenced by active workspaces and enforces an upper cap. */
+export function pruneLogos(
+  logos: ReadonlyMap<string, string | null>,
+  referenced: ReadonlySet<string>,
+  max: number = MAX_LOGOS,
+): Map<string, string | null> {
+  const kept = new Map<string, string | null>();
+  for (const href of referenced) {
+    if (kept.size >= max) break;
+    if (logos.has(href)) kept.set(href, logos.get(href) ?? null);
+  }
+  return kept;
+}
+
 /** A workspace's logo from its own server, as a data URL, read once per address. */
 async function logoData(
   server: string,
   path: string,
   cookie: string,
   logos: Map<string, string | null>,
+  referenced?: Set<string>,
 ): Promise<string | null> {
   let base: URL;
   let url: URL;
@@ -311,6 +328,7 @@ async function logoData(
   }
   // Only from that server: a logo address never sends its cookies anywhere else.
   if (url.origin !== base.origin) return null;
+  referenced?.add(url.href);
   const known = logos.get(url.href);
   if (known !== undefined) return known;
   const read = async (): Promise<string | null> => {
@@ -356,6 +374,7 @@ async function ask(
   server: string,
   cookie: string,
   logos: Map<string, string | null>,
+  referenced: Set<string>,
 ): Promise<ServerWorkspaces | null> {
   const signedOut = compose(server, false, [], [], false, false);
   if (!cookie) return signedOut;
@@ -368,7 +387,7 @@ async function ask(
   const orgs: Org[] = [];
   for (const o of parseMe(me.value)) {
     const [unread, waiting] = counts.get(o.id) ?? [0, 0];
-    const logo = o.logo ? await logoData(server, o.logo, cookie, logos) : null;
+    const logo = o.logo ? await logoData(server, o.logo, cookie, logos, referenced) : null;
     orgs.push({ id: o.id, name: o.name, logo, unread, waiting, pair: o.pair });
   }
   // A server from before several accounts has no `/device-accounts`: only the window's own account is known there.
@@ -405,6 +424,24 @@ let isHereProbe: (origin: string) => boolean = () => false;
 let waitingForTunnel: (origin: string) => boolean = () => false;
 let inFlight: Promise<void> | null = null;
 let stopped = false;
+let powerPaused = false;
+let loopGen = 0;
+let watchingServers = false;
+let stopPowerWatch: (() => void) | null = null;
+
+function getPowerMonitor(): NodeJS.EventEmitter | null {
+  try {
+    const pm = (api() as { powerMonitor?: Partial<NodeJS.EventEmitter> }).powerMonitor;
+    return typeof pm?.on === "function" && typeof pm?.removeListener === "function"
+      ? (pm as NodeJS.EventEmitter)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Number of cached workspace logo entries currently retained in memory. */
+export const logoCacheSize = (): number => state.logos.size;
 
 /** The server here's check (`local-server`'s `isHere`), set once at start: this module never imports it. */
 export function setIsHere(
@@ -426,7 +463,7 @@ export const neverRead = (): boolean => state.checked === null;
 
 /** Asks every server again now (the loop does it). */
 export function trigger(): void {
-  state.wake?.();
+  if (!powerPaused) state.wake?.();
 }
 
 /** The window came to the front: the servers are asked again, at most every 15 seconds. */
@@ -444,28 +481,76 @@ export function refreshNow(): Promise<void> {
   return inFlight;
 }
 
-/** The loop: every minute, or when woken. */
-export function start(): void {
+/** The loop: every minute, or when woken; paused while the OS screen is locked or suspended. */
+export function start(everyMs: number = EVERY_MS): void {
+  stop();
   stopped = false;
-  onServersChanged(trigger);
+  powerPaused = false;
+  const gen = ++loopGen;
+  if (!watchingServers) {
+    watchingServers = true;
+    onServersChanged(trigger);
+  }
+  const pm = getPowerMonitor();
+  if (pm) {
+    const onPause = () => {
+      powerPaused = true;
+      state.wake?.();
+    };
+    const onResume = () => {
+      powerPaused = false;
+      trigger();
+    };
+    pm.on("lock-screen", onPause);
+    pm.on("suspend", onPause);
+    pm.on("unlock-screen", onResume);
+    pm.on("resume", onResume);
+    stopPowerWatch = () => {
+      pm.removeListener("lock-screen", onPause);
+      pm.removeListener("suspend", onPause);
+      pm.removeListener("unlock-screen", onResume);
+      pm.removeListener("resume", onResume);
+    };
+  }
   void (async () => {
-    while (!stopped) {
-      await refreshNow().catch(() => {});
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, EVERY_MS);
-        function done() {
-          clearTimeout(timer);
-          state.wake = null;
-          resolve();
+    try {
+      while (!stopped && loopGen === gen) {
+        if (powerPaused) {
+          await new Promise<void>((resolve) => {
+            state.wake = () => {
+              state.wake = null;
+              resolve();
+            };
+          });
+          continue;
         }
-        state.wake = done;
-      });
+        await refreshNow().catch(() => {});
+        if (stopped || loopGen !== gen || powerPaused) continue;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(done, everyMs);
+          timer.unref?.();
+          function done() {
+            clearTimeout(timer);
+            state.wake = null;
+            resolve();
+          }
+          state.wake = done;
+        });
+      }
+    } finally {
+      if (loopGen === gen) {
+        stopPowerWatch?.();
+        stopPowerWatch = null;
+      }
     }
   })();
 }
 
 export function stop(): void {
   stopped = true;
+  powerPaused = false;
+  stopPowerWatch?.();
+  stopPowerWatch = null;
   state.wake?.();
 }
 
@@ -552,18 +637,8 @@ async function refresh(): Promise<void> {
   const file = serversGet();
   const open = shownServers(hooks.openOrigins(), hooks.mainPageUrl());
   const logos = new Map(state.logos);
+  const referenced = new Set<string>();
   const before = list();
-  // Read once for every session (the default one, and a server's own on this computer's loopback, sessions.ts).
-  const jars = new Map<string, Promise<Awaited<ReturnType<typeof readAll>>>>();
-  const cookiesOf = (server: string) => {
-    const partition = partitionFor(server);
-    let read = jars.get(partition);
-    if (!read) {
-      read = readAll(server);
-      jars.set(partition, read);
-    }
-    return read;
-  };
   const queried = await Promise.all(
     file.servers.map(async (server): Promise<ServerWorkspaces | null> => {
       let url: URL;
@@ -572,20 +647,32 @@ async function refresh(): Promise<void> {
       } catch {
         return null;
       }
-      const windowCookies = await cookiesOf(server);
-      const cookie = cookieHeader(windowCookies.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
+      const cookie = await cookiesHeaderFor(url);
       const here = isHereProbe(server);
       const agentsPromise = agentsHere(server, here)
         ? servedHere(homeDir(), server).then((served) => !served)
         : Promise.resolve(false);
       const [agents, answer] = await Promise.all([
         agentsPromise,
-        waitingForTunnel(server) ? null : ask(server, cookie, logos),
+        waitingForTunnel(server) ? null : ask(server, cookie, logos, referenced),
       ]);
       if (answer) return compose(server, answer.signedIn, answer.orgs, answer.accounts ?? [], here, agents);
       // Not reached (offline, an error): what it said last stays, marked since when.
       const old = before.find((s) => s.server === server);
-      return old ? { ...unreachable(old, Date.now()), here, agentsHere: agents } : null;
+      if (!old) return null;
+      const oldLogos = new Set(old.orgs.map((o) => o.logo).filter((l): l is string => l !== null));
+      if (oldLogos.size > 0) {
+        for (const [href, data] of state.logos) {
+          if (data !== null && oldLogos.has(data)) {
+            try {
+              if (new URL(href).origin === url.origin) referenced.add(href);
+            } catch {
+              // Ignore malformed cached URL.
+            }
+          }
+        }
+      }
+      return { ...unreachable(old, Date.now()), here, agentsHere: agents };
     }),
   );
   const next = queried.filter((entry): entry is ServerWorkspaces => entry !== null);
@@ -593,7 +680,7 @@ async function refresh(): Promise<void> {
   const told = news(before, next, open);
   const toldAccounts = accountNews(before, next);
   state.list = next;
-  state.logos = logos;
+  state.logos = pruneLogos(logos, referenced, MAX_LOGOS);
   state.checked = Date.now();
   for (const [server, org, count] of told) tell(server, org, count, null);
   for (const [server, account, org, count] of toldAccounts) tell(server, org, count, account);
@@ -778,12 +865,12 @@ export function takeWelcomeMode(): "add" | "owner" | null {
 
 /** For tests: forget everything read. */
 export function resetWorkspaces(): void {
+  stop();
   state.list = [];
   state.logos = new Map();
   state.checked = null;
   state.askedOnFocus = null;
   state.wake = null;
   inFlight = null;
-  stopped = true;
   welcomeMode = null;
 }

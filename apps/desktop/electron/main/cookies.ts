@@ -4,9 +4,9 @@
  * here, `sessions.ts`), so a server's sign-in there is what the app reads for that server's workspaces and sends with
  * its own requests. Nothing here waits on a window: a session answers on its own.
  *
- * Which cookies go with a request to a server is `cookieFor`'s rule, the browser's, enough for our servers; Electron's
- * own `cookies.get({ url })` is not asked, so the server on this computer (`http://127.0.0.1:4310`) is matched the
- * way the app has always matched it.
+ * Queries Electron's `cookies.get({ url })` scoped to the requested server/URL instead of dumping the entire cookie
+ * jar, then applies `sentTo` / `cookieFor` on the returned subset so our matching rules (including loopback and
+ * `__Host-` prefix checks) always hold.
  */
 import { hasControl } from "./ids";
 import { DEFAULT_PARTITION, partitionFor, sessionOf } from "./sessions";
@@ -20,9 +20,14 @@ export interface CookieEntry {
   secure?: boolean;
 }
 
+/** Filter passed to Electron's `session.cookies.get`. */
+export interface CookieFilter {
+  url?: string;
+}
+
 /** The part of Electron's `session.cookies` this uses. */
 export interface CookieJar {
-  get(filter: Record<string, never>): Promise<CookieEntry[]>;
+  get(filter: CookieFilter): Promise<CookieEntry[]>;
   remove(url: string, name: string): Promise<void>;
 }
 
@@ -59,18 +64,18 @@ async function theJar(partition: string = DEFAULT_PARTITION): Promise<CookieJar 
 const partitionOfOrigin = (origin?: string | null): string => (origin ? partitionFor(origin) : DEFAULT_PARTITION);
 
 /**
- * Every cookie the session of `origin`'s pages keeps (the default session's when none is named); empty when there is
- * no session (before Electron is ready, a test).
+ * Cookies the session of `origin`'s pages keeps for `origin` (or the default session's full jar when none is named);
+ * empty when there is no session (before Electron is ready, a test).
  */
 export async function readAll(origin?: string | null): Promise<CookieEntry[]> {
-  return readJar(partitionOfOrigin(origin));
+  return readJar(partitionOfOrigin(origin), origin ?? undefined);
 }
 
-async function readJar(partition: string): Promise<CookieEntry[]> {
+async function readJar(partition: string, url?: string): Promise<CookieEntry[]> {
   const cookies = await theJar(partition);
   if (!cookies) return [];
   try {
-    return await cookies.get({});
+    return await cookies.get(url ? { url } : {});
   } catch {
     return [];
   }
@@ -130,7 +135,7 @@ export function cookieHeader(cookies: Iterable<readonly [string, string]>): stri
 
 /** The `Cookie` header the window's session sends to `url` (empty when it has none there). */
 export async function cookiesHeaderFor(url: URL): Promise<string> {
-  const all = await readAll(url.origin);
+  const all = await readAll(url.href);
   return cookieHeader(all.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
 }
 
@@ -146,7 +151,7 @@ export async function removeWhere(gone: (cookie: CookieEntry) => boolean, origin
   const partition = partitionOfOrigin(origin);
   const cookies = await theJar(partition);
   if (!cookies) return;
-  for (const cookie of await readJar(partition)) {
+  for (const cookie of await readJar(partition, origin ?? undefined)) {
     if (!gone(cookie)) continue;
     try {
       await cookies.remove(cookieUrl(cookie), cookie.name);

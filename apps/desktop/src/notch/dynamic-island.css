@@ -2185,6 +2185,13 @@ body[data-window="notch"] #root {
   animation-play-state: paused;
 }
 
+/* Pause infinite idle animations while compact and unhovered; wake smoothly on hover, expand, or active modes. */
+.dougbot-dynamic-island[data-layout-state="compact"].dynamic-island-idle:not([data-hovered="true"])
+:is(.db-face__eye, .notch-idle-presence__dot) {
+  animation-play-state: paused;
+  will-change: auto;
+}
+
 @keyframes notch-idle-breathe {
   0%,
   100% {
