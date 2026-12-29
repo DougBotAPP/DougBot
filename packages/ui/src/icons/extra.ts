@@ -1,5 +1,6 @@
 import { bootExtraIcons } from "./boot-icons";
 import type { IconShape } from "./types";
+import { widgetExtraIcons } from "./widget-icons";
 
 /**
  * Icons the app needs that don't have a file in docs/design/icons yet. Same
@@ -39,6 +40,7 @@ const BRAIN_CODEX: IconShape[] = [
 
 export const extraIcons = {
   ...bootExtraIcons,
+  ...widgetExtraIcons,
   /** A folded newspaper, its headline and a line of text: Novidades, what changed (docs/adr/doug-0166-novidades.md). */
   news: [
     [
@@ -68,11 +70,6 @@ export const extraIcons = {
   issues: [
     ["path", { d: "M7 3h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H3V7a4 4 0 0 1 4-4z" }],
     ["path", { d: "M7 8h6M7 12h4" }],
-  ],
-  /** Sidebar: Início, the workspace's home. */
-  home: [
-    ["path", { d: "M3.5 9 10 3.5 16.5 9" }],
-    ["path", { d: "M5 7.8v6.7A1.5 1.5 0 0 0 6.5 16h2v-4h3v4h2a1.5 1.5 0 0 0 1.5-1.5V7.8" }],
   ],
   /** Sidebar: Drive. */
   drive: [["path", { d: "M3 6.5A2.5 2.5 0 0 1 5.5 4H8l2 2h4.5A2.5 2.5 0 0 1 17 8.5v5a2.5 2.5 0 0 1-2.5 2.5H3z" }]],
@@ -129,12 +126,6 @@ export const extraIcons = {
   ],
   /** Channel: pull request attachment. */
   pullRequest: [["path", { d: "M6 3v14M14 9v8M6 7a3 3 0 0 0 3 3h2a3 3 0 0 1 3 3" }]],
-  /** Organization settings (sliders). Not in the screens yet; drawn on the same grid. */
-  settings: [
-    ["path", { d: "M3.5 6h7M15.5 6h1M3.5 14h1M9.5 14h7" }],
-    ["circle", { cx: "13", cy: "6", r: "2" }],
-    ["circle", { cx: "7", cy: "14", r: "2" }],
-  ],
   /** A channel's settings (the header and the open channel's row, like Discord's): a cog with its hole. */
   cog: [
     [
@@ -167,15 +158,8 @@ export const extraIcons = {
   thumbDown: [
     ["path", { d: "M7 11V3H4v8zM7 11l3 6a2 2 0 0 0 2-2v-3h4a1.6 1.6 0 0 0 1.6-1.9l-1.2-6A2 2 0 0 0 14.4 3H7" }],
   ],
-  /** "Corrigir resposta". */
-  edit: [["path", { d: "M4 16l1-4 8-8 3 3-8 8zM12 5l3 3" }]],
   /** Artifacts (the Drive's icons, redrawn on the 20px grid): document. */
   document: [["path", { d: "M6 3h6l3.5 3.5V17H6zM12 3v3.5h3.5M8.5 10h4M8.5 12.5h4M8.5 15h2.5" }]],
-  /** Artifacts: table. */
-  table: [
-    ["rect", { x: "3.5", y: "4.5", width: "13", height: "11", rx: "1.5" }],
-    ["path", { d: "M3.5 8.5h13M3.5 12h13M8 4.5v11" }],
-  ],
   /** Artifacts: code change (diff). */
   code: [["path", { d: "M7.5 6.5 4 10l3.5 3.5M12.5 6.5 16 10l-3.5 3.5" }]],
   /** Artifacts: diagram. */
@@ -213,19 +197,8 @@ export const extraIcons = {
     ["rect", { x: "3", y: "8", width: "8.5", height: "8.5", rx: "1.5" }],
     ["path", { d: "M11.5 11.4a4.5 4.5 0 1 0-3.4-3.4" }],
   ],
-  /** A text tool: a T. */
-  textTool: [["path", { d: "M4.5 6V4.5h11V6M10 4.5v11M7.5 15.5h5" }]],
   /** The select tool: the classic arrow pointer. */
   pointerTool: [["path", { d: "M5.5 3.5v12.2l3.2-3 2.2 4.8 2-.9-2.1-4.7h4.4z" }]],
-  /** The hand: drag the view around. */
-  hand: [
-    [
-      "path",
-      {
-        d: "M7 10.5V5.25a1.25 1.25 0 0 1 2.5 0V9.5M9.5 9V4a1.25 1.25 0 0 1 2.5 0v5M12 9.5V5.5a1.25 1.25 0 0 1 2.5 0v6c0 3.2-2.1 5.5-5.2 5.5-2 0-3.3-.9-4.4-2.5l-1.6-2.5a1.2 1.2 0 0 1 2-1.4L7 12",
-      },
-    ],
-  ],
   /** A formula: fx. */
   formula: [["path", { d: "M9.5 4.5c-1.7-.5-2.9.2-3.2 1.9L4.7 15.5M4.25 8.5h4.5M11 9l4.5 6.5M15.5 9 11 15.5" }]],
   /** A spreadsheet's functions (Σ): sum and the like. */
@@ -242,11 +215,6 @@ export const extraIcons = {
   zoomOut: [
     ["circle", { cx: "8.75", cy: "8.75", r: "5.25" }],
     ["path", { d: "m12.5 12.5 4 4M6.5 8.75H11" }],
-  ],
-  /** Something an AI makes (Gerar imagem): a four-pointed spark and a small one. */
-  sparkle: [
-    ["path", { d: "M9 4c.4 3.2 1.8 4.6 5 5-3.2.4-4.6 1.8-5 5-.4-3.2-1.8-4.6-5-5 3.2-.4 4.6-1.8 5-5z" }],
-    ["path", { d: "M15 3v3M13.5 4.5h3M15.5 14v2.5M14.25 15.25h2.5" }],
   ],
   /** Present a deck: a screen on its stand with a play mark. */
   present: [
@@ -309,25 +277,10 @@ export const extraIcons = {
     ["path", { d: "M16 4v3h-3" }],
     ["path", { d: "M10 7v3l2 1.5" }],
   ],
-  /** Sidebar: Calendário. */
-  calendar: [
-    ["path", { d: "M6 3.5h8a3 3 0 0 1 3 3V14a3 3 0 0 1-3 3H3V6.5a3 3 0 0 1 3-3z" }],
-    ["path", { d: "M3 8h14M7 2v3M13 2v3" }],
-  ],
-  /** Routines: event trigger. */
-  bolt: [["path", { d: "M11 3 5 11h5l-1 6 6-8h-5z" }]],
   /** Drive: a folder's card opens it (↗). */
   arrowUpRight: [["path", { d: "M6 14 14 6M7.5 6H14v6.5" }]],
   /** Conversation: back to the latest messages. */
   arrowDown: [["path", { d: "M10 5v10M5.5 10.5 10 15l4.5-4.5" }]],
-  /** Calendar: next week. */
-  chevronRight: [["path", { d: "m8 5 5 5-5 5" }]],
-  /** "…" menu (more actions). */
-  more: [
-    ["circle", { cx: "5", cy: "10", r: "1.1" }],
-    ["circle", { cx: "10", cy: "10", r: "1.1" }],
-    ["circle", { cx: "15", cy: "10", r: "1.1" }],
-  ],
   /** Access matrix: off (not granted). */
   dash: [["path", { d: "M6 10h8" }]],
   /** "Bloquear" (deny a tool). */
@@ -337,15 +290,6 @@ export const extraIcons = {
   ],
   /** "Baixar". */
   download: [["path", { d: "M10 3.5v9M6 9l4 4 4-4M4.5 16.5h11" }]],
-  /** "Copiar link". */
-  link: [
-    [
-      "path",
-      {
-        d: "M8.5 11.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0L5 10.8A3 3 0 0 0 9.2 15l1-1",
-      },
-    ],
-  ],
   /** "Parar" (stop an agent's run). */
   stop: [["rect", { x: "5.5", y: "5.5", width: "9", height: "9", rx: "2" }]],
   /** The agent's browser closed (a power button). */
@@ -367,22 +311,10 @@ export const extraIcons = {
   ],
   /** Something is in progress (spins unless reduced motion). */
   spinner: [["path", { d: "M10 3.5a6.5 6.5 0 1 1-6.5 6.5" }]],
-  /** A restricted audience (a board, a computer). */
-  lock: [
-    ["rect", { x: "4.5", y: "9", width: "11", height: "8", rx: "2" }],
-    ["path", { d: "M7 9V6.5a3 3 0 0 1 6 0V9" }],
-  ],
   /** "Tela cheia": two corners pulled apart. */
   expand: [["path", { d: "M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5 11.25 8.75M3.5 16.5l5.25-5.25" }]],
   /** "Sair da tela cheia": the same two corners pushed together. */
   shrink: [["path", { d: "M11.5 4v4.5H16M8.5 16v-4.5H4M16.5 3.5l-5 5M3.5 16.5l5-5" }]],
-  /** "Apagar". */
-  trash: [
-    [
-      "path",
-      { d: "M4 6h12M8 6V4.5h4V6M5.5 6l.8 9.5a1.5 1.5 0 0 0 1.5 1.5h4.4a1.5 1.5 0 0 0 1.5-1.5L14.5 6M8.5 9v5M11.5 9v5" },
-    ],
-  ],
   /** A recurring event or routine. */
   repeat: [
     [
@@ -396,18 +328,6 @@ export const extraIcons = {
   sidebar: [
     ["rect", { x: "3", y: "4", width: "14", height: "12", rx: "2.5" }],
     ["path", { d: "M12.5 4v12" }],
-  ],
-  /** "Ativa", "Rodar agora". */
-  play: [["path", { d: "M7 4.8v10.4a.6.6 0 0 0 .9.5l8-5.2a.6.6 0 0 0 0-1L7.9 4.3a.6.6 0 0 0-.9.5z" }]],
-  /** "Pausada". */
-  pause: [
-    ["rect", { x: "5.5", y: "4.5", width: "3", height: "11", rx: "1" }],
-    ["rect", { x: "11.5", y: "4.5", width: "3", height: "11", rx: "1" }],
-  ],
-  /** Voice messages: record. */
-  mic: [
-    ["rect", { x: "7.5", y: "3", width: "5", height: "9", rx: "2.5" }],
-    ["path", { d: "M4.8 9.8a5.2 5.2 0 0 0 10.4 0M10 15v2.5" }],
   ],
   /** A voice message's words, opened on demand. */
   note: [["path", { d: "M4.5 6h11M4.5 10h11M4.5 14h6.5" }]],
@@ -428,12 +348,6 @@ export const extraIcons = {
   ],
   /** An uploaded file of any type (Drive). */
   file: [["path", { d: "M6 3h6l3.5 3.5V17H6zM12 3v3.5h3.5" }]],
-  /** An image file. */
-  image: [
-    ["rect", { x: "3.5", y: "4.5", width: "13", height: "11", rx: "2" }],
-    ["circle", { cx: "8", cy: "8.5", r: "1.3" }],
-    ["path", { d: "m4 14 4-3.5 3 2.5 2.5-2 3 2.5" }],
-  ],
   /** A zip or other archive. */
   archive: [
     ["path", { d: "M6 3h6l3.5 3.5V17H6zM12 3v3.5h3.5" }],
@@ -441,11 +355,6 @@ export const extraIcons = {
   ],
   /** "Enviar arquivo". */
   upload: [["path", { d: "M10 13V4M6 7.5 10 3.5l4 4M4.5 16.5h11" }]],
-  /** "Abrir no celular". */
-  phone: [
-    ["rect", { x: "5.5", y: "2.5", width: "9", height: "15", rx: "2" }],
-    ["path", { d: "M9 14.5h2" }],
-  ],
   /**
    * Computers: each computer's line icon (the small form of its
    * portrait, `ComputerIcon`), redrawn from the 24px grid. A laptop with the notch.
@@ -554,8 +463,6 @@ export const extraIcons = {
     ["rect", { x: "12.25", y: "12.75", width: "5.5", height: "4.25", rx: "1" }],
     ["path", { d: "M13.5 12.75v-1.1a1.5 1.5 0 0 1 3 0v1.1" }],
   ],
-  /** Criar agente: sensitive actions always ask for approval. */
-  shield: [["path", { d: "M10 3 4 5.5v4.5c0 3.6 2.6 6.4 6 7 3.4-.6 6-3.4 6-7V5.5z" }]],
   /** Criar agente: "Conectar outro app". */
   plug: [["path", { d: "M7.5 3v4M12.5 3v4M5 7h10v2.5a5 5 0 0 1-10 0zM10 14.5V17" }]],
   /** Criar agente: "Voltar ao original". */
@@ -564,25 +471,6 @@ export const extraIcons = {
   redo: [["path", { d: "M12.5 11.5 16.5 7.5l-4-4M16.5 7.5h-8a5 5 0 0 0 0 10H11" }]],
   /** Criar agente: go somewhere (a channel). */
   arrowRight: [["path", { d: "M4 10h12M11 5l5 5-5 5" }]],
-  /** Drive: grid view. */
-  grid: [
-    ["rect", { x: "3.5", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],
-    ["rect", { x: "11", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],
-    ["rect", { x: "3.5", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
-    ["rect", { x: "11", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
-  ],
-  /** Drive: list view. */
-  list: [["path", { d: "M7.5 5h9M7.5 10h9M7.5 15h9M3.8 5h.01M3.8 10h.01M3.8 15h.01" }]],
-  /** Drive: group and sort ("Organizar"). */
-  layers: [
-    ["path", { d: "m10 2.8 7 3.9-7 3.9-7-3.9z" }],
-    ["path", { d: "m3 10.6 7 3.9 7-3.9" }],
-  ],
-  /** Drive: time left in the trash, group by date. */
-  clock: [
-    ["circle", { cx: "10", cy: "10", r: "7" }],
-    ["path", { d: "M10 6.5V10l2.5 1.7" }],
-  ],
   /** Drive: open (in the viewer). */
   external: [
     ["path", { d: "M11.5 3.5h5v5M16.5 3.5 9.5 10.5M15 11.5v4a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" }],
@@ -596,20 +484,6 @@ export const extraIcons = {
   move: [["path", { d: "M3.5 10h9M9 6l4 4-4 4M16.5 4v12" }]],
   /** Two agents talking to each other ("Theo ⇄ Iris"): one arrow each way. */
   swap: [["path", { d: "M4 7h11.5M13 4.5 15.5 7 13 9.5M16 13H4.5M7 10.5 4.5 13 7 15.5" }]],
-  /** Threads: the drag handle on a range's start and end caps. */
-  grip: [
-    ["circle", { cx: "7.5", cy: "5", r: "0.6" }],
-    ["circle", { cx: "12.5", cy: "5", r: "0.6" }],
-    ["circle", { cx: "7.5", cy: "10", r: "0.6" }],
-    ["circle", { cx: "12.5", cy: "10", r: "0.6" }],
-    ["circle", { cx: "7.5", cy: "15", r: "0.6" }],
-    ["circle", { cx: "12.5", cy: "15", r: "0.6" }],
-  ],
-  /** Threads: "Arquivar" a thread (a box; `archive` is a zip file). */
-  archiveBox: [
-    ["rect", { x: "3", y: "3.75", width: "14", height: "3.3", rx: "1" }],
-    ["path", { d: "M4.2 7v8.2a.8.8 0 0 0 .8.8h10a.8.8 0 0 0 .8-.8V7M8.3 10.4h3.4" }],
-  ],
   /** Threads: "Desarquivar". */
   unarchive: [
     ["rect", { x: "3", y: "3.75", width: "14", height: "3.3", rx: "1" }],
@@ -617,8 +491,6 @@ export const extraIcons = {
   ],
   /** Threads: Missões (a flag on a pole). */
   flag: [["path", { d: "M5 17V3.5M5 3.5h9l-1.7 3.3L14 10H5" }]],
-  /** Numbers a mission's investigation found (analytics, logs, errors). */
-  chart: [["path", { d: "M3.5 16.5h13M6.5 13.5v-3M10 13.5v-7.5M13.5 13.5v-5" }]],
   /** A newer version to install: the owner's update button (docs/adr/doug-0063-update-from-the-app.md). */
   update: [
     ["circle", { cx: "10", cy: "10", r: "7" }],
@@ -641,8 +513,6 @@ export const extraIcons = {
       },
     ],
   ],
-  /** Move up in a list. */
-  chevronUp: [["path", { d: "m6 12 4-4 4 4" }]],
   /** A switcher's trigger (the lab's workspace name): one chevron up, one down. */
   chevronsUpDown: [["path", { d: "m7 8 3-3 3 3M7 12l3 3 3-3" }]],
   /** Repositories: a GitHub repository. */
@@ -731,8 +601,6 @@ export const extraIcons = {
   corners: [["path", { d: "M4 16V9a5 5 0 0 1 5-5h7" }]],
   /** A comment pinned to a spot: a speech bubble with its tail at the spot. */
   comment: [["path", { d: "M10 3.5a6 6 0 0 1 0 12H4.5V10a6.5 6.5 0 0 1 5.5-6.5z" }]],
-  /** Live voice (docs/adr/doug-0055-redesign-vidro.md): five bars of a sound's wave, the middle one tallest. */
-  waveform: [["path", { d: "M4 8.5v3M7 6v8M10 3.5v13M13 6.5v7M16 9v2" }]],
   /** Ferramentas: four rounded squares. */
   tiles: [
     ["rect", { x: "3.5", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],

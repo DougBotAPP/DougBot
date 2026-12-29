@@ -5,7 +5,10 @@
  * pixel pela nossa ID visual"). Each draws for about a second on a fixed canvas (so the element that started it may
  * re-render or go away) and then removes it. Reduced motion or no 2D context: nothing happens.
  */
-import { prefersReducedMotion } from "./engine";
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The identity's spark colors, read from the page's tokens (lime twice as often, silver, white). */
 export function sparkTones(): string[] {

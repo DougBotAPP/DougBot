@@ -80,8 +80,13 @@ const onEdge = (r: number, c: number) =>
     [0, -1],
   ].some(([a, b]) => !inShape(r + (a ?? 0), c + (b ?? 0)));
 
+const badgeCache = new Map<string, { size: number; cells: BadgeCell[] }>();
+
 /** The cells of a badge, `ring` adding a one-cell border; `size` is the side in cells (9, or 11 with the ring). */
 export function badgeCells(presence: BadgePresence, ring = true): { size: number; cells: BadgeCell[] } {
+  const key = `${presence}:${ring ? 1 : 0}`;
+  const hit = badgeCache.get(key);
+  if (hit) return hit;
   const o = ring ? 1 : 0;
   const hollow = presence === "offline" || presence === "hidden";
   const marks = new Set((MARKS[presence] ?? []).map(([r, c]) => `${r},${c}`));
@@ -107,5 +112,7 @@ export function badgeCells(presence: BadgePresence, ring = true): { size: number
       cells.push({ ...at, tone });
     }
   }
-  return { size: N + 2 * o, cells };
+  const result = { size: N + 2 * o, cells };
+  badgeCache.set(key, result);
+  return result;
 }

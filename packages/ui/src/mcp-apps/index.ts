@@ -76,17 +76,81 @@ export function isMcpAppMime(value: unknown): boolean {
 }
 
 const encoder = new TextEncoder();
-export const utf8Bytes = (text: string) => encoder.encode(text).byteLength;
+const decoder = new TextDecoder();
+const nodeBuffer = (globalThis as { Buffer?: { byteLength(text: string, encoding: string): number } }).Buffer;
+
+function countUtf8Bytes(text: string): number {
+  let bytes = 0;
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < len) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+export const utf8Bytes = (text: string): number =>
+  nodeBuffer ? nodeBuffer.byteLength(text, "utf8") : countUtf8Bytes(text);
 
 /** `text` cut at `maxBytes` of UTF-8, never in the middle of a character. */
 export function cutBytes(text: string, maxBytes: number): string {
   // Four bytes a character at most: a short text needs no encoding.
   if (text.length * 4 <= maxBytes) return text;
-  const bytes = encoder.encode(text.length > maxBytes ? text.slice(0, maxBytes) : text);
-  if (bytes.byteLength <= maxBytes) return text.length > maxBytes ? text.slice(0, maxBytes) : text;
-  let end = maxBytes;
-  while (end > 0 && ((bytes[end] as number) & 0xc0) === 0x80) end--;
-  return new TextDecoder().decode(bytes.subarray(0, end));
+  if (maxBytes <= 0) return "";
+  const prefix = text.length > maxBytes ? text.slice(0, maxBytes) : text;
+  if (nodeBuffer && nodeBuffer.byteLength(prefix, "utf8") === prefix.length) return prefix;
+  let bytes = 0;
+  const len = prefix.length;
+  let i = 0;
+  while (i < len) {
+    const code = prefix.charCodeAt(i);
+    let step = 1;
+    let b = 1;
+    if (code < 0x80) {
+      b = 1;
+    } else if (code < 0x800) {
+      b = 2;
+    } else if (code >= 0xd800 && code <= 0xdfff) {
+      if (code <= 0xdbff && i + 1 < len) {
+        const next = prefix.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          b = 4;
+          step = 2;
+        } else {
+          // Lone surrogate: fall back to TextEncoder/TextDecoder for exact U+FFFD parity.
+          const encoded = encoder.encode(prefix);
+          if (encoded.byteLength <= maxBytes) return prefix;
+          let end = maxBytes;
+          while (end > 0 && ((encoded[end] as number) & 0xc0) === 0x80) end--;
+          return decoder.decode(encoded.subarray(0, end));
+        }
+      } else {
+        const encoded = encoder.encode(prefix);
+        if (encoded.byteLength <= maxBytes) return prefix;
+        let end = maxBytes;
+        while (end > 0 && ((encoded[end] as number) & 0xc0) === 0x80) end--;
+        return decoder.decode(encoded.subarray(0, end));
+      }
+    } else {
+      b = 3;
+    }
+    if (bytes + b > maxBytes) return prefix.slice(0, i);
+    bytes += b;
+    i += step;
+  }
+  return prefix;
 }
 
 class TooBig extends Error {}

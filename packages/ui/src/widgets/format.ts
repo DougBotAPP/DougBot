@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { prefersReducedMotion } from "../sky/engine";
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Units a number takes before it, as the chat's charts write them ("$18,420"). */
 const PREFIX_UNITS = new Set(["R$", "US$", "$", "€", "£"]);

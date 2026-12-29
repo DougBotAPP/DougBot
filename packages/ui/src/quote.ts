@@ -31,16 +31,27 @@ function blocksOf(value: string): Block[] {
   const out: Block[] = [];
   let code: Block | null = null;
   let quote: Block | null = null;
+  const len = value.length;
   let at = 0;
-  for (const line of value.split("\n")) {
-    const end = at + line.length;
+  while (at <= len) {
+    let end = value.indexOf("\n", at);
+    if (end < 0) end = len;
+    let p = at;
+    while (p < end) {
+      const ch = value.charCodeAt(p);
+      if (ch === 32 || ch === 9 || ch === 13 || ch === 12 || ch === 11) p++;
+      else break;
+    }
+    const first = p < end ? value.charCodeAt(p) : 0;
     if (code) {
       code.end = end;
-      if (FENCE_CLOSE.test(line)) {
-        code.open = false;
-        code = null;
+      if ((first === 96 && value.charCodeAt(p + 1) === 96 && value.charCodeAt(p + 2) === 96) || first >= 128) {
+        if (FENCE_CLOSE.test(value.slice(at, end))) {
+          code.open = false;
+          code = null;
+        }
       }
-    } else if (QUOTE_LINE.test(line)) {
+    } else if (first === 62 || (first >= 128 && QUOTE_LINE.test(value.slice(at, end)))) {
       if (quote) quote.end = end;
       else {
         quote = { start: at, end, kind: "quote" };
@@ -48,11 +59,14 @@ function blocksOf(value: string): Block[] {
       }
     } else {
       quote = null;
-      if (FENCE_OPEN.test(line)) {
-        code = { start: at, end, kind: "code", open: true };
-        out.push(code);
+      if ((first === 96 && value.charCodeAt(p + 1) === 96 && value.charCodeAt(p + 2) === 96) || first >= 128) {
+        if (FENCE_OPEN.test(value.slice(at, end))) {
+          code = { start: at, end, kind: "code", open: true };
+          out.push(code);
+        }
       }
     }
+    if (end === len) break;
     at = end + 1;
   }
   return out;
@@ -60,13 +74,22 @@ function blocksOf(value: string): Block[] {
 
 /** The text as a Markdown quote, a `>` on every line (an empty one too, or the quote would end there). */
 export function quoteBlock(text: string): string {
-  const lines = text
-    .replace(/\r\n?|\u2028|\u2029/g, "\n")
-    .split("\n")
-    .map((line) => line.trimEnd());
-  while (lines.length > 0 && !lines[0]) lines.shift();
-  while (lines.length > 0 && !lines.at(-1)) lines.pop();
-  return lines.map((line) => (line ? `> ${line}` : ">")).join("\n");
+  const normalized =
+    text.includes("\r") || text.includes("\u2028") || text.includes("\u2029")
+      ? text.replace(/\r\n?|\u2028|\u2029/g, "\n")
+      : text;
+  const raw = normalized.split("\n");
+  let start = 0;
+  let end = raw.length;
+  while (start < end && !(raw[start] as string).trimEnd()) start++;
+  while (end > start && !(raw[end - 1] as string).trimEnd()) end--;
+  if (start === end) return "";
+  const out = new Array<string>(end - start);
+  for (let i = start; i < end; i++) {
+    const line = (raw[i] as string).trimEnd();
+    out[i - start] = line ? `> ${line}` : ">";
+  }
+  return out.join("\n");
 }
 
 /** The quotes of a text, in order. */
@@ -117,11 +140,17 @@ export function removeQuote(value: string, index: number): TextEdit {
  * nobody. Code stays, as written.
  */
 export function withoutQuotes(text: string): string {
+  if (!text.includes(">")) return text;
+  const blocks = blocksOf(text);
   let out = "";
   let last = 0;
-  for (const { start, end } of quotesIn(text)) {
-    out += text.slice(last, start);
-    last = end;
+  let found = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (!block || block.kind !== "quote") continue;
+    found = true;
+    out += text.slice(last, block.start);
+    last = block.end;
   }
-  return out + text.slice(last);
+  return found ? out + text.slice(last) : text;
 }

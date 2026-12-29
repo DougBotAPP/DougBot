@@ -123,12 +123,18 @@ export const singular = (w: string) =>
         ? w.slice(0, -1)
         : w;
 
+const DESCRIBED_CACHE_MAX = 512;
+const describedCache = new Map<string, ToolNameParts & { subject: string }>();
+
 /** Readable parts and the subject (the resource the tool is about: `campaign`, `ticket`; `other` when none). */
 export function describeToolName(
   name: string,
   prefix: string | null = null,
   verbFirst = false,
 ): ToolNameParts & { subject: string } {
+  const key = `${name}\0${prefix ?? ""}\0${verbFirst ? 1 : 0}`;
+  const hit = describedCache.get(key);
+  if (hit) return hit;
   let words = nameWords(name);
   if (prefix && words[0] === prefix && words.length > 1) words = words.slice(1);
   // Catalog slugs can explicitly prefer the leading verb ("publish_post").
@@ -136,5 +142,11 @@ export function describeToolName(
   const verb = v >= 0 ? (words[v] ?? null) : null;
   const rest = v >= 0 ? words.filter((_, i) => i !== v) : words;
   const head = rest[0];
-  return { verb, words: rest, subject: head ? singular(head) : "other" };
+  const result = { verb, words: rest, subject: head ? singular(head) : "other" };
+  if (describedCache.size >= DESCRIBED_CACHE_MAX) {
+    const oldest = describedCache.keys().next().value;
+    if (oldest !== undefined) describedCache.delete(oldest);
+  }
+  describedCache.set(key, result);
+  return result;
 }

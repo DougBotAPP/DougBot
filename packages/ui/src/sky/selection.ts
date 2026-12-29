@@ -30,7 +30,7 @@ export function selectionSkyUrl(color: AgentColorName = "sky", dark = false): st
   ];
   const n = levels.length - 1;
   const strength = color === "sky" ? 0.8 : 0.92;
-  let rects = "";
+  const ds: string[] = Array.from({ length: n + 1 }, () => "");
   for (let y = 0; y < H; y++) {
     let runStart = 0;
     let runLevel = -1;
@@ -45,17 +45,20 @@ export function selectionSkyUrl(color: AgentColorName = "sky", dark = false): st
         level = Math.min(n, lo + (k - lo > bayerAt(x, y) ? 1 : 0));
       }
       if (level === runLevel) continue;
-      const run = levels[runLevel];
-      if (run && runLevel > 0) {
-        rects += `<rect x="${runStart}" y="${y}" width="${x - runStart}" height="1" fill="${run.fill}"${
-          run.opacity ? ` fill-opacity="${run.opacity}"` : ""
-        }/>`;
-      }
+      if (runLevel > 0) ds[runLevel] += `M${runStart} ${y}h${x - runStart}v1h-${x - runStart}z`;
       runStart = x;
       runLevel = level;
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges">${rects}</svg>`;
+  let paths = "";
+  for (let lvl = 1; lvl <= n; lvl++) {
+    const d = ds[lvl];
+    if (!d) continue;
+    const run = levels[lvl];
+    if (!run) continue;
+    paths += `<path fill="${run.fill}"${run.opacity ? ` fill-opacity="${run.opacity}"` : ""} d="${d}"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges">${paths}</svg>`;
   const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   cache.set(key, url);
   return url;

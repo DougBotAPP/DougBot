@@ -278,7 +278,11 @@ function MapView({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const read = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const read = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
     read();
     // The window too: a page laid out at one width and shown at another refits the map.
     window.addEventListener("resize", read);
@@ -296,6 +300,18 @@ function MapView({
   const view = moved ?? fit;
   const [chosen, setChosen] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const pendingMove = useRef<{ zoom: number; cx: number; cy: number } | null>(null);
+  const moveRaf = useRef(0);
+
+  useEffect(
+    () => () => {
+      if (moveRaf.current) {
+        cancelAnimationFrame(moveRaf.current);
+        moveRaf.current = 0;
+      }
+    },
+    [],
+  );
 
   const zoomBy = (step: number) => {
     if (!view) return;
@@ -311,30 +327,60 @@ function MapView({
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d || !view) return;
-    setMoved({ zoom: view.zoom, cx: d.cx - (e.clientX - d.x), cy: d.cy - (e.clientY - d.y) });
+    pendingMove.current = { zoom: view.zoom, cx: d.cx - (e.clientX - d.x), cy: d.cy - (e.clientY - d.y) };
+    if (typeof requestAnimationFrame !== "function") {
+      setMoved(pendingMove.current);
+      pendingMove.current = null;
+      return;
+    }
+    if (moveRaf.current) return;
+    moveRaf.current = requestAnimationFrame(() => {
+      moveRaf.current = 0;
+      const next = pendingMove.current;
+      pendingMove.current = null;
+      if (next) setMoved(next);
+    });
   };
   const onUp = () => {
     drag.current = null;
+    if (moveRaf.current) {
+      cancelAnimationFrame(moveRaf.current);
+      moveRaf.current = 0;
+    }
+    if (pendingMove.current) {
+      const next = pendingMove.current;
+      pendingMove.current = null;
+      setMoved(next);
+    }
   };
 
-  const tiles: { key: string; src: string; left: number; top: number }[] = [];
-  if (view && views.tileUrl && size.w > 0) {
-    const left = view.cx - size.w / 2;
-    const top = view.cy - size.h / 2;
-    const n = 2 ** view.zoom;
-    for (let ty = Math.floor(top / TILE); ty * TILE < top + size.h; ty++) {
-      if (ty < 0 || ty >= n) continue;
-      for (let tx = Math.floor(left / TILE); tx * TILE < left + size.w; tx++) {
-        const wrapped = ((tx % n) + n) % n;
-        tiles.push({
-          key: `${view.zoom}/${tx}/${ty}`,
-          src: views.tileUrl(view.zoom, wrapped, ty),
-          left: tx * TILE - left,
-          top: ty * TILE - top,
-        });
+  const tiles = useMemo(() => {
+    const out: { key: string; src: string; left: number; top: number }[] = [];
+    if (view && views.tileUrl && size.w > 0) {
+      const left = view.cx - size.w / 2;
+      const top = view.cy - size.h / 2;
+      const n = 2 ** view.zoom;
+      for (let ty = Math.floor(top / TILE); ty * TILE < top + size.h; ty++) {
+        if (ty < 0 || ty >= n) continue;
+        for (let tx = Math.floor(left / TILE); tx * TILE < left + size.w; tx++) {
+          const wrapped = ((tx % n) + n) % n;
+          out.push({
+            key: `${view.zoom}/${tx}/${ty}`,
+            src: views.tileUrl(view.zoom, wrapped, ty),
+            left: tx * TILE - left,
+            top: ty * TILE - top,
+          });
+        }
       }
     }
-  }
+    return out;
+  }, [view, views.tileUrl, size.w, size.h]);
+
+  const hasCredit = Boolean(views.tileUrl);
+  const pins = useMemo(
+    () => (view ? placedPins(points, view, size, chosen, mapControls(size, interactive, hasCredit)) : []),
+    [points, view, size, chosen, interactive, hasCredit],
+  );
 
   return (
     <div
@@ -356,40 +402,37 @@ function MapView({
           style={{ left: t.left, top: t.top }}
         />
       ))}
-      {view &&
-        placedPins(points, view, size, chosen, mapControls(size, interactive, Boolean(views.tileUrl))).map(
-          ({ p, x, y, shape, named }) => {
-            const on = chosen === p.card.id;
-            return (
-              <button
-                key={p.card.id}
-                type="button"
-                className={shape === "dot" ? "ac-answer-map__pin ac-answer-map__pin--dot" : "ac-answer-map__pin"}
-                data-on={on || undefined}
-                style={{ left: x, top: y }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => setChosen(on ? null : p.card.id)}
-                aria-label={p.card.title}
-              >
-                {shape === "dot" ? (
-                  <span className="ac-answer-map__dot" />
+      {pins.map(({ p, x, y, shape, named }) => {
+        const on = chosen === p.card.id;
+        return (
+          <button
+            key={p.card.id}
+            type="button"
+            className={shape === "dot" ? "ac-answer-map__pin ac-answer-map__pin--dot" : "ac-answer-map__pin"}
+            data-on={on || undefined}
+            style={{ left: x, top: y }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setChosen(on ? null : p.card.id)}
+            aria-label={p.card.title}
+          >
+            {shape === "dot" ? (
+              <span className="ac-answer-map__dot" />
+            ) : (
+              <span className="ac-answer-map__bubble">
+                {p.card.rating != null ? (
+                  <>
+                    <Icon name="star" size={14} />
+                    {ratingText(p.card.rating, views.language)}
+                  </>
                 ) : (
-                  <span className="ac-answer-map__bubble">
-                    {p.card.rating != null ? (
-                      <>
-                        <Icon name="star" size={14} />
-                        {ratingText(p.card.rating, views.language)}
-                      </>
-                    ) : (
-                      <span className="ac-answer-map__dot" />
-                    )}
-                  </span>
+                  <span className="ac-answer-map__dot" />
                 )}
-                {named && <span className="ac-answer-map__name">{p.card.title}</span>}
-              </button>
-            );
-          },
-        )}
+              </span>
+            )}
+            {named && <span className="ac-answer-map__name">{p.card.title}</span>}
+          </button>
+        );
+      })}
       {interactive && (
         <span className="ac-answer-map__zoom">
           <button type="button" aria-label={views.words.zoomIn} onClick={() => zoomBy(1)}>

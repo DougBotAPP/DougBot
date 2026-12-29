@@ -25,8 +25,27 @@ export function cutWhole(text: string, max: number): string {
   const left = text.charCodeAt(max - 1);
   const right = text.charCodeAt(max);
   if (left < 128 && right < 128) return text.slice(0, left === 13 && right === 10 ? max - 1 : max);
+  // Slice to the first ASCII-ASCII break past `max` so ICU segments only a short prefix.
+  const len = text.length;
+  let end = max;
+  while (end < len) {
+    const c = text.charCodeAt(end);
+    if (c < 128) {
+      if (end + 1 >= len) {
+        end = len;
+        break;
+      }
+      const next = text.charCodeAt(end + 1);
+      if (next < 128 && !(c === 13 && next === 10)) {
+        end += 1;
+        break;
+      }
+    }
+    end++;
+  }
+  const slice = end < len ? text.slice(0, end) : text;
   // The cluster at the first excluded unit starts at the last safe boundary.
-  return text.slice(0, GRAPHEMES.segment(text).containing(max)?.index ?? 0);
+  return text.slice(0, GRAPHEMES.segment(slice).containing(max)?.index ?? 0);
 }
 
 /** `text` within `max` units: cut on a whole character, ending in "…" when it was cut. */

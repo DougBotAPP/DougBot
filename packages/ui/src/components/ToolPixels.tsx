@@ -64,7 +64,23 @@ export function ToolLevelStrip({
   label: string;
   className?: string;
 }) {
-  const sorted = [...levels].sort((a, b) => TOOL_LEVEL_ORDER.indexOf(a) - TOOL_LEVEL_ORDER.indexOf(b));
+  let read = 0;
+  let write = 0;
+  let approval = 0;
+  let off = 0;
+  for (let i = 0; i < levels.length; i++) {
+    const level = levels[i];
+    if (level === "read") read++;
+    else if (level === "write") write++;
+    else if (level === "approval") approval++;
+    else off++;
+  }
+  const sorted = new Array<ToolLevelKind>(levels.length);
+  let k = 0;
+  for (let i = 0; i < read; i++) sorted[k++] = "read";
+  for (let i = 0; i < write; i++) sorted[k++] = "write";
+  for (let i = 0; i < approval; i++) sorted[k++] = "approval";
+  for (let i = 0; i < off; i++) sorted[k++] = "off";
   return (
     <span className={cx("ac-toolpx-strip", className)} role="img" aria-label={label}>
       {sorted.map((level, i) => (

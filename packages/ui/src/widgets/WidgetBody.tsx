@@ -2,7 +2,6 @@ import { type CSSProperties, useEffect, useRef } from "react";
 import { PIXEL_ART } from "../brand/doug";
 import { useDarkTheme } from "../hooks/useDarkTheme";
 import { Icon } from "../icons/Icon";
-import { prefersReducedMotion } from "../sky/engine";
 import { bayerAt, parseColor } from "../sky/math";
 import { DitherLine } from "./ChartPieces";
 import { formatWidgetNumber, formatWithUnit, isMarkUnit, useCountUp, widgetDigits } from "./format";
@@ -17,6 +16,13 @@ import type {
   WidgetStatus,
 } from "./spec";
 import { WIDGET_CELL, widgetTones } from "./tiles";
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 
 export interface WidgetBodyProps {
   spec: WidgetSpec | null;
@@ -63,6 +69,11 @@ export function WidgetBody({ spec, status, color, size, locale, buildingText, sp
   }
 }
 
+function CountUpSpan({ value, locale, digits }: { value: number; locale: string; digits: number }) {
+  const shown = useCountUp(value);
+  return <span>{formatWidgetNumber(shown, locale, digits)}</span>;
+}
+
 function KpiBody({
   spec,
   color,
@@ -74,14 +85,13 @@ function KpiBody({
   locale: string;
   spark: boolean;
 }) {
-  const shown = useCountUp(spec.value);
   return (
     <>
       <div className="wk-num" data-value={spec.value}>
         {spec.prefix && (
           <small className={isMarkUnit(spec.prefix) ? "wk-num__pre wk-num__mark" : "wk-num__pre"}>{spec.prefix}</small>
         )}
-        <span>{formatWidgetNumber(shown, locale, widgetDigits(spec.value))}</span>
+        <CountUpSpan value={spec.value} locale={locale} digits={widgetDigits(spec.value)} />
         {spec.suffix && (
           <small className={isMarkUnit(spec.suffix) ? "wk-num__suf wk-num__mark" : "wk-num__suf"}>{spec.suffix}</small>
         )}
@@ -102,11 +112,10 @@ function KpiBody({
 
 function GoalBody({ spec, locale }: { spec: GoalWidgetSpec; locale: string }) {
   const pct = Math.max(0, Math.min(100, spec.pct));
-  const shown = useCountUp(pct);
   return (
     <>
       <div className="wk-num">
-        <span>{formatWidgetNumber(shown, locale, 0)}</span>
+        <CountUpSpan value={pct} locale={locale} digits={0} />
         <small className="wk-num__pct">%</small>
       </div>
       <div className="wk-goal__track">
@@ -260,33 +269,62 @@ function DitherWave({ color, still = false }: { color: string; still?: boolean }
     const ctx = el.getContext("2d");
     if (!ctx) return;
     const [r, g, b] = parseColor(widgetTones(color, dark).fill);
-    const draw = (t: number) => {
-      const cols = Math.max(1, Math.round((el.clientWidth || 240) / WIDGET_CELL));
-      const rows = Math.max(1, Math.round((el.clientHeight || 64) / WIDGET_CELL));
+    const packed =
+      (IS_LITTLE_ENDIAN ? (255 << 24) | (b << 16) | (g << 8) | r : (r << 24) | (g << 16) | (b << 8) | 255) >>> 0;
+    let cols = 0;
+    let rows = 0;
+    let img: ImageData | null = null;
+    let u32: Uint32Array | null = null;
+    let colNear = new Float64Array(0);
+    let colU12 = new Float64Array(0);
+    const syncDims = () => {
+      const nextCols = Math.max(1, Math.round((el.clientWidth || 240) / WIDGET_CELL));
+      const nextRows = Math.max(1, Math.round((el.clientHeight || 64) / WIDGET_CELL));
+      if (nextCols === cols && nextRows === rows && img && u32) return;
+      cols = nextCols;
+      rows = nextRows;
       if (el.width !== cols || el.height !== rows) {
         el.width = cols;
         el.height = rows;
       }
-      const img = ctx.createImageData(cols, rows);
+      img = ctx.createImageData(cols, rows);
+      u32 = new Uint32Array(img.data.buffer, img.data.byteOffset, cols * rows);
+      colNear = new Float64Array(cols);
+      colU12 = new Float64Array(cols);
+      for (let x = 0; x < cols; x++) colU12[x] = (x / cols) * 12;
+    };
+    const draw = (t: number) => {
+      if (!img || !u32) syncDims();
+      if (!img || !u32) return;
+      u32.fill(0);
       const phase = (t / 1400) % 1;
-      for (let y = 0; y < rows; y++)
+      const t400 = t / 400;
+      for (let x = 0; x < cols; x++) {
+        const u = x / cols;
+        const near = 0.55 - Math.abs(u - phase) * 2.2;
+        colNear[x] = 0.12 + (near > 0 ? near : 0);
+      }
+      for (let y = 0; y < rows; y++) {
+        const yOff = y * cols;
+        const y6 = y * 0.6;
         for (let x = 0; x < cols; x++) {
-          const u = x / cols;
-          const near = Math.max(0, 0.55 - Math.abs(u - phase) * 2.2);
-          const v = 0.12 + near + 0.08 * Math.sin(u * 12 + y * 0.6 + t / 400);
-          if (v <= bayerAt(x, y)) continue;
-          const i = (y * cols + x) * 4;
-          img.data[i] = r;
-          img.data[i + 1] = g;
-          img.data[i + 2] = b;
-          img.data[i + 3] = 255;
+          const base = colNear[x] as number;
+          const thresh = bayerAt(x, y);
+          if (base + 0.08 <= thresh) continue;
+          if (base - 0.08 > thresh || base + 0.08 * Math.sin((colU12[x] as number) + y6 + t400) > thresh) {
+            u32[yOff + x] = packed;
+          }
         }
+      }
       ctx.putImageData(img, 0, 0);
     };
+    syncDims();
     if (still || prefersReducedMotion() || typeof requestAnimationFrame !== "function") {
       draw(700);
       return;
     }
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncDims);
+    ro?.observe(el);
     // About 20 frames a second: a slow wave, a light load beside a board of live widgets.
     let frame = 0;
     let drawn = -Infinity;
@@ -298,7 +336,10 @@ function DitherWave({ color, still = false }: { color: string; still?: boolean }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro?.disconnect();
+    };
   }, [color, dark, still]);
   return <canvas ref={canvas} className="wk-build__dither" />;
 }

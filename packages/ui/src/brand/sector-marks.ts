@@ -1,4 +1,5 @@
 import { AGENT_GRADIENTS, gradientOf, mixHex } from "../agent/engine.js";
+import { BoundedMap } from "../bounded-map";
 
 export interface SectorLook {
   color?: string;
@@ -124,10 +125,20 @@ const drawings = {
   ],
 };
 
+const drawingMarkup: Record<keyof typeof drawings, string> = Object.fromEntries(
+  Object.entries(drawings).map(([k, parts]) => [k, parts.join("")]),
+) as Record<keyof typeof drawings, string>;
+
+const svgCache = new BoundedMap<string, string>(256);
+
 export function sectorMarkSvg({ color = "graphite", icon = "person" }: SectorLook) {
-  const [top, bottom] = gradientOf(Object.hasOwn(AGENT_GRADIENTS, color) ? color : "graphite");
-  const drawing = Object.hasOwn(drawings, icon) ? drawings[icon as keyof typeof drawings] : drawings.person;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round">
+  const safeColor = Object.hasOwn(AGENT_GRADIENTS, color) ? color : "graphite";
+  const safeIcon = Object.hasOwn(drawingMarkup, icon) ? (icon as keyof typeof drawingMarkup) : "person";
+  const key = `${safeColor}\0${safeIcon}`;
+  const hit = svgCache.get(key);
+  if (hit) return hit;
+  const [top, bottom] = gradientOf(safeColor);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round">
     <defs>
       <linearGradient id="glass" x1="30%" y1="0%" x2="65%" y2="100%">
         <stop stop-color="${mixHex(top, "#ffffff", 0.55)}"/><stop offset=".28" stop-color="${top}"/>
@@ -139,5 +150,7 @@ export function sectorMarkSvg({ color = "graphite", icon = "person" }: SectorLoo
       <linearGradient id="silver" x2="0%" y2="100%">
         <stop stop-color="white"/><stop offset=".55" stop-color="#e4ebf3"/><stop offset="1" stop-color="#909db3"/>
       </linearGradient>
-    </defs>${drawing.join("")}</svg>`;
+    </defs>${drawingMarkup[safeIcon]}</svg>`;
+  svgCache.set(key, svg);
+  return svg;
 }
