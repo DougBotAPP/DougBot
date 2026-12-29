@@ -306,30 +306,57 @@ export function Popover() {
   }, [host]);
 
   // The window follows the card's height, which `.dk-pop` caps. Its layout height: the drawn box is smaller
-  // while the card's entrance animation scales it.
+  // while the card's entrance animation scales it. Deduplicated by last height and coalesced to rAF so resize bursts
+  // never flood Electron IPC.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the new card after switching views
   useLayoutEffect(() => {
     const el = card.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const fit = () => {
-      void host.resize(POP_WIDTH + POP_PAD.x * 2, el.offsetHeight + POP_PAD.top + POP_PAD.bottom).catch(() => {});
+    let lastHeight = -1;
+    let rafId: number | null = null;
+    const fitNow = () => {
+      const nextHeight = el.offsetHeight + POP_PAD.top + POP_PAD.bottom;
+      if (nextHeight === lastHeight) return;
+      lastHeight = nextHeight;
+      void host.resize(POP_WIDTH + POP_PAD.x * 2, nextHeight).catch(() => {});
+    };
+    const scheduleFit = () => {
+      if (rafId !== null) return;
+      if (typeof requestAnimationFrame === "undefined") {
+        fitNow();
+        return;
+      }
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        fitNow();
+      });
+    };
+    const cancelFit = () => {
+      if (rafId !== null && typeof cancelAnimationFrame !== "undefined") {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = null;
     };
     let ro: ResizeObserver | null = null;
     const sync = () => {
       if (document.visibilityState === "visible") {
-        fit();
+        fitNow();
         if (!ro) {
-          ro = new ResizeObserver(fit);
+          ro = new ResizeObserver(scheduleFit);
           ro.observe(el);
         }
-      } else if (ro) {
-        ro.disconnect();
-        ro = null;
+      } else {
+        cancelFit();
+        if (ro) {
+          ro.disconnect();
+          ro = null;
+        }
       }
     };
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => {
+      cancelFit();
       ro?.disconnect();
       document.removeEventListener("visibilitychange", sync);
     };
@@ -363,27 +390,53 @@ export function Popover() {
   }, [works, confirmQuit]);
 
   // "Agora"'s caption past the middle's fold (where it starts plus its height): it then sits on the fold. Measured on
-  // scrolling and whenever the middle or a part of it changes size or comes (a request arriving, the fonts loading).
+  // scrolling and whenever the middle or a part of it changes size or comes (a request arriving, the fonts loading),
+  // coalesced to rAF so scroll ticks never trigger back-to-back forced synchronous layouts.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the new middle after switching views
   useEffect(() => {
     const mark = nowMark.current;
     const cap = mark?.nextElementSibling;
     const body = mark?.parentElement;
     if (!mark || !body || !(cap instanceof HTMLElement)) return;
-    const measure = () =>
+    let rafId: number | null = null;
+    const measureNow = () =>
       setNowBelow(mark.getBoundingClientRect().top + cap.offsetHeight > body.getBoundingClientRect().bottom + 0.5);
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      if (typeof requestAnimationFrame === "undefined") {
+        measureNow();
+        return;
+      }
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measureNow();
+      });
+    };
+    const cancelMeasure = () => {
+      if (rafId !== null && typeof cancelAnimationFrame !== "undefined") {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+    };
     let ro: ResizeObserver | null = null;
     let mo: MutationObserver | null = null;
+    let observed = new WeakSet<Element>();
     let attached = false;
     const attach = () => {
       if (attached) return;
       attached = true;
-      measure();
-      body.addEventListener("scroll", measure, { passive: true });
-      ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+      observed = new WeakSet<Element>();
+      measureNow();
+      body.addEventListener("scroll", scheduleMeasure, { passive: true });
+      ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
       ro?.observe(body);
       const watch = () => {
-        for (const child of body.children) ro?.observe(child);
+        for (const child of body.children) {
+          if (!observed.has(child)) {
+            observed.add(child);
+            ro?.observe(child);
+          }
+        }
       };
       watch();
       mo =
@@ -391,15 +444,16 @@ export function Popover() {
           ? null
           : new MutationObserver(() => {
               watch();
-              measure();
+              scheduleMeasure();
             });
       mo?.observe(body, { childList: true });
-      void document.fonts?.ready.then(measure);
+      void document.fonts?.ready.then(scheduleMeasure);
     };
     const detach = () => {
       if (!attached) return;
       attached = false;
-      body.removeEventListener("scroll", measure);
+      cancelMeasure();
+      body.removeEventListener("scroll", scheduleMeasure);
       ro?.disconnect();
       mo?.disconnect();
       ro = null;

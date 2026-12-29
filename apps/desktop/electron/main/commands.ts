@@ -10,7 +10,6 @@ import { api } from "./api";
 import * as appUpdate from "./app-update";
 import { autostartEnabled, setAutostart } from "./autostart";
 import * as deepLink from "./deep-link";
-import { discover } from "./discover";
 import { dougCommand, setDougCommand } from "./doug-cli";
 import { openPath, openUrl } from "./external";
 import { rememberMacVersion } from "./graphics";
@@ -25,12 +24,14 @@ import { archName, osName } from "./paths";
 import * as prepare from "./prepare";
 import { backgroundServiceEnabled, runners, setBackgroundService } from "./runners";
 import * as servers from "./servers";
-import * as tailscale from "./tailscale";
-import { MAC_APP } from "./tailscale";
 import * as updater from "./updater";
 import { appVersion } from "./version";
 import * as workspaces from "./workspaces";
 import { setWelcomeMode } from "./workspaces";
+
+/** Lazy-loaded optional modules so cold boot skips mDNS discovery and Tailscale helpers until invoked. */
+const loadDiscover = () => import("./discover");
+const loadTailscale = () => import("./tailscale");
 
 type Args = Record<string, unknown>;
 
@@ -207,7 +208,7 @@ export function registerCommands(): void {
   );
   register("server_remove", (args) => servers.removeServer(text(args, "server")));
   register("server_sign_out", (args) => servers.signOut(text(args, "server")));
-  register("discover", () => discover());
+  register("discover", () => loadDiscover().then((m) => m.discover()));
   register("link_take", () => deepLink.takeLink(), ["welcome"]);
   register("pair_link_info", (args) => deepLink.pairLinkInfo(text(args, "server"), text(args, "code")), ["welcome"]);
 
@@ -312,12 +313,15 @@ export function registerCommands(): void {
   );
 
   // Tailscale.
-  register("tailscale_status", () => tailscale.tailnet(), ["welcome", "prefs", "main-cover"]);
+  register("tailscale_status", () => loadTailscale().then((m) => m.tailnet()), ["welcome", "prefs", "main-cover"]);
   register(
     "tailscale_open",
-    (args) => {
+    async (args) => {
       const page = text(args, "page");
-      if (page === "app" && process.platform === "darwin") return openPath(MAC_APP);
+      if (page === "app" && process.platform === "darwin") {
+        const { MAC_APP } = await loadTailscale();
+        return openPath(MAC_APP);
+      }
       if (page === "download") return openUrl("https://tailscale.com/download");
       if (page === "https") return openUrl(local.httpsAdminUrl() ?? "https://login.tailscale.com/admin/dns");
       throw "unknown page";

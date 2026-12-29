@@ -56,6 +56,7 @@ document.body.dataset.window = host.window;
 document.body.dataset.desktop = host.platform;
 document.documentElement.dataset.desktop = host.platform;
 const LazyNotch = lazy(() => import("./windows/Notch").then((m) => ({ default: m.Notch })));
+const LazyPointer = lazy(() => import("./windows/Pointer").then((m) => ({ default: m.Pointer })));
 const WindowView = lazy(() => import("./WindowView").then((m) => ({ default: m.WindowView })));
 const LazyDevFrame = lazy(() => import("./dev/DevFrame").then((m) => ({ default: m.DevFrame })));
 // The browser harness stands for a Mac's screen, not the browser's: a headless one reports 600 px, which would cap the
@@ -64,7 +65,9 @@ if (fakeHost && window.screen.availHeight < 860) {
   Object.defineProperty(window.screen, "availHeight", { value: 860, configurable: true });
 }
 
-const needWebAssets = host.window !== "notch";
+const isOverlayWindow = host.window === "notch" || host.window === "pointer";
+const needWindowCss = host.window !== "notch";
+const needWebAssets = !isOverlayWindow;
 const firstLanguage =
   !fakeHost && host.window === "welcome" && !readPref(LOCALE_PREF, null) ? locateLanguage(systemLocale(), fetch) : null;
 // The browser's own language, or `?lang=` while designing.
@@ -72,11 +75,13 @@ const [i18n] = await Promise.all([
   loadDesktopI18n(fakeHost && params.get("lang") ? pickLocale([params.get("lang")]) : systemLocale(), host.platform, {
     webStrings: needWebAssets,
   }),
-  ...(needWebAssets ? [import("./styles.css"), import("./lab.css")] : []),
+  ...(needWindowCss ? [import("./styles.css"), import("./lab.css")] : []),
 ]);
 document.documentElement.lang = i18n.language;
 void firstLanguage?.then((language) => {
-  if (!readPref(LOCALE_PREF, null) && language !== i18n.language) switchDesktopLocale(i18n, language, host.platform);
+  if (!readPref(LOCALE_PREF, null) && language !== i18n.language) {
+    switchDesktopLocale(i18n, language, host.platform, { webStrings: needWebAssets });
+  }
 });
 // A language picked in Preferences reaches every open window.
 window.addEventListener("storage", (e) => {
@@ -99,7 +104,7 @@ applyTheme();
 dark.addEventListener("change", applyTheme);
 
 const store = new DesktopStore(host, {
-  notchLite: host.window === "notch",
+  notchLite: isOverlayWindow,
   // Only the popover window raises notifications (every window has its own store).
   onAccessRequested: (home, request) => {
     if (host.window !== "popover" || !readPref("notify", true)) return;
@@ -114,9 +119,10 @@ const store = new DesktopStore(host, {
     void host.notify(i18n.t("desktop.tray.allowedTitle", values), i18n.t("desktop.tray.allowedBody")).catch(() => {});
   },
 });
-store.start();
+// The pointer overlay never reads DesktopStore snapshots (it talks directly to pointer IPC): skip runner subscriptions there.
+if (host.window !== "pointer") store.start();
 
-if (host.window !== "notch") installTitleTips();
+if (!isOverlayWindow) installTitleTips();
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -133,6 +139,10 @@ if (root) {
               ) : host.window === "notch" ? (
                 <Suspense fallback={null}>
                   <LazyNotch />
+                </Suspense>
+              ) : host.window === "pointer" ? (
+                <Suspense fallback={null}>
+                  <LazyPointer />
                 </Suspense>
               ) : (
                 <Suspense fallback={null}>

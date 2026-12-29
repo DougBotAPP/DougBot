@@ -198,7 +198,8 @@ export function moveDougBotHomes(ownServer: string | null): { moved: number; wai
     const folder = serverFolder();
     if (folder !== join(homeDir(), ".agentes") && !movedServerTo(folder)) ownServer = null;
   }
-  if (pending?.length === 0 && !ownServer) return { moved: 0, waiting: 0 };
+  const shared = sharedOrgsRoot();
+  if (pending?.length === 0 && (!ownServer || !existsSync(shared))) return { moved: 0, waiting: 0 };
   const owners: Owners = {
     dougbot: listedServers(appConfigDir()).filter((origin) => !isLoopback(origin)),
     agentes: listedServers(agentesAppConfigDir()),
@@ -206,12 +207,12 @@ export function moveDougBotHomes(ownServer: string | null): { moved: number; wai
   if (ownServer && !owners.agentes.includes(ownServer)) owners.dougbot = [...owners.dougbot, ownServer];
   else ownServer = null;
   if (pending === null) {
-    pending = dougbotHomes(sharedOrgsRoot(), owners);
+    pending = dougbotHomes(shared, owners);
     writePlan(file, pending);
   } else if (ownServer) {
     // If `startAll()` planned before the local server finished booting (`ownServer === null`), still pick up this
     // server's own `managedBy: "host"` homes once its loopback address is known.
-    const extra = ownHostHomes(sharedOrgsRoot(), ownServer).filter((id) => !pending?.includes(id));
+    const extra = ownHostHomes(shared, ownServer).filter((id) => !pending?.includes(id));
     if (extra.length > 0) {
       pending = [...pending, ...extra].sort();
       writePlan(file, pending);
@@ -219,9 +220,9 @@ export function moveDougBotHomes(ownServer: string | null): { moved: number; wai
   }
   if (pending.length === 0) return { moved: 0, waiting: 0 };
   // An old plan may predate the ownership checks, or an id may now name another server.
-  const confirmed = new Set(dougbotHomes(sharedOrgsRoot(), owners));
+  const confirmed = new Set(dougbotHomes(shared, owners));
   const eligible = pending.filter((id) => confirmed.has(id));
-  const waiting = moveHomes(sharedOrgsRoot(), orgsRoot(), eligible);
+  const waiting = moveHomes(shared, orgsRoot(), eligible);
   if (waiting.length !== pending.length) writePlan(file, waiting);
   const moved = eligible.filter((id) => !waiting.includes(id) && existsSync(join(orgsRoot(), id))).length;
   return { moved, waiting: waiting.length };
