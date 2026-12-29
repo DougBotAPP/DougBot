@@ -10,7 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { Glob, Transpiler } from "bun";
 import { CLEANING_VERSION, contentDigest, IMAGE_RULES } from "../packages/engine/scripts/doug-team-image";
 import { sealHouseBundle } from "../packages/engine/src/doug-team/sealed-bundle";
 import { TEST_DOUG_TEAM_TEXTS } from "../packages/engine/test/doug-team-texts";
@@ -254,18 +255,70 @@ describe("deploy/publish-image.sh", () => {
 describe("Dockerfile for every platform", () => {
   const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
   const [build = "", image = ""] = dockerfile.split(/^FROM oven\/bun:[\d.]+\n/m);
+  const deps = build.split(/^FROM .* AS server-deps$/m)[1]?.split(/^FROM /m)[0] ?? "";
 
-  test("the build stage runs on the builder's platform and installs the packages for the image's", () => {
+  test("the build stages run on the builder's platform and only the server's packages are the image's own", () => {
     expect(build).toMatch(/^FROM --platform=\$BUILDPLATFORM oven\/bun:[\d.]+ AS build$/m);
-    expect(build).toContain("ARG TARGETARCH");
-    expect(build).toContain('bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$(');
+    expect(build).toMatch(/^FROM --platform=\$BUILDPLATFORM oven\/bun:[\d.]+ AS server-deps$/m);
+    expect(deps).toContain("ARG TARGETARCH");
+    expect(deps).toMatch(
+      /^RUN bun install --frozen-lockfile --production --ignore-scripts --filter @dougbot\/server --filter @dougbot\/clients \\\n\s+--os=linux --cpu="\$\(/m,
+    );
+    // The web app's build tools leave the tree the image copies.
+    const compiled = build.slice(0, build.indexOf(" AS server-deps"));
+    expect(compiled).toContain("RUN find . -name node_modules -type d -prune -exec rm -rf {} +");
+    expect(compiled.lastIndexOf("bun install")).toBeLessThan(compiled.lastIndexOf("-name node_modules"));
   });
 
-  test("the image's stage copies the build and runs no Bun while building", () => {
-    expect(image).toContain("COPY --from=build /app /app");
+  test("the same packages make the same layer: no .bin links, fixed modes (programs stay programs) and dates", () => {
+    const order = ["bun install", "*/node_modules/.bin", "cp -a --parents", "chmod -R u=rwX,go=rX", "touch -h -d @0"];
+    const at = order.map((step) => deps.indexOf(step));
+    expect(at.every((n) => n >= 0)).toBe(true);
+    expect(at).toEqual(at.toSorted((a, b) => a - b));
+  });
+
+  test("the packages come right on the base image, the code later, and no Bun runs while building", () => {
+    // A layer is reused only under the same layers: anything before it would have it downloaded on every update.
+    const steps = image.match(/^(COPY|RUN|ADD|WORKDIR) .*$/gm) ?? [];
+    expect(steps[0]).toBe("COPY --from=server-deps /server-deps/ /");
+    expect(steps.indexOf("COPY --from=build /app /app")).toBeGreaterThan(1);
     const runs = image.match(/^RUN .*$/gm) ?? [];
     expect(runs.length).toBeGreaterThan(0);
     // The bun user (`-o bun`) is fine; the bun program as a command isn't.
     for (const run of runs) expect(run).not.toMatch(/(^RUN|&&|;|\|)\s*bunx?\s/);
+  });
+
+  test("nothing the server's packages run imports a devDependency, which the image doesn't have", () => {
+    const folders = [...new Glob("{apps,packages}/*/package.json").scanSync(root), "clients/package.json"].map(dirname);
+    const packages = new Map(
+      folders.map((folder) => {
+        const json = JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8"));
+        return [json.name as string, { ...json, folder }];
+      }),
+    );
+    const shipped = new Set(["@dougbot/server", "@dougbot/clients"]);
+    for (const name of shipped)
+      for (const dep of Object.keys(packages.get(name).dependencies ?? {})) if (packages.has(dep)) shipped.add(dep);
+    expect(shipped.size).toBeGreaterThan(5);
+
+    const missing: string[] = [];
+    let files = 0;
+    for (const name of shipped) {
+      const { folder, dependencies, peerDependencies, devDependencies } = packages.get(name);
+      const has = { ...dependencies, ...peerDependencies };
+      const devOnly = Object.keys(devDependencies ?? {}).filter((dep) => !(dep in has));
+      for (const file of new Glob("{src,runner,[0-9]*}/**/*.{ts,tsx}").scanSync(join(root, folder))) {
+        if (/\.(test|d)\.tsx?$/.test(file)) continue;
+        files += 1;
+        const code = readFileSync(join(root, folder, file), "utf8");
+        if (!devOnly.some((dep) => code.includes(dep))) continue;
+        const loader = file.endsWith("x") ? "tsx" : "ts";
+        for (const { path } of new Transpiler({ loader }).scanImports(code))
+          if (devOnly.some((dep) => path === dep || path.startsWith(`${dep}/`)))
+            missing.push(`${folder}/${file}: ${path}`);
+      }
+    }
+    expect(files).toBeGreaterThan(500);
+    expect(missing).toEqual([]);
   });
 });
