@@ -4,6 +4,12 @@ import { redactCredentials, scrubSignIns } from "../tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { neutralizeUntrusted } from "../untrusted";
 import {
+  READ_THREAD_HISTORY_TOOL,
+  readThreadHistoryPage,
+  THREAD_HISTORY_DEFAULT_LIMIT,
+  THREAD_HISTORY_MAX_LIMIT,
+} from "./portable-handoff";
+import {
   type ConversationScope,
   HISTORY_UNAVAILABLE_MESSAGE,
   type HistoryAttachment,
@@ -18,7 +24,8 @@ import { loadCapturedWorkSteps } from "./work-steps";
 
 /**
  * Conversation-bound history recall tools (`history_search` and `history_read`,
- * docs/adr/doug-0092-history-recall-and-session-handoff.md).
+ * docs/adr/doug-0092-history-recall-and-session-handoff.md; `read_thread_history`,
+ * docs/adr/doug-0253-background-idle-compaction-and-portable-handoff.md).
  *
  * Invariants:
  * - Strictly bound to the calling conversation (`ctx.orgId`, `ctx.agentId`, `ctx.channelId`, `ctx.threadRootId`,
@@ -646,8 +653,39 @@ async function runHistoryRead(
   return { content: serialized };
 }
 
+const threadSchema = z
+  .strictObject({
+    before: idSchema.optional(),
+    beforeRun: idSchema.optional(),
+    messageId: idSchema.optional(),
+    workSkip: z.number().int().min(0).max(100_000).optional(),
+    limit: z.number().int().min(1).max(THREAD_HISTORY_MAX_LIMIT).optional(),
+    includeWork: z.boolean().optional(),
+  })
+  .refine((v) => [v.before, v.beforeRun, v.messageId].filter((x) => x !== undefined).length <= 1, {
+    message: "Pass only one of before, beforeRun and messageId.",
+  })
+  .refine((v) => v.workSkip === undefined || v.messageId !== undefined, { message: "workSkip requires messageId." });
+
+async function runReadThreadHistory(rawInput: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
+  const parsed = threadSchema.safeParse(rawInput ?? {});
+  if (!parsed.success)
+    return { content: `Invalid input: ${parsed.error.issues.map((i) => i.message).join("; ")}`, isError: true };
+  try {
+    return { content: JSON.stringify(await readThreadHistoryPage(ctx.db, ctx, parsed.data)) };
+  } catch (err) {
+    return {
+      content:
+        err instanceof HistoryReferenceUnavailable
+          ? "This conversation has no such message or run of yours. Use nextCursor, a messageId or a runId from an earlier answer here."
+          : HISTORY_UNAVAILABLE_MESSAGE,
+      isError: true,
+    };
+  }
+}
+
 /**
- * Built-in tool source providing `history_search` and `history_read` under `context:read`
+ * Built-in tool source providing `history_search`, `history_read` and `read_thread_history` under `context:read`
  * (docs/adr/doug-0092-history-recall-and-session-handoff.md).
  */
 export function createHistoryToolSource(deps: { blobs?: BlobStoreResolver } = {}): ToolSource {
@@ -734,6 +772,50 @@ export function createHistoryToolSource(deps: { blobs?: BlobStoreResolver } = {}
         },
       },
       execute: (input, ctx) => runHistoryRead(input, ctx, deps.blobs),
+    },
+    {
+      name: READ_THREAD_HISTORY_TOOL,
+      scope: "context:read",
+      description:
+        "Page back through this conversation with your own work in it: commands with exit code and the end of their output, file changes and plans, newest first. It is all here after your context was compacted or moved to another session.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          before: {
+            type: "string",
+            minLength: 1,
+            maxLength: 512,
+            description: "nextCursor or a messageId: reads what came before it.",
+          },
+          beforeRun: {
+            type: "string",
+            minLength: 1,
+            maxLength: 512,
+            description: "A runId of yours here: reads what came before the message that started it.",
+          },
+          messageId: {
+            type: "string",
+            minLength: 1,
+            maxLength: 512,
+            description: "One message with the work that led to it.",
+          },
+          workSkip: {
+            type: "integer",
+            minimum: 0,
+            maximum: 100_000,
+            description: "nextWorkSkip of that message, for its older work (requires messageId).",
+          },
+          limit: {
+            type: "integer",
+            minimum: 1,
+            maximum: THREAD_HISTORY_MAX_LIMIT,
+            description: `Maximum messages (1–${THREAD_HISTORY_MAX_LIMIT}, default ${THREAD_HISTORY_DEFAULT_LIMIT}).`,
+          },
+          includeWork: { type: "boolean", description: "false: messages alone. Default true." },
+        },
+      },
+      execute: (input, ctx) => runReadThreadHistory(input, ctx),
     },
   ];
 

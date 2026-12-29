@@ -617,6 +617,7 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "read_conversation",
   "history_search",
   "history_read",
+  "read_thread_history",
   "send_feedback",
   "offer_feedback",
   "contact_support",

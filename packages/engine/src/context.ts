@@ -451,6 +451,7 @@ const QUIET_TOOLS = [
   "search_context",
   "history_search",
   "history_read",
+  "read_thread_history",
   "save_how_to",
   "get_summary",
   "expand",
