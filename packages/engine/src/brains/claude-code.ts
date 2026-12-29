@@ -454,14 +454,15 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
       }
       const queue = new Queue();
       let steering = false;
-      const off = deps.pubsub.subscribe(brainTopic(turn.runId), (e) => {
+      const onBrainFrame = (e: { type?: string; machineId?: string; event?: unknown }) => {
         // Only the agent's own computer speaks for this run.
         if (e.machineId !== session.machineId) return;
         if (e.type === "brain.done") return queue.push({ kind: "stream_end" });
         if (e.type !== "brain.event") return;
         const event = parseBrainEvent(e.event);
         if (event) queue.push({ kind: "event", event: toBrainEvent(event) });
-      });
+      };
+      const off = deps.pubsub.subscribe(brainTopic(turn.runId), onBrainFrame);
       try {
         const [agent, personalMcp] = await Promise.all([
           deps.agentScope(turn),
@@ -543,7 +544,11 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           .call<"brain.turn">(
             session.machineId,
             { op: "brain.turn", ...request, agent },
-            { signal: io.signal, ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}) },
+            {
+              signal: io.signal,
+              onBrainEvent: onBrainFrame,
+              ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}),
+            },
           )
           .then(
             (reply) => {

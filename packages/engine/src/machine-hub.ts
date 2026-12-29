@@ -37,6 +37,7 @@ import {
   type ServerFrame,
   TASKS_PROTOCOL,
   type Unsubscribe,
+  type WireBrainEvent,
 } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
@@ -167,10 +168,17 @@ export class MachineRequestError extends Error {
   }
 }
 
+/** Direct in-memory stream payload for a local `brain.turn` (identical wire shape to `brainTopic(runId)`). */
+export type BrainStreamEvent =
+  | { type: "brain.event"; machineId: string; event: WireBrainEvent }
+  | { type: "brain.done"; machineId: string };
+
 export interface MachineCallOptions {
   signal?: AbortSignal;
   /** Live output of an `exec` with `stream: true` (only on the replica holding the socket). */
   onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
+  /** Live events of a local `brain.turn` (skips Postgres `pubsub.publish` when delivered locally). */
+  onBrainEvent?: (frame: BrainStreamEvent) => void;
   timeoutMs?: number;
 }
 
@@ -284,6 +292,7 @@ export async function callWhenBack<T>(
 
 interface Pending {
   onOutput?: MachineCallOptions["onOutput"];
+  onBrainEvent?: MachineCallOptions["onBrainEvent"];
   /** A `brain.turn`: its run and bridge token, so its frames (events, tool calls) prove it is alive. */
   brain?: { runId: string; token: string };
   /** Restarts the request's inactivity timer (brain turns). */
@@ -609,6 +618,31 @@ export function createMachineHub(deps: MachineHubDeps) {
   const running = new Map<string, AbortController>();
   /** `mcp.call`s this process answers, by machine and `callId`: a copy sent here waits on the same answer. */
   const mcpCalls = new Map<string, Promise<McpOutcome>>();
+  /** Bounded in-memory cache of recently completed `mcp.call` answers (fast local retry without DB round-trip). */
+  const mcpResults = new Map<string, { outcome: McpOutcome; at: number }>();
+  /** Async `UPDATE machine_mcp_calls SET result = ...` writes still in flight; awaited by `drain()`. */
+  const pendingMcpWrites = new Set<Promise<void>>();
+  const MCP_RESULT_CACHE_MAX = 2_048;
+  const MCP_RESULT_CACHE_TTL_MS = 5 * 60_000;
+  /** Pure read/discovery MCP tools that are inherently idempotent and need no DB-backed exactly-once ledger. */
+  const STATELESS_MCP_TOOLS = new Set([
+    "find_tools",
+    "tool_search",
+    "tool_describe",
+    "describe_tool",
+    "await_event",
+    "search_context",
+    "list_channels",
+    "read_channel",
+    "read_thread",
+    "list_artifacts",
+    "read_file",
+    "load_skill",
+    "read_skill_file",
+    "list_wiki_pages",
+    "read_wiki_page",
+    "list_issues",
+  ]);
   let lastCleanup = 0;
   /** `stop()` ran: every socket closing from now on is our own stop, not the computer's drop. */
   let stopping = false;
@@ -1153,7 +1187,7 @@ export function createMachineHub(deps: MachineHubDeps) {
             ok: false as const,
             error: { code: "mission.unavailable", message: "Missions are not available on this server." },
           });
-    void mcpOnce(conn, frame.callId, run)
+    void mcpOnce(conn, frame.callId, frame.tool, run)
       .catch((error: unknown) => ({
         ok: false as const,
         error: { code: "internal", message: error instanceof Error ? error.message : String(error) },
@@ -1161,16 +1195,33 @@ export function createMachineHub(deps: MachineHubDeps) {
       .then((out) => send(conn, mcpResultFrame(frame.callId, out, conn.protocol)));
   }
 
+  function rememberMcpResult(id: string, outcome: McpOutcome) {
+    mcpResults.delete(id);
+    mcpResults.set(id, { outcome, at: Date.now() });
+    if (mcpResults.size > MCP_RESULT_CACHE_MAX) {
+      const oldest = mcpResults.keys().next().value;
+      if (oldest !== undefined) mcpResults.delete(oldest);
+    }
+  }
+
   /**
    * One run per `callId` (`machine_mcp_calls`): the runner sends a call cut by a reconnect again under the
    * same id, and that copy gets the first run's answer. Run here: the copy waits on it. Run by another
    * process: the copy waits a short while for its answer to land, then hears it was cut off.
    */
-  function mcpOnce(conn: MachineConnection, callId: string, run: () => Promise<McpOutcome>): Promise<McpOutcome> {
+  function mcpOnce(
+    conn: MachineConnection,
+    callId: string,
+    tool: string,
+    run: () => Promise<McpOutcome>,
+  ): Promise<McpOutcome> {
     const id = `${conn.machineId}:${callId}`;
     const here = mcpCalls.get(id);
     if (here) return here;
-    const out = answerOnce(conn, callId, run).finally(() => mcpCalls.delete(id));
+    const cached = mcpResults.get(id);
+    if (cached && Date.now() - cached.at < MCP_RESULT_CACHE_TTL_MS) return Promise.resolve(cached.outcome);
+    if (cached) mcpResults.delete(id);
+    const out = answerOnce(conn, callId, tool, run).finally(() => mcpCalls.delete(id));
     mcpCalls.set(id, out);
     return out;
   }
@@ -1178,10 +1229,21 @@ export function createMachineHub(deps: MachineHubDeps) {
   async function answerOnce(
     conn: MachineConnection,
     callId: string,
+    tool: string,
     run: () => Promise<McpOutcome>,
   ): Promise<McpOutcome> {
-    void pruneRows();
     const machineId = conn.machineId as string;
+    const cacheId = `${machineId}:${callId}`;
+    if (STATELESS_MCP_TOOLS.has(tool)) {
+      const out: McpOutcome = await run().catch((error: unknown) => ({
+        ok: false as const,
+        error: { code: "internal", message: error instanceof Error ? error.message : String(error) },
+      }));
+      const kept: McpOutcome = out.ok ? { ...out, text: cutText(out.text, 50_000) } : out;
+      rememberMcpResult(cacheId, kept);
+      return kept;
+    }
+    void pruneRows();
     const key = and(eq(machineMcpCalls.machineId, machineId), eq(machineMcpCalls.callId, callId));
     const [first] = await db
       .insert(machineMcpCalls)
@@ -1194,11 +1256,20 @@ export function createMachineHub(deps: MachineHubDeps) {
         error: { code: "internal", message: error instanceof Error ? error.message : String(error) },
       }));
       const kept: McpOutcome = out.ok ? { ...out, text: cutText(out.text, 50_000) } : out;
-      await db
+      rememberMcpResult(cacheId, kept);
+      // Persist the result off the live WS critical path; `drain()` awaits `pendingMcpWrites` on shutdown.
+      const persist = db
         .update(machineMcpCalls)
         .set({ result: kept })
         .where(key)
-        .catch(() => undefined);
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+        .finally(() => {
+          pendingMcpWrites.delete(persist);
+        });
+      pendingMcpWrites.add(persist);
       return kept;
     }
     for (const until = Date.now() + mcpRepeatWaitMs; ; ) {
@@ -1378,6 +1449,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       touch();
       conn.pending.set(id, {
         onOutput: options.onOutput,
+        onBrainEvent: options.onBrainEvent,
         ...(brain ? { brain, touch } : {}),
         settle(frame) {
           cleanup();
@@ -1753,16 +1825,24 @@ export function createMachineHub(deps: MachineHubDeps) {
         touchBrain(conn, (b) => b.token === frame.token);
         mcpList(conn, frame);
       } else if (frame.type === "brain.event" || frame.type === "brain.done") {
-        touchBrain(conn, (b) => b.runId === frame.runId);
+        let deliveredLocal = false;
+        const payload: BrainStreamEvent =
+          frame.type === "brain.event"
+            ? { type: "brain.event", machineId: conn.machineId, event: frame.event }
+            : { type: "brain.done", machineId: conn.machineId };
+        for (const p of conn.pending.values()) {
+          if (p.brain?.runId !== frame.runId) continue;
+          p.touch?.();
+          if (p.onBrainEvent) {
+            p.onBrainEvent(payload);
+            deliveredLocal = true;
+          }
+        }
         if (Date.now() - conn.lastSeenWrite >= Math.min(25_000, heartbeatMs)) void touch(conn);
-        // Brain turns (protocol 8, ADR 0032): to whichever replica runs the turn; it checks the machine.
-        await pubsub
-          .publish(brainTopic(frame.runId), {
-            type: frame.type,
-            machineId: conn.machineId,
-            ...(frame.type === "brain.event" ? { event: frame.event } : {}),
-          })
-          .catch(() => undefined);
+        // Cross-replica turns (or callers without direct `onBrainEvent`): fan out via pubsub.
+        if (!deliveredLocal) {
+          await pubsub.publish(brainTopic(frame.runId), payload).catch(() => undefined);
+        }
       } else if (frame.type === "task.done") {
         // Not acknowledged on failure: the runner sends it again after its next reconnect.
         await taskDone(conn, frame).catch((error) =>
@@ -1963,10 +2043,12 @@ export function createMachineHub(deps: MachineHubDeps) {
      * before the database closes and the runner's copy on the next server gets them instead of a cut-off.
      */
     async drain(ms: number) {
-      if (mcpCalls.size === 0) return;
+      if (mcpCalls.size === 0 && pendingMcpWrites.size === 0) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
-        Promise.allSettled([...mcpCalls.values()]),
+        Promise.allSettled([...mcpCalls.values()]).then(() =>
+          pendingMcpWrites.size > 0 ? Promise.allSettled([...pendingMcpWrites]) : undefined,
+        ),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, ms);
         }),
