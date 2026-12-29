@@ -1587,24 +1587,11 @@ function ChannelView({
         : chrome?.dmAgentId && !chrome.locked
           ? [chrome.dmAgentId]
           : [];
-      // An agent already at work here takes the message into that work ("lê na próxima pausa"): the
-      // server starts no second run, so no second "pensando…" (a DM: any of its runs here; a thread: there).
-      const busy = new Set<string>();
-      if (agents.length && (chrome?.dmAgentId || local.threadId)) {
-        for (const r of Object.values(live.get().streams.runs))
-          if (
-            !r.provisional &&
-            r.channelId === channel.id &&
-            agentStateOfRun(r) !== "idle" &&
-            (chrome?.dmAgentId || r.threadId === local.threadId)
-          )
-            busy.add(r.agentId);
-      }
-      const fresh = agents.filter((id) => !busy.has(id));
-      if (fresh.length > 0) live.expect(channel.id, local.id, fresh, local.threadId ?? undefined);
+      if (agents.length)
+        live.expect(channel.id, local.id, agents, local.threadId ?? undefined, Boolean(chrome?.dmAgentId));
       // No one guessed in a channel with agents: the router picks, and its `message.routed` always follows. The
       // clock at once, as its own `message.routing` says; a GIF or a sticker alone routes to nobody, so no clock.
-      else if (agents.length === 0 && !chrome?.dmAgentId && channelAgents.length > 0 && !isMediaAlone(local))
+      else if (!chrome?.dmAgentId && channelAgents.length > 0 && !isMediaAlone(local))
         live.apply({ type: "message.routing", channelId: channel.id, messageId: local.id, step: "plan" });
     },
     onSent: (message, local) => live.retarget(local.id, message.id),

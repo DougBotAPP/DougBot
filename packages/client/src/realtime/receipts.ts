@@ -503,26 +503,24 @@ export function pendingPicks(receipt: MessageReceipt | undefined) {
 /** Start the same optimistic rows and receipt in both clients. */
 export function expectReplies(
   { streams, receipts }: Replies,
-  {
-    channelId,
-    threadId,
-    messageId,
-    agentIds,
-  }: { channelId: string; threadId: string; messageId: string; agentIds: string[] },
+  request: { channelId: string; threadId: string; messageId: string; agentIds: string[]; direct?: boolean },
   now: number,
   notices?: readonly Refusal[],
 ): Replies {
-  // One provisional row per agent and thread. A second message sharing it would have no expiry of its own.
+  const { channelId, threadId, messageId, agentIds, direct } = request;
   const picked = pendingPicks(receipts[messageId]);
-  const fresh = agentIds.filter((id) => {
-    if (picked && !picked.has(id)) return false;
-    const row = streams.runs[provisionalId(id, threadId)];
-    return !row || guessedFrom(row) === messageId;
-  });
-  const replies = {
-    streams: expectReply(streams, { channelId, threadId, agentIds: fresh, messageId }, now),
-    receipts: picked ? receipts : guessReceipt(receipts, messageId, fresh),
-  };
+  const candidates = picked ? agentIds.filter((id) => picked.has(id)) : agentIds;
+  const next = expectReply(streams, { channelId, threadId, messageId, direct, agentIds: candidates }, now);
+  // Only an actual placeholder can expire its receipt. A busy agent or another
+  // message already using the thread's slot must leave no orphan "picked".
+  if (!picked) {
+    const fresh = agentIds.filter((id) => {
+      const row = next.runs[provisionalId(id, threadId)];
+      return row?.provisional && row.channelId === channelId && guessedFrom(row) === messageId;
+    });
+    receipts = guessReceipt(receipts, messageId, fresh);
+  }
+  const replies = { streams: next, receipts };
   return notices?.length ? unavailableReplies(replies, channelId, notices, messageId) : replies;
 }
 

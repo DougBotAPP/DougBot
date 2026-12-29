@@ -393,10 +393,10 @@ export function createStreamsStore(
       const memory = dropMemoryCards(state.memory, messages);
       set({ ...state, receipts, memory });
     },
-    expect: (channelId: string, messageId: string, agentIds: string[], threadId = messageId) => {
+    expect: (channelId: string, messageId: string, agentIds: string[], threadId = messageId, direct = false) => {
       set({
         ...state,
-        ...expectReplies(state, { channelId, messageId, threadId, agentIds }, now(), state.notices[channelId]),
+        ...expectReplies(state, { channelId, messageId, threadId, agentIds, direct }, now(), state.notices[channelId]),
       });
     },
     /** The optimistic message got its server id: move its "pensando…" rows and receipts there. */

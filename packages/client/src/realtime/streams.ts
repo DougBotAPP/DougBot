@@ -327,7 +327,7 @@ export const guessedFrom = (r: Pick<LiveRun, "threadId" | "triggerMessageId">) =
  */
 export function expectReply(
   state: StreamsState,
-  event: { channelId: string; threadId: string; messageId?: string } & (
+  event: { channelId: string; threadId: string; messageId?: string; direct?: boolean } & (
     | { agentId: string }
     | { agentIds: readonly string[] }
   ),
@@ -337,7 +337,17 @@ export function expectReply(
   let runs = state.runs;
   for (const agentId of "agentId" in event ? [event.agentId] : event.agentIds) {
     const runId = provisionalId(agentId, threadId);
-    if (runs[runId] || agentRuns(state, agentId).some((r) => !r.provisional && r.threadId === threadId)) continue;
+    if (runs[runId]) continue;
+    // A card holds only its own task (doug-0152). New messages steer into
+    // active work in this thread, or anywhere in the same direct conversation.
+    const taken = agentRuns(state, agentId).some((r) => {
+      if (r.provisional || r.channelId !== channelId) return false;
+      if (!messageId) return r.threadId === threadId;
+      return (
+        guessedFrom(r) === messageId || ((event.direct || r.threadId === threadId) && agentStateOfRun(r) !== "idle")
+      );
+    });
+    if (taken) continue;
     if (runs === state.runs) runs = { ...runs };
     runs[runId] = {
       channelId,
@@ -408,6 +418,9 @@ function upsert(
       }
     }
   }
+  // Replaying the same waiting card cannot settle a later message beside it.
+  if (patch.status === "waiting_approval" && state.runs[event.runId]?.status === "waiting_approval")
+    provisional = undefined;
   let base = provisional ? settleAfterRun(state, event) : state;
   // A new run of the same agent in the channel: its earlier failure is old news, not the latest word.
   if (!base.runs[event.runId] && patch.status !== "failed") {
@@ -1121,7 +1134,12 @@ export function retargetProvisional(
       (o) =>
         !o.provisional &&
         o.channelId === r.channelId &&
-        (o.triggerMessageId === toId || o.threadId === toId || (o.startedAt ?? 0) >= (r.since ?? 0) - 2000),
+        (o.triggerMessageId === toId ||
+          o.threadId === toId ||
+          (!o.threadId &&
+            !o.triggerMessageId &&
+            agentStateOfRun(o) !== "idle" &&
+            (o.startedAt ?? 0) >= (r.since ?? 0) - 2000)),
     );
     if (answered) continue;
     const moved = { ...r, threadId: toId, runId: provisionalId(r.agentId, toId) };
