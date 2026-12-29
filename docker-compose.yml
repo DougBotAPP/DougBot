@@ -30,16 +30,31 @@ services:
     # Docker gives a container 64 MB of /dev/shm, where Postgres keeps its statistics and parallel queries' memory;
     # past that, any statement can fail with "could not resize shared memory segment". A ceiling, not an allocation.
     shm_size: 1gb
-    # Postgres's own defaults unless .env sets them: shared_buffers and the per-sort work_mem stay well inside the limit
-    # below, the rest of it is the files' page cache, which the kernel gives back first.
+    # PostgreSQL 18 OLTP defaults unless .env overrides the memory knobs: LZ4 TOAST and WAL compression cut
+    # write/read latency on JSONB and text payloads, jit=off avoids compilation stalls on short OLTP queries, and
+    # shared_buffers/work_mem stay well inside the container limit below.
     command:
       - postgres
       - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
+      - default_toast_compression=lz4
       - -c
-      - work_mem=${POSTGRES_WORK_MEM:-4MB}
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
       - -c
-      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-768MB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - wal_compression=lz4
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - jit=off
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
     # What Postgres may take from the machine (its /dev/shm included). Without a limit, the app's and the sidecars'
     # limits could add up to the whole machine and the kernel's OOM killer would pick the database; the
     # setup writes a smaller one on a machine under 16 GiB.
@@ -443,7 +458,7 @@ services:
     # Runs only while that is done, and its page answers on this machine alone.
     image: "${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}"
     profiles: ["meeting-sign-in"]
-    command: ["bun", "sign-in.ts"]
+    command: ["bun", "--smol", "sign-in.ts"]
     environment:
       SIGN_IN_PUBLIC_PORT: "${MEETING_SIGN_IN_PORT:-8093}"
     ports:

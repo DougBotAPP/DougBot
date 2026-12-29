@@ -13,31 +13,62 @@ RUN rm -rf .source-offer \
  && bun install --frozen-lockfile \
  && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
- && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
+ && bun build apps/server/runner/main.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
 # The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md), and the `doug` command, at /install/doug.js
 # (docs/adr/doug-0220-local-folder-and-cli.md).
-RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
- && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
+RUN bun build packages/setup/src/index.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
+ && bun build packages/cli/src/index.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
 # docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
 # carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
-# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
-# would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64), scoped to the server and
+# client workspaces without optional peer contagion (`--omit=peer` keeps mobile/RN/Expo/TS/esbuild peers out).
+# No install scripts: they would run this machine's binaries against the other platform's, and nothing the server
+# runs needs one. Bundle the server entrypoint, freeze-watch worker and upgrade check into a clean /runtime tree
+# holding only runtime assets (bundled JS, external WASM/native packages, SQL migrations, brand fonts, web dist
+# and client configs) and swap it into /app so dev node_modules, mobile/desktop sources and tests never ship.
 ARG TARGETARCH
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+ && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")" --production --filter '@dougbot/server' --filter '@dougbot/clients' --omit=peer \
+ && mkdir -p /runtime/apps/server/dist /runtime/apps/server/test /runtime/apps/web /runtime/packages/db/migrations/meta /runtime/packages/engine /runtime/clients \
+ && bun build apps/server/src/main.ts apps/server/src/freeze-watch-worker.ts apps/server/test/memory-upgrade.ts \
+      --target=bun --minify --splitting --entry-naming='[name].[ext]' --outdir /runtime/apps/server/dist \
+      --external @electric-sql/pglite --external @electric-sql/pglite-pgvector --external @electric-sql/pglite-tools \
+      --external libpg-query --external @resvg/resvg-wasm --external @1password/sdk \
+ && bun -e 'import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs"; import { dirname, join } from "node:path"; const seen = new Set<string>(); const skip = (p: string) => /\.(?:map|d\.[cm]?ts)$/.test(p); const findPkg = (name: string, from: string): string => { for (let d = from; ; d = dirname(d)) { const c = join(d, "node_modules", name); if (existsSync(join(c, "package.json"))) return realpathSync(c); if (dirname(d) === d) throw new Error(`missing ${name} from ${from}`); } }; const copyPkg = (name: string, from: string) => { if (seen.has(name)) return; seen.add(name); const src = findPkg(name, from); const dest = join("/runtime/node_modules", name); mkdirSync(dirname(dest), { recursive: true }); cpSync(src, dest, { recursive: true, dereference: true, filter: (p) => !skip(p) }); const pkg = JSON.parse(readFileSync(join(src, "package.json"), "utf8")); for (const dep of Object.keys({ ...(pkg.dependencies ?? {}), ...(pkg.optionalDependencies ?? {}) })) { try { copyPkg(dep, src); } catch (err) { if (pkg.dependencies?.[dep]) throw err; } } }; for (const [name, from] of [["@electric-sql/pglite", "packages/db"], ["@electric-sql/pglite-pgvector", "packages/db"], ["@electric-sql/pglite-tools", "packages/db"], ["libpg-query", "packages/engine"], ["@resvg/resvg-wasm", "packages/engine"], ["@1password/sdk", "packages/adapters"]] as const) copyPkg(name, join(process.cwd(), from));' \
+ && cp packages/db/migrations/*.sql /runtime/packages/db/migrations/ \
+ && cp packages/db/migrations/meta/_journal.json /runtime/packages/db/migrations/meta/ \
+ && cp -a packages/engine/assets /runtime/packages/engine/assets \
+ && cp -a apps/web/dist /runtime/apps/web/dist \
+ && for dir in clients/*/; do \
+      [ -d "$dir" ] || continue; \
+      mkdir -p "/runtime/$dir"; \
+      [ -f "${dir}config.json" ] && cp "${dir}config.json" "/runtime/${dir}config.json"; \
+      if [ -f "${dir}client.ts" ]; then \
+        bun build "${dir}client.ts" --target=bun --minify --outfile "/runtime/${dir}client.ts" \
+          --external @electric-sql/pglite --external @electric-sql/pglite-pgvector --external @electric-sql/pglite-tools \
+          --external libpg-query --external @resvg/resvg-wasm --external @1password/sdk; \
+      fi; \
+    done \
+ && cp package.json LICENSE NOTICE /runtime/ \
+ && ln -sfn ../../packages/db/migrations /runtime/apps/server/migrations \
+ && ln -sfn ../../packages/engine/assets /runtime/apps/server/assets \
+ && ln -sfn ../dist/memory-upgrade.js /runtime/apps/server/test/memory-upgrade.ts \
+ && rm -rf /app \
+ && mv /runtime /app
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
-# spend an hour on it under QEMU. cmake is for aws-lc-sys, its TLS.
+# spend an hour on it under QEMU. cmake is for aws-lc-sys, its TLS. Strip symbols from the release binary.
 FROM --platform=$BUILDPLATFORM rust:1-slim-bookworm AS firecrawl-local
 ARG BUILDARCH
 ARG TARGETARCH
+ENV CARGO_PROFILE_RELEASE_STRIP=true
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential cmake pkg-config \
  && case "${TARGETARCH:-$BUILDARCH}" in \
@@ -81,14 +112,14 @@ FROM oven/bun:1.4.4
 LABEL org.opencontainers.image.source="https://github.com/DougBotAPP/dougbot"
 WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
-# apps play the original.
-RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg  && rm -rf /var/lib/apt/lists/*
-# The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): Debian's Chromium and the pinned
-# agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and AGENT_BROWSER_SHA256 in
-# packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off leaves them unused.
+# apps play the original. The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): Debian's
+# Chromium and the pinned agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and
+# AGENT_BROWSER_SHA256 in packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off
+# leaves them unused. One apt layer avoids duplicating dpkg metadata and drops man/info/apt caches.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium fontconfig fonts-liberation fonts-noto-color-emoji ca-certificates curl \
- && rm -rf /var/lib/apt/lists/* \
+ && apt-get install -y --no-install-recommends ffmpeg chromium fontconfig fonts-liberation fonts-noto-color-emoji ca-certificates curl \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/man/* /usr/share/info/* \
  && case "$(dpkg --print-architecture)" in \
       amd64) target=linux-x64; sha=b69e0f5ea76dcb51f8f75da6bcb87c7f4d81f79b5738f1f08bd121b51cb3dc57 ;; \
       arm64) target=linux-arm64; sha=a219b10251ecd85e5787d1126dc969d926ac8d2dea325f9d94413907a8856f40 ;; \
@@ -143,7 +174,7 @@ EXPOSE 3000
 # Often while it starts, so a deploy knows within seconds (--start-interval, which takes Docker 25 to build; an older one runs the image without it); once a
 # minute after that, since each check starts a Bun of its own, a cost a small server feels.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=5s \
-  CMD ["bun", "-e", "const b='http://127.0.0.1:'+(process.env.PORT||3000);Promise.all([fetch(b+'/api/health'),fetch(b+'/'),fetch(b+'/index.html')]).then(async([h,root,p])=>{if(!h.ok||!root.ok||!p.ok)process.exit(1);const t=(await p.text()).replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi,'');const sm=/<script\\b(?=[^>]*\\btype=[\"']?module[\"']?)[^>]*\\bsrc=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);const cm=/<link\\b(?=[^>]*\\brel=[\"']?stylesheet[\"']?)[^>]*\\bhref=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);if(!sm||!cm)process.exit(1);const [s,c]=await Promise.all([fetch(b+sm[1]),fetch(b+cm[1])]);process.exit(s.ok&&c.ok?0:1)},()=>process.exit(1))"]
-# ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.ts as argv. An
+  CMD ["bun", "--smol", "-e", "const b='http://127.0.0.1:'+(process.env.PORT||3000);Promise.all([fetch(b+'/api/health'),fetch(b+'/'),fetch(b+'/index.html')]).then(async([h,root,p])=>{if(!h.ok||!root.ok||!p.ok)process.exit(1);const t=(await p.text()).replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi,'');const sm=/<script\\b(?=[^>]*\\btype=[\"']?module[\"']?)[^>]*\\bsrc=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);const cm=/<link\\b(?=[^>]*\\brel=[\"']?stylesheet[\"']?)[^>]*\\bhref=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);if(!sm||!cm)process.exit(1);const [s,c]=await Promise.all([fetch(b+sm[1]),fetch(b+cm[1])]);process.exit(s.ok&&c.ok?0:1)},()=>process.exit(1))"]
+# ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.js as argv. An
 # absolute path: `docker run -w /work … setup` runs it from the directory being set up.
-ENTRYPOINT ["bun", "/app/apps/server/src/main.ts"]
+ENTRYPOINT ["bun", "/app/apps/server/dist/main.js"]

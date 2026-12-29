@@ -667,17 +667,15 @@ function mebibytes(value: string | null): number | null {
   return Math.floor(unit === "g" ? n * 1024 : unit === "m" ? n : unit === "k" ? n / 1024 : n / 1024 ** 2);
 }
 
-/**
- * The memory limits for a machine without room for Compose's defaults. A limit only fires while the machine
- * still has memory: when the services' limits add up to more than the machine, the kernel's OOM killer picks among
- * every process, Postgres included, instead of Docker restarting the one container that went over. So the limits
- * written here add up to the machine less a tenth of it (at least 512 MiB) for the system, Docker and the proxies:
- * Postgres an eighth of the machine (512 MiB to 2 GiB), the updater's and meeting-egress's fixed 256m, the WhatsApp
- * gateway and the meeting bot (smaller where the app would get under 3 GiB), the speech and embeddings servers when
- * their profile is on, and the app what is left, 1 GiB to 8 GiB. A limit the .env sets is never replaced and counts as
- * set; only the limits that differ from Compose's defaults are written. Nothing on a machine with room for them all.
- */
-export function memoryEntries(content: string | null, memory: number): Record<string, string> {
+/** Compose's PostgreSQL 18 memory tuning defaults when .env names none (docker-compose.yml). */
+export const COMPOSE_POSTGRES_TUNING = {
+  POSTGRES_SHARED_BUFFERS: "256MB",
+  POSTGRES_EFFECTIVE_CACHE_SIZE: "768MB",
+  POSTGRES_WORK_MEM: "8MB",
+  POSTGRES_MAINTENANCE_WORK_MEM: "128MB",
+} as const;
+
+function resolveMemoryBudget(content: string | null, memory: number) {
   const machine = Math.floor(memory / 1024 ** 2);
   const set = (key: keyof typeof COMPOSE_MEMORY) =>
     mebibytes(envValue(content, key)) ??
@@ -703,9 +701,50 @@ export function memoryEntries(content: string | null, memory: number): Record<st
   if (app !== null && set("POSTGRES_MEMORY") === null && room() < app)
     chosen.POSTGRES_MEMORY = Math.max(512, chosen.POSTGRES_MEMORY - (app - room()));
   chosen.DOUGBOT_MEMORY = app ?? Math.min(COMPOSE_MEMORY.DOUGBOT_MEMORY, Math.max(APP_MIN_MEMORY, room()));
+  return { chosen, set };
+}
+
+/**
+ * The memory limits for a machine without room for Compose's defaults. A limit only fires while the machine
+ * still has memory: when the services' limits add up to more than the machine, the kernel's OOM killer picks among
+ * every process, Postgres included, instead of Docker restarting the one container that went over. So the limits
+ * written here add up to the machine less a tenth of it (at least 512 MiB) for the system, Docker and the proxies:
+ * Postgres an eighth of the machine (512 MiB to 2 GiB), the updater's and meeting-egress's fixed 256m, the WhatsApp
+ * gateway and the meeting bot (smaller where the app would get under 3 GiB), the speech and embeddings servers when
+ * their profile is on, and the app what is left, 1 GiB to 8 GiB. A limit the .env sets is never replaced and counts as
+ * set; only the limits that differ from Compose's defaults are written. Nothing on a machine with room for them all.
+ */
+export function memoryEntries(content: string | null, memory: number): Record<string, string> {
+  const { chosen, set } = resolveMemoryBudget(content, memory);
   const entries: Record<string, string> = {};
   for (const key of ["DOUGBOT_MEMORY", "POSTGRES_MEMORY", "WHATSAPP_MEMORY", "MEETING_BOT_MEMORY"] as const)
     if (set(key) === null && chosen[key] !== COMPOSE_MEMORY[key]) entries[key] = `${chosen[key]}m`;
+  return entries;
+}
+
+/**
+ * PostgreSQL 18 OLTP memory tuning sized from the host RAM profile (or explicit `POSTGRES_MEMORY` in .env):
+ * `shared_buffers` at 25% of Postgres's budget (16 MB steps, 128 MB–4096 MB), `effective_cache_size` at 75%
+ * (384 MB–12288 MB), conservative per-sort `work_mem` (4 MB–16 MB) and `maintenance_work_mem` at 1/8 (64 MB–512 MB).
+ * Existing keys in .env are never replaced, and keys matching Compose's defaults are omitted.
+ */
+export function postgresTuningEntries(content: string | null, memory: number): Record<string, string> {
+  const { chosen } = resolveMemoryBudget(content, memory);
+  const pgMiB = Math.max(512, chosen.POSTGRES_MEMORY);
+  const sharedMb = Math.max(128, Math.min(4096, Math.floor(pgMiB / 4 / 16) * 16));
+  const effectiveCacheMb = Math.max(384, Math.min(12288, Math.floor((pgMiB * 3) / 4 / 16) * 16));
+  const workMb = pgMiB < 768 ? 4 : pgMiB < 2048 ? 8 : 16;
+  const maintenanceMb = Math.max(64, Math.min(512, Math.floor(pgMiB / 8 / 64) * 64));
+  const desired: Record<keyof typeof COMPOSE_POSTGRES_TUNING, string> = {
+    POSTGRES_SHARED_BUFFERS: `${sharedMb}MB`,
+    POSTGRES_EFFECTIVE_CACHE_SIZE: `${effectiveCacheMb}MB`,
+    POSTGRES_WORK_MEM: `${workMb}MB`,
+    POSTGRES_MAINTENANCE_WORK_MEM: `${maintenanceMb}MB`,
+  };
+  const entries: Record<string, string> = {};
+  for (const key of Object.keys(COMPOSE_POSTGRES_TUNING) as (keyof typeof COMPOSE_POSTGRES_TUNING)[]) {
+    if (!envValue(content, key) && desired[key] !== COMPOSE_POSTGRES_TUNING[key]) entries[key] = desired[key];
+  }
   return entries;
 }
 
