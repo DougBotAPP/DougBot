@@ -794,8 +794,11 @@ async function askingAgents(db: Executor, orgId: string, rows: readonly Pick<App
   return new Map<string, AskingAgent>(found.map((a) => [a.id, a]));
 }
 
-/** `decides` as SQL over `approvals` (the sidebar's count). */
-export const decidableBySql = (actorId: string) => sql`(case
+/**
+ * `decides` as SQL over `approvals` (the sidebar's count). The person is an id, or a column for a query that counts for
+ * several people at once (`notify`'s badges).
+ */
+export const decidableBySql = (actorId: string | SQL) => sql`(case
   when coalesce((${approvals.approvers} ->> 'required')::boolean, false)
     then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
   when ${approvals.tool} = ${REQUEST_PERMISSION_TOOL}
@@ -811,7 +814,9 @@ export const decidableBySql = (actorId: string) => sql`(case
   else ${approvals.ownerUserId} is not distinct from ${actorId} end or ${coveredBySql(actorId)})`;
 
 /** `coveredFor` as SQL: someone `actorId` covers now is asked this approval personally (ADR 0139). */
-const coveredBySql = (actorId: string) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
+const coveredBySql = (
+  actorId: string | SQL,
+) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
   and ${approvals.tool} <> ${REQUEST_PERMISSION_TOOL}
   and ${approvals.requestedByUserId} is distinct from ${actorId}
   and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actorId}
