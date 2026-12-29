@@ -292,19 +292,23 @@ async function getJson(server: string, path: string): Promise<unknown | null> {
 
 /** The agent's name and look, and an approval's own facts (routine, what it does), read from its server. */
 async function enrich(message: IslandMessage): Promise<void> {
-  if (message.agent && message.agent.name === "") {
-    const found = agentIn(
-      await getJson(message.server, `/api/app/organizations/${message.orgId}/agents`),
-      message.agent.id,
-    );
+  const agentId = message.agent && message.agent.name === "" ? message.agent.id : null;
+  const approvalId = message.approval ? message.approval.id : null;
+  if (agentId === null && approvalId === null) return;
+  const [agentsBody, approvalBody] = await Promise.all([
+    agentId !== null
+      ? getJson(message.server, `/api/app/organizations/${message.orgId}/agents`)
+      : Promise.resolve(null),
+    approvalId !== null
+      ? getJson(message.server, `/api/app/organizations/${message.orgId}/approvals/${approvalId}`)
+      : Promise.resolve(null),
+  ]);
+  if (agentId !== null) {
+    const found = agentIn(agentsBody, agentId);
     if (found) message.agent = found;
   }
-  if (message.approval) {
-    const read = await getJson(
-      message.server,
-      `/api/app/organizations/${message.orgId}/approvals/${message.approval.id}`,
-    );
-    if (read !== null) message.approval = approvalOf(read, message.approval.id);
+  if (approvalId !== null && approvalBody !== null) {
+    message.approval = approvalOf(approvalBody, approvalId);
   }
 }
 
@@ -343,10 +347,18 @@ async function checkRead(): Promise<void> {
 export async function tell(before: readonly ServerWorkspaces[], after: readonly ServerWorkspaces[]): Promise<void> {
   await checkRead();
   if (!listening()) return;
+  const grown = grew(before, after);
+  if (grown.length === 0) return;
+  const bodies = await Promise.all(
+    grown.map(([server, orgId]) => getJson(server, `/api/app/organizations/${orgId}/notifications`)),
+  );
   let newest: IslandMessage | null = null;
-  for (const [server, orgId, orgName, unread] of grew(before, after)) {
-    const body = await getJson(server, `/api/app/organizations/${orgId}/notifications`);
-    if (body === null) continue;
+  for (let i = 0; i < grown.length; i++) {
+    const body = bodies[i];
+    if (body === null || body === undefined) continue;
+    const entry = grown[i];
+    if (!entry) continue;
+    const [server, orgId, orgName, unread] = entry;
     const found = pick(body, server, orgId, orgName, unread);
     if (found && (newest === null || found.at > newest.at)) newest = found;
   }

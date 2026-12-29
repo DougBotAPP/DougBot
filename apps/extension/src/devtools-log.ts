@@ -43,20 +43,113 @@ const SENT_MAX = 1000;
 export const DATA_TYPES = new Set(["XHR", "Fetch", "Document", "EventSource", "WebSocket"]);
 
 const SECRET_KEY = /pass(word)?|senha|token|secret|authori[sz]ation|cookie|session|api[-_]?key|card|cvv|cvc|cpf/i;
+/** Fast pre-check covering every key matched by `SECRET_KEY` plus `Bearer`/`Basic` auth headers. */
+const SECRET_HINT =
+  /pass|senha|token|secret|authori[sz]ation|cookie|session|api[-_]?key|card|cvv|cvc|cpf|\b(?:bearer|basic)\s/i;
+const JSON_KV_RE = /("([^"\\]{1,60})"\s*:\s*)("(?:[^"\\]|\\.)*"|-?\d[\d.]*)/g;
+const QUERY_KV_RE = /([?&;\s]|^)([\w.-]{1,60})=([^&;\s]*)/g;
+const AUTH_SCHEME_RE = /\b(Bearer|Basic)\s+[\w\-.~+/=]{8,}/gi;
+
+const MASK_WINDOW_EXTRA = 2048;
+const MASK_SAFE_MARGIN = 128;
+const MASK_UNCLOSED_SCAN_MAX = 2048;
 
 /** Masks secrets in a URL's query and in JSON or form text: a key that names one keeps its name, never its value. */
 export function maskSecrets(text: string): string {
+  if (!SECRET_HINT.test(text)) return text;
   return text
-    .replace(/("([^"\\]{1,60})"\s*:\s*)("(?:[^"\\]|\\.)*"|-?\d[\d.]*)/g, (whole, head: string, key: string) =>
-      SECRET_KEY.test(key) ? `${head}"•••"` : whole,
-    )
-    .replace(/([?&;\s]|^)([\w.-]{1,60})=([^&;\s]*)/g, (whole, lead: string, key: string) =>
-      SECRET_KEY.test(key) ? `${lead}${key}=•••` : whole,
-    )
-    .replace(/\b(Bearer|Basic)\s+[\w\-.~+/=]{8,}/gi, "$1 •••");
+    .replace(JSON_KV_RE, (whole, head: string, key: string) => (SECRET_KEY.test(key) ? `${head}"•••"` : whole))
+    .replace(QUERY_KV_RE, (whole, lead: string, key: string) => (SECRET_KEY.test(key) ? `${lead}${key}=•••` : whole))
+    .replace(AUTH_SCHEME_RE, "$1 •••");
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** Whether `text[pos]` is preceded by an even number of backslashes (i.e. not escaped). */
+function isUnescaped(text: string, pos: number): boolean {
+  let slashes = 0;
+  for (let i = pos - 1; i >= 0 && text.charCodeAt(i) === 92; i--) slashes++;
+  return (slashes & 1) === 0;
+}
+
+/**
+ * Checks whether `text.slice(0, end)` may end inside an unclosed `"secret_key": "...` JSON string value.
+ * Any such value's opening quote is the last unescaped `"` before `end`; false positives are harmless (they only
+ * widen the scan window), while false negatives are impossible.
+ */
+function hasTrailingUnclosedSecretQuote(text: string, end: number): boolean {
+  let q = end - 1;
+  while (q >= 0) {
+    q = text.lastIndexOf('"', q);
+    if (q < 0) return false;
+    if (isUnescaped(text, q)) break;
+    q--;
+  }
+  if (q <= 2) return false;
+  let i = q - 1;
+  while (i >= 0 && /\s/.test(text[i] ?? "")) i--;
+  if (i < 0 || text.charCodeAt(i) !== 58) return false; // ':'
+  i--;
+  while (i >= 0 && /\s/.test(text[i] ?? "")) i--;
+  if (i < 1 || text.charCodeAt(i) !== 34) return false; // '"'
+  const keyEnd = i;
+  const keyMin = Math.max(0, keyEnd - 61);
+  let keyStart = -1;
+  for (let j = keyEnd - 1; j >= keyMin; j--) {
+    const ch = text.charCodeAt(j);
+    if (ch === 92) return false; // '\'
+    if (ch === 34) {
+      keyStart = j;
+      break;
+    }
+  }
+  if (keyStart < 0 || keyEnd - keyStart - 1 < 1) return false;
+  return SECRET_KEY.test(text.slice(keyStart + 1, keyEnd));
+}
+
+/** Finds the closing unescaped `"` at or after `from` within `maxScan` chars (`-1` if not found within cap). */
+function findClosingQuoteWithin(text: string, from: number, maxScan: number): number {
+  const limit = Math.min(text.length, from + maxScan);
+  let pos = from;
+  while (pos < limit) {
+    const idx = text.indexOf('"', pos);
+    if (idx < 0 || idx >= limit) return -1;
+    if (isUnescaped(text, idx)) return idx;
+    pos = idx + 1;
+  }
+  return -1;
+}
+
+/**
+ * Masks secrets and clips to `max` characters with byte-identical output to `clip(maskSecrets(text), max)`,
+ * scanning only an adaptive quote-/token-safe prefix window when `text` is much larger than `max`.
+ */
+export function maskAndClip(text: string, max: number): string {
+  const safeMax = Math.max(0, max);
+  if (text.length <= safeMax + MASK_WINDOW_EXTRA) return clip(maskSecrets(text), safeMax);
+  // Any Pass 1/2 key is at most 60 chars (+1 delimiter) and Pass 3 scheme prefix is at most 7 chars:
+  // if no secret hint appears within `safeMax + 64`, no replacement can start at or before `safeMax`.
+  if (!SECRET_HINT.test(text.slice(0, safeMax + 64))) {
+    return `${text.slice(0, safeMax)}…`;
+  }
+  let extra = MASK_WINDOW_EXTRA;
+  while (true) {
+    let end = Math.min(text.length, safeMax + extra);
+    if (end < text.length) {
+      if (hasTrailingUnclosedSecretQuote(text, end)) {
+        const closeIdx = findClosingQuoteWithin(text, end, MASK_UNCLOSED_SCAN_MAX);
+        if (closeIdx < 0) return clip(maskSecrets(text), safeMax);
+        end = closeIdx + 1;
+      }
+      const tokenLimit = Math.min(text.length, end + 128);
+      while (end < tokenLimit && /[\w\-.~+/=]/.test(text[end] ?? "")) end++;
+    }
+    const masked = maskSecrets(end < text.length ? text.slice(0, end) : text);
+    if (end >= text.length) return clip(masked, safeMax);
+    if (masked.length > safeMax + MASK_SAFE_MARGIN) return `${masked.slice(0, safeMax)}…`;
+    extra *= 4;
+  }
+}
 
 function textOfArgs(args: unknown): string {
   if (!Array.isArray(args)) return "";
@@ -91,7 +184,7 @@ export function createDevtoolsLog(): DevtoolsLog {
   };
   const log = (tabId: number, now: number, entry: Omit<ConsoleEntry, "at">) => {
     const t = tab(tabId, now);
-    t.console.push({ ...entry, text: clip(maskSecrets(entry.text), TEXT_MAX), at: now });
+    t.console.push({ ...entry, text: maskAndClip(entry.text, TEXT_MAX), at: now });
     if (t.console.length > MAX_CONSOLE) t.console.splice(0, t.console.length - MAX_CONSOLE);
   };
   return {
@@ -140,10 +233,10 @@ export function createDevtoolsLog(): DevtoolsLog {
         t.requests.set(id, {
           id,
           method: r.method ?? "GET",
-          url: clip(maskSecrets(r.url), 500),
+          url: maskAndClip(r.url, 500),
           type: typeof p.type === "string" ? p.type : "Other",
           status: null,
-          ...(r.postData ? { sent: clip(maskSecrets(r.postData), SENT_MAX) } : {}),
+          ...(r.postData ? { sent: maskAndClip(r.postData, SENT_MAX) } : {}),
           at: now,
         });
         if (t.requests.size > MAX_REQUESTS) {
@@ -173,7 +266,7 @@ export function createDevtoolsLog(): DevtoolsLog {
     },
     setBody(tabId, requestId, body) {
       const r = tabs.get(tabId)?.requests.get(requestId);
-      if (r) r.body = clip(maskSecrets(body), BODY_MAX);
+      if (r) r.body = maskAndClip(body, BODY_MAX);
     },
     read(tabId, filter) {
       const t = tabs.get(tabId);

@@ -1978,13 +1978,30 @@ function isTextField(target: EventTarget | null): target is HTMLInputElement | H
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }
 
+const TEXT_WIDTH_CACHE_MAX = 256;
+const textWidthCache = new Map<string, number>();
 let measurer: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string): number {
   if (measurer === undefined) {
     measurer = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
-    if (measurer) measurer.font = `600 13px ${getComputedStyle(document.body).fontFamily || "system-ui"}`;
+    if (measurer) {
+      measurer.font = `600 13px ${getComputedStyle(document.body).fontFamily || "system-ui"}`;
+      document.fonts?.addEventListener?.("loadingdone", () => {
+        textWidthCache.clear();
+        if (measurer) measurer.font = `600 13px ${getComputedStyle(document.body).fontFamily || "system-ui"}`;
+      });
+    }
   }
-  return measurer ? measurer.measureText(text).width : text.length * 7.5;
+  if (!measurer) return text.length * 7.5;
+  const cached = textWidthCache.get(text);
+  if (cached !== undefined) return cached;
+  const width = measurer.measureText(text).width;
+  if (textWidthCache.size >= TEXT_WIDTH_CACHE_MAX) {
+    const oldest = textWidthCache.keys().next().value;
+    if (oldest !== undefined) textWidthCache.delete(oldest);
+  }
+  textWidthCache.set(text, width);
+  return width;
 }
 
 function islandStatusWidth(status: Pick<CompactStatus, "faces" | "name" | "label">): number {

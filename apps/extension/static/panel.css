@@ -1636,11 +1636,21 @@ button.icon-btn:hover {
   padding: 24px;
 }
 .connecting__face {
+  position: relative;
   display: inline-flex;
   border-radius: 22px;
-  animation:
-    connecting-float 2.4s var(--ease) infinite,
-    connecting-glow 2.4s var(--ease) infinite;
+  box-shadow: 0 8px 24px rgba(197, 255, 82, 0.12);
+  animation: connecting-float 2.4s var(--ease) infinite;
+}
+.connecting__face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 14px 36px rgba(197, 255, 82, 0.38);
+  opacity: 0;
+  animation: connecting-glow 2.4s var(--ease) infinite;
 }
 .connecting__face > img {
   display: block;
@@ -1681,10 +1691,10 @@ button.icon-btn:hover {
 @keyframes connecting-glow {
   0%,
   100% {
-    box-shadow: 0 8px 24px rgba(197, 255, 82, 0.12);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 14px 36px rgba(197, 255, 82, 0.38);
+    opacity: 1;
   }
 }
 @keyframes connecting-dot {
@@ -1698,6 +1708,7 @@ button.icon-btn:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .connecting__face,
+  .connecting__face::after,
   .connecting__dots > i {
     animation: none;
   }

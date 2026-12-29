@@ -321,6 +321,8 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
        it borrows its shape from, DougBot's green (--db-verde) for what is marked, its logo on the bar. */
     .hover-box {
       position: fixed;
+      left: 0;
+      top: 0;
       border: 2px solid rgb(156, 250, 5);
       background: rgba(156, 250, 5, 0.1);
       border-radius: 6px;
@@ -331,6 +333,8 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     }
     .hover-tag {
       position: fixed;
+      left: 0;
+      top: 0;
       background: #0a0a0a;
       color: #f4f4f5;
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -348,6 +352,8 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     }
     .pin-rect {
       position: fixed;
+      left: 0;
+      top: 0;
       border: 2px solid rgb(156, 250, 5);
       background: rgba(156, 250, 5, 0.14);
       border-radius: 6px;
@@ -356,6 +362,8 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     }
     .pin-badge {
       position: fixed;
+      left: 0;
+      top: 0;
       min-width: 24px;
       height: 24px;
       padding: 0 6px;
@@ -569,11 +577,31 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     data: RawAnnotationPin;
     rectEl: HTMLDivElement;
     badgeEl: HTMLButtonElement;
+    lastVisible?: boolean;
+    lastRectTranslate?: string;
+    lastRectW?: number;
+    lastRectH?: number;
+    lastBadgeTranslate?: string;
+    lastIndexText?: string;
+    lastTitle?: string;
   }
 
   const pins: LivePin[] = [];
   let activePinIndex: number | null = null;
   let rafId = 0;
+  let hoverRafId = 0;
+  let pendingMouseX = 0;
+  let pendingMouseY = 0;
+  let pendingMouseOwn = false;
+  let lastHoverTarget: Element | null = null;
+  let hoverVisible = false;
+  let lastHoverBoxTranslate = "";
+  let lastHoverBoxW = -1;
+  let lastHoverBoxH = -1;
+  let lastHoverTagTranslate = "";
+  let lastHoverTagText = "";
+  let lastHudText = "";
+  let lastHudEmpty: boolean | null = null;
 
   const notify = (payload: Record<string, unknown>) => {
     try {
@@ -591,9 +619,17 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     });
 
   const updateHud = () => {
-    hudText.textContent = `${labels.banner} · ${pins.length}/${maxPins}`;
-    doneBtn.disabled = pins.length === 0;
-    clearBtn.disabled = pins.length === 0;
+    const nextText = `${labels.banner} · ${pins.length}/${maxPins}`;
+    if (lastHudText !== nextText) {
+      hudText.textContent = nextText;
+      lastHudText = nextText;
+    }
+    const empty = pins.length === 0;
+    if (lastHudEmpty !== empty) {
+      doneBtn.disabled = empty;
+      clearBtn.disabled = empty;
+      lastHudEmpty = empty;
+    }
   };
 
   const positionPopover = (pin: LivePin) => {
@@ -611,25 +647,54 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
   const renderPins = () => {
     const vw = window.innerWidth || 800;
     const vh = window.innerHeight || 600;
+    // Read-all phase: measure every connected pin before writing styles so Chromium avoids forced layouts.
     for (let i = 0; i < pins.length; i++) {
       const p = pins[i];
       if (!p) continue;
       p.data.index = i + 1;
       if (p.el.isConnected) p.data.rect = readRect(p.el);
+    }
+    // Write-all phase: position via CSS `translate` (preserving `.pin-badge` `transform`) and skip unchanged writes.
+    for (let i = 0; i < pins.length; i++) {
+      const p = pins[i];
+      if (!p) continue;
       const r = p.data.rect;
       const visible = r.width > 0 && r.height > 0 && r.x + r.width > 0 && r.y + r.height > 0 && r.x < vw && r.y < vh;
-      p.rectEl.style.display = visible ? "block" : "none";
-      p.badgeEl.style.display = visible ? "inline-flex" : "none";
-      if (visible) {
-        p.rectEl.style.left = `${r.x}px`;
-        p.rectEl.style.top = `${r.y}px`;
-        p.rectEl.style.width = `${r.width}px`;
-        p.rectEl.style.height = `${r.height}px`;
-        p.badgeEl.style.left = `${Math.max(14, Math.min(vw - 14, r.x))}px`;
-        p.badgeEl.style.top = `${Math.max(14, Math.min(vh - 14, r.y))}px`;
+      if (p.lastVisible !== visible) {
+        p.rectEl.style.display = visible ? "block" : "none";
+        p.badgeEl.style.display = visible ? "inline-flex" : "none";
+        p.lastVisible = visible;
       }
-      p.badgeEl.textContent = String(p.data.index);
-      p.badgeEl.title = p.data.note ? `#${p.data.index}: ${p.data.note}` : `#${p.data.index} ${p.data.selector}`;
+      if (visible) {
+        const rectTranslate = `${r.x}px ${r.y}px`;
+        if (p.lastRectTranslate !== rectTranslate) {
+          p.rectEl.style.translate = rectTranslate;
+          p.lastRectTranslate = rectTranslate;
+        }
+        if (p.lastRectW !== r.width) {
+          p.rectEl.style.width = `${r.width}px`;
+          p.lastRectW = r.width;
+        }
+        if (p.lastRectH !== r.height) {
+          p.rectEl.style.height = `${r.height}px`;
+          p.lastRectH = r.height;
+        }
+        const badgeTranslate = `${Math.max(14, Math.min(vw - 14, r.x))}px ${Math.max(14, Math.min(vh - 14, r.y))}px`;
+        if (p.lastBadgeTranslate !== badgeTranslate) {
+          p.badgeEl.style.translate = badgeTranslate;
+          p.lastBadgeTranslate = badgeTranslate;
+        }
+      }
+      const indexText = String(p.data.index);
+      if (p.lastIndexText !== indexText) {
+        p.badgeEl.textContent = indexText;
+        p.lastIndexText = indexText;
+      }
+      const title = p.data.note ? `#${p.data.index}: ${p.data.note}` : `#${p.data.index} ${p.data.selector}`;
+      if (p.lastTitle !== title) {
+        p.badgeEl.title = title;
+        p.lastTitle = title;
+      }
     }
     if (activePinIndex !== null) {
       const active = pins[activePinIndex - 1];
@@ -640,6 +705,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
   };
 
   const scheduleRender = () => {
+    lastHoverTarget = null;
     if (rafId) return;
     rafId = requestAnimationFrame(() => {
       rafId = 0;
@@ -705,13 +771,21 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     return path.includes(host) || path.includes(vignette) || path.includes(shadow);
   };
 
-  const onMouseMove = (e: MouseEvent) => {
-    if (isOwnEvent(e)) {
-      hoverBox.style.display = "none";
-      hoverTag.style.display = "none";
+  const hideHover = () => {
+    lastHoverTarget = null;
+    if (!hoverVisible) return;
+    hoverVisible = false;
+    hoverBox.style.display = "none";
+    hoverTag.style.display = "none";
+  };
+
+  const flushMouseMove = () => {
+    hoverRafId = 0;
+    if (pendingMouseOwn) {
+      hideHover();
       return;
     }
-    const target = document.elementFromPoint(e.clientX, e.clientY);
+    const target = document.elementFromPoint(pendingMouseX, pendingMouseY);
     if (
       !target ||
       target === host ||
@@ -719,29 +793,58 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
       target === document.documentElement ||
       target === document.body
     ) {
-      hoverBox.style.display = "none";
-      hoverTag.style.display = "none";
+      hideHover();
       return;
     }
+    if (target === lastHoverTarget && hoverVisible) return;
     const r = target.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) {
-      hoverBox.style.display = "none";
-      hoverTag.style.display = "none";
+      hideHover();
       return;
     }
-    hoverBox.style.display = "block";
-    hoverBox.style.left = `${r.left}px`;
-    hoverBox.style.top = `${r.top}px`;
-    hoverBox.style.width = `${r.width}px`;
-    hoverBox.style.height = `${r.height}px`;
+    lastHoverTarget = target;
+    if (!hoverVisible) {
+      hoverBox.style.display = "block";
+      hoverTag.style.display = "block";
+      hoverVisible = true;
+    }
+    const boxTranslate = `${r.left}px ${r.top}px`;
+    if (lastHoverBoxTranslate !== boxTranslate) {
+      hoverBox.style.translate = boxTranslate;
+      lastHoverBoxTranslate = boxTranslate;
+    }
+    if (lastHoverBoxW !== r.width) {
+      hoverBox.style.width = `${r.width}px`;
+      lastHoverBoxW = r.width;
+    }
+    if (lastHoverBoxH !== r.height) {
+      hoverBox.style.height = `${r.height}px`;
+      lastHoverBoxH = r.height;
+    }
 
     const id = target.getAttribute("id")?.trim();
     const cls = target.classList[0];
-    hoverTag.textContent = `${target.localName}${id ? `#${id}` : cls ? `.${cls}` : ""} · ${Math.round(r.width)}×${Math.round(r.height)}`;
-    hoverTag.style.display = "block";
+    const tagText = `${target.localName}${id ? `#${id}` : cls ? `.${cls}` : ""} · ${Math.round(r.width)}×${Math.round(r.height)}`;
+    if (lastHoverTagText !== tagText) {
+      hoverTag.textContent = tagText;
+      lastHoverTagText = tagText;
+    }
     const top = r.top >= 26 ? r.top - 24 : Math.min((window.innerHeight || 600) - 24, r.bottom + 4);
-    hoverTag.style.left = `${Math.max(6, Math.min((window.innerWidth || 800) - 180, r.left))}px`;
-    hoverTag.style.top = `${top}px`;
+    const tagLeft = Math.max(6, Math.min((window.innerWidth || 800) - 180, r.left));
+    const tagTranslate = `${tagLeft}px ${top}px`;
+    if (lastHoverTagTranslate !== tagTranslate) {
+      hoverTag.style.translate = tagTranslate;
+      lastHoverTagTranslate = tagTranslate;
+    }
+  };
+
+  const onMouseMove = (e: MouseEvent) => {
+    pendingMouseOwn = isOwnEvent(e);
+    pendingMouseX = e.clientX;
+    pendingMouseY = e.clientY;
+    if (!hoverRafId) {
+      hoverRafId = requestAnimationFrame(flushMouseMove);
+    }
   };
 
   const blockEvent = (e: Event) => {
@@ -757,6 +860,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     if (activePinIndex !== null) savePopover();
     if (pins.length >= maxPins) {
       hudText.textContent = labels.limitReached;
+      lastHudText = labels.limitReached;
       setTimeout(updateHud, 1800);
       return;
     }
@@ -896,7 +1000,14 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
   function destroy() {
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (hoverRafId) {
+      cancelAnimationFrame(hoverRafId);
+      hoverRafId = 0;
+    }
     document.removeEventListener("mousemove", onMouseMove, true);
     document.removeEventListener("pointerdown", blockEvent, true);
     document.removeEventListener("mousedown", blockEvent, true);

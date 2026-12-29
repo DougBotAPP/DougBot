@@ -18,14 +18,38 @@ export interface SessionRowData {
   color: string | null;
 }
 
+const MAX_LANG_CACHE = 16;
+const sessionTimeFormats = new Map<string, Intl.DateTimeFormat>();
+const sessionDateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function cachedSessionFormat(
+  cache: Map<string, Intl.DateTimeFormat>,
+  lang: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = lang ?? "";
+  let fmt = cache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(lang, options);
+    if (cache.size >= MAX_LANG_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** Short local time for today, or day + short month for earlier days. */
 export function sessionWhen(at: string, now = new Date()): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
   const lang = document.documentElement.lang || undefined;
-  return now.toDateString() === d.toDateString()
-    ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(lang, { day: "numeric", month: "short" });
+  const sameDay =
+    now.getFullYear() === d.getFullYear() && now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+  return sameDay
+    ? cachedSessionFormat(sessionTimeFormats, lang, { hour: "2-digit", minute: "2-digit" }).format(d)
+    : cachedSessionFormat(sessionDateFormats, lang, { day: "numeric", month: "short" }).format(d);
 }
 
 /**

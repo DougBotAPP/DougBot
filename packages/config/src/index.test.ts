@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import {
+  appsDomainProblem,
   ConfigError,
   envValue,
   envVars,
@@ -11,6 +12,7 @@ import {
   testConfig,
 } from "./index";
 import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
+import { configSchema } from "./schema";
 
 const valid = {
   DATABASE_URL: "postgres://u:p@localhost:5432/db",
@@ -613,5 +615,70 @@ describe("published apps' domain (doug-0191)", () => {
     for (const bad of ["-app", "app.sub", "app_", "a".repeat(17)]) {
       expect(() => loadConfig({ ...valid, APPS_HOST_PREFIX: bad })).toThrow("APPS_HOST_PREFIX");
     }
+  });
+});
+
+describe("cached loadConfig, redactConfig and lazy tldts parity", () => {
+  test("matches configSchema.safeParse in exact key order, values and array isolation", () => {
+    const raw = Object.fromEntries(Object.keys(envVars).map((k) => [k, envValue(valid, k as keyof typeof envVars)]));
+    const ref = configSchema.parse(raw);
+    const loaded = loadConfig({ ...valid, NODE_ENV: "production" });
+    const refProd = configSchema.parse({ ...raw, NODE_ENV: "production" });
+
+    expect(Object.keys(loaded)).toEqual(Object.keys(refProd));
+    expect(loaded).toEqual(refProd);
+    expect(Object.keys(loadConfig(valid))).toEqual(Object.keys(ref));
+
+    // Mutating array defaults on one config instance must never leak into subsequent calls.
+    const first = loadConfig(valid);
+    first.APNS_APP_IDS.push("com.mutated.test");
+    first.BROWSER_EXTENSION_IDS.push("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    const second = loadConfig(valid);
+    expect(second.APNS_APP_IDS).not.toContain("com.mutated.test");
+    expect(second.BROWSER_EXTENSION_IDS).not.toContain("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  });
+
+  test("preserves exact ENV_KEYS order of ConfigError.issues across multiple invalid & missing keys", () => {
+    const badEnv = {
+      SENTRY_ENVIRONMENT: "",
+      PORT: "not-a-port",
+      AGENT_MAX_HOPS: "-5",
+      PUBLIC_URL: "not-a-url",
+    };
+    const raw = Object.fromEntries(Object.keys(envVars).map((k) => [k, envValue(badEnv, k as keyof typeof envVars)]));
+    const refParsed = configSchema.safeParse(raw);
+    expect(refParsed.success).toBe(false);
+    const expectedIssues = refParsed.success
+      ? []
+      : refParsed.error.issues.map((issue) => {
+          const key = String(issue.path[0]);
+          return raw[key] === undefined ? `${key} is required` : `${key}: ${issue.message}`;
+        });
+
+    let actualIssues: string[] = [];
+    try {
+      loadConfig(badEnv);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      actualIssues = (error as ConfigError).issues;
+    }
+    expect(actualIssues).toEqual(expectedIssues);
+  });
+
+  test("redactConfig matches full entry-by-entry redaction across every schema key", () => {
+    const cfg = loadConfig({ ...valid, GITHUB_CLIENT_SECRET: "gh", PORT: "8080" });
+    const expected = Object.fromEntries(
+      Object.entries(cfg).map(([key, value]) => [
+        key,
+        (envVars[key as keyof typeof envVars] as { secret?: boolean }).secret ? "********" : value,
+      ]),
+    );
+    expect(redactConfig(cfg)).toEqual(expected);
+  });
+
+  test("lazy appsDomainProblem validates ICANN domains consistently", () => {
+    expect(appsDomainProblem("example.net", "https://dougbot.example.com")).toBeNull();
+    expect(appsDomainProblem("localhost", "https://dougbot.example.com")).toContain("registered domain");
+    expect(appsDomainProblem("dougbot.example.com", "https://dougbot.example.com")).toContain("share its cookies");
   });
 });
