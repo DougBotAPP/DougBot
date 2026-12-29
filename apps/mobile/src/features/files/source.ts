@@ -26,7 +26,7 @@ export interface RemoteFile {
   headers: Record<string, string>;
 }
 
-async function remote(api: ApiClient, orgId: string, id: string, version?: number): Promise<RemoteFile> {
+export async function remote(api: ApiClient, orgId: string, id: string, version?: number): Promise<RemoteFile> {
   const { url } = await api.artifacts.download(orgId, id, version);
   const r = resolveDownloadUrl(serverUrl(), url);
   return { uri: r.uri, headers: r.needsSession ? appHeaders(await readCookie()) : {} };

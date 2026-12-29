@@ -1,3 +1,4 @@
+import type { WhatsAppFunnelStage } from "@dougbot/client";
 import { useTranslation } from "react-i18next";
 
 const pt = {
@@ -39,6 +40,31 @@ const pt = {
   saved: "Negociação salva",
   conflict: "Outra pessoa alterou a negociação. Recarregue para ver a versão atual.",
   reload: "Recarregar",
+  edit: "Editar etapas",
+  stageName: (n: number) => `Etapa ${n}`,
+  up: (name: string) => `Subir ${name}`,
+  down: (name: string) => `Descer ${name}`,
+  remove: (name: string) => `Remover ${name}`,
+  add: "Adicionar etapa",
+  wonName: "Etapa de venda ganha",
+  lostName: "Etapa de venda perdida",
+  entry: "Contato novo entra em",
+  replied: "Na primeira resposta, vai para",
+  repliedStays: "Fica na mesma etapa",
+  moveTo: (count: number, name: string) =>
+    count === 1 ? `Mover 1 contato de “${name}” para` : `Mover ${count} contatos de “${name}” para`,
+  choose: "Escolha a etapa",
+  fromBoard: "Copiar etapas de um quadro",
+  chooseBoard: "Escolha o quadro",
+  boardHintName: "O que vem do quadro",
+  boardHint: "Ao salvar, as conversas ligadas a cartões em aberto vão para a etapa do cartão. O quadro não muda.",
+  boardTooLong: "Este quadro tem listas demais para virar funil.",
+  nameNeeded: "Dê um nome à etapa.",
+  nameTaken: "Já existe uma etapa com este nome.",
+  saveStages: "Salvar etapas",
+  stagesSaved: "Etapas salvas",
+  stagesConflict: "Outra pessoa alterou as etapas. Feche e abra de novo para ver a versão atual.",
+  stageInUse: "Ainda há contatos em uma etapa removida. Escolha para onde eles vão.",
 };
 
 const en: typeof pt = {
@@ -80,13 +106,42 @@ const en: typeof pt = {
   saved: "Deal saved",
   conflict: "Someone changed the deal. Reload to see the current version.",
   reload: "Reload",
+  edit: "Edit stages",
+  stageName: (n) => `Stage ${n}`,
+  up: (name) => `Move ${name} up`,
+  down: (name) => `Move ${name} down`,
+  remove: (name) => `Remove ${name}`,
+  add: "Add stage",
+  wonName: "Won stage",
+  lostName: "Lost stage",
+  entry: "New contacts enter",
+  replied: "On the first reply, move to",
+  repliedStays: "Stay in the same stage",
+  moveTo: (count, name) =>
+    count === 1 ? `Move 1 contact from “${name}” to` : `Move ${count} contacts from “${name}” to`,
+  choose: "Choose a stage",
+  fromBoard: "Copy stages from a board",
+  chooseBoard: "Choose a board",
+  boardHintName: "What comes from the board",
+  boardHint: "When you save, conversations linked to open cards go to their card's stage. The board stays as it is.",
+  boardTooLong: "This board has too many lists to become a funnel.",
+  nameNeeded: "Name this stage.",
+  nameTaken: "Another stage has this name.",
+  saveStages: "Save stages",
+  stagesSaved: "Stages saved",
+  stagesConflict: "Someone changed the stages. Close this and open it again to see the current version.",
+  stageInUse: "A removed stage still has contacts. Choose where they go.",
 };
 
 export function useFunnelWords() {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("pt") ? "pt-BR" : "en";
+  const words = locale === "pt-BR" ? pt : en;
   return {
-    ...(locale === "pt-BR" ? pt : en),
+    ...words,
+    /** A stage's own name, else the first six's in the reader's language. */
+    stageLabel: (stage: Pick<WhatsAppFunnelStage, "id" | "name"> | undefined) =>
+      stage?.name ?? words.stages[stage?.id as keyof typeof words.stages] ?? "",
     money: (cents: number) => (cents / 100).toLocaleString(locale, { style: "currency", currency: "BRL" }),
     when: (time: string) => new Date(time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }),
   };

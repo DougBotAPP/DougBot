@@ -4,7 +4,7 @@ import { isJsonFile } from "@dougbot/client/lib/files";
 import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +20,7 @@ import { DeckPage, SheetPage } from "../live-files/office/OfficePages";
 import { liveRoute } from "../live-files/routes";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { copyText, goBack, MONO } from "../shared/parts";
+import { AudioPlayer } from "./AudioPlayer";
 import { useFileActions } from "./actions";
 import { drawsPdfPages } from "./device-files";
 import { type FileInfo, fileInfo } from "./logic";
@@ -154,6 +155,8 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
           <PdfPage detail={detail} info={info} />
         ) : info.view === "video" ? (
           <VideoPage detail={detail} info={info} />
+        ) : info.view === "audio" ? (
+          <SoundPage detail={detail} info={info} />
         ) : info.view === "image" ? (
           <ImagePage detail={detail} info={info} />
         ) : (
@@ -390,8 +393,28 @@ function VideoPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo })
   );
 }
 
-/** A type the app doesn't draw: its card, big, and Compartilhar opens it elsewhere. */
-function BigCard({ info }: { info: FileInfo }) {
+/** A sound: its card, big, with its player; one this phone can't play is the card alone. */
+function SoundPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <BigCard
+      info={info}
+      player={
+        failed ? undefined : (
+          <AudioPlayer
+            fileId={detail.id}
+            version={detail.shownVersion}
+            name={info.name}
+            onFailed={() => setFailed(true)}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** A type the app doesn't draw: its card, big, and Compartilhar opens it elsewhere. `player`: a sound's, in its place. */
+function BigCard({ info, player }: { info: FileInfo; player?: ReactNode }) {
   const { t } = useTranslation();
   const line = useFileLine();
   return (
@@ -403,9 +426,13 @@ function BigCard({ info }: { info: FileInfo }) {
       <Text variant="footnote" tone="faint">
         {line(info)}
       </Text>
-      <Text variant="small" tone="muted" style={styles.note}>
-        {t("mobile.files.noPreview")}
-      </Text>
+      {player ? (
+        <View style={styles.sound}>{player}</View>
+      ) : (
+        <Text variant="small" tone="muted" style={styles.note}>
+          {t("mobile.files.noPreview")}
+        </Text>
+      )}
     </Center>
   );
 }
@@ -429,6 +456,7 @@ const styles = StyleSheet.create({
   video: { backgroundColor: "#000", borderBottomLeftRadius: 14, borderBottomRightRadius: 14, marginBottom: 12 },
   picture: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14, marginBottom: 12 },
   bigName: { marginTop: 14, textAlign: "center" },
+  sound: { alignSelf: "stretch", marginTop: 16 },
   note: { marginTop: 10, textAlign: "center" },
   bar: {
     flexDirection: "row",

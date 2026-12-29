@@ -36,6 +36,7 @@ import type {
   WhatsAppDealEdit,
   WhatsAppFileInput,
   WhatsAppFunnelQuery,
+  WhatsAppFunnelStagesEdit,
   WhatsAppGroupConfigInput,
   WhatsAppMediaTab,
   WhatsAppMessagePage,
@@ -96,6 +97,15 @@ export function useSaveWhatsAppDeal(orgId: string, accountId: string, chatId: st
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: WhatsAppDealEdit) => whatsappMethod(api, "saveDeal")(orgId, accountId, chatId, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) }),
+  });
+}
+
+export function useSaveWhatsAppFunnelStages(orgId: string, accountId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WhatsAppFunnelStagesEdit) => whatsappMethod(api, "saveFunnelStages")(orgId, accountId, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) }),
   });
 }

@@ -11,14 +11,23 @@ import {
   previewType,
 } from "@dougbot/client/lib/files";
 import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
-import { Icon, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@dougbot/ui";
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  AudioPlayer,
+  type AudioPlayerLabels,
+  Icon,
+  Spinner,
+  Tip,
+  VideoPlayer,
+  type VideoPlayerLabels,
+} from "@dougbot/ui";
+import { lazy, type MouseEventHandler, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
 import { useOrg } from "@/components/org-context";
 import { ImageZoom } from "./ImageZoom";
 import { objectUrls } from "./object-urls";
+import { useSoundPeaks } from "./sound-peaks";
 
 export { objectUrls };
 
@@ -66,6 +75,13 @@ export function useVideoLabels(): VideoPlayerLabels {
     }),
     [t],
   );
+}
+
+/** The sound player's words: the video player's, on its own timeline. */
+export function useAudioLabels(): AudioPlayerLabels {
+  const { t } = useTranslation();
+  const video = useVideoLabels();
+  return useMemo(() => ({ ...video, seek: t("voice.seek") }), [t, video]);
 }
 
 /** Images up to this size get a cover in the chat card: the server's light copy, so any upload (≤ 50 MB). */
@@ -133,10 +149,89 @@ export function FileVideo({
   );
 }
 
+/** A sound file in our player, drawn as its own wave (`useSoundPeaks`). */
+function Sound({
+  content,
+  artifactId,
+  version,
+  variant,
+  onFailed,
+  children,
+}: {
+  content: ArtifactFileContent;
+  artifactId: string;
+  version: number;
+  variant: "tile" | "viewer";
+  onFailed: () => void;
+  children?: ReactNode;
+}) {
+  const { org } = useOrg();
+  const api = useApi();
+  const labels = useAudioLabels();
+  const box = useRef<HTMLDivElement>(null);
+  const src = api.artifacts.fileUrl(org.id, artifactId, { version });
+  const peaks = useSoundPeaks(src, content.size, box);
+  return (
+    <div ref={box} className={variant === "tile" ? "artifact-tile__player" : undefined}>
+      <AudioPlayer
+        key={src}
+        src={src}
+        name={content.name}
+        variant={variant}
+        peaks={peaks}
+        labels={labels}
+        onFailed={onFailed}
+      >
+        {children}
+      </AudioPlayer>
+    </div>
+  );
+}
+
+/**
+ * A sound on a chat message, played right there: `name` over its wave, `children` around the player (what opens the
+ * viewer, the actions). One this browser can't play shows `fallback`, the file's tile.
+ */
+export function FileAudio({
+  content,
+  artifactId,
+  version,
+  name,
+  fallback,
+  children,
+  onContextMenu,
+}: {
+  content: ArtifactFileContent;
+  artifactId: string;
+  version: number;
+  name: ReactNode;
+  fallback: ReactNode;
+  children: ReactNode;
+  onContextMenu?: MouseEventHandler;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: right click only; the open button inside is the accessible way
+    <div className="artifact-tile" data-kind="audio" onContextMenu={onContextMenu}>
+      {children}
+      <Sound
+        content={content}
+        artifactId={artifactId}
+        version={version}
+        variant="tile"
+        onFailed={() => setFailed(true)}
+      >
+        {name}
+      </Sound>
+    </div>
+  );
+}
+
 /**
  * An uploaded file in the viewer (its name, size and Baixar are in the viewer's header): an inline preview only for
- * raster images and PDF (a blob of exactly that type, never the file's own origin), videos in our player (a media
- * element never runs the file as a page), and the text of small text files, read-only (JSON formatted, as a code
+ * raster images and PDF (a blob of exactly that type, never the file's own origin), videos and sounds in our players (a
+ * media element never runs the file as a page), and the text of small text files, read-only (JSON formatted, as a code
  * block reads it).
  */
 export function FileView({
@@ -162,7 +257,7 @@ export function FileView({
   // An Office file is drawn from the server's reading of it (ADR 0198), never from its bytes here.
   const read = previewKind(content.contentType, content.name);
   const kind = isOfficePreview(read) ? null : read;
-  // A video streams from the download: any size plays. The rest load whole, up to the preview limit.
+  // A video or a sound streams from the download: any size plays. The rest load whole, up to the preview limit.
   // A picture shows the server's light copy (2048 px at most, Baixar has the original): any upload, and it opens at once.
   const canPreview = kind !== null && (kind === "video" || kind === "image" || content.size <= MAX_PREVIEW_BYTES);
   const preview = usePreviewUrl(artifactId, version, content.contentType, kind === "pdf" && canPreview);
@@ -171,6 +266,7 @@ export function FileView({
   const failed = usePreviewGivesWay(kind === "pdf" && canPreview && !url, preview.failed, VIEW_WAIT_MS);
   const [videoFailed, setVideoFailed] = useState(false);
   const videoLabels = useVideoLabels();
+  const [audioFailed, setAudioFailed] = useState(false);
 
   // A spreadsheet, a presentation or a Word document the server reads for the apps to draw (ADR 0198).
   if (isOfficePreview(read) && content.size <= MAX_PREVIEW_BYTES) {
@@ -195,6 +291,25 @@ export function FileView({
             name={content.name}
             labels={videoLabels}
             onFailed={() => setVideoFailed(true)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // A sound: our player alone in the viewer. One this browser can't play is a file to download.
+  if (kind === "audio") {
+    return (
+      <div className="file-view file-view--audio">
+        {audioFailed ? (
+          <p className="small muted">{t("files.downloadOnly")}</p>
+        ) : (
+          <Sound
+            content={content}
+            artifactId={artifactId}
+            version={version}
+            variant="viewer"
+            onFailed={() => setAudioFailed(true)}
           />
         )}
       </div>
