@@ -1,4 +1,4 @@
-import { isUuid } from "@dougbot/adapters";
+import { isUuid } from "@dougbot/adapters/machine-protocol";
 import { and, type Executor, eq, gt, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ValidationError } from "./errors";
 

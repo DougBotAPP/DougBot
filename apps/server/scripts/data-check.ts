@@ -9,7 +9,7 @@
  */
 import { loadConfig } from "@dougbot/config";
 import { createDatabase } from "@dougbot/db";
-import { dataBreaches } from "@dougbot/engine";
+import { dataBreaches } from "../../../packages/engine/src/data-invariants";
 
 const database = createDatabase({ url: loadConfig().DATABASE_URL, poolMax: 1 });
 try {

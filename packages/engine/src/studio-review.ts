@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import { VIDEO_ANALYZER_VERSION } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { VIDEO_ANALYZER_VERSION } from "../../adapters/src/video-analysis";
 import { storedFileOfArtifact } from "./artifacts";
 import { requireChannelAccess } from "./channels";
 import { line } from "./editor-delivery";

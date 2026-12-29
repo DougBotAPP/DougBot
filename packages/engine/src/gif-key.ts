@@ -1,5 +1,6 @@
-import { checkGiphyKey, type GiphyKeyCheck, type KeyWrapper } from "@dougbot/adapters";
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import { checkGiphyKey, type GiphyKeyCheck } from "../../adapters/src/gifs";
+import type { KeyWrapper } from "../../adapters/src/keys";
 import { type AuditEntry, auditEveryOrg } from "./audit";
 import { openSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";

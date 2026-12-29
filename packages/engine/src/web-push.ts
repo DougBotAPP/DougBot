@@ -1,5 +1,6 @@
-import { generateVapidKeys, type KeyWrapper, type VapidKeys } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import type { KeyWrapper } from "../../adapters/src/keys";
+import { generateVapidKeys, type VapidKeys } from "../../adapters/src/web-push";
 import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "./crypto";
 import { isPublicHostName } from "./net-guard";
 import { withoutTrailingSlashes } from "./url-text";

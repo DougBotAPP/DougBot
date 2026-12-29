@@ -1,5 +1,5 @@
-import type { ProviderFailureCause } from "@dougbot/adapters";
-import { ProviderError, providerCause } from "@dougbot/providers";
+import type { ProviderFailureCause } from "@dougbot/adapters/machine-protocol";
+import { ProviderError, providerCause } from "../../providers/src/types";
 import { BudgetExceededError, PersonLimitError, UsageCapExceededError } from "./errors";
 
 /**

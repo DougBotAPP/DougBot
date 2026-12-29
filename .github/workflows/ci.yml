@@ -76,7 +76,6 @@ jobs:
       desktop: ${{ steps.groups.outputs.desktop }}
       image: ${{ steps.groups.outputs.image }}
       docker: ${{ steps.groups.outputs.docker }}
-      web_suites: ${{ steps.groups.outputs.web_suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A pull request: the files it changes. A push to main: what the push changed. A manual run on a branch:
@@ -133,11 +132,6 @@ jobs:
             if changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
           done
           if changed shared || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
-          # test-web's jobs: six shards of the web suite, and the phone and desktop apps' tests.
-          suites=()
-          if changed shared || changed web; then suites+=(1/6 2/6 3/6 4/6 5/6 6/6); fi
-          if changed shared || changed mobile || changed desktop; then suites+=(apps); fi
-          jq -nc '"web_suites=\($ARGS.positional)"' -r --args "${suites[@]}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   # Five jobs at once, by kind of check: one after another they took 8 to 12 minutes, most of it the typecheck, the
@@ -167,15 +161,27 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - &cache-bun
-        name: Cache Bun downloads
+      - name: Select Bun install profile
+        id: bun-profile
+        run: |
+          case "${{ matrix.task }}" in
+            deploy) echo "profile=backend" >> "$GITHUB_OUTPUT" ;;
+            build) echo "profile=web" >> "$GITHUB_OUTPUT" ;;
+            *) echo "profile=full" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Cache Bun downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - &install
-        run: bun install --frozen-lockfile
+          key: bun-${{ steps.bun-profile.outputs.profile }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ steps.bun-profile.outputs.profile }}-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install dependencies
+        run: |
+          case "${{ steps.bun-profile.outputs.profile }}" in
+            backend) bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop' --filter '!@dougbot/web' ;;
+            web) bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop' ;;
+            *) bun install --frozen-lockfile ;;
+          esac
       - name: Lint and format
         if: matrix.task == 'lint'
         run: bun run lint
@@ -340,8 +346,15 @@ jobs:
       - *video-test-deps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - &cache-bun-backend
+        name: Cache Bun downloads (backend)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-backend-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-backend-${{ runner.os }}-${{ runner.arch }}-
+      - &install-backend
+        run: bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop' --filter '!@dougbot/web'
       # Test files run on every core, each in a process and with modules of its own (--parallel), and Bun splits
       # them by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
       # opened with their heaviest files all at once and ran 40 to 60% longer.
@@ -440,8 +453,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - *cache-bun-backend
+      - *install-backend
       - name: Test
         timeout-minutes: 15
         env:
@@ -459,33 +472,37 @@ jobs:
 
   # The browser-DOM tests (web app, design system) never share a process with the backend tests
   # (PGlite, servers): in one process the first PGlite database after the DOM files sometimes never
-  # came up. The phone and desktop tests (no DOM) get a process of their own too: a React update left
-  # over from a DOM file can land after the DOM is detached and fail whichever file runs next. They are the `apps` job
-  # here; the web suite runs in six shards (one runner took 16 to 22 minutes, and the geometry jobs wait for it).
+  # came up. The phone and desktop tests run in `test-apps` below so `test-geometry` never waits for
+  # them; the web suite runs in six shards (one runner took 16 to 22 minutes, and the geometry jobs wait for it).
   test-web:
-    name: Test (web, design system, phone, desktop) ${{ matrix.suite }}
+    name: Test (web and design system) ${{ matrix.suite }}
     needs: changes
-    if: >-
-      needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
-      needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true'
     runs-on: *pr-large
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(needs.changes.outputs.web_suites) }}
+        suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     env:
       SUITE: ${{ matrix.suite }}
-      SHARED: ${{ needs.changes.outputs.shared }}
-      MOBILE: ${{ needs.changes.outputs.mobile }}
-      DESKTOP: ${{ needs.changes.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - &cache-bun-web
+        name: Cache Bun downloads (web)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-web-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-web-${{ runner.os }}-${{ runner.arch }}-
+      - &install-web
+        run: |
+          bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop'
+          # `apps/web/test/proposed-routine-cron.test.ts` imports `apps/mobile/src/features/routines/rule.ts`,
+          # which only uses `@dougbot/*` workspace packages; link them without installing Expo/React Native.
+          mkdir -p apps/mobile/node_modules && ln -sfn ../../web/node_modules/@dougbot apps/mobile/node_modules/@dougbot
       - name: Test (web and design system)
-        if: matrix.suite != 'apps'
         timeout-minutes: 20
         # The preload saves every screen the tests reach, for the geometry check below. It costs a few percent.
         env:
@@ -500,7 +517,6 @@ jobs:
       # all the shards' together, which gives exactly the whole suite's selection: a screen that shows a new pair among
       # all of them shows it among its own shard's too (scripts/geometry/check.test.ts). A rerun replaces its archive.
       - name: Pack layouts for Chromium
-        if: matrix.suite != 'apps'
         env:
           ARCHIVE: ${{ runner.temp }}/screens-${{ strategy.job-index }}.tar.zst
         run: |
@@ -508,7 +524,6 @@ jobs:
           tar --zstd -cf "$ARCHIVE" -C "$RUNNER_TEMP/geometry" --verbatim-files-from -T "$RUNNER_TEMP/screens.txt"
           wc -l "$RUNNER_TEMP/screens.txt"
       - name: Share selected layouts
-        if: matrix.suite != 'apps'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geometry-screens-${{ strategy.job-index }}
@@ -525,8 +540,43 @@ jobs:
         env:
           RUN_NEW_EVENT: "1"
         run: bun test --timeout 20000 apps/web/test/new-event.test.tsx 2>&1 | tee -a test.log
+      - *keep-test-errors
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-web-${{ strategy.job-index }}
+          path: test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The phone and desktop tests run in their own parallel job (decoupled from `test-web` so `test-geometry` starts as
+  # soon as the six web shards finish): a React update left over from a DOM file can land after the DOM is detached and
+  # fail whichever file runs next.
+  test-apps:
+    name: Test (phone and desktop apps)
+    needs: changes
+    if: >-
+      needs.changes.outputs.shared == 'true' || needs.changes.outputs.mobile == 'true' ||
+      needs.changes.outputs.desktop == 'true'
+    runs-on: *pr-large
+    timeout-minutes: 20
+    env:
+      SHARED: ${{ needs.changes.outputs.shared }}
+      MOBILE: ${{ needs.changes.outputs.mobile }}
+      DESKTOP: ${{ needs.changes.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - name: Cache Bun downloads (apps)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-apps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-apps-${{ runner.os }}-${{ runner.arch }}-
+      # Include `@dougbot/server` because `apps/mobile/test/features/app-links.test.ts` imports `apps/server/src/app-links.ts`.
+      - run: bun install --frozen-lockfile --filter '@dougbot/mobile' --filter '@dougbot/desktop' --filter '@dougbot/ui' --filter '@dougbot/server'
       - name: Test (phone and desktop apps)
-        if: matrix.suite == 'apps'
         # 4,016 tests took 4m23s on GitHub's runner. Keep the individual test timeouts below.
         timeout-minutes: 10
         run: |
@@ -541,7 +591,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-logs-web-${{ strategy.job-index }}
+          name: ci-logs-apps
           path: test.log
           if-no-files-found: ignore
           retention-days: 7
@@ -561,8 +611,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - name: Cache Bun downloads (geometry)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-geometry-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-geometry-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile --omit=peer --filter '@dougbot/web'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: geometry-screens-*
@@ -602,8 +657,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - name: Cache Bun downloads (desktop)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-desktop-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile --filter '@dougbot/desktop' --filter '@dougbot/ui'
       - name: Build the app (main, preloads, pages)
         run: bun run --filter '@dougbot/desktop' build
       - name: Run the built preloads the way the sandbox will
@@ -662,8 +722,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - name: Cache Bun downloads (server-min)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-server-min-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-server-min-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile --omit=peer --filter '@dougbot/server'
       # What the agents' users run in the bind check, built as the image builds it.
       - name: The runner bundle
         run: bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile "$RUNNER_TEMP/agentes-runner.mjs"
@@ -1025,7 +1090,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose]
+    needs: [changes, check, test-backend, test-postgres, test-web, test-apps, test-geometry, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1050,7 +1115,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose, release-install]
+    needs: [changes, check, test-backend, test-postgres, test-web, test-apps, test-geometry, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1061,8 +1126,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
+      - *cache-bun-web
+      - *install-web
       # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
       # 2026-12-06): a server without Docker has no /usr/local/share/dougbot, so they go in its server/ folder.
       - name: Take the Doug team's sealed texts
@@ -1097,7 +1162,7 @@ jobs:
     name: CI result
     if: always()
     needs:
-      [changes, check, test-backend, test-postgres, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
+      [changes, check, test-backend, test-postgres, test-web, test-apps, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
     runs-on: *pr-small
     timeout-minutes: 2
     steps:

@@ -1,4 +1,5 @@
-import { SECRET_NAME, vaultRule, vaultRuleLabel } from "@dougbot/adapters";
+import { SECRET_NAME } from "@dougbot/adapters/secret-box";
+import { vaultRule, vaultRuleLabel } from "@dougbot/adapters/vault/site";
 import { cutText } from "../format";
 import type { ToolOutput } from "../tools/types";
 import { neutralizeUntrusted } from "../untrusted";

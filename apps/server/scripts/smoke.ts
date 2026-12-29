@@ -20,32 +20,26 @@
  * 401 challenge of `/mcp`, as an app sees them through every proxy in front.
  */
 import { parseArgs } from "node:util";
-import {
-  channelTopic,
-  createLogEmailSender,
-  createMemoryPresence,
-  createMemoryPubSub,
-  createMemoryRateLimiter,
-  createPostgresBlobStore,
-  createPostgresSearchResolver,
-  envPlatformCredentials,
-} from "@dougbot/adapters";
 import { loadConfig } from "@dougbot/config";
 import { createDatabase, type Database, ensureMessagePartitions, eq, schema } from "@dougbot/db";
-import {
-  APP_SCOPES,
-  addChannelMember,
-  allowAuditPurge,
-  appsUrls,
-  createAgent,
-  createCredential,
-  createLocalKeyWrapper,
-  createOrganization,
-  drainOutbox,
-  enableCaches,
-  postPersonMessage,
-} from "@dougbot/engine";
-import { createAnthropicProvider } from "@dougbot/providers";
+import { createPostgresBlobStore } from "../../../packages/adapters/src/blob-postgres";
+import { createLogEmailSender } from "../../../packages/adapters/src/email";
+import { envPlatformCredentials } from "../../../packages/adapters/src/keys";
+import { createMemoryPresence } from "../../../packages/adapters/src/presence";
+import { channelTopic, createMemoryPubSub } from "../../../packages/adapters/src/pubsub";
+import { createMemoryRateLimiter } from "../../../packages/adapters/src/rate-limiter";
+import { createPostgresSearchResolver } from "../../../packages/adapters/src/search";
+import { createAgent } from "../../../packages/engine/src/agents";
+import { APP_SCOPES, appsUrls } from "../../../packages/engine/src/apps/urls";
+import { allowAuditPurge } from "../../../packages/engine/src/audit-chain";
+import { enableCaches } from "../../../packages/engine/src/cache";
+import { addChannelMember } from "../../../packages/engine/src/channels";
+import { createCredential } from "../../../packages/engine/src/credentials";
+import { createLocalKeyWrapper } from "../../../packages/engine/src/crypto";
+import { postPersonMessage } from "../../../packages/engine/src/messages";
+import { createOrganization } from "../../../packages/engine/src/organizations";
+import { drainOutbox } from "../../../packages/engine/src/outbox";
+import { createAnthropicProvider } from "../../../packages/providers/src/anthropic";
 import { createAuth } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createLogger } from "../src/logger";
