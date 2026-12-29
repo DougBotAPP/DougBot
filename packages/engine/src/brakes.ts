@@ -20,6 +20,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishMessageCreated } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
+import { messageIdPartitionBounds } from "./message-partition";
+import { messageAt } from "./message-place";
 import { insertMessage, type Message, messageView } from "./messages";
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
@@ -309,9 +311,11 @@ export async function decideCostlyProposal(
     );
   if (!signal?.messageId) throw new NotFoundError("Proposal not found");
   const [message] = await db
-    .select({ meta: messages.meta })
+    .select({ meta: messages.meta, createdAt: messages.createdAt })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, signal.messageId)));
+    .where(
+      and(eq(messages.orgId, orgId), eq(messages.id, signal.messageId), messageIdPartitionBounds(signal.messageId)),
+    );
   const card = proposalCardOf(message?.meta);
   const [agent] = await db
     .select({ autonomy: agents.autonomyBrakes, handle: agents.handle, ...REACH_COLUMNS })
@@ -322,7 +326,7 @@ export async function decideCostlyProposal(
     .select({ handle: organizationMembers.handle })
     .from(organizationMembers)
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, actorId)));
-  if (!card || !agent || !member) throw new NotFoundError("Proposal not found");
+  if (!message || !card || !agent || !member) throw new NotFoundError("Proposal not found");
   // Its owner, or who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17).
   const manages = actorId === agent.ownerUserId || managesAgent(agent, actorId, membership);
   if (actorId !== card.forUserId && !manages) throw new NotFoundError("Proposal not found");
@@ -341,7 +345,7 @@ export async function decideCostlyProposal(
     const [updated] = await tx
       .update(messages)
       .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(next)}::jsonb)` })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, signal.messageId as string)))
+      .where(and(eq(messages.orgId, orgId), messageAt(signal.messageId as string, message.createdAt)))
       .returning();
     if (decision === "always" || decision === "never") {
       const s = autonomySettings(agent.autonomy);

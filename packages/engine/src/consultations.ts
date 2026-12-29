@@ -39,6 +39,7 @@ import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
 import type { Judge } from "./judge";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import { machineOnline } from "./machines";
+import { messageIdPartitionBounds } from "./message-partition";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
 import {
   CONSULT_REPORT_RULES,
@@ -1017,7 +1018,13 @@ async function sameRequestRun(
     ? await db
         .select({ body: messages.body })
         .from(messages)
-        .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.replyMessageId)))
+        .where(
+          and(
+            eq(messages.orgId, ctx.orgId),
+            eq(messages.id, run.replyMessageId),
+            messageIdPartitionBounds(run.replyMessageId),
+          ),
+        )
     : [];
   return {
     content: `@${run.handle} already answered this person's request here (run ${run.id})${reply?.body ? `:\n\n${cutText(reply.body, 4000)}` : "."}\n\nDon't ask it again; build on its answer.`,
@@ -3448,7 +3455,7 @@ async function readMessages(db: Executor, orgId: string, ids: readonly string[])
     ? db
         .select({ meta: messages.meta })
         .from(messages)
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...ids])))
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...ids]), messageIdPartitionBounds(ids)))
     : [];
 }
 

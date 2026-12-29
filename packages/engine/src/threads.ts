@@ -26,7 +26,8 @@ import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./
 import { pendingReturns } from "./follow-through";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { authorIdOf } from "./integrations/author";
-import { landedAfterSql } from "./message-place";
+import { messageIdPartitionBounds, messageTimeFloorBound } from "./message-partition";
+import { landedAfterSql, messageAt } from "./message-place";
 import {
   type PreviewMediaKind,
   type PreviewMeta,
@@ -286,9 +287,9 @@ interface Range {
   count: number;
 }
 
-/** A message's exact `created_at` (microseconds), as SQL. */
-const createdAtOf = (orgId: string, messageId: string) =>
-  sql`(select x.created_at from ${messages} x where x.id = ${messageId}::uuid and x.org_id = ${orgId}::uuid)`;
+/** A message's exact `created_at` (microseconds), as SQL bounded to its millisecond partition window. */
+const createdAtOf = (orgId: string, message: { id: string; createdAt: Date }) =>
+  sql`(select x.created_at from ${messages} x where x.id = ${message.id}::uuid and x.org_id = ${orgId}::uuid and x.created_at >= ${message.createdAt.toISOString()}::timestamptz and x.created_at < ${new Date(message.createdAt.getTime() + 1).toISOString()}::timestamptz)`;
 
 /**
  * Checks a range: both ends are live top-level messages of the source
@@ -302,12 +303,18 @@ async function resolveRange(
   input: { firstMessageId: string; lastMessageId: string; excludedMessageIds?: string[] },
   options: { rootId?: string; movedIds?: string[] } = {},
 ): Promise<Range> {
-  const ends = await db
+  const endIds = [...new Set([input.firstMessageId, input.lastMessageId])];
+  const endBound = messageIdPartitionBounds(endIds);
+  let ends = await db
     .select()
     .from(messages)
-    .where(
-      and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set([input.firstMessageId, input.lastMessageId])])),
-    );
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, endIds), endBound));
+  if (endBound && ends.length < endIds.length) {
+    ends = await db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, endIds)));
+  }
   const moved = new Set(options.movedIds ?? []);
   const ok = (m: Message | undefined): m is Message =>
     !!m &&
@@ -331,8 +338,8 @@ async function resolveRange(
     eq(messages.orgId, orgId),
     eq(messages.channelId, source.id),
     // Bounds read in the database: a JS Date drops the microseconds and would lose the last message.
-    sql`${messages.createdAt} >= ${createdAtOf(orgId, first.id)}`,
-    sql`${messages.createdAt} <= ${createdAtOf(orgId, last.id)}`,
+    sql`${messages.createdAt} >= ${createdAtOf(orgId, first)}`,
+    sql`${messages.createdAt} <= ${createdAtOf(orgId, last)}`,
     isNull(messages.deletedAt),
     options.rootId ? ne(messages.id, options.rootId) : undefined,
     options.movedIds?.length
@@ -508,8 +515,8 @@ export async function createThreadFromRange(
       contextChannelId: source.id,
       contextFirstMessageId: range.first.id,
       contextLastMessageId: range.last.id,
-      contextFirstAt: createdAtOf(orgId, range.first.id),
-      contextLastAt: createdAtOf(orgId, range.last.id),
+      contextFirstAt: createdAtOf(orgId, range.first),
+      contextLastAt: createdAtOf(orgId, range.last),
       contextExcludedMessageIds: range.excluded,
     });
     await recordAudit(tx, {
@@ -578,7 +585,7 @@ export async function updateThread(
     const nested = rowsOf<{ id: string }>(
       await db.execute(sql`select m.id from ${messages} m
         where m.org_id = ${orgId}::uuid and m.channel_id = ${range.source.id}::uuid
-          and m.created_at >= ${createdAtOf(orgId, range.first.id)} and m.created_at <= ${createdAtOf(orgId, range.last.id)}
+          and m.created_at >= ${createdAtOf(orgId, range.first)} and m.created_at <= ${createdAtOf(orgId, range.last)}
           and (m.thread_id is null or m.thread_id = ${root.id}::uuid) and m.deleted_at is null and m.id <> ${root.id}::uuid
           and not (m.id = any(${`{${range.excluded.join(",")}}`}::uuid[]))
           and exists (select 1 from ${messages} r where r.org_id = m.org_id and r.thread_id = m.id and r.deleted_at is null)
@@ -607,8 +614,8 @@ export async function updateThread(
               contextChannelId: range.source.id,
               contextFirstMessageId: range.first.id,
               contextLastMessageId: range.last.id,
-              contextFirstAt: createdAtOf(orgId, range.first.id),
-              contextLastAt: createdAtOf(orgId, range.last.id),
+              contextFirstAt: createdAtOf(orgId, range.first),
+              contextLastAt: createdAtOf(orgId, range.last),
               contextExcludedMessageIds: range.excluded,
               contextMoved: false,
               contextMovedMessageIds: [],
@@ -782,6 +789,7 @@ export async function deleteThread(deps: ThreadDeps, actorId: string, orgId: str
       and(
         eq(messages.orgId, orgId),
         eq(messages.threadId, root.id),
+        messageTimeFloorBound(root.createdAt),
         isNull(messages.deletedAt),
         row.contextMovedMessageIds.length > 0
           ? sql`not (${messages.id} = any(${`{${row.contextMovedMessageIds.join(",")}}`}::uuid[]))`
@@ -796,7 +804,7 @@ export async function deleteThread(deps: ThreadDeps, actorId: string, orgId: str
     await tx
       .update(messages)
       .set({ deletedAt: new Date() })
-      .where(and(eq(messages.id, root.id), eq(messages.orgId, orgId)));
+      .where(and(eq(messages.orgId, orgId), messageAt(root.id, root.createdAt)));
     await tx.delete(threads).where(eq(threads.id, row.id));
     await recordAudit(tx, {
       orgId,

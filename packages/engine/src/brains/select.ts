@@ -70,6 +70,7 @@ import {
 import { onHouseAi } from "../house-ai";
 import type { MachineStatus } from "../machine-hub";
 import { loadMachineForRun, pausedMessage } from "../machines";
+import { messageIdPartitionBounds } from "../message-partition";
 import { missionTurnFor } from "../missions-engine";
 import { getMembership } from "../organizations";
 import { accountServes, accountServesSql, ownSignInServes } from "../plan-access";
@@ -2343,7 +2344,13 @@ async function panelSessionRoot(db: Executor, run: { orgId: string; threadRootId
   const [row] = await db
     .select({ meta: schema.messages.meta })
     .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.threadRootId)))
+    .where(
+      and(
+        eq(schema.messages.orgId, run.orgId),
+        eq(schema.messages.id, run.threadRootId),
+        messageIdPartitionBounds(run.threadRootId),
+      ),
+    )
     .limit(1);
   return isPanelSession(row?.meta as Record<string, unknown> | null | undefined);
 }

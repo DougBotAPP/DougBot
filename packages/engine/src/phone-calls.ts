@@ -11,6 +11,7 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated, publishPhoneCall, publishPhoneCallerId } from "./events";
+import { messageIdPartitionBounds } from "./message-partition";
 import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { issuePhoneRelayTicket, resolvePhoneRelayWsUrl } from "./phone-call-relay";
@@ -1976,7 +1977,13 @@ async function applyPhoneCallReport(
     ? await deps.db
         .select({ hop: schema.messages.hop, stretchId: schema.messages.stretchId })
         .from(schema.messages)
-        .where(and(eq(schema.messages.orgId, call.orgId), eq(schema.messages.id, call.triggerMessageId)))
+        .where(
+          and(
+            eq(schema.messages.orgId, call.orgId),
+            eq(schema.messages.id, call.triggerMessageId),
+            messageIdPartitionBounds(call.triggerMessageId),
+          ),
+        )
     : [];
   const delivered = await deps.db.transaction((tx) =>
     deliverNotice(tx, {

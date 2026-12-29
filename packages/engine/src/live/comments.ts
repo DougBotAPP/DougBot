@@ -3,6 +3,8 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } f
 import { requireChannelAccess } from "../channels";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { publishChannelEvent } from "../events";
+import { messageIdPartitionBounds } from "../message-partition";
+import { messageAt } from "../message-place";
 import { can } from "../organizations";
 import { closedRefusal } from "../standing";
 import { fileOfConversation, liveRefOf } from "./conversation";
@@ -96,13 +98,20 @@ export async function settleRunComments(
   const tools = file ? EDIT_TOOLS[file.kind] : undefined;
   if (!file || file.deletedAt || !tools) return [];
   const rows = await deps.db
-    .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId, meta: messages.meta })
+    .select({
+      id: messages.id,
+      createdAt: messages.createdAt,
+      channelId: messages.channelId,
+      threadId: messages.threadId,
+      meta: messages.meta,
+    })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         inArray(messages.id, ids),
+        messageIdPartitionBounds(ids),
         isNull(messages.deletedAt),
         sql`${messages.meta}->'comment'->>'state' = 'open'`,
       ),
@@ -131,7 +140,7 @@ export async function settleRunComments(
   };
   const closed: string[] = [];
   for (const row of open) {
-    if (await writeComment(deps.db, run.orgId, row.id, done, "open")) {
+    if (await writeComment(deps.db, run.orgId, row.id, done, "open", row.createdAt)) {
       closed.push(row.id);
       await announce(deps.pubsub, row, done);
     }
@@ -146,14 +155,18 @@ async function writeComment(
   messageId: string,
   comment: FileComment,
   from: FileCommentState | null,
+  createdAt?: Date,
 ): Promise<boolean> {
+  const target = createdAt
+    ? messageAt(messageId, createdAt)
+    : and(eq(messages.id, messageId), messageIdPartitionBounds(messageId));
   const changed = await db
     .update(messages)
     .set({ meta: sql`jsonb_set(${messages.meta}, '{comment}', ${JSON.stringify(comment)}::jsonb, true)` })
     .where(
       and(
         eq(messages.orgId, orgId),
-        eq(messages.id, messageId),
+        target,
         isNull(messages.deletedAt),
         from
           ? sql`${messages.meta}->'comment'->>'state' = ${from}`
@@ -176,9 +189,22 @@ export async function setFileComment(
   state: FileCommentState,
 ): Promise<FileComment> {
   const [row] = await deps.db
-    .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId, meta: messages.meta })
+    .select({
+      id: messages.id,
+      createdAt: messages.createdAt,
+      channelId: messages.channelId,
+      threadId: messages.threadId,
+      meta: messages.meta,
+    })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), isNull(messages.deletedAt)));
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.id, messageId),
+        messageIdPartitionBounds(messageId),
+        isNull(messages.deletedAt),
+      ),
+    );
   if (!row || !fileCommentOf(row.meta)) throw new NotFoundError("Comment not found", "comment.not_found");
   // Reading the conversation is reading the file (ADR 0199 §2); writing there is the workspace's `post`.
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, row.channelId).catch((error: unknown) => {
@@ -195,6 +221,7 @@ export async function setFileComment(
     state === "done"
       ? { state: "done", doneAt: new Date().toISOString(), doneBy: { type: "person", id: userId } }
       : { state: "open" };
-  if (await writeComment(deps.db, orgId, row.id, comment, null)) await announce(deps.pubsub, row, comment);
+  if (await writeComment(deps.db, orgId, row.id, comment, null, row.createdAt))
+    await announce(deps.pubsub, row, comment);
   return comment;
 }
