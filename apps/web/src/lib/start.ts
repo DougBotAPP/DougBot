@@ -7,12 +7,34 @@ import { STORAGE_KEYS, storage } from "./storage";
 
 type Places = Record<string, string>;
 
-function readPlaces(): Places {
+const EMPTY_PLACES: Readonly<Places> = Object.freeze({});
+let cachedPlaces: { raw: string; value: Readonly<Places> } | null = null;
+
+function readRawPlaces(): string | null {
   try {
-    const raw = JSON.parse(storage.get(STORAGE_KEYS.lastPlace) ?? "{}") as unknown;
-    return raw && typeof raw === "object" ? (raw as Places) : {};
+    if (localStorage.length === 0) return null;
   } catch {
-    return {};
+    return null;
+  }
+  return storage.get(STORAGE_KEYS.lastPlace);
+}
+
+function readPlaces(): Readonly<Places> {
+  const raw = readRawPlaces();
+  if (raw === null) {
+    cachedPlaces = null;
+    return EMPTY_PLACES;
+  }
+  if (cachedPlaces && cachedPlaces.raw === raw) return cachedPlaces.value;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    const value: Readonly<Places> =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Places) : EMPTY_PLACES;
+    cachedPlaces = { raw, value };
+    return value;
+  } catch {
+    cachedPlaces = { raw, value: EMPTY_PLACES };
+    return EMPTY_PLACES;
   }
 }
 
@@ -22,12 +44,19 @@ export const isPlace = (orgId: string, path: string) =>
 
 /** The last page shown in this workspace, or null. */
 export function lastPlace(orgId: string): string | null {
-  const path = readPlaces()[orgId];
+  const places = readPlaces();
+  const path = Object.hasOwn(places, orgId) ? places[orgId] : undefined;
   return typeof path === "string" && isPlace(orgId, path) ? path : null;
 }
 
 export function rememberPlace(orgId: string, path: string) {
-  if (isPlace(orgId, path)) storage.set(STORAGE_KEYS.lastPlace, JSON.stringify({ ...readPlaces(), [orgId]: path }));
+  if (!isPlace(orgId, path)) return;
+  const places = readPlaces();
+  if (Object.hasOwn(places, orgId) && places[orgId] === path) return;
+  const next: Places = { ...places, [orgId]: path };
+  const raw = JSON.stringify(next);
+  storage.set(STORAGE_KEYS.lastPlace, raw);
+  cachedPlaces = { raw, value: next };
 }
 
 /** The channel a workspace path shows (`/org/{orgId}/c/{channelId}`), if any. */

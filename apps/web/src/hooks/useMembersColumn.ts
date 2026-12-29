@@ -1,5 +1,5 @@
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { COMPACT_QUERY, DESKTOP_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -20,9 +20,13 @@ export function useSideColumn(prefix: string, sheetQuery: string, openQuery: str
   const compact = useMediaQuery(sheetQuery);
   const desktop = useMediaQuery(openQuery);
   const key = `${prefix}.${me.user.id}.${org.id}`;
-  // The key in the state: another workspace or person reads its own choice.
+  // The key in the state: another workspace or person reads its own choice once and syncs state on key change.
   const [saved, setSaved] = useState(() => ({ key, value: storage.get(key) }));
-  const value = saved.key === key ? saved.value : storage.get(key);
+  let value = saved.value;
+  if (saved.key !== key) {
+    value = storage.get(key);
+    setSaved({ key, value });
+  }
   const byDefault = desktop && (opensByDefault ?? !isPersonal(org));
   const column = !compact && (value === null ? byDefault : value === "1");
   const [sheet, setSheet] = useState(false);
@@ -33,7 +37,10 @@ export function useSideColumn(prefix: string, sheetQuery: string, openQuery: str
     setSaved({ key, value: next });
   }, [compact, column, key]);
   const closeSheet = useCallback(() => setSheet(false), []);
-  return { open: compact ? sheet : column, column, sheet: compact && sheet, toggle, closeSheet, compact };
+  return useMemo(
+    () => ({ open: compact ? sheet : column, column, sheet: compact && sheet, toggle, closeSheet, compact }),
+    [compact, sheet, column, toggle, closeSheet],
+  );
 }
 
 /**
