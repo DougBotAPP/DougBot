@@ -662,5 +662,5 @@ export function frameCsp(libBaseUrl: string): string {
 /** `/_doug/lib/<file>`, the same on an app's address and on the workspace's, whose previews use it. */
 export function serveAppLibrary(c: Context, path: string): Response | null {
   const name = path.slice(path.indexOf(APP_LIB_PATH) + APP_LIB_PATH.length + 1);
-  return appLibrary(name, c.req.header("accept-encoding") ?? null);
+  return appLibrary(name, c.req.header("accept-encoding") ?? null, c.req.header("if-none-match") ?? null);
 }

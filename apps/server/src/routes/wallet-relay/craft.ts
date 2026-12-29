@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { BUNDLED_DOUG_TEAM_TEXTS_ENC, dougTeamTextsSource, isSealedBundle, noteCraftUnlock } from "@dougbot/engine";
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
+import { matchesIfNoneMatch } from "../../http/etag";
 import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
 
 /**
@@ -49,8 +50,8 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
    */
   app.get("/craft/bundle", async (c) => {
     const installation = c.get("installation").id;
-    const bytes = deps.config.DOUG_CRAFT_RELAY_KEY ? await sealed() : null;
-    if (!bytes) return relayError(c, 404, "craft_unavailable", "This relay doesn't serve the house craft");
+    if (!deps.config.DOUG_CRAFT_RELAY_KEY)
+      return relayError(c, 404, "craft_unavailable", "This relay doesn't serve the house craft");
     const taken = await deps.rateLimiter.consume(
       `wallet-relay:craft-bundle:${installation}`,
       WALLET_RELAY_CRAFT_BUNDLE_LIMIT,
@@ -63,13 +64,19 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
       });
       return limited(c, total.resetAt);
     }
+    const bundle = await sealed();
+    if (!bundle) return relayError(c, 404, "craft_unavailable", "This relay doesn't serve the house craft");
+    c.header("cache-control", "no-store");
+    c.header("etag", bundle.etag);
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), bundle.etag)) {
+      return c.body(null, 304);
+    }
     deps.log?.info("wallet relay: house craft bundle sent", {
       installationId: installation,
-      bytes: bytes.byteLength,
+      bytes: bundle.bytes.byteLength,
       ip: requestLimitIp(c.req.raw.headers, deps.trustedProxies),
     });
-    c.header("cache-control", "no-store");
-    return c.body(new Uint8Array(bytes), 200, { "content-type": "application/octet-stream" });
+    return c.body(bundle.bytes, 200, { "content-type": "application/octet-stream" });
   });
 
   app.post("/craft/unlock", async (c) => {
@@ -100,30 +107,48 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
  * dougbot.app reads its own texts from a plain file, so without the second every server asking was refused. Read again
  * only when it changed on disk; null when there is none, or when `DOUG_TEAM_TEXTS` is `off`.
  */
+interface SealedBundle {
+  bytes: Uint8Array<ArrayBuffer>;
+  etag: string;
+}
+
+/** How long a `stat` check is trusted before re-statting the bundle on disk. */
+const STAT_CACHE_TTL_MS = 5_000;
+
 function sealedBundleReader(configured: string | undefined, bundled = BUNDLED_DOUG_TEAM_TEXTS_ENC) {
   const own = dougTeamTextsSource(configured);
   const readers = own ? [...new Set([own, bundled])].map(sealedFileReader) : [];
-  return async (): Promise<Uint8Array | null> => {
+  return async (): Promise<SealedBundle | null> => {
     for (const read of readers) {
-      const bytes = await read();
-      if (bytes) return bytes;
+      const bundle = await read();
+      if (bundle) return bundle;
     }
     return null;
   };
 }
 
 function sealedFileReader(path: string) {
-  let cached: { mtimeMs: number; size: number; bytes: Uint8Array | null } | null = null;
-  return async (): Promise<Uint8Array | null> => {
+  let cached: { checkedAt: number; mtimeMs: number; size: number; bundle: SealedBundle | null } | null = null;
+  return async (): Promise<SealedBundle | null> => {
     if (/^https:\/\//i.test(path)) return null;
+    const now = Date.now();
+    if (cached && now - cached.checkedAt < STAT_CACHE_TTL_MS) return cached.bundle;
     try {
       const info = await stat(path);
       if (!info.isFile()) return null;
-      if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.bytes;
-      const read = new Uint8Array(await readFile(path));
-      cached = { mtimeMs: info.mtimeMs, size: info.size, bytes: isSealedBundle(read) ? read : null };
-      return cached.bytes;
+      if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+        cached.checkedAt = now;
+        return cached.bundle;
+      }
+      const buf = await readFile(path);
+      const read = new Uint8Array(buf.buffer as ArrayBuffer, buf.byteOffset, buf.byteLength);
+      const bundle = isSealedBundle(read)
+        ? { bytes: read, etag: `"${new Bun.CryptoHasher("sha256").update(read).digest("hex").slice(0, 16)}"` }
+        : null;
+      cached = { checkedAt: now, mtimeMs: info.mtimeMs, size: info.size, bundle };
+      return bundle;
     } catch {
+      cached = null;
       return null;
     }
   };

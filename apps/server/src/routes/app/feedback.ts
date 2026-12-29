@@ -1,3 +1,4 @@
+import { and, eq, gt, schema } from "@dougbot/db";
 import {
   attachFeedbackFiles,
   attachmentDisposition,
@@ -20,6 +21,7 @@ import {
   NotFoundError,
   queueFeedback,
   sendRelayedFeedback,
+  sha256,
   sniffFeedbackFile,
   storeFeedbackFile,
   TooManyError,
@@ -30,6 +32,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../../http/client-ip";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/etag";
 import { version } from "../../version";
 import {
   type AppDeps,
@@ -307,16 +310,37 @@ export function registerFeedbackFiles(api: OpenAPIHono, deps: AppDeps) {
     const from = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     if (!(await deps.adapters.rateLimiter.consume(`feedback-open:${from}`, OPENS_PER_MINUTE)).allowed)
       return apiError(c, 429, "rate_limited", "Slow down");
-    const file = await feedbackFileByToken({ db: deps.db, blobs: deps.adapters.platformBlobs }, c.req.param("token"));
+    const token = c.req.param("token");
+    if (!/^[\w-]{20,100}$/.test(token)) return apiError(c, 404, "not_found", "Not found");
+    const tokenHash = sha256(token);
+    const etag = `"fb-${tokenHash.slice(0, 16)}"`;
+    const cacheControl = "private, max-age=31536000, immutable";
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      const [row] = await deps.db
+        .select({ id: schema.feedbackFiles.id })
+        .from(schema.feedbackFiles)
+        .where(and(eq(schema.feedbackFiles.tokenHash, tokenHash), gt(schema.feedbackFiles.expiresAt, new Date())));
+      if (!row) return apiError(c, 404, "not_found", "Not found");
+      return c.body(null, 304, {
+        etag,
+        "cache-control": cacheControl,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+        "referrer-policy": "no-referrer",
+      });
+    }
+    const file = await feedbackFileByToken({ db: deps.db, blobs: deps.adapters.platformBlobs }, token);
     if (!file) return apiError(c, 404, "not_found", "Not found");
-    return c.body(new Uint8Array(file.body), 200, {
+    const view = new Uint8Array(file.body.buffer as ArrayBuffer, file.body.byteOffset, file.body.byteLength);
+    return c.body(view, 200, {
       "content-type": file.contentType,
       "content-length": String(file.size),
       // An ASCII fallback beside the name as is: a header can't carry macOS's "11.43.12 PM" (a narrow no-break space).
       "content-disposition": attachmentDisposition(file.name),
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
-      "cache-control": "private, no-store",
+      etag,
+      "cache-control": cacheControl,
       "referrer-policy": "no-referrer",
     });
   });

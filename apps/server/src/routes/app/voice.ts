@@ -1,4 +1,5 @@
 import { SPEECH_KEY_PROVIDERS } from "@dougbot/adapters";
+import { and, eq, schema } from "@dougbot/db";
 import {
   acceptVoiceClip,
   dictateVoice,
@@ -6,6 +7,7 @@ import {
   MAX_MESSAGE_LENGTH,
   NotFoundError,
   pinnedOwner,
+  requireChannelAccess,
   requirePermission,
   type SpeechSettings,
   ValidationError,
@@ -20,6 +22,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/etag";
 import {
   type AppDeps,
   body,
@@ -61,10 +64,14 @@ const Review = z.object({
     .max(40),
 });
 
-function audioResponse(c: Context, audio: Uint8Array, contentType: string) {
+const VOICE_CACHE_CONTROL = "private, max-age=300";
+const DAY_MS = 24 * 3600_000;
+
+function audioResponse(c: Context, audio: Uint8Array, contentType: string, etag: string) {
   return rangedResponse(audio, c.req.header("range"), {
     "content-type": contentType,
-    "cache-control": "private, max-age=300",
+    etag,
+    "cache-control": VOICE_CACHE_CONTROL,
     "x-content-type-options": "nosniff",
   });
 }
@@ -308,11 +315,22 @@ export function voiceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requirePermission(deps.db, userId, orgId, "read");
       const v = deps.extras?.voice;
-      const allowed = Boolean(v) && (await voiceOn(voice(), orgId)) && (await voiceAllowed(voice(), userId, orgId));
+      if (!v) {
+        await requirePermission(deps.db, userId, orgId, "read");
+        return c.json({ allowed: false }, 200);
+      }
+      const [perm, on, permitted] = await Promise.allSettled([
+        requirePermission(deps.db, userId, orgId, "read"),
+        voiceOn(v, orgId),
+        voiceAllowed(v, userId, orgId),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (on.status === "rejected") throw on.reason;
+      if (permitted.status === "rejected") throw permitted.reason;
+      const allowed = on.value && permitted.value;
       // The app asks just before recording: a server of one's own that loads its model on demand starts now.
-      if (allowed) for (const engine of voice().engines()) engine.warm?.(orgId);
+      if (allowed) for (const engine of v.engines()) engine.warm?.(orgId);
       return c.json({ allowed }, 200);
     },
   );
@@ -326,6 +344,7 @@ export function voiceRoutes(deps: AppDeps) {
         200: { description: "The audio" },
         206: { description: "Part of the audio" },
         302: { description: "A short-lived link to the audio" },
+        304: { description: "Not modified" },
         410: errorResponse("Past its retention (`voice.expired`): the message stays, the audio is gone"),
         416: { description: "Range not satisfiable" },
         ...errors,
@@ -333,10 +352,36 @@ export function voiceRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, clipId } = c.req.valid("param");
-      const audio = await voiceClipAudio(voice(), c.get("user").id, orgId, clipId);
+      const userId = c.get("user").id;
+      const etag = `"voice-${clipId}"`;
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+        const v = voice();
+        const [clip] = await deps.db
+          .select({
+            channelId: schema.voiceClips.channelId,
+            status: schema.voiceClips.status,
+            createdAt: schema.voiceClips.createdAt,
+            audioDeletedAt: schema.voiceClips.audioDeletedAt,
+          })
+          .from(schema.voiceClips)
+          .where(and(eq(schema.voiceClips.id, clipId), eq(schema.voiceClips.orgId, orgId)));
+        if (!clip || clip.status === "dropped") throw new NotFoundError();
+        await requireChannelAccess(deps.db, userId, orgId, clip.channelId);
+        const expired =
+          Boolean(clip.audioDeletedAt) ||
+          (clip.status !== "pending" &&
+            v.retentionDays > 0 &&
+            clip.createdAt.getTime() + v.retentionDays * DAY_MS <= Date.now());
+        if (expired) return apiError(c, 410, "voice.expired", "This recording is no longer kept");
+        return new Response(null, {
+          status: 304,
+          headers: { etag, "cache-control": VOICE_CACHE_CONTROL, "x-content-type-options": "nosniff" },
+        });
+      }
+      const audio = await voiceClipAudio(voice(), userId, orgId, clipId);
       if ("expired" in audio) return apiError(c, 410, "voice.expired", "This recording is no longer kept");
       if ("url" in audio) return c.redirect(audio.url, 302);
-      return audioResponse(c, audio.body, audio.contentType);
+      return audioResponse(c, audio.body, audio.contentType, etag);
     },
   );
 

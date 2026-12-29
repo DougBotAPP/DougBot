@@ -1,3 +1,4 @@
+import { and, eq, schema } from "@dougbot/db";
 import {
   CALL_ABOUT_MAX,
   CALL_TARGETS,
@@ -15,6 +16,7 @@ import {
   renameSession,
   reopenSession,
   requestPhoneCall,
+  requireChannelAccess,
   SESSION_TITLE_MAX,
   saveMyPhoneNumber,
   sessionMessages,
@@ -26,6 +28,7 @@ import {
 import { z } from "@hono/zod-openapi";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/etag";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { Message } from "./schemas";
 
@@ -534,15 +537,35 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       responses: {
         200: { description: "Audio recording stream" },
         206: { description: "Partial audio recording stream" },
+        304: { description: "Not modified" },
         ...errors,
       },
     },
     async (c) => {
       const { orgId, callId } = c.req.valid("param");
-      const { bytes, contentType } = await phoneCallRecording(phone(), c.get("user").id, orgId, callId);
+      const userId = c.get("user").id;
+      const etag = `"call-rec-${callId}"`;
+      const cacheControl = "private, max-age=31536000, immutable";
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+        // Verify auth and existence without reading the multi-MB audio blob from storage.
+        const p = phone();
+        const [call] = await db
+          .select({ channelId: schema.phoneCalls.channelId, recordingBlobKey: schema.phoneCalls.recordingBlobKey })
+          .from(schema.phoneCalls)
+          .where(and(eq(schema.phoneCalls.orgId, orgId), eq(schema.phoneCalls.id, callId)));
+        if (!call) throw new NotFoundError("Call not found");
+        await requireChannelAccess(db, userId, orgId, call.channelId);
+        if (!call.recordingBlobKey || !p.blobs) throw new NotFoundError("Recording not found");
+        return new Response(null, {
+          status: 304,
+          headers: { etag, "cache-control": cacheControl, "x-content-type-options": "nosniff" },
+        });
+      }
+      const { bytes, contentType } = await phoneCallRecording(phone(), userId, orgId, callId);
       return rangedResponse(bytes, c.req.header("range"), {
         "content-type": contentType,
-        "cache-control": "private, max-age=300",
+        etag,
+        "cache-control": cacheControl,
         "x-content-type-options": "nosniff",
       });
     },

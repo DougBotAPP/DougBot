@@ -3,6 +3,7 @@ import type { Config } from "@dougbot/config";
 import { LOCAL_CLIENT_HOSTS, LOCAL_CLIENT_ID, LOOPBACK_OAUTH_REDIRECT, oauthRedirectUri } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { matchesIfNoneMatch } from "./http/etag";
 
 export { APP_LINK_PATHS, APP_LINK_WEB_QUERIES };
 
@@ -54,15 +55,33 @@ export function androidAssetLinks(config: Pick<Config, "ANDROID_APP_PACKAGE" | "
   }));
 }
 
+const APP_LINKS_CACHE_CONTROL = "public, max-age=3600";
+
+/** Pre-serializes a static JSON document once at boot and serves it with `ETag`, `304`, and `Cache-Control`. */
+function staticJsonHandler(data: unknown): (c: Context) => Response {
+  const body = JSON.stringify(data);
+  const etag = `"${new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 16)}"`;
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": APP_LINKS_CACHE_CONTROL,
+    etag,
+  };
+  const notModified = { "cache-control": APP_LINKS_CACHE_CONTROL, etag };
+  return (c) =>
+    matchesIfNoneMatch(c.req.header("if-none-match"), etag)
+      ? c.body(null, 304, notModified)
+      : c.body(body, 200, headers);
+}
+
+const notFoundHandler = (c: Context) => c.text("Not found", 404);
+
 /**
  * Serves both files as JSON with no redirect, as both platforms require: Apple's at `/.well-known/` and at the root
  * (where older iOS versions look).
  */
 export function registerAppLinks(app: OpenAPIHono, config: Config) {
-  const apple = (c: Context) => {
-    const body = appleAppSiteAssociation(config);
-    return body ? c.json(body) : c.text("Not found", 404);
-  };
+  const appleBody = appleAppSiteAssociation(config);
+  const apple = appleBody ? staticJsonHandler(appleBody) : notFoundHandler;
   app.get("/.well-known/apple-app-site-association", apple);
   app.get("/apple-app-site-association", apple);
   // OAuth Client ID Metadata Document: our client to servers that take one instead of a registration
@@ -76,16 +95,20 @@ export function registerAppLinks(app: OpenAPIHono, config: Config) {
     response_types: ["code"],
     token_endpoint_auth_method: "none",
   });
-  app.get(CIMD_PATH, (c) => {
-    const origin = new URL(config.PUBLIC_URL).origin;
-    return c.json(client(`${origin}${CIMD_PATH}`, [oauthRedirectUri(origin)]));
-  });
+  const publicOrigin = config.PUBLIC_URL ? new URL(config.PUBLIC_URL).origin : null;
+  const cimd = publicOrigin
+    ? staticJsonHandler(client(`${publicOrigin}${CIMD_PATH}`, [oauthRedirectUri(publicOrigin)]))
+    : (c: Context) => {
+        const origin = new URL(config.PUBLIC_URL).origin;
+        return c.json(client(`${origin}${CIMD_PATH}`, [oauthRedirectUri(origin)]));
+      };
+  app.get(CIMD_PATH, cimd);
   // The client of every DougBot on a person's own computer, which no authorization server can reach: published by
   // DougBot's site alone, the address it names. No port: any is taken on a loopback address (RFC 8252 §7.3).
   const local = new URL(LOCAL_CLIENT_ID);
-  app.get(local.pathname, (c) =>
-    new URL(config.PUBLIC_URL).origin === local.origin
-      ? c.json({
+  const localHandler =
+    publicOrigin === local.origin
+      ? staticJsonHandler({
           ...client(LOCAL_CLIENT_ID, [
             ...LOCAL_CLIENT_HOSTS.map((host) => oauthRedirectUri(`http://${host}`)),
             // Where a server only its own network reaches ends its sign-in: the person pastes the address back.
@@ -93,10 +116,8 @@ export function registerAppLinks(app: OpenAPIHono, config: Config) {
           ]),
           application_type: "native",
         })
-      : c.text("Not found", 404),
-  );
-  app.get("/.well-known/assetlinks.json", (c) => {
-    const body = androidAssetLinks(config);
-    return body ? c.json(body) : c.text("Not found", 404);
-  });
+      : notFoundHandler;
+  app.get(local.pathname, localHandler);
+  const androidBody = androidAssetLinks(config);
+  app.get("/.well-known/assetlinks.json", androidBody ? staticJsonHandler(androidBody) : notFoundHandler);
 }

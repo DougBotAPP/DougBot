@@ -298,7 +298,9 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
     message(socket: VoiceSocket, raw: string | Buffer) {
       // A take over carries PCM frames; the voices' frames are JSON text both ways, anything else isn't their shape.
       if (socket.data.mode === "phone")
-        return socket.data.phone?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+        return socket.data.phone?.message(
+          typeof raw === "string" ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+        );
       if (typeof raw === "string") socket.data.pipe?.message(raw);
     },
     close(socket: VoiceSocket) {

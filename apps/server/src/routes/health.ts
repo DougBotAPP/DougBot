@@ -72,27 +72,44 @@ export function createMemoryHealth(
 
 const defaultMemoryHealth = createMemoryHealth();
 
-async function healthOf(deps: HealthDeps) {
-  const database = await deps
-    .pingDatabase()
-    .then(() => "ok" as const)
-    .catch(() => "unreachable" as const);
-  const draining = deps.draining?.() === true;
-  const restart = deps.restart?.() ?? null;
-  return {
-    status: draining ? ("draining" as const) : database === "ok" ? ("ok" as const) : ("degraded" as const),
-    version: deps.version,
-    secondBrain: (deps.memoryHealth ?? defaultMemoryHealth)(),
-    edition: deps.edition,
-    database,
-    modules: deps.modules,
-    ...(restart ? { restart } : {}),
+/**
+ * Single-flight database ping coalescing per health endpoint: concurrent `/api/health` probes share one in-flight
+ * `pingDatabase()` promise (cleared as soon as it settles, so sequential checks have zero staleness).
+ */
+function createHealthReader(deps: HealthDeps) {
+  let inflightPing: Promise<"ok" | "unreachable"> | null = null;
+  const ping = () => {
+    if (!inflightPing) {
+      inflightPing = deps
+        .pingDatabase()
+        .then(() => "ok" as const)
+        .catch(() => "unreachable" as const)
+        .finally(() => {
+          inflightPing = null;
+        });
+    }
+    return inflightPing;
+  };
+  return async () => {
+    const database = await ping();
+    const draining = deps.draining?.() === true;
+    const restart = deps.restart?.() ?? null;
+    return {
+      status: draining ? ("draining" as const) : database === "ok" ? ("ok" as const) : ("degraded" as const),
+      version: deps.version,
+      secondBrain: (deps.memoryHealth ?? defaultMemoryHealth)(),
+      edition: deps.edition,
+      database,
+      modules: deps.modules,
+      ...(restart ? { restart } : {}),
+    };
   };
 }
 
 export function registerHealth(app: OpenAPIHono, deps: HealthDeps) {
+  const readHealth = createHealthReader(deps);
   app.openapi(route, async (c) => {
-    const body = await healthOf(deps);
+    const body = await readHealth();
     return body.status === "ok" ? c.json(body, 200) : c.json(body, 503);
   });
 }
@@ -102,9 +119,10 @@ export function registerHealth(app: OpenAPIHono, deps: HealthDeps) {
  * health check, and a 404 for anything else.
  */
 export function workerHealth(deps: HealthDeps) {
+  const readHealth = createHealthReader(deps);
   return async (req: Request) => {
     if (new URL(req.url).pathname !== "/api/health") return new Response("Not found\n", { status: 404 });
-    const body = await healthOf(deps);
+    const body = await readHealth();
     return Response.json(body, { status: body.status === "ok" ? 200 : 503 });
   };
 }

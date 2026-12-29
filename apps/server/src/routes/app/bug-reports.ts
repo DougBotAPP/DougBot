@@ -116,11 +116,14 @@ export function bugReportRoutes(deps: AppDeps) {
     async (c) => {
       const found = desk();
       const userId = c.get("user").id;
-      const view = await bugReportDeskView(db, found, userId);
+      const speech = deps.extras?.voice;
+      const [view, voice] = await Promise.all([
+        bugReportDeskView(db, found, userId),
+        speech ? voiceOn(speech, found.orgId) : Promise.resolve(false),
+      ]);
       if (!view) throw new NotFoundError("This server takes no bug reports");
       if (view.member) await touchBugReporter(db, found, userId);
-      const speech = deps.extras?.voice;
-      return c.json({ ...view, voice: speech ? await voiceOn(speech, found.orgId) : false }, 200);
+      return c.json({ ...view, voice }, 200);
     },
   );
 
@@ -243,8 +246,8 @@ export function bugReportRoutes(deps: AppDeps) {
       if (!(await getMembership(db, userId, found.orgId))) {
         throw new ForbiddenError("Bug reports here are by invitation", "bug_report.invite_only");
       }
-      await touchBugReporter(db, found, userId);
-      return c.json({ peers: await bugDeskNow(db, found, userId) }, 200);
+      const [, peers] = await Promise.all([touchBugReporter(db, found, userId), bugDeskNow(db, found, userId)]);
+      return c.json({ peers }, 200);
     },
   );
 

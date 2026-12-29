@@ -213,11 +213,11 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
   // DougBot's own servers offer the form nowhere (no route, no page), except the one that shows the landing.
   if (isAgentesCloud(config.PUBLIC_URL) && !landingPageOn(config)) return;
   const { rateLimiter, humanCheck } = deps.adapters;
+  const origins = allowedOrigins(config);
 
   api.openapi(join, async (c) => {
     const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
+    if (!origin || !origins.has(origin)) return apiError(c, 403, "bad_origin", "Cross-origin request refused");
     const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
     if (!(await rateLimiter.consume(`company-request:${ip}`, JOIN_PER_IP)).allowed)
       return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
@@ -234,21 +234,24 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
     // A mistyped form answers its 400 first, spending nothing of the address's day.
     checkCompanyRequest(input);
     const email = companyRequestEmail(input.email);
-    if (email && !(await rateLimiter.consume(companyEmailLimitKey(email), ADDRESS_EMAILS)).allowed)
-      return c.json({ ok: true as const }, 202);
-    const ownerUserId = await pinnedOwner(deps.db);
+    const [emailLimit, ownerUserId] = await Promise.all([
+      email ? rateLimiter.consume(companyEmailLimitKey(email), ADDRESS_EMAILS) : Promise.resolve({ allowed: true }),
+      pinnedOwner(deps.db),
+    ]);
+    if (!emailLimit.allowed) return c.json({ ok: true as const }, 202);
     await joinCompanyRequests(deps.db, input, notifyOf(deps, ownerUserId));
     return c.json({ ok: true as const }, 202);
   });
 
   api.openapi(confirm, async (c) => {
     const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
+    if (!origin || !origins.has(origin)) return apiError(c, 403, "bad_origin", "Cross-origin request refused");
     const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
-    if (!(await rateLimiter.consume(`company-request-confirm:${ip}`, CONFIRM_PER_IP)).allowed)
-      return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
-    const ownerUserId = await pinnedOwner(deps.db);
+    const [limit, ownerUserId] = await Promise.all([
+      rateLimiter.consume(`company-request-confirm:${ip}`, CONFIRM_PER_IP),
+      pinnedOwner(deps.db),
+    ]);
+    if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
     const result = await confirmCompanyRequest(deps.db, c.req.valid("json").token, notifyOf(deps, ownerUserId));
     if (!result.confirmed)
       return apiError(c, 400, "invalid_token", "This link is unknown or expired. Send the form again for a new one.");
@@ -257,8 +260,7 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
 
   api.openapi(erase, async (c) => {
     const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
+    if (!origin || !origins.has(origin)) return apiError(c, 403, "bad_origin", "Cross-origin request refused");
     const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
     if (!(await rateLimiter.consume(`company-request-delete:${ip}`, CONFIRM_PER_IP)).allowed)
       return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
@@ -296,9 +298,9 @@ export function companyRequestRoutes(deps: AppDeps) {
   app.use("/companies/*", requireSession(deps.auth));
 
   const guard = async (userId: string) => {
+    if (isAgentesCloud(config.PUBLIC_URL)) return false;
     const owner = await pinnedOwner(db);
-    if (!owner || owner !== userId || isAgentesCloud(config.PUBLIC_URL)) return false;
-    return true;
+    return Boolean(owner && owner === userId);
   };
   const limited = async (key: string) => (await rateLimiter.consume(key, ADMIN_WRITES)).allowed;
 
