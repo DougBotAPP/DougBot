@@ -53,7 +53,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useLive, useLiveSlice } from "@/realtime/context";
+import { useLive, useLiveReceipt } from "@/realtime/context";
 import { useAgentMachineId, useAgentsMachineId } from "./computer/agent-machine";
 import "./computer-queue.css";
 
@@ -330,7 +330,7 @@ function SpillHere({ machineId }: { machineId: string }) {
 /** The waiting turns of a message's agents in their computer's line, resolved as `waitingFor` finds them. */
 function useQueueWaits(message: Message) {
   const { org } = useOrg();
-  const receipt = useLiveSlice("receipts", (r) => r[message.id]);
+  const receipt = useLiveReceipt(message.id);
   const status = receiptView(receipt).status;
   const agents = status?.kind === "queued" ? status.agents : [];
   const machineId = useAgentsMachineId(agents);
@@ -449,7 +449,7 @@ export function FanOutStrip({ message, otherwise = null }: { message: Message; o
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const receipt = useLiveSlice("receipts", (r) => r[message.id]);
+  const receipt = useLiveReceipt(message.id);
   const plain = fanOutOf(receipt);
   const open = plain?.agents.filter((a) => a.state === "working" || a.state === "inLine") ?? [];
   const machineId = useAgentMachineId(open[0]?.agentId);

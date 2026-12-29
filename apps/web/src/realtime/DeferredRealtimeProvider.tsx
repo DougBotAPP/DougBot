@@ -1,7 +1,7 @@
 import type { RealtimeConnection } from "@dougbot/client";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useAfterBoot } from "@/lib/after-boot";
-import { createBridgeStore, RealtimeContext } from "./live-context";
+import { createBridgeStore, RealtimeConnectionContext, RealtimeContext, RealtimeStreamsContext } from "./live-context";
 
 const LazyRealtimeRuntimeBridge = lazy(() => import("./context").then((m) => ({ default: m.RealtimeRuntimeBridge })));
 
@@ -37,13 +37,17 @@ export function DeferredRealtimeProvider({ orgId, children }: { orgId: string; c
   const value = useMemo(() => ({ connection, streams: bridge.store }), [connection, bridge]);
 
   return (
-    <RealtimeContext.Provider value={value}>
-      {children}
-      {ready && (
-        <Suspense fallback={null}>
-          <LazyRealtimeRuntimeBridge orgId={orgId} onAttach={bridge.attach} onConnection={setConnection} />
-        </Suspense>
-      )}
-    </RealtimeContext.Provider>
+    <RealtimeStreamsContext.Provider value={bridge.store}>
+      <RealtimeConnectionContext.Provider value={connection}>
+        <RealtimeContext.Provider value={value}>
+          {children}
+          {ready && (
+            <Suspense fallback={null}>
+              <LazyRealtimeRuntimeBridge orgId={orgId} onAttach={bridge.attach} onConnection={setConnection} />
+            </Suspense>
+          )}
+        </RealtimeContext.Provider>
+      </RealtimeConnectionContext.Provider>
+    </RealtimeStreamsContext.Provider>
   );
 }

@@ -134,9 +134,12 @@ import {
   type LiveNotice,
   type LiveSlice,
   type LiveState,
+  RealtimeConnectionContext,
   RealtimeContext,
+  RealtimeStreamsContext,
   useConnectionStatus,
   useLive,
+  useLiveReceipt,
   useLiveRun,
   useLiveSlice,
   useLiveStore,
@@ -152,8 +155,11 @@ export {
   type LiveNotice,
   type LiveSlice,
   type LiveState,
+  RealtimeConnectionContext,
+  RealtimeStreamsContext,
   useConnectionStatus,
   useLive,
+  useLiveReceipt,
   useLiveRun,
   useLiveSlice,
   useLiveStore,
@@ -206,7 +212,7 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.toolDetail !== b.toolDetail ||
     a.step !== b.step ||
     a.plan !== b.plan ||
-    a.work !== b.work ||
+    a.workVersion !== b.workVersion ||
     a.stopping !== b.stopping ||
     a.retry !== b.retry ||
     a.browserWait !== b.browserWait ||
@@ -250,8 +256,10 @@ export function createStreamsStore(
   const listeners = new Set<() => void>();
   const sliceListeners = new Map<LiveSlice, Set<() => void>>();
   const runListeners = new Map<string, Set<() => void>>();
+  const receiptListeners = new Map<string, Set<() => void>>();
   const pendingSlices = new Set<LiveSlice>();
   const pendingRuns = new Set<string>();
+  const pendingReceipts = new Set<string>();
   let pendingGlobal = false;
 
   const notify = () => {
@@ -272,6 +280,14 @@ export function createStreamsStore(
       pendingRuns.clear();
       for (const runId of runs) {
         const set = runListeners.get(runId);
+        if (set) for (const l of set) l();
+      }
+    }
+    if (pendingReceipts.size > 0) {
+      const messageIds = [...pendingReceipts];
+      pendingReceipts.clear();
+      for (const messageId of messageIds) {
+        const set = receiptListeners.get(messageId);
         if (set) for (const l of set) l();
       }
     }
@@ -313,6 +329,16 @@ export function createStreamsStore(
         }
       }
       if (structural) pendingSlices.add("streamsStructural");
+    }
+    if (next.receipts !== state.receipts) {
+      const prevReceipts = state.receipts;
+      const nextReceipts = next.receipts;
+      for (const id in nextReceipts) {
+        if (nextReceipts[id] !== prevReceipts[id]) pendingReceipts.add(id);
+      }
+      for (const id in prevReceipts) {
+        if (!(id in nextReceipts)) pendingReceipts.add(id);
+      }
     }
     pendingGlobal = true;
     state = next;
@@ -521,6 +547,20 @@ export function createStreamsStore(
         if (!cur) return;
         cur.delete(listener);
         if (cur.size === 0) runListeners.delete(runId);
+      };
+    },
+    subscribeReceipt: (messageId: string, listener: () => void) => {
+      let set = receiptListeners.get(messageId);
+      if (!set) {
+        set = new Set();
+        receiptListeners.set(messageId, set);
+      }
+      set.add(listener);
+      return () => {
+        const cur = receiptListeners.get(messageId);
+        if (!cur) return;
+        cur.delete(listener);
+        if (cur.size === 0) receiptListeners.delete(messageId);
       };
     },
   };
@@ -971,9 +1011,15 @@ export function RealtimeProvider({
   const streams = useMemo(() => createStreamsStore(), []);
   const connection = useRealtimeRuntime(orgId, createSocket, streams);
 
-  // Stable across the layout's re-renders (every navigation): only a new socket changes it.
+  // Stable across the layout's re-renders (every navigation): only a new socket changes `connection`/`value`.
   const value = useMemo(() => ({ connection, streams }), [connection, streams]);
-  return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
+  return (
+    <RealtimeStreamsContext.Provider value={streams}>
+      <RealtimeConnectionContext.Provider value={connection}>
+        <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>
+      </RealtimeConnectionContext.Provider>
+    </RealtimeStreamsContext.Provider>
+  );
 }
 
 /** Headless bridge mounted lazily inside `DeferredRealtimeProvider` once post-boot or demand arrives. */
@@ -1391,7 +1437,7 @@ export function usePrewarmHint(channelId: string, threadId: string | undefined, 
 }
 
 export function useDismissRun() {
-  return useRealtime().streams.dismiss;
+  return useLiveStore().dismiss;
 }
 
 /** What the live view shows of an agent's browser (ADR 0040 §7). */
