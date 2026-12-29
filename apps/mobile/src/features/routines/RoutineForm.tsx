@@ -106,6 +106,18 @@ import { setRoutineZone, useRoutineZone } from "./zone";
 
 const PROMPT_LIMIT = { max: FIELD_LIMITS.routinePrompt };
 
+const DAY_WORD_FMT_MAX = 32;
+const dayWordFormats = new Map<string, Intl.DateTimeFormat>();
+function dayWordFormatter(locale: string): Intl.DateTimeFormat {
+  let fmt = dayWordFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
+    if (dayWordFormats.size >= DAY_WORD_FMT_MAX) dayWordFormats.clear();
+    dayWordFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
 type Open = "agent" | "target" | "mailbox" | "folder" | null;
 
 const close = () => goBack("/routines");
@@ -322,12 +334,9 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
       { label: t("mobile.routines.when.write"), checked: false, onPress: () => setWriting(true) },
     ]);
   const capital = (word: string) => word.charAt(0).toLocaleUpperCase(i18n.language) + word.slice(1);
+  const dayFmt = dayWordFormatter(i18n.language);
   const dayWord = (ymd: string) =>
-    capital(
-      new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" }).format(
-        new Date(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))),
-      ),
-    );
+    capital(dayFmt.format(new Date(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)))));
   const monthDayWord = (day: number) =>
     day === -1 ? t("mobile.routines.when.lastDay") : t("mobile.routines.when.monthDay", { day });
   const dayValue =

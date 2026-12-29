@@ -161,9 +161,10 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   }, [asked, lab]);
   const filter = filterOf(view);
   const list = useNotifications(orgId, filter);
-  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const counts = list.data?.pages[0]?.counts;
-  const { waiting, days } = activitySections(items, filter);
+  const pages = list.data?.pages;
+  const items = useMemo(() => pages?.flatMap((p) => p.items) ?? [], [pages]);
+  const counts = pages?.[0]?.counts;
+  const { waiting, days } = useMemo(() => activitySections(items, filter), [items, filter]);
   // The same count the home's Decisões widget shows (`decisionCount`): one read, one number.
   const waitingCount = decisionCount(waiting, counts);
   useBadgeAgrees(orgId, list.data ? waitingCount : null);
@@ -177,16 +178,14 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   const said = useDecisionSearch(orgId, query, inHistory);
   const openIdeas = useMemo(() => (ideas ?? []).filter((p) => isOpen(p) && p.canDecide), [ideas]);
   const showsIdeasSection = asIs && view !== "done" && !lab && chip === "all" && openIdeas.length > 0;
-  const listed = new Set(openIdeas.map((p) => p.id));
-  const shown = decisionsFor(waiting, chip)
-    .filter(said)
-    .filter(
-      (n) =>
-        !(
-          showsIdeasSection &&
-          (n.kind === "proposal_waiting" || (n.source.proposalId && listed.has(n.source.proposalId)))
-        ),
-    );
+  const shown = useMemo(() => {
+    const listed = showsIdeasSection ? new Set(openIdeas.map((p) => p.id)) : null;
+    return decisionsFor(waiting, chip)
+      .filter(said)
+      .filter(
+        (n) => !(listed && (n.kind === "proposal_waiting" || (n.source.proposalId && listed.has(n.source.proposalId)))),
+      );
+  }, [waiting, chip, said, showsIdeasSection, openIdeas]);
   // Approved posts ready to schedule (the portal's, for who may schedule): their own rows.
   const toSchedule = useToSchedule().items;
   const pull = usePullRefresh(list.refetch);
@@ -196,6 +195,12 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   // The requests behind approval rows, by id: a row says what the agent wants to do once its request is known.
   const approvals = useApprovals(orgId).data;
   const approvalById = useMemo(() => new Map((approvals ?? []).map((a) => [a.id, a])), [approvals]);
+  // Indexed once for all decision cards instead of scanning waiting approvals per row.
+  const waitingApprovals = useWaitingApprovals();
+  const { byId: waitingApprovalById, byMessage: waitingCountByMessageId } = useMemo(
+    () => indexWaitingApprovals(waitingApprovals),
+    [waitingApprovals],
+  );
   const reduced = useReducedMotion();
   // A decision taken while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
@@ -251,7 +256,15 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
           <View style={styles.cards}>
             {shown.map((n, i) => (
               <Animated.View key={n.id} {...cardMotion}>
-                {isDeviceNotice(n.kind) ? <DeviceNoticeCard item={n} first={i === 0} /> : <DecisionView item={n} />}
+                {isDeviceNotice(n.kind) ? (
+                  <DeviceNoticeCard item={n} first={i === 0} />
+                ) : (
+                  <DecisionView
+                    item={n}
+                    approvalById={waitingApprovalById}
+                    countByMessageId={waitingCountByMessageId}
+                  />
+                )}
               </Animated.View>
             ))}
           </View>
@@ -394,13 +407,51 @@ const DECISION_ICON: Record<DecisionKind, IconName> = {
 const spends = (request: { scope?: string | null; tool?: string | null } | undefined) =>
   /spend|pay|charge|budget|billing/i.test(`${request?.scope ?? ""} ${request?.tool ?? ""}`);
 
+function indexWaitingApprovals(waitingApprovals: readonly Approval[]) {
+  const byId = new Map<string, Approval>();
+  const byMessage = new Map<string, number>();
+  for (let i = 0; i < waitingApprovals.length; i++) {
+    const a = waitingApprovals[i] as Approval;
+    byId.set(a.id, a);
+    if (a.messageId) byMessage.set(a.messageId, (byMessage.get(a.messageId) ?? 0) + 1);
+  }
+  return { byId, byMessage };
+}
+
 /**
  * One thing waiting on you, as Decisões' glass row: who asks or the kind's square, the exact request, who · where ·
  * when (or the time left), and the decision at the right: Aprovar in green where it is decided here, else the way
  * to it (Conectar, Responder, Ver) in clear glass. The whole row opens where it is decided, with the why and the rest.
  * A limit keeps its choices under the row.
  */
-function DecisionView({ item: n }: { item: AppNotification }) {
+function DecisionView({
+  item: n,
+  approvalById,
+  countByMessageId,
+}: {
+  item: AppNotification;
+  approvalById?: ReadonlyMap<string, Approval>;
+  countByMessageId?: ReadonlyMap<string, number>;
+}) {
+  if (!approvalById || !countByMessageId) return <StandaloneDecisionView item={n} />;
+  return <DecisionViewBody item={n} approvalById={approvalById} countByMessageId={countByMessageId} />;
+}
+
+function StandaloneDecisionView({ item }: { item: AppNotification }) {
+  const waitingApprovals = useWaitingApprovals();
+  const { byId, byMessage } = useMemo(() => indexWaitingApprovals(waitingApprovals), [waitingApprovals]);
+  return <DecisionViewBody item={item} approvalById={byId} countByMessageId={byMessage} />;
+}
+
+function DecisionViewBody({
+  item: n,
+  approvalById,
+  countByMessageId,
+}: {
+  item: AppNotification;
+  approvalById: ReadonlyMap<string, Approval>;
+  countByMessageId: ReadonlyMap<string, number>;
+}) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -411,10 +462,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   // A widget's alert, or an agent asking to publish a dashboard (ADR 0135): its own word, line and "Open".
   const dash = dashboardWaitingCard(n, t as unknown as (key: string, values?: Record<string, unknown>) => string);
   // A request's title in words, from the request itself (the notification keeps the tool's raw title).
-  const waitingApprovals = useWaitingApprovals();
-  const request = waitingApprovals.find((a) => a.id === n.source.approvalId);
+  const request = n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined;
   // One notification per approval card: how many on it still wait for you.
-  const onCard = request?.messageId ? waitingApprovals.filter((a) => a.messageId === request.messageId).length : 0;
+  const onCard = request?.messageId ? (countByMessageId.get(request.messageId) ?? 0) : 0;
   // Decided here when it stands for one request this person may decide; a card of several opens where they are, and
   // money going out is seen on its own screen before it is approved ("Ver", the `dec` mockup's R$ 40).
   const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 && !spends(request) ? request : null;

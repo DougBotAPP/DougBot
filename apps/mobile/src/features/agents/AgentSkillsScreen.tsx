@@ -1,16 +1,33 @@
-import { type AgentSkill, keys, useAgentSkills, useSkillAction } from "@dougbot/client";
+import { type Agent, type AgentSkill, keys, useAgentSkills, useSkillAction } from "@dougbot/client";
 import { editsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { EmptyState, GroupedFooter, GroupedList, GroupedRow, SearchField } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { searchSkills } from "../settings/logic";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useColors, useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { RetryLine } from "../shared/TeamSkyEmpty";
+
+const EMPTY_SKILLS: AgentSkill[] = [];
+const COLLATOR_MAX = 16;
+const collators = new Map<string, Intl.Collator>();
+function collatorFor(lang: string): Intl.Collator {
+  let c = collators.get(lang);
+  if (!c) {
+    c = new Intl.Collator(lang);
+    if (collators.size >= COLLATOR_MAX) collators.clear();
+    collators.set(lang, c);
+  }
+  return c;
+}
+const foldSkill = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
 /** Opens an agent's skills screen from its profile. */
 export const openAgentSkills = (agentId: string) =>
@@ -21,17 +38,9 @@ export const openAgentSkills = (agentId: string) =>
  * list on every change), or the enabled skills for read-only viewers.
  */
 export function AgentSkillsScreen({ agentId }: { agentId: string }) {
-  const { t, i18n } = useTranslation();
-  const c = useColors();
-  const orgId = useOrgId();
-  const qc = useQueryClient();
-  const failed = useErrorToast();
+  const { t } = useTranslation();
   const agent = useDirectory().agentById.get(agentId);
   const details = seesDetails(agent);
-  const skills = useAgentSkills(orgId, agentId, details);
-  const action = useSkillAction(orgId);
-  const [q, setQ] = useState("");
-  const [pending, setPending] = useState<Record<string, boolean>>({});
 
   if (!agent || !details) {
     return (
@@ -41,17 +50,52 @@ export function AgentSkillsScreen({ agentId }: { agentId: string }) {
     );
   }
 
+  return <AgentSkillsBody agentId={agentId} agent={agent} />;
+}
+
+function AgentSkillsBody({ agentId, agent }: { agentId: string; agent: Agent }) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const orgId = useOrgId();
+  const qc = useQueryClient();
+  const failed = useErrorToast();
+  const skills = useAgentSkills(orgId, agentId, true);
+  const action = useSkillAction(orgId);
+  const [q, setQ] = useState("");
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+
   const editable = editsAgent(agent) || managesAgent(agent);
   const unavailable = skills.isError && (skills.error as { status?: number } | null)?.status === 404;
-  const list = skills.data ?? [];
+  const list = skills.data ?? EMPTY_SKILLS;
   const isEnabled = (s: AgentSkill) => pending[s.id] ?? s.enabled;
-  const visible = editable ? list : list.filter((s) => s.enabled);
-  const shown = searchSkills(visible, q);
-  const sorted = editable
-    ? [...shown].sort(
-        (a, b) => Number(isEnabled(b)) - Number(isEnabled(a)) || a.name.localeCompare(b.name, i18n.language),
-      )
-    : shown;
+  const visible = useMemo(() => (editable ? list : list.filter((s) => s.enabled)), [editable, list]);
+  const prepared = useMemo(() => {
+    const ordered = editable
+      ? [...visible].sort((a, b) => collatorFor(i18n.language).compare(a.name, b.name))
+      : visible;
+    return ordered.map((skill) => ({ skill, hay: foldSkill(`${skill.name} ${skill.description}`) }));
+  }, [visible, editable, i18n.language]);
+  const sorted = useMemo(() => {
+    const needle = foldSkill(q.trim());
+    if (!editable) {
+      if (!needle) return visible;
+      const out: AgentSkill[] = [];
+      for (let i = 0; i < prepared.length; i++) {
+        const entry = prepared[i] as (typeof prepared)[number];
+        if (entry.hay.includes(needle)) out.push(entry.skill);
+      }
+      return out;
+    }
+    const on: AgentSkill[] = [];
+    const off: AgentSkill[] = [];
+    for (let i = 0; i < prepared.length; i++) {
+      const entry = prepared[i] as (typeof prepared)[number];
+      if (needle && !entry.hay.includes(needle)) continue;
+      if (pending[entry.skill.id] ?? entry.skill.enabled) on.push(entry.skill);
+      else off.push(entry.skill);
+    }
+    return on.length === 0 ? off : off.length === 0 ? on : [...on, ...off];
+  }, [prepared, editable, q, pending, visible]);
 
   const toggleSkill = (target: AgentSkill) => {
     const all = skills.data ?? [];

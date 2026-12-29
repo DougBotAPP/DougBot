@@ -70,14 +70,29 @@ function Task({ runId }: { runId: string }) {
   return null;
 }
 
+/** Isolates the 1 s clock to the state + ETA lines so the rest of the task screen stays still. */
+function LiveStateHeader({ task, state }: { task: ManagedTask; state: ReturnType<typeof rowState> }) {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  const eta = state === "working" ? estimateText(t, task, now) : null;
+  return (
+    <>
+      <StateLine task={task} state={state} now={now} />
+      {eta && (
+        <Text variant="footnote" tone="muted">
+          {eta}
+        </Text>
+      )}
+    </>
+  );
+}
+
 /** A task still on: its state moves, and who may stop it can. */
 function Live({ task }: { task: ManagedTask }) {
   const { t } = useTranslation();
   const meId = useMeId();
-  const now = useNow(1000);
   const { stopping, stop } = useStopper();
   const state = rowState(task, stopping);
-  const eta = state === "working" ? estimateText(t, task, now) : null;
   const title = taskTitle(t, task);
   const inLine = state === "stopping" ? null : linePlace(task);
   const dir = useDirectory();
@@ -88,8 +103,7 @@ function Live({ task }: { task: ManagedTask }) {
     <Page
       task={task}
       title={title}
-      state={<StateLine task={task} state={state} now={now} />}
-      eta={eta}
+      state={<LiveStateHeader task={task} state={state} />}
       working={taskState(task) === "working"}
       request={taskSubline(t, task, meId, title, nameOf)}
       steps={{ calls: task.steps, live: taskState(task) === "working" }}

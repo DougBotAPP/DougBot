@@ -22,6 +22,23 @@ import { openPost } from "./parts";
 /** How many of a day's posts show as dots before the day's list says the rest. */
 const DAY_DOTS = 3;
 
+const FMT_MAX = 32;
+const narrowWeekdayFmts = new Map<string, Intl.DateTimeFormat>();
+const longDayFmts = new Map<string, Intl.DateTimeFormat>();
+function cachedDateFmt(
+  cache: Map<string, Intl.DateTimeFormat>,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    if (cache.size >= FMT_MAX) cache.clear();
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * The schedule as a calendar (ADR 9001 §8, the web's `PlanCalendar`; the redesign's `cal`): a month from Monday on one
  * glass card, each day with a dot per post in its stage's color, today ringed in lime, the chosen day in clear glass;
@@ -49,10 +66,21 @@ export function PlanCalendar({
   const [day, setDay] = useState(today);
   const days = useMemo(() => portalCalendar(plan, by), [plan, by]);
   const cells = useMemo(() => monthCells(month.y, month.m), [month]);
-  const name = portalMonthName(i18n.language, `${month.y}-${String(month.m + 1).padStart(2, "0")}`);
-  const weekdays = cells
-    .slice(0, 7)
-    .map((c) => new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(`${c.ymd}T12:00:00`)));
+  const lang = i18n.language;
+  const name = useMemo(
+    () => portalMonthName(lang, `${month.y}-${String(month.m + 1).padStart(2, "0")}`),
+    [lang, month.y, month.m],
+  );
+  const weekdays = useMemo(() => {
+    const fmt = cachedDateFmt(narrowWeekdayFmts, lang, { weekday: "narrow" });
+    return cells.slice(0, 7).map((c) => fmt.format(new Date(`${c.ymd}T12:00:00`)).toLocaleUpperCase(lang));
+  }, [cells, lang]);
+  const cellDateWords = useMemo(() => {
+    const fmt = cachedDateFmt(longDayFmts, lang, { weekday: "long", day: "numeric", month: "long" });
+    const map = new Map<string, string>();
+    for (const c of cells) map.set(c.ymd, fmt.format(new Date(`${c.ymd}T12:00:00`)));
+    return map;
+  }, [cells, lang]);
   const step = (by: number) => {
     haptics.selection();
     setMonth(({ y, m }) => {
@@ -61,9 +89,11 @@ export function PlanCalendar({
     });
   };
   const shown = days.get(day) ?? [];
-  const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" }).format(
-    new Date(`${day}T12:00:00`),
-  );
+  const dayName =
+    cellDateWords.get(day) ??
+    cachedDateFmt(longDayFmts, lang, { weekday: "long", day: "numeric", month: "long" }).format(
+      new Date(`${day}T12:00:00`),
+    );
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
       <GlassCard lit radius={24} style={styles.cal}>
@@ -108,15 +138,11 @@ export function PlanCalendar({
           {weekdays.map((d, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the seven weekdays never move
             <RNText key={i} style={[styles.weekday, { color: ink.ink3 }]}>
-              {d.toLocaleUpperCase(i18n.language)}
+              {d}
             </RNText>
           ))}
           {cells.map((c) => {
-            const dateWords = new Intl.DateTimeFormat(i18n.language, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            }).format(new Date(`${c.ymd}T12:00:00`));
+            const dateWords = cellDateWords.get(c.ymd) ?? "";
             const dayEntries = days.get(c.ymd);
             const count = dayEntries?.length ?? 0;
             const dateWithToday =

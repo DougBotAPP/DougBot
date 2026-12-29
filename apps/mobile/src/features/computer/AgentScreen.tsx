@@ -1495,7 +1495,6 @@ function Watching({
   const meId = useMeId();
   const dir = useDirectory();
   const toast = useToast();
-  const now = useNow(1000);
   const channelId = useActiveWork().find((w) => w.agentId === agentId)?.channelId ?? null;
   const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const send = (body: string, how: SendHow) => {
@@ -1521,7 +1520,7 @@ function Watching({
   return (
     <View style={[styles.under, { paddingBottom: bottom + 8 }]}>
       {request ? <View style={styles.request}>{request}</View> : null}
-      <LiveTrail steps={steps} color={color} now={now} />
+      <LiveTrail steps={steps} color={color} />
       {channelId ? (
         <View style={styles.composer}>
           {org?.deletion ? (

@@ -1,4 +1,4 @@
-import { Canvas, Path, Skia } from "@shopify/react-native-skia";
+import { Canvas, Path, usePathValue } from "@shopify/react-native-skia";
 import { useFocusEffect } from "expo-router";
 import { type ComponentRef, type ReactNode, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,6 @@ import Animated, {
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withSequence,
   withSpring,
@@ -24,11 +23,11 @@ import { weights } from "@/ui/type-scale";
 import { AgentFace } from "../shared/Face";
 import {
   ANDROID_EDGE_MAX,
+  buildEdgePath,
   CLOSE_AFTER_MS,
   CLOSE_BUMP,
   CLOSE_BUMP_MS,
   EDGE_TOUCH_W,
-  edgePath,
   middleIndex,
   OPEN_H,
   OPEN_W,
@@ -516,9 +515,9 @@ export function EdgePicker({
 
   const gesture = Gesture.Race(pan, tap);
 
-  const shape = useDerivedValue(() => {
-    const d = edgePath(Math.max(0, w.value), Math.max(0, h.value), center.value, CANVAS_W);
-    return (d ? Skia.Path.MakeFromSVGString(d) : null) ?? Skia.Path.Make();
+  const shape = usePathValue((p) => {
+    "worklet";
+    buildEdgePath(p, Math.max(0, w.value), Math.max(0, h.value), center.value, CANVAS_W);
   });
 
   const touchStyle = useAnimatedStyle(() => {

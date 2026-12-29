@@ -74,6 +74,38 @@ export const TOUCH_BUMP = { w: 8, h: 30 };
 /** A cubic's handle for a quarter circle. */
 const K = 0.5523;
 
+export interface EdgePathBuilder {
+  moveTo(x: number, y: number): unknown;
+  cubicTo(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): unknown;
+  lineTo(x: number, y: number): unknown;
+  close(): unknown;
+}
+
+/**
+ * The pill's outline built directly into a reusable Skia `PathBuilder` on the UI thread (zero SVG string formatting
+ * or per-frame `SkPath` leaks): exact geometric twin of `edgePath`.
+ */
+export function buildEdgePath(p: EdgePathBuilder, w: number, h: number, c: number, edge: number): void {
+  "worklet";
+  if (w < 0.5 || h < 0.5) return;
+  const r = Math.max(0, Math.min(24, h / 2, w * 0.8));
+  const f = Math.max(0, Math.min(16, w - r, h * 0.6));
+  const t = c - h / 2;
+  const b = c + h / 2;
+  const l = edge - w;
+  p.moveTo(edge, t - f);
+  p.cubicTo(edge, t - f + K * f, edge - f + K * f, t, edge - f, t);
+  p.lineTo(l + r, t);
+  p.cubicTo(l + r - K * r, t, l, t + r - K * r, l, t + r);
+  p.lineTo(l, b - r);
+  p.cubicTo(l, b - r + K * r, l + r - K * r, b, l + r, b);
+  p.lineTo(edge - f, b);
+  p.cubicTo(edge - f + K * f, b, edge, b + f - K * f, edge, b + f);
+  p.lineTo(edge + 20, b + f);
+  p.lineTo(edge + 20, t - f);
+  p.close();
+}
+
 /**
  * The pill's outline as an SVG path: a rounded tab `w` wide and `h` tall centered at `c`, grown out of the edge at
  * `x = edge`, joined to it by concave fillets so it reads as the frame itself. Empty while it has no size.

@@ -189,11 +189,23 @@ export function thumbRects<T extends { agentId: string; w: number }>(
   return out;
 }
 
+const NUMBER_FMT_MAX = 64;
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function cachedNumberFormat(key: string, locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, options);
+    if (numberFormats.size >= NUMBER_FMT_MAX) numberFormats.clear();
+    numberFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** A widget's number as people read it: "18,420", "4.5", "0.25" in English (more decimals the smaller it is). */
 export function formatWidgetNumber(value: number, locale: string): string {
   const abs = Math.abs(value);
   const digits = abs < 10 ? 2 : abs < 1000 ? 1 : 0;
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+  return cachedNumberFormat(`${locale}|d${digits}`, locale, { maximumFractionDigits: digits }).format(value);
 }
 
 /** A value with its unit, as a chat chart writes it ("$9,200", "42%", "6 min"). */
@@ -589,7 +601,7 @@ export function barValueText(value: number, locale: string, slot: number): strin
   const full = formatWidgetNumber(value, locale);
   // About 7 points per character at the caption size, weight 700.
   if (full.length * 7 <= slot) return full;
-  return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  return cachedNumberFormat(`${locale}|c1`, locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 // ── New widget: the card is the form ─────────────────────────────────────────
@@ -618,6 +630,21 @@ const foldWords = (s: string) =>
     .toLowerCase()
     .trim();
 
+type FoldedAgent = { name: string; role: string | null | undefined; foldedName: string; foldedRole: string };
+const agentFoldCache = new WeakMap<object, FoldedAgent>();
+function foldedAgent(a: { name: string; role?: string | null }): FoldedAgent {
+  const cached = agentFoldCache.get(a);
+  if (cached && cached.name === a.name && cached.role === a.role) return cached;
+  const entry: FoldedAgent = {
+    name: a.name,
+    role: a.role,
+    foldedName: foldWords(a.name),
+    foldedRole: a.role ? foldWords(a.role) : "",
+  };
+  agentFoldCache.set(a, entry);
+  return entry;
+}
+
 /** The agents a typed search keeps, by name or role (accents and case aside), in their order. */
 export function agentsMatching<T extends { name: string; role?: string | null }>(
   agents: readonly T[],
@@ -625,5 +652,8 @@ export function agentsMatching<T extends { name: string; role?: string | null }>
 ): T[] {
   const q = foldWords(query);
   if (!q) return [...agents];
-  return agents.filter((a) => foldWords(a.name).includes(q) || foldWords(a.role ?? "").includes(q));
+  return agents.filter((a) => {
+    const f = foldedAgent(a);
+    return f.foldedName.includes(q) || f.foldedRole.includes(q);
+  });
 }

@@ -46,7 +46,7 @@ import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -1094,82 +1094,123 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
  * the button). Whoever can't change the board only reads it.
  */
 function Checklist({ w, card }: { w: PortalWords; card: PlanCard }) {
-  const c = useColors();
-  const ink = glassInk(useTheme().scheme);
-  const field = useFieldText("body");
   const { patch } = useCardPatch(card.id);
   const { changes } = usePortalRights();
-  const [text, setText] = useState("");
+  const latest = useRef({ checklist: card.checklist, patch });
+  latest.current = { checklist: card.checklist, patch };
+  const onTick = useCallback((id: string) => {
+    const cur = latest.current;
+    cur.patch({ checklist: cur.checklist.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) });
+  }, []);
+  const onRemove = useCallback((id: string) => {
+    const cur = latest.current;
+    cur.patch({ checklist: cur.checklist.filter((y) => y.id !== id) });
+  }, []);
+  const onAdd = useCallback((words: string) => {
+    const cur = latest.current;
+    cur.patch({ checklist: [...cur.checklist, { id: newCheckId(), text: words, done: false }] });
+  }, []);
   const checks = portalChecks(card);
   if (!checks && !changes) return null;
-  const tick = (id: string) =>
-    patch({ checklist: card.checklist.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) });
-  const add = () => {
-    const words = text.trim();
-    if (!words) return;
-    patch({ checklist: [...card.checklist, { id: newCheckId(), text: words, done: false }] });
-    setText("");
-  };
   return (
     <View style={styles.say}>
       {card.checklist.length > 0 || changes ? (
-        // The mock's `.cl2`: "Checklist" and its count over a lime bar, then each item compact, its box lime and its
-        // words struck through once done.
-        <GlassCard radius={18} style={styles.checkCard}>
-          <View style={styles.checkHead}>
-            <RNText accessibilityRole="header" style={[styles.checkTitle, { color: ink.ink }]}>
-              {w.checklist}
-            </RNText>
-            {checks ? (
-              <RNText style={[styles.checkCount, { color: ink.ink3 }]}>{w.checks(checks.done, checks.total)}</RNText>
-            ) : null}
-          </View>
-          {checks ? (
-            <View style={[styles.checkBar, { backgroundColor: ink.hair }]}>
-              <LinearGradient
-                colors={["#E2FF8F", "#9CFA05"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.checkBarOn, { width: `${Math.round((checks.done / checks.total) * 100)}%` }]}
-              />
-            </View>
-          ) : null}
-          {card.checklist.map((x) => (
-            <CheckRow
-              key={x.id}
-              text={x.text}
-              done={x.done}
-              {...(changes
-                ? {
-                    onPress: () => tick(x.id),
-                    onRemove: () => patch({ checklist: card.checklist.filter((y) => y.id !== x.id) }),
-                    removeLabel: w.edit.removeCheck(x.text),
-                  }
-                : {})}
-            />
-          ))}
-        </GlassCard>
+        <ChecklistItems w={w} card={card} changes={changes} onTick={onTick} onRemove={onRemove} />
       ) : null}
-      {changes ? (
-        <View style={styles.addRow}>
-          <LimeInput
-            value={text}
-            onChangeText={setText}
-            placeholder={w.edit.addCheck}
-            placeholderTextColor={c.faint}
-            accessibilityLabel={w.edit.addCheck}
-            maxLength={300}
-            returnKeyType="done"
-            submitBehavior="submit"
-            onSubmitEditing={add}
-            style={[styles.addField, field, { color: c.ink, backgroundColor: c.raised }]}
-          />
-          <IconButton icon="plus" label={w.edit.addCheck} onPress={add} disabled={!text.trim()} />
-        </View>
-      ) : null}
+      {changes ? <ChecklistInput placeholder={w.edit.addCheck} onAdd={onAdd} /> : null}
     </View>
   );
 }
+
+const ChecklistItems = memo(function ChecklistItems({
+  w,
+  card,
+  changes,
+  onTick,
+  onRemove,
+}: {
+  w: PortalWords;
+  card: PlanCard;
+  changes: boolean;
+  onTick: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const ink = glassInk(useTheme().scheme);
+  const checks = portalChecks(card);
+  return (
+    // The mock's `.cl2`: "Checklist" and its count over a lime bar, then each item compact, its box lime and its
+    // words struck through once done.
+    <GlassCard radius={18} style={styles.checkCard}>
+      <View style={styles.checkHead}>
+        <RNText accessibilityRole="header" style={[styles.checkTitle, { color: ink.ink }]}>
+          {w.checklist}
+        </RNText>
+        {checks ? (
+          <RNText style={[styles.checkCount, { color: ink.ink3 }]}>{w.checks(checks.done, checks.total)}</RNText>
+        ) : null}
+      </View>
+      {checks ? (
+        <View style={[styles.checkBar, { backgroundColor: ink.hair }]}>
+          <LinearGradient
+            colors={["#E2FF8F", "#9CFA05"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.checkBarOn, { width: `${Math.round((checks.done / checks.total) * 100)}%` }]}
+          />
+        </View>
+      ) : null}
+      {card.checklist.map((x) => (
+        <CheckRow
+          key={x.id}
+          text={x.text}
+          done={x.done}
+          {...(changes
+            ? {
+                onPress: () => onTick(x.id),
+                onRemove: () => onRemove(x.id),
+                removeLabel: w.edit.removeCheck(x.text),
+              }
+            : {})}
+        />
+      ))}
+    </GlassCard>
+  );
+});
+
+const ChecklistInput = memo(function ChecklistInput({
+  placeholder,
+  onAdd,
+}: {
+  placeholder: string;
+  onAdd: (words: string) => void;
+}) {
+  const c = useColors();
+  const field = useFieldText("body");
+  const [text, setText] = useState("");
+  const add = () => {
+    const words = text.trim();
+    if (!words) return;
+    onAdd(words);
+    setText("");
+  };
+  return (
+    <View style={styles.addRow}>
+      <LimeInput
+        value={text}
+        onChangeText={setText}
+        placeholder={placeholder}
+        placeholderTextColor={c.faint}
+        accessibilityLabel={placeholder}
+        maxLength={300}
+        returnKeyType="done"
+        submitBehavior="submit"
+        onSubmitEditing={add}
+        style={[styles.addField, field, { color: c.ink, backgroundColor: c.raised }]}
+      />
+      <IconButton icon="plus" label={placeholder} onPress={add} disabled={!text.trim()} />
+    </View>
+  );
+});
 
 /** One checklist item (the mock's `.chk`): an 18 box, lime with its check once done, the words struck through then. */
 function CheckRow({
@@ -1371,16 +1412,86 @@ function Files({ w, card }: { w: PortalWords; card: PlanCard }) {
  * its web addresses pressable (opened in the in-app browser), nothing else read as markup. One's own is deleted with its ×, and any by who may change the board.
  */
 function Comments({ w, card }: { w: PortalWords; card: PlanCard }) {
+  const { changes, comments: mayPost } = usePortalRights();
+  return (
+    <View style={styles.comments}>
+      <GroupedHeader>{w.comments}</GroupedHeader>
+      {mayPost ? <CommentComposer w={w} cardId={card.id} /> : null}
+      <CommentList w={w} cardId={card.id} comments={card.comments} changes={changes} />
+    </View>
+  );
+}
+
+const CommentComposer = memo(function CommentComposer({ w, cardId }: { w: PortalWords; cardId: string }) {
   const c = useColors();
+  const orgId = useOrgId();
+  const failed = usePortalFailed();
+  const field = useFieldText("body");
+  const { add } = usePortalComments(orgId);
+  const [text, setText] = useState("");
+  const say = () => {
+    const words = text.trim();
+    if (!words) return;
+    add.mutate(
+      { cardId, text: words },
+      {
+        onSuccess: () => {
+          successHaptic();
+          setText("");
+        },
+        onError: failed,
+      },
+    );
+  };
+  return (
+    <View style={styles.say}>
+      <LimeInput
+        value={text}
+        onChangeText={setText}
+        placeholder={w.writeComment}
+        placeholderTextColor={c.faint}
+        accessibilityLabel={w.writeComment}
+        multiline
+        maxLength={5000}
+        style={[styles.field, field, { color: c.ink, backgroundColor: c.raised }]}
+      />
+      <Button
+        variant="secondary"
+        wide
+        label={w.comment}
+        onPress={say}
+        disabled={!text.trim()}
+        loading={add.isPending}
+      />
+    </View>
+  );
+});
+
+const CommentList = memo(function CommentList({
+  w,
+  cardId,
+  comments,
+  changes,
+}: {
+  w: PortalWords;
+  cardId: string;
+  comments: PortalComment[];
+  changes: boolean;
+}) {
   const orgId = useOrgId();
   const when = useWhen();
   const dir = useDirectory();
   const failed = usePortalFailed();
-  const field = useFieldText("body");
   const meId = useMeId();
-  const { add, remove } = usePortalComments(orgId);
-  const { changes, comments: mayPost } = usePortalRights();
-  const [text, setText] = useState("");
+  const { remove } = usePortalComments(orgId);
+  const list = useMemo(() => commentsNewestFirst(comments), [comments]);
+  if (list.length === 0) {
+    return (
+      <Text variant="footnote" tone="muted" style={styles.pad}>
+        {w.noComments}
+      </Text>
+    );
+  }
   const author = (x: PortalComment) => {
     if (x.by.startsWith("agent:")) {
       const id = x.by.slice(6);
@@ -1392,82 +1503,36 @@ function Comments({ w, card }: { w: PortalWords; card: PlanCard }) {
       name: member?.name ?? portalWriterName(x.by) ?? w.someone,
     };
   };
-  const say = () => {
-    const words = text.trim();
-    if (!words) return;
-    add.mutate(
-      { cardId: card.id, text: words },
-      {
-        onSuccess: () => {
-          successHaptic();
-          setText("");
-        },
-        onError: failed,
-      },
-    );
-  };
-  const list = commentsNewestFirst(card.comments);
   return (
-    <View style={styles.comments}>
-      <GroupedHeader>{w.comments}</GroupedHeader>
-      {mayPost ? (
-        <View style={styles.say}>
-          <LimeInput
-            value={text}
-            onChangeText={setText}
-            placeholder={w.writeComment}
-            placeholderTextColor={c.faint}
-            accessibilityLabel={w.writeComment}
-            multiline
-            maxLength={5000}
-            style={[styles.field, field, { color: c.ink, backgroundColor: c.raised }]}
-          />
-          <Button
-            variant="secondary"
-            wide
-            label={w.comment}
-            onPress={say}
-            disabled={!text.trim()}
-            loading={add.isPending}
-          />
-        </View>
-      ) : null}
-      {list.length === 0 ? (
-        <Text variant="footnote" tone="muted" style={styles.pad}>
-          {w.noComments}
-        </Text>
-      ) : (
-        <GroupedList>
-          {list.map((x) => {
-            const a = author(x);
-            const mine = x.by === meId;
-            return (
-              <GroupedRow
-                key={x.id}
-                label={a.name}
-                value={when.short(new Date(x.at).toISOString())}
-                below={
-                  <Text variant="subhead" tone="ink2" style={styles.commentText}>
-                    <Linked text={x.text} />
-                  </Text>
+    <GroupedList>
+      {list.map((x) => {
+        const a = author(x);
+        const mine = x.by === meId;
+        return (
+          <GroupedRow
+            key={x.id}
+            label={a.name}
+            value={when.short(new Date(x.at).toISOString())}
+            below={
+              <Text variant="subhead" tone="ink2" style={styles.commentText}>
+                <Linked text={x.text} />
+              </Text>
+            }
+            leading={<Face who={a.who} size={32} live={false} />}
+            {...(mine || changes
+              ? {
+                  remove: {
+                    label: w.deleteComment,
+                    onPress: () => remove.mutate({ cardId, commentId: x.id }, { onError: failed }),
+                  },
                 }
-                leading={<Face who={a.who} size={32} live={false} />}
-                {...(mine || changes
-                  ? {
-                      remove: {
-                        label: w.deleteComment,
-                        onPress: () => remove.mutate({ cardId: card.id, commentId: x.id }, { onError: failed }),
-                      },
-                    }
-                  : {})}
-              />
-            );
-          })}
-        </GroupedList>
-      )}
-    </View>
+              : {})}
+          />
+        );
+      })}
+    </GroupedList>
   );
-}
+});
 
 /**
  * Plain words with their web addresses pressable, inside the caller's `Text` (`portalTextParts`, as the web's): a known

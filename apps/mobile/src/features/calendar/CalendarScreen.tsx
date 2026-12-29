@@ -17,11 +17,11 @@ import {
 } from "@dougbot/client/lib/agenda";
 import { dayWords } from "@dougbot/client/lib/agenda-words";
 import { mayAsk } from "@dougbot/client/lib/audience";
-import { addDays, type DayEntry, shortDay } from "@dougbot/client/lib/calendar";
+import { addDays, type DayEntry } from "@dougbot/client/lib/calendar";
 import { formatTime, toYmd, upperFirst } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -36,7 +36,7 @@ import { FocusLive, PushedHeader } from "../shared/parts";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { EventRow, GapRow, MateRow, NowRow, ProposalRow, TaskRow } from "./AgendaRows";
 import { AgendaWrite } from "./AgendaWrite";
-import { agendaFilterWords, agendaGroups, dayName } from "./agenda";
+import { agendaFilterWords, agendaGroups, dayName, longDayLabel, shortDayLabel } from "./agenda";
 import { CalendarRow } from "./CalendarRow";
 import { useAgenda } from "./hooks";
 import { TaskSheet } from "./TaskSheet";
@@ -245,16 +245,20 @@ function MyAgenda({ org }: { org: Organization }) {
       ];
     });
 
+  const calendarGroups = useMemo(
+    () => agendaGroups(calendar.items, calendar.days, tab),
+    [calendar.items, calendar.days, tab],
+  );
+
   const calendarRows = (): Row[] => {
     const words = { today: t("mobile.vidro.agenda.today"), tomorrow: t("mobile.vidro.agenda.tomorrow") };
-    const groups = agendaGroups(calendar.items, calendar.days, tab);
     return [
       { type: "filter", key: "filter" },
-      ...groups.flatMap(({ day, list }): Row[] => [
+      ...calendarGroups.flatMap(({ day, list }): Row[] => [
         {
           type: "head",
           key: `day:${day.toISOString()}`,
-          title: dayName(day, calendar.today, words, shortDay(lang, day)),
+          title: dayName(day, calendar.today, words, shortDayLabel(lang, day)),
         },
         ...list.map(
           (entry, i): Row => ({
@@ -370,10 +374,7 @@ function MyAgenda({ org }: { org: Organization }) {
                   time: mine.clock(what.next.start),
                 }).replace(/<\/?0>/g, "")
               : t(day.blocks.length > 0 || day.loose.length > 0 ? "agenda.head.rest" : "agenda.head.empty");
-  const date = upperFirst(
-    new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "long" }).format(now),
-    lang,
-  );
+  const date = upperFirst(longDayLabel(lang, now), lang);
   const empty = loading ? (
     <SkeletonList rows={4} />
   ) : errored ? (

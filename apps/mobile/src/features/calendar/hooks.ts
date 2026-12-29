@@ -1,8 +1,8 @@
 import { useCalendar } from "@dougbot/client";
-import { collapseRoutines, startOfDay, toItems } from "@dougbot/client/lib/calendar";
+import { startOfDay, toItems } from "@dougbot/client/lib/calendar";
 import { useMemo } from "react";
 import { useOrgId } from "../shared/hooks";
-import { AGENDA_DAYS, agendaDays, filterAgendaItems } from "./agenda";
+import { AGENDA_DAYS, agendaDays, collapseAgendaRoutines, filterAgendaItems } from "./agenda";
 
 /**
  * The workspace's calendar from today's midnight for `AGENDA_DAYS` days, as the web's items (`toItems`) with dense
@@ -21,7 +21,7 @@ export function useAgenda() {
     return { from, days, fromIso: from.toISOString(), toIso: end.toISOString() };
   }, [day]);
   const query = useCalendar(orgId, range.fromIso, range.toIso);
-  const items = useMemo(() => collapseRoutines(toItems(query.data), range.days), [query.data, range.days]);
+  const items = useMemo(() => collapseAgendaRoutines(toItems(query.data), range.days), [query.data, range.days]);
   const scheduleItems = useMemo(() => filterAgendaItems(items, "schedule"), [items]);
   return { query, items, scheduleItems, today: range.from, days: range.days };
 }

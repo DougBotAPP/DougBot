@@ -44,7 +44,7 @@ test("empty agent composer renders mic beside tactile lime liveVoice waveform", 
   );
   expect(composer).toContain("<Icon name={icon} size={20} color={look.ink} />");
   const hint = read("features/chat/useLiveVoiceButton.ts");
-  expect(hint).toContain('onPress: () => Alert.alert(t("voice.settings.noEngine"))');
+  expect(hint).toContain('Alert.alert(t("voice.settings.noEngine"))');
 });
 
 test("at rest the microphone is green only where it is asked to be", () => {

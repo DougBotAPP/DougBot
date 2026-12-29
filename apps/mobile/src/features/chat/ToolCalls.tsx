@@ -170,8 +170,8 @@ export interface BlockLine {
   count?: string;
   /** Why it failed, under the line. */
   why?: string | null;
-  /** Its open view; without it the line doesn't open. */
-  detail?: ReactNode;
+  /** Its open view (evaluated lazily when a thunk); without it the line doesn't open. */
+  detail?: ReactNode | (() => ReactNode);
   /** Opens by itself (a call running code shows it as it runs). */
   defaultOpen?: boolean;
 }
@@ -265,17 +265,18 @@ export function ToolBlock({
   ) : null;
   if (only?.kind === "line") {
     const notes = items.flatMap((i) => (i.kind === "note" ? [i] : []));
+    const rawDetail = only.line.detail;
     const detail =
-      notes.length > 0 ? (
-        <>
-          {notes.map((n) => (
-            <View key={n.key}>{n.node}</View>
-          ))}
-          {only.line.detail}
-        </>
-      ) : (
-        only.line.detail
-      );
+      notes.length > 0
+        ? () => (
+            <>
+              {notes.map((n) => (
+                <View key={n.key}>{n.node}</View>
+              ))}
+              {typeof rawDetail === "function" ? rawDetail() : rawDetail}
+            </>
+          )
+        : rawDetail;
     return (
       <View style={[styles.block, { backgroundColor: c.raised, borderColor: c.line2 }]}>
         {plate}
@@ -442,7 +443,7 @@ function Line({
       ) : null}
       {open && opens ? (
         <Animated.View entering={shows.in} style={styles.detail}>
-          {line.detail}
+          {typeof line.detail === "function" ? line.detail() : line.detail}
         </Animated.View>
       ) : null}
     </View>
@@ -499,8 +500,16 @@ function Plate({ rows }: { rows: { label?: string; text: string; danger?: boolea
   );
 }
 
-const bytesOf = (output: readonly { text: string }[]) =>
-  output.reduce((n, o) => n + new TextEncoder().encode(o.text).length, 0);
+const UTF8 = new TextEncoder();
+const bytesOf = (output: readonly { text: string }[]) => output.reduce((n, o) => n + UTF8.encode(o.text).length, 0);
+
+/** Whether the line has an open view, without building its output/JSX until expanded. */
+function hasLineDetail(t: TFunction, l: ToolLine): boolean {
+  if (l.code) return true;
+  if (l.output?.some((o) => o.text.length > 0)) return true;
+  if (l.input) return true;
+  return Boolean(l.result ?? toolWhy(t, l) ?? l.why);
+}
 
 /** A line's open view: the code it ran (and what it printed), else what it was given and answered. */
 function lineDetail(t: TFunction, l: ToolLine): ReactNode | undefined {
@@ -570,7 +579,7 @@ function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode, s
     time: l.ms !== null && l.state !== "run" ? formatLineTime(locale, l.ms) : undefined,
     count: l.count > 1 ? t("chat.work.times", { count: l.count }) : undefined,
     why: l.state === "fail" ? toolWhy(t, l) : null,
-    detail: lineDetail(t, l),
+    detail: hasLineDetail(t, l) ? () => lineDetail(t, l) : undefined,
     defaultOpen: l.state === "run" && Boolean(l.code),
   };
 }

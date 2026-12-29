@@ -16,24 +16,49 @@ export type { RecurrenceRule };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+const ONCE_FMT_MAX = 64;
+const onceFormats = new Map<string, Intl.DateTimeFormat>();
+function onceFormatter(timezone: string): Intl.DateTimeFormat {
+  let fmt = onceFormats.get(timezone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    if (onceFormats.size >= ONCE_FMT_MAX) onceFormats.clear();
+    onceFormats.set(timezone, fmt);
+  }
+  return fmt;
+}
+
 /** A one-off's moment as a rule ("Uma vez", that day and time in its zone). */
 export function onceRule(at: string, timezone: string): RecurrenceRule {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(at));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const parts = onceFormatter(timezone).formatToParts(new Date(at));
+  let year = "00";
+  let month = "00";
+  let day = "00";
+  let hour = "00";
+  let minute = "00";
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!p) continue;
+    if (p.type === "year") year = p.value;
+    else if (p.type === "month") month = p.value;
+    else if (p.type === "day") day = p.value;
+    else if (p.type === "hour") hour = p.value;
+    else if (p.type === "minute") minute = p.value;
+  }
   return {
     freq: "once",
     interval: 1,
-    times: [`${get("hour")}:${get("minute")}`],
+    times: [`${hour}:${minute}`],
     timezone,
-    start: `${get("year")}-${get("month")}-${get("day")}`,
+    start: `${year}-${month}-${day}`,
   };
 }
 
