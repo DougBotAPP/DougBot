@@ -116,6 +116,8 @@ export function desktopSwitch(s: {
   return null;
 }
 
+const isAccessGone = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
+
 /**
  * The agent's screen as this person sees it; `poll`: ask again this often (nothing else says when it is handed back).
  * `wake`: a view that opens the computer, which wakes one in standby, so it asks afresh as it opens. Everything else (a
@@ -128,13 +130,14 @@ export const useDesktopStatus = (
 ) => {
   const api = useApi();
   const seat = useSeat(agentId);
+  const pollMs = options.poll;
   return useQuery({
     queryKey: keys.agentDesktop(orgId, screenId(agentId, seat)),
     queryFn: () => api.desktop.status(orgId, agentId, seat, !options.wake),
     ...(options.wake ? { refetchOnMount: "always" as const } : {}),
     enabled: options.enabled ?? true,
     retry: false,
-    refetchInterval: options.poll ?? false,
+    refetchInterval: pollMs ? (q) => (isAccessGone(q.state.error) ? false : pollMs) : false,
   });
 };
 
@@ -181,7 +184,7 @@ export const useDesktopPicture = (orgId: string, agentId: string, options: { ena
     queryFn: () => api.desktop.picture(orgId, agentId, seat),
     enabled: options.enabled,
     retry: false,
-    refetchInterval: (q) => pictureRefreshMs(options.working, q.state.data),
+    refetchInterval: (q) => (isAccessGone(q.state.error) ? false : pictureRefreshMs(options.working, q.state.data)),
   });
 };
 
@@ -249,20 +252,27 @@ export interface BrowserScreen {
  * watch. The card shown last wins; the others keep the screen's place until it leaves.
  */
 const screenClaims = new Map<string, symbol[]>();
-const claimListeners = new Set<() => void>();
+const claimListeners = new Map<string, Set<() => void>>();
 
 function setScreenClaim(agentId: string, token: symbol, on: boolean) {
   const list = (screenClaims.get(agentId) ?? []).filter((t) => t !== token);
   if (on) list.push(token);
   if (list.length) screenClaims.set(agentId, list);
   else screenClaims.delete(agentId);
-  for (const listener of claimListeners) listener();
+  const listeners = claimListeners.get(agentId);
+  if (listeners) for (const listener of listeners) listener();
 }
 
-function subscribeClaims(listener: () => void) {
-  claimListeners.add(listener);
+function subscribeClaims(agentId: string, listener: () => void) {
+  let listeners = claimListeners.get(agentId);
+  if (!listeners) {
+    listeners = new Set();
+    claimListeners.set(agentId, listeners);
+  }
+  listeners.add(listener);
   return () => {
-    claimListeners.delete(listener);
+    listeners.delete(listener);
+    if (listeners.size === 0) claimListeners.delete(agentId);
   };
 }
 
@@ -327,11 +337,9 @@ export function useBrowserScreen(
     setScreenClaim(agentId, token, true);
     return () => setScreenClaim(agentId, token, false);
   }, [wants, agentId, token]);
-  const claimant = useSyncExternalStore(
-    subscribeClaims,
-    () => screenClaims.get(agentId)?.at(-1) ?? null,
-    () => null,
-  );
+  const subscribe = useCallback((listener: () => void) => subscribeClaims(agentId, listener), [agentId]);
+  const getClaimant = useCallback(() => screenClaims.get(agentId)?.at(-1) ?? null, [agentId]);
+  const claimant = useSyncExternalStore(subscribe, getClaimant, () => null);
   return {
     desktop,
     connect: wants && claimant === token,

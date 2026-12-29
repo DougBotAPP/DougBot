@@ -890,20 +890,45 @@ export { cardSendsMail };
  * reads as sent what wasn't. As the card recorded it; with `live` (the invitations as the app lists them now, for who
  * may invite), as they stand today, each with its link to copy: one accepted, canceled or expired has nothing to say.
  */
+const CARD_MAIL_STATES = ["failed", "none", "sending"] as const;
+
 export function cardMailRows(
   card: WorkspaceActionCard,
   live?: { invitations: readonly InvitationWithStatus[]; emails: boolean; workspaceUrl: string },
 ): CardMailRow[] {
+  const emails = mailedBy(card);
+  if (emails.length === 0) return [];
   const words = card.params.words;
-  const recorded = (email: string) =>
-    (["failed", "none", "sending"] as const).find((state) => listed(words[`mail_${state}`]).includes(email)) ?? null;
-  return mailedBy(card).flatMap((email): CardMailRow[] => {
-    const stored = recorded(email);
-    if (!live) return stored ? [{ email, state: stored, url: null }] : [];
-    const invitation = live.invitations.find((i) => i.email.toLowerCase() === email.toLowerCase());
+  const recordedMap = new Map<string, CardMailState>();
+  for (const state of CARD_MAIL_STATES) {
+    const raw = words[`mail_${state}`];
+    if (!raw) continue;
+    for (const addr of listed(raw)) {
+      if (!recordedMap.has(addr)) recordedMap.set(addr, state);
+    }
+  }
+  let invitationsByEmail: Map<string, InvitationWithStatus> | null = null;
+  if (live) {
+    invitationsByEmail = new Map();
+    for (const inv of live.invitations) {
+      const key = inv.email.toLowerCase();
+      if (!invitationsByEmail.has(key)) invitationsByEmail.set(key, inv);
+    }
+  }
+  const out: CardMailRow[] = [];
+  for (const email of emails) {
+    const stored = recordedMap.get(email) ?? null;
+    if (!live) {
+      if (stored) out.push({ email, state: stored, url: null });
+      continue;
+    }
+    const invitation = invitationsByEmail?.get(email.toLowerCase());
     // Someone a request let in has no invitation: what went wrong with the email telling them stays.
-    if (!invitation) return stored && words.joined ? [{ email, state: stored, url: live.workspaceUrl }] : [];
-    if (invitation.status === "expired") return [];
+    if (!invitation) {
+      if (stored && words.joined) out.push({ email, state: stored, url: live.workspaceUrl });
+      continue;
+    }
+    if (invitation.status === "expired") continue;
     const state: CardMailState | null = !live.emails
       ? "none"
       : emailNotOut(invitation.delivery)
@@ -911,8 +936,9 @@ export function cardMailRows(
         : invitation.delivery === "sending"
           ? "sending"
           : null;
-    return state ? [{ email, state, url: invitation.url ?? null }] : [];
-  });
+    if (state) out.push({ email, state, url: invitation.url ?? null });
+  }
+  return out;
 }
 
 /** The i18n key of a row's words (`rightHand.card.mailFailed`…). */

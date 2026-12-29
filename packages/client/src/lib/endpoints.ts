@@ -128,8 +128,24 @@ export const CHECK_VIEW = {
 } as const satisfies Record<EndpointCheckResult, { key: string; tone: "ok" | "warn" | "error" }>;
 
 /** The results in the form's model order; a model with none yet is left out. */
-export const checksInOrder = (draft: Pick<EndpointDraft, "models">, checks: readonly EndpointCheck[]) =>
-  draft.models.flatMap((m) => checks.filter((c) => c.model === m.id));
+export function checksInOrder(draft: Pick<EndpointDraft, "models">, checks: readonly EndpointCheck[]): EndpointCheck[] {
+  if (draft.models.length === 0 || checks.length === 0) return [];
+  const byModel = new Map<string, EndpointCheck[]>();
+  for (const c of checks) {
+    let bucket = byModel.get(c.model);
+    if (!bucket) {
+      bucket = [];
+      byModel.set(c.model, bucket);
+    }
+    bucket.push(c);
+  }
+  const out: EndpointCheck[] = [];
+  for (const m of draft.models) {
+    const bucket = byModel.get(m.id);
+    if (bucket) out.push(...bucket);
+  }
+  return out;
+}
 
 /** A saved endpoint key with its models' tests just run written in, as the server keeps them (`keyThinks` reads them). */
 export function withChecks<K extends { endpoint?: { models: EndpointModel[] } }>(
@@ -137,8 +153,12 @@ export function withChecks<K extends { endpoint?: { models: EndpointModel[] } }>
   checks: readonly EndpointCheck[],
 ): K {
   if (!key.endpoint) return key;
+  const checkByModel = new Map<string, EndpointCheck["check"]>();
+  for (const c of checks) {
+    if (!checkByModel.has(c.model)) checkByModel.set(c.model, c.check);
+  }
   const models = key.endpoint.models.map((m) => {
-    const check = checks.find((c) => c.model === m.id)?.check;
+    const check = checkByModel.get(m.id);
     return check ? { ...m, check } : m;
   });
   return { ...key, endpoint: { ...key.endpoint, models } };
@@ -158,10 +178,13 @@ export function modelsShown<M extends { id: string }>(
   pinned: ReadonlySet<string>,
 ) {
   const q = query.trim().toLocaleLowerCase();
-  return [
-    ...models.filter((m) => pinned.has(m.id)),
-    ...models.filter((m) => !pinned.has(m.id) && m.id.toLocaleLowerCase().includes(q)),
-  ];
+  const top: M[] = [];
+  const rest: M[] = [];
+  for (const m of models) {
+    if (pinned.has(m.id)) top.push(m);
+    else if (!q || m.id.toLocaleLowerCase().includes(q)) rest.push(m);
+  }
+  return [...top, ...rest];
 }
 
 /** Whether an agent's model is an endpoint's without prices: its budget then can't count its spend. */

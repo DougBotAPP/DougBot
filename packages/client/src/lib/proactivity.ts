@@ -30,7 +30,8 @@ export function useProactivity(orgId: string) {
   return useQuery({
     queryKey: proactivityKey(orgId, person),
     queryFn: () => proactivityOf(api).get(orgId),
-    enabled: !!orgId && !!person,
+    enabled: !!orgId && !!person && Boolean(api.proactivity),
+    staleTime: 60_000,
     retry: false,
   });
 }

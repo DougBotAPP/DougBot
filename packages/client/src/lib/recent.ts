@@ -22,7 +22,7 @@ export function recentConversations(
     if (front.lastMessage) all.set(front.channelId, { at: front.lastMessage.createdAt, unread: unreadOf(d) });
   }
   return [...all]
-    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || b.at.localeCompare(a.at))
+    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || (a.at > b.at ? -1 : a.at < b.at ? 1 : 0))
     .slice(0, count)
     .map(([id]) => id);
 }
@@ -42,11 +42,21 @@ export const recentDms = <D extends Pick<DirectMessage, "with" | "lastMessage" |
   dms: readonly D[],
   hiddenAgents?: ReadonlySet<string>,
   now = Date.now(),
-): D[] =>
-  dms
-    .filter(
-      (d) =>
-        !hiddenDm(d, hiddenAgents) &&
-        (d.lastMessage !== null || now - Date.parse(d.openedAt ?? "") < EMPTY_DM_SHOWN_MS),
-    )
-    .sort((a, b) => (dmActivityAt(b) ?? "").localeCompare(dmActivityAt(a) ?? ""));
+): D[] => {
+  const cutoffIso = new Date(now - EMPTY_DM_SHOWN_MS).toISOString();
+  return dms
+    .filter((d) => {
+      if (hiddenDm(d, hiddenAgents)) return false;
+      if (d.lastMessage !== null) return true;
+      const opened = d.openedAt ?? "";
+      if (opened.length === 24 && opened.charCodeAt(23) === 90 && opened.charCodeAt(19) === 46) {
+        return opened > cutoffIso;
+      }
+      return now - Date.parse(opened) < EMPTY_DM_SHOWN_MS;
+    })
+    .sort((a, b) => {
+      const aa = dmActivityAt(a) ?? "";
+      const bb = dmActivityAt(b) ?? "";
+      return aa > bb ? -1 : aa < bb ? 1 : 0;
+    });
+};

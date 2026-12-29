@@ -1,5 +1,5 @@
 import { createContext, createElement, type ReactNode, useCallback, useContext, useMemo } from "react";
-import { useDms } from "../api/queries";
+import { useDms } from "../api/core-queries";
 import { dmOfChannel } from "./dm-tabs";
 import { conversationSeat, type Seat, type SeatOf } from "./seat";
 

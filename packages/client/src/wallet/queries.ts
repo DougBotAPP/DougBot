@@ -42,7 +42,7 @@ export const useSetWalletService = (orgId: string) =>
     mutationFn: ({ service, on }: { service: WalletServiceId; on: boolean }): Promise<WalletView> =>
       walletOf(api).setService(orgId, service, on),
     onSuccess: (view) => qc.setQueryData(walletKeys.view(orgId), view),
-    onSettled: () => qc.invalidateQueries({ queryKey: walletKeys.view(orgId) }),
+    onError: () => qc.invalidateQueries({ queryKey: walletKeys.view(orgId) }),
   }));
 
 export const useWalletHistory = (orgId: string, enabled = true) =>

@@ -32,8 +32,15 @@ export const hiddenWithoutComposio = (def: Pick<ConnectorDef, "via" | "available
  */
 export function composioOffText(t: TFunction, catalog: ConnectorDef[], suggested: readonly string[]) {
   if (catalog.some((d) => d.via === "composio" && d.available)) return null;
-  const rank = (d: ConnectorDef) => (suggested.includes(d.id) ? suggested.indexOf(d.id) : suggested.length);
-  const hidden = catalog.filter(hiddenWithoutComposio).sort((a, b) => rank(a) - rank(b));
+  const rankOf = new Map<string, number>();
+  for (let i = 0; i < suggested.length; i++) {
+    const id = suggested[i] as string;
+    if (!rankOf.has(id)) rankOf.set(id, i);
+  }
+  const fallback = suggested.length;
+  const hidden = catalog
+    .filter(hiddenWithoutComposio)
+    .sort((a, b) => (rankOf.get(a.id) ?? fallback) - (rankOf.get(b.id) ?? fallback));
   if (hidden.length < 3) return null;
   const names = hidden.slice(0, 2).map((d) => connectorName(t, d));
   return t("connectors.composio.off", { names: names.join(", "), count: hidden.length - 2 });

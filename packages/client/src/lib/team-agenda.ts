@@ -37,12 +37,17 @@ export function agendaKind(task: TeamAgendaTask, from: string): AgendaKind {
   return task.dueDate < from ? "late" : "day";
 }
 
-const tally = (p: Omit<AgendaPerson, "count" | "now" | "late">): AgendaPerson => ({
-  ...p,
-  count: p.tasks.length,
-  now: p.tasks.filter((i) => i.kind === "now").length,
-  late: p.tasks.filter((i) => i.kind === "late").length,
-});
+const nameCollator = new Intl.Collator();
+
+function tally(p: Omit<AgendaPerson, "count" | "now" | "late">): AgendaPerson {
+  let now = 0;
+  let late = 0;
+  for (const item of p.tasks) {
+    if (item.kind === "now") now++;
+    else if (item.kind === "late") late++;
+  }
+  return { ...p, count: p.tasks.length, now, late };
+}
 
 /**
  * The agenda by who has to create it: only creation work (`todo` and `in_progress`), never `in_review` (even if an
@@ -50,27 +55,35 @@ const tally = (p: Omit<AgendaPerson, "count" | "now" | "late">): AgendaPerson =>
  * then the most in all; `name` breaks ties so the order holds.
  */
 export function agendaByAssignee(agenda: TeamAgenda, name: (a: TeamAgendaTask["assignee"]) => string): AgendaPerson[] {
-  const byKey = new Map<string, { assignee: TeamAgendaTask["assignee"]; tasks: AgendaItem[] }>();
+  const byKey = new Map<string, { person: AgendaPerson; urgent: number; label?: string }>();
+  const from = agenda.from;
   for (const task of agenda.tasks) {
     if (task.status === "in_review") continue;
     const who = `${task.assignee.type}:${task.assignee.id}`;
-    let person = byKey.get(who);
-    if (!person) {
-      person = { assignee: task.assignee, tasks: [] };
-      byKey.set(who, person);
+    let entry = byKey.get(who);
+    if (!entry) {
+      entry = { person: { assignee: task.assignee, tasks: [], count: 0, now: 0, late: 0 }, urgent: 0 };
+      byKey.set(who, entry);
     }
-    person.tasks.push({ task, kind: agendaKind(task, agenda.from) });
+    const kind = agendaKind(task, from);
+    entry.person.tasks.push({ task, kind });
+    entry.person.count++;
+    if (kind === "now") entry.person.now++;
+    else if (kind === "late") entry.person.late++;
+    if (kind === "late" || task.dueDate === from) entry.urgent++;
   }
-  const people = [...byKey.values()].map(tally);
-  const urgent = (p: AgendaPerson) => p.tasks.filter((i) => i.kind === "late" || i.task.dueDate === agenda.from).length;
-  return people.sort(
-    (a, b) =>
-      // People before agents: the team's own day is what the agenda is for.
-      Number(a.assignee.type === "agent") - Number(b.assignee.type === "agent") ||
-      urgent(b) - urgent(a) ||
-      b.count - a.count ||
-      name(a.assignee).localeCompare(name(b.assignee)),
-  );
+  const ranked = [...byKey.values()];
+  ranked.sort((a, b) => {
+    // People before agents: the team's own day is what the agenda is for.
+    const kindDiff = Number(a.person.assignee.type === "agent") - Number(b.person.assignee.type === "agent");
+    if (kindDiff !== 0) return kindDiff;
+    if (b.urgent !== a.urgent) return b.urgent - a.urgent;
+    if (b.person.count !== a.person.count) return b.person.count - a.person.count;
+    a.label ??= name(a.person.assignee);
+    b.label ??= name(b.person.assignee);
+    return nameCollator.compare(a.label, b.label);
+  });
+  return ranked.map((entry) => entry.person);
 }
 
 /**

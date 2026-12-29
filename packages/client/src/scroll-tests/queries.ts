@@ -34,7 +34,7 @@ export function useScrollTestResults(orgId: string, testId: string | null) {
 
 function upsert(list: ScrollTest[] | undefined, test: ScrollTest): ScrollTest[] {
   const rest = (list ?? []).filter((t) => t.id !== test.id);
-  return [test, ...rest].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return [test, ...rest].sort((a, b) => (a.createdAt > b.createdAt ? -1 : a.createdAt < b.createdAt ? 1 : 0));
 }
 
 /** Makes a link: only by this press. Nothing is sent to anyone. Errors are the caller's to say. */

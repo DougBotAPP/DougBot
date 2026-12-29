@@ -4,8 +4,8 @@ import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
-import { pullSettling } from "./logic";
-import type { DevBridge, DevBridgeOrcaAgent, DevMergeMethod, DevPull, DevValueEdit } from "./types";
+import { changesStamp, pullSettling } from "./logic";
+import type { DevBridge, DevBridgeOrcaAgent, DevChanges, DevMergeMethod, DevPull, DevValueEdit } from "./types";
 
 /**
  * The DEV area's reads and actions (docs/adr/doug-0217-dev-area.md). They are parts of their mission, so
@@ -26,12 +26,14 @@ const devOf = (api: ApiClient) => {
 };
 
 const part = (orgId: string, missionId: string, name: string) => keys.missionPart(orgId, missionId, name);
+const isTerminalError = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 export const useDevChanges = (orgId: string, missionId: string | null | undefined, enabled = true) =>
   useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.changes), (api) => devOf(api).changes(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.busy ? FOLDER_BUSY_MS : FOLDER_STILL_MS),
+    refetchInterval: (q) =>
+      isTerminalError(q.state.error) ? false : q.state.data?.busy ? FOLDER_BUSY_MS : FOLDER_STILL_MS,
   });
 
 /** The whole patch. `stamp` is what the folder's files say now (`changesStamp`): it is read again only when it moved. */
@@ -50,7 +52,8 @@ export const useDevPull = (orgId: string, missionId: string | null | undefined, 
   useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.pull), (api) => devOf(api).pull(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
-    refetchInterval: (q) => (pullSettling(q.state.data) ? PULL_MOVING_MS : PULL_STILL_MS),
+    refetchInterval: (q) =>
+      isTerminalError(q.state.error) ? false : pullSettling(q.state.data) ? PULL_MOVING_MS : PULL_STILL_MS,
   });
 
 export const useDevCheckLog = (orgId: string, missionId: string, checkId: string | null) =>
@@ -101,7 +104,8 @@ export const useDevBridge = (orgId: string, missionId: string | null | undefined
   useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.bridge), (api) => devOf(api).bridge(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.activeWriter ? FOLDER_BUSY_MS : FOLDER_STILL_MS),
+    refetchInterval: (q) =>
+      isTerminalError(q.state.error) ? false : q.state.data?.activeWriter ? FOLDER_BUSY_MS : FOLDER_STILL_MS,
   });
 
 export const useDevBridgeRead = (
@@ -174,10 +178,16 @@ export function useDevBridgeActions(orgId: string, missionId: string) {
   };
 }
 
-/** The folder moved: its files and its patch, and the mission in the lists. */
+/** The folder moved: refresh its files first; only invalidate diff explicitly if the stamp didn't change. */
 function folderMoved(qc: QueryClient, orgId: string, missionId: string) {
-  void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.changes) });
-  void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.diff) });
+  const changesKey = part(orgId, missionId, DEV_PARTS.changes);
+  const beforeStamp = changesStamp(qc.getQueryData<DevChanges>(changesKey));
+  void qc.invalidateQueries({ queryKey: changesKey }).then(() => {
+    const afterStamp = changesStamp(qc.getQueryData<DevChanges>(changesKey));
+    if (afterStamp === beforeStamp) {
+      void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.diff) });
+    }
+  });
 }
 
 function branchMoved(qc: QueryClient, orgId: string, missionId: string, pull?: DevPull) {

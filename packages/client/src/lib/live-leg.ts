@@ -59,16 +59,20 @@ export function readLegMessage(
 export function gathered(pc: {
   readonly iceGatheringState: string;
   addEventListener(type: "icegatheringstatechange", cb: () => void): void;
+  removeEventListener?(type: "icegatheringstatechange", cb: () => void): void;
 }) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
   return new Promise<void>((done) => {
-    const timer = setTimeout(done, ICE_WAIT_MS);
-    pc.addEventListener("icegatheringstatechange", () => {
-      if (pc.iceGatheringState === "complete") {
-        clearTimeout(timer);
-        done();
-      }
-    });
+    const finish = () => {
+      clearTimeout(timer);
+      pc.removeEventListener?.("icegatheringstatechange", onStateChange);
+      done();
+    };
+    const onStateChange = () => {
+      if (pc.iceGatheringState === "complete") finish();
+    };
+    const timer = setTimeout(finish, ICE_WAIT_MS);
+    pc.addEventListener("icegatheringstatechange", onStateChange);
   });
 }
 

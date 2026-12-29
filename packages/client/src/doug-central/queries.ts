@@ -1,5 +1,6 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import { type QueryClient, useMutation } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import { useMe } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
@@ -50,7 +51,10 @@ export const useDougCentral = (options: { enabled?: boolean; refetchInterval?: n
 
 export function useCentralFollowUps(workspaces: MergedDougCentral["workspaces"], source: string) {
   const me = useMe().data;
-  return me ? centralFollowUps(workspaces, source, new Set(centralWorkspaces(me).map((w) => w.id))) : [];
+  return useMemo(
+    () => (me ? centralFollowUps(workspaces, source, new Set(centralWorkspaces(me).map((w) => w.id))) : []),
+    [me, workspaces, source],
+  );
 }
 
 export const useDougCentralActivity = (enabled = true) =>
@@ -132,8 +136,10 @@ export const useUpdateDougCentralPrefs = () =>
           : me,
       );
     },
-    onSettled: () => {
+    onError: () => {
       void qc.invalidateQueries({ queryKey: keys.me });
+    },
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
     },
   }));
@@ -157,7 +163,7 @@ export const useSetDougCentralColor = () => {
       if (context?.before) qc.setQueryData(queryKey, context.before);
     },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: dougCentralKeys.all });
+      void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
       void qc.invalidateQueries({ queryKey: keys.me });
     },
   }));

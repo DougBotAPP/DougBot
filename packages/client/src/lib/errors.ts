@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
-import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
+import { widgetWaitOf, widgetWaitText } from "../dashboards/wait-text";
 import { billingHoldOf } from "./billing";
 import {
   ACCOUNT_NOT_LINKED,
@@ -1391,7 +1391,7 @@ export function errorText(t: TFunction, error: unknown, locale?: string, { maxMb
     const known = knownErrorText(t, error, locale);
     if (known) return known;
     if (error.status === 413) return maxMb ? t("errors.tooLargeMax", { max: maxMb }) : t("errors.tooLarge");
-    if (error.status === 403) return forbiddenText(t, error, locale);
+    if (error.status === 403) return t("common.notAllowed");
   }
   if (noAnswer(error)) return noAnswerText(t);
   return error instanceof ApiError ? untranslatedText(t, error) : t("common.unknownError");

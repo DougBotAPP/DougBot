@@ -109,6 +109,9 @@ export class LiveHost {
   get holder() {
     return this.floor.holder;
   }
+  get hasPendingAnswers() {
+    return this.answers.length > 0;
+  }
   private get moderator(): string | null {
     return this.d.agents()[0]?.id ?? null;
   }
