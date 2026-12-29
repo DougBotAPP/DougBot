@@ -269,18 +269,17 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
     if (brainInput) await api.agents.setBrain(org.id, agent.id, brainInput);
     if (model !== undefined) await update.mutateAsync({ model });
   };
-  const putBack = async (undo: ReturnType<typeof modelPickerUndo>) => {
-    try {
-      await apply(undo.brain, undo.model);
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      void refresh();
-    }
-  };
+  const putBack = (undo: ReturnType<typeof modelPickerUndo>) =>
+    apply(undo.brain, undo.model)
+      .catch(() => {
+        toast.show(t("agentPage.work.failed"), "error");
+      })
+      .finally(() => {
+        void refresh();
+      });
   /** True once saved. The card stays open: the model's effort is set next, right under it. */
-  const pick = async (tile: PickerTile, account: PickerAccount | undefined, row: PickerModel) => {
-    if (busy || row.checked) return false;
+  const pick = (tile: PickerTile, account: PickerAccount | undefined, row: PickerModel) => {
+    if (busy || row.checked) return Promise.resolve(false);
     const before: PickerBefore = {
       brain: view.brain,
       account: view.account,
@@ -290,27 +289,29 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
     };
     const saving = modelPickerSave(view, tile, account, row.value);
     setBusy(true);
-    try {
-      await apply(saving.brain, saving.model);
-      if (target?.once) toast.show(target.saved(row.label), "success");
-      else if (!target?.quiet)
-        toast.show(
-          target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
-          "success",
-          {
-            label: t("brain.picker.undo"),
-            run: () => void putBack(modelPickerUndo(before, saving)),
-          },
-        );
-      return true;
-    } catch (err) {
-      // A one-time pick says why it was refused (no key for that model, someone else's choice).
-      toast.show(target?.once ? errorText(t, err) : t("agentPage.work.failed"), "error");
-      return false;
-    } finally {
-      setBusy(false);
-      void refresh();
-    }
+    return apply(saving.brain, saving.model)
+      .then(() => {
+        if (target?.once) toast.show(target.saved(row.label), "success");
+        else if (!target?.quiet)
+          toast.show(
+            target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
+            "success",
+            {
+              label: t("brain.picker.undo"),
+              run: () => void putBack(modelPickerUndo(before, saving)),
+            },
+          );
+        return true;
+      })
+      .catch((err) => {
+        // A one-time pick says why it was refused (no key for that model, someone else's choice).
+        toast.show(target?.once ? errorText(t, err) : t("agentPage.work.failed"), "error");
+        return false;
+      })
+      .finally(() => {
+        setBusy(false);
+        void refresh();
+      });
   };
   // Effort saves go one at a time and the last asked wins: two at once could land in either order.
   const effortQueue = useRef<{ tail: Promise<void>; last: number }>({ tail: Promise.resolve(), last: 0 });

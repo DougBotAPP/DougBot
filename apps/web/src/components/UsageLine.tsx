@@ -3,7 +3,7 @@ import { useContextStatus, useConversationUsage } from "@dougbot/client";
 import { formatInt, formatTokensShort } from "@dougbot/client/lib/format";
 import { formatUsageUsd, usageDetail, usageHasData, usageLine, usageMoney } from "@dougbot/client/lib/usage";
 import { Button, cx, Icon, Popover, Tip } from "@dougbot/ui";
-import { useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import "@/components/usage-line.css";
@@ -235,8 +235,33 @@ export function ComposerUsage({
     enabled && Boolean(agentId),
   );
   const button = useRef<HTMLButtonElement>(null);
+  const closingFromTrigger = useRef(false);
+  const [everOpened, setEverOpened] = useState(false);
+  const [open, setOpen] = useState(false);
   const [sideOffset, setSideOffset] = useState<number>();
+  const [anchorStyle, setAnchorStyle] = useState<CSSProperties>();
   const context = contextWindow(status?.session);
+  useEffect(() => {
+    if (!open) return;
+    const sync = () => {
+      const trigger = button.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      setAnchorStyle({
+        position: "fixed",
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pointerEvents: "none",
+        visibility: "hidden",
+      });
+      const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
+      if (box) setSideOffset(rect.top - box.top + 8);
+    };
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [open]);
   if (!context && !usageHasData(data)) return null;
   const session = t("usageSummary.session");
   const label = t("agentPage.work.brain.context");
@@ -249,49 +274,95 @@ export function ComposerUsage({
       percent: context.percent > 0 && context.percent < 1 ? "<1" : context.percent,
     });
   const description = occupancy ? `${label}: ${occupancy}` : undefined;
+  const measureAnchor = () => {
+    const trigger = button.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    setAnchorStyle({
+      position: "fixed",
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      pointerEvents: "none",
+      visibility: "hidden",
+    });
+    const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
+    if (!box) return;
+    // Over the box, however tall its text made it.
+    setSideOffset(rect.top - box.top + 8);
+  };
   return (
-    <Popover
-      side="top"
-      align="end"
-      sideOffset={sideOffset}
-      onOpenChange={(open) => {
-        const trigger = button.current;
-        if (!open || !trigger) return;
-        const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
-        if (!box) return;
-        // Over the box, however tall its text made it.
-        setSideOffset(trigger.getBoundingClientRect().top - box.top + 8);
-      }}
-      label={session}
-      className="composer-usage__pop"
-      trigger={
-        <Button
-          ref={button}
-          size="sm"
-          variant="ghost"
-          iconOnly
-          className={cx("composer-usage__trigger", className)}
-          aria-label={session}
-          aria-description={description}
-          title={description ?? session}
+    <>
+      <Button
+        ref={button}
+        size="sm"
+        variant="ghost"
+        iconOnly
+        className={cx("composer-usage__trigger", className)}
+        aria-label={session}
+        aria-description={description}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-state={open ? "open" : "closed"}
+        title={description ?? session}
+        onPointerDown={() => {
+          closingFromTrigger.current = open;
+        }}
+        onClick={() => {
+          if (closingFromTrigger.current) {
+            closingFromTrigger.current = false;
+            setOpen(false);
+            return;
+          }
+          const next = !open;
+          if (next) {
+            measureAnchor();
+            setEverOpened(true);
+          }
+          setOpen(next);
+        }}
+      >
+        <Icon name="chart" />
+      </Button>
+      {everOpened && (
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) {
+              queueMicrotask(() => {
+                const active = document.activeElement;
+                if (!active || active === document.body || active.getAttribute("aria-hidden") === "true") {
+                  button.current?.focus({ preventScroll: true });
+                }
+              });
+            }
+          }}
+          side="top"
+          align="end"
+          sideOffset={sideOffset}
+          label={session}
+          className="composer-usage__pop"
+          trigger={<span aria-hidden="true" style={anchorStyle} />}
         >
-          <Icon name="chart" />
-        </Button>
-      }
-    >
-      <div className="usage-card">
-        {context && (
-          <div className="usage-card__context">
-            <div className="usage-card__head">
-              <span>{label}</span>
-              {status?.agent && <span title={status.agent.name}>{status.agent.name}</span>}
+          {open && (
+            <div className="usage-card">
+              {context && (
+                <div className="usage-card__context">
+                  <div className="usage-card__head">
+                    <span>{label}</span>
+                    {status?.agent && <span title={status.agent.name}>{status.agent.name}</span>}
+                  </div>
+                  <strong>{occupancy}</strong>
+                </div>
+              )}
+              {usageHasData(data) && <SessionUsage usage={data} />}
             </div>
-            <strong>{occupancy}</strong>
-          </div>
-        )}
-        {usageHasData(data) && <SessionUsage usage={data} />}
-      </div>
-    </Popover>
+          )}
+        </Popover>
+      )}
+    </>
   );
 }
 

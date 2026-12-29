@@ -208,6 +208,7 @@ function keptWithin(count: number, unpacked: number) {
 /** The bytes of a stream, taken or skipped in order, without keeping what is skipped. */
 class Bytes {
   private queue: Uint8Array[] = [];
+  private head = 0;
   private queued = 0;
   private total = 0;
 
@@ -219,6 +220,18 @@ class Bytes {
   /** How many bytes were taken or skipped so far: where the next one sits in the (unpacked) stream. */
   get position() {
     return this.total - this.queued;
+  }
+
+  private consumeHead() {
+    this.queue[this.head] = undefined as unknown as Uint8Array;
+    this.head++;
+    if (this.head === this.queue.length) {
+      this.queue.length = 0;
+      this.head = 0;
+    } else if (this.head >= 64 && this.head * 2 >= this.queue.length) {
+      this.queue = this.queue.slice(this.head);
+      this.head = 0;
+    }
   }
 
   private async pull(): Promise<boolean> {
@@ -243,12 +256,12 @@ class Bytes {
     const out = new Uint8Array(n);
     let at = 0;
     while (at < n) {
-      const chunk = this.queue[0] as Uint8Array;
+      const chunk = this.queue[this.head] as Uint8Array;
       const part = chunk.subarray(0, n - at);
       out.set(part, at);
       at += part.length;
-      if (part.length === chunk.length) this.queue.shift();
-      else this.queue[0] = chunk.subarray(part.length);
+      if (part.length === chunk.length) this.consumeHead();
+      else this.queue[this.head] = chunk.subarray(part.length);
     }
     this.queued -= n;
     return out;
@@ -257,10 +270,10 @@ class Bytes {
   async skip(n: number) {
     for (let left = n; left > 0; ) {
       if (this.queued === 0 && !(await this.pull())) throw new ImportError("corrupt");
-      const chunk = this.queue[0] as Uint8Array;
+      const chunk = this.queue[this.head] as Uint8Array;
       const part = Math.min(left, chunk.length);
-      if (part === chunk.length) this.queue.shift();
-      else this.queue[0] = chunk.subarray(part);
+      if (part === chunk.length) this.consumeHead();
+      else this.queue[this.head] = chunk.subarray(part);
       this.queued -= part;
       left -= part;
     }

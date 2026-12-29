@@ -44,9 +44,19 @@ const entryOf = (html) => /<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/.exec(htm
 /** A built file's name without its version (`chat-qpz8KK-5.js` → `chat.js`). */
 const plainName = (path) => path.replace(/^.*\//, "").replace(/-[A-Za-z0-9_-]{8}(\.\w+)$/, "$1");
 
+/** Memoized handle to the immutable assets cache so every hashed asset fetch skips repeated CacheStorage opens. */
+let assetsCachePromise = null;
+function openAssetsCache() {
+  assetsCachePromise ??= caches.open(ASSETS_CACHE).catch((err) => {
+    assetsCachePromise = null;
+    throw err;
+  });
+  return assetsCachePromise;
+}
+
 /** Puts here the files that aren't yet, a few at a time so the conversation on screen has the connection. */
 async function fetchAssets(files) {
-  const cache = await caches.open(ASSETS_CACHE);
+  const cache = await openAssetsCache();
   const queue = [...new Set(files)];
   const next = async () => {
     for (let file = queue.pop(); file; file = queue.pop()) {
@@ -62,7 +72,7 @@ async function fetchAssets(files) {
 
 /** The new build's copies of the files this browser had used of the ones before. */
 async function sameFilesOf(entry) {
-  const used = new Set((await (await caches.open(ASSETS_CACHE)).keys()).map((r) => plainName(new URL(r.url).pathname)));
+  const used = new Set((await (await openAssetsCache()).keys()).map((r) => plainName(new URL(r.url).pathname)));
   const list = (await (await fetch(FILES, { cache: "no-store" })).json()).map((name) => `/assets/${name}`);
   if (!list.includes(entry)) throw new Error("the list is another build's");
   return list.filter((file) => used.has(plainName(file)));
@@ -70,11 +80,21 @@ async function sameFilesOf(entry) {
 
 /** Built files of versions long gone leave, so the cache doesn't grow with every deploy. */
 async function dropOldAssets() {
-  const cache = await caches.open(ASSETS_CACHE);
+  const cache = await openAssetsCache();
   const oldest = Date.now() - ASSET_KEPT_MS;
-  for (const request of await cache.keys()) {
-    const kept = await cache.match(request);
-    if (Date.parse(kept?.headers.get("date") ?? "") < oldest) await cache.delete(request);
+  const requests = await cache.keys();
+  if (requests.length === 0) return;
+  const expired = [];
+  const BATCH = 16;
+  for (let i = 0; i < requests.length; i += BATCH) {
+    const slice = requests.slice(i, i + BATCH);
+    const matched = await Promise.all(slice.map((request) => cache.match(request)));
+    for (let j = 0; j < slice.length; j++) {
+      if (Date.parse(matched[j]?.headers.get("date") ?? "") < oldest) expired.push(slice[j]);
+    }
+  }
+  if (expired.length > 0) {
+    await Promise.all(expired.map((request) => cache.delete(request)));
   }
 }
 
@@ -165,7 +185,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (!IMMUTABLE_ASSET.test(url.pathname)) return;
   event.respondWith(
-    caches.open(ASSETS_CACHE).then(async (cache) => {
+    openAssetsCache().then(async (cache) => {
       const hit = await cache.match(request);
       if (hit) return hit;
       const response = await fetch(request);
@@ -314,13 +334,20 @@ self.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || typeof data !== "object") return;
   if (data.type === "push-clear") {
-    const tags = Array.isArray(data.tags) ? data.tags.filter((tag) => typeof tag === "string" && tag) : [];
+    const tags = Array.isArray(data.tags)
+      ? data.tags.filter((tag) => typeof tag === "string" && tag).slice(0, 500)
+      : [];
+    if (tags.length === 0) return;
+    const wanted = new Set(tags);
     event.waitUntil(
-      Promise.all(
-        tags.slice(0, 500).map(async (tag) => {
-          for (const notification of await self.registration.getNotifications({ tag })) notification.close();
-        }),
-      ).catch(() => {}),
+      self.registration
+        .getNotifications()
+        .then((shown) => {
+          for (const notification of shown) {
+            if (notification.tag && wanted.has(notification.tag)) notification.close();
+          }
+        })
+        .catch(() => {}),
     );
     return;
   }

@@ -13,32 +13,42 @@ export const BACK_SHOWN_MS = 1200;
  */
 export function useServerBack(on: boolean, onBack?: () => void) {
   const back = useRef(onBack);
-  back.current = onBack;
+  useEffect(() => {
+    back.current = onBack;
+  }, [onBack]);
   useEffect(() => {
     if (!on) return;
+    let active = true;
     let asking = false;
-    const ask = async () => {
-      if (asking || document.visibilityState === "hidden") return;
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const ask = () => {
+      if (asking || !active || document.visibilityState === "hidden") return;
       asking = true;
-      try {
-        const res = await fetch(HEALTH_PATH, { cache: "no-store", credentials: "same-origin" });
-        if (res.status === 200) {
-          if (!back.current) return window.location.reload();
+      void fetch(HEALTH_PATH, { cache: "no-store", credentials: "same-origin" })
+        .then((res) => {
+          if (!active || res.status !== 200) return;
+          if (!back.current) {
+            window.location.reload();
+            return;
+          }
           back.current();
           clearInterval(timer);
-          setTimeout(() => window.location.reload(), BACK_SHOWN_MS);
-        }
-      } catch {
-        // Still no answer: the next ask.
-      } finally {
-        asking = false;
-      }
+          reloadTimer = setTimeout(() => window.location.reload(), BACK_SHOWN_MS);
+        })
+        .catch(() => {
+          // Still no answer: the next ask.
+        })
+        .finally(() => {
+          asking = false;
+        });
     };
-    const timer = setInterval(() => void ask(), ASK_EVERY_MS);
-    const online = () => void ask();
+    const timer = setInterval(ask, ASK_EVERY_MS);
+    const online = () => ask();
     window.addEventListener("online", online);
     return () => {
+      active = false;
       clearInterval(timer);
+      if (reloadTimer !== null) clearTimeout(reloadTimer);
       window.removeEventListener("online", online);
     };
   }, [on]);

@@ -218,10 +218,58 @@ export function FolderTiles({
 /** How far the aurora follows the pointer from the card's middle, in px. */
 const FOLLOW = 22;
 
-const reducedMotion = () =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Cached reduced-motion media query so pointer moves avoid per-event matchMedia allocation. */
+let motionCache: {
+  matchMedia: typeof window.matchMedia;
+  mql: MediaQueryList;
+  matches: boolean;
+  onChange: (e?: MediaQueryListEvent) => void;
+} | null = null;
+
+function reducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  const mm = window.matchMedia;
+  if (motionCache && motionCache.matchMedia === mm) return motionCache.matches;
+  if (motionCache) motionCache.mql.removeEventListener?.("change", motionCache.onChange);
+  const mql = mm.call(window, "(prefers-reduced-motion: reduce)");
+  const entry = {
+    matchMedia: mm,
+    mql,
+    matches: mql.matches,
+    onChange: (e?: MediaQueryListEvent) => {
+      entry.matches = typeof e?.matches === "boolean" ? e.matches : entry.mql.matches;
+    },
+  };
+  mql.addEventListener?.("change", entry.onChange);
+  motionCache = entry;
+  return entry.matches;
+}
+
+let folderRects = new WeakMap<HTMLElement, DOMRect>();
+const pendingFollow = new WeakMap<
+  HTMLElement,
+  { raf: number; clientX: number; clientY: number; pointerType?: string }
+>();
+let rectInvalidationBound = false;
+
+function clearFolderRects() {
+  folderRects = new WeakMap<HTMLElement, DOMRect>();
+}
+
+function ensureRectInvalidation() {
+  if (rectInvalidationBound || typeof window === "undefined") return;
+  rectInvalidationBound = true;
+  window.addEventListener("scroll", clearFolderRects, { capture: true, passive: true });
+  window.addEventListener("resize", clearFolderRects, { passive: true });
+}
+
+/** Captures the card's layout box on pointer enter so pointer moves avoid forced layout reflows. */
+export function enterPointer(el: HTMLElement) {
+  if (reducedMotion()) return;
+  ensureRectInvalidation();
+  const r = el.getBoundingClientRect();
+  if (r.width > 0 && r.height > 0) folderRects.set(el, r);
+}
 
 /**
  * Cards off screen sleep: one observer for every folder card marks the ones out of sight with `data-asleep`, and the
@@ -247,8 +295,13 @@ function watchSleep(el: HTMLElement) {
 export function followPointer(el: HTMLElement, e: { clientX: number; clientY: number; pointerType?: string }) {
   if (e.pointerType && e.pointerType !== "mouse") return;
   if (reducedMotion()) return;
-  const r = el.getBoundingClientRect();
-  if (r.width === 0 || r.height === 0) return;
+  let r = folderRects.get(el);
+  if (!r) {
+    ensureRectInvalidation();
+    r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return;
+    folderRects.set(el, r);
+  }
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
   const x = clamp((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * FOLLOW;
   const y = clamp((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * FOLLOW;
@@ -256,7 +309,36 @@ export function followPointer(el: HTMLElement, e: { clientX: number; clientY: nu
   el.style.setProperty("--fold-y", `${y.toFixed(1)}px`);
 }
 
+/** Coalesces high-frequency pointermove updates to one CSS custom property write per animation frame. */
+export function scheduleFollowPointer(el: HTMLElement, e: { clientX: number; clientY: number; pointerType?: string }) {
+  if (e.pointerType && e.pointerType !== "mouse") return;
+  if (reducedMotion()) return;
+  const existing = pendingFollow.get(el);
+  if (existing) {
+    existing.clientX = e.clientX;
+    existing.clientY = e.clientY;
+    existing.pointerType = e.pointerType;
+    return;
+  }
+  if (typeof requestAnimationFrame !== "function") {
+    followPointer(el, e);
+    return;
+  }
+  const state = { raf: 0, clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+  state.raf = requestAnimationFrame(() => {
+    pendingFollow.delete(el);
+    followPointer(el, state);
+  });
+  pendingFollow.set(el, state);
+}
+
 export function restPointer(el: HTMLElement) {
+  const pending = pendingFollow.get(el);
+  if (pending) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(pending.raf);
+    pendingFollow.delete(el);
+  }
+  folderRects.delete(el);
   el.style.removeProperty("--fold-x");
   el.style.removeProperty("--fold-y");
 }
@@ -299,14 +381,23 @@ function FolderTile({
   const menu = entityMenu(() => [{ kind: "header", label: folder.name }, ...actions.entries(folder)]);
   const label = t("drive.folders.menu", { name: folder.name });
   const ref = useRef<HTMLLIElement>(null);
-  useEffect(() => (ref.current ? watchSleep(ref.current) : undefined), []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const stopSleep = watchSleep(el);
+    return () => {
+      stopSleep();
+      restPointer(el);
+    };
+  }, []);
   const count = folder.files ?? 0;
   const by = authorName(folder.createdBy);
   return (
     <li
       ref={ref}
       className={cx("drive-folder", drop.over && "drive-folder--over")}
-      onPointerMove={(e) => followPointer(e.currentTarget, e)}
+      onPointerEnter={(e) => enterPointer(e.currentTarget)}
+      onPointerMove={(e) => scheduleFollowPointer(e.currentTarget, e)}
       onPointerLeave={(e) => restPointer(e.currentTarget)}
       {...(canChange ? { ...drop.props, ...menu } : {})}
     >
