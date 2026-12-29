@@ -11,10 +11,11 @@ import {
   type ChoiceQuestion,
   createConversationArtifact,
   getArtifact,
+  prepareReadableCardArtifacts,
   updateArtifact,
 } from "./artifacts";
 import { runAuthorityById } from "./authority";
-import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
+import { type BlockStateView, loadBlockStatesBatch, refuseAppView } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { getChannelCached } from "./context";
 import { groundCreativeBlock } from "./creative-review";
@@ -822,7 +823,7 @@ export async function messageCards(
     return out;
   }
   const rows = await deps.db
-    .select({ id: schema.artifacts.id, kind: schema.artifacts.kind })
+    .select()
     .from(schema.artifacts)
     .where(
       and(
@@ -835,15 +836,140 @@ export async function messageCards(
   const refs = [...shown.values()];
   const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
   const files = refs.filter((r) => kinds.get(r.id) === "file").slice(0, MAX_PAGE_FILES);
-  const read = async ({ id, version }: { id: string; version?: number }) => {
-    const a = await getArtifact(deps, { type: "person", userId }, orgId, id, version);
-    return {
-      artifact: a,
-      poll: a.kind === "poll" ? await getPoll(deps, userId, orgId, id) : null,
-      choices: a.kind === "choices" ? await getChoices(deps, userId, orgId, id) : null,
-      block: a.kind === "block" ? await getBlockState(deps, userId, orgId, id, a.shownVersion) : null,
-    };
+  const selected = [...cards.slice(0, MAX_PAGE_CARDS), ...files];
+  if (selected.length === 0) {
+    out.approvals = await approvalsRead;
+    return out;
+  }
+
+  const prepared = await prepareReadableCardArtifacts(deps, userId, orgId, rows, selected);
+  if (!prepared || prepared.length === 0) {
+    out.approvals = await approvalsRead;
+    return out;
+  }
+
+  const pollIds = [...new Set(prepared.flatMap((p) => (p.row.kind === "poll" && p.row.channelId ? [p.row.id] : [])))];
+  const pollChannelIds = [
+    ...new Set(prepared.flatMap((p) => (p.row.kind === "poll" && p.row.channelId ? [p.row.channelId] : []))),
+  ];
+  const choiceIds = [...new Set(prepared.flatMap((p) => (p.row.kind === "choices" ? [p.row.id] : [])))];
+  const blockPairs = prepared.flatMap((p) =>
+    p.row.kind === "block" && p.row.channelId ? [{ artifactId: p.row.id, version: p.version.version }] : [],
+  );
+
+  const [pollRows, voteRows, memberCounts, choiceRows, blockStateMap] = await Promise.all([
+    pollIds.length > 0
+      ? deps.db
+          .select()
+          .from(polls)
+          .where(and(eq(polls.orgId, orgId), inArray(polls.artifactId, pollIds)))
+      : Promise.resolve([]),
+    pollIds.length > 0
+      ? deps.db
+          .select({ artifactId: pollVotes.artifactId, userId: pollVotes.userId, option: pollVotes.option })
+          .from(pollVotes)
+          .where(inArray(pollVotes.artifactId, pollIds))
+      : Promise.resolve([]),
+    pollChannelIds.length > 0
+      ? deps.db
+          .select({ channelId: channelMembers.channelId, n: count() })
+          .from(channelMembers)
+          .where(and(inArray(channelMembers.channelId, pollChannelIds), isNotNull(channelMembers.userId)))
+          .groupBy(channelMembers.channelId)
+      : Promise.resolve([]),
+    choiceIds.length > 0
+      ? deps.db
+          .select()
+          .from(choiceAnswers)
+          .where(and(eq(choiceAnswers.orgId, orgId), inArray(choiceAnswers.artifactId, choiceIds)))
+      : Promise.resolve([]),
+    loadBlockStatesBatch(deps.db, orgId, blockPairs),
+  ]);
+
+  const votesByPoll = new Map<string, PollVote[]>();
+  for (const v of voteRows) {
+    let list = votesByPoll.get(v.artifactId);
+    if (!list) {
+      list = [];
+      votesByPoll.set(v.artifactId, list);
+    }
+    list.push({ userId: v.userId, option: v.option });
+  }
+  const memberCountByChannel = new Map(memberCounts.map((m) => [m.channelId, m.n]));
+  const pollById = new Map(pollRows.map((p) => [p.artifactId, p]));
+
+  const nowMs = Date.now();
+  const choiceById = new Map<string, typeof choiceAnswers.$inferSelect>();
+  const choiceMessageIds: string[] = [];
+  for (const c of choiceRows) {
+    const lost = !c.messageId && c.createdAt.getTime() < nowMs - UNPOSTED_CLAIM_MS;
+    if (lost) continue;
+    choiceById.set(c.artifactId, c);
+    if (c.messageId) choiceMessageIds.push(c.messageId);
+  }
+  const writtenByMessageId = new Map<string, (string | null)[]>();
+  if (choiceMessageIds.length > 0) {
+    const msgRows = await deps.db
+      .select({ id: schema.messages.id, meta: schema.messages.meta })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, orgId), inArray(schema.messages.id, [...new Set(choiceMessageIds)])));
+    for (const m of msgRows) {
+      const others = (m.meta.choiceReply as { others?: unknown } | undefined)?.others;
+      if (Array.isArray(others) && others.every((o) => o === null || typeof o === "string")) {
+        writtenByMessageId.set(m.id, others as (string | null)[]);
+      }
+    }
+  }
+
+  const read = async (p: (typeof prepared)[number]) => {
+    const a = await p.loadDetail();
+    let poll: PollView | null = null;
+    if (a.kind === "poll") {
+      const row = p.row.channelId ? pollById.get(a.id) : undefined;
+      if (!row || !p.row.channelId) throw new NotFoundError("Poll not found");
+      const votes = votesByPoll.get(a.id) ?? [];
+      const voters = new Set(votes.map((v) => v.userId)).size;
+      poll = {
+        id: a.id,
+        closesAt: row.closesAt.toISOString(),
+        closedAt: row.closedAt?.toISOString() ?? null,
+        people: Math.max(voters, memberCountByChannel.get(p.row.channelId) ?? 0),
+        votes,
+      };
+    }
+    let choices: ChoicesView | null = null;
+    if (a.kind === "choices") {
+      const row = choiceById.get(a.id);
+      if (!row) {
+        choices = { id: a.id, answer: null };
+      } else {
+        const others = row.messageId ? writtenByMessageId.get(row.messageId) : undefined;
+        choices = {
+          id: a.id,
+          answer: {
+            userId: row.userId,
+            picks: row.picks,
+            messageId: row.messageId,
+            at: row.createdAt.toISOString(),
+            ...(others ? { others } : {}),
+          },
+        };
+      }
+    }
+    let block: BlockStateView | null = null;
+    if (a.kind === "block") {
+      if (!p.row.channelId) throw new NotFoundError("Block not found");
+      block = blockStateMap.get(`${a.id}:${a.shownVersion}`) ?? {
+        id: a.id,
+        version: a.shownVersion,
+        state: {},
+        changes: {},
+        rev: 0,
+      };
+    }
+    return { artifact: a, poll, choices, block };
   };
+
   // The conversation never waits on the storage of its files: a card it doesn't give in time, or can't, is left out
   // and loads on its own, which says so.
   let giveUp: ReturnType<typeof setTimeout> | undefined;
@@ -853,9 +979,9 @@ export async function messageCards(
   try {
     const [approvalViews, ...found] = await Promise.all([
       approvalsRead,
-      ...[...cards.slice(0, MAX_PAGE_CARDS), ...files].map((ref) =>
+      ...prepared.map((p) =>
         Promise.race([
-          read(ref).catch((err) => {
+          read(p).catch((err) => {
             // Not readable by this person, gone, or its storage is down.
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof StorageError)
               return null;

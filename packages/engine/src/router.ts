@@ -690,6 +690,25 @@ export async function cheapModelForOrg(db: Database, orgId: string, perProvider:
 /** A test gives up at 60 s (`checkEndpoint`); past this, an endpoint with no result was never tested. */
 const ENDPOINT_FIRST_TEST_MS = 2 * 60_000;
 
+/** Picks the newest ready live key from rows ordered newest first (`newestOrgKey`). */
+export function pickNewestOrgKey<
+  T extends {
+    id: string;
+    provider: string;
+    options?: { endpoint?: { models?: readonly { check?: "ok" | "no_tools" | "failed" }[] } } | null;
+    createdAt: Date;
+  },
+>(rows: readonly T[], now = Date.now()): T | null {
+  const ready = (r: T) => {
+    if (r.provider !== "custom") return true;
+    const models = r.options?.endpoint?.models;
+    if (endpointFailed(models)) return false;
+    const proven = models?.some((m) => m.check === "ok" || m.check === "no_tools");
+    return proven || now - r.createdAt.getTime() > ENDPOINT_FIRST_TEST_MS;
+  };
+  return rows.find(ready) ?? rows[0] ?? null;
+}
+
 /**
  * The newest live key of an organization that may be picked on its own: an endpoint whose models all failed their last
  * test (`endpointFailed`) only when there is no other, so adding a broken gateway doesn't silence "Automático".
@@ -707,14 +726,7 @@ export async function newestOrgKey(db: Executor, orgId: string, now = Date.now()
     .from(schema.providerCredentials)
     .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
     .orderBy(desc(schema.providerCredentials.createdAt));
-  const ready = (r: (typeof rows)[number]) => {
-    if (r.provider !== "custom") return true;
-    const models = r.options?.endpoint?.models;
-    if (endpointFailed(models)) return false;
-    const proven = models?.some((m) => m.check === "ok" || m.check === "no_tools");
-    return proven || now - r.createdAt.getTime() > ENDPOINT_FIRST_TEST_MS;
-  };
-  return rows.find(ready) ?? rows[0] ?? null;
+  return pickNewestOrgKey(rows, now);
 }
 
 /**

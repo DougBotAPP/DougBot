@@ -1,5 +1,5 @@
 import { redactCommon } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import type { BlockChange, BlockState as BlockStateView } from "@dougbot/ui/blocks/contracts";
 import {
   ACTED_STATE,
@@ -113,6 +113,42 @@ export async function getBlockState(
     .from(blockStates)
     .where(and(eq(blockStates.artifactId, artifactId), eq(blockStates.version, version), eq(blockStates.orgId, orgId)));
   return viewOf(deps.db, artifactId, version, row);
+}
+
+/** Batch-loads block states for `(artifactId, version)` pairs (matching `getBlockState`'s view shape in 1–2 queries). */
+export async function loadBlockStatesBatch(
+  db: Database,
+  orgId: string,
+  pairs: readonly { artifactId: string; version: number }[],
+): Promise<Map<string, BlockStateView>> {
+  const out = new Map<string, BlockStateView>();
+  if (pairs.length === 0) return out;
+  const unique = new Map<string, { artifactId: string; version: number }>();
+  for (const p of pairs) unique.set(`${p.artifactId}:${p.version}`, p);
+  const tupleList = sql.join(
+    [...unique.values()].map((p) => sql`(${p.artifactId}::uuid, ${p.version}::integer)`),
+    sql`, `,
+  );
+  const rows = await db
+    .select()
+    .from(blockStates)
+    .where(
+      and(eq(blockStates.orgId, orgId), sql`(${blockStates.artifactId}, ${blockStates.version}) in (${tupleList})`),
+    );
+  const userIds = [...new Set(rows.flatMap((r) => Object.values(r.changes).map((c) => c.by)))];
+  const names = await namesOf(db, userIds);
+  const byKey = new Map(rows.map((r) => [`${r.artifactId}:${r.version}`, r]));
+  for (const [key, { artifactId, version }] of unique) {
+    const row = byKey.get(key);
+    if (!row) {
+      out.set(key, { id: artifactId, version, state: {}, changes: {}, rev: 0 });
+      continue;
+    }
+    const changes: Record<string, BlockChange> = {};
+    for (const [k, c] of Object.entries(row.changes)) changes[k] = { ...c, name: names.get(c.by) ?? "" };
+    out.set(key, { id: artifactId, version, state: row.state, changes, rev: row.rev });
+  }
+  return out;
 }
 
 /** Merges `values` into the block's state as `userId`'s change, and tells everyone looking. */

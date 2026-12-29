@@ -1,11 +1,18 @@
-import { and, asc, type Database, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
+import type { PlanUsage } from "@dougbot/adapters";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import { type Agent, getAgentCached } from "./agents";
-import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
+import { type AutoEndpoint, type AutoLine, autoLine, autoModelFor } from "./auto-model";
 import { brainOf } from "./brain-settings";
-import { effectiveFallbackMode, hasReadyCustomFallback } from "./brains/fallback-chain";
+import {
+  type AgentFallbackSlot,
+  effectiveFallbackMode,
+  hasReadyCustomFallback,
+  loadAgentFallbacksBatch,
+  pickCustomSlot,
+} from "./brains/fallback-chain";
 import {
   brainAccountFor,
   brainModelFor,
@@ -15,10 +22,13 @@ import {
   limitRenews,
   locksForRightHand,
   NO_AI_CODES,
+  type PreloadedBrainAccount,
+  type PreloadedBrainData,
   planThinksFor,
   policyUnavailability,
   primaryQueueAccount,
   storedPlanAccountState,
+  storedPlanUsage,
 } from "./brains/select";
 import {
   BRAIN_PLAN_NAMES,
@@ -30,6 +40,7 @@ import {
 import { cachesEnabled } from "./cache";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
+import { type AiSourcesPolicyConfig, DEFAULT_GUARDRAILS, normalizeGuardrails } from "./guardrails";
 import type { MachineStatus } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { missionTurnFor } from "./missions-engine";
@@ -42,7 +53,7 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "./right-hand";
-import { orgKeyProviders, orgModelProvider, type RoutingSetup } from "./router";
+import { orgKeyProviders, orgModelProvider, pickNewestOrgKey, type RoutingSetup } from "./router";
 import { planSignInsOf } from "./router-plan";
 import {
   type RoutineBrainSetting,
@@ -147,16 +158,262 @@ type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "trigg
 
 const READY: AgentAi = { state: "ready" };
 
+interface PreloadedCredential {
+  id: string;
+  provider: string;
+  options: typeof schema.providerCredentials.$inferSelect.options;
+  createdAt: Date;
+}
+
+/** Org-wide preloaded data shared across all agents evaluated in one `orgAiStatus` or `agentAiStates` call. */
+interface AiBatchContext {
+  orgId: string;
+  nowMs: number;
+  credsLoaded: boolean;
+  credentialsById: Map<string, PreloadedCredential>;
+  liveCredentials: PreloadedCredential[];
+  defaultCredentialId: string | null;
+  aiSources: AiSourcesPolicyConfig;
+  plans: PreloadedBrainData | null;
+  fallbacksByAgent: Map<string, AgentFallbackSlot[]> | null;
+  machineStatus: Map<string, Promise<MachineStatus | null>>;
+  hasModelCred: Map<string, Promise<boolean>>;
+}
+
+const credentialEndpointOf = (row: PreloadedCredential | undefined): AutoEndpoint | null => {
+  const endpoint = row?.options?.endpoint;
+  return row?.provider === "custom" && endpoint ? { credentialId: row.id, models: endpoint.models } : null;
+};
+
+async function loadAiBatchContext(
+  db: Executor,
+  orgId: string,
+  agents: readonly AiAgent[],
+): Promise<AiBatchContext | undefined> {
+  if (agents.length === 0) return undefined;
+  const nowMs = Date.now();
+  const customFallbackIds = agents.flatMap((a) => (effectiveFallbackMode(a) === "custom" && a.id ? [a.id] : []));
+  const needCreds =
+    customFallbackIds.length > 0 ||
+    agents.some(
+      (a) =>
+        brainOf(a.brain) === "model" ||
+        isRightHand(a) ||
+        Boolean(a.labFrom) ||
+        readAgentBrainChain(a.brainChain)?.end === "api",
+    );
+  const needPlans = customFallbackIds.length > 0 || agents.some((a) => brainOf(a.brain) !== "model" || isRightHand(a));
+
+  const [credRows, settingsRows, machineRows, accountRows, fallbacksByAgent] = await Promise.all([
+    needCreds
+      ? db
+          .select({
+            id: schema.providerCredentials.id,
+            provider: schema.providerCredentials.provider,
+            options: schema.providerCredentials.options,
+            createdAt: schema.providerCredentials.createdAt,
+          })
+          .from(schema.providerCredentials)
+          .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
+          .orderBy(desc(schema.providerCredentials.createdAt))
+      : Promise.resolve([]),
+    needCreds
+      ? db
+          .select({
+            defaultCredentialId: schema.organizationSettings.defaultCredentialId,
+            guardrails: schema.organizationSettings.guardrails,
+          })
+          .from(schema.organizationSettings)
+          .where(eq(schema.organizationSettings.orgId, orgId))
+      : Promise.resolve([]),
+    needPlans
+      ? db
+          .select({
+            id: schema.machines.id,
+            executors: schema.machines.executors,
+            pairedByUserId: schema.machines.pairedByUserId,
+            pairerUserId: schema.organizationMembers.userId,
+          })
+          .from(schema.machines)
+          .leftJoin(
+            schema.organizationMembers,
+            and(
+              eq(schema.organizationMembers.orgId, schema.machines.orgId),
+              eq(schema.organizationMembers.userId, schema.machines.pairedByUserId),
+            ),
+          )
+          .where(eq(schema.machines.orgId, orgId))
+      : Promise.resolve([]),
+    needPlans
+      ? db
+          .select({
+            id: schema.machineAccounts.id,
+            machineId: schema.machineAccounts.machineId,
+            kind: schema.machineAccounts.kind,
+            label: schema.machineAccounts.label,
+            status: schema.machineAccounts.status,
+            provider: schema.machineAccounts.provider,
+            usage: schema.machineAccounts.usage,
+            createdBy: schema.machineAccounts.createdBy,
+            serves: schema.machineAccounts.serves,
+            useOrder: schema.machineAccounts.useOrder,
+            standInEffort: schema.machineAccounts.standInEffort,
+            standInModel: schema.machineAccounts.standInModel,
+            shared: schema.machineAccounts.shared,
+            accountRole: schema.machineAccounts.accountRole,
+            policy: schema.machineAccounts.policy,
+            createdAt: schema.machineAccounts.createdAt,
+            memberUserId: schema.organizationMembers.userId,
+            creatorName: schema.users.name,
+          })
+          .from(schema.machineAccounts)
+          .leftJoin(
+            schema.organizationMembers,
+            and(
+              eq(schema.organizationMembers.orgId, schema.machineAccounts.orgId),
+              eq(schema.organizationMembers.userId, schema.machineAccounts.createdBy),
+            ),
+          )
+          .leftJoin(schema.users, eq(schema.users.id, schema.machineAccounts.createdBy))
+          .where(eq(schema.machineAccounts.orgId, orgId))
+          .orderBy(asc(schema.machineAccounts.createdAt), asc(schema.machineAccounts.id))
+      : Promise.resolve([]),
+    customFallbackIds.length > 0 ? loadAgentFallbacksBatch(db, orgId, customFallbackIds) : Promise.resolve(null),
+  ]);
+
+  let plans: PreloadedBrainData | null = null;
+  if (needPlans) {
+    const machinesById = new Map(
+      machineRows.map((m) => [
+        m.id,
+        {
+          id: m.id,
+          executors: m.executors,
+          pairedByUserId: m.pairedByUserId,
+          pairerIsMember: m.pairerUserId !== null,
+        },
+      ]),
+    );
+    const allAccounts: PreloadedBrainAccount[] = accountRows.map((r) => ({
+      id: r.id,
+      machineId: r.machineId,
+      kind: r.kind,
+      label: r.label,
+      status: r.status,
+      provider: r.provider,
+      usage: (r.usage as PlanUsage | null | undefined) ?? null,
+      createdBy: r.createdBy,
+      serves: r.serves,
+      useOrder: r.useOrder,
+      standInEffort: r.standInEffort,
+      standInModel: r.standInModel,
+      shared: r.shared,
+      accountRole: r.accountRole,
+      policy: r.policy ?? null,
+      createdAt: r.createdAt,
+      creatorIsMember: r.memberUserId !== null,
+      creatorName: r.creatorName ?? null,
+    }));
+    const accountsById = new Map(allAccounts.map((a) => [a.id, a]));
+    const activeAccountsByMachine = new Map<string, PreloadedBrainAccount[]>();
+    for (const a of allAccounts) {
+      if (a.status !== "active") continue;
+      let list = activeAccountsByMachine.get(a.machineId);
+      if (!list) {
+        list = [];
+        activeAccountsByMachine.set(a.machineId, list);
+      }
+      list.push(a);
+    }
+    const rankedActiveAccountsByMachine = new Map<string, PreloadedBrainAccount[]>();
+    for (const [machineId, list] of activeAccountsByMachine) {
+      rankedActiveAccountsByMachine.set(
+        machineId,
+        [...list].sort((a, b) => (a.useOrder ?? Number.MAX_SAFE_INTEGER) - (b.useOrder ?? Number.MAX_SAFE_INTEGER)),
+      );
+    }
+    plans = { machinesById, accountsById, allAccounts, activeAccountsByMachine, rankedActiveAccountsByMachine };
+  }
+
+  const settings = settingsRows[0];
+  return {
+    orgId,
+    nowMs,
+    credsLoaded: needCreds,
+    credentialsById: new Map(credRows.map((c) => [c.id, c])),
+    liveCredentials: credRows,
+    defaultCredentialId: settings?.defaultCredentialId ?? null,
+    aiSources: settings ? normalizeGuardrails(settings.guardrails).aiSources : DEFAULT_GUARDRAILS.aiSources,
+    plans,
+    fallbacksByAgent,
+    machineStatus: new Map(),
+    hasModelCred: new Map(),
+  };
+}
+
+function resolveAutoLine(
+  db: Executor,
+  agent: Pick<Agent, "orgId" | "credentialId">,
+  batch?: AiBatchContext,
+): Promise<AutoLine> {
+  if (!batch?.credsLoaded || batch.orgId !== agent.orgId) return autoLine(db, agent);
+  if (agent.credentialId) {
+    const own = batch.credentialsById.get(agent.credentialId);
+    if (own) {
+      const endpoint = credentialEndpointOf(own);
+      return Promise.resolve({ provider: own.provider, ...(endpoint ? { endpoint } : {}) });
+    }
+  }
+  const def = batch.defaultCredentialId ? batch.credentialsById.get(batch.defaultCredentialId) : undefined;
+  const chosen = def ?? pickNewestOrgKey(batch.liveCredentials, batch.nowMs);
+  if (!chosen) return Promise.resolve({ provider: "anthropic" });
+  if (chosen.provider !== "custom") return Promise.resolve({ provider: chosen.provider });
+  const endpoint = credentialEndpointOf(chosen);
+  return Promise.resolve({ provider: "custom", ...(endpoint ? { endpoint } : {}) });
+}
+
+function hasModelCred(
+  deps: AiStatusDeps,
+  agent: Pick<Agent, "orgId" | "model" | "credentialId">,
+  batch?: AiBatchContext,
+): Promise<boolean> {
+  if (!batch || batch.orgId !== agent.orgId) return deps.gateway.hasModelCredential(agent);
+  const key = `${agent.model}\0${agent.credentialId ?? ""}`;
+  let pending = batch.hasModelCred.get(key);
+  if (!pending) {
+    pending = deps.gateway.hasModelCredential(agent);
+    batch.hasModelCred.set(key, pending);
+  }
+  return pending;
+}
+
+function machineStatusOf(
+  deps: AiStatusDeps,
+  machineId: string | null,
+  batch?: AiBatchContext,
+): Promise<MachineStatus | null> {
+  if (!machineId || !deps.machines) return Promise.resolve(null);
+  if (!batch) return deps.machines.status(machineId).catch(() => null);
+  let pending = batch.machineStatus.get(machineId);
+  if (!pending) {
+    pending = deps.machines.status(machineId).catch(() => null);
+    batch.machineStatus.set(machineId, pending);
+  }
+  return pending;
+}
+
 /** The model brain can be called. `auto` isn't in the catalog: its line's everyday model stands for it. */
-export async function modelReady(deps: AiStatusDeps, agent: AiAgent): Promise<boolean> {
-  if (!isAutoModel(agent.model)) return deps.gateway.hasModelCredential(agent);
-  const { provider, endpoint } = await autoLine(deps.db, agent).catch((): AutoLine => ({ provider: "anthropic" }));
+export async function modelReady(deps: AiStatusDeps, agent: AiAgent, batch?: AiBatchContext): Promise<boolean> {
+  if (!isAutoModel(agent.model)) return hasModelCred(deps, agent, batch);
+  const { provider, endpoint } = await resolveAutoLine(deps.db, agent, batch).catch(
+    (): AutoLine => ({ provider: "anthropic" }),
+  );
   // OpenRouter's line is its list.
   if (provider === "openrouter") await ensureOpenRouterModels();
   const model = autoModelFor(provider, "medium", undefined, endpoint);
   // OpenRouter's list not read: `autoLine` found its key, and a run waits the outage out.
   if (!model) return provider === "openrouter";
-  return deps.gateway.hasModelCredential({ ...agent, model });
+  return hasModelCred(deps, { ...agent, model }, batch);
 }
 
 /**
@@ -179,10 +436,11 @@ async function servesHere(
   status: MachineStatus | null,
   machineId: string | null,
   account: BrainAccount | undefined,
+  preloaded?: PreloadedBrainData,
 ): Promise<boolean> {
   if (!machineId || isRightHand(agent)) return true;
   const ownerUserId = agent.ownerUserId ?? null;
-  if (account) return planThinksFor(db, { orgId: agent.orgId, ownerUserId }, machineId, account);
+  if (account) return planThinksFor(db, { orgId: agent.orgId, ownerUserId }, machineId, account, preloaded);
   return pairingAllowsOwner(status?.pairedByUserId, ownerUserId);
 }
 
@@ -202,7 +460,9 @@ export async function agentAiState(
   viewer?: string,
   background = false,
   routineBrain?: RoutineBrainSetting | null,
+  batch?: AiBatchContext,
 ): Promise<AgentAi> {
+  const preloaded = batch && batch.orgId === given.orgId ? (batch.plans ?? undefined) : undefined;
   const person = run ? await rightHandPerson(deps.db, given, run) : (viewer ?? null);
   const thinker = await thinkingAgent(deps.db, given, person);
   // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
@@ -226,26 +486,62 @@ export async function agentAiState(
     const s = await rightHandStandIn(deps, agent, person, code, { keyOnly: Boolean(mission) }).catch(() => null);
     return s ? { state: "ready", standIn: { via: s.via, plan: s.plan, code: s.code } } : null;
   };
-  const customReady = () =>
-    fallbackMode === "custom" && !mission && agent.id
-      ? hasReadyCustomFallback(
-          { db: deps.db, gateway: deps.gateway, machines: deps.machines ?? undefined, health: customFallbackHealth },
-          {
-            id: agent.id,
-            orgId: agent.orgId,
-            ownerUserId: agent.ownerUserId ?? null,
-            builtin: agent.builtin ?? null,
-            brain: agent.brain,
-            model: agent.model,
-            credentialId: agent.credentialId,
-            machineId: agent.machineId,
-            brainAccountId: agent.brainAccountId,
-            brainModel: agent.brainModel ?? null,
-            brainAccountLentBy: agent.brainAccountLentBy ?? null,
-          },
-          { actingUserId: person ?? agent.ownerUserId ?? null },
-        ).catch(() => false)
-      : Promise.resolve(false);
+  const customReady = () => {
+    if (fallbackMode !== "custom" || mission || !agent.id) return Promise.resolve(false);
+    const customAgent = {
+      id: agent.id,
+      orgId: agent.orgId,
+      ownerUserId: agent.ownerUserId ?? null,
+      builtin: agent.builtin ?? null,
+      brain: agent.brain,
+      model: agent.model,
+      credentialId: agent.credentialId,
+      machineId: agent.machineId,
+      brainAccountId: agent.brainAccountId,
+      brainModel: agent.brainModel ?? null,
+      brainAccountLentBy: agent.brainAccountLentBy ?? null,
+    };
+    const actingUserId = person ?? agent.ownerUserId ?? null;
+    if (batch?.fallbacksByAgent && batch.orgId === agent.orgId) {
+      const slots = batch.fallbacksByAgent.get(agent.id) ?? [];
+      if (slots.length === 0) return Promise.resolve(false);
+      const batchedHealth = preloaded
+        ? {
+            ...customFallbackHealth,
+            storedPlanUsage: (db: Executor, orgId: string, machineId: string, kind: BrainKind, accountId?: string) =>
+              storedPlanUsage(db, orgId, machineId, kind, accountId, preloaded),
+            planThinksFor: (
+              db: Executor,
+              ag: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
+              machineId: string,
+              account: Pick<BrainAccount, "id"> | undefined,
+            ) => planThinksFor(db, ag, machineId, account, preloaded),
+          }
+        : customFallbackHealth;
+      return pickCustomSlot(
+        {
+          db: deps.db,
+          gateway: { hasModelCredential: (a) => hasModelCred(deps, a, batch) },
+          machines: deps.machines ? { status: (id) => machineStatusOf(deps, id, batch) } : undefined,
+          health: batchedHealth,
+        },
+        customAgent,
+        slots,
+        {
+          actingUserId,
+          aiSources: batch.aiSources,
+          ...(preloaded ? { preloaded } : {}),
+        },
+      )
+        .then((slot) => slot !== null)
+        .catch(() => false);
+    }
+    return hasReadyCustomFallback(
+      { db: deps.db, gateway: deps.gateway, machines: deps.machines ?? undefined, health: customFallbackHealth },
+      customAgent,
+      { actingUserId },
+    ).catch(() => false);
+  };
   // The workspace's plan while it serves only its owner: it thinks for nobody else, so for no work nobody is behind
   // either (its run refuses that as `plan_unattended`). A person it doesn't serve had no plan that does
   // (`servingPlanFor`): the line names whose the plans are.
@@ -254,26 +550,43 @@ export async function agentAiState(
     if (person && person !== agent.ownerUserId)
       return (
         (await standIn("plan_not_shared")) ??
-        (await plansNotYours(deps.db, agent.orgId, person)) ?? { state: "no_ai", reason: "plan_not_shared" }
+        (await plansNotYours(deps.db, agent.orgId, person, preloaded)) ?? { state: "no_ai", reason: "plan_not_shared" }
       );
     if (!person && background)
       return (await standIn("plan_unattended")) ?? { state: "no_ai", reason: "plan_not_shared" };
   }
   let effKind = mission?.brain ?? brainOf(agent.brain);
   if (effKind === "model") {
-    if (!(await modelReady(deps, agent))) {
+    if (isAutoModel(agent.model)) {
+      let autoLineFailed = false;
+      const { provider, endpoint } = await resolveAutoLine(deps.db, agent, batch).catch((): AutoLine => {
+        autoLineFailed = true;
+        return { provider: "anthropic" };
+      });
+      if (provider === "openrouter") await ensureOpenRouterModels();
+      const model = autoModelFor(provider, "medium", undefined, endpoint);
+      const ready = !model ? provider === "openrouter" : await hasModelCred(deps, { ...agent, model }, batch);
+      if (!ready) {
+        if (await customReady()) return READY;
+        const notYours =
+          person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person, preloaded) : null;
+        return notYours ?? { state: "no_ai", reason: "no_key" };
+      }
+      if (run || autoLineFailed) return READY;
+      return provider ? { state: "ready", provider } : READY;
+    }
+    if (!(await modelReady(deps, agent, batch))) {
       if (await customReady()) return READY;
-      const notYours = person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person) : null;
+      const notYours =
+        person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person, preloaded) : null;
       return notYours ?? { state: "no_ai", reason: "no_key" };
     }
-    if (run || !isAutoModel(agent.model)) return READY;
-    const provider = await autoProvider(deps.db, agent).catch(() => null);
-    return provider ? { state: "ready", provider } : READY;
+    return READY;
   }
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const [status, initialOwn] = await Promise.all([
-    machineId && deps.machines ? deps.machines.status(machineId).catch(() => null) : null,
-    brainAccountFor(deps.db, agent, effKind, machineId, waits),
+    machineStatusOf(deps, machineId, batch),
+    brainAccountFor(deps.db, agent, effKind, machineId, waits, preloaded),
   ]);
   let own = initialOwn;
   let initialModel = brainModelFor(effKind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission);
@@ -286,7 +599,7 @@ export async function agentAiState(
     chain.followPrimary &&
     agent.ownerUserId
   ) {
-    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, machineId).catch(
+    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, machineId, preloaded).catch(
       () => undefined,
     );
     const rightHandAllowed =
@@ -324,6 +637,7 @@ export async function agentAiState(
             ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId ?? null }),
             chain,
           },
+          preloaded,
         ).catch(() => undefined)
       : undefined;
   const activeKind = instead?.kind ?? effKind;
@@ -331,7 +645,7 @@ export async function agentAiState(
   const activeModel = instead?.model ?? (instead && instead.kind !== effKind ? undefined : initialModel);
   const accountState =
     machineId && account
-      ? await storedPlanAccountState(deps.db, agent.orgId, machineId, activeKind, account.id).catch(() => ({
+      ? await storedPlanAccountState(deps.db, agent.orgId, machineId, activeKind, account.id, preloaded).catch(() => ({
           usage: null,
           accountRole: "queue",
           policy: null,
@@ -368,7 +682,7 @@ export async function agentAiState(
           status,
           nowMs,
           account,
-          await servesHere(deps.db, agent, status, machineId, account),
+          await servesHere(deps.db, agent, status, machineId, account, preloaded),
           accountState?.usage,
           activeModel,
           Boolean(agent.labFrom) && activeKind === "opencode" && !account,
@@ -381,11 +695,15 @@ export async function agentAiState(
     !mission &&
     chain?.end === "api" &&
     chain.apiFallback?.model &&
-    (await modelReady(deps, {
-      ...agent,
-      model: chain.apiFallback.model,
-      credentialId: chain.apiFallback.credentialId ?? agent.credentialId,
-    }))
+    (await modelReady(
+      deps,
+      {
+        ...agent,
+        model: chain.apiFallback.model,
+        credentialId: chain.apiFallback.credentialId ?? agent.credentialId,
+      },
+      batch,
+    ))
   ) {
     return READY;
   }
@@ -399,7 +717,7 @@ export async function agentAiState(
       { code: unavailable.code },
       { worked: false, again: false, computerGone: false },
     ) &&
-    (await modelReady(deps, agent))
+    (await modelReady(deps, agent, batch))
   ) {
     return READY;
   }
@@ -430,7 +748,28 @@ export async function agentAiState(
  * `plans_not_yours` for `person`: the workspace has a signed-in plan, but each serves only the person who connected it
  * (ADR 0059 §3), named with the oldest one's owner. Null when there is none.
  */
-async function plansNotYours(db: Executor, orgId: string, person: string): Promise<AgentAi | null> {
+async function plansNotYours(
+  db: Executor,
+  orgId: string,
+  person: string,
+  preloaded?: PreloadedBrainData,
+): Promise<AgentAi | null> {
+  if (preloaded) {
+    const found = preloaded.allAccounts.find(
+      (r) =>
+        r.status === "active" &&
+        r.serves === "owner" &&
+        r.creatorIsMember &&
+        r.createdBy !== null &&
+        r.createdBy !== person &&
+        r.creatorName !== null,
+    );
+    if (!found?.creatorName) return null;
+    const plan = isComputerBrain(found.kind as BrainKind)
+      ? BRAIN_PLAN_NAMES[found.kind as ComputerBrainKind]
+      : "Claude";
+    return { state: "no_ai", reason: "plans_not_yours", owner: found.creatorName, plan };
+  }
   const { machineAccounts, organizationMembers, users } = schema;
   const [row] = await db
     .select({ kind: machineAccounts.kind, owner: users.name })
@@ -464,8 +803,12 @@ async function plansNotYours(db: Executor, orgId: string, person: string): Promi
  * neither answers work nobody asked for while it serves only its owner nor waits for its computer. Work a person set
  * up thinks for them first (`rightHandWorkAi`).
  */
-export const backgroundAiState = (deps: AiStatusDeps, agent: AiAgent, routineBrain?: RoutineBrainSetting | null) =>
-  agentAiState(deps, agent, undefined, undefined, true, routineBrain);
+export const backgroundAiState = (
+  deps: AiStatusDeps,
+  agent: AiAgent,
+  routineBrain?: RoutineBrainSetting | null,
+  batch?: AiBatchContext,
+) => agentAiState(deps, agent, undefined, undefined, true, routineBrain, batch);
 
 /**
  * Whose AI the right hand's work nobody is behind thinks with (ADR 0137 §11): of the people who set it up, first to
@@ -521,10 +864,12 @@ const activeAgents = (db: Executor, orgId: string) =>
  * with `viewer`'s own AI.
  */
 export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: string) {
+  const agents = await activeAgents(deps.db, orgId);
+  const batch = await loadAiBatchContext(deps.db, orgId, agents);
   const states = await Promise.all(
-    (await activeAgents(deps.db, orgId)).map(async (a) => {
-      const shown = await agentAiState(deps, a, undefined, viewer);
-      const background = isRightHand(a) ? (await backgroundAiState(deps, a)).state : shown.state;
+    agents.map(async (a) => {
+      const shown = await agentAiState(deps, a, undefined, viewer, false, undefined, batch);
+      const background = isRightHand(a) ? (await backgroundAiState(deps, a, undefined, batch)).state : shown.state;
       return { agentId: a.id, ...shown, ...(background === shown.state ? {} : { background }) };
     }),
   );
@@ -545,7 +890,14 @@ export async function agentAiStates(deps: AiStatusDeps, orgId: string, agentIds:
           .where(
             and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, agentIds), isNull(schema.agents.archivedAt)),
           );
-  return new Map(await Promise.all(rows.map(async (a) => [a.id, await agentAiState(deps, a)] as const)));
+  const batch = await loadAiBatchContext(deps.db, orgId, rows);
+  return new Map(
+    await Promise.all(
+      rows.map(
+        async (a) => [a.id, await agentAiState(deps, a, undefined, undefined, false, undefined, batch)] as const,
+      ),
+    ),
+  );
 }
 
 /** `orgAiStatus(…).any`, stopping at the first agent that has an AI (it runs before routing every message). */
