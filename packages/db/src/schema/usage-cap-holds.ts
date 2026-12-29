@@ -22,5 +22,9 @@ export const usageCapHolds = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.expiresAt)],
+  (t) => [
+    index().on(t.orgId, t.expiresAt),
+    // Covering index for active hold sums; `INCLUDE ("agent_id", "nano_usd", "tokens")` is added in `EXTRA_COLUMNS`.
+    index("usage_cap_holds_org_expires_cov_idx").on(t.orgId, t.expiresAt),
+  ],
 );

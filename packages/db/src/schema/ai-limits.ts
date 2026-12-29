@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./tenancy";
 
@@ -29,5 +30,8 @@ export const aiLimitAlerts = pgTable(
     notifiedAt: timestamp({ withTimezone: true }),
     endedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId, t.accountId)],
+  (t) => [
+    index().on(t.orgId, t.accountId),
+    index("ai_limit_alerts_org_account_active_idx").on(t.orgId, t.accountId).where(sql`${t.endedAt} IS NULL`),
+  ],
 );

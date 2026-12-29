@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { machines } from "./machines";
@@ -43,5 +44,10 @@ export const machineCalibrations = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("machine_calibrations_machine").on(t.machineId, t.createdAt)],
+  (t) => [
+    index("machine_calibrations_machine").on(t.machineId, t.createdAt),
+    index("machine_calibrations_machine_applied_idx")
+      .on(t.machineId, t.appliedAt.desc())
+      .where(sql`${t.appliedAt} IS NOT NULL`),
+  ],
 );

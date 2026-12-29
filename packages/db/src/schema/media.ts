@@ -44,6 +44,10 @@ export const mediaGenerations = pgTable(
     index("media_generations_org").on(t.orgId, t.createdAt),
     index("media_generations_agent").on(t.agentId, t.createdAt),
     index("media_generations_artifact").on(t.artifactId),
+    index("media_generations_org_artifact_idx").on(t.orgId, t.artifactId).where(sql`${t.artifactId} IS NOT NULL`),
+    index("media_generations_org_user_created_idx")
+      .on(t.orgId, t.userId, t.createdAt.desc())
+      .where(sql`${t.status} <> 'reserved'`),
   ],
 );
 
