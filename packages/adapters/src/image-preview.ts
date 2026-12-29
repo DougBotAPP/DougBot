@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findFfmpeg } from "./ffmpeg";
@@ -67,32 +67,44 @@ export function imagePreviewJpegArgs(input: string, output: string, width: numbe
 async function runFfmpeg(binary: string, args: string[]): Promise<number> {
   const proc = Bun.spawn([binary, ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
   const timer = setTimeout(() => proc.kill(), PREVIEW_TIMEOUT_MS);
+  timer.unref?.();
   return proc.exited.finally(() => clearTimeout(timer));
 }
 
-const readOrNull = (path: string) =>
-  readFile(path).then(
-    (b) => (b.byteLength > 0 ? new Uint8Array(b) : null),
-    () => null,
-  );
+const readOrNull = (path: string): Promise<Uint8Array | null> =>
+  Bun.file(path)
+    .bytes()
+    .then(
+      (b) => (b.byteLength > 0 ? b : null),
+      () => null,
+    );
 
 /** ffmpeg on this server's path, or null: without it the apps receive the original picture. */
 export function createFfmpegImagePreview(binary = findFfmpeg()): ImagePreview | null {
   if (!binary) return null;
+  let webpSupported: boolean | null = null;
   return async (bytes, { width }) => {
     const dir = await mkdtemp(join(tmpdir(), "img-preview-"));
     try {
       const input = join(dir, "in");
       await writeFile(input, bytes);
-      const webp = join(dir, "out.webp");
-      if ((await runFfmpeg(binary, imagePreviewArgs(input, webp, width))) === 0) {
-        const body = await readOrNull(webp);
-        if (body) return { body, contentType: "image/webp" };
+      if (webpSupported !== false) {
+        const webp = join(dir, "out.webp");
+        if ((await runFfmpeg(binary, imagePreviewArgs(input, webp, width))) === 0) {
+          const body = await readOrNull(webp);
+          if (body) {
+            webpSupported = true;
+            return { body, contentType: "image/webp" };
+          }
+        }
       }
       const jpg = join(dir, "out.jpg");
       if ((await runFfmpeg(binary, imagePreviewJpegArgs(input, jpg, width))) === 0) {
         const body = await readOrNull(jpg);
-        if (body) return { body, contentType: "image/jpeg" };
+        if (body) {
+          if (webpSupported === null) webpSupported = false;
+          return { body, contentType: "image/jpeg" };
+        }
       }
       return null;
     } finally {

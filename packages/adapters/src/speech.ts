@@ -528,7 +528,7 @@ export function createPointRecognizer(baseUrl: string, key?: string, http: Speec
         "x-agentes-org": orgId,
         ...(key ? { authorization: `Bearer ${key}` } : {}),
       },
-      body: new Uint8Array(pcm),
+      body: pcm as Uint8Array<ArrayBuffer>,
       signal: AbortSignal.any([signal, AbortSignal.timeout(1100)]),
     });
     if (!response.ok) {

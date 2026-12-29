@@ -11,6 +11,7 @@ const LIST_TIMEOUT_MS = 10_000;
 const LIST_MAX_BYTES = 2_000_000;
 const MAX_LISTED = 500;
 const MODEL_ID = /^[\w.:/@+-]{1,200}$/;
+const UTF8_DECODER = new TextDecoder();
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
@@ -53,7 +54,7 @@ async function cappedJson(res: Response, max: number): Promise<unknown> {
     }
     chunks.push(value);
   }
-  return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
+  return JSON.parse(UTF8_DECODER.decode(Buffer.concat(chunks)));
 }
 
 /**
@@ -104,16 +105,28 @@ export function boundedFetch(
     const timeout = AbortSignal.timeout(limits.timeoutMs);
     const res = await http(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
     if (!res.body) return res;
+    const reader = res.body.getReader();
     let total = 0;
-    const body = res.body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          total += chunk.byteLength;
-          if (total > limits.maxBytes) controller.error(new ProviderError("the endpoint's reply is too large", false));
-          else controller.enqueue(chunk);
-        },
-      }),
-    );
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        total += value.byteLength;
+        if (total > limits.maxBytes) {
+          const err = new ProviderError("the endpoint's reply is too large", false);
+          controller.error(err);
+          await reader.cancel(err).catch(() => {});
+          return;
+        }
+        controller.enqueue(value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   }) as typeof fetch;
 }

@@ -29,8 +29,8 @@ export const APNS_TTL_SECONDS = 86_400;
 export const APNS_TOKEN_TTL_MS = 50 * 60_000;
 /** Apple refuses a token made again more often than this: a refused one is replaced at most this often. */
 const FORCED_REFRESH_EVERY_MS = 20 * 60_000;
-/** Requests in flight at once (one request per message, all on one connection). */
-export const APNS_CONCURRENCY = 10;
+/** Requests in flight at once (one request per message, multiplexed on one HTTP/2 connection). */
+export const APNS_CONCURRENCY = 100;
 /**
  * An APNs device token as the iPhone app gets it from `getDevicePushTokenAsync` (ADR 0178): hex, 32 bytes
  * today (Apple says they may grow). The push relay refuses anything else, and its client never sends it one.
@@ -208,6 +208,7 @@ export function createNodeHttp2Client(options: { idleMs?: number } = {}): Http2C
           settle(() => reject(new Error(`no answer in ${request.timeoutMs} ms`)));
           stream?.close(constants.NGHTTP2_CANCEL);
         }, request.timeoutMs);
+        timer.unref?.();
         try {
           stream = sessionOf(origin).request({ ":method": "POST", ":path": request.path, ...request.headers });
         } catch (error) {
@@ -215,14 +216,34 @@ export function createNodeHttp2Client(options: { idleMs?: number } = {}): Http2C
           return;
         }
         let status = 0;
-        const chunks: Buffer[] = [];
+        let firstChunk: Buffer | string | undefined;
+        let extraChunks: Buffer[] | null = null;
         stream.on("response", (headers) => {
           status = Number(headers[":status"] ?? 0);
         });
         stream.on("data", (chunk: Buffer | string) => {
-          chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+          if (firstChunk === undefined) {
+            firstChunk = chunk;
+          } else {
+            if (extraChunks === null) {
+              extraChunks = [typeof firstChunk === "string" ? Buffer.from(firstChunk) : firstChunk];
+            }
+            extraChunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+          }
         });
-        stream.on("end", () => settle(() => resolve({ status, body: Buffer.concat(chunks).toString("utf8") })));
+        stream.on("end", () =>
+          settle(() => {
+            const body =
+              extraChunks !== null
+                ? Buffer.concat(extraChunks).toString("utf8")
+                : firstChunk === undefined
+                  ? ""
+                  : typeof firstChunk === "string"
+                    ? firstChunk
+                    : firstChunk.toString("utf8");
+            resolve({ status, body });
+          }),
+        );
         stream.on("error", (error) => settle(() => reject(error)));
         stream.on("close", () => settle(() => reject(new Error("the stream closed without an answer"))));
         stream.end(request.body);
@@ -257,6 +278,7 @@ const PROVIDER_TOKEN_REASONS = new Set(["InvalidProviderToken", "ExpiredProvider
 const GONE_REASONS = new Set(["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic"]);
 
 function reasonOf(body: string): string {
+  if (!body) return "";
   try {
     const parsed = JSON.parse(body) as { reason?: unknown };
     return typeof parsed.reason === "string" ? parsed.reason.slice(0, 80) : "";
@@ -303,6 +325,8 @@ export function createApnsPushSender(options: {
   now?: () => number;
 }): PushSender & { liveActivities: LiveActivitySender; close(): void } {
   const { key, appIds } = options;
+  const allowedAppIds = new Set(appIds);
+  const defaultAppId = appIds[0];
   const http2 = options.http2 ?? createNodeHttp2Client();
   const timeoutMs = options.timeoutMs ?? 10_000;
   const now = options.now ?? Date.now;
@@ -354,8 +378,8 @@ export function createApnsPushSender(options: {
   async function deliver(to: string, topicOf: string | undefined, sandbox: boolean, make: (topic: string) => Request) {
     if (!APNS_PUSH_TOKEN.test(to))
       return { token: to, ok: false, unregistered: true, error: "not an APNs device token" };
-    const topic = topicOf ?? appIds[0];
-    if (!topic || !appIds.includes(topic)) {
+    const topic = topicOf ?? defaultAppId;
+    if (!topic || !allowedAppIds.has(topic)) {
       return failed(to, false, `the app ${topic ?? "(none)"} is not one this server pushes to (APNS_APP_IDS)`);
     }
     const request = make(topic);

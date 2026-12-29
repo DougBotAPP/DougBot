@@ -60,6 +60,8 @@ const TIMEOUT_MS = 5_000;
 const PROBE_EVERY_MS = 60_000;
 /** What `status` counts over. */
 const WINDOW_MINUTES = 10;
+/** Cap on tracked blocked networks to bound memory under distributed spoofed `unavailable` floods. */
+const MAX_BLOCKED_NETWORKS = 50_000;
 /** Any client can send a site-key code, so a wrong key is logged at most this often. */
 const SITE_KEY_LOG_EVERY_MS = 60_000;
 /** Turnstile's client error codes for a site key it refuses (110100, 400020) and a host it doesn't allow (110200). */
@@ -132,7 +134,10 @@ export function createTurnstileCheck(options: {
           body,
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        if (res.status >= 500) continue;
+        if (res.status >= 500) {
+          await res.body?.cancel().catch(() => {});
+          continue;
+        }
         const answer = (await res.json()) as Siteverify;
         if (answer["error-codes"]?.includes("internal-error")) continue;
         // Only Cloudflare's test secrets mark their answers so.
@@ -204,6 +209,11 @@ export function createTurnstileCheck(options: {
     const network = limitIp(ip);
     // Deleted first, so the map stays oldest first.
     blocked.delete(network);
+    while (blocked.size >= MAX_BLOCKED_NETWORKS) {
+      const oldest = blocked.keys().next().value;
+      if (oldest === undefined) break;
+      blocked.delete(oldest);
+    }
     blocked.set(network, now());
     return "human_check_blocked";
   };

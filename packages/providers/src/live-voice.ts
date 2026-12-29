@@ -81,10 +81,26 @@ const AUTO_VOICES = [
 
 export type LiveVoice = (typeof LIVE_VOICE_CATALOG)[number]["id"];
 
-export const isLiveVoice = (v: unknown): v is LiveVoice =>
-  typeof v === "string" && (LIVE_VOICES as readonly string[]).includes(v);
+const LIVE_VOICE_SET: ReadonlySet<string> = new Set(LIVE_VOICES);
+const LIVE_VOICE_BY_ID: ReadonlyMap<string, LiveVoiceInfo> = new Map(LIVE_VOICE_CATALOG.map((v) => [v.id, v]));
 
-export const liveVoiceInfo = (v: string): LiveVoiceInfo | undefined => LIVE_VOICE_CATALOG.find((x) => x.id === v);
+function hashAgentId(agentId: string): number {
+  let hash = 0;
+  for (let i = 0; i < agentId.length; i++) {
+    const code = agentId.charCodeAt(i);
+    hash = (hash * 31 + code) >>> 0;
+    // Match `for (const ch of agentId)` surrogate-pair step so non-BMP ids hash identically.
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < agentId.length) {
+      const next = agentId.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i++;
+    }
+  }
+  return hash;
+}
+
+export const isLiveVoice = (v: unknown): v is LiveVoice => typeof v === "string" && LIVE_VOICE_SET.has(v);
+
+export const liveVoiceInfo = (v: string): LiveVoiceInfo | undefined => LIVE_VOICE_BY_ID.get(v);
 
 /** "meridian" → "Meridian". */
 export const liveVoiceLabel = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
@@ -94,10 +110,8 @@ export const liveVoiceLabel = (v: string) => v.charAt(0).toUpperCase() + v.slice
  * sound different from each other.
  */
 export function liveVoiceFor(agentId: string, chosen?: string | null): string {
-  if (chosen && isLiveVoice(chosen)) return chosen;
-  let hash = 0;
-  for (const ch of agentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return AUTO_VOICES[hash % AUTO_VOICES.length] ?? DEFAULT_LIVE_VOICE;
+  if (chosen && LIVE_VOICE_SET.has(chosen)) return chosen;
+  return AUTO_VOICES[hashAgentId(agentId) % AUTO_VOICES.length] ?? DEFAULT_LIVE_VOICE;
 }
 
 /**
@@ -105,8 +119,11 @@ export function liveVoiceFor(agentId: string, chosen?: string | null): string {
  * has it, so every agent of a workspace sounds like itself.
  */
 export function liveVoiceChoices(agentId: string): string[] {
-  const own = AUTO_VOICES.indexOf(liveVoiceFor(agentId) as (typeof AUTO_VOICES)[number]);
-  return [...AUTO_VOICES.slice(own), ...AUTO_VOICES.slice(0, own)];
+  const len = AUTO_VOICES.length;
+  const own = hashAgentId(agentId) % len;
+  const out = new Array<string>(len);
+  for (let i = 0; i < len; i++) out[i] = AUTO_VOICES[(own + i) % len] ?? DEFAULT_LIVE_VOICE;
+  return out;
 }
 
 /** What `seconds` of live voice cost, in nano-USD (the minimum billed included). */
@@ -159,24 +176,31 @@ export const HOUSE_VOICE_CATALOG = [
 export const HOUSE_VOICES = HOUSE_VOICE_CATALOG.map((v) => v.id);
 export type HouseVoice = (typeof HOUSE_VOICE_CATALOG)[number]["id"];
 
-export const isHouseVoice = (v: unknown): v is HouseVoice =>
-  typeof v === "string" && (HOUSE_VOICES as readonly string[]).includes(v);
+const HOUSE_VOICE_SET: ReadonlySet<string> = new Set(HOUSE_VOICES);
+const HOUSE_VOICE_BY_ID: ReadonlyMap<string, HouseVoiceInfo> = new Map(HOUSE_VOICE_CATALOG.map((v) => [v.id, v]));
+const HOUSE_VOICE_IDS_BY_PRESENTATION = {
+  feminine: HOUSE_VOICE_CATALOG.filter((v) => v.presentation === "feminine").map((v) => v.id),
+  masculine: HOUSE_VOICE_CATALOG.filter((v) => v.presentation === "masculine").map((v) => v.id),
+} as const;
 
-export const houseVoiceInfo = (v: string): HouseVoiceInfo | undefined => HOUSE_VOICE_CATALOG.find((x) => x.id === v);
+export const isHouseVoice = (v: unknown): v is HouseVoice => typeof v === "string" && HOUSE_VOICE_SET.has(v);
+
+export const houseVoiceInfo = (v: string): HouseVoiceInfo | undefined => HOUSE_VOICE_BY_ID.get(v);
 
 /**
  * An agent's house voice: the one picked, else one that sounds like its GPT-Live voice (feminine or masculine), the same
  * agent always getting the same one.
  */
 export function houseVoiceFor(agentId: string, chosen?: string | null, liveVoice?: string | null): string {
-  if (chosen && isHouseVoice(chosen)) return chosen;
-  const presentation = liveVoiceInfo(
-    liveVoice && isLiveVoice(liveVoice) ? liveVoice : liveVoiceFor(agentId),
-  )?.presentation;
-  const pool = HOUSE_VOICE_CATALOG.filter((v) => !presentation || v.presentation === presentation);
-  let hash = 0;
-  for (const ch of agentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return pool[hash % pool.length]?.id ?? DEFAULT_HOUSE_VOICE;
+  if (chosen && HOUSE_VOICE_SET.has(chosen)) return chosen;
+  const hash = hashAgentId(agentId);
+  const baseVoice =
+    liveVoice && LIVE_VOICE_SET.has(liveVoice)
+      ? liveVoice
+      : (AUTO_VOICES[hash % AUTO_VOICES.length] ?? DEFAULT_LIVE_VOICE);
+  const presentation = LIVE_VOICE_BY_ID.get(baseVoice)?.presentation;
+  const pool = presentation ? HOUSE_VOICE_IDS_BY_PRESENTATION[presentation] : HOUSE_VOICES;
+  return pool[hash % pool.length] ?? DEFAULT_HOUSE_VOICE;
 }
 
 /**
@@ -243,30 +267,48 @@ export const GEMINI_VOICE_CATALOG = [
 export const GEMINI_VOICES = GEMINI_VOICE_CATALOG.map((v) => v.id);
 export type GeminiVoice = (typeof GEMINI_VOICE_CATALOG)[number]["id"];
 
-export const isGeminiVoice = (v: unknown): v is GeminiVoice =>
-  typeof v === "string" && (GEMINI_VOICES as readonly string[]).includes(v);
+const GEMINI_VOICE_SET: ReadonlySet<string> = new Set(GEMINI_VOICES);
+const GEMINI_VOICE_BY_ID: ReadonlyMap<string, GeminiVoiceInfo> = new Map(GEMINI_VOICE_CATALOG.map((v) => [v.id, v]));
+const GEMINI_VOICE_IDS_BY_PRESENTATION = {
+  feminine: GEMINI_VOICE_CATALOG.filter((v) => v.presentation === "feminine").map((v) => v.id),
+  masculine: GEMINI_VOICE_CATALOG.filter((v) => v.presentation === "masculine").map((v) => v.id),
+} as const;
 
-export const geminiVoiceInfo = (v: string): GeminiVoiceInfo | undefined => GEMINI_VOICE_CATALOG.find((x) => x.id === v);
+export const isGeminiVoice = (v: unknown): v is GeminiVoice => typeof v === "string" && GEMINI_VOICE_SET.has(v);
+
+export const geminiVoiceInfo = (v: string): GeminiVoiceInfo | undefined => GEMINI_VOICE_BY_ID.get(v);
 
 /**
  * An agent's Gemini voice: the one picked, else one that sounds like its GPT-Live voice (feminine or masculine), the
  * same agent always getting the same one.
  */
 export function geminiVoiceFor(agentId: string, chosen?: string | null, liveVoice?: string | null): string {
-  if (chosen && isGeminiVoice(chosen)) return chosen;
-  return geminiVoiceChoices(agentId, liveVoice)[0] ?? DEFAULT_GEMINI_VOICE;
+  if (chosen && GEMINI_VOICE_SET.has(chosen)) return chosen;
+  const hash = hashAgentId(agentId);
+  const baseVoice =
+    liveVoice && LIVE_VOICE_SET.has(liveVoice)
+      ? liveVoice
+      : (AUTO_VOICES[hash % AUTO_VOICES.length] ?? DEFAULT_LIVE_VOICE);
+  const presentation = LIVE_VOICE_BY_ID.get(baseVoice)?.presentation;
+  const pool = presentation ? GEMINI_VOICE_IDS_BY_PRESENTATION[presentation] : GEMINI_VOICES;
+  return pool[hash % pool.length] ?? DEFAULT_GEMINI_VOICE;
 }
 
 /** The Gemini voices an agent with none picked may get, its own first: those that sound like its GPT-Live voice. */
 export function geminiVoiceChoices(agentId: string, liveVoice?: string | null): string[] {
-  const presentation = liveVoiceInfo(
-    liveVoice && isLiveVoice(liveVoice) ? liveVoice : liveVoiceFor(agentId),
-  )?.presentation;
-  const pool = GEMINI_VOICE_CATALOG.filter((v) => !presentation || v.presentation === presentation).map((v) => v.id);
-  let hash = 0;
-  for (const ch of agentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const own = pool.length ? hash % pool.length : 0;
-  return [...pool.slice(own), ...pool.slice(0, own)];
+  const hash = hashAgentId(agentId);
+  const baseVoice =
+    liveVoice && LIVE_VOICE_SET.has(liveVoice)
+      ? liveVoice
+      : (AUTO_VOICES[hash % AUTO_VOICES.length] ?? DEFAULT_LIVE_VOICE);
+  const presentation = LIVE_VOICE_BY_ID.get(baseVoice)?.presentation;
+  const pool = presentation ? GEMINI_VOICE_IDS_BY_PRESENTATION[presentation] : GEMINI_VOICES;
+  const len = pool.length;
+  if (len === 0) return [];
+  const own = hash % len;
+  const out = new Array<string>(len);
+  for (let i = 0; i < len; i++) out[i] = pool[(own + i) % len] ?? DEFAULT_GEMINI_VOICE;
+  return out;
 }
 
 /**

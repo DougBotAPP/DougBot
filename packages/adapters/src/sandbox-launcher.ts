@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -58,10 +58,13 @@ export function createProcessSandboxLauncher(opts: ProcessSandboxOptions): Sandb
       if (!SAFE_ORG.test(orgId)) throw new Error("not a workspace id");
       live.get(orgId)?.kill();
       const p = sandboxPaths(opts.root, orgId);
-      for (const d of [p.dir, p.home, p.workspace]) mkdirSync(d, { recursive: true, mode: 0o700 });
-      // The code goes in a file the runner reads once and removes (`--enroll-file`), never in an argument.
-      writeFileSync(p.enroll, enrollCode, { mode: 0o600 });
-      chmodSync(p.enroll, 0o600);
+      await mkdir(p.dir, { recursive: true, mode: 0o700 });
+      // Ensure sibling dirs and the private enroll file concurrently (all live directly inside `p.dir`).
+      await Promise.all([
+        mkdir(p.home, { recursive: true, mode: 0o700 }),
+        mkdir(p.workspace, { recursive: true, mode: 0o700 }),
+        writeFile(p.enroll, enrollCode, { mode: 0o600 }).then(() => chmod(p.enroll, 0o600)),
+      ]);
       const paired = await step(
         ["pair", "--server", opts.serverUrl, "--enroll-file", p.enroll, "--dir", p.workspace],
         p.home,

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findFfmpeg } from "./ffmpeg";
@@ -139,6 +139,7 @@ export function createFfmpegSpeechAudio(
         late = true;
         proc.kill();
       }, o.deadlineMs ?? DECODE_MS);
+      timer.unref?.();
       const [decodedBytes, , code] = await Promise.all([
         countBytes(proc.stdout),
         new Response(proc.stderr).text(),
@@ -147,7 +148,7 @@ export function createFfmpegSpeechAudio(
       clearTimeout(timer);
       if (late) return { ok: false, why: "late" };
       if (code !== 0 || decodedBytes === 0) return { ok: false, why: "unreadable" };
-      const heard = new Uint8Array(await readFile(output));
+      const heard = await Bun.file(output).bytes();
       if (heard.byteLength === 0) return { ok: false, why: "unreadable" };
       return { ok: true, seconds: secondsOfSamples(decodedBytes), audio: heard, contentType: "audio/ogg" };
     } catch {

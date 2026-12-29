@@ -35,7 +35,7 @@ export const FCM_ANDROID_CHANNEL = "default";
  */
 export const FCM_PUSH_TOKEN = /^[A-Za-z0-9_:-]{32,2048}$/;
 /** Requests in flight at once (one request per message). */
-export const FCM_CONCURRENCY = 10;
+export const FCM_CONCURRENCY = 50;
 /** An access token is refreshed this long before it expires. */
 const REFRESH_BEFORE_MS = 5 * 60_000;
 
