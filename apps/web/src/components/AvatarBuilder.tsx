@@ -411,7 +411,7 @@ export function AvatarBuilderDialog({
               <div className="avatar-builder__sizes" aria-hidden="true">
                 {[48, 32, 24].map((px) => (
                   <span key={px} style={{ width: px, height: px }}>
-                    <PersonPortrait recipe={shown} />
+                    <PersonPortrait recipe={shown} size={px} />
                   </span>
                 ))}
               </div>

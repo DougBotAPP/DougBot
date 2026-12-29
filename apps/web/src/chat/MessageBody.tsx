@@ -65,7 +65,7 @@ export const MessageBody = memo(function MessageBody({
           key={key}
           tone={mentionTone?.(handle)}
           person={who?.type === "person"}
-          face={who ? <ActorAvatar actor={who} name={who.name} size="xs" /> : undefined}
+          face={who ? <ActorAvatar actor={who} name={who.name} size="xs" state="idle" /> : undefined}
         >
           @{name ?? handle}
         </Mention>

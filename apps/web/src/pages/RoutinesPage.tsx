@@ -1235,6 +1235,7 @@ function RoutineRow({
           name={actors.name(agent)}
           size={layout === "grid" ? "lg" : "sm"}
           running={running}
+          state={running ? "thinking" : "idle"}
         />
       </span>
       <div className="routine-row__main">
@@ -1465,7 +1466,7 @@ function RoutineClock({ at, now, agentId }: { at: string; now: Date; agentId: st
         </g>
       </svg>
       <span className="routine-clock__face">
-        <AgentAvatar agentId={agentId} name={agent} size="md" />
+        <AgentAvatar agentId={agentId} name={agent} size="md" state="idle" />
       </span>
     </span>
   );
@@ -1990,7 +1991,13 @@ function RoutineDetails({
           )}
           <RoutineName routine={r} onSaved={flashSaved} />
           <span className="routine-page__line">
-            <AgentAvatar agentId={r.agentId} name={name} size="xs" running={isRunning(r)} />
+            <AgentAvatar
+              agentId={r.agentId}
+              name={name}
+              size="xs"
+              running={isRunning(r)}
+              state={isRunning(r) ? "thinking" : "idle"}
+            />
             <b>{name}</b>
             <span className="routine-page__dot" aria-hidden="true">
               ·

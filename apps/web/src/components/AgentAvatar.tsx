@@ -103,7 +103,7 @@ export function AgentWho({
 }) {
   return (
     <span className="ac-who" ref={markLead}>
-      <AgentAvatar agentId={agentId} size="xs" name={name} appearance={appearance} />
+      <AgentAvatar agentId={agentId} size="xs" name={name} appearance={appearance} state="idle" />
       <b>{name}</b>
     </span>
   );
@@ -135,11 +135,11 @@ export function ActorWho({
           size={size}
           name={name}
           running={work === "running"}
-          state={work === "running" ? "writing" : undefined}
+          state={work === "running" ? "writing" : "idle"}
           expression={work === "stalled" ? "closed" : undefined}
         />
       ) : (
-        <ActorAvatar actor={actor} size={size} name={name} />
+        <ActorAvatar actor={actor} size={size} name={name} state="idle" />
       )}
       {!faceOnly && <b>{name}</b>}
     </span>
@@ -317,13 +317,14 @@ export function AgentSpinner({
 export function ActorAvatar({
   actor,
   name,
+  state,
   ...rest
-}: Omit<AvatarProps, "kind" | "running" | "state" | "imageUrl" | "appearance" | "presence"> & {
+}: Omit<AvatarProps, "kind" | "running" | "imageUrl" | "appearance" | "presence"> & {
   actor: { type: "agent" | "person"; id: string };
   /** The live presence badge (ADR 0084). */
   presence?: boolean;
 }) {
-  if (actor.type === "agent") return <AgentAvatar agentId={actor.id} name={name} {...rest} />;
+  if (actor.type === "agent") return <AgentAvatar agentId={actor.id} name={name} state={state} {...rest} />;
   return <PersonAvatar id={actor.id} name={name} {...rest} />;
 }
 

@@ -65,7 +65,6 @@ import {
   sectorTab,
   setFolderItems,
 } from "@dougbot/client/lib/lab-list";
-import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { railDefault, railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -141,6 +140,7 @@ import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { UsageBadge } from "../UsageLine";
+import { previewBodyCached } from "./preview-cache";
 
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
 
@@ -334,7 +334,9 @@ export function LabSidebar() {
   const dmChannels = new Set(dms.map((d) => d.channelId));
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
   const dmLine = (d: Pick<DirectMessage, "lastMessage"> | undefined) =>
-    d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
+    d?.lastMessage
+      ? previewBodyCached(t, i18n.language, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind)
+      : null;
 
   const agentRows: Row[] = dir.agents
     .filter((a) => canTalk(a) && !hidden.has(a.id))
@@ -399,7 +401,13 @@ export function LabSidebar() {
       line: c.lastMessage
         ? [
             c.lastMessage.authorName,
-            previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind),
+            previewBodyCached(
+              t,
+              i18n.language,
+              c.lastMessage.preview,
+              c.lastMessage.meta ?? null,
+              c.lastMessage.mediaKind,
+            ),
           ]
             .filter(Boolean)
             .join(": ")
@@ -1941,17 +1949,36 @@ const STRIP_KEYS: Record<string, (at: number, count: number) => number> = {
 };
 
 /** One pinned conversation: its face, which opens it. */
-function PinnedFace({
-  row: r,
-  onPrefetch,
-  entries,
+function PinnedFace(props: { row: Row; onPrefetch: (channelId: string) => void; entries: (r: Row) => MenuEntry[] }) {
+  if (props.row.member) return <PersonPinnedFace {...props} userId={props.row.member.userId} />;
+  return <PinnedFaceBody {...props} personPresence={null} />;
+}
+
+function PersonPinnedFace({
+  userId,
+  ...props
 }: {
   row: Row;
   onPrefetch: (channelId: string) => void;
   entries: (r: Row) => MenuEntry[];
+  userId: string;
+}) {
+  const personShown = usePersonPresence(userId);
+  return <PinnedFaceBody {...props} personPresence={personShown?.presence ?? null} />;
+}
+
+function PinnedFaceBody({
+  row: r,
+  onPrefetch,
+  entries,
+  personPresence,
+}: {
+  row: Row;
+  onPrefetch: (channelId: string) => void;
+  entries: (r: Row) => MenuEntry[];
+  personPresence: PersonShown | null;
 }) {
   const { org, me } = useOrg();
-  const personShown = usePersonPresence(r.member?.userId ?? null);
   const menu = entityMenu(() => entries(r));
   const { holdsMenu, ...hold } = useHoldMenu(() => entries(r));
   const common = {
@@ -1970,7 +1997,7 @@ function PinnedFace({
       menu.onContextMenu(e);
     },
   };
-  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
+  const face = <FaceWithCount row={r} face={rowFace(r, personPresence)} />;
   return (
     // `data-pin-key`: what a drag takes it by (`side-drag.ts`).
     <li data-pin-key={r.key}>
@@ -2083,9 +2110,26 @@ function ConversationsRail({
 
 /** The rail's keys: where each sends the focus, from the face it is on among how many. */
 /** One conversation on the rail: its face, which opens it. */
-function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+function RailFace(props: { row: Row; onPrefetch: (channelId: string) => void }) {
+  if (props.row.member) return <PersonRailFace {...props} userId={props.row.member.userId} />;
+  return <RailFaceBody {...props} personPresence={null} />;
+}
+
+function PersonRailFace({ userId, ...props }: { row: Row; onPrefetch: (channelId: string) => void; userId: string }) {
+  const personShown = usePersonPresence(userId);
+  return <RailFaceBody {...props} personPresence={personShown?.presence ?? null} />;
+}
+
+function RailFaceBody({
+  row: r,
+  onPrefetch,
+  personPresence,
+}: {
+  row: Row;
+  onPrefetch: (channelId: string) => void;
+  personPresence: PersonShown | null;
+}) {
   const { org, me } = useOrg();
-  const personShown = usePersonPresence(r.member?.userId ?? null);
   const common = {
     className: "lab-side__rail-face",
     "data-unread": r.unread > 0,
@@ -2096,7 +2140,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => openRow(r, me.user.id, org.id),
   };
-  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
+  const face = <FaceWithCount row={r} face={rowFace(r, personPresence)} />;
   return (
     <li>
       {r.agent ? (
@@ -2126,24 +2170,45 @@ function RowMenu({ row, render }: { row: Row; render: (r: Row) => ReactNode }) {
   return <>{render(row)}</>;
 }
 
-function ConversationRowView({
-  row: r,
-  menu,
-  entries,
-  onPrefetch,
-}: {
+interface ConversationRowProps {
   row: Row;
   /** Its items, asked for when the menu opens. */
   menu: (r: Row) => ReactNode;
   /** The same menu for a right click and the menu key, as a pinned face's. */
   entries: (r: Row) => MenuEntry[];
   onPrefetch: (channelId: string) => void;
+}
+
+function ConversationRowView(props: ConversationRowProps) {
+  if (props.row.agent) return <AgentConversationRow {...props} agentId={props.row.agent.id} />;
+  if (props.row.member) return <PersonConversationRow {...props} userId={props.row.member.userId} />;
+  return <ConversationRowBody {...props} presence={undefined} personPresence={null} />;
+}
+
+function AgentConversationRow({ agentId, ...props }: ConversationRowProps & { agentId: string }) {
+  const agentShown = useAgentPresence(agentId);
+  return <ConversationRowBody {...props} presence={agentShown?.presence} personPresence={null} />;
+}
+
+function PersonConversationRow({ userId, ...props }: ConversationRowProps & { userId: string }) {
+  const personShown = usePersonPresence(userId);
+  const presence = personShown?.presence;
+  return <ConversationRowBody {...props} presence={presence} personPresence={presence ?? null} />;
+}
+
+function ConversationRowBody({
+  row: r,
+  menu,
+  entries,
+  onPrefetch,
+  presence,
+  personPresence,
+}: ConversationRowProps & {
+  presence: NonNullable<ReturnType<typeof useAgentPresence>>["presence"] | PersonShown | undefined;
+  personPresence: PersonShown | null;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const agentShown = useAgentPresence(r.agent?.id ?? null);
-  const personShown = usePersonPresence(r.member?.userId ?? null);
-  const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
   // With nothing said yet: an agent's role, whole (no tag beside its name), else how they are.
   const line = r.line ?? (r.agent?.role?.trim() || (presence ? t(`presence.${presence}`) : null));
   // A group is a face and two lines; an agent or a person, smaller, in one.
@@ -2158,7 +2223,7 @@ function ConversationRowView({
   };
   const body = (
     <>
-      <span className="lab-side__face">{rowFace(r, personShown?.presence ?? null, one ? "sm" : "md")}</span>
+      <span className="lab-side__face">{rowFace(r, personPresence, one ? "sm" : "md")}</span>
       {one ? <RowLine row={r} line={line} /> : <RowWords row={r} line={line} />}
     </>
   );

@@ -22,7 +22,7 @@ export function useActors() {
   const name = (a: Actor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]);
   // Keyed by who it is: a list of faces (`.map(… avatar)`) needs no key of its own.
   const avatar = (a: Actor, size: "xs" | "sm" = "xs") => (
-    <ActorAvatar key={actorKey(a)} size={size} actor={a} name={name(a)} />
+    <ActorAvatar key={actorKey(a)} size={size} actor={a} name={name(a)} state="idle" />
   );
   // The empty choice leads with a glyph in a face's room (a list gives every lead the faces' column), so every name
   // starts on one edge.

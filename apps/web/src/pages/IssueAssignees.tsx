@@ -47,7 +47,7 @@ export function AssigneeFaces({
                 size={size}
                 name={actors.name(a)}
                 running={working.work === "running"}
-                state={working.work === "running" ? "writing" : undefined}
+                state={working.work === "running" ? "writing" : "idle"}
                 expression={working.work === "stalled" ? "closed" : undefined}
               />
             ) : (

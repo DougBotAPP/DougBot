@@ -4,7 +4,7 @@ import { everyoneSuggestion } from "@dougbot/client/lib/everyone";
 import { mentionReaches } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Avatar, type ComposerSuggestion, Icon } from "@dougbot/ui";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -15,7 +15,21 @@ const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
 // The list scrolls (`.ac-suggest` has a max height), so every member is reachable, not only the first few.
 const LIMIT = 100;
 
-type Row = ComposerSuggestion & { inChannel: boolean; rank: number; hay: string };
+interface MentionCandidate {
+  kind: "agent" | "person";
+  id: string;
+  rawName: string;
+  image?: string | null;
+  key: string;
+  insert: string;
+  label: string;
+  description: string;
+  note?: string;
+  inChannel: boolean;
+  foldedName: string;
+  foldedHandle: string;
+  hay: string;
+}
 
 /**
  * "@" suggestions: the channel's members first (people and agents), then the
@@ -28,55 +42,110 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
+  const sections = Boolean(members) && kind === "channel";
+
+  // Pre-fold and pre-sort candidates once per directory/channel change so typing `@` never runs O((A+M)*M) `.some()`,
+  // ~1,000 `normalize("NFD")` calls, `localeCompare`, or JSX element construction for filtered-out rows.
+  const candidates = useMemo<MentionCandidate[]>(() => {
+    const memberKeys = members ? new Set(members.map((m) => `${m.type}:${m.id}`)) : null;
+    const isHere = (type: "person" | "agent", id: string) => !memberKeys || memberKeys.has(`${type}:${id}`);
+    const out: MentionCandidate[] = [];
+    // Agents that don't answer me aren't offered (the server would skip them anyway).
+    for (const a of dir.agents) {
+      if (!canTalk(a)) continue;
+      const here = isHere("agent", a.id) || mentionReaches(a, kind);
+      const foldedName = fold(a.name);
+      const foldedHandle = fold(a.handle);
+      out.push({
+        kind: "agent",
+        id: a.id,
+        rawName: a.name,
+        key: `agent:${a.id}`,
+        insert: a.handle,
+        label: shownName(a.name),
+        description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
+          .filter(Boolean)
+          .join(" · "),
+        note: here || !sections ? undefined : t("mentions.notInChannel"),
+        inChannel: here,
+        foldedName,
+        foldedHandle,
+        hay: `${foldedName} ${foldedHandle}`,
+      });
+    }
+    for (const m of dir.members) {
+      if (m.userId === me.user.id) continue;
+      const handle = m.handle;
+      const foldedName = fold(m.name);
+      const foldedHandle = fold(handle);
+      out.push({
+        kind: "person",
+        id: m.userId,
+        rawName: m.name,
+        image: m.image,
+        key: `person:${m.userId}`,
+        insert: handle,
+        label: m.name,
+        description: `@${handle}`,
+        inChannel: isHere("person", m.userId),
+        foldedName,
+        foldedHandle,
+        hay: `${foldedName} ${foldedHandle} ${fold(m.email)}`,
+      });
+    }
+    // Pre-sort by (inChannel desc, label asc): filtering can partition into 4 prefix/substring buckets in one O(N) pass
+    // while keeping identical order to `(b.inChannel - a.inChannel) || (a.rank - b.rank) || a.label.localeCompare(b.label)`.
+    out.sort((a, b) => Number(b.inChannel) - Number(a.inChannel) || a.label.localeCompare(b.label));
+    return out;
+  }, [dir, members, kind, sections, me.user.id, t]);
+
   return useCallback(
     (query: string): ComposerSuggestion[] => {
       const q = fold(query);
-      const sections = Boolean(members) && kind === "channel";
-      const inChannel = (type: "person" | "agent", id: string) =>
-        !members || members.some((m) => m.type === type && m.id === id);
-      const rows: Row[] = [
-        // Agents that don't answer me aren't offered (the server would skip them anyway).
-        ...dir.agents.filter(canTalk).map((a) => {
-          const here = inChannel("agent", a.id) || mentionReaches(a, kind);
-          return {
-            key: `agent:${a.id}`,
-            insert: a.handle,
-            label: shownName(a.name),
-            description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
-              .filter(Boolean)
-              .join(" · "),
-            leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
-            note: here || !sections ? undefined : t("mentions.notInChannel"),
-            inChannel: here,
-            rank: fold(a.name).startsWith(q) || fold(a.handle).startsWith(q) ? 0 : 1,
-            hay: `${fold(a.name)} ${fold(a.handle)}`,
-          };
-        }),
-        ...dir.members
-          .filter((m) => m.userId !== me.user.id)
-          .map((m) => {
-            const handle = m.handle;
-            return {
-              key: `person:${m.userId}`,
-              insert: handle,
-              label: m.name,
-              description: `@${handle}`,
-              leading: <Avatar kind="person" size="sm" name={m.name} imageUrl={m.image} />,
-              inChannel: inChannel("person", m.userId),
-              rank: fold(m.name).startsWith(q) || fold(handle).startsWith(q) ? 0 : 1,
-              hay: `${fold(m.name)} ${fold(handle)} ${fold(m.email)}`,
-            };
-          }),
-      ];
-      const all = rows.filter((s) => !q || s.hay.includes(q));
+      let picked: MentionCandidate[];
+      if (!q) {
+        picked = candidates.slice(0, LIMIT);
+      } else {
+        const inPrefix: MentionCandidate[] = [];
+        const inSub: MentionCandidate[] = [];
+        const outPrefix: MentionCandidate[] = [];
+        const outSub: MentionCandidate[] = [];
+        for (const c of candidates) {
+          if (!c.hay.includes(q)) continue;
+          const prefix = c.foldedName.startsWith(q) || c.foldedHandle.startsWith(q);
+          if (c.inChannel) {
+            if (prefix) inPrefix.push(c);
+            else inSub.push(c);
+          } else if (prefix) {
+            outPrefix.push(c);
+          } else {
+            outSub.push(c);
+          }
+        }
+        picked = [];
+        for (const bucket of [inPrefix, inSub, outPrefix, outSub]) {
+          const room = LIMIT - picked.length;
+          if (room <= 0) break;
+          if (bucket.length <= room) picked.push(...bucket);
+          else picked.push(...bucket.slice(0, room));
+        }
+      }
       const here = t("mentions.inChannel");
       const rest = t("mentions.inWorkspace");
-      const sorted = all.sort(
-        (a, b) => Number(b.inChannel) - Number(a.inChannel) || a.rank - b.rank || a.label.localeCompare(b.label),
-      );
-      const listed = sorted.slice(0, LIMIT).map(({ inChannel: on, rank: _r, hay: _h, ...s }) => ({
-        ...s,
-        group: sections ? (on ? here : rest) : undefined,
+      // Build avatar JSX only for the sliced results and keep dropdown faces static (`state="idle"`).
+      const listed: ComposerSuggestion[] = picked.map((c) => ({
+        key: c.key,
+        insert: c.insert,
+        label: c.label,
+        description: c.description,
+        note: c.note,
+        leading:
+          c.kind === "agent" ? (
+            <AgentAvatar agentId={c.id} size="sm" name={c.rawName} state="idle" />
+          ) : (
+            <Avatar kind="person" size="sm" name={c.label} imageUrl={c.image} />
+          ),
+        group: sections ? (c.inChannel ? here : rest) : undefined,
       }));
       const word = everyone ? everyoneSuggestion(query, i18n.language) : null;
       if (!word) return listed;
@@ -90,6 +159,6 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
       };
       return [everyoneRow, ...listed];
     },
-    [dir, members, kind, me.user.id, t, everyone, i18n.language],
+    [candidates, sections, t, everyone, i18n.language],
   );
 }
