@@ -900,7 +900,8 @@ export async function publishMessageCreated(
   message: MessageView,
   options: { activity?: boolean; orgId?: string } = {},
 ) {
-  evictLatestWithout(message.channelId, message.id);
+  // `caches.channelLatest` holds only top-level messages (`threadId IS NULL`).
+  if (message.threadId === null) evictLatestWithout(message.channelId, message.id);
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {
