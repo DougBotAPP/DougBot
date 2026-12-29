@@ -836,6 +836,32 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${FINI
  * cancel, steering, deltas and events, NO_REPLY / `react`, limits, profile.
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
+/**
+ * Policy for code-level regex loose-ends policing (`LOOSE_ENDS_POLICING`,
+ * docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md).
+ */
+export type LooseEndsPolicingSetting = "auto" | "on" | "off";
+
+/**
+ * Decides whether code-level regex turn-end policing (`looseEndsSaid` / `looseEndLeft`) runs for a turn.
+ * Default `"auto"` retires regex policing on CLI sessions (`cliSession: true`) while preserving existing
+ * behavior on non-CLI runs that have no judge. Hard safety checks (`SECRET_WORDS`, permissions, approvals,
+ * purchase checks) are never gated by this switch.
+ */
+export function shouldPoliceLooseEnds(input: {
+  setting: LooseEndsPolicingSetting | boolean | undefined;
+  cliSession: boolean;
+  conductJudges?: boolean;
+  mission?: boolean;
+  planned?: boolean;
+  compacted?: boolean;
+}): boolean {
+  if (input.conductJudges === false || input.mission || input.planned || input.compacted) return false;
+  if (input.setting === false || input.setting === "off") return false;
+  if (input.setting === true || input.setting === "on") return true;
+  return !input.cliSession;
+}
+
 export interface EngineDeps {
   /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
   cliLanes?: { maxTaskTurns?: number; slots?: number };
@@ -909,6 +935,12 @@ export interface EngineDeps {
    * conduct nudges are skipped while `SECRET_WORDS` + `secret` and all code safety bounds stay active.
    */
   conductJudges?: boolean;
+  /**
+   * Code-level regex loose-ends policing (`LOOSE_ENDS_POLICING`, docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md).
+   * `"auto"` (default) retires regex policing on CLI sessions while preserving it on non-CLI runs without a judge;
+   * `"on"` / `true` enables it everywhere; `"off"` / `false` disables it everywhere.
+   */
+  looseEndsPolicing?: LooseEndsPolicingSetting | boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_brain_ms`, `claim_to_first_delta_ms`, `run_ms`). */
@@ -10962,11 +10994,19 @@ async function executeRunInner(
         !betweenAgents && cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always";
       const instinctHere = () => instinctModeOf(db, run.orgId).catch(() => false);
       const instinct = !noConductJudges && settlesAlone && (await instinctHere());
-      // Nobody judges this end (a CLI session, an install with no judge): what it leaves undone is read in code
-      // (docs/adr/doug-0235-loose-ends-read-in-code.md). Its words first: a reply that leaves nothing open costs nothing.
+      // Code-level loose-ends policing (docs/adr/doug-0235-loose-ends-read-in-code.md,
+      // docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md): retired by default on CLI sessions
+      // (`LOOSE_ENDS_POLICING=auto`), while hard safety checks (`SECRET_WORDS`, approvals, permissions) remain active.
       const planned = Boolean(runMeta.planMode || triggerMessage?.meta?.planMode);
       const compacted = Boolean(runMeta.compaction || triggerMessage?.meta?.compaction);
-      const readInCode = !(deps.conductJudges === false || plan.missionId || planned || compacted);
+      const readInCode = shouldPoliceLooseEnds({
+        setting: deps.looseEndsPolicing,
+        cliSession: pure,
+        conductJudges: deps.conductJudges,
+        mission: Boolean(plan.missionId),
+        planned,
+        compacted,
+      });
       const loose =
         judgeHere || !readInCode
           ? null
@@ -11020,8 +11060,10 @@ async function executeRunInner(
           ? untoldLifters([...liftersIn(triggerMessage?.meta), ...(t.unblock ?? [])], judging.calls, judged)
           : [],
         loose,
-        keepPromise: async (again) =>
-          !plan.missionId && (await keepPromise({ db, pubsub: deps.pubsub }, run, judged, again)),
+        keepPromise:
+          readInCode || (!noConductJudges && judgeHere)
+            ? async (again) => !plan.missionId && (await keepPromise({ db, pubsub: deps.pubsub }, run, judged, again))
+            : undefined,
         // With no judge, or a judgment that fails, instinct mode still reads the turn's end by code (`leaveByWords`).
         verdict:
           judgeHere || instinct

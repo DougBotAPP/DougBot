@@ -2,6 +2,7 @@ import type { PlanUsage } from "@dougbot/adapters";
 import { isAutoModel } from "@dougbot/providers";
 import { PLAN_NOTICE, planBinding } from "@dougbot/ui/plan-state";
 import type { AutoEffort } from "../auto-model";
+import { capabilitiesOf } from "./capabilities";
 import type { BrainKind } from "./types";
 
 export interface PlanTask {
@@ -24,8 +25,9 @@ export function taskEffort(
   smallPlan: boolean,
   task?: PlanTask,
 ): { effort: AutoEffort; reason: string } {
-  const ordinary: AutoEffort = kind === "claude_code" ? "medium" : "high";
-  if (!task || (kind !== "claude_code" && kind !== "codex")) return { effort: ordinary, reason: "plan default" };
+  const caps = capabilitiesOf(kind);
+  const ordinary: AutoEffort = caps.liveEffortSetter && caps.adaptiveThinking ? "medium" : "high";
+  if (!task || !caps.liveEffortSetter) return { effort: ordinary, reason: "plan default" };
   const request = task.message.slice(0, 8000).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const reason = task.retry
     ? "retry after failure"
@@ -37,7 +39,7 @@ export function taskEffort(
           ? "multi-step request"
           : undefined;
   if (!reason && task.light) return { effort: "low", reason: "short answer" };
-  const model = kind === "claude_code" && isAutoModel(task.model) ? (smallPlan ? "sonnet" : "opus") : task.model;
+  const model = caps.adaptiveThinking && isAutoModel(task.model) ? (smallPlan ? "sonnet" : "opus") : task.model;
   const nearLimit = (planBinding(task.usage, { model })?.used ?? 0) >= PLAN_NOTICE;
   if (smallPlan || nearLimit) return { effort: "medium", reason: smallPlan ? "small plan" : "plan near limit" };
   return reason ? { effort: "high", reason } : { effort: ordinary, reason: "plan default" };

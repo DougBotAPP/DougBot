@@ -150,6 +150,7 @@ async function cli(
   });
   const handlers = createJobHandlers({
     ...fx.jobDeps,
+    looseEndsPolicing: true,
     ...o.deps,
     brains: { claude_code: () => brain },
     machines: { status: async (id) => statusOf(id) },
