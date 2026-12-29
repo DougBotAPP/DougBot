@@ -282,6 +282,8 @@ export async function setup(
     toolsOnDemand?: boolean;
     /** Turn-end and question conduct judges (`CONDUCT_JUDGES`, docs/adr/doug-0098-agent-communication-policy.md). */
     conductJudges?: boolean;
+    /** Code-level loose-ends policing (`LOOSE_ENDS_POLICING`, docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md). */
+    looseEndsPolicing?: RunExecutorDeps["looseEndsPolicing"];
     /** The agent's browser started ahead when a run's judge chose it (ADR 0040 §11). */
     warmBrowser?: RunExecutorDeps["warmBrowser"];
     /** What the server can connect: `find_tools` names the connectors an agent lacks. None: it names none. */
@@ -404,6 +406,7 @@ export async function setup(
             judge: context.judge,
             tools: (): ToolGateway | undefined => tools,
             ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
+            ...(options.looseEndsPolicing !== undefined ? { looseEndsPolicing: options.looseEndsPolicing } : {}),
           }),
         ]
       : []),
@@ -429,6 +432,7 @@ export async function setup(
             gif: createAgentGifPoster(options.gifs),
             artifacts: artifactDeps,
             ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
+            ...(options.looseEndsPolicing !== undefined ? { looseEndsPolicing: options.looseEndsPolicing } : {}),
           }),
         ]
       : []),
@@ -489,6 +493,7 @@ export async function setup(
     sandbox: sandboxDeps,
     toolsOnDemand: options.toolsOnDemand ?? false,
     ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
+    ...(options.looseEndsPolicing !== undefined ? { looseEndsPolicing: options.looseEndsPolicing } : {}),
     ...(options.warmBrowser ? { warmBrowser: options.warmBrowser } : {}),
     ...(options.gifs ? { gifs: options.gifs } : {}),
     ...(options.quietMs ? { quietMs: options.quietMs } : {}),

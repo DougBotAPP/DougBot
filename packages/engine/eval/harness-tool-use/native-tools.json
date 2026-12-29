@@ -1,0 +1,235 @@
+[
+  {
+    "name": "Bash",
+    "description": "Run a shell command in the working directory. Use dedicated file tools for file operations.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string"
+        },
+        "run_in_background": {
+          "type": "boolean"
+        },
+        "dangerouslyDisableSandbox": {
+          "type": "boolean"
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Read",
+    "description": "Read a local file at an absolute path, optionally selecting a range of lines.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pages": {
+          "type": "string"
+        },
+        "allow_large": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file_path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Edit",
+    "description": "Replace an exact string in a previously read file. Match a unique occurrence unless replacing all.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string"
+        },
+        "old_string": {
+          "type": "string"
+        },
+        "new_string": {
+          "type": "string"
+        },
+        "replace_all": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": ["file_path", "old_string", "new_string"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Write",
+    "description": "Write a file at an absolute path, replacing its contents if it exists.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": ["file_path", "content"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Glob",
+    "description": "Find paths matching a glob pattern in a directory tree.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": ["pattern"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Grep",
+    "description": "Search file contents using regular expressions and optional file filters.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "glob": {
+          "type": "string"
+        },
+        "output_mode": {
+          "type": "string",
+          "enum": ["content", "files_with_matches", "count"]
+        },
+        "-B": {
+          "type": "number"
+        },
+        "-A": {
+          "type": "number"
+        },
+        "-C": {
+          "type": "number"
+        },
+        "-n": {
+          "type": "boolean"
+        },
+        "-i": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        },
+        "head_limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "multiline": {
+          "type": "boolean"
+        }
+      },
+      "required": ["pattern"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Agent",
+    "description": "Launch a child with its own context. Give a self-contained prompt. Isolation worktree creates a separate checkout. Background completion is reported automatically.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "subagent_type": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string",
+          "enum": ["sonnet", "opus", "haiku", "fable"]
+        },
+        "effort": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "xhigh", "max"]
+        },
+        "run_in_background": {
+          "type": "boolean"
+        },
+        "isolation": {
+          "type": "string",
+          "enum": ["worktree", "remote"]
+        }
+      },
+      "required": ["description", "prompt"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "TodoWrite",
+    "description": "Replace the task checklist with the updated list of items and progress.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "todos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "in_progress", "completed"]
+              },
+              "activeForm": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["content", "status", "activeForm"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["todos"],
+      "additionalProperties": false
+    }
+  }
+]

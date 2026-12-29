@@ -1075,7 +1075,12 @@ export async function handleMcpMessage(
       };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
-    case "tools/list":
+    case "tools/list": {
+      const raw = list ? await list() : MISSION_MCP_TOOLS;
+      // In dynamic MCP exposure mode (ADR doug-0251), the server already pruned tools/list to the lean core
+      // plus tools promoted by tool_search. Mark all listed tools alwaysLoad so Claude Code doesn't double-defer
+      // them behind a redundant ToolSearch round-trip.
+      const isDynamicList = raw.some((t) => t.name === "tool_search") && !raw.some((t) => t.name === "tool_call");
       return {
         jsonrpc: "2.0",
         id,
@@ -1083,16 +1088,17 @@ export async function handleMcpMessage(
           // Read-only tools say so (Codex runs them without an approval even when told to ask).
           tools: [
             ...(delegated?.tools ?? []),
-            ...(list ? await list() : MISSION_MCP_TOOLS)
+            ...raw
               .filter((tool) => !delegated?.tools.some((t) => t.name === tool.name))
               .map((tool) => ({
                 ...tool,
                 ...(READ_ONLY_TOOLS.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}),
-                ...(ALWAYS_LOADED.has(tool.name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
+                ...(isDynamicList || ALWAYS_LOADED.has(tool.name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
               })),
           ],
         },
       };
+    }
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       if (delegated?.tools.some((t) => t.name === name)) {
@@ -1341,8 +1347,19 @@ export async function runMcpServer(options: {
       write(rpcError(null, -32700, "Parse error"));
       continue;
     }
+    const isToolSearch =
+      typeof message === "object" &&
+      message !== null &&
+      (message as { method?: unknown }).method === "tools/call" &&
+      typeof (message as { params?: { name?: unknown } }).params?.name === "string" &&
+      (message as { params: { name: string } }).params.name === "tool_search";
     const p = handleMcpMessage(message, call, scope, list, profile, context)
-      .then((res) => {
+      .then(async (res) => {
+        // Dynamic MCP tool loading (ADR doug-0251): refresh and emit notifications/tools/list_changed
+        // before returning the tool_search result so the client can call matched tools natively next.
+        if (isToolSearch && !context.local) {
+          await cache.refresh().catch(() => undefined);
+        }
         if (res) write(res);
       })
       // A request left unanswered keeps Claude Code waiting on it for good, its turn quiet until the stall check.

@@ -116,6 +116,7 @@ import {
   onApiPlanStandIn,
   pendingApiPlanStandIn,
 } from "./brains/api-plan-stand-in";
+import { capabilitiesOf } from "./brains/capabilities";
 import {
   brainSessionId,
   claudeToolsMissing,
@@ -140,6 +141,7 @@ import {
   planPreTurnCompaction,
   saveBrainSessionBudget,
 } from "./brains/compaction";
+import { type CompactionRuntime, compactionLifecycleEvent, liveCompactionRuntime } from "./brains/compaction-runtime";
 import {
   adaptMessagesForProvider,
   effectiveFallbackMode,
@@ -412,6 +414,7 @@ import {
   recordConversationBrain,
   sessionHandoffInfo,
 } from "./history/handoff";
+import { buildPortableHandoff } from "./history/portable-handoff";
 import { HISTORY_READ_TOOL, HISTORY_SEARCH_TOOL } from "./history/tools";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
@@ -477,6 +480,9 @@ import {
   saysNothingNew,
 } from "./notification-producers";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
+import { resolveTarget, withOrchestratorTarget } from "./orchestrator/capabilities";
+import type { DelegationMetadata } from "./orchestrator/types";
+import { applyDelegatedWorktreeToCode, ensureDelegatedWorktree } from "./orchestrator/worktree";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
@@ -836,6 +842,32 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${FINI
  * cancel, steering, deltas and events, NO_REPLY / `react`, limits, profile.
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
+/**
+ * Policy for code-level regex loose-ends policing (`LOOSE_ENDS_POLICING`,
+ * docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md).
+ */
+export type LooseEndsPolicingSetting = "auto" | "on" | "off";
+
+/**
+ * Decides whether code-level regex turn-end policing (`looseEndsSaid` / `looseEndLeft`) runs for a turn.
+ * Default `"auto"` retires regex policing on CLI sessions (`cliSession: true`) while preserving existing
+ * behavior on non-CLI runs that have no judge. Hard safety checks (`SECRET_WORDS`, permissions, approvals,
+ * purchase checks) are never gated by this switch.
+ */
+export function shouldPoliceLooseEnds(input: {
+  setting: LooseEndsPolicingSetting | boolean | undefined;
+  cliSession: boolean;
+  conductJudges?: boolean;
+  mission?: boolean;
+  planned?: boolean;
+  compacted?: boolean;
+}): boolean {
+  if (input.conductJudges === false || input.mission || input.planned || input.compacted) return false;
+  if (input.setting === false || input.setting === "off") return false;
+  if (input.setting === true || input.setting === "on") return true;
+  return !input.cliSession;
+}
+
 export interface EngineDeps {
   /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
   cliLanes?: { maxTaskTurns?: number; slots?: number };
@@ -848,6 +880,10 @@ export interface EngineDeps {
   /** Overrides the model's context window from the catalog (tests). */
   contextWindowTokens?: number;
   contextMessages: number;
+  /** How MCP tools are exposed to CLI sessions (`MCP_TOOL_EXPOSURE`, ADR doug-0251); absent: `auto`. */
+  mcpExposure?: "auto" | "dynamic" | "deferred-proxy" | "legacy";
+  /** Live warm-cache & background compaction tracker (ADR doug-0253); defaults to process-wide `liveCompactionRuntime`. */
+  compactionRuntime?: CompactionRuntime;
   /** How long Claude's API keeps an agent's prompt (`PROMPT_CACHE_TTL`, `promptCacheTtl`); absent: `auto`. */
   promptCacheTtl?: PromptCacheTtlSetting;
   /** Tool Gateway. Without it agents can only chat. */
@@ -909,6 +945,12 @@ export interface EngineDeps {
    * conduct nudges are skipped while `SECRET_WORDS` + `secret` and all code safety bounds stay active.
    */
   conductJudges?: boolean;
+  /**
+   * Code-level regex loose-ends policing (`LOOSE_ENDS_POLICING`, docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md).
+   * `"auto"` (default) retires regex policing on CLI sessions while preserving it on non-CLI runs without a judge;
+   * `"on"` / `true` enables it everywhere; `"off"` / `false` disables it everywhere.
+   */
+  looseEndsPolicing?: LooseEndsPolicingSetting | boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_brain_ms`, `claim_to_first_delta_ms`, `run_ms`). */
@@ -2900,8 +2942,20 @@ async function executeRunInner(
   // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
   const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
   const planned = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
+  // Only an agent-authored assignment in a dedicated task conversation can select a target.
+  const delegation =
+    channelRow?.dmKey?.includes("|native:") && triggerMessage?.authorType === "agent"
+      ? (triggerMessage.meta.delegation as DelegationMetadata | undefined)
+      : undefined;
+  let delegated: Agent | undefined;
+  if (planned && delegation?.target.brain) {
+    const person = (await runAuthority(db, run)).personId;
+    const target = await resolveTarget(db, planned, person, delegation.target).catch(() => null);
+    if (!target) return fail("Delegated AI target unavailable");
+    delegated = withOrchestratorTarget(planned, target);
+  }
   // A retry on another model or account (`retryRun`): that choice thinks for this run only.
-  const agent = withRetryChoice(planned, transcript?.retryWith);
+  const agent = delegated ?? withRetryChoice(planned, transcript?.retryWith);
   if (
     fresh &&
     needsContext &&
@@ -4077,6 +4131,11 @@ async function executeRunInner(
               describeCapabilities(tools, pending, noComputer, {
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
+                dynamic:
+                  agent.cliSession === true &&
+                  (deps.mcpExposure === "dynamic" ||
+                    ((deps.mcpExposure ?? "auto") === "auto" &&
+                      capabilitiesOf(brainOf(agent.brain)).dynamicMcpListChanged)),
                 answering: answerPrompt,
                 failureReport: !!ctx.failureReport,
                 personalApps: listing?.personalApps,
@@ -5019,6 +5078,7 @@ async function executeRunInner(
     });
   brainPlan = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
     mayResumeWith,
+    ...(delegated ? { thinker: delegated } : {}),
     asker,
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
@@ -8697,11 +8757,13 @@ async function executeRunInner(
             standingKey: standing,
           });
           sessionCompaction = compactionStateOf(sessionRow);
+          const compactionRuntime = deps.compactionRuntime ?? liveCompactionRuntime;
           const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens, {
             autoCompact: agent.autoCompact !== false,
           });
           if (compactionPlan.action === "rotate_handoff") {
             const oldSessionId = turnPlan.session.id;
+            compactionRuntime.recordEvent({ type: "session_ended", sessionId: oldSessionId });
             const conversation = replyThreadId ?? run.channelId;
             const freshId = brainSessionId(
               agent.id,
@@ -8760,6 +8822,26 @@ async function executeRunInner(
             });
             sessionCompaction = compactionStateOf(freshRow);
           } else if (compactionPlan.action === "compact_first") {
+            compactFirst = true;
+            compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
+            compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
+          } else if (
+            agent.autoCompact !== false &&
+            (compactionMode === "native" || compactionMode === "events") &&
+            compactionRuntime.shouldCompactWarmIdle({
+              sessionId: turnPlan.session.id,
+              mode: compactionMode,
+              autoCompact: true,
+              compaction: sessionCompaction,
+              lastRun: {
+                id: run.id,
+                status: "done",
+                message: prompt,
+                model: turnPlan.model ?? null,
+              },
+              model: turnPlan.model ?? null,
+            })
+          ) {
             compactFirst = true;
             compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
             compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
@@ -8854,26 +8936,60 @@ async function executeRunInner(
                   }),
                 )
             : needsHandoff && !emptyFreshChat
-              ? buildReplacementHandoff(db, run, {
-                  excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
-                  requesterId: triggerMessage?.authorUserId,
-                  readReports:
-                    computerTurns === 0 &&
-                    !steered &&
-                    !Object.keys(triggerMessage?.meta ?? {}).length &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  searchable:
-                    agent.cliSession === true &&
-                    !!turnPlan.session?.id &&
-                    !transcript.answerCatalog &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  // These lines already follow the trigger in this turn's prompt.
-                  burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
-                  question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
-                  routine: Boolean(viaRoutine) || run.background,
-                  ...(sessionCap ? { capped: true } : {}),
-                }).catch(() => null)
+              ? agent.cliSession === true &&
+                turnPlan.session?.replacedFrom &&
+                !viaRoutine &&
+                !run.background &&
+                !sessionCap
+                ? buildPortableHandoff(db, run, {
+                    excludeIds: [
+                      ...(computerTurns === 0 ? [run.triggerMessageId] : []),
+                      ...(computerTurns === 0 && steered ? [...readIds] : []),
+                    ],
+                  })
+                    .then((portable) =>
+                      portable
+                        ? {
+                            text: portable.text,
+                            stats: {
+                              chars: portable.text.length,
+                              recent: portable.stats.included.message,
+                              older: portable.stats.omitted.message,
+                              steps:
+                                portable.stats.included.command +
+                                portable.stats.included.file_change +
+                                portable.stats.included.plan,
+                              hasOlder: portable.stats.hasOlder,
+                            },
+                          }
+                        : buildReplacementHandoff(db, run, {
+                            excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                            requesterId: triggerMessage?.authorUserId,
+                            burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
+                            question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
+                          }),
+                    )
+                    .catch(() => null)
+                : buildReplacementHandoff(db, run, {
+                    excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                    requesterId: triggerMessage?.authorUserId,
+                    readReports:
+                      computerTurns === 0 &&
+                      !steered &&
+                      !Object.keys(triggerMessage?.meta ?? {}).length &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                    searchable:
+                      agent.cliSession === true &&
+                      !!turnPlan.session?.id &&
+                      !transcript.answerCatalog &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                    // These lines already follow the trigger in this turn's prompt.
+                    burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
+                    question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
+                    routine: Boolean(viaRoutine) || run.background,
+                    ...(sessionCap ? { capped: true } : {}),
+                  }).catch(() => null)
               : Promise.resolve(null),
           turnPlan.kind === "model"
             ? Promise.resolve(undefined as BrainIdleTier | undefined)
@@ -8930,12 +9046,39 @@ async function executeRunInner(
               : {}),
             ...(idleTier ? { idleTier } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
-            // (what came in meanwhile may name another repository).
+            // (what came in meanwhile may name another repository). When `delegation.isolation === "worktree"`,
+            // provision a physical isolated Git worktree via `mission.worktree ensure` (ADR doug-0252).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
               ? {
                   code: startAgain(earlyCode.code, {
                     trigger: prompt,
                     messages: transcript.messages.map((m) => ({ content: flattenContent(m.content) })),
+                  }).then(async (setup) => {
+                    if (
+                      !setup ||
+                      delegation?.isolation !== "worktree" ||
+                      !deps.machines ||
+                      !("call" in deps.machines) ||
+                      typeof deps.machines.call !== "function" ||
+                      turnPlan.kind === "model" ||
+                      !turnPlan.session?.machineId
+                    ) {
+                      return setup;
+                    }
+                    const wt = await ensureDelegatedWorktree({
+                      machines: deps.machines as Pick<MachineCaller, "status" | "call">,
+                      orgId: run.orgId,
+                      machineId: turnPlan.session.machineId,
+                      taskId: run.id,
+                      role: delegation.role,
+                      repoDir: setup.cwd,
+                      agent: {
+                        id: agent.id,
+                        handle: agent.handle,
+                        ...(agent.name ? { name: agent.name } : {}),
+                      },
+                    });
+                    return wt ? applyDelegatedWorktreeToCode(setup, wt) : setup;
                   }),
                 }
               : {}),
@@ -9087,11 +9230,30 @@ async function executeRunInner(
                   awaitingPostCompactionUsage,
                 );
                 recordCompaction(activeSessionId, observed);
+                (deps.compactionRuntime ?? liveCompactionRuntime).recordUsage({
+                  conversationId: replyThreadId ?? run.channelId,
+                  sessionId: activeSessionId,
+                  nativeSessionId: turnPlan.session?.id ?? null,
+                  accountId: turnPlan.account?.id ?? null,
+                  model: u.model ?? turnPlan.model ?? null,
+                  lastContextTokens: u.lastContextTokens,
+                  contextWindow: u.contextWindow,
+                  explicitAgentLimit: agent.contextTokens,
+                  billing: turnPlan.account ? "subscription" : "api",
+                  usage: {
+                    cacheReadTokens: u.cacheRead,
+                    cacheWriteTokens: u.cacheWrite,
+                    cacheCreation: u.cacheCreation,
+                  },
+                });
               }
             },
             onCompaction: (ev) => {
               if (!activeSessionId || ev.status === "started") return;
               if (ev.status === "completed") later(async () => sessionTurn?.compacted());
+              (deps.compactionRuntime ?? liveCompactionRuntime).recordEvent(
+                compactionLifecycleEvent(activeSessionId, ev.status),
+              );
               recordCompaction(activeSessionId, onCompactionResult(sessionCompaction, ev, agent.contextTokens));
             },
             onRetry: (ev) => {
@@ -10962,11 +11124,19 @@ async function executeRunInner(
         !betweenAgents && cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always";
       const instinctHere = () => instinctModeOf(db, run.orgId).catch(() => false);
       const instinct = !noConductJudges && settlesAlone && (await instinctHere());
-      // Nobody judges this end (a CLI session, an install with no judge): what it leaves undone is read in code
-      // (docs/adr/doug-0235-loose-ends-read-in-code.md). Its words first: a reply that leaves nothing open costs nothing.
+      // Code-level loose-ends policing (docs/adr/doug-0235-loose-ends-read-in-code.md,
+      // docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md): retired by default on CLI sessions
+      // (`LOOSE_ENDS_POLICING=auto`), while hard safety checks (`SECRET_WORDS`, approvals, permissions) remain active.
       const planned = Boolean(runMeta.planMode || triggerMessage?.meta?.planMode);
       const compacted = Boolean(runMeta.compaction || triggerMessage?.meta?.compaction);
-      const readInCode = !(deps.conductJudges === false || plan.missionId || planned || compacted);
+      const readInCode = shouldPoliceLooseEnds({
+        setting: deps.looseEndsPolicing,
+        cliSession: pure,
+        conductJudges: deps.conductJudges,
+        mission: Boolean(plan.missionId),
+        planned,
+        compacted,
+      });
       const loose =
         judgeHere || !readInCode
           ? null
@@ -11020,8 +11190,10 @@ async function executeRunInner(
           ? untoldLifters([...liftersIn(triggerMessage?.meta), ...(t.unblock ?? [])], judging.calls, judged)
           : [],
         loose,
-        keepPromise: async (again) =>
-          !plan.missionId && (await keepPromise({ db, pubsub: deps.pubsub }, run, judged, again)),
+        keepPromise:
+          readInCode || (!noConductJudges && judgeHere)
+            ? async (again) => !plan.missionId && (await keepPromise({ db, pubsub: deps.pubsub }, run, judged, again))
+            : undefined,
         // With no judge, or a judgment that fails, instinct mode still reads the turn's end by code (`leaveByWords`).
         verdict:
           judgeHere || instinct
@@ -11643,6 +11815,7 @@ async function thinkOnce(
       cacheWrite?: number;
       lastContextTokens?: number;
       contextWindow?: number;
+      cacheCreation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number };
     }): void;
     /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): pre-turn or native compaction outcome. */
     onCompaction?(event: Extract<BrainEvent, { type: "compaction" }>): void;

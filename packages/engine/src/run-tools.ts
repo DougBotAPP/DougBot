@@ -2,8 +2,11 @@ import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
+import { getAgentCached } from "./agents";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { transcriptKeys } from "./authority";
+import { brainOf } from "./brain-settings";
+import { capabilitiesOf } from "./brains/capabilities";
 import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { caches, markOrgResource } from "./cache";
@@ -14,6 +17,7 @@ import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instruc
 import { cliSessionOn } from "./cli-session/on";
 import {
   answerListing,
+  boundProxySearchAnswer,
   bridgeExtras,
   CATALOG_CALL,
   CATALOG_DESCRIBE,
@@ -23,7 +27,11 @@ import {
   catalogQueriesOf,
   DISCOVERY_TOOLS,
   describeTools,
+  dynamicCatalogList,
+  dynamicToolExposure,
+  type McpExposureMode,
   searchAnswer,
+  searchTools,
   unwrapToolCall,
   withToolGroup,
 } from "./cli-session/tool-catalog";
@@ -939,11 +947,27 @@ const loadedGroupsOf = (transcript: unknown): string[] | null => {
  * The run's policy applies as for the model loop (`run-policy.ts`): a tool the
  * run may not use isn't listed, and every call is checked again.
  */
-export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
-  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
+export async function bridgeToolsFor(
+  deps: RunToolsDeps,
+  id: BridgeIdentity,
+  options?: { exposure?: McpExposureMode | "auto" },
+): Promise<BrainTool[]> {
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4, ADR doug-0251).
   if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
     const catalog = await allBridgeTools(deps, id, {});
     if (catalog.personalControl) return catalog.tools;
+    let mode: McpExposureMode = "legacy";
+    if (options?.exposure === "auto") {
+      const agent = await getAgentCached(deps.db, id.orgId, id.agentId);
+      const kind = agent ? brainOf(agent.brain) : "model";
+      mode = capabilitiesOf(kind).dynamicMcpListChanged ? "dynamic" : kind === "model" ? "legacy" : "deferred-proxy";
+    } else if (options?.exposure) {
+      mode = options.exposure;
+    }
+    if (mode === "dynamic" || mode === "deferred-proxy") {
+      const loaded = id.runId ? dynamicToolExposure.loadedFor(id.runId) : undefined;
+      return dynamicCatalogList(catalog.tools, mode, loaded);
+    }
     return catalogList(catalog.tools, catalog.deferred, catalog.answering, catalog.focusedCatalog, catalog.report);
   }
   return (await allBridgeTools(deps, id)).tools;
@@ -1116,6 +1140,16 @@ export async function invokeToolForRun(
       return { result: { content: JSON.stringify(await awaitedEvents(deps.db, { id: id.runId, orgId: id.orgId })) } };
     if (call.name === CATALOG_SEARCH) {
       const { tools: all, notes } = await allBridgeTools(deps, id, { queries: catalogQueriesOf(input) }, located);
+      const matched = searchTools(all, input);
+      if (id.runId && matched.length > 0) {
+        const names = matched.map((m) => (typeof m.name === "string" ? m.name : "")).filter(Boolean);
+        dynamicToolExposure.record(id.runId, names);
+      }
+      if (input.mode === "deferred-proxy") {
+        const bounded = boundProxySearchAnswer(matched);
+        const note = [bounded.notice, ...notes].filter(Boolean).join("\n\n");
+        return { result: { content: JSON.stringify({ found: bounded.found, ...(note ? { note } : {}) }) } };
+      }
       return { result: { content: JSON.stringify(searchAnswer(all, input, notes)) } };
     }
     if (call.name === CATALOG_DESCRIBE) {

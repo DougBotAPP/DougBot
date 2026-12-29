@@ -4,6 +4,7 @@ import {
   SESSION_COMPACTION_PROTOCOL,
 } from "@dougbot/adapters";
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { type BrainCompactionMode, capabilitiesOf } from "./capabilities";
 import type { BrainKind } from "./types";
 
 /**
@@ -34,7 +35,7 @@ export const DEFAULT_COMPACTION_TIMEOUT_MS = 120_000;
 
 export const minimumGrowth = (window: number): number => Math.max(1024, Math.floor(window * 0.05));
 
-export type CompactionMode = "native" | "events" | "handoff" | "unsupported";
+export type CompactionMode = BrainCompactionMode;
 export type CompactionStoppedReason = "ineffective" | "failed" | null;
 export type CompactionBrakeNoticeKind = "context_compaction_ineffective" | "context_compaction_stopped";
 
@@ -64,10 +65,9 @@ export const EMPTY_COMPACTION_STATE: CompactionState = {
 
 /** Provider ownership table for pre-turn compaction (docs/adr/doug-0093-stable-cli-session.md §5). */
 export function compactionModeOf(kind: BrainKind, protocol: number | null | undefined): CompactionMode {
-  if (kind === "claude_code") return "native";
-  if (kind === "codex") return (protocol ?? 0) >= SESSION_COMPACTION_PROTOCOL ? "events" : "unsupported";
-  if (kind === "antigravity") return "handoff";
-  return "unsupported";
+  const mode = capabilitiesOf(kind).compactionMode;
+  if (mode === "events") return (protocol ?? 0) >= SESSION_COMPACTION_PROTOCOL ? "events" : "unsupported";
+  return mode;
 }
 
 const positiveTokens = (value: number | null | undefined) =>

@@ -109,7 +109,7 @@ async function ensureDm(
   db: Executor,
   orgId: string,
   dmKey: string,
-  participants: [DmTarget, DmTarget],
+  participants: [DmTarget] | [DmTarget, DmTarget],
   found: typeof channels.$inferSelect | undefined,
   createdByUserId?: string,
 ) {
@@ -345,6 +345,12 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
  */
 export async function openAgentDm(db: Executor, orgId: string, a: string, b: string) {
   return (await agentConversation(db, orgId, a, b)).channel;
+}
+
+/** One conversation and CLI session per delegated task, including a fresh copy of the same agent. */
+export async function openDelegatedDm(tx: Executor, orgId: string, a: string, b: string, lane: string) {
+  const participants: [DmTarget] | [DmTarget, DmTarget] = a === b ? [{ agentId: a }] : [{ agentId: a }, { agentId: b }];
+  return (await ensureDm(tx, orgId, `${agentDmKey(a, b)}|${lane}`, participants, undefined)).channel;
 }
 
 /** A DM created in this transaction is invisible to competitors and cannot have any earlier notes. */

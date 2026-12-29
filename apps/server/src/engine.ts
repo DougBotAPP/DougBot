@@ -124,6 +124,7 @@ import {
   createMissionToolSource,
   createModelGateway,
   createNativeConnectorToolSource,
+  createNativeOrchestratorToolSource,
   createPassToolSource,
   createPeopleToolSource,
   createPermissionToolSource,
@@ -1043,6 +1044,7 @@ export function buildEngine(o: EngineOptions) {
         ai: { gateway, machines: machineHub },
         judge: context.judge,
       }),
+      createNativeOrchestratorToolSource({ pubsub: adapters.pubsub, ai: { gateway, machines: machineHub } }),
       createInterruptAgentToolSource({ pubsub: adapters.pubsub }),
       createFindAgentToolSource({ machines: machineHub }),
       createUsageToolSource({ pubsub: adapters.pubsub }),
@@ -1429,7 +1431,12 @@ export function buildEngine(o: EngineOptions) {
   });
   // Mission tasks' tools and computer-brain runs' tools come through the hub's MCP bridge (ADR 0032).
   // Runs waiting for a device (bring your own devices) go on when its computer is back or its phones report it free.
-  const missionHooks = createMissionHooks({ db, ...missionDeps, tools });
+  const missionHooks = createMissionHooks({
+    db,
+    ...missionDeps,
+    tools,
+    mcpExposure: config.MCP_TOOL_EXPOSURE,
+  });
   const deviceWaits = deviceWaitHooks({ db, pubsub: adapters.pubsub });
   const hooks = {
     ...missionHooks,
@@ -1981,6 +1988,8 @@ export function buildEngine(o: EngineOptions) {
     quickAck: config.QUICK_ACK === "on",
     statusJudge: config.STATUS_JUDGE === "on",
     conductJudges,
+    looseEndsPolicing: config.LOOSE_ENDS_POLICING,
+    mcpExposure: config.MCP_TOOL_EXPOSURE,
     // Tools on demand (ADR 0043): each run lists what the judge expects it to need; the rest behind `find_tools`.
     toolsOnDemand: o.toolsOnDemand ?? true,
     warmBrowser,

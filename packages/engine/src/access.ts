@@ -154,7 +154,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
  * Tools a built-in scope carries with no row of their own on the access page: turned off with their scope.
  */
 const UNLISTED_TOOLS: Record<string, string[]> = {
-  "context:read": ["read_conversation", "history_search", "history_read"],
+  "context:read": ["read_conversation", "history_search", "history_read", "read_thread_history"],
   "schedule:write": ["delete_routine", "run_routine_now"],
   // The person's own apps (ADR 0258): on with the desktop, for a computer whose runner serves them.
   [DESKTOP_SCOPE]: [...APPS_TOOLS],
@@ -224,6 +224,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   history_read: {
     label: "Read conversation history",
     description: "Reads earlier messages and captured work steps in this conversation.",
+  },
+  read_thread_history: {
+    label: "Page back through the conversation",
+    description: "Reads earlier messages here with its own commands, file changes and plans.",
   },
   get_summary: { label: "Read summary", description: "Reads the summary of a thread or period." },
   expand: { label: "Open item", description: "Opens a memory or message in full." },

@@ -133,6 +133,8 @@ export interface ToolDefinition {
    * Empty only for built-in tools every agent has (`ask_user`).
    */
   scope: string;
+  /** Audit every call, omitting arguments, titles and free text. */
+  auditMetadataOnly?: true;
   /** Org connector connection the scope belongs to; null/undefined for built-in tools. */
   connectionId?: string | null;
   /**

@@ -245,6 +245,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   expand: "memory",
   history_search: "memory",
   history_read: "memory",
+  read_thread_history: "memory",
   read_conversation: "memory",
   // Document, wiki, and board reads (local workspace file navigation stays unprotected for multi-file coding/audits)
   read_artifact: "document",

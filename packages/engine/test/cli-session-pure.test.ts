@@ -13,7 +13,7 @@ import { type Fixture, setup } from "./fixtures";
 let f: Fixture;
 afterEach(() => f?.close());
 
-const run = async (cliSession: boolean, reply = "Rodei o lint; vou corrigir agora.") => {
+const run = async (cliSession: boolean, reply = "Rodei o lint; vou corrigir agora.", looseEndsPolicing?: boolean) => {
   f = await setup({
     judge: (kind, _id, state) =>
       kind === "follow_through" ? (String(state.reply).includes("vou ") ? "continue" : "done") : undefined,
@@ -29,6 +29,7 @@ const run = async (cliSession: boolean, reply = "Rodei o lint; vou corrigir agor
   const { brain, seen } = scriptedCli((n) => [ran, { type: "done", text: n === 0 ? reply : "Corrigido." }]);
   const handlers = createJobHandlers({
     ...f.jobDeps,
+    ...(looseEndsPolicing !== undefined ? { looseEndsPolicing } : {}),
     brains: { claude_code: () => brain },
     machines: { status: async (id) => statusOf(id) },
   });
@@ -45,8 +46,12 @@ test("on: the CLI's reply ends the run, never judged nor nudged", async () => {
   expect(await run(true, "Rodei o lint: nenhum aviso.")).toEqual({ turns: 1, judged: 0, nudged: 0 });
 });
 
-test("on: a promise nobody would keep goes on once, by code and never judged", async () => {
-  expect(await run(true)).toEqual({ turns: 2, judged: 0, nudged: 1 });
+test("on: default clean turn-end lets CLI replies pass without regex policing", async () => {
+  expect(await run(true)).toEqual({ turns: 1, judged: 0, nudged: 0 });
+});
+
+test("on (opt-in looseEndsPolicing): a promise nobody would keep goes on once, by code and never judged", async () => {
+  expect(await run(true, "Rodei o lint; vou corrigir agora.", true)).toEqual({ turns: 2, judged: 0, nudged: 1 });
 });
 
 test("off: the follow-through judge nudges a promise on, as before", async () => {

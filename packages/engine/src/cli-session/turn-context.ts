@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { capabilitiesOf } from "../brains/capabilities";
 import type { BrainSession } from "../brains/types";
 import { memoizedRunRead } from "../cache";
 import {
@@ -93,9 +94,6 @@ export function sectionHashes(system: string): Record<string, string> {
 /** The opening of the turn's block of changes. */
 export const CONTEXT_UPDATE_HEAD =
   "# Context update\nYour context changed since this session started. What follows replaces what your system prompt says under the same heading; it holds from now on.";
-
-/** Brains whose runner reports a compaction (`brain.compaction`): the others may fold their history unseen. */
-const SAYS_COMPACTION: ReadonlySet<string> = new Set(["claude_code", "codex"]);
 
 /** A section shorter than this is written again rather than pointed at. */
 const AGAIN_MIN_CHARS = 200;
@@ -425,7 +423,7 @@ export async function cliSessionTurn<T extends TurnText>(
     ? held?.shortText === true || held?.readAnswer === true
     : options?.shortText === true;
   // A brain that folds its history without saying so may have lost what an earlier turn said: it reads all of it.
-  const saysCompaction = SAYS_COMPACTION.has(binding.brain);
+  const saysCompaction = capabilitiesOf(binding.brain).reportsCompaction;
   const at = new Date();
   const known =
     saysCompaction && !options?.withheldFrom

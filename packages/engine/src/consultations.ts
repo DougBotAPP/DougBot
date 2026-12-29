@@ -32,7 +32,8 @@ import { canceledBy, stopRun } from "./cancel";
 import { briefFields, consultationBrief, detailHint, handoffPage } from "./consultation-brief";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
-import { isAgentOnlyDm, openAgentDm, openNoteDm } from "./dms";
+import { isAgentOnlyDm, openAgentDm, openDelegatedDm, openNoteDm } from "./dms";
+import { ConflictError, ForbiddenError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
@@ -51,6 +52,7 @@ import {
   SELF_REPORT_NOTICES,
 } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
+import type { DelegationMetadata } from "./orchestrator/types";
 import { runReadOutsideById, runsReadingOutside } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
@@ -567,7 +569,14 @@ async function chainInfoOf(
   for (const m of agentMsgs) {
     if (m.authorAgentId && m.authorAgentId !== selfAgentId && !m.meta?.notice) ancestors.add(m.authorAgentId);
   }
-  return { chain: [...ancestors], maxDepth, replyIds };
+  // Self-copies count as hops even if the next hand-off switches to ask_agent or tell_agent.
+  const chain = [...ancestors];
+  if (chain.length < maxDepth) {
+    const longest = parents.find((p) => p.chain.length === maxDepth);
+    if (longest)
+      return { chain: [...longest.chain, ...chain.filter((id) => !longest.chain.includes(id))], maxDepth, replyIds };
+  }
+  return { chain, maxDepth, replyIds };
 }
 
 /** The agents already in the chain of consultations this run answers (empty when it answers none). */
@@ -772,6 +781,7 @@ type NoteInput = {
   deferStart?: boolean;
   /** News from a run answering another agent: that answer neither waits for it nor carries its reply. */
   headsUp?: boolean;
+  delegation?: DelegationMetadata;
   /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090). */
   laneKey?: string | null;
 };
@@ -785,6 +795,81 @@ export async function sendNote(db: Database, input: NoteInput) {
     markOrgResource(input.orgId, "consultations");
     return delivery;
   });
+}
+
+/** The same reach, chain, usage and stretch checks as ask_agent. Only an isolated child may copy itself. */
+export async function delegationAccess(
+  ctx: ToolContext,
+  parent: AgentRun,
+  self: typeof agents.$inferSelect,
+  handle?: string,
+  pubsub?: PubSub,
+) {
+  const reached =
+    handle && handle.replace(/^@/, "").toLowerCase() !== self.handle
+      ? await reachableAgent(ctx, handle, undefined, pubsub)
+      : { target: self };
+  if ("refused" in reached && reached.refused) throw new ForbiddenError(reached.refused.content);
+  const target = reached.target;
+  const { chain, maxDepth } = await chainInfoOf(ctx.db, ctx);
+  if (maxDepth >= MAX_CONSULTATION_CHAIN || (target.id !== ctx.agentId && chain.includes(target.id)))
+    throw new ForbiddenError("Consultation cycle or depth limit");
+  chain.push(ctx.agentId);
+  const access = await handOffAccess(ctx, parent, target.id, target.handle);
+  if (access.refused) throw new ForbiddenError(access.refused.content);
+  return { target, chain };
+}
+
+export async function startDelegatedConsultation(
+  ctx: ToolContext,
+  parent: AgentRun,
+  targetAgentId: string,
+  chain: string[],
+  body: string,
+  delegation: DelegationMetadata,
+  pubsub?: PubSub,
+) {
+  const { db, orgId, runId, agentId } = ctx;
+  const laneKey = `native:${Bun.randomUUIDv7()}`;
+  const created = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${runId}`}))`);
+    const [active] = await tx
+      .select({ id: agentRuns.id })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, orgId),
+          eq(agentRuns.id, runId),
+          eq(agentRuns.agentId, agentId),
+          eq(agentRuns.status, "running"),
+        ),
+      )
+      .for("update");
+    if (!active) throw new ConflictError("The parent run is no longer working");
+    const channel = await openDelegatedDm(tx, orgId, agentId, targetAgentId, laneKey);
+    return deliverConsultation(tx, channel.id, "question", {
+      orgId,
+      agentId,
+      runId,
+      hop: parent.hop,
+      targetAgentId,
+      body,
+      chain,
+      laneKey,
+      delegation,
+    });
+  });
+  markOrgResource(orgId, "consultations");
+  await publishConsultEvent(db, pubsub, orgId, runId, {
+    type: "agent.consulting",
+    channelId: parent.channelId,
+    threadId: replyThreadOf(parent),
+    runId,
+    agentId,
+    consultedAgentId: targetAgentId,
+    consultationId: created.consultationId,
+  });
+  return created;
 }
 
 /** The message, its wake and the row that will carry its answer commit together (ADR 0095). */
@@ -807,12 +892,23 @@ async function deliverConsultation(tx: Executor, channelId: string, kind: "note"
             },
           }
         : {}),
+      ...(input.delegation ? { delegation: input.delegation } : {}),
       consultation: { id: consultationId, ...(laneKey ? { laneKey } : {}) },
       ...((await runReadOutsideById(tx, input.orgId, input.runId)) ? { readOutside: true } : {}),
     },
   });
   // A run of the other agent at work in this DM for the same person and lane takes it: the row waits on that run.
-  const started = input.deferStart ? null : await startOrJoinRun(tx, message, input.targetAgentId, "dm", { park: 1 });
+  const started = input.deferStart
+    ? null
+    : await startOrJoinRun(
+        tx,
+        message,
+        input.targetAgentId,
+        "dm",
+        input.delegation ? { alongside: true } : { park: 1 },
+      );
+  // A named child must be addressable on return. A full lane rolls the parked wake back with the message.
+  if (input.delegation && (!started || !("created" in started))) throw new ConflictError("No task lane available");
   // A mention's copy that run already answers an open note of this chain for: no row of its own, so what comes of
   // both goes back once (ADR 0032 "Calm wakes").
   if (input.fromMention && started && "joined" in started) {
@@ -1111,7 +1207,7 @@ export function consultationNotice(
   c: Pick<
     AgentConsultationRow,
     "id" | "kind" | "status" | "answer" | "question" | "askerRunId" | "askerAgentId" | "targetAgentId"
-  > & { syntheticFailure?: boolean },
+  > & { syntheticFailure?: boolean; laneKey?: string | null },
   handle: string,
   options: {
     wake?: boolean;
@@ -1130,7 +1226,9 @@ export function consultationNotice(
   const note = c.kind === "note";
   const asked = `you asked: ${quoted}`;
   const handed = `you handed it: ${quoted}`;
-  const said = c.answer ? answerText(c.answer, handle, options.readOutside === true) : "";
+  const said = c.answer
+    ? answerText(c.answer, handle, options.readOutside === true || c.laneKey?.startsWith("native:") === true)
+    : "";
   const isFailure = c.status === "failed" || c.status === "expired";
   const isTruncated =
     c.status === "answered" && (options.truncated === true || Boolean(c.answer?.includes(TRUNCATED_ANSWER_NOTE)));
@@ -1757,6 +1855,7 @@ async function settleOwed(
     // A truncated (partial) reply is never suppressed as told: the requester must hear the partial answer and that
     // the colleague hit the output limit.
     const told =
+      !row.laneKey?.startsWith("native:") &&
       !replyTruncated &&
       !row.answer &&
       effectiveReply !== null &&
@@ -1873,12 +1972,16 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
           expectsAnswer(),
           ne(agentConsultations.status, "open"),
           isNull(agentConsultations.reportedAt),
-          sql`not exists (select 1 from ${agentConsultations} o left join ${agentRuns} t on t.id = o.target_run_id
+          // A native child reports independently even while another child is still working.
+          or(
+            sql`${agentConsultations.laneKey} like 'native:%'`,
+            sql`not exists (select 1 from ${agentConsultations} o left join ${agentRuns} t on t.id = o.target_run_id
             where o.org_id = ${asker.orgId}::uuid and o.asker_run_id = ${asker.id}::uuid
               and o.expects_reply = true and not ${headsUpSql(sql`o`)} and o.status = 'open'
               and ((t.id is null and not ${wakeWaitsSql(sql`o`)}) or t.status not in ('waiting_approval', 'waiting_input')
                 or exists (select 1 from ${agentConsultations} s where s.asker_run_id = t.id and s.status = 'open'
                   and s.expects_reply = true and not ${headsUpSql(sql`s`)})))`,
+          ),
         ),
       )
       .returning();

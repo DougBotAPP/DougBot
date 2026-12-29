@@ -295,6 +295,8 @@ export type BrainEvent =
       /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): last API call's context occupancy and provider window. */
       lastContextTokens?: number;
       contextWindow?: number;
+      /** Provider-reported prompt cache write split for warm-cache TTL tracking (ADR doug-0253). */
+      cacheCreation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number };
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string }; timings?: BrainTurnTimings }
