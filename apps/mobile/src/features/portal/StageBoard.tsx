@@ -16,7 +16,7 @@ import {
   portalScheduling,
   portalWhen,
 } from "@dougbot/client/lib/portal";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
@@ -124,87 +124,128 @@ export function StageBoard({
   const board = heldNow.current && frozen.current ? frozen.current : liveBoard;
   const policy: PortalPolicy = board.portalPolicy ?? "optional";
   const allowManual = policy === "optional";
-  const columns = stageColumns(board, changes);
+  const columns = useMemo(() => stageColumns(board, changes), [board, changes]);
 
-  const go = (index: number, animated = true) =>
-    pager.current?.scrollToOffset({ offset: Math.max(0, index) * step, animated });
+  const { planById, planByItemId } = useMemo(() => {
+    const byId = new Map<string, PlanCard>();
+    const byItem = new Map<string, PlanCard>();
+    if (plan) {
+      for (const list of plan.lists) {
+        for (const card of list.cards) {
+          if (!byId.has(card.id)) byId.set(card.id, card);
+          if (card.item && !byItem.has(card.item)) byItem.set(card.item, card);
+        }
+      }
+      for (const card of plan.unlisted) {
+        if (!byId.has(card.id)) byId.set(card.id, card);
+        if (card.item && !byItem.has(card.item)) byItem.set(card.item, card);
+      }
+    }
+    return { planById: byId, planByItemId: byItem };
+  }, [plan]);
 
-  const moveTo = (card: PortalBoardCard, to: PortalColumn, channel?: PortalApprovalChannel | null) => {
+  const boardCardById = useMemo(() => {
+    const map = new Map<string, { card: PortalBoardCard; from: PortalBoardColumn }>();
+    for (const col of columns) {
+      for (const card of col.cards) {
+        if (!map.has(card.id)) map.set(card.id, { card, from: col.column });
+      }
+    }
+    return map;
+  }, [columns]);
+
+  const droppable = useMemo(
+    () => columns.map((col) => allowManual || isTeamColumn(col.column)),
+    [columns, allowManual],
+  );
+
+  const go = useCallback(
+    (index: number, animated = true) => pager.current?.scrollToOffset({ offset: Math.max(0, index) * step, animated }),
+    [step],
+  );
+
+  const actionRefs = useRef({ moveStage, toast, failed, w, client, allowManual });
+  actionRefs.current = { moveStage, toast, failed, w, client, allowManual };
+
+  const moveTo = useCallback((card: PortalBoardCard, to: PortalColumn, channel?: PortalApprovalChannel | null) => {
     const currentStage = card.stage ?? card.state;
     if (currentStage === to && !channel) return;
-    moveStage.mutate(
+    const { moveStage: mut, toast: showToast, failed: onFailed, w: words } = actionRefs.current;
+    mut.mutate(
       { cardId: card.id, stage: to, ...(channel ? { approvalChannel: channel } : {}) },
       {
         onSuccess: () => {
           haptics.success();
-          toast({
+          showToast({
             title:
               to === "posted"
-                ? w.manualStage.deliveredDone(card.title)
+                ? words.manualStage.deliveredDone(card.title)
                 : channel
-                  ? w.externalApproval.done(card.title)
-                  : w.moved(w.columns[to]),
+                  ? words.externalApproval.done(card.title)
+                  : words.moved(words.columns[to]),
             icon: "check",
           });
         },
-        onError: failed,
+        onError: onFailed,
       },
     );
-  };
+  }, []);
 
-  const openCardActions = (card: PortalBoardCard, from: PortalBoardColumn) => {
-    const targets: PortalBoardColumn[] = allowManual
-      ? PORTAL_BOARD_COLUMNS.filter((c) => c !== from)
-      : isTeamColumn(from)
-        ? [from === "todo" ? "doing" : "todo"]
-        : [];
-    const pickExternalChannel = async () => {
-      const picked = await pickOne({
-        title: w.externalApproval.channel,
-        value: "whatsapp",
-        options: PORTAL_APPROVAL_CHANNELS.map((ch) => ({
-          key: ch,
-          label: w.externalApproval.channels[ch],
+  const openCardActions = useCallback(
+    (card: PortalBoardCard, from: PortalBoardColumn) => {
+      const { w: words, client: clientSlug, allowManual: manual } = actionRefs.current;
+      const targets: PortalBoardColumn[] = manual
+        ? PORTAL_BOARD_COLUMNS.filter((c) => c !== from)
+        : isTeamColumn(from)
+          ? [from === "todo" ? "doing" : "todo"]
+          : [];
+      const pickExternalChannel = async () => {
+        const picked = await pickOne({
+          title: words.externalApproval.channel,
+          value: "whatsapp",
+          options: PORTAL_APPROVAL_CHANNELS.map((ch) => ({
+            key: ch,
+            label: words.externalApproval.channels[ch],
+          })),
+        });
+        const channel = PORTAL_APPROVAL_CHANNELS.find((ch) => ch === picked);
+        if (channel) moveTo(card, "approved", channel);
+      };
+      showActionSheet(words.cardActions(card.title), [
+        { label: words.openCard, icon: "eye", onPress: () => openCard(clientSlug, card.id) },
+        ...targets.map((target) => ({
+          label: words.moveTo(words.columns[target]),
+          icon: "list" as const,
+          onPress: () => moveTo(card, target),
         })),
-      });
-      const channel = PORTAL_APPROVAL_CHANNELS.find((ch) => ch === picked);
-      if (channel) moveTo(card, "approved", channel);
-    };
-    showActionSheet(w.cardActions(card.title), [
-      { label: w.openCard, icon: "eye", onPress: () => openCard(client, card.id) },
-      ...targets.map((target) => ({
-        label: w.moveTo(w.columns[target]),
-        icon: "list" as const,
-        onPress: () => moveTo(card, target),
-      })),
-      ...(allowManual && !card.item
-        ? [
-            {
-              label: w.externalApproval.action,
-              icon: "check" as const,
-              onPress: () => {
-                void pickExternalChannel();
+        ...(manual && !card.item
+          ? [
+              {
+                label: words.externalApproval.action,
+                icon: "check" as const,
+                onPress: () => {
+                  void pickExternalChannel();
+                },
               },
-            },
-          ]
-        : []),
-      ...(allowManual
-        ? [
-            {
-              label: w.manualStage.markDelivered,
-              icon: "check" as const,
-              onPress: () => moveTo(card, "posted"),
-            },
-          ]
-        : []),
-    ]);
-  };
-
-  const allBoardCards = columns.flatMap((col) => col.cards.map((card) => ({ card, from: col.column })));
+            ]
+          : []),
+        ...(manual
+          ? [
+              {
+                label: words.manualStage.markDelivered,
+                icon: "check" as const,
+                onPress: () => moveTo(card, "posted"),
+              },
+            ]
+          : []),
+      ]);
+    },
+    [moveTo],
+  );
 
   const drag = useBoardDrag({
     pager,
-    droppable: columns.map((col) => allowManual || isTeamColumn(col.column)),
+    droppable,
     orderable: false,
     step,
     width: box.width,
@@ -213,7 +254,7 @@ export function StageBoard({
     version: liveBoard,
     onCardDrop: ({ id, toL }) => {
       const target = columns[toL]?.column;
-      const found = allBoardCards.find((x) => x.card.id === id);
+      const found = boardCardById.get(id);
       if (!found || !target || target === found.from) return false;
       if (!allowManual && !isTeamColumn(target)) return false;
       moveTo(found.card, target);
@@ -228,9 +269,19 @@ export function StageBoard({
     heldNow.current = false;
     frozen.current = null;
   }
-  const heldEntry = held ? allBoardCards.find((x) => x.card.id === held.id) : undefined;
+  const heldEntry = held ? boardCardById.get(held.id) : undefined;
   const heldCard = heldEntry?.card;
   const heldFrom = heldEntry?.from ?? null;
+  const heldBoardCard = useMemo(() => (heldCard ? boardCardOf(heldCard, planById) : null), [heldCard, planById]);
+  const dotItems = useMemo(
+    () =>
+      columns.map((col) => ({
+        key: col.column,
+        name: w.columns[col.column],
+        color: stageDot(col.column, scheme === "dark"),
+      })),
+    [columns, w.columns, scheme],
+  );
 
   if (columns.length === 0) return <EmptyState size="page" icon="list" title={w.emptyColumn} />;
   return (
@@ -253,7 +304,8 @@ export function StageBoard({
             client={client}
             col={col}
             column={index}
-            plan={plan}
+            planById={planById}
+            planByItemId={planByItemId}
             policy={policy}
             width={listWidth}
             maxHeight={Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM)}
@@ -288,22 +340,12 @@ export function StageBoard({
           setAt(boardIndexAt(x, step, columns.length));
         }}
       />
-      <BoardDots
-        w={w}
-        at={at}
-        paint={paint}
-        onPick={go}
-        items={columns.map((col) => ({
-          key: col.column,
-          name: w.columns[col.column],
-          color: stageDot(col.column, scheme === "dark"),
-        }))}
-      />
+      <BoardDots w={w} at={at} paint={paint} onPick={go} items={dotItems} />
       <DragOverlay rim={scheme === "dark" ? GHOST_RIM_DARK : GHOST_RIM_LIGHT} radius={12}>
-        {heldCard ? (
+        {heldCard && heldBoardCard ? (
           <BoardCard
             w={w}
-            card={boardCardOf(heldCard, plan)}
+            card={heldBoardCard}
             paint={paint}
             task={numbers.get(heldCard.id)}
             material={false}
@@ -325,12 +367,13 @@ function Gap() {
  * with it: the other team column rings (brighter while the card is over it) and opens a place at its end, the card's
  * own stays as it is, the portal's dim under a lock.
  */
-function StageColumn({
+const StageColumn = memo(function StageColumn({
   w,
   client,
   col,
   column,
-  plan,
+  planById,
+  planByItemId,
   policy,
   width,
   maxHeight,
@@ -349,7 +392,8 @@ function StageColumn({
   client: string;
   col: BoardColumn;
   column: number;
-  plan: PortalPlan | undefined;
+  planById: ReadonlyMap<string, PlanCard>;
+  planByItemId: ReadonlyMap<string, PlanCard>;
   policy: PortalPolicy;
   width: number;
   maxHeight: number;
@@ -447,12 +491,12 @@ function StageColumn({
               w={w}
               card={card}
               column={col.column}
-              plan={plan}
+              planById={planById}
               paint={paint}
               task={numbers.get(card.id)}
               dragged={dragged}
               onMove={onMove}
-              onMenu={onCardMenu ? () => onCardMenu(card, col.column) : null}
+              onCardMenu={onCardMenu}
             />
           </DragCard>
         ))}
@@ -462,7 +506,7 @@ function StageColumn({
             w={w}
             client={client}
             item={item}
-            card={cardOfItem(plan, item.id)}
+            card={cardOfItem(planByItemId, item.id)}
             column={col.column}
             paint={paint}
             numbers={numbers}
@@ -479,47 +523,51 @@ function StageColumn({
       <View style={styles.listFoot} />
     </Animated.View>
   );
-}
+});
 
 /** A team or manual card: draggable across allowed columns, with an action sheet fallback for moving, external approval, and delivery. */
-function TeamCard({
+const TeamCard = memo(function TeamCard({
   w,
   card,
   column,
-  plan,
+  planById,
   paint,
   task,
   dragged,
   onMove,
-  onMenu,
+  onCardMenu,
 }: {
   w: PortalWords;
   card: PortalBoardCard;
   column: PortalBoardColumn;
-  plan: PortalPlan | undefined;
+  planById: ReadonlyMap<string, PlanCard>;
   paint: Paint;
   task: number | undefined;
   dragged: { current: boolean };
   onMove: ((card: PortalBoardCard, to: PortalColumn) => void) | null;
-  onMenu: (() => void) | null;
+  onCardMenu: ((card: PortalBoardCard, from: PortalBoardColumn) => void) | null;
 }) {
   const next: PortalBoardColumn = column === "todo" ? "doing" : "todo";
+  const boardCard = useMemo(() => boardCardOf(card, planById), [card, planById]);
+  const openMenu = useCallback(() => {
+    onCardMenu?.(card, column);
+  }, [onCardMenu, card, column]);
   return (
     <BoardCard
       w={w}
-      card={boardCardOf(card, plan)}
+      card={boardCard}
       paint={paint}
       task={task}
       material={false}
-      onMove={onMenu ? () => onMenu() : null}
+      onMove={onCardMenu ? openMenu : null}
       typeFirst
       dragged={dragged}
       onAction={
-        onMenu
+        onCardMenu
           ? {
               label: w.cardActions(card.title),
               hint: w.holdCard,
-              run: onMenu,
+              run: openMenu,
             }
           : onMove && isTeamColumn(column)
             ? {
@@ -534,14 +582,14 @@ function TeamCard({
       }
     />
   );
-}
+});
 
 /**
  * A post at the portal, in the team card's look: the type in its stage's pill and where it stands, the title, a line
  * of facts (date, editor, files), what it still lacks, and for one the client sent back, what they asked (outside
  * text, plain words). It opens the card it came from, or the post itself.
  */
-export function PostCard({
+export const PostCard = memo(function PostCard({
   w,
   client,
   item,
@@ -665,7 +713,7 @@ export function PostCard({
       ) : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   board: { flex: 1 },

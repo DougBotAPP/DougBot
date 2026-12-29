@@ -9,6 +9,23 @@ import { boxLabel } from "./edit";
 import { dataGridSource, selectionStats, workbookTabs } from "./model";
 import { type GridSelection, SheetGrid } from "./SheetGrid";
 
+const NOOP = () => {};
+const STATS_FORMAT_CACHE_MAX = 16;
+const statsFormats = new Map<string, Intl.NumberFormat>();
+
+function statsNumberFormat(tag: string): Intl.NumberFormat {
+  let fmt = statsFormats.get(tag);
+  if (!fmt) {
+    if (statsFormats.size >= STATS_FORMAT_CACHE_MAX) {
+      const oldest = statsFormats.keys().next().value;
+      if (oldest !== undefined) statsFormats.delete(oldest);
+    }
+    fmt = new Intl.NumberFormat(tag, { maximumFractionDigits: 2 });
+    statsFormats.set(tag, fmt);
+  }
+  return fmt;
+}
+
 /**
  * A workbook shown read-only on the phone (ADR 0198): an uploaded Excel, OpenDocument or CSV file as the server read
  * it, or an old table, drawn by the same grid as a live spreadsheet, with its sheets as chips and the cell bar saying
@@ -21,6 +38,7 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
   const insets = useSafeAreaInsets();
   const locale = useMemo(() => sheetLocale(i18n.language || "en"), [i18n.language]);
   const tabs = useMemo(() => workbookTabs(workbook), [workbook]);
+  const tabItems = useMemo(() => tabs.map((tab) => ({ key: tab.id, label: tab.name })), [tabs]);
   const [picked, setPicked] = useState("0");
   const index = Math.max(0, Math.min(Number(picked) || 0, workbook.sheets.length - 1));
   const sheet = workbook.sheets[index];
@@ -35,20 +53,19 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
   useEffect(() => setSelection(start(source)), [index]);
   const input = useRef<TextInputInstance>(null);
   const caret = useRef<Caret>({ start: 0, end: 0 });
+  const numberFormat = useMemo(() => statsNumberFormat(locale.tag), [locale.tag]);
   const stats = useMemo(() => {
     if (!source) return null;
     const s = selectionStats(source, selection.box);
     if (!s) return null;
-    const n = new Intl.NumberFormat(locale.tag, { maximumFractionDigits: 2 });
-    if (s.numbers === 0) return t("mobile.live.sheet.countOnly", { count: n.format(s.count) });
+    if (s.numbers === 0) return t("mobile.live.sheet.countOnly", { count: numberFormat.format(s.count) });
     return t("mobile.live.sheet.stats", {
-      sum: n.format(s.sum),
-      average: n.format(s.average ?? 0),
-      count: n.format(s.count),
+      sum: numberFormat.format(s.sum),
+      average: numberFormat.format(s.average ?? 0),
+      count: numberFormat.format(s.count),
     });
-  }, [source, selection.box, locale.tag, t]);
+  }, [source, selection.box, numberFormat, t]);
   if (!source) return null;
-  const noop = () => {};
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>
@@ -56,11 +73,7 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
       </View>
       {tabs.length > 1 ? (
         <View style={[styles.tabs, { backgroundColor: c.bg }]}>
-          <Filters
-            items={tabs.map((tab) => ({ key: tab.id, label: tab.name }))}
-            value={String(index)}
-            onChange={setPicked}
-          />
+          <Filters items={tabItems} value={String(index)} onChange={setPicked} />
         </View>
       ) : null}
       <CellBar
@@ -73,11 +86,11 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
         keys={[]}
         input={input}
         caret={caret}
-        onEdit={noop}
-        onChange={noop}
-        onEnter={noop}
-        onDone={noop}
-        onCancel={noop}
+        onEdit={NOOP}
+        onChange={NOOP}
+        onEnter={NOOP}
+        onDone={NOOP}
+        onCancel={NOOP}
       />
       {footer}
       <View style={{ height: insets.bottom, backgroundColor: c.bg }} />

@@ -26,14 +26,32 @@ export interface ReviewTab {
 
 /** The tabs this person sees: "Meus ajustes" only once they sent work themselves; Agentes and Equipe always. */
 export function reviewTabsByWho(reviews: readonly Row[], meId: string): ReviewTab[] {
-  const mine = reviews.filter((r) => r.sender?.id === meId);
-  const waiting = (who: "agents" | "team") =>
-    reviews.filter((r) => madeBy(r) === who && r.status === "in_review").length;
-  return [
-    ...(mine.length > 0 ? [{ key: "mine" as const, waiting: mine.filter((r) => r.status === "changes").length }] : []),
-    { key: "agents", waiting: waiting("agents") },
-    { key: "team", waiting: waiting("team") },
-  ];
+  let mineCount = 0;
+  let mineWaiting = 0;
+  let agentsWaiting = 0;
+  let teamWaiting = 0;
+  for (let i = 0; i < reviews.length; i++) {
+    const r = reviews[i] as Row;
+    if (r.sender) {
+      if (r.sender.id === meId) {
+        mineCount++;
+        if (r.status === "changes") mineWaiting++;
+      }
+      if (r.status === "in_review") teamWaiting++;
+    } else if (r.status === "in_review") {
+      agentsWaiting++;
+    }
+  }
+  return mineCount > 0
+    ? [
+        { key: "mine", waiting: mineWaiting },
+        { key: "agents", waiting: agentsWaiting },
+        { key: "team", waiting: teamWaiting },
+      ]
+    : [
+        { key: "agents", waiting: agentsWaiting },
+        { key: "team", waiting: teamWaiting },
+      ];
 }
 
 /**
@@ -41,20 +59,36 @@ export function reviewTabsByWho(reviews: readonly Row[], meId: string): ReviewTa
  * when both have), else Agentes.
  */
 export function firstTab(tabs: readonly ReviewTab[]): ReviewWho {
-  const at = (key: ReviewWho) => tabs.find((t) => t.key === key)?.waiting ?? 0;
-  if (at("mine") > 0) return "mine";
-  if (at("agents") === 0 && at("team") > 0) return "team";
+  let mine = 0;
+  let agents = 0;
+  let team = 0;
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i] as ReviewTab;
+    if (tab.key === "mine") mine = tab.waiting;
+    else if (tab.key === "agents") agents = tab.waiting;
+    else if (tab.key === "team") team = tab.waiting;
+  }
+  if (mine > 0) return "mine";
+  if (agents === 0 && team > 0) return "team";
   return "agents";
 }
 
 /** The people who sent work, for Equipe's filter (the person looking at it aside), with how many of theirs wait. */
 export function teamPeople(reviews: readonly Row[], meId: string): { id: string; name: string; waiting: number }[] {
   const people = new Map<string, { id: string; name: string; waiting: number }>();
-  for (const r of reviews) {
+  for (let i = 0; i < reviews.length; i++) {
+    const r = reviews[i] as Row;
     if (!r.sender || r.sender.id === meId) continue;
-    const p = people.get(r.sender.id) ?? { id: r.sender.id, name: r.sender.name, waiting: 0 };
-    if (r.status === "in_review") p.waiting += 1;
-    people.set(r.sender.id, p);
+    const existing = people.get(r.sender.id);
+    if (existing) {
+      if (r.status === "in_review") existing.waiting += 1;
+    } else {
+      people.set(r.sender.id, {
+        id: r.sender.id,
+        name: r.sender.name,
+        waiting: r.status === "in_review" ? 1 : 0,
+      });
+    }
   }
   return [...people.values()];
 }
@@ -70,19 +104,33 @@ export interface ReviewFilter {
 
 /** The rows a tab and its filters show, in the list's order. */
 export function filterReviews<R extends Row>(reviews: readonly R[], filter: ReviewFilter, meId: string): R[] {
-  return reviews.filter((r) => {
-    if (filter.who === "mine" ? r.sender?.id !== meId : madeBy(r) !== filter.who) return false;
-    if (filter.who === "team" && filter.person && r.sender?.id !== filter.person) return false;
-    if (filter.medium !== "all" && r.medium !== filter.medium) return false;
-    if (filter.status === "all") return true;
-    return filter.who === "mine" ? r.status === "changes" : r.status === "in_review";
-  });
+  const out: R[] = [];
+  const { who, person, medium, status } = filter;
+  const checkPerson = who === "team" && person !== null;
+  const openOnly = status !== "all";
+  const openStatus = who === "mine" ? "changes" : "in_review";
+  for (let i = 0; i < reviews.length; i++) {
+    const r = reviews[i] as R;
+    if (who === "mine" ? r.sender?.id !== meId : madeBy(r) !== who) continue;
+    if (checkPerson && r.sender?.id !== person) continue;
+    if (medium !== "all" && r.medium !== medium) continue;
+    if (openOnly && r.status !== openStatus) continue;
+    out.push(r);
+  }
+  return out;
 }
 
 /** Whether a tab holds both kinds of work, so its Vídeos/Peças filter is worth showing. */
-export const mixedIn = (reviews: readonly Row[], who: ReviewWho, meId: string) =>
-  new Set(filterReviews(reviews, { who, person: null, medium: "all", status: "all" }, meId).map((r) => r.medium)).size >
-  1;
+export function mixedIn(reviews: readonly Row[], who: ReviewWho, meId: string): boolean {
+  let seen: "video" | "design" | null = null;
+  for (let i = 0; i < reviews.length; i++) {
+    const r = reviews[i] as Row;
+    if (who === "mine" ? r.sender?.id !== meId : madeBy(r) !== who) continue;
+    if (seen === null) seen = r.medium;
+    else if (seen !== r.medium) return true;
+  }
+  return false;
+}
 
 /**
  * The rows in one folder per client, in the order each client first shows up (the list's order is by recency, so the

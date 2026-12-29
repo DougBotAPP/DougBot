@@ -27,6 +27,22 @@ const heard = new Set<string>();
 /** The last tap on any play button: a slow answer for an earlier one never starts it. */
 let asked = 0;
 
+const SPEED_FORMAT_CACHE_MAX = 16;
+const speedFormats = new Map<string, Intl.NumberFormat>();
+
+function speedFormat(locale: string): Intl.NumberFormat {
+  let fmt = speedFormats.get(locale);
+  if (!fmt) {
+    if (speedFormats.size >= SPEED_FORMAT_CACHE_MAX) {
+      const oldest = speedFormats.keys().next().value;
+      if (oldest !== undefined) speedFormats.delete(oldest);
+    }
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    speedFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
 export interface VoicePlayerProps {
   /** The recording's id: what plays, and where it stopped. */
   id: string;
@@ -90,10 +106,6 @@ export const VoicePlayer = memo(function VoicePlayer({
   const lastSecond = useRef(-1);
   const count = barCount(width);
   const bars = useMemo(() => barsOf(levels, id, count), [levels, id, count]);
-  const speedFormat = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }),
-    [i18n.language],
-  );
 
   // A recycled row takes on another note.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the row shows another recording
@@ -255,7 +267,7 @@ export const VoicePlayer = memo(function VoicePlayer({
           style={({ pressed }) => [styles.speed, glassBox(button, 13), pressed ? styles.pressed : null]}
         >
           <GlassFill look={button} />
-          <Text variant="caption" style={styles.speedText}>{`${speedFormat.format(rate)}×`}</Text>
+          <Text variant="caption" style={styles.speedText}>{`${speedFormat(i18n.language).format(rate)}×`}</Text>
         </Pressable>
       ) : (
         (aside ?? null)

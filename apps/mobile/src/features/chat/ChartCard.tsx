@@ -410,6 +410,24 @@ export function Line({
       return path ? [path] : [];
     });
   }, [spark, width, h]);
+  useEffect(
+    () => () => {
+      stroke?.dispose?.();
+    },
+    [stroke],
+  );
+  useEffect(
+    () => () => {
+      areaPath?.dispose?.();
+    },
+    [areaPath],
+  );
+  useEffect(
+    () => () => {
+      for (const p of gridPaths) p.dispose?.();
+    },
+    [gridPaths],
+  );
   const ink = chartGlassTones(accent, dark).stroke;
   const drawn = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
@@ -531,6 +549,12 @@ function Pie({ spec, accent, big }: { spec: ChartSpec; accent: string; big: bool
         return path ? [{ index: a.index, path }] : [];
       }),
     [size, shares, strokeWidth],
+  );
+  useEffect(
+    () => () => {
+      for (const a of arcPaths) a.path.dispose?.();
+    },
+    [arcPaths],
   );
   return (
     <View>

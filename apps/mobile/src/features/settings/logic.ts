@@ -313,11 +313,38 @@ export const SKILLS_INLINE = 6;
 export { skillSourceKey };
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const skillHaystackCache = new WeakMap<object, { name: string; description: string; hay: string }>();
+const skillListCache = new WeakMap<
+  readonly object[],
+  { len: number; first: unknown; last: unknown; haystacks: string[] }
+>();
+
+function skillHaystack<S extends Pick<Skill, "name" | "description">>(s: S): string {
+  const cached = skillHaystackCache.get(s);
+  if (cached && cached.name === s.name && cached.description === s.description) return cached.hay;
+  const hay = fold(`${s.name} ${s.description}`);
+  skillHaystackCache.set(s, { name: s.name, description: s.description, hay });
+  return hay;
+}
 
 /** The skills whose name or description has the query, accents aside. */
 export function searchSkills<S extends Pick<Skill, "name" | "description">>(skills: S[], query: string): S[] {
   const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(`${s.name} ${s.description}`).includes(q)) : skills;
+  if (!q) return skills;
+  const len = skills.length;
+  let entry = skillListCache.get(skills);
+  if (!entry || entry.len !== len || entry.first !== skills[0] || entry.last !== skills[len - 1]) {
+    const haystacks = new Array<string>(len);
+    for (let i = 0; i < len; i++) haystacks[i] = skillHaystack(skills[i] as S);
+    entry = { len, first: skills[0], last: skills[len - 1], haystacks };
+    skillListCache.set(skills, entry);
+  }
+  const { haystacks } = entry;
+  const out: S[] = [];
+  for (let i = 0; i < len; i++) {
+    if ((haystacks[i] as string).includes(q)) out.push(skills[i] as S);
+  }
+  return out;
 }
 
 /** A link to a skill's folder on GitHub (the only link the import reads). */

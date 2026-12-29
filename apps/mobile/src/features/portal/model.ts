@@ -123,12 +123,19 @@ export function columnDrop(
   return column === from ? "home" : "drop";
 }
 
+const isPlanMap = (
+  plan: PortalPlan | ReadonlyMap<string, PlanCard> | undefined,
+): plan is ReadonlyMap<string, PlanCard> => plan instanceof Map;
+
 /**
  * A team card of the board as the schedule's card face draws it: preserves its manual workflow stage (or board
  * column), post date, portal link, and workflow metadata.
  */
-export function boardCardOf(card: PortalBoardCard, plan: PortalPlan | undefined): PlanCard {
-  const known = allPlanCards(plan).find((c) => c.id === card.id);
+export function boardCardOf(
+  card: PortalBoardCard,
+  plan: PortalPlan | ReadonlyMap<string, PlanCard> | undefined,
+): PlanCard {
+  const known = isPlanMap(plan) ? plan.get(card.id) : allPlanCards(plan).find((c) => c.id === card.id);
   return {
     ...card,
     stage: card.stage ?? card.state,
@@ -171,8 +178,11 @@ export const allPlanCards = (plan: Pick<PortalPlan, "lists" | "unlisted"> | unde
   plan ? [...plan.lists.flatMap((l) => l.cards), ...plan.unlisted] : [];
 
 /** The card a post at the portal came from: it carries the files, the comments and the task. */
-export const cardOfItem = (plan: PortalPlan | undefined, itemId: string): PlanCard | null =>
-  allPlanCards(plan).find((c) => c.item === itemId) ?? null;
+export const cardOfItem = (
+  plan: PortalPlan | ReadonlyMap<string, PlanCard> | undefined,
+  itemId: string,
+): PlanCard | null =>
+  isPlanMap(plan) ? (plan.get(itemId) ?? null) : (allPlanCards(plan).find((c) => c.item === itemId) ?? null);
 
 /** One list of a section: its name and cards (`id` null: the cards in no list, which belong to the schedule). */
 export interface PlanGroup {

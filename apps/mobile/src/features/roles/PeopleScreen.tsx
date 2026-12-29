@@ -2,9 +2,9 @@ import type { OrgRole, Person } from "@dougbot/client";
 import { useChangeRole, useSetMemberRoles } from "@dougbot/client";
 import { firstName } from "@dougbot/client/lib/format";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
-import { giveRole, isBelow, PEOPLE_SEARCH_FROM, peopleWith, roleName } from "@dougbot/client/lib/roles";
-import { matchesWords } from "@dougbot/ui/search";
-import { useState } from "react";
+import { giveRole, PEOPLE_SEARCH_FROM, peopleWith, roleName } from "@dougbot/client/lib/roles";
+import { fold } from "@dougbot/ui/search";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, GroupedFooter, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
@@ -15,7 +15,56 @@ import { goBack, successHaptic, tapHaptic } from "../shared/parts";
 import { givableRoles, givesRole, OWNER_ROLE } from "./logic";
 import { ask, CargoMark, Gone, rolesHref, useFail, useMailLossAsk, useRolesData, useSetCargo, Waiting } from "./parts";
 
-const byName = (a: Person, b: Person) => a.name.localeCompare(b.name);
+const nameCollator = new Intl.Collator();
+const byName = (a: Person, b: Person) => nameCollator.compare(a.name, b.name);
+
+function buildRolePositionMap(roles: readonly OrgRole[] | undefined): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!roles) return map;
+  for (let i = 0; i < roles.length; i++) {
+    const r = roles[i] as OrgRole;
+    if (r.kind !== "everyone") map.set(r.id, r.position);
+  }
+  return map;
+}
+
+function isBelowIndexed(
+  viewer: { role: string; rank?: number | null; userId: string },
+  person: Pick<Person, "userId" | "role" | "roleIds">,
+  rolePos: ReadonlyMap<string, number>,
+): boolean {
+  if (viewer.role === "owner") return true;
+  if (person.role === "owner") return false;
+  if (person.userId === viewer.userId) return true;
+  let rank = Number.POSITIVE_INFINITY;
+  const ids = person.roleIds;
+  if (ids) {
+    for (let i = 0; i < ids.length; i++) {
+      const pos = rolePos.get(ids[i] as string);
+      if (pos !== undefined && pos < rank) rank = pos;
+    }
+  }
+  return rank > (viewer.rank ?? Number.POSITIVE_INFINITY);
+}
+
+function filterIndexedPeople(indexed: readonly { person: Person; hay: string }[], query: string): Person[] {
+  const trimmed = query.trim();
+  if (!trimmed) return indexed.map((entry) => entry.person);
+  const words = fold(trimmed).split(/\s+/);
+  const out: Person[] = [];
+  for (let i = 0; i < indexed.length; i++) {
+    const entry = indexed[i] as { person: Person; hay: string };
+    let ok = true;
+    for (let j = 0; j < words.length; j++) {
+      if (!entry.hay.includes(words[j] as string)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) out.push(entry.person);
+  }
+  return out;
+}
 
 /**
  * Taking a person out of a cargo: at once, with Desfazer in the toast; on oneself it asks first, since only someone
@@ -61,18 +110,23 @@ export function RolePeopleScreen({ roleId }: { roleId: string }) {
   const { t } = useTranslation();
   const { org, data, people, failed, error, retry, viewer } = useRolesData();
   const [query, setQuery] = useState("");
-  const role = data?.roles.find((r) => r.id === roleId);
+  const role = useMemo(() => data?.roles.find((r) => r.id === roleId), [data?.roles, roleId]);
+  const rolePos = useMemo(() => buildRolePositionMap(data?.roles), [data?.roles]);
+  const holdersIndexed = useMemo(() => {
+    if (!role || !people) return [];
+    const sorted = peopleWith(role, people).sort(byName);
+    return sorted.map((person) => ({ person, hay: fold(`${person.name} ${person.email}`) }));
+  }, [role, people]);
+  const shown = useMemo(() => filterIndexedPeople(holdersIndexed, query), [holdersIndexed, query]);
   const takeOut = useTakeOut();
   const title = t("rolesPage.peopleTitle");
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
   if (!role) return <Gone title={title} />;
   const name = roleName(t, role);
-  const holders = peopleWith(role, people).sort(byName);
-  const shown = holders.filter((p) => matchesWords(`${p.name} ${p.email}`, query));
   const giving = givesRole(org, role);
   return (
     <SettingsPage title={title} subtitle={name} locked={takeOut.busy}>
-      {holders.length > PEOPLE_SEARCH_FROM ? (
+      {holdersIndexed.length > PEOPLE_SEARCH_FROM ? (
         <View style={styles.search}>
           <SearchField
             value={query}
@@ -92,7 +146,7 @@ export function RolePeopleScreen({ roleId }: { roleId: string }) {
           />
         ) : null}
         {shown.map((p) => {
-          const below = isBelow(viewer, p, data.roles);
+          const below = isBelowIndexed(viewer, p, rolePos);
           return (
             <GroupedRow
               key={p.userId}
@@ -115,7 +169,7 @@ export function RolePeopleScreen({ roleId }: { roleId: string }) {
           );
         })}
       </GroupedList>
-      {holders.length === 0 ? <GroupedFooter>{t("rolesPage.nobody", { name })}</GroupedFooter> : null}
+      {holdersIndexed.length === 0 ? <GroupedFooter>{t("rolesPage.nobody", { name })}</GroupedFooter> : null}
     </SettingsPage>
   );
 }
@@ -138,16 +192,27 @@ export function AddToRoleScreen({ roleId }: { roleId: string }) {
   const people = useHeldWhile(live, busy);
   const [query, setQuery] = useState("");
   const owner = roleId === OWNER_ROLE;
-  const role = data?.roles.find((r) => r.id === roleId);
+  const role = useMemo(() => data?.roles.find((r) => r.id === roleId), [data?.roles, roleId]);
+  const rolePos = useMemo(() => buildRolePositionMap(data?.roles), [data?.roles]);
+  const candidatesIndexed = useMemo(() => {
+    if (!data || !people) return [];
+    const list: Person[] = [];
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i] as Person;
+      if (owner) {
+        if (p.role !== "owner") list.push(p);
+      } else if (!(p.roleIds ?? []).includes(roleId) && isBelowIndexed(viewer, p, rolePos)) {
+        list.push(p);
+      }
+    }
+    list.sort(byName);
+    return list.map((person) => ({ person, hay: fold(`${person.name} ${person.email}`) }));
+  }, [data, people, owner, roleId, viewer, rolePos]);
+  const shownCandidates = useMemo(() => filterIndexedPeople(candidatesIndexed, query), [candidatesIndexed, query]);
   const name = owner ? t("roles.owner") : role ? roleName(t, role) : "";
   const title = t("rolesPage.addTitle", { name });
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
   if (!owner && !role) return <Gone title={title} />;
-  const candidates = (
-    owner
-      ? people.filter((p) => p.role !== "owner")
-      : people.filter((p) => !(p.roleIds ?? []).includes(roleId) && isBelow(viewer, p, data.roles))
-  ).sort(byName);
   const add = async () => {
     setBusy(true);
     let stays = true;
@@ -203,7 +268,7 @@ export function AddToRoleScreen({ roleId }: { roleId: string }) {
       }
     >
       <GroupedFooter>{t("rolesPage.addSub")}</GroupedFooter>
-      {candidates.length > PEOPLE_SEARCH_FROM ? (
+      {candidatesIndexed.length > PEOPLE_SEARCH_FROM ? (
         <View style={styles.search}>
           <SearchField
             value={query}
@@ -215,29 +280,27 @@ export function AddToRoleScreen({ roleId }: { roleId: string }) {
       ) : null}
       <Gap />
       <GroupedList>
-        {candidates
-          .filter((p) => matchesWords(`${p.name} ${p.email}`, query))
-          .map((p) => (
-            <GroupedRow
-              key={p.userId}
-              leading={<Face who={{ type: "person", id: p.userId }} size={30} live={false} />}
-              label={p.name}
-              sub={p.email}
-              subLines={2}
-              media
-              checked={picked.has(p.userId)}
-              onPress={() => {
-                tapHaptic();
-                setPicked((now) => {
-                  const next = new Set(now);
-                  if (!next.delete(p.userId)) next.add(p.userId);
-                  return next;
-                });
-              }}
-            />
-          ))}
+        {shownCandidates.map((p) => (
+          <GroupedRow
+            key={p.userId}
+            leading={<Face who={{ type: "person", id: p.userId }} size={30} live={false} />}
+            label={p.name}
+            sub={p.email}
+            subLines={2}
+            media
+            checked={picked.has(p.userId)}
+            onPress={() => {
+              tapHaptic();
+              setPicked((now) => {
+                const next = new Set(now);
+                if (!next.delete(p.userId)) next.add(p.userId);
+                return next;
+              });
+            }}
+          />
+        ))}
       </GroupedList>
-      {candidates.length === 0 ? <GroupedFooter>{t("rolesPage.noOneLeft", { name })}</GroupedFooter> : null}
+      {candidatesIndexed.length === 0 ? <GroupedFooter>{t("rolesPage.noOneLeft", { name })}</GroupedFooter> : null}
     </SettingsPage>
   );
 }
@@ -251,11 +314,12 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
   const fail = useFail();
   const { data, people, failed, error, retry, viewer } = useRolesData();
   const cargo = useSetCargo();
-  const person = people?.find((p) => p.userId === userId);
+  const person = useMemo(() => people?.find((p) => p.userId === userId), [people, userId]);
+  const roles = useMemo(() => (data ? givableRoles(data.roles) : []), [data]);
+  const heldRoleIds = useMemo(() => new Set(person?.roleIds ?? []), [person?.roleIds]);
   const title = person ? t("members.rolesOf", { name: firstName(person.name) }) : t("rolesPage.rolesCta");
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
   if (!person) return <Gone title={title} />;
-  const roles = givableRoles(data.roles);
   const flip = async (role: OrgRole, on: boolean) => {
     if (!on && person.userId === viewer.userId) {
       const name = roleName(t, role);
@@ -278,7 +342,7 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
       <Gap />
       <GroupedList>
         {roles.map((r) => {
-          const on = (person.roleIds ?? []).includes(r.id);
+          const on = heldRoleIds.has(r.id);
           return (
             <GroupedRow
               key={r.id}

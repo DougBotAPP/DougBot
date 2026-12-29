@@ -1,14 +1,16 @@
-import { matchesWords } from "@dougbot/ui/search";
+import { fold } from "@dougbot/ui/search";
 import type { TFunction } from "i18next";
-import type { AgentStatus, AiStatus, ManagedTask, TaskManagerView, TeamAgent } from "../api/types";
+import type { AgentStatus, AiStatus, EndedTask, ManagedTask, TaskManagerView, TeamAgent } from "../api/types";
 import { durationText } from "./computer-queue";
-import { aiStateOf } from "./no-ai";
 import { agentFaceOf, agentStatusText, agentWhyKey } from "./presence";
-import { groupLead, hiddenCount, taskSince, tasksOf, taskTitle } from "./task-manager";
+import { groupLead, hiddenCount, taskSince, taskTitle } from "./task-manager";
 
 export const officeFilters = ["all", "running", "waiting", "free", "other"] as const;
 export type OfficeFilter = (typeof officeFilters)[number];
 export type OfficeState = "running" | "waiting" | "queued" | "free" | "offline" | "private";
+
+const nameCollator = new Intl.Collator();
+const deskHaystacks = new WeakMap<Desk, { t: TFunction; hay: string }>();
 
 export function taskStatus(task: ManagedTask) {
   if (task.status === "queued" || task.held === "computer_busy" || task.wait?.code === "work_queue") return "queued";
@@ -23,29 +25,59 @@ export function officeDesks(
   statuses: AgentStatus[],
   ai: AiStatus | undefined,
 ) {
-  const presence = new Map(statuses.map((s) => [s.agentId, s]));
+  const presence = new Map<string, AgentStatus>();
+  for (let i = 0; i < statuses.length; i++) {
+    const s = statuses[i] as AgentStatus;
+    presence.set(s.agentId, s);
+  }
+  const tasksByAgent = new Map<string, ManagedTask[]>();
+  for (let i = 0; i < view.tasks.length; i++) {
+    const task = view.tasks[i] as ManagedTask;
+    const list = tasksByAgent.get(task.agentId);
+    if (list) list.push(task);
+    else tasksByAgent.set(task.agentId, [task]);
+  }
+  for (const list of tasksByAgent.values()) {
+    if (list.length > 1) {
+      const keyed = list.map((task) => ({ task, bg: task.background ? 1 : 0, since: taskSince(task) }));
+      keyed.sort((a, b) => a.bg - b.bg || a.since - b.since);
+      for (let i = 0; i < keyed.length; i++) list[i] = (keyed[i] as { task: ManagedTask }).task;
+    }
+  }
+  const aiStateByAgent = new Map<string, AiStatus["agents"][number]["state"]>();
+  if (ai) {
+    for (let i = 0; i < ai.agents.length; i++) {
+      const entry = ai.agents[i] as AiStatus["agents"][number];
+      if (!aiStateByAgent.has(entry.agentId)) aiStateByAgent.set(entry.agentId, entry.state);
+    }
+  }
+  const endedByAgent = new Map<string, EndedTask>();
+  const endedRunIds = new Set<string>();
+  for (let i = 0; i < view.ended.length; i++) {
+    const task = view.ended[i] as EndedTask;
+    if (!endedByAgent.has(task.agentId)) endedByAgent.set(task.agentId, task);
+    endedRunIds.add(task.runId);
+  }
   return agents
     .map((agent) => {
-      const tasks = tasksOf(view.tasks, agent.id);
+      const tasks = tasksByAgent.get(agent.id) ?? [];
       const lead = tasks.length ? groupLead({ tasks }) : undefined;
       const status = presence.get(agent.id);
       const hidden = hiddenCount(view.hidden, agent.id);
-      const { presence: face, noAi } = agentFaceOf(status, aiStateOf(ai, agent.id), !status && agent.busy);
+      const { presence: face, noAi } = agentFaceOf(status, aiStateByAgent.get(agent.id), !status && agent.busy);
       const why = agentWhyKey(face, noAi);
-      const last = view.ended.find((task) => task.agentId === agent.id);
+      const last = endedByAgent.get(agent.id);
       // A private task only carries a count. Never borrow the previous task's description for it.
-      const finished = status?.work && view.ended.some((task) => task.runId === status.work?.runId);
-      function currentState(): OfficeState {
-        if (lead) return taskStatus(lead);
-        if (hidden) return "private";
-        if (why) return "offline";
-        if (finished) return "free";
-        if (face === "working" || status?.work?.state === "working") return "running";
-        if (status?.work?.state === "queued") return "queued";
-        if (status?.work && status.work.state !== "later") return "waiting";
-        return "free";
-      }
-      const state = currentState();
+      const finished = status?.work && endedRunIds.has(status.work.runId);
+      let state: OfficeState;
+      if (lead) state = taskStatus(lead);
+      else if (hidden) state = "private";
+      else if (why) state = "offline";
+      else if (finished) state = "free";
+      else if (face === "working" || status?.work?.state === "working") state = "running";
+      else if (status?.work?.state === "queued") state = "queued";
+      else if (status?.work && status.work.state !== "later") state = "waiting";
+      else state = "free";
       const filter = state === "queued" ? "waiting" : state === "offline" || state === "private" ? "other" : state;
       return {
         agent,
@@ -60,7 +92,7 @@ export function officeDesks(
         review: tasks.find((task) => task.work?.state === "you"),
       };
     })
-    .sort((a, b) => priority[a.state] - priority[b.state] || a.agent.name.localeCompare(b.agent.name));
+    .sort((a, b) => priority[a.state] - priority[b.state] || nameCollator.compare(a.agent.name, b.agent.name));
 }
 export type Desk = ReturnType<typeof officeDesks>[number];
 
@@ -74,19 +106,45 @@ export function deskTitle(t: TFunction, d: Desk) {
   return d.state === "free" ? t("teamOffice.idle") : t("teamOffice.active");
 }
 
-export function matchesDesk(t: TFunction, desk: Desk, query: string) {
-  if (!query.trim()) return true;
+function deskHaystack(t: TFunction, desk: Desk): string {
+  const cached = deskHaystacks.get(desk);
+  if (cached && cached.t === t) return cached.hay;
   const { name, role, handle } = desk.agent;
-  const words = desk.tasks.flatMap((task) => [
-    taskTitle(t, task),
-    task.channelName,
-    task.now?.detail,
-    task.now?.connector,
-    task.brain,
-    task.now?.tool,
-    task.machine?.name,
-  ]);
-  return matchesWords([name, role, handle, ...words].join(" "), query);
+  const parts: (string | null | undefined)[] = [name, role, handle];
+  for (let i = 0; i < desk.tasks.length; i++) {
+    const task = desk.tasks[i] as ManagedTask;
+    parts.push(
+      taskTitle(t, task),
+      task.channelName,
+      task.now?.detail,
+      task.now?.connector,
+      task.brain,
+      task.now?.tool,
+      task.machine?.name,
+    );
+  }
+  const hay = fold(parts.join(" "));
+  deskHaystacks.set(desk, { t, hay });
+  return hay;
+}
+
+function queryWords(query: string): string[] | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  return fold(trimmed).split(/\s+/);
+}
+
+function matchesWordsFolded(hay: string, words: readonly string[]): boolean {
+  for (let i = 0; i < words.length; i++) {
+    if (!hay.includes(words[i] as string)) return false;
+  }
+  return true;
+}
+
+export function matchesDesk(t: TFunction, desk: Desk, query: string) {
+  const words = queryWords(query);
+  if (!words) return true;
+  return matchesWordsFolded(deskHaystack(t, desk), words);
 }
 
 export function remaining(task: ManagedTask, now: number) {
@@ -113,13 +171,41 @@ export function estimateText(t: TFunction, task: ManagedTask, now: number) {
 }
 
 export function officeList(t: TFunction, desks: Desk[], query: string, filter: OfficeFilter) {
-  const matches = desks.filter((d) => matchesDesk(t, d, query));
-  const options = officeFilters
-    .filter((k) => k !== "other" || filter === k || desks.some((d) => d.filter === k))
-    .map((key) => ({
+  const words = queryWords(query);
+  const shown: Desk[] = [];
+  let hasOther = false;
+  let allCount = 0;
+  let runningCount = 0;
+  let waitingCount = 0;
+  let freeCount = 0;
+  let otherCount = 0;
+  for (let i = 0; i < desks.length; i++) {
+    const d = desks[i] as Desk;
+    if (d.filter === "other") hasOther = true;
+    if (words && !matchesWordsFolded(deskHaystack(t, d), words)) continue;
+    allCount++;
+    if (d.filter === "running") runningCount++;
+    else if (d.filter === "waiting") waitingCount++;
+    else if (d.filter === "free") freeCount++;
+    else otherCount++;
+    if (filter === "all" || d.filter === filter) shown.push(d);
+  }
+  const counts: Record<OfficeFilter, number> = {
+    all: allCount,
+    running: runningCount,
+    waiting: waitingCount,
+    free: freeCount,
+    other: otherCount,
+  };
+  const options: { key: OfficeFilter; label: string; count: number }[] = [];
+  for (let i = 0; i < officeFilters.length; i++) {
+    const key = officeFilters[i] as OfficeFilter;
+    if (key === "other" && filter !== "other" && !hasOther) continue;
+    options.push({
       key,
       label: key === "all" ? t("taskManager.all") : t(`teamOffice.${key}`),
-      count: key === "all" ? matches.length : matches.filter((d) => d.filter === key).length,
-    }));
-  return { options, shown: matches.filter((d) => filter === "all" || d.filter === filter) };
+      count: counts[key],
+    });
+  }
+  return { options, shown };
 }

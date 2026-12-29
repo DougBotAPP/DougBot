@@ -122,14 +122,29 @@ export function outgoingNote(file: Pick<OutgoingFile, "kind" | "size">): "too_la
   return null;
 }
 
+const SIZE_FORMAT_CACHE_MAX = 32;
+const sizeFormats = new Map<string, Intl.NumberFormat>();
+
+function sizeFormat(locale: string, digits: number): Intl.NumberFormat {
+  const key = `${locale}:${digits}`;
+  let fmt = sizeFormats.get(key);
+  if (!fmt) {
+    if (sizeFormats.size >= SIZE_FORMAT_CACHE_MAX) {
+      const oldest = sizeFormats.keys().next().value;
+      if (oldest !== undefined) sizeFormats.delete(oldest);
+    }
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: digits });
+    sizeFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** "184 MB", "3,2 GB": a file's size in the person's numbers. */
 export function sizeText(bytes: number | null | undefined, locale = "pt-BR"): string {
   const b = Math.max(0, bytes ?? 0);
-  const format = (n: number, digits: number) =>
-    new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(n);
-  if (b >= 1024 ** 3) return `${format(b / 1024 ** 3, 1)} GB`;
-  if (b >= 1024 ** 2) return `${format(b / 1024 ** 2, b >= 10 * 1024 ** 2 ? 0 : 1)} MB`;
-  if (b >= 1024) return `${format(b / 1024, 0)} KB`;
+  if (b >= 1024 ** 3) return `${sizeFormat(locale, 1).format(b / 1024 ** 3)} GB`;
+  if (b >= 1024 ** 2) return `${sizeFormat(locale, b >= 10 * 1024 ** 2 ? 0 : 1).format(b / 1024 ** 2)} MB`;
+  if (b >= 1024) return `${sizeFormat(locale, 0).format(b / 1024)} KB`;
   return `${b} B`;
 }
 
@@ -159,7 +174,6 @@ export function rowsOf(
   messages: readonly WhatsAppMessage[],
   senderOf: (message: WhatsAppMessage) => string = (m) => whatsappSender(m, true),
 ): ChatRow[] {
-  const sameSender = (a: WhatsAppMessage, b: WhatsAppMessage) => senderOf(a) === senderOf(b);
   const rows: ChatRow[] = [];
   let i = 0;
   while (i < messages.length) {
@@ -170,12 +184,15 @@ export function rowsOf(
       continue;
     }
     // The run goes back in time from the latest: every older one without a caption.
+    const firstSender = senderOf(first);
+    let newerTime = Date.parse(first.at);
     let j = i + 1;
     while (j < messages.length) {
       const older = messages[j] as WhatsAppMessage;
-      const newer = messages[j - 1] as WhatsAppMessage;
-      const gap = new Date(newer.at).getTime() - new Date(older.at).getTime();
-      if (!albumable(older) || older.body || !sameSender(older, first) || gap > ALBUM_GAP_MS) break;
+      if (!albumable(older) || older.body || senderOf(older) !== firstSender) break;
+      const olderTime = Date.parse(older.at);
+      if (newerTime - olderTime > ALBUM_GAP_MS) break;
+      newerTime = olderTime;
       j += 1;
     }
     if (j - i >= ALBUM_MIN) {
