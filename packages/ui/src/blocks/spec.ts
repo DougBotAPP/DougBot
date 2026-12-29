@@ -1009,6 +1009,16 @@ export const VIDEO_TEMPLATE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
  */
 export const VIDEO_TEMPLATE_PREVIEW = /^\/video-templates\/[a-z0-9-]+\.(?:gif|webp)$/;
 
+/**
+ * Static first-frame poster beside each animated `/video-templates/<name>.webp` preview; any other address stays
+ * unchanged so non-matching or external preview URLs degrade safely.
+ */
+export function videoTemplatePosterUrl(previewUrl: string): string {
+  return /^\/video-templates\/[a-z0-9-]+\.webp$/.test(previewUrl) && !previewUrl.endsWith("-poster.webp")
+    ? `${previewUrl.slice(0, -5)}-poster.webp`
+    : previewUrl;
+}
+
 /** One beat of a script: when, what is said or seen, a note on the shot, and the words on screen. */
 export interface SceneItem {
   time: string;
