@@ -402,7 +402,7 @@ export function ArtifactViewer({
     <DetailsDialog
       open
       // A sound is one wave: a narrower window.
-      size={sound ? "lg" : "xl"}
+      size={sound ? "md" : "xl"}
       fill={image}
       onOpenChange={(o) => !o && onClose()}
       closeLabel={t("artifacts.close")}

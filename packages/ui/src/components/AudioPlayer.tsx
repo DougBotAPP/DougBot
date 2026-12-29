@@ -18,7 +18,7 @@ export interface AudioPlayerProps {
   /** The file's name, in the play button's name. */
   name: string;
   /**
-   * `tile` in the chat: the play key beside its name, wave and clock. `viewer`: the wave across the whole box, its
+   * `tile` in the chat: the play key beside its name and wave, the clock under them. `viewer`: the wave across the whole box, its
    * controls in the middle under it.
    */
   variant?: "tile" | "viewer";
@@ -36,9 +36,9 @@ const STEP_S = 5;
 const QUIET: readonly number[] = [];
 
 /**
- * A sound file as its own wave: what played is lit, a click or a drag goes anywhere, and the time under the pointer
- * shows on it. Its length loads with it, the sound itself when it plays. One thing plays at a time, voices and videos
- * included.
+ * A sound file as the upper half of its own wave: what played is lit, a click or a drag goes anywhere, and the time
+ * under the pointer shows on it. Its length loads with it, the sound itself when it plays. One thing plays at a time,
+ * voices and videos included.
  */
 export function AudioPlayer({
   src,
@@ -63,7 +63,7 @@ export function AudioPlayer({
   const [hover, setHover] = useState<number | null>(null);
 
   const wave = peaks ?? QUIET;
-  const paint = useCallback(() => drawVoiceWave(canvas.current, wave, { progress: pos.current }), [wave]);
+  const paint = useCallback(() => drawVoiceWave(canvas.current, wave, { progress: pos.current, half: true }), [wave]);
   useWaveRepaint(canvas, paint);
 
   const follow = useCallback(() => {
@@ -226,17 +226,19 @@ export function AudioPlayer({
       />
       {variant === "tile" ? (
         <>
-          {play}
-          <div className="ac-audio__body">
-            {children}
-            {line}
-            <div className="ac-audio__foot">
-              <span className="ac-audio__time tabular">
-                {clock(second)}
-                {total && <span className="ac-audio__total"> / {total}</span>}
-              </span>
-              {rate}
+          <div className="ac-audio__head">
+            {play}
+            <div className="ac-audio__body">
+              {children}
+              {line}
             </div>
+          </div>
+          <div className="ac-audio__foot">
+            <span className="ac-audio__time tabular">
+              {clock(second)}
+              {total && <span className="ac-audio__total"> / {total}</span>}
+            </span>
+            {rate}
           </div>
         </>
       ) : (

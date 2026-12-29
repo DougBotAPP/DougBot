@@ -8415,22 +8415,27 @@ button.ac-voice__play:active {
 }
 .ac-audio--tile {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ac-audio__head {
+  display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
 }
 .ac-audio__body {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .ac-audio__play {
   flex: none;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -8447,8 +8452,8 @@ button.ac-voice__play:active {
   transform: scale(0.94);
 }
 .ac-audio__play .ac-icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 /* Play and pause read as solid keys, "replay" stays a line. A triangle's weight sits to its left. */
 .ac-audio__play:not([data-phase="ended"]) .ac-icon {
@@ -8464,8 +8469,7 @@ button.ac-voice__play:active {
 .ac-audio__wave {
   display: block;
   width: 100%;
-  height: 40px;
-  border-radius: 6px;
+  height: 24px;
   outline: none;
   cursor: pointer;
   touch-action: none;
@@ -8525,27 +8529,28 @@ html:not([data-pointer]) .ac-audio__wave:focus-visible {
   gap: var(--space-2);
 }
 .ac-audio--viewer .ac-audio__wave {
-  height: 132px;
+  height: 48px;
 }
 .ac-audio--viewer .ac-audio__keys {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-6);
-  padding: var(--space-2) 0 var(--space-4);
+  gap: var(--space-4);
+  padding: 0 0 var(--space-2);
 }
 .ac-audio--viewer .ac-audio__play {
-  width: 68px;
-  height: 68px;
+  width: 48px;
+  height: 48px;
 }
 .ac-audio--viewer .ac-audio__play .ac-icon {
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
 }
+/* Both round, one each side of play. */
 .ac-audio--viewer .ac-audio__speed {
-  width: 56px;
-  height: 36px;
-  font-size: 14px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
 }
 
 /* The glass bar. */

@@ -328,14 +328,16 @@ function LoadingTile({
         {open}
         <div className="artifact-tile__player">
           <div className="ac-audio ac-audio--tile">
-            <span className="ac-audio__play" />
-            <div className="ac-audio__body">
-              <TileName title={title} meta={"\u00a0"} />
-              <span className="ac-audio__wave" />
-              <span className="ac-audio__foot">
-                <span className="ac-audio__speed" />
-              </span>
+            <div className="ac-audio__head">
+              <span className="ac-audio__play" />
+              <div className="ac-audio__body">
+                <TileName title={title} meta={"\u00a0"} />
+                <span className="ac-audio__wave" />
+              </div>
             </div>
+            <span className="ac-audio__foot">
+              <span className="ac-audio__speed" />
+            </span>
           </div>
         </div>
       </div>

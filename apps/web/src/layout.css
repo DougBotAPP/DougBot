@@ -2342,7 +2342,7 @@ html:not([data-pointer]) .artifact-tile__open:focus-visible {
    Download and More sit on the name's line, always there: the name keeps clear of them (two buttons, or More alone on a
    phone). */
 .artifact-cards > .artifact-tile[data-kind="audio"] {
-  --tile-w: 400px;
+  --tile-w: 320px;
 }
 .artifact-tile[data-kind="audio"] .artifact-tile__acts {
   background: none;
@@ -2351,7 +2351,7 @@ html:not([data-pointer]) .artifact-tile__open:focus-visible {
 }
 .artifact-tile__player {
   position: relative;
-  padding: 14px;
+  padding: var(--space-3);
 }
 /* Its keys and its wave sit above the button that opens the file; its name opens it. */
 .artifact-tile__player :is(.ac-audio__play, .ac-audio__line, .ac-audio__speed) {

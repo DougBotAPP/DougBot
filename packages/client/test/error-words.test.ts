@@ -544,6 +544,9 @@ const PLAIN_LINE = new Set([
   "whatsapp.not_client",
   "whatsapp.number_not_found",
   "whatsapp.portal_disconnected",
+  // The stages dialog says the first in its own words and never sends the second.
+  "whatsapp.funnel_stage_in_use",
+  "whatsapp.funnel_stages",
   // A card's button that already ran (docs/adr/doug-0020-doug-sector-cards.md): the button shows "Feito" from the
   // block's state, and a late second press gets the card's own "didn't go through".
   "block_act.done",
