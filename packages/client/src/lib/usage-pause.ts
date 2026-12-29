@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { CatchUpClosed, UsageQueue } from "../api/types";
 import { timeAgo } from "./format";
-import { usageWhen } from "./plan-usage";
+import { usageWhen } from "./usage-when";
 
 /**
  * Long work paused near a plan's or a budget's limit (ADR 0118, `meta.actionCard` `usage_paused`): it picks up by
@@ -186,7 +186,7 @@ export function waitFix(on: "budget" | "model" | "plan" | null, who: { admin: bo
   return on === "model" ? ("changeModel" as const) : on === "plan" ? ("changeAi" as const) : null;
 }
 
-const CLOSED_REASONS = new Set(["solved", "withdrawn", "task_canceled", "mixed"]);
+const CLOSED_REASONS = /* @__PURE__ */ new Set(["solved", "withdrawn", "task_canceled", "mixed"]);
 
 function closedOf(raw: unknown): CatchUpClosed | null {
   const c = raw as Partial<CatchUpClosed> | null | undefined;
@@ -223,7 +223,7 @@ export const closedNoteText = (t: TFunction, closed: CatchUpClosed) =>
     },
   );
 
-const PLAN_LIMIT_NOTES = new Set([
+const PLAN_LIMIT_NOTES = /* @__PURE__ */ new Set([
   "plan_ceiling_wait",
   "plan_ceiling_wait_unknown",
   "plan_limit_wait",

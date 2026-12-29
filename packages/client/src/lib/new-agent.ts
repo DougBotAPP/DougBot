@@ -1,6 +1,22 @@
 import type { TFunction } from "i18next";
 import type { Level } from "./access-levels";
-import { handleFrom, parseAmount } from "./text";
+
+function handleFrom(name: string) {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 32);
+  return base.length >= 2 ? base : base.padEnd(2, "0");
+}
+
+function parseAmount(value: string) {
+  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return Number.NaN;
+  return Number(normalized);
+}
 
 /**
  * "Criar agente" in steps: the pure part

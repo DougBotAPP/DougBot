@@ -2,7 +2,22 @@ import type { TFunction } from "i18next";
 import type { AiRouting, AiStatus, DecidedBy } from "../api/types";
 import type { ReceiptView } from "../realtime/receipts";
 import { agentGrammar } from "./grammar";
-import { providerLabel } from "./providers";
+
+const PROVIDER_LABELS: Readonly<Record<string, string>> = {
+  anthropic: "Claude",
+  openai: "OpenAI",
+  gemini: "Gemini",
+  openrouter: "OpenRouter",
+  deepseek: "DeepSeek",
+  moonshot: "Kimi",
+  zai: "Z.ai",
+  minimax: "MiniMax",
+  meta: "Muse",
+  commandcode: "Command Code",
+  opendesign: "OpenDesign",
+};
+
+const providerLabel = (id: string) => (Object.hasOwn(PROVIDER_LABELS, id) ? (PROVIDER_LABELS[id] as string) : id);
 
 /**
  * Whether something reads this person's messages that mention nobody (Jev, a small model, or their own plan), so an

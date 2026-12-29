@@ -39,20 +39,27 @@ export interface ModelFeed {
   claudeCode: Record<string, string>;
 }
 
-const BASE = { models: Object.entries(MODEL_CATALOG), aliases: { ...CLAUDE_CODE_ALIASES } };
+let baseSnapshot: { models: [string, ModelInfo][]; aliases: Record<string, string> } | null = null;
+function getBase() {
+  baseSnapshot ??= { models: Object.entries(MODEL_CATALOG), aliases: { ...CLAUDE_CODE_ALIASES } };
+  return baseSnapshot;
+}
 let applied: number = CATALOG_REVISION.number;
 
 /** The number of the list in use: the code's own, or the newest one laid over it. */
 export const modelListRevision = () => applied;
 
 /** The list this server's code carries, as it is served: never one it read from somewhere else. */
-export const ownModelFeed = (): ModelFeed => ({
-  format: MODEL_FEED_FORMAT,
-  kind: "models",
-  revision: CATALOG_REVISION.number,
-  models: BASE.models,
-  claudeCode: BASE.aliases,
-});
+export const ownModelFeed = (): ModelFeed => {
+  const base = getBase();
+  return {
+    format: MODEL_FEED_FORMAT,
+    kind: "models",
+    revision: CATALOG_REVISION.number,
+    models: base.models,
+    claudeCode: base.aliases,
+  };
+};
 
 const MODEL_ID = /^[a-z0-9][a-z0-9._:/-]{0,99}$/i;
 const amount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -175,6 +182,7 @@ export function applyModelFeed(raw: unknown): ModelFeedOutcome {
     const id = Object.hasOwn(moved, alias) ? moved[alias] : undefined;
     if (typeof id === "string" && next.get(id)?.provider === "anthropic") aliases[alias] = id;
   }
+  getBase();
   layCatalog(next, aliases);
   applied = feed.revision;
   return "applied";
@@ -182,6 +190,7 @@ export function applyModelFeed(raw: unknown): ModelFeedOutcome {
 
 /** Back to the list the code carries (tests). */
 export function resetModelFeed() {
-  layCatalog(BASE.models, BASE.aliases);
+  const base = getBase();
+  layCatalog(base.models, base.aliases);
   applied = CATALOG_REVISION.number;
 }

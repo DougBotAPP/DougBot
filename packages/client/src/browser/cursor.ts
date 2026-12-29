@@ -4,7 +4,18 @@
  * the phone runs on its UI thread carry the "worklet" directive, a plain string anywhere else.
  */
 import { fitFrame } from "./input";
-import { type BrowserPointer, parseBrowserPointer } from "./live";
+import type { BrowserPointer } from "./live";
+
+const BROWSER_POINTER_ACTS = ["move", "click", "double", "type"] as const;
+
+function parseBrowserPointer(v: unknown): BrowserPointer | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { x, y, width, height, act, replay } = v as Record<string, unknown>;
+  const known = BROWSER_POINTER_ACTS.find((a) => a === act);
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  if (!known || !finite(x) || !finite(y) || !finite(width) || !finite(height) || width <= 0 || height <= 0) return null;
+  return { x, y, width, height, act: known, ...(replay === true ? { replay } : {}) };
+}
 
 /** The arrow, one character a pixel: `X` its edge, `o` its body in the agent's color. Its tip is the top left pixel. */
 export const AGENT_ARROW = [

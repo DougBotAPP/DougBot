@@ -10,7 +10,7 @@ export interface ApiContextValue {
   onAgentReaction?: AgentReactionEffect;
 }
 
-const ApiContext = createContext<ApiContextValue | null>(null);
+const ApiContext = /* @__PURE__ */ createContext<ApiContextValue | null>(null);
 
 /** Provides the API client to the hooks (web and phone app alike). */
 export function ApiProvider({
@@ -41,7 +41,7 @@ export function useAgentReaction(): AgentReactionEffect | undefined {
   return useApiContext().onAgentReaction;
 }
 
-const CardViaContext = createContext<string | undefined>(undefined);
+const CardViaContext = /* @__PURE__ */ createContext<string | undefined>(undefined);
 
 /**
  * The right hand's card whose rows act here (ADR 0137 §4): its message id goes with the decisions and people changes

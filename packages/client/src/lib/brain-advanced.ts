@@ -2,7 +2,6 @@ import { speedFits } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type { AgentBrain, BrainKind, BrainSpeed } from "../api/types";
 import { type ContextLimit, contextSize } from "./context-limits";
-import { isAuto } from "./providers";
 
 /*
  * "Configuração avançada" of an agent's AI (ADR 0086), the same on the web (a dialog over "Quem pensa") and the
@@ -64,7 +63,12 @@ export const advancedDefaults = (kind: BrainKind, now: Advanced): Advanced =>
       ? ADVANCED_DEFAULTS
       : { ...ADVANCED_DEFAULTS, accountPinned: false };
 export const isAdvancedDefault = (kind: BrainKind, now: Advanced) =>
-  JSON.stringify(advancedDefaults(kind, now)) === JSON.stringify(now);
+  kind === "model"
+    ? now.effort === null && now.contextTokens === null
+    : now.effort === ADVANCED_DEFAULTS.effort &&
+      now.speed === ADVANCED_DEFAULTS.speed &&
+      now.contextTokens === ADVANCED_DEFAULTS.contextTokens &&
+      (now.accountPinned === undefined || now.accountPinned === false);
 
 type AdvancedOf = { kind: BrainKind; autoModel: boolean; now: Advanced };
 
@@ -119,7 +123,7 @@ export const effortLevel = (e: string | null | undefined): EffortLevel =>
 /** An effort as stored, as the apps show it for `kind`: on an API key none (or `auto`) is null and `max` is high. */
 export const effortOf = (kind: BrainKind | undefined, e: string | null | undefined): EffortLevel | null => {
   if (kind !== "model") return effortLevel(e);
-  if (!e || isAuto(e)) return null;
+  if (!e || e === "auto") return null;
   const level = effortLevel(e);
   return level === "max" ? "high" : level;
 };

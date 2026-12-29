@@ -1,5 +1,4 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { liveKeys } from "./queries";
 
 /** Channel event: who is in one of the conversation's live files changed (ADR 0196 §5; ids only). */
 export const LIVE_PRESENCE = "live.presence";
@@ -14,11 +13,11 @@ export function applyLiveEvent(qc: QueryClient, orgId: string, event: { type: st
   const artifactId = (event as { artifactId?: unknown }).artifactId;
   const id = typeof artifactId === "string" && artifactId.length > 0 ? artifactId : null;
   void qc.invalidateQueries({
-    queryKey: liveKeys.presenceAll(orgId),
+    queryKey: ["org", orgId, "live", "presence"] as const,
     predicate: (query) => {
       if (!id) return true;
       const ids = query.queryKey[4];
-      return typeof ids === "string" && ids.split(",").includes(id);
+      return typeof ids === "string" && (ids === id || `,${ids},`.includes(`,${id},`));
     },
   });
   return true;

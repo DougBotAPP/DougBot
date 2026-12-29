@@ -21,6 +21,7 @@ export function useMachineCalibration(orgId: string, machineId: string, on = tru
     queryKey: key,
     queryFn: () => api.calibration.get(orgId, machineId),
     enabled: on,
+    staleTime: 30_000,
     refetchInterval: (q) => (q.state.data?.calibration?.status === "running" ? CALIBRATION_POLL_MS : false),
   });
   const set = (data: MachineCalibrationView) => qc.setQueryData(key, data);

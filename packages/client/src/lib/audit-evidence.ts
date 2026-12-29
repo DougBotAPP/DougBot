@@ -53,5 +53,9 @@ export const auditEvidenceKey = (orgId: string, locale: string) => ["org", orgId
 
 /** The control map in the reader's words and the trail's integrity (who may export the audit). */
 export function useAuditEvidence(orgId: string, locale: string, enabled = true) {
-  return useApiQuery(auditEvidenceKey(orgId, locale), (api) => api.orgs.auditEvidence(orgId, locale), { enabled });
+  return useApiQuery(auditEvidenceKey(orgId, locale), (api) => api.orgs.auditEvidence(orgId, locale), {
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
 }

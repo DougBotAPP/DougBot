@@ -69,10 +69,10 @@ const step = (text: keyof Dialog["step"], rest: Omit<GuideStep, "text"> = {}): G
   ...rest,
 });
 const note = (text: keyof Dialog["note"], icon: GuideIcon = "info") => ({ icon, text: `note.${text}` as const });
-const SIGN_IN = step("signIn");
-const SIGN_IN_FIRST = step("signInFirst");
-const COPILOT_POLICY = note("copilotPolicy", "members");
-const TOKEN = step("token", { vars: { placeholder: TOKEN_PLACEHOLDER }, token: true });
+const SIGN_IN = /* @__PURE__ */ step("signIn");
+const SIGN_IN_FIRST = /* @__PURE__ */ step("signInFirst");
+const COPILOT_POLICY = /* @__PURE__ */ note("copilotPolicy", "members");
+const TOKEN = /* @__PURE__ */ step("token", { vars: { placeholder: TOKEN_PLACEHOLDER }, token: true });
 const BEARER = `Bearer ${TOKEN_PLACEHOLDER}`;
 
 /**
@@ -163,7 +163,7 @@ export const copilotCliCommand = (url: string) => `copilot mcp add --transport h
  * The cards: Claude and Gemini first (`featured`), then the most used worldwide within each group; "Outro app" last,
  * on its own.
  */
-export const APP_CLIENTS: readonly AppClient[] = [
+export const APP_CLIENTS: readonly AppClient[] = /* @__PURE__ */ (() => [
   {
     id: "claude",
     name: "Claude",
@@ -562,7 +562,7 @@ export const APP_CLIENTS: readonly AppClient[] = [
       notes: [],
     }),
   },
-];
+])();
 
 /** Grok Bot's settings have no field for an address: the bot adds a custom server when asked in its chat. */
 export const grokBotMessage = (url: string) => `Add a custom MCP server called ${MCP_SERVER_NAME} at ${url}`;
@@ -588,8 +588,8 @@ const importClient = (id: string, steps: (url: string) => GuideStep[]): AppClien
 });
 const ANY_APP: GuideStep = { text: "other.anyStep", address: true };
 /** The sign-in where the consent page asks for the access: creating agents needs `manage`, never pre-selected. */
-const SIGN_IN_MANAGE = step("signInManage");
-const chatgpt = APP_CLIENTS.find((c) => c.id === "chatgpt") as AppClient;
+const SIGN_IN_MANAGE = /* @__PURE__ */ step("signInManage");
+const chatgpt = /* @__PURE__ */ APP_CLIENTS.find((c) => c.id === "chatgpt") as AppClient;
 
 /**
  * The import's "Connect with MCP" steps, by source card (`IMPORT_CARDS`): each app's own words where its docs or
@@ -597,7 +597,7 @@ const chatgpt = APP_CLIENTS.find((c) => c.id === "chatgpt") as AppClient;
  * server with @ before using it. A dot uses the plugins connected in ChatGPT, so it takes ChatGPT's. OpenBot.run
  * documents no menu words. Paperclip and our own export have no entry: neither takes an MCP server.
  */
-export const IMPORT_APP_CLIENTS: readonly AppClient[] = [
+export const IMPORT_APP_CLIENTS: readonly AppClient[] = /* @__PURE__ */ (() => [
   importClient("grok-bot", (url) => [
     step("sendInChat", { code: grokBotMessage(url) }),
     step("clickThen", { vars: { button: "Add it", next: "Authorize" } }),
@@ -628,7 +628,7 @@ export const IMPORT_APP_CLIENTS: readonly AppClient[] = [
   ]),
   importClient("openclaw", (url) => [step("run", { code: openclawCommands(url) }), SIGN_IN_MANAGE]),
   importClient("other", () => [ANY_APP, SIGN_IN_MANAGE]),
-];
+])();
 
 /**
  * The apps "Apps de IA" names on the page itself, under the address, each opening its own steps at once: the chat apps

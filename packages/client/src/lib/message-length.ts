@@ -1,5 +1,4 @@
 import type { TFunction } from "i18next";
-import { ApiError } from "../api/http";
 import { formatInt } from "./format";
 
 /** The longest message the server takes, in characters. Mirrors `MAX_MESSAGE_LENGTH` in packages/engine/src/messages.ts. */
@@ -25,10 +24,17 @@ export const tooLongText = (t: TFunction, locale: string, length: number, max = 
 export const overLimitText = (t: TFunction, locale: string, length: number, max: number) =>
   t("common.overLimit", { length: formatInt(locale, length), max: formatInt(locale, max) });
 
+interface ApiErrorShape extends Error {
+  code?: unknown;
+  params?: Record<string, unknown>;
+}
+
 /** A refusal of a message past the limit, with its sizes and then `fix`; null for any other error. */
 export function tooLongRefusal(t: TFunction, locale: string, error: unknown, fix: string): string | null {
-  if (!(error instanceof ApiError) || error.code !== "message.too_long") return null;
-  const { length, max } = error.params ?? {};
+  if (!(error instanceof Error) || error.name !== "ApiError") return null;
+  const apiError = error as ApiErrorShape;
+  if (apiError.code !== "message.too_long") return null;
+  const { length, max } = apiError.params ?? {};
   if (typeof length !== "number") return fix;
   return `${tooLongText(t, locale, length, typeof max === "number" ? max : MAX_MESSAGE_LENGTH)} ${fix}`;
 }

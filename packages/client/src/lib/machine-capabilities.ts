@@ -1,5 +1,7 @@
 import type { Machine, TabLinkStatus } from "../api/types";
-import { commandInReason } from "./machines";
+
+const commandInReason = (reason: string | null | undefined): string | null =>
+  reason ? (/`([^`]+)`/.exec(reason)?.[1] ?? null) : null;
 
 /**
  * Capability breakdown for a connected computer's controls settings UI:

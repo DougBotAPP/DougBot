@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
 import type { Connection, GitHubAppInfo, GitHubAppInstallation, GitHubAppSetup } from "../api/types";
-import { GITHUB_APP_AUTH } from "./connected";
 import { joinNames, namesText } from "./format";
+
+/** `Connection.authType` of GitHub through the DougBot app alone (mirror of `GITHUB_APP_AUTH` in `./connected`). */
+const GITHUB_APP_AUTH = "github_app";
 
 /**
  * The GitHub repositories panel (ADR 0156), the same on the web and the phone: what it shows for the organization's

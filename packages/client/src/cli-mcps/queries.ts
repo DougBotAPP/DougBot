@@ -2,8 +2,10 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
-import { keys } from "../api/keys";
 import type { AddCliMcpInput, CliMcpEngineId, CliMcpWriteView, MachineMcpsView, SyncCliMcpInput } from "./types";
+
+/** Matches `keys.machineMcps` without pulling the full query-key table into callers. */
+const machineMcpsKey = (orgId: string, machineId: string) => ["org", orgId, "machine-mcps", machineId] as const;
 
 /** The servers turned off with one more change: on takes it out of its engine's list, off puts it in. */
 export function withToggle(
@@ -18,8 +20,9 @@ export function withToggle(
 
 /** A computer's CLI servers (the files and the last check, at once). Errors are the caller's to say. */
 export function useMachineMcps(orgId: string, machineId: string | null | undefined) {
-  return useApiQuery(keys.machineMcps(orgId, machineId ?? ""), (api) => api.cliMcps.get(orgId, machineId as string), {
+  return useApiQuery(machineMcpsKey(orgId, machineId ?? ""), (api) => api.cliMcps.get(orgId, machineId as string), {
     enabled: Boolean(machineId),
+    staleTime: 60_000,
   });
 }
 
@@ -28,7 +31,7 @@ export function useCheckMachineMcps(orgId: string, machineId: string | null | un
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.cliMcps.check(orgId, machineId as string),
     meta: { silent: true },
-    onSuccess: (view) => qc.setQueryData(keys.machineMcps(orgId, machineId ?? ""), view),
+    onSuccess: (view) => qc.setQueryData(machineMcpsKey(orgId, machineId ?? ""), view),
   }));
 }
 
@@ -36,7 +39,7 @@ export function useCheckMachineMcps(orgId: string, machineId: string | null | un
 export function useToggleMachineMcp(orgId: string, machineId: string | null | undefined) {
   const api = useApi();
   const qc = useQueryClient();
-  const key = keys.machineMcps(orgId, machineId ?? "");
+  const key = machineMcpsKey(orgId, machineId ?? "");
   return useMutation({
     mutationFn: (input: { engine: CliMcpEngineId; serverId: string; enabled: boolean }) =>
       api.cliMcps.toggle(orgId, machineId as string, input),
@@ -67,7 +70,7 @@ const afterWrite = (qc: ReturnType<typeof useQueryClient>, key: readonly unknown
 export function useAddMachineMcp(orgId: string, machineId: string | null | undefined) {
   const api = useApi();
   const qc = useQueryClient();
-  const key = keys.machineMcps(orgId, machineId ?? "");
+  const key = machineMcpsKey(orgId, machineId ?? "");
   return useMutation({
     mutationFn: (input: AddCliMcpInput) => api.cliMcps.add(orgId, machineId as string, input),
     meta: { silent: true },
@@ -79,7 +82,7 @@ export function useAddMachineMcp(orgId: string, machineId: string | null | undef
 export function useRemoveMachineMcp(orgId: string, machineId: string | null | undefined) {
   const api = useApi();
   const qc = useQueryClient();
-  const key = keys.machineMcps(orgId, machineId ?? "");
+  const key = machineMcpsKey(orgId, machineId ?? "");
   return useMutation({
     mutationFn: (input: { name: string; engines: CliMcpEngineId[] }) =>
       api.cliMcps.remove(orgId, machineId as string, input),
@@ -92,7 +95,7 @@ export function useRemoveMachineMcp(orgId: string, machineId: string | null | un
 export function useSyncMachineMcp(orgId: string, machineId: string | null | undefined) {
   const api = useApi();
   const qc = useQueryClient();
-  const key = keys.machineMcps(orgId, machineId ?? "");
+  const key = machineMcpsKey(orgId, machineId ?? "");
   return useMutation({
     mutationFn: (input: SyncCliMcpInput) => api.cliMcps.sync(orgId, machineId as string, input),
     meta: { silent: true },
