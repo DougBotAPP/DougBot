@@ -52,10 +52,11 @@ export interface VoicePlayerProps {
 
 /** Mirrors `VOICE_SPEEDS` in @dougbot/client/lib/voice (the kit doesn't depend on it). */
 const SPEEDS = [1, 1.5, 2];
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
+const clockSeconds = (seconds: number) => {
+  const s = Math.max(0, seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
+const clock = (ms: number) => clockSeconds(Math.round(ms / 1000));
 
 /** Called by anything else about to make sound (listening back to a recording): stops a voice message or a video. */
 export const stopVoicePlayback = stopPlayback;
@@ -84,7 +85,7 @@ export function VoicePlayer({
   const [on, setOn] = useState(false);
   const [gone, setGone] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [time, setTime] = useState(0);
+  const [sec, setSec] = useState(-1);
   const [own, setOwn] = useState(1);
   const speed = shared ?? own;
   const [open, setOpen] = useState(false);
@@ -118,7 +119,9 @@ export function VoicePlayer({
   const to = useCallback(
     (next: number) => {
       pos.current = next;
-      setTime(next * durationMs);
+      // Only update React state when the displayed whole second changes (not 60fps during rAF playback).
+      const nextSec = next > 0 ? Math.max(0, Math.round((next * durationMs) / 1000)) : -1;
+      setSec(nextSec);
       paint();
     },
     [durationMs, paint],
@@ -226,8 +229,8 @@ export function VoicePlayer({
                   "aria-label": labels.seek,
                   "aria-valuemin": 0,
                   "aria-valuemax": Math.round(durationMs / 1000),
-                  "aria-valuenow": Math.round(time / 1000),
-                  "aria-valuetext": clock(time),
+                  "aria-valuenow": Math.max(0, sec),
+                  "aria-valuetext": clockSeconds(Math.max(0, sec)),
                   onPointerDown: grab,
                   onKeyDown: keys,
                 })}
@@ -236,7 +239,9 @@ export function VoicePlayer({
             <span className="ac-voice__expired">{labels.expired}</span>
           ) : (
             <>
-              <span className="ac-voice__time">{clock(on || time > 0 ? time : durationMs)}</span>
+              <span className="ac-voice__time">
+                {on || sec >= 0 ? clockSeconds(Math.max(0, sec)) : clock(durationMs)}
+              </span>
               <button
                 type="button"
                 className="ac-voice__speed"

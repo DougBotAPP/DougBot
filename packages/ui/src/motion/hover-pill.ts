@@ -54,9 +54,17 @@ function restoreTransitionLater(el: HTMLElement) {
 function itemIn(host: HTMLElement, target: Element): HTMLElement | null {
   for (const [h, item] of HOSTS) {
     if (!host.matches(h)) continue;
-    for (const candidate of host.querySelectorAll<HTMLElement>(item)) {
-      if (candidate === target || candidate.contains(target)) return candidate;
+    if (item === ":scope > button, :scope > a") {
+      for (let el: Element | null = target; el && el !== host; el = el.parentElement) {
+        if (el.parentElement === host) {
+          if (el.matches("button, a")) return el as HTMLElement;
+          break;
+        }
+      }
+      continue;
     }
+    const candidate = target.closest<HTMLElement>(item);
+    if (candidate && host.contains(candidate)) return candidate;
   }
   return null;
 }
@@ -94,12 +102,14 @@ function moveTo(host: HTMLElement, item: HTMLElement) {
     return;
   }
   const pill = pillOf(host);
-  if (getComputedStyle(item).position === "static") item.style.position = "relative";
+  const itemStyle = getComputedStyle(item);
+  const needRel = itemStyle.position === "static";
+  const radius = itemStyle.borderTopLeftRadius;
   const h = host.getBoundingClientRect();
   const r = item.getBoundingClientRect();
   const x = r.left - h.left - host.clientLeft + host.scrollLeft;
   const y = r.top - h.top - host.clientTop + host.scrollTop;
-  const radius = getComputedStyle(item).borderTopLeftRadius;
+  if (needRel) item.style.position = "relative";
   const shown = pill.dataset.shown === "true";
   if (!shown) {
     // First landing: appear in place (a small grow), no slide in from the last spot.

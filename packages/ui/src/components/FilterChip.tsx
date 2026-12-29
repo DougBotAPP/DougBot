@@ -1,5 +1,5 @@
 import { Popover as RPopover } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
@@ -49,6 +49,176 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 /** Search shows up past this many options. */
 export const FILTER_SEARCH_AFTER = 8;
 
+function FilterChipPopover({
+  open,
+  setOpen,
+  triggerRef,
+  listId,
+  label,
+  options,
+  value,
+  onChange,
+  multiple,
+  searchLabel,
+  searchPlaceholder,
+  noResults,
+  action,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  listId: string;
+  label: string;
+  options: FilterOption[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  multiple?: boolean;
+  searchLabel?: string;
+  searchPlaceholder?: string;
+  noResults?: string;
+  action?: FilterChipProps["action"];
+}) {
+  const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const interactedOutside = useRef(false);
+  const shown = useMemo(() => {
+    const q = fold(query.trim());
+    return q ? options.filter((o) => fold(o.label).includes(q)) : options;
+  }, [options, query]);
+  const toggle = (o: FilterOption) => {
+    if (multiple) {
+      onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]);
+      return;
+    }
+    onChange(value.includes(o.value) ? [] : [o.value]);
+    setOpen(false);
+  };
+  // ↑/↓ between the options.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    const next = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    next?.focus();
+    e.preventDefault();
+  };
+  let lastGroup: string | undefined;
+
+  return (
+    <RPopover.Root
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setQuery("");
+      }}
+    >
+      <RPopover.Anchor virtualRef={triggerRef} />
+      <RPopover.Portal>
+        <RPopover.Content
+          className="ac-menu ac-filter__menu"
+          align="start"
+          sideOffset={6}
+          collisionPadding={EDGE_ROOM}
+          onInteractOutside={(e) => {
+            if (e.target instanceof Node && triggerRef.current?.contains(e.target)) {
+              e.preventDefault();
+              return;
+            }
+            interactedOutside.current = true;
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!interactedOutside.current) {
+              e.preventDefault();
+              triggerRef.current?.focus();
+            }
+            interactedOutside.current = false;
+          }}
+        >
+          {options.length > FILTER_SEARCH_AFTER && (
+            <div className="ac-tz__searchrow">
+              <SearchField
+                size="sm"
+                aria-label={searchLabel ?? label}
+                placeholder={searchPlaceholder}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    listRef.current?.querySelector<HTMLElement>("[role=option]")?.focus();
+                    e.preventDefault();
+                  }
+                }}
+              />
+            </div>
+          )}
+          {/* With an action and nothing to pick yet, the menu is that one row. */}
+          <div
+            className="ac-filter__list"
+            hidden={Boolean(action) && options.length === 0}
+            role="listbox"
+            id={listId}
+            aria-label={label}
+            aria-multiselectable={multiple || undefined}
+            ref={listRef}
+            onKeyDown={onKey}
+            tabIndex={-1}
+          >
+            {shown.length === 0 && noResults && <p className="ac-tz__empty">{noResults}</p>}
+            {shown.map((o) => {
+              const heading = o.group && o.group !== lastGroup ? o.group : null;
+              lastGroup = o.group;
+              const on = value.includes(o.value);
+              return (
+                <div key={o.value} className="ac-filter__item">
+                  {heading && (
+                    <div className="ac-menu__heading" aria-hidden="true">
+                      {heading}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className="ac-filter__option"
+                    onClick={() => toggle(o)}
+                  >
+                    {o.leading}
+                    <span className="ac-filter__label">{o.label}</span>
+                    {o.count !== undefined && <CountChip>{o.count}</CountChip>}
+                    <span className="ac-tz__check" aria-hidden="true">
+                      {on && (
+                        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+                          <path d="m5.5 10.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" />
+                        </svg>
+                      )}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {action && (
+            <div className="ac-filter__foot">
+              {options.length > 0 && <div className="ac-menu__separator" />}
+              <button
+                type="button"
+                className="ac-filter__option"
+                onClick={() => {
+                  setOpen(false);
+                  action.onSelect();
+                }}
+              >
+                <Icon name={action.icon} size={16} />
+                <span className="ac-filter__label">{action.label}</span>
+              </button>
+            </div>
+          )}
+        </RPopover.Content>
+      </RPopover.Portal>
+    </RPopover.Root>
+  );
+}
+
 /**
  * A filter as a dropdown chip (v2): a compact control of the ruler (32, r10) with the filter's icon, its
  * name and a chevron. With a value it reads it ("Tipo: Documentos",
@@ -74,9 +244,9 @@ export function FilterChip({
   className,
 }: FilterChipProps) {
   const listId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
+  const [everOpened, setEverOpened] = useState(false);
   const selected = options.filter((o) => value.includes(o.value));
   const active = selected.length > 0;
   const text = !active
@@ -84,135 +254,44 @@ export function FilterChip({
     : selected.length === 1 && selected[0]
       ? valueText(selected[0])
       : countText(selected.length);
-  const shown = useMemo(() => {
-    const q = fold(query.trim());
-    return q ? options.filter((o) => fold(o.label).includes(q)) : options;
-  }, [options, query]);
-  const toggle = (o: FilterOption) => {
-    if (multiple) {
-      onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]);
-      return;
-    }
-    onChange(value.includes(o.value) ? [] : [o.value]);
-    setOpen(false);
-  };
-  // ↑/↓ between the options.
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    const next = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
-    next?.focus();
-    e.preventDefault();
-  };
-  let lastGroup: string | undefined;
   return (
     <span className={cx("ac-filter", active && "ac-filter--active", className)}>
-      <RPopover.Root
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o) setQuery("");
+      <button
+        ref={triggerRef}
+        type="button"
+        className="ac-filter__trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        data-state={open ? "open" : "closed"}
+        onClick={() => {
+          if (!everOpened) setEverOpened(true);
+          setOpen((o) => !o);
         }}
       >
-        <RPopover.Trigger asChild>
-          <button type="button" className="ac-filter__trigger" aria-haspopup="listbox" aria-expanded={open}>
-            {(valueLeading && selected.length === 1 && selected[0]?.leading) || <Icon name={icon} size={14} />}
-            <span className="ac-filter__text">{text}</span>
-            <svg className="ac-filter__chev" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="m6 8 4 4 4-4" />
-            </svg>
-          </button>
-        </RPopover.Trigger>
-        <RPopover.Portal>
-          <RPopover.Content
-            className="ac-menu ac-filter__menu"
-            align="start"
-            sideOffset={6}
-            collisionPadding={EDGE_ROOM}
-          >
-            {options.length > FILTER_SEARCH_AFTER && (
-              <div className="ac-tz__searchrow">
-                <SearchField
-                  size="sm"
-                  aria-label={searchLabel ?? label}
-                  placeholder={searchPlaceholder}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown") {
-                      listRef.current?.querySelector<HTMLElement>("[role=option]")?.focus();
-                      e.preventDefault();
-                    }
-                  }}
-                />
-              </div>
-            )}
-            {/* With an action and nothing to pick yet, the menu is that one row. */}
-            <div
-              className="ac-filter__list"
-              hidden={Boolean(action) && options.length === 0}
-              role="listbox"
-              id={listId}
-              aria-label={label}
-              aria-multiselectable={multiple || undefined}
-              ref={listRef}
-              onKeyDown={onKey}
-              tabIndex={-1}
-            >
-              {shown.length === 0 && noResults && <p className="ac-tz__empty">{noResults}</p>}
-              {shown.map((o) => {
-                const heading = o.group && o.group !== lastGroup ? o.group : null;
-                lastGroup = o.group;
-                const on = value.includes(o.value);
-                return (
-                  <div key={o.value} className="ac-filter__item">
-                    {heading && (
-                      <div className="ac-menu__heading" aria-hidden="true">
-                        {heading}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={on}
-                      className="ac-filter__option"
-                      onClick={() => toggle(o)}
-                    >
-                      {o.leading}
-                      <span className="ac-filter__label">{o.label}</span>
-                      {o.count !== undefined && <CountChip>{o.count}</CountChip>}
-                      <span className="ac-tz__check" aria-hidden="true">
-                        {on && (
-                          <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-                            <path d="m5.5 10.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" />
-                          </svg>
-                        )}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            {action && (
-              <div className="ac-filter__foot">
-                {options.length > 0 && <div className="ac-menu__separator" />}
-                <button
-                  type="button"
-                  className="ac-filter__option"
-                  onClick={() => {
-                    setOpen(false);
-                    action.onSelect();
-                  }}
-                >
-                  <Icon name={action.icon} size={16} />
-                  <span className="ac-filter__label">{action.label}</span>
-                </button>
-              </div>
-            )}
-          </RPopover.Content>
-        </RPopover.Portal>
-      </RPopover.Root>
+        {(valueLeading && selected.length === 1 && selected[0]?.leading) || <Icon name={icon} size={14} />}
+        <span className="ac-filter__text">{text}</span>
+        <svg className="ac-filter__chev" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m6 8 4 4 4-4" />
+        </svg>
+      </button>
+      {everOpened && (
+        <FilterChipPopover
+          open={open}
+          setOpen={setOpen}
+          triggerRef={triggerRef}
+          listId={listId}
+          label={label}
+          options={options}
+          value={value}
+          onChange={onChange}
+          multiple={multiple}
+          searchLabel={searchLabel}
+          searchPlaceholder={searchPlaceholder}
+          noResults={noResults}
+          action={action}
+        />
+      )}
       {active && (
         <button type="button" className="ac-filter__clear" aria-label={clearLabel} onClick={() => onChange([])}>
           <Icon name="close" size={14} />

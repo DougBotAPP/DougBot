@@ -1,5 +1,5 @@
 import { Select as RSelect } from "radix-ui";
-import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { movesByKeys, trackInput } from "../device";
@@ -61,10 +61,10 @@ const EMPTY_VALUE = "\u0000";
 const toRadix = (v: string) => (v === "" ? EMPTY_VALUE : v);
 
 /** The options, a line before the first of a run of action rows that follows choices. */
-function renderItems<V extends string>(items: SelectOption<V>[], all: typeof items) {
-  return items.map((o) => {
+function renderItems<V extends string>(items: SelectOption<V>[], all: typeof items, offset: number) {
+  return items.map((o, i) => {
     const item = <SelectItem key={o.value || EMPTY_VALUE} option={o} />;
-    const before = all[all.indexOf(o) - 1];
+    const before = all[offset + i - 1];
     if (!o.action || !before || before.action) return item;
     return [<RSelect.Separator key={`${o.value}-sep`} className="ac-menu__separator" />, item];
   });
@@ -192,6 +192,94 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
   );
 }
 
+function ShortSelectMenu<V extends string>({
+  open,
+  onOpenChange,
+  value,
+  chosen,
+  onValueChange,
+  options,
+  disabled,
+  align,
+  listLabel,
+  ariaLabel,
+  contentId,
+  triggerRef,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  value: V | undefined;
+  chosen: SelectOption<V> | undefined;
+  onValueChange: (value: V) => void;
+  options: SelectOption<V>[];
+  disabled?: boolean;
+  align: "start" | "end";
+  listLabel?: string;
+  ariaLabel?: string;
+  contentId: string;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  let offset = 0;
+  return (
+    <RSelect.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      // A value none of the options has (a list still loading, an option gone) is nothing chosen to Radix ("", its
+      // placeholder): passed as it is, Radix shows that value with no item to draw it, an empty box.
+      value={chosen ? toRadix(chosen.value) : value === undefined ? undefined : ""}
+      onValueChange={(v) => onValueChange((v === EMPTY_VALUE ? "" : v) as V)}
+      disabled={disabled}
+    >
+      {/* Hidden anchor matching the trigger's box so the trigger DOM node stays stable when Radix mounts lazily. */}
+      <RSelect.Trigger
+        asChild
+        role="presentation"
+        aria-hidden="true"
+        aria-expanded={undefined}
+        aria-controls={undefined}
+        tabIndex={-1}
+      >
+        <span style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0 }} />
+      </RSelect.Trigger>
+      <RSelect.Portal>
+        <RSelect.Content
+          id={contentId}
+          className="ac-menu ac-menu--select"
+          position="popper"
+          sideOffset={4}
+          collisionPadding={EDGE_ROOM}
+          align={align}
+          aria-label={listLabel ?? ariaLabel}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (!event.defaultPrevented) {
+              event.preventDefault();
+              triggerRef.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <RSelect.Viewport>
+            {groupOptions(options).map(([group, items]) => {
+              const start = offset;
+              offset += items.length;
+              return group ? (
+                <RSelect.Group key={group}>
+                  <RSelect.Label className="ac-menu__heading">{group}</RSelect.Label>
+                  {renderItems(items, options, start)}
+                </RSelect.Group>
+              ) : (
+                renderItems(items, options, start)
+              );
+            })}
+          </RSelect.Viewport>
+        </RSelect.Content>
+      </RSelect.Portal>
+    </RSelect.Root>
+  );
+}
+
 /** A short list, on Radix Select for keyboard, focus and screen readers. */
 function ShortSelect<V extends string = string>({
   value,
@@ -209,63 +297,86 @@ function ShortSelect<V extends string = string>({
   ...rest
 }: SelectProps<V>) {
   const wiring = useFieldControl({ id });
+  const contentId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const pointerTypeRef = useRef("");
+  const [open, setOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
   const chosen = options.find((o) => o.value === value);
+  const openMenu = () => {
+    if (disabled || triggerRef.current?.matches(":disabled")) return;
+    if (!everOpened) setEverOpened(true);
+    setOpen(true);
+  };
   return (
     <div className={cx("ac-select", size === "sm" && "ac-select--sm", className)}>
-      <RSelect.Root
-        // A value none of the options has (a list still loading, an option gone) is nothing chosen to Radix ("", its
-        // placeholder): passed as it is, Radix shows that value with no item to draw it, an empty box.
-        value={chosen ? toRadix(chosen.value) : value === undefined ? undefined : ""}
-        onValueChange={(v) => onValueChange((v === EMPTY_VALUE ? "" : v) as V)}
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        aria-autocomplete="none"
+        aria-expanded={open}
+        aria-controls={open ? contentId : undefined}
+        dir="ltr"
+        data-state={open ? "open" : "closed"}
         disabled={disabled}
-      >
-        <RSelect.Trigger
-          className="ac-select__trigger"
-          id={wiring.id}
-          aria-label={rest["aria-label"]}
-          aria-describedby={
-            [wiring["aria-describedby"], rest["aria-describedby"]].filter(Boolean).join(" ") || undefined
+        data-disabled={disabled ? "" : undefined}
+        data-placeholder={!chosen ? "" : undefined}
+        className="ac-select__trigger"
+        id={wiring.id}
+        aria-label={rest["aria-label"]}
+        aria-describedby={[wiring["aria-describedby"], rest["aria-describedby"]].filter(Boolean).join(" ") || undefined}
+        aria-invalid={wiring["aria-invalid"]}
+        onPointerDown={(e) => {
+          pointerTypeRef.current = e.pointerType;
+          if (e.button === 0 && !e.ctrlKey && e.pointerType === "mouse") {
+            e.preventDefault();
+            openMenu();
           }
-          aria-invalid={wiring["aria-invalid"]}
-        >
-          <span className="ac-select__value">
-            {/* In elements of ours, never bare text nor Radix's portal of the chosen item's text: a browser translating
-                the page replaces text nodes, and React then fails removing them when the value or the page changes. */}
-            <RSelect.Value
-              placeholder={placeholder ? <span className="ac-select__text">{placeholder}</span> : undefined}
-            >
-              {chosen ? (renderValue?.(chosen) ?? <ChosenValue option={chosen} />) : undefined}
-            </RSelect.Value>
+        }}
+        onClick={(e) => {
+          e.currentTarget.focus();
+          if (pointerTypeRef.current !== "mouse") openMenu();
+          pointerTypeRef.current = "";
+        }}
+        onKeyDown={(e) => {
+          if (open || ![" ", "Enter", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+          e.preventDefault();
+          openMenu();
+        }}
+      >
+        <span className="ac-select__value">
+          {/* In elements of ours, never bare text nor Radix's portal of the chosen item's text: a browser translating
+              the page replaces text nodes, and React then fails removing them when the value or the page changes. */}
+          <span style={{ pointerEvents: "none" }}>
+            <Fragment key={chosen ? "value" : "placeholder"}>
+              {chosen
+                ? (renderValue?.(chosen) ?? <ChosenValue option={chosen} />)
+                : placeholder && <span className="ac-select__text">{placeholder}</span>}
+            </Fragment>
           </span>
-          <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m6 8 4 4 4-4" />
-          </svg>
-        </RSelect.Trigger>
-        <RSelect.Portal>
-          <RSelect.Content
-            className="ac-menu ac-menu--select"
-            position="popper"
-            sideOffset={4}
-            collisionPadding={EDGE_ROOM}
-            align={align}
-            aria-label={listLabel ?? rest["aria-label"]}
-            onCloseAutoFocus={onCloseAutoFocus}
-          >
-            <RSelect.Viewport>
-              {groupOptions(options).map(([group, items]) =>
-                group ? (
-                  <RSelect.Group key={group}>
-                    <RSelect.Label className="ac-menu__heading">{group}</RSelect.Label>
-                    {renderItems(items, options)}
-                  </RSelect.Group>
-                ) : (
-                  renderItems(items, options)
-                ),
-              )}
-            </RSelect.Viewport>
-          </RSelect.Content>
-        </RSelect.Portal>
-      </RSelect.Root>
+        </span>
+        <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m6 8 4 4 4-4" />
+        </svg>
+      </button>
+      {everOpened && (
+        <ShortSelectMenu
+          open={open}
+          onOpenChange={setOpen}
+          value={value}
+          chosen={chosen}
+          onValueChange={onValueChange}
+          options={options}
+          disabled={disabled}
+          align={align}
+          listLabel={listLabel}
+          ariaLabel={rest["aria-label"]}
+          contentId={contentId}
+          triggerRef={triggerRef}
+          onCloseAutoFocus={onCloseAutoFocus}
+        />
+      )}
     </div>
   );
 }
