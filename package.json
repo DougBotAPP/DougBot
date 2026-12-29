@@ -70,12 +70,15 @@
   },
   "patchedDependencies": {
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
-    "expo-router@58.1.2": "patches/expo-router@58.1.2.patch"
+    "expo-router@58.1.2": "patches/expo-router@58.1.2.patch",
+    "@shopify/react-native-skia@2.14.0": "patches/@shopify%2Freact-native-skia@2.14.0.patch"
   },
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-only",
   "overrides": {
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "react-native-skia-apple-macos": "file:./patches/noop-skia-platform",
+    "react-native-skia-apple-tvos": "file:./patches/noop-skia-platform"
   }
 }
