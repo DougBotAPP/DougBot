@@ -27,15 +27,25 @@ import {
   type SlideEdit,
   splitMarked,
   splitSupport,
+  videoTemplatePosterUrl,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  FlatList,
+  type LayoutChangeEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -47,6 +57,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { useLivePaused } from "@/agent/live";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
@@ -151,6 +162,17 @@ const BlockId = createContext<{ id: string; version: number }>({ id: "", version
 
 /** Current viewer identity for collaborative block voting and change attribution. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
+
+/** Per-locale formatter cache so sent timestamps do not recreate `Intl.DateTimeFormat` on each render. */
+const sentTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+function formatSentTime(locale: string, iso: string): string {
+  let formatter = sentTimeFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" });
+    sentTimeFormatters.set(locale, formatter);
+  }
+  return formatter.format(new Date(iso));
+}
 
 /** A "#rrggbb" with an opacity, as "#rrggbbaa". */
 const alpha = (hex: string, a: number) =>
@@ -263,6 +285,136 @@ export function SpecBlock({
   // A press on its way (the approval first, then the message): a second press in between does nothing.
   const saying = useRef(false);
 
+  const actionsRef = useRef({
+    reply,
+    acting,
+    approve,
+    content,
+    toast,
+    version,
+    blockKey,
+    language: i18n.language,
+    t,
+  });
+  actionsRef.current = { reply, acting, approve, content, toast, version, blockKey, language: i18n.language, t };
+
+  // Settles either way: a failed approval is said in a toast, and the message to the agent still goes.
+  const approveWork = useCallback(async (key: string, text: string, label: string | null) => {
+    const current = actionsRef.current;
+    if (current.approve.isPending) return;
+    setAsked((n) => n + 1);
+    try {
+      await current.approve.mutateAsync({
+        version: current.version,
+        clientRequestId: randomUUID(),
+        label,
+        say: text,
+        buttonKey: key,
+      });
+    } catch {
+      actionsRef.current.toast({ title: pipelineWords(actionsRef.current.language).failed, icon: "x" });
+    }
+  }, []);
+
+  const say: SayFn = useCallback(
+    async (key, text, label, approves, openingIndex) => {
+      const current = actionsRef.current;
+      if (current.reply.isPending || saying.current) return;
+      tapHaptic();
+      // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
+      // card with its next step opens under the block, and the agent's run that the message starts already reads that
+      // the card has the next step (it never hands the work on a second time). The message goes either way.
+      if (current.content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
+        saying.current = true;
+        try {
+          await approveWork(key, text, label ?? null);
+        } finally {
+          saying.current = false;
+        }
+      }
+      actionsRef.current.reply.mutate(
+        {
+          text,
+          clientId: randomUUID(),
+          opening: openingIndex === undefined ? undefined : { version: current.version, index: openingIndex },
+        },
+        {
+          onSuccess: () => {
+            setSaid((prev) => {
+              const next = new Set(prev).add(key);
+              keptOf(current.blockKey).said = next;
+              return next;
+            });
+            haptics.success();
+          },
+          onError: () =>
+            actionsRef.current.toast({ title: actionsRef.current.t("mobile.blocks.sendFailed"), icon: "x" }),
+        },
+      );
+    },
+    [approveWork],
+  );
+
+  const note = useCallback(
+    (text: string) =>
+      new Promise<boolean>((done) => {
+        actionsRef.current.reply.mutate(
+          { text, clientId: randomUUID() },
+          {
+            onSuccess: () => done(true),
+            onError: () => {
+              actionsRef.current.toast({ title: actionsRef.current.t("mobile.blocks.sendFailed"), icon: "x" });
+              done(false);
+            },
+          },
+        );
+      }),
+    [],
+  );
+
+  const act = useCallback((name: string) => {
+    const current = actionsRef.current;
+    if (current.acting.isPending) return;
+    tapHaptic();
+    current.acting.mutate(name, {
+      onSuccess: () => haptics.success(),
+      onError: () => actionsRef.current.toast({ title: actionsRef.current.t("mobile.blocks.actFailed"), icon: "x" }),
+    });
+  }, []);
+
+  const openPlace = useCallback((to: BlockOpen) => {
+    tapHaptic();
+    const target = blockOpenPhone(to);
+    if (target?.kind === "outside") openLink(target.href);
+    else if (target?.kind === "app") {
+      const query = target.search ? `?${new URLSearchParams(target.search).toString()}` : "";
+      router.push(`${target.path}${query}` as never);
+    }
+  }, []);
+
+  const agentName = agent?.name ?? "";
+  const copyValue = useMemo(
+    () => ({
+      accent: tones.mark,
+      accentInk: tones.markInk,
+      say,
+      said,
+      busy: reply.isPending,
+      agentName,
+      note,
+      act,
+      acting: acting.isPending,
+      open: openPlace,
+    }),
+    [tones.mark, tones.markInk, say, said, reply.isPending, agentName, note, act, acting.isPending, openPlace],
+  );
+  const userId = me?.user?.id;
+  const userName = me?.user?.name;
+  const currentUser = useMemo(
+    () => (userId !== undefined && userName !== undefined ? { id: userId, name: userName } : null),
+    [userId, userName],
+  );
+
   if (!compiled || !view) {
     return (
       <View style={styles.broken}>
@@ -310,82 +462,7 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves, openingIndex) => {
-    if (reply.isPending || saying.current) return;
-    tapHaptic();
-    // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
-    // card with its next step opens under the block, and the agent's run that the message starts already reads that
-    // the card has the next step (it never hands the work on a second time). The message goes either way.
-    if (content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
-      saying.current = true;
-      try {
-        await approveWork(key, text, label ?? null);
-      } finally {
-        saying.current = false;
-      }
-    }
-    reply.mutate(
-      {
-        text,
-        clientId: randomUUID(),
-        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
-      },
-      {
-        onSuccess: () => {
-          const next = new Set(said).add(key);
-          keptOf(blockKey).said = next;
-          setSaid(next);
-          haptics.success();
-        },
-        onError: () => toast({ title: t("mobile.blocks.sendFailed"), icon: "x" }),
-      },
-    );
-  };
-  // Settles either way: a failed approval is said in a toast, and the message to the agent still goes.
-  const approveWork = async (key: string, text: string, label: string | null) => {
-    if (approve.isPending) return;
-    setAsked((n) => n + 1);
-    try {
-      await approve.mutateAsync({ version, clientRequestId: randomUUID(), label, say: text, buttonKey: key });
-    } catch {
-      toast({ title: pipelineWords(i18n.language).failed, icon: "x" });
-    }
-  };
-  const note = (text: string) =>
-    new Promise<boolean>((done) => {
-      reply.mutate(
-        { text, clientId: randomUUID() },
-        {
-          onSuccess: () => done(true),
-          onError: () => {
-            toast({ title: t("mobile.blocks.sendFailed"), icon: "x" });
-            done(false);
-          },
-        },
-      );
-    });
-  const act = (name: string) => {
-    if (acting.isPending) return;
-    tapHaptic();
-    acting.mutate(name, {
-      onSuccess: () => haptics.success(),
-      onError: () => toast({ title: t("mobile.blocks.actFailed"), icon: "x" }),
-    });
-  };
-  const openPlace = (to: BlockOpen) => {
-    tapHaptic();
-    const target = blockOpenPhone(to);
-    if (target?.kind === "outside") openLink(target.href);
-    else if (target?.kind === "app") {
-      const query = target.search ? `?${new URLSearchParams(target.search).toString()}` : "";
-      router.push(`${target.path}${query}` as never);
-    }
-  };
-  const time = sent
-    ? new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(
-        new Date(sent.at),
-      )
-    : "";
+  const time = sent ? formatSentTime(i18n.language, sent.at) : "";
 
   return (
     <View>
@@ -400,21 +477,8 @@ export function SpecBlock({
             setSized((now) => (now.key === sizeKey ? { key: sizeKey, height: next } : now));
           }}
         >
-          <Copy.Provider
-            value={{
-              accent: tones.mark,
-              accentInk: tones.markInk,
-              say,
-              said,
-              busy: reply.isPending,
-              agentName: agent?.name ?? "",
-              note,
-              act,
-              acting: acting.isPending,
-              open: openPlace,
-            }}
-          >
-            <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
+          <Copy.Provider value={copyValue}>
+            <CurrentUser.Provider value={currentUser}>
               <CopyCaption.Provider value={firstCopy}>
                 <BlockId.Provider value={blockIdentity}>
                   <Parts parts={view.parts} values={values} accent={accent} />
@@ -1405,6 +1469,7 @@ function RowCarousel({ parts, values, accent }: { parts: BlockViewPart[]; values
   const copy = useContext(Copy);
   const { width: winW } = usePane();
   const [at, setAt] = useState(0);
+  const atRef = useRef(0);
   const cardW = Math.max(220, Math.min(284, Math.round(winW - 92)));
   const step = cardW + 10;
 
@@ -1420,8 +1485,11 @@ function RowCarousel({ parts, values, accent }: { parts: BlockViewPart[]; values
         contentContainerStyle={styles.rowCarousel}
         scrollEventThrottle={32}
         onScroll={(e) => {
-          const next = Math.round(e.nativeEvent.contentOffset.x / step);
-          setAt(Math.max(0, Math.min(parts.length - 1, next)));
+          const next = Math.max(0, Math.min(parts.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+          if (next !== atRef.current) {
+            atRef.current = next;
+            setAt(next);
+          }
         }}
       >
         {parts.map((child) => (
@@ -1448,6 +1516,7 @@ function Slides({ part, values }: { part: Extract<BlockViewPart, { kind: "slides
   const copy = useContext(Copy);
   const caption = useContext(CopyCaption);
   const [at, setAt] = useState(0);
+  const atRef = useRef(0);
   const [open, setOpen] = useState<number | null>(null);
   const [mode, setMode] = useState<"studio" | "feed">("studio");
   const [feedAt, setFeedAt] = useState(0);
@@ -1517,7 +1586,16 @@ function Slides({ part, values }: { part: Extract<BlockViewPart, { kind: "slides
             style={styles.slidesScroll}
             contentContainerStyle={styles.slides}
             scrollEventThrottle={32}
-            onScroll={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / (SLIDE + 8)))}
+            onScroll={(e) => {
+              const next = Math.max(
+                0,
+                Math.min(part.items.length - 1, Math.round(e.nativeEvent.contentOffset.x / (SLIDE + 8))),
+              );
+              if (next !== atRef.current) {
+                atRef.current = next;
+                setAt(next);
+              }
+            }}
           >
             {part.items.map((x, i) => (
               <Opens
@@ -1946,19 +2024,121 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
   );
 }
 
+type VideoTemplateItem = Extract<BlockViewPart, { kind: "video_templates" }>["items"][number];
+const vtKeyExtractor = (item: VideoTemplateItem) => item.id;
+
 /**
  * Editing styles side by side, each with its moving preview in its own shape: tapping one sends the person's pick to
- * the agent. Picking is optional: the row under them leaves it to the agent or offers a reference video.
+ * the agent. Virtualized with a horizontal FlatList so only on-screen cards decode and play while the screen is live.
  */
 function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
   const { t } = useTranslation();
   const c = useColors();
   const copy = useContext(Copy);
+  const paused = useLivePaused();
+  const reducedMotion = useReducedMotion();
   const base = serverUrl().replace(/\/+$/, "");
+  const [visibleIds, setVisibleIds] = useState<ReadonlySet<string>>(() => {
+    const initial = new Set<string>();
+    for (const item of p.items.slice(0, 2)) initial.add(item.id);
+    return initial;
+  });
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ key?: string; isViewable?: boolean | null }> }) => {
+      setVisibleIds((prev) => {
+        const next = new Set<string>();
+        for (const token of viewableItems) {
+          if (token.isViewable && typeof token.key === "string") next.add(token.key);
+        }
+        if (next.size === prev.size) {
+          let same = true;
+          for (const id of next) {
+            if (!prev.has(id)) {
+              same = false;
+              break;
+            }
+          }
+          if (same) return prev;
+        }
+        return next;
+      });
+    },
+  ).current;
   const others = [
     ...(p.allowChoose ? [{ key: `${p.key}.choose`, label: p.words.choose, say: p.words.chooseSay }] : []),
     ...(p.allowReference ? [{ key: `${p.key}.reference`, label: p.words.reference, say: p.words.referenceSay }] : []),
   ];
+  const extraData = useMemo(
+    () => ({ visibleIds, paused, reducedMotion, said: copy.said, busy: copy.busy, accent: copy.accent, c }),
+    [visibleIds, paused, reducedMotion, copy.said, copy.busy, copy.accent, c],
+  );
+  const renderItem = useCallback(
+    ({ item }: { item: VideoTemplateItem }) => {
+      const key = `${p.key}.${item.id}`;
+      const said = copy.said.has(key);
+      const posterPath = videoTemplatePosterUrl(item.previewUrl);
+      const animatedUri = item.previewUrl.startsWith("http") ? item.previewUrl : `${base}${item.previewUrl}`;
+      const posterUri = posterPath.startsWith("http") ? posterPath : `${base}${posterPath}`;
+      const isVisible = visibleIds.has(item.id);
+      const shouldPlay = isVisible && !paused && !reducedMotion;
+      return (
+        <View
+          style={[
+            styles.vtCard,
+            item.aspect === "16:9" && styles.vtCardWide,
+            {
+              backgroundColor: c.sunken,
+              borderColor: item.recommended ? alpha(copy.accent, 0.7) : c.line2,
+            },
+          ]}
+        >
+          <View style={[styles.vtMedia, item.aspect === "16:9" && styles.vtMediaWide]}>
+            <Image
+              source={{ uri: isVisible && !reducedMotion ? animatedUri : posterUri }}
+              placeholder={{ uri: posterUri }}
+              placeholderContentFit="cover"
+              autoplay={shouldPlay}
+              recyclingKey={item.id}
+              cachePolicy="disk"
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              accessibilityLabel={item.name}
+            />
+            {item.recommended ? (
+              <View style={[styles.vtBadge, { backgroundColor: copy.accent }]}>
+                <Text variant="caption" style={[styles.bold, { color: "#0b0b0b" }]}>
+                  {p.words.recommended}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.vtBody}>
+            <Text variant="subhead" style={styles.bold}>
+              {item.name}
+            </Text>
+            {item.summary ? (
+              <Text variant="caption" tone="muted" numberOfLines={4}>
+                {item.summary}
+              </Text>
+            ) : null}
+            <View style={styles.vtFoot}>
+              <Button
+                variant={item.recommended && !said ? "primary" : "secondary"}
+                size="sm"
+                wide
+                label={said ? t("blocks.said") : p.words.use}
+                icon={said ? "check" : undefined}
+                disabled={said || copy.busy}
+                onPress={() => copy.say(key, item.say)}
+              />
+            </View>
+          </View>
+        </View>
+      );
+    },
+    [base, c.line2, c.sunken, copy, p.key, p.words.recommended, p.words.use, paused, reducedMotion, t, visibleIds],
+  );
   return (
     <View style={styles.vtWrap}>
       {p.label ? <Eyebrow text={p.label} /> : null}
@@ -1985,68 +2165,22 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
           })}
         </View>
       ) : null}
-      <ScrollView
+      <FlatList
         horizontal
+        data={p.items}
+        keyExtractor={vtKeyExtractor}
         showsHorizontalScrollIndicator={false}
         style={styles.slidesScroll}
         contentContainerStyle={styles.slides}
-      >
-        {p.items.map((item) => {
-          const key = `${p.key}.${item.id}`;
-          const said = copy.said.has(key);
-          const uri = item.previewUrl.startsWith("http") ? item.previewUrl : `${base}${item.previewUrl}`;
-          return (
-            <View
-              key={item.id}
-              style={[
-                styles.vtCard,
-                item.aspect === "16:9" && styles.vtCardWide,
-                {
-                  backgroundColor: c.sunken,
-                  borderColor: item.recommended ? alpha(copy.accent, 0.7) : c.line2,
-                },
-              ]}
-            >
-              <View style={[styles.vtMedia, item.aspect === "16:9" && styles.vtMediaWide]}>
-                <Image
-                  source={{ uri }}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
-                  accessibilityLabel={item.name}
-                />
-                {item.recommended ? (
-                  <View style={[styles.vtBadge, { backgroundColor: copy.accent }]}>
-                    <Text variant="caption" style={[styles.bold, { color: "#0b0b0b" }]}>
-                      {p.words.recommended}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={styles.vtBody}>
-                <Text variant="subhead" style={styles.bold}>
-                  {item.name}
-                </Text>
-                {item.summary ? (
-                  <Text variant="caption" tone="muted" numberOfLines={4}>
-                    {item.summary}
-                  </Text>
-                ) : null}
-                <View style={styles.vtFoot}>
-                  <Button
-                    variant={item.recommended && !said ? "primary" : "secondary"}
-                    size="sm"
-                    wide
-                    label={said ? t("blocks.said") : p.words.use}
-                    icon={said ? "check" : undefined}
-                    disabled={said || copy.busy}
-                    onPress={() => copy.say(key, item.say)}
-                  />
-                </View>
-              </View>
-            </View>
-          );
-        })}
-      </ScrollView>
+        windowSize={3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        removeClippedSubviews={Platform.OS === "android"}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
+        extraData={extraData}
+        renderItem={renderItem}
+      />
     </View>
   );
 }

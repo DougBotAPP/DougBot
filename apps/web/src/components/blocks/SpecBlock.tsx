@@ -17,6 +17,7 @@ import {
   type SlideEdit,
   splitMarked,
   splitSupport,
+  videoTemplatePosterUrl,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,6 +25,7 @@ import {
   type CSSProperties,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -181,6 +183,66 @@ export function SpecBlock({
     return () => ro.disconnect();
   }, []);
 
+  const actionsRef = useRef({ reply, acting, pipe, toast, navigate, orgId: org.id, version, blockKey, t });
+  actionsRef.current = { reply, acting, pipe, toast, navigate, orgId: org.id, version, blockKey, t };
+
+  const say: SayFn = useCallback(async (key, text, label, approves, openingIndex) => {
+    const current = actionsRef.current;
+    if (current.reply.isPending || saying.current) return;
+    saying.current = true;
+    try {
+      // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
+      // message starts already reads that the panel has the next step. The message goes either way.
+      if (current.pipe.applicable && (approves ?? isApprovalAction(label ?? "", text)))
+        await current.pipe.approve(label ?? "", text, key);
+    } finally {
+      saying.current = false;
+    }
+    actionsRef.current.reply.mutate(
+      {
+        text,
+        clientId: crypto.randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version: current.version, index: openingIndex },
+      },
+      {
+        onSuccess: () => {
+          setSaid((prev) => {
+            const next = new Set(prev).add(key);
+            keptOf(current.blockKey).said = next;
+            return next;
+          });
+        },
+        onError: () => actionsRef.current.toast.show(actionsRef.current.t("blocks.sendFailed"), "error"),
+      },
+    );
+  }, []);
+
+  const act = useCallback((name: string) => {
+    const current = actionsRef.current;
+    if (current.acting.isPending) return;
+    current.acting.mutate(name, {
+      onError: () => actionsRef.current.toast.show(actionsRef.current.t("blocks.actFailed"), "error"),
+    });
+  }, []);
+
+  const openPlace = useCallback((to: BlockOpen) => {
+    const current = actionsRef.current;
+    const target = blockOpenWeb(current.orgId, to);
+    if (target?.kind === "outside") window.open(target.href, "_blank", "noopener,noreferrer");
+    else if (target?.kind === "app")
+      void current.navigate({ to: target.path, ...(target.search ? { search: target.search } : {}) });
+  }, []);
+
+  const busyAct = acting.isPending ? (acting.variables ?? null) : null;
+  const userId = me?.user?.id;
+  const userName = me?.user?.name;
+  const currentUser = useMemo(
+    () => (userId !== undefined && userName !== undefined ? { id: userId, name: userName } : null),
+    [userId, userName],
+  );
+  const sayValue = useMemo(() => ({ say, said, busy: reply.isPending }), [say, said, reply.isPending]);
+  const actsValue = useMemo(() => ({ act, busy: busyAct, open: openPlace }), [act, busyAct, openPlace]);
+
   if (!compiled || !view) {
     return (
       <div className="live-block__broken">
@@ -217,45 +279,6 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves, openingIndex) => {
-    if (reply.isPending || saying.current) return;
-    saying.current = true;
-    try {
-      // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
-      // message starts already reads that the panel has the next step. The message goes either way.
-      if (pipe.applicable && (approves ?? isApprovalAction(label ?? "", text)))
-        await pipe.approve(label ?? "", text, key);
-    } finally {
-      saying.current = false;
-    }
-    reply.mutate(
-      {
-        text,
-        clientId: crypto.randomUUID(),
-        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
-      },
-      {
-        onSuccess: () => {
-          const next = new Set(said).add(key);
-          keptOf(blockKey).said = next;
-          setSaid(next);
-        },
-        onError: () => toast.show(t("blocks.sendFailed"), "error"),
-      },
-    );
-  };
-
-  const act = (name: string) => {
-    if (acting.isPending) return;
-    acting.mutate(name, { onError: () => toast.show(t("blocks.actFailed"), "error") });
-  };
-  const openPlace = (to: BlockOpen) => {
-    const target = blockOpenWeb(org.id, to);
-    if (target?.kind === "outside") window.open(target.href, "_blank", "noopener,noreferrer");
-    else if (target?.kind === "app")
-      void navigate({ to: target.path, ...(target.search ? { search: target.search } : {}) });
-  };
-  const busyAct = acting.isPending ? (acting.variables ?? null) : null;
 
   return (
     <ChartAccent.Provider value={chartColorOf(agent)}>
@@ -272,9 +295,9 @@ export function SpecBlock({
           data-fresh="true"
           style={{ "--block-accent": tones.fill, "--block-accent-ink": tones.stroke } as CSSProperties}
         >
-          <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
-            <Say.Provider value={{ say, said, busy: reply.isPending }}>
-              <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
+          <CurrentUser.Provider value={currentUser}>
+            <Say.Provider value={sayValue}>
+              <Acts.Provider value={actsValue}>
                 <CopyCaption.Provider value={firstCopy}>
                   <BlockId.Provider value={blockIdentity}>
                     <Parts parts={view.parts} values={values} />
@@ -809,12 +832,35 @@ function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "co
   return null;
 }
 
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return reduced;
+}
+
 /**
- * Editing styles side by side, each with its moving preview: "Usar estilo" answers the agent with the style's name and
- * id. Picking is optional, so the row under them leaves it to the agent or offers a reference video instead.
+ * Editing styles side by side, each resting on a static first-frame poster and animating on hover, keyboard focus or
+ * touch (never under `prefers-reduced-motion: reduce`): "Usar estilo" answers the agent with the style's name and id.
+ * Picking is optional, so the row under them leaves it to the agent or offers a reference video instead.
  */
 function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
   const speak = useContext(Say);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const lastTouchAt = useRef(0);
   const others = [
     ...(p.allowChoose
       ? [{ key: `${p.key}.choose`, icon: "sparkle" as const, label: p.words.choose, say: p.words.chooseSay }]
@@ -849,15 +895,38 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
         {p.items.map((item) => {
           const key = `${p.key}.${item.id}`;
           const said = speak.said.has(key);
+          const posterUrl = videoTemplatePosterUrl(item.previewUrl);
+          const animate = !reducedMotion && activeId === item.id;
           return (
             <li
               key={item.id}
               className="sb-vt__card"
               data-aspect={item.aspect}
               data-recommended={item.recommended || undefined}
+              onMouseEnter={() => {
+                if (Date.now() - lastTouchAt.current > 400) setActiveId(item.id);
+              }}
+              onMouseLeave={() => setActiveId((cur) => (cur === item.id ? null : cur))}
+              onFocus={() => setActiveId(item.id)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setActiveId((cur) => (cur === item.id ? null : cur));
+                }
+              }}
+              onTouchStart={(e) => {
+                if ((e.target as HTMLElement | null)?.closest?.("button")) return;
+                lastTouchAt.current = Date.now();
+                setActiveId((cur) => (cur === item.id ? null : item.id));
+              }}
             >
               <div className="sb-vt__media">
-                <img className="sb-vt__gif" src={item.previewUrl} alt={item.name} loading="lazy" decoding="async" />
+                <img
+                  className="sb-vt__gif"
+                  src={animate ? item.previewUrl : posterUrl}
+                  alt={item.name}
+                  loading="lazy"
+                  decoding="async"
+                />
                 {item.recommended && <span className="sb-vt__pill">{p.words.recommended}</span>}
               </div>
               <div className="sb-vt__body">
