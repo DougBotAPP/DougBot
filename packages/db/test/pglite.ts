@@ -17,6 +17,7 @@ import {
   migrationsFolder,
   serializeDates,
 } from "../src/client";
+import { enableAutoPrepare, isPrepareDisabled } from "../src/pg-prepare";
 import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
@@ -181,7 +182,15 @@ async function createOnServer(serverUrl: string) {
 function connect(serverUrl: string, name: string) {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
-  const client = postgres(url.toString(), { max: 5, onnotice: () => {}, connection: { jit: "off" } });
+  const fullUrl = url.toString();
+  const disablePrepare = isPrepareDisabled(fullUrl);
+  const client = postgres(fullUrl, {
+    max: 5,
+    onnotice: () => {},
+    ...(disablePrepare ? { prepare: false } : {}),
+    connection: { jit: "off" },
+  });
+  enableAutoPrepare(client, { url: fullUrl });
   const db = drizzlePostgres(client, { schema, casing: "snake_case", logger: testLogger });
   serializeDates(client);
   return { client, db };
