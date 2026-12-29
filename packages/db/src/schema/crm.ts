@@ -59,5 +59,11 @@ export const crmContacts = pgTable(
     index("crm_contacts_company").on(t.orgId, t.companyId),
     index("crm_contacts_phone").on(t.orgId, t.phone),
     index("crm_contacts_whatsapp_jid").on(t.orgId, t.whatsappJid),
+    index("crm_contacts_org_phone10_idx")
+      .on(t.orgId, sql`right(regexp_replace(${t.phone}, '\\D', '', 'g'), 10)`)
+      .where(sql`${t.phone} IS NOT NULL AND ${t.archivedAt} IS NULL`),
+    index("crm_contacts_org_whatsapp_jid_lower_idx")
+      .on(t.orgId, sql`lower(${t.whatsappJid})`)
+      .where(sql`${t.whatsappJid} IS NOT NULL AND ${t.archivedAt} IS NULL`),
   ],
 );

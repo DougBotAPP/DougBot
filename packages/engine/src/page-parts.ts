@@ -139,9 +139,15 @@ function fitting(lines: string[], from: number, end: number, room: number): numb
   return i - from;
 }
 
+const LINE_SINGLE = /^L?(\d+)$/i;
+const LINE_SEP = /^L?(\d+)\s*(?:[-–—:]|to|até|a)\s*L?(\d+)?$/i;
+const LINE_PAIR = /^L?(\d+)(?:\s+L?|L)(\d+)$/i;
+
 /** "120-180", "120–180", "120" or "120-": the lines asked, inside the page. */
 function lineRange(asked: string, total: number): { from: number; to: number } | null {
-  const m = /^\s*L?(\d+)\s*(?:[-–—:]|to|até|a)?\s*L?(\d+)?\s*$/i.exec(asked);
+  const s = asked.trim();
+  if (!s) return null;
+  const m = LINE_SINGLE.exec(s) ?? LINE_SEP.exec(s) ?? LINE_PAIR.exec(s);
   if (!m) return null;
   const from = Math.max(1, Number(m[1]));
   const to = Math.min(total, m[2] ? Number(m[2]) : total);
@@ -215,7 +221,29 @@ function sayingAll(folded: string[], phrase: string): Hits {
 }
 
 /** What separates one alternative of a search from the next: "price, cost", "price | cost", "price or cost". */
-const OR = /\s*(?:[;|\n]|,(?!\d)|\s(?:or|ou)\s)\s*/i;
+const OR = /(?:[;|\n]|,(?!\d)|(?<=\s)(?:or|ou)(?=\s))/i;
+
+const isAsciiWord = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+/** Equivalent to `p.replace(/^\W*["“'«]|["”'»]\W*$/gu, "")` in linear time. */
+function stripOuterQuotes(raw: string): string {
+  let start = 0;
+  let lastOpen = -1;
+  while (start < raw.length && !isAsciiWord(raw.charCodeAt(start))) {
+    const ch = raw[start];
+    if (ch === '"' || ch === "“" || ch === "'" || ch === "«") lastOpen = start;
+    start++;
+  }
+  const afterLead = lastOpen >= 0 ? raw.slice(lastOpen + 1) : raw;
+  let end = afterLead.length;
+  let firstClose = -1;
+  while (end > 0 && !isAsciiWord(afterLead.charCodeAt(end - 1))) {
+    end--;
+    const ch = afterLead[end];
+    if (ch === '"' || ch === "”" || ch === "'" || ch === "»") firstClose = end;
+  }
+  return firstClose >= 0 ? afterLead.slice(0, firstClose) : afterLead;
+}
 
 /**
  * What a `find` matches: its words as written, else each of its alternatives, a phrase or its words on one line in any
@@ -227,9 +255,7 @@ function findLines(folded: string[], find: string): { hits: Hits; said: string }
     const exact = saying(folded, text, phrase);
     return exact.size > 0 ? exact : sayingAll(folded, phrase);
   };
-  const parts = [...new Set(find.split(OR).map((p) => fold(p.replace(/^\W*["“'«]|["”'»]\W*$/gu, ""))))].filter(
-    (p) => p.length > 1,
-  );
+  const parts = [...new Set(find.split(OR).map((p) => fold(stripOuterQuotes(p.trim()))))].filter((p) => p.length > 1);
   const whole = saying(folded, text, fold(find));
   if (whole.size > 0 || parts.length === 0) return { hits: whole, said: `"${find.trim()}"` };
   const each = parts.map((phrase) => ({ phrase, hits: match(phrase) }));

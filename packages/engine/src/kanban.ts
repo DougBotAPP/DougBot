@@ -36,7 +36,7 @@ import {
   requireBoardManageAccess,
   visibleBoardIdsFor,
 } from "./kanban-access";
-import { fireKanbanCardCreated, fireKanbanCardUpdated } from "./kanban-events";
+import { fireKanbanCardCreated, fireKanbanCardsCreated, fireKanbanCardUpdated } from "./kanban-events";
 import { notifyKanbanCardAssigned, notifyKanbanCardComment } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 
@@ -416,14 +416,12 @@ async function cleanLinks(db: Database, orgId: string, links: KanbanCardLink[]):
 const own = <T>(record: Record<string, T> | undefined, key: string) =>
   record && Object.hasOwn(record, key) ? record[key] : undefined;
 
-/** Validate and normalize `patch.values` against `boardFields`, returning the merged card values object. */
-export async function validateCardValues(
-  db: Database,
-  orgId: string,
+/** Pure synchronous validation of `patchValues` against `boardFields`, returning referenced member/contact ids. */
+function parseCardValues(
   boardFields: readonly KanbanFieldDef[],
   patchValues: Record<string, unknown>,
   existingValues: KanbanCardValues = {},
-): Promise<KanbanCardValues> {
+): { values: KanbanCardValues; personIds: string[]; contactIds: string[] } {
   const byId = new Map(boardFields.map((f) => [f.id, f]));
   const result: KanbanCardValues = Object.assign(Object.create(null), existingValues);
   const personIdsToCheck: string[] = [];
@@ -565,6 +563,24 @@ export async function validateCardValues(
     }
   }
 
+  // Drizzle inspects the prototype of a column value. Spread defines own keys even for __proto__.
+  return { values: { ...result }, personIds: personIdsToCheck, contactIds: contactIdsToCheck };
+}
+
+/** Validate and normalize `patch.values` against `boardFields`, returning the merged card values object. */
+export async function validateCardValues(
+  db: Database,
+  orgId: string,
+  boardFields: readonly KanbanFieldDef[],
+  patchValues: Record<string, unknown>,
+  existingValues: KanbanCardValues = {},
+): Promise<KanbanCardValues> {
+  const {
+    values,
+    personIds: personIdsToCheck,
+    contactIds: contactIdsToCheck,
+  } = parseCardValues(boardFields, patchValues, existingValues);
+
   if (personIdsToCheck.length > 0) {
     const unique = [...new Set(personIdsToCheck)];
     const rows = await db
@@ -589,8 +605,7 @@ export async function validateCardValues(
     }
   }
 
-  // Drizzle inspects the prototype of a column value. Spread defines own keys even for __proto__.
-  return { ...result };
+  return values;
 }
 
 async function resolveCardRelations(
@@ -1899,71 +1914,238 @@ export async function importBoardCsv(
   if (!defaultList) throw new ValidationError("Target list not found on this board", "kanban.list");
 
   const { rows } = parseCsvRecords(input.csv, { maxRows: KANBAN_LIMITS.csvRows });
-  const listByName = new Map(lists.map((l) => [l.name.trim().toLowerCase(), l.id]));
-  const fieldByName = new Map((board.fields ?? []).map((f) => [f.name.trim().toLowerCase(), f]));
-  const mapCol = (row: Record<string, string>, canonical: string): string => {
-    const mapped = own(input.mapping, canonical);
-    if (mapped && Object.hasOwn(row, mapped)) return row[mapped] ?? "";
-    for (const [k, v] of Object.entries(row)) {
-      if (k.trim().toLowerCase() === canonical) return v;
-    }
-    return "";
-  };
+  if (rows.length === 0) return { created: 0, errors: [] };
 
-  let created = 0;
+  const listByName = new Map(lists.map((l) => [l.name.trim().toLowerCase(), l.id]));
+  const listById = new Map(lists.map((l) => [l.id, l]));
+  const boardFields = board.fields ?? [];
+  const fieldById = new Map(boardFields.map((f) => [f.id, f]));
+  const fieldByName = new Map(boardFields.map((f) => [f.name.trim().toLowerCase(), f]));
+
+  interface StagedCard {
+    row: number;
+    listId: string;
+    title: string;
+    description: string;
+    due: string | null;
+    done: boolean;
+    values: KanbanCardValues;
+    personIds: string[];
+    contactIds: string[];
+  }
+
+  const staged: StagedCard[] = [];
+  const allPersonIds = new Set<string>();
+  const allContactIds = new Set<string>();
   const errors: { row: number; message: string }[] = [];
+
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i]!;
     try {
-      const rawTitle = mapCol(r, "title") || mapCol(r, "título") || mapCol(r, "nome") || mapCol(r, "name");
+      const lowerRow = new Map<string, string>();
+      for (const [k, v] of Object.entries(r)) {
+        const lk = k.trim().toLowerCase();
+        if (!lowerRow.has(lk)) lowerRow.set(lk, v);
+      }
+      const mapCol = (canonical: string): string => {
+        const mapped = own(input.mapping, canonical);
+        if (mapped && Object.hasOwn(r, mapped)) return r[mapped] ?? "";
+        return lowerRow.get(canonical) ?? "";
+      };
+
+      const rawTitle = mapCol("title") || mapCol("título") || mapCol("nome") || mapCol("name");
       if (!rawTitle.trim()) throw new ValidationError("Missing card title", "kanban.name");
-      const listName = (
-        mapCol(r, "list") ||
-        mapCol(r, "stage") ||
-        mapCol(r, "lista") ||
-        mapCol(r, "etapa")
-      ).toLowerCase();
+      const title = oneLine(rawTitle.replace(/^'([=+\-@\t\r])/, "$1"), KANBAN_LIMITS.title, "card");
+
+      const listName = (mapCol("list") || mapCol("stage") || mapCol("lista") || mapCol("etapa")).toLowerCase();
       const targetListId = (listName && listByName.get(listName)) || defaultList.id;
-      const description = mapCol(r, "description") || mapCol(r, "descrição");
-      const dueRaw = mapCol(r, "due") || mapCol(r, "prazo");
-      const doneRaw = (mapCol(r, "done") || mapCol(r, "concluído")).toLowerCase();
+      const description = longText(mapCol("description") || mapCol("descrição"), KANBAN_LIMITS.description);
+      const dueRaw = mapCol("due") || mapCol("prazo");
+      const due = dueRaw ? cleanDue(dueRaw) : null;
+      const doneRaw = (mapCol("done") || mapCol("concluído")).toLowerCase();
       const done = doneRaw === "true" || doneRaw === "1" || doneRaw === "sim" || doneRaw === "yes";
 
-      const values: Record<string, unknown> = Object.create(null);
+      const rawValues: Record<string, unknown> = Object.create(null);
+      let hasValues = false;
       for (const [header, val] of Object.entries(r)) {
         const cleanVal = val.replace(/^'([=+\-@\t\r])/, "$1").trim();
         if (!cleanVal) continue;
         const fieldKey = own(input.mapping, header) ?? header;
-        const def =
-          (board.fields ?? []).find((f) => f.id === fieldKey) ?? fieldByName.get(fieldKey.trim().toLowerCase());
+        const def = fieldById.get(fieldKey) ?? fieldByName.get(fieldKey.trim().toLowerCase());
         if (!def) continue;
         if (def.type === "currency" || def.type === "number") {
           const num = Number(cleanVal.replace(/[^\d.,-]/g, "").replace(",", "."));
-          if (!Number.isNaN(num)) values[def.id] = num;
+          if (!Number.isNaN(num)) {
+            rawValues[def.id] = num;
+            hasValues = true;
+          }
         } else if (def.type === "checkbox") {
-          values[def.id] = ["true", "1", "sim", "yes"].includes(cleanVal.toLowerCase());
+          rawValues[def.id] = ["true", "1", "sim", "yes"].includes(cleanVal.toLowerCase());
+          hasValues = true;
         } else if (def.type === "multi_select") {
-          values[def.id] = cleanVal
+          rawValues[def.id] = cleanVal
             .split(/[;,]/)
             .map((s) => s.trim())
             .filter(Boolean);
+          hasValues = true;
         } else {
-          values[def.id] = cleanVal;
+          rawValues[def.id] = cleanVal;
+          hasValues = true;
         }
       }
 
-      await createCard(deps, actor, orgId, board.id, {
+      const parsed = hasValues
+        ? parseCardValues(boardFields, rawValues, {})
+        : { values: {}, personIds: [], contactIds: [] };
+      for (const id of parsed.personIds) allPersonIds.add(id);
+      for (const id of parsed.contactIds) allContactIds.add(id);
+
+      staged.push({
+        row: i + 1,
         listId: targetListId,
-        title: rawTitle.replace(/^'([=+\-@\t\r])/, "$1"),
+        title,
         description,
-        ...(dueRaw ? { due: dueRaw } : {}),
+        due,
         done,
-        ...(Object.keys(values).length > 0 ? { values } : {}),
+        values: parsed.values,
+        personIds: parsed.personIds,
+        contactIds: parsed.contactIds,
       });
-      created++;
     } catch (err) {
       errors.push({ row: i + 1, message: err instanceof Error ? err.message : "Invalid row" });
     }
   }
-  return { created, errors };
+
+  let valid = staged;
+  if (allPersonIds.size > 0 || allContactIds.size > 0) {
+    const [okPeopleRows, okContactRows] = await Promise.all([
+      allPersonIds.size > 0
+        ? db
+            .select({ userId: organizationMembers.userId })
+            .from(organizationMembers)
+            .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, [...allPersonIds])))
+        : Promise.resolve([]),
+      allContactIds.size > 0
+        ? db
+            .select({ id: crmContacts.id })
+            .from(crmContacts)
+            .where(and(eq(crmContacts.orgId, orgId), inArray(crmContacts.id, [...allContactIds])))
+        : Promise.resolve([]),
+    ]);
+    const okPeople = new Set(okPeopleRows.map((p) => p.userId));
+    const okContacts = new Set(okContactRows.map((c) => c.id));
+    valid = [];
+    for (const item of staged) {
+      if (item.personIds.some((id) => !okPeople.has(id))) {
+        errors.push({ row: item.row, message: "Person field references non-member user" });
+        continue;
+      }
+      if (item.contactIds.some((id) => !okContacts.has(id))) {
+        errors.push({ row: item.row, message: "Contact field references unknown CRM contact" });
+        continue;
+      }
+      valid.push(item);
+    }
+  }
+
+  if (valid.length === 0) {
+    errors.sort((a, b) => a.row - b.row);
+    return { created: 0, errors };
+  }
+
+  const author = authorOf(actor);
+  const now = new Date();
+  const insertedCards = await db.transaction(async (tx) => {
+    const [lockedBoard] = await tx
+      .update(kanbanBoards)
+      .set({ updatedAt: now })
+      .where(and(eq(kanbanBoards.orgId, orgId), eq(kanbanBoards.id, board.id)))
+      .returning();
+    if (!lockedBoard) throw new NotFoundError("Board not found", "kanban.not_found");
+    await requireBoardAccess(tx, actor, lockedBoard);
+
+    const listStats = await tx
+      .select({
+        listId: kanbanCards.listId,
+        count: sql<number>`count(*)::int`,
+        maxPos: sql<number | null>`max(${kanbanCards.position})::int`,
+      })
+      .from(kanbanCards)
+      .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.boardId, lockedBoard.id)))
+      .groupBy(kanbanCards.listId);
+
+    const currentTotal = listStats.reduce((sum, s) => sum + Number(s.count ?? 0), 0);
+    const room = Math.max(0, KANBAN_LIMITS.cards - currentTotal);
+    const accepted = valid.slice(0, room);
+    for (const overflow of valid.slice(room)) {
+      errors.push({ row: overflow.row, message: "This board has too many cards" });
+    }
+    if (accepted.length === 0) return [];
+
+    const nextPos = new Map<string, number>();
+    for (const s of listStats) {
+      nextPos.set(s.listId, s.maxPos === null ? 0 : Number(s.maxPos) + 1);
+    }
+
+    const cardRows: (typeof kanbanCards.$inferInsert & { id: string })[] = [];
+    const activityRows: (typeof kanbanCardActivity.$inferInsert)[] = [];
+
+    for (const item of accepted) {
+      const id = newId();
+      const position = nextPos.get(item.listId) ?? 0;
+      nextPos.set(item.listId, position + 1);
+      const list = listById.get(item.listId);
+      cardRows.push({
+        id,
+        orgId,
+        boardId: lockedBoard.id,
+        listId: item.listId,
+        position,
+        title: item.title,
+        description: item.description,
+        due: item.due,
+        done: item.done,
+        values: item.values,
+        stageEnteredAt: now,
+        archivedAt: null,
+        createdByType: author.type,
+        createdById: author.id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      activityRows.push({
+        orgId,
+        boardId: lockedBoard.id,
+        cardId: id,
+        actorType: author.type,
+        actorId: author.id,
+        kind: "created",
+        diff: { listId: item.listId, listName: list?.name ?? "", stageKind: list?.stageKind ?? null },
+        createdAt: now,
+      });
+    }
+
+    for (let offset = 0; offset < cardRows.length; offset += 500) {
+      await tx.insert(kanbanCards).values(cardRows.slice(offset, offset + 500));
+    }
+    for (let offset = 0; offset < activityRows.length; offset += 500) {
+      await tx.insert(kanbanCardActivity).values(activityRows.slice(offset, offset + 500));
+    }
+
+    return cardRows.map((c) => ({
+      id: c.id,
+      boardId: c.boardId,
+      listId: c.listId,
+      title: c.title,
+      due: c.due ?? null,
+    }));
+  });
+
+  if (insertedCards.length > 0) {
+    await publishListChanged(deps.pubsub, orgId, "kanban");
+    await fireKanbanCardsCreated(deps, actor, orgId, insertedCards);
+  }
+
+  errors.sort((a, b) => a.row - b.row);
+  return { created: insertedCards.length, errors };
 }

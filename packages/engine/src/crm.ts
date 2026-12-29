@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNotNull, isNull, ne, or, type SQL, schema, sql } from "@dougbot/db";
 import type {
   CrmCompanyDetail as CrmCompanyDetailView,
   CreateCrmCompanyInput as CrmCompanyInput,
@@ -15,7 +15,7 @@ import type {
   UpdateCrmCompanyInput,
   UpdateCrmContactInput,
 } from "@dougbot/tokens/crm";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
@@ -150,19 +150,17 @@ function cleanValuesMap(values: Record<string, unknown> | undefined): Record<str
   return out;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function phoneDigits(raw: string | null | undefined): string {
   return (raw ?? "").replace(/\D/g, "");
 }
 
-function phonesMatch(a: string | null | undefined, b: string | null | undefined): boolean {
-  const da = phoneDigits(a);
-  const db = phoneDigits(b);
-  if (da.length < 6 || db.length < 6) return false;
-  if (da === db) return true;
-  if (da.length >= 10 && db.length >= 10) {
-    return da.slice(-10) === db.slice(-10);
-  }
-  return false;
+/** Normalized phone key matching `right(regexp_replace(phone, '\D', '', 'g'), 10)` for >= 6 digits. */
+function phoneKeyOf(raw: string | null | undefined): string | null {
+  const digits = phoneDigits(raw);
+  if (digits.length < 6) return null;
+  return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
 async function mayRead(db: Database, actor: CrmActor, orgId: string) {
@@ -502,21 +500,39 @@ export async function findDuplicateContacts(
   await mayRead(db, actor, orgId);
   const email = cleanEmail(match.email);
   const jid = cleanJid(match.whatsappJid);
-  const digits = phoneDigits(match.phone);
-  if (!email && !jid && digits.length < 6) return [];
+  const phoneKey = phoneKeyOf(match.phone);
+  if (!email && !jid && !phoneKey) return [];
+
+  const matchers: SQL[] = [];
+  if (email) {
+    matchers.push(and(isNotNull(crmContacts.email), sql`lower(${crmContacts.email}) = ${email}`) as SQL);
+  }
+  if (jid) {
+    matchers.push(and(isNotNull(crmContacts.whatsappJid), sql`lower(${crmContacts.whatsappJid}) = ${jid}`) as SQL);
+  }
+  if (phoneKey) {
+    matchers.push(
+      and(
+        isNotNull(crmContacts.phone),
+        sql`right(regexp_replace(${crmContacts.phone}, '\\D', '', 'g'), 10) = ${phoneKey}`,
+      ) as SQL,
+    );
+  }
+
+  const conditions: SQL[] = [
+    eq(crmContacts.orgId, orgId),
+    isNull(crmContacts.archivedAt),
+    matchers.length === 1 ? (matchers[0] as SQL) : (or(...matchers) as SQL),
+  ];
+  if (match.excludeId && UUID_RE.test(match.excludeId)) {
+    conditions.push(ne(crmContacts.id, match.excludeId));
+  }
 
   const rows = await db
     .select()
     .from(crmContacts)
-    .where(and(eq(crmContacts.orgId, orgId), isNull(crmContacts.archivedAt)));
-
-  const matched = rows.filter((r) => {
-    if (match.excludeId && r.id === match.excludeId) return false;
-    if (email && r.email && r.email.toLowerCase() === email) return true;
-    if (jid && r.whatsappJid && r.whatsappJid.toLowerCase() === jid) return true;
-    if (digits.length >= 6 && phonesMatch(r.phone, digits)) return true;
-    return false;
-  });
+    .where(and(...conditions));
+  const matched = match.excludeId ? rows.filter((r) => r.id !== match.excludeId) : rows;
 
   const companyIds = [...new Set(matched.flatMap((c) => (c.companyId ? [c.companyId] : [])))];
   const companyMap = new Map<string, string>();
@@ -1000,63 +1016,233 @@ export async function importCrmContactsCsv(
   await mayChange(db, actor, orgId);
   const { rows } = parseCsvRecords(input.csv, { maxRows: CRM_LIMITS.csvRows });
   const dedupe: CrmDedupeMode = input.dedupe ?? "merge";
+  if (rows.length === 0) return { created: 0, merged: 0, skipped: 0, errors: [] };
 
-  const existingCompanies = await db
-    .select()
-    .from(crmCompanies)
-    .where(and(eq(crmCompanies.orgId, orgId), isNull(crmCompanies.archivedAt)));
-  const companyByName = new Map(existingCompanies.map((c) => [c.name.trim().toLowerCase(), c.id]));
+  const [allCompanies, allContacts] = await Promise.all([
+    db
+      .select({ id: crmCompanies.id, name: crmCompanies.name, archivedAt: crmCompanies.archivedAt })
+      .from(crmCompanies)
+      .where(eq(crmCompanies.orgId, orgId)),
+    db
+      .select({
+        id: crmContacts.id,
+        companyId: crmContacts.companyId,
+        email: crmContacts.email,
+        phone: crmContacts.phone,
+        whatsappJid: crmContacts.whatsappJid,
+        role: crmContacts.role,
+        source: crmContacts.source,
+        tags: crmContacts.tags,
+        archivedAt: crmContacts.archivedAt,
+      })
+      .from(crmContacts)
+      .where(eq(crmContacts.orgId, orgId)),
+  ]);
 
-  const col = (r: Record<string, string>, names: readonly string[]): string => {
-    for (const n of names) {
-      for (const [k, v] of Object.entries(r)) {
-        if (k.trim().toLowerCase() === n) return v.replace(/^'([=+\-@\t\r])/, "$1").trim();
-      }
+  let totalCompanies = allCompanies.length;
+  let totalContacts = allContacts.length;
+
+  const companyByName = new Map<string, string>();
+  for (const c of allCompanies) {
+    if (!c.archivedAt) companyByName.set(c.name.trim().toLowerCase(), c.id);
+  }
+
+  interface TrackedContact {
+    id: string;
+    companyId: string | null;
+    email: string | null;
+    phone: string | null;
+    whatsappJid: string | null;
+    role: string | null;
+    source: string | null;
+    tags: string[];
+    isNew: boolean;
+  }
+
+  const byEmail = new Map<string, TrackedContact>();
+  const byJid = new Map<string, TrackedContact>();
+  const byPhone = new Map<string, TrackedContact>();
+  const registerLookup = (ct: TrackedContact) => {
+    if (ct.email) {
+      const k = ct.email.toLowerCase();
+      if (!byEmail.has(k)) byEmail.set(k, ct);
     }
-    return "";
+    if (ct.whatsappJid) {
+      const k = ct.whatsappJid.toLowerCase();
+      if (!byJid.has(k)) byJid.set(k, ct);
+    }
+    const pk = phoneKeyOf(ct.phone);
+    if (pk && !byPhone.has(pk)) byPhone.set(pk, ct);
   };
+
+  for (const c of allContacts) {
+    if (c.archivedAt) continue;
+    registerLookup({
+      id: c.id,
+      companyId: c.companyId ?? null,
+      email: c.email ?? null,
+      phone: c.phone ?? null,
+      whatsappJid: c.whatsappJid ?? null,
+      role: c.role ?? null,
+      source: c.source ?? null,
+      tags: [...(c.tags ?? [])],
+      isNew: false,
+    });
+  }
+
+  const newCompanies: (typeof crmCompanies.$inferInsert)[] = [];
+  const newContacts: { row: typeof crmContacts.$inferInsert; tracked: TrackedContact }[] = [];
+  const mergedById = new Map<string, TrackedContact>();
+  const auditEntries: { action: string; target: { type: string; id: string }; details: Record<string, unknown> }[] = [];
 
   let created = 0;
   let merged = 0;
   let skipped = 0;
   const errors: { row: number; message: string }[] = [];
+  const now = new Date();
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i]!;
     try {
-      const name = col(r, ["name", "nome"]);
-      if (!name) throw new ValidationError("Missing contact name", "crm.name");
-      const companyName = col(r, ["company", "empresa"]);
-      let companyId: string | undefined;
-      if (companyName) {
-        const key = companyName.toLowerCase();
-        companyId = companyByName.get(key);
-        if (!companyId) {
-          const co = await createCrmCompany(deps, actor, orgId, { name: companyName });
-          companyId = co.id;
-          companyByName.set(key, co.id);
-        }
+      const lower = new Map<string, string>();
+      for (const [k, v] of Object.entries(r)) {
+        const lk = k.trim().toLowerCase();
+        if (!lower.has(lk)) lower.set(lk, v);
       }
-      const tagsRaw = col(r, ["tags", "etiquetas"]);
+      const col = (names: readonly string[]): string => {
+        for (const n of names) {
+          const v = lower.get(n);
+          if (v !== undefined) return v.replace(/^'([=+\-@\t\r])/, "$1").trim();
+        }
+        return "";
+      };
+
+      const rawName = col(["name", "nome"]);
+      if (!rawName) throw new ValidationError("Missing contact name", "crm.name");
+      const name = oneLine(rawName, CRM_LIMITS.name, "contact");
+
+      const email = cleanEmail(col(["email", "e-mail"]) || null);
+      const phone = cleanPhone(col(["phone", "telefone", "celular"]) || null);
+      const whatsappJid = cleanJid(col(["whatsapp jid", "whatsapp", "jid"]) || null);
+      const role = optionalLine(col(["role", "cargo"]) || null, CRM_LIMITS.role);
+      const source = optionalLine(col(["source", "origem"]) || null, CRM_LIMITS.source);
+      const tagsRaw = col(["tags", "etiquetas"]);
       const tags = tagsRaw
         ? tagsRaw
             .split(/[;,]/)
             .map((t) => t.trim())
             .filter(Boolean)
         : [];
-      const res = await createCrmContact(deps, actor, orgId, {
-        name,
+
+      if (totalContacts >= CRM_LIMITS.contacts) {
+        throw new ValidationError("This workspace has too many CRM contacts", "crm.limit");
+      }
+
+      const phoneKey = phoneKeyOf(phone);
+      const existing =
+        dedupe !== "allow"
+          ? ((email ? byEmail.get(email) : undefined) ??
+            (whatsappJid ? byJid.get(whatsappJid) : undefined) ??
+            (phoneKey ? byPhone.get(phoneKey) : undefined))
+          : undefined;
+
+      if (existing && dedupe === "error") {
+        skipped++;
+        continue;
+      }
+
+      const companyName = col(["company", "empresa"]);
+      let companyId: string | null = null;
+      if (companyName) {
+        const cleanCoName = oneLine(companyName, CRM_LIMITS.name, "company");
+        const rawKey = companyName.toLowerCase();
+        const normKey = cleanCoName.toLowerCase();
+        const foundCo = companyByName.get(rawKey) ?? companyByName.get(normKey);
+        if (foundCo) {
+          companyId = foundCo;
+        } else {
+          if (totalCompanies >= CRM_LIMITS.companies) {
+            throw new ValidationError("This workspace has too many CRM companies", "crm.limit");
+          }
+          const newCoId = Bun.randomUUIDv7();
+          totalCompanies++;
+          companyByName.set(rawKey, newCoId);
+          companyByName.set(normKey, newCoId);
+          newCompanies.push({
+            id: newCoId,
+            orgId,
+            name: cleanCoName,
+            domain: null,
+            segment: null,
+            notes: "",
+            values: {},
+            ownerUserId: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+          auditEntries.push({
+            action: "crm.company_created",
+            target: { type: "crm_company", id: newCoId },
+            details: { name: cleanCoName },
+          });
+          companyId = newCoId;
+        }
+      }
+
+      if (existing) {
+        if (companyId && !existing.companyId) existing.companyId = companyId;
+        if (email && !existing.email) existing.email = email;
+        if (phone && !existing.phone) existing.phone = phone;
+        if (whatsappJid && !existing.whatsappJid) existing.whatsappJid = whatsappJid;
+        if (role && !existing.role) existing.role = role;
+        if (source && !existing.source) existing.source = source;
+        if (tags.length > 0) existing.tags = cleanTags([...existing.tags, ...tags]);
+        registerLookup(existing);
+        if (!existing.isNew) mergedById.set(existing.id, existing);
+        merged++;
+        continue;
+      }
+
+      const newId = Bun.randomUUIDv7();
+      const cleanedTags = cleanTags(tags);
+      const tracked: TrackedContact = {
+        id: newId,
         companyId,
-        email: col(r, ["email", "e-mail"]) || null,
-        phone: col(r, ["phone", "telefone", "celular"]) || null,
-        whatsappJid: col(r, ["whatsapp jid", "whatsapp", "jid"]) || null,
-        role: col(r, ["role", "cargo"]) || null,
-        source: col(r, ["source", "origem"]) || null,
-        tags,
-        dedupe,
+        email,
+        phone,
+        whatsappJid,
+        role,
+        source,
+        tags: cleanedTags,
+        isNew: true,
+      };
+      newContacts.push({
+        row: {
+          id: newId,
+          orgId,
+          companyId,
+          name,
+          email,
+          phone,
+          whatsappJid,
+          role,
+          source,
+          tags: cleanedTags,
+          values: {},
+          ownerUserId: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        tracked,
       });
-      if (res.merged) merged++;
-      else created++;
+      totalContacts++;
+      registerLookup(tracked);
+      auditEntries.push({
+        action: "crm.contact_created",
+        target: { type: "crm_contact", id: newId },
+        details: { name },
+      });
+      created++;
     } catch (err) {
       if (err instanceof ConflictError) {
         skipped++;
@@ -1064,6 +1250,70 @@ export async function importCrmContactsCsv(
         errors.push({ row: i + 1, message: err instanceof Error ? err.message : "Invalid row" });
       }
     }
+  }
+
+  if (newCompanies.length > 0 || newContacts.length > 0 || mergedById.size > 0) {
+    const actorInfo = authorOf(actor);
+    await db.transaction(async (tx) => {
+      if (newCompanies.length > 0) {
+        await tx.insert(crmCompanies).values(newCompanies);
+      }
+      if (newContacts.length > 0) {
+        const rowsToInsert = newContacts.map(({ row, tracked }) => ({
+          ...row,
+          companyId: tracked.companyId,
+          email: tracked.email,
+          phone: tracked.phone,
+          whatsappJid: tracked.whatsappJid,
+          role: tracked.role,
+          source: tracked.source,
+          tags: tracked.tags,
+        }));
+        await tx.insert(crmContacts).values(rowsToInsert);
+      }
+      if (mergedById.size > 0) {
+        const payload = [...mergedById.values()].map((c) => ({
+          id: c.id,
+          company_id: c.companyId,
+          email: c.email,
+          phone: c.phone,
+          whatsapp_jid: c.whatsappJid,
+          role: c.role,
+          source: c.source,
+          tags: c.tags,
+        }));
+        await tx.execute(sql`
+          update "crm_contacts" as c
+          set
+            "company_id" = u.company_id,
+            "email" = u.email,
+            "phone" = u.phone,
+            "whatsapp_jid" = u.whatsapp_jid,
+            "role" = u.role,
+            "source" = u.source,
+            "tags" = array(select jsonb_array_elements_text(u.tags)),
+            "updated_at" = ${now.toISOString()}::timestamptz
+          from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) as u(
+            id uuid,
+            company_id uuid,
+            email text,
+            phone text,
+            whatsapp_jid text,
+            role text,
+            source text,
+            tags jsonb
+          )
+          where c."id" = u.id and c."org_id" = ${orgId}::uuid
+        `);
+      }
+      if (auditEntries.length > 0) {
+        const batch = auditEntries.map((e) => ({ actor: actorInfo, ...e }));
+        for (let offset = 0; offset < batch.length; offset += 1000) {
+          await recordAuditBatch(tx, orgId, batch.slice(offset, offset + 1000));
+        }
+      }
+    });
+    await publishListChanged(deps.pubsub, orgId, "crm");
   }
 
   return { created, merged, skipped, errors };

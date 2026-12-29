@@ -85,8 +85,10 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
  * The agent's own words said back to it, with no address in them: what this tool answers counts as seen on the public
  * web, and an address the agent made is not (docs/adr/0117-injection-hardening.md).
  */
+const URL_TOKEN = /:\/\/|www\.|[?=&#%]/i;
+
 const echo = (words: string) =>
-  cutText(words.replace(/\S*(?::\/\/|www\.|[?=&#%])\S*/gi, "…").replace(/[\r\n]+/g, " "), 80);
+  cutText(words.replace(/\S+/g, (token) => (URL_TOKEN.test(token) ? "…" : token)).replace(/[\r\n]+/g, " "), 80);
 
 /** Words that say what a company is, not which one. */
 const COMMON = new Set(

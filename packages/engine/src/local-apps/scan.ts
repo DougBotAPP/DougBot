@@ -253,6 +253,21 @@ const outward = (address: string) => /^(?:https?:|\/\/)/i.test(address);
 const SENSITIVE_FIELD =
   /(?:^|[^a-z])(?:password|passwd|passcode|senha|contrase[nñ]a|cvv|cvc|card[-_ ]?(?:number|num)|n[uú]mero d[oe] cart[aã]o)(?:$|[^a-z])/i;
 
+/** Equivalent to `/^javascript:(?!\s*(?:void\s*\(?\s*0\s*\)?)?\s*;?\s*$)/i` in linear time. */
+function isExecutableJavascriptUrl(address: string): boolean {
+  if (address.length < 11 || address.slice(0, 11).toLowerCase() !== "javascript:") return false;
+  let s = address.slice(11).trim();
+  if (s.endsWith(";")) s = s.slice(0, -1).trimEnd();
+  if (!s) return false;
+  if (s.length < 5 || s.slice(0, 4).toLowerCase() !== "void") return true;
+  let t = s.slice(4).trimStart();
+  if (t.startsWith("(")) t = t.slice(1).trimStart();
+  if (!t.startsWith("0")) return true;
+  t = t.slice(1).trimStart();
+  if (t.startsWith(")")) t = t.slice(1);
+  return t.length > 0;
+}
+
 function elementFindings({ name, attrs }: PageElement): Array<[code: string, severity: "warn" | "block", at: string]> {
   const out: Array<[string, "warn" | "block", string]> = [];
   const value = (key: string) => attrs.get(key) ?? "";
@@ -265,8 +280,7 @@ function elementFindings({ name, attrs }: PageElement): Array<[code: string, sev
   }
   for (const key of ["href", "xlink:href", "src", "action", "formaction"]) {
     const address = addressOf(attrs.get(key));
-    if (/^javascript:(?!\s*(?:void\s*\(?\s*0\s*\)?)?\s*;?\s*$)/i.test(address))
-      out.push(["obfuscated_script", "block", value(key)]);
+    if (isExecutableJavascriptUrl(address)) out.push(["obfuscated_script", "block", value(key)]);
     else if (key.endsWith("action") && address && !/^(?:#|javascript:)/i.test(address))
       out.push(["external_request", "block", value(key)]);
   }

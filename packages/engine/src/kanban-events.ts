@@ -59,6 +59,52 @@ export async function fireKanbanCardCreated(
 }
 
 /**
+ * Batch version of `fireKanbanCardCreated` for bulk CSV imports: checks once whether any active routine listens to
+ * `kanban.card_created` in the workspace before dispatching per-card events.
+ */
+export async function fireKanbanCardsCreated(
+  deps: { db: Database },
+  actor: KanbanActor & { runId?: string },
+  orgId: string,
+  cards: readonly Pick<KanbanCardView, "id" | "boardId" | "listId" | "title" | "due">[],
+): Promise<number> {
+  if (cards.length === 0) return 0;
+  if (await isUnattendedAgentChange(deps.db, orgId, actor)) return 0;
+  const [listener] = await deps.db
+    .select({ id: routines.id })
+    .from(routines)
+    .where(
+      and(
+        eq(routines.orgId, orgId),
+        eq(routines.active, true),
+        sql`${routines.deletedAt} is null`,
+        eq(routines.triggerType, "event"),
+        eq(routines.event, "kanban.card_created"),
+      ),
+    )
+    .limit(1);
+  if (!listener) return 0;
+  let fired = 0;
+  for (const card of cards) {
+    fired += await fireRoutineEvent(
+      deps,
+      orgId,
+      "kanban.card_created",
+      {
+        summary: `New Kanban card "${card.title}" (card ${card.id}, board ${card.boardId}, list ${card.listId})`,
+        cardId: card.id,
+        boardId: card.boardId,
+        listId: card.listId,
+        title: card.title,
+        due: card.due,
+      },
+      { dedupeKey: `kanban.card_created:${card.id}` },
+    ).catch(() => 0);
+  }
+  return fired;
+}
+
+/**
  * Fires `kanban.card_moved` when a card moves to another list, and `kanban.card_updated` when its content changes.
  */
 export async function fireKanbanCardUpdated(
