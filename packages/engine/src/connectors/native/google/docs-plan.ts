@@ -255,7 +255,7 @@ export function readDocument(raw: RawDocument, tabId?: string | null): DocModel 
     page = raw.documentStyle;
   }
   const spacingOf = namedSpacing(styles);
-  const chars: string[] = [];
+  const chunks: string[] = [];
   const at: number[] = [];
   const paragraphs: DocParagraph[] = [];
   const runs: DocRun[] = [];
@@ -270,9 +270,9 @@ export function readDocument(raw: RawDocument, tabId?: string | null): DocModel 
           const start = el.startIndex ?? 0;
           if (el.textRun) {
             const content = el.textRun.content ?? "";
-            for (let i = 0; i < content.length; i++) {
-              chars.push(content[i] as string);
-              at.push(start + i);
+            if (content.length > 0) {
+              chunks.push(content);
+              for (let i = 0; i < content.length; i++) at.push(start + i);
             }
             text += content;
             runs.push({
@@ -282,11 +282,13 @@ export function readDocument(raw: RawDocument, tabId?: string | null): DocModel 
               italic: el.textRun.textStyle?.italic ?? null,
             });
           } else if (typeof el.endIndex === "number") {
-            for (let i = start; i < el.endIndex; i++) {
-              chars.push(OBJECT);
-              at.push(i);
+            const count = Math.max(0, el.endIndex - start);
+            if (count > 0) {
+              const placeholder = OBJECT.repeat(count);
+              chunks.push(placeholder);
+              for (let i = start; i < el.endIndex; i++) at.push(i);
+              text += placeholder;
             }
-            text += OBJECT.repeat(Math.max(0, el.endIndex - start));
             const picture = el.inlineObjectElement?.inlineObjectId;
             if (picture) pictures.push({ index: start, id: picture });
           }
@@ -322,7 +324,7 @@ export function readDocument(raw: RawDocument, tabId?: string | null): DocModel 
     revisionId: raw.revisionId ?? "",
     tabId: chosen,
     tabs: listed,
-    text: chars.join(""),
+    text: chunks.join(""),
     at,
     paragraphs,
     runs,
@@ -517,24 +519,101 @@ function cutsWordEnd(text: string, to: number): boolean {
   return DIGIT.test(last) && /[.,]/.test(after) && DIGIT.test(text[to + 1] ?? "");
 }
 
+// ── Sorted-array helpers ────────────────────────────────────────────────────
+
+function lowerBound(arr: readonly number[], target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((arr[mid] as number) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function indexOfSorted(arr: readonly number[], target: number): number {
+  const i = lowerBound(arr, target);
+  return i < arr.length && arr[i] === target ? i : -1;
+}
+
+function overlapping<T extends { start: number; end: number }>(items: readonly T[], start: number, end: number): T[] {
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((items[mid] as T).end <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  const out: T[] = [];
+  for (let i = lo; i < items.length; i++) {
+    const item = items[i] as T;
+    if (item.start >= end) break;
+    if (item.end > start) out.push(item);
+  }
+  return out;
+}
+
+function paragraphAt(paragraphs: readonly DocParagraph[], index: number): DocParagraph | undefined {
+  let lo = 0;
+  let hi = paragraphs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((paragraphs[mid] as DocParagraph).end <= index) lo = mid + 1;
+    else hi = mid;
+  }
+  const p = paragraphs[lo];
+  return p && p.start <= index && index < p.end ? p : undefined;
+}
+
+function paragraphStartingAt(paragraphs: readonly { start: number; end: number }[], start: number): boolean {
+  let lo = 0;
+  let hi = paragraphs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((paragraphs[mid] as { start: number }).start < start) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < paragraphs.length && (paragraphs[lo] as { start: number }).start === start;
+}
+
+function paragraphEndingAt<T extends { start: number; end: number }>(
+  paragraphs: readonly T[],
+  end: number,
+): T | undefined {
+  let lo = 0;
+  let hi = paragraphs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((paragraphs[mid] as T).end < end) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < paragraphs.length && (paragraphs[lo] as T).end === end ? paragraphs[lo] : undefined;
+}
+
 // ── Resolving ───────────────────────────────────────────────────────────────
 
 const textBetween = (model: DocModel, start: number, end: number) => {
-  let out = "";
-  for (let i = 0; i < model.at.length; i++) {
-    const idx = model.at[i] as number;
-    if (idx >= start && idx < end) out += model.text[i];
-  }
-  return out;
+  if (end <= start) return "";
+  const lo = lowerBound(model.at, start);
+  const hi = lowerBound(model.at, end);
+  return model.text.slice(lo, hi);
 };
 
 function priorStyles(model: DocModel, start: number, end: number): NonNullable<GoogleDocChange["restore"]> {
-  const runs = model.runs
-    .filter((r) => r.end > start && r.start < end)
-    .map((r) => ({ start: Math.max(r.start, start), end: Math.min(r.end, end), bold: r.bold, italic: r.italic }));
-  const paragraphs = model.paragraphs
-    .filter((p) => p.end > start && p.start < end)
-    .map((p) => ({ start: p.start, end: p.end, heading: p.heading, bullet: p.bullet, ...p.own }));
+  const runs = overlapping(model.runs, start, end).map((r) => ({
+    start: Math.max(r.start, start),
+    end: Math.min(r.end, end),
+    bold: r.bold,
+    italic: r.italic,
+  }));
+  const paragraphs = overlapping(model.paragraphs, start, end).map((p) => ({
+    start: p.start,
+    end: p.end,
+    heading: p.heading,
+    bullet: p.bullet,
+    ...p.own,
+  }));
   return { runs, paragraphs, fields: {} };
 }
 
@@ -569,8 +648,8 @@ function blockStyleOf(op: DocOperation, label: string): Style {
  * that one keeps what the insertion sets once its text is gone, unless put back.
  */
 function newParagraphs(at: number, text: string, paragraphs: { start: number; end: number }[]) {
-  const starts = paragraphs.some((p) => p.start === at);
-  const ends = paragraphs.some((p) => p.end - 1 === at);
+  const starts = paragraphStartingAt(paragraphs, at);
+  const ends = paragraphEndingAt(paragraphs, at + 1) !== undefined;
   const lines = text.split("\n");
   let from = 0;
   const own: { from: number; to: number; last: boolean }[] = [];
@@ -618,7 +697,7 @@ function resolvePicture(model: DocModel, op: DocOperation, label: string): Googl
   const picture = op.picture;
   if (!picture) throw new NativeError("connector.refused", `${label} needs "image": a Drive file's id.`);
   const last = op.after ? locate(model, op.after, `anchor of ${label}`).end - 1 : model.bodyEnd - 1;
-  const home = model.paragraphs.find((p) => p.start <= last && last < p.end);
+  const home = paragraphAt(model.paragraphs, last);
   if (!home) throw new NativeError("connector.refused", `${label}: there is no line to put the picture under.`);
   const at = home.end - 1;
   const inItem = home.bullet && !isEmptyLine(home);
@@ -720,7 +799,7 @@ export function resolveOperations(model: DocModel, operations: DocOperation[]): 
           `${label} adds no paragraph of its own to align, space, make a heading or a list: start its text with a line break ("\\n"), or use format. Nothing was changed.`,
         );
       }
-      const home = model.paragraphs.find((p) => p.end - 1 === at);
+      const home = paragraphEndingAt(model.paragraphs, at + 1);
       return {
         ...change,
         style: { ...style, ...words },
@@ -784,7 +863,7 @@ function shownOf(op: DocOperation, shown: ApprovalPreviewChange[]): ApprovalPrev
 function beforeOurs(model: DocModel, ours: GoogleDocChange[], start: number, end: number) {
   if (ours.length === 0 || ours.some((c) => c.start < end && start < c.end)) return null;
   const view = viewOf(applyRequests(model, requestsFor(ours, model.tabId)));
-  const i = view.at.indexOf(shiftedIndex(ours, start));
+  const i = indexOfSorted(view.at, shiftedIndex(ours, start));
   return i < 0 ? null : { text: view.text, i };
 }
 
@@ -811,7 +890,7 @@ function pictureStands(
   const beside = (text: string, i: number) =>
     sameSide(clean(text.slice(Math.max(0, i - PREVIEW_CONTEXT), i).split("")), card.before.lead, "before") ||
     sameSide(clean(text.slice(i, i + PREVIEW_CONTEXT).split("")), card.before.tail, "after");
-  if (beside(model.text, model.at.indexOf(start))) return true;
+  if (beside(model.text, indexOfSorted(model.at, start))) return true;
   const then = beforeOurs(model, ours, start, start);
   return then !== null && beside(then.text, then.i);
 }
@@ -1136,16 +1215,61 @@ export function shiftedIndex(changes: GoogleDocChange[], index: number, self?: G
 }
 
 /**
+ * Precomputed O(log K) shifter matching `shiftedIndex(changes, index, self)` for repeated queries in one pass.
+ */
+function createShifter(changes: GoogleDocChange[]) {
+  const indexMap = new Map<GoogleDocChange, number>();
+  const entries: { end: number; isInsert: number; orig: number; change: GoogleDocChange; d: number }[] = [];
+  for (let i = 0; i < changes.length; i++) {
+    const c = changes[i] as GoogleDocChange;
+    indexMap.set(c, i);
+    if (!changesText(c)) continue;
+    entries.push({ end: c.end, isInsert: c.start === c.end ? 1 : 0, orig: i, change: c, d: delta(c) });
+  }
+  entries.sort((a, b) => a.end - b.end || a.isInsert - b.isInsert || a.orig - b.orig);
+  const prefix = new Array<number>(entries.length + 1);
+  prefix[0] = 0;
+  for (let i = 0; i < entries.length; i++) {
+    prefix[i + 1] = (prefix[i] as number) + (entries[i] as (typeof entries)[number]).d;
+  }
+  const shift = (index: number, self?: GoogleDocChange): number => {
+    const own = self !== undefined ? (indexMap.get(self) ?? -1) : -1;
+    const includeInserts = self !== undefined && self.start === index;
+    // Count entries strictly satisfying `before` in `shiftedIndex`.
+    let lo = 0;
+    let hi = entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const e = entries[mid] as (typeof entries)[number];
+      const inRange = e.end < index || (e.end === index && (e.isInsert === 0 || (includeInserts && e.orig < own)));
+      if (inRange) lo = mid + 1;
+      else hi = mid;
+    }
+    let total = prefix[lo] as number;
+    if (self !== undefined && changesText(self)) {
+      const selfIsInsert = self.start === self.end ? 1 : 0;
+      const selfInRange = self.end < index || (self.end === index && selfIsInsert === 0);
+      if (selfInRange) total -= delta(self);
+    }
+    return index + total;
+  };
+  return { shift };
+}
+
+/**
  * The changes that put the document back, at the indexes of the revision the edit leaves, in the order of the places
  * the edit changed (so two of them at one place run as `runOrder` needs). `left`: the document as the edit leaves it
  * (`applyRequests`), so each keeps what stands around it and can be found again once the document moves (`placesOf`).
  */
 export function inverseOf(changes: GoogleDocChange[], left?: (string | null)[]): GoogleDocChange[] {
   const view = left ? viewOf(left) : null;
+  const cache: OccurrenceCache | undefined = view ? new Map() : undefined;
+  const contiguous = view ? isContiguous(view) : true;
+  const shifter = createShifter(changes);
   return [...changes]
     .sort((a, b) => a.start - b.start)
-    .map((c) => backOf(changes, c))
-    .map((c) => (view ? { ...c, near: nearOf(view, c) } : c));
+    .map((c) => backOf(shifter.shift, c))
+    .map((c) => (view ? { ...c, near: nearOf(view, c, cache, contiguous) } : c));
 }
 
 const blockFields = (style: GoogleDocChange["style"]): Restore["fields"] => ({
@@ -1155,8 +1279,8 @@ const blockFields = (style: GoogleDocChange["style"]): Restore["fields"] => ({
   ...(style?.spaceAfter !== undefined ? { spaceAfter: true } : {}),
 });
 
-function backOf(changes: GoogleDocChange[], c: GoogleDocChange): GoogleDocChange {
-  const start = shiftedIndex(changes, c.start, c);
+function backOf(shift: (index: number, self?: GoogleDocChange) => number, c: GoogleDocChange): GoogleDocChange {
+  const start = shift(c.start, c);
   if (c.kind === "replace") return { kind: "replace", start, end: start + c.text.length, old: c.text, text: c.old };
   if (c.kind === "insert") {
     const back: GoogleDocChange = { kind: "delete", start, end: start + c.text.length, old: c.text, text: "" };
@@ -1173,7 +1297,7 @@ function backOf(changes: GoogleDocChange[], c: GoogleDocChange): GoogleDocChange
   if (c.style?.bold !== undefined) fields.bold = true;
   if (c.style?.italic !== undefined) fields.italic = true;
   if (c.style?.bullets !== undefined) fields.bullets = c.style.bullets ? "created" : "deleted";
-  const move = (i: number) => shiftedIndex(changes, i, c);
+  const move = (i: number) => shift(i, c);
   return {
     kind: "restore",
     start,
@@ -1197,19 +1321,40 @@ interface TextView {
   at: number[];
 }
 
+type OccurrenceCache = Map<string, number[]>;
+
 function viewOf(cells: (string | null)[]): TextView {
   const at: number[] = [];
-  let text = "";
-  cells.forEach((c, i) => {
-    if (c === null) return;
-    text += c;
+  const chars: string[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    if (c === null || c === undefined) continue;
+    chars.push(c);
     at.push(i);
-  });
-  return { text, at };
+  }
+  return { text: chars.join(""), at };
 }
 
 const joined = (v: TextView, from: number, to: number) =>
   to <= from || (v.at[to - 1] as number) - (v.at[from] as number) === to - 1 - from;
+
+const isContiguous = (v: TextView) =>
+  v.at.length <= 1 || (v.at[v.at.length - 1] as number) - (v.at[0] as number) === v.at.length - 1;
+
+function occurrences(text: string, needle: string, cache?: OccurrenceCache): number[] {
+  if (cache) {
+    const cached = cache.get(needle);
+    if (cached) return cached;
+  }
+  const positions: number[] = [];
+  if (needle) {
+    for (let p = text.indexOf(needle); p !== -1; p = text.indexOf(needle, p + 1)) {
+      positions.push(p);
+    }
+  }
+  if (cache) cache.set(needle, positions);
+  return positions;
+}
 
 /** Up to `reach` characters right before (or from) a place, stopping at the edge of its table cell or the document. */
 function sideOf(v: TextView, i: number, reach: number, way: "before" | "after"): string {
@@ -1231,7 +1376,11 @@ const REACHES = [NEAR, BESIDE, 0] as const;
 /** The part of a side in the place's own line, up to `BESIDE`: a line's edge is an edge like the document's own. */
 const ownLine = {
   before: (side: string) => side.slice(side.lastIndexOf("\n") + 1).slice(-BESIDE),
-  after: (side: string) => (side.split("\n", 1)[0] as string).slice(0, BESIDE),
+  after: (side: string) => {
+    const nl = side.indexOf("\n");
+    const line = nl === -1 ? side : side.slice(0, nl);
+    return line.slice(0, BESIDE);
+  },
 };
 
 /** What must be the same around a place at a reach: all of it (`NEAR`), its own line's (`BESIDE`), nothing (0). */
@@ -1254,15 +1403,72 @@ const sidesOf = (v: TextView, i: number, length: number) => ({
 });
 
 /** Every place that holds `old` with the same text around it at that reach (`old` empty: a seam between them). */
-function standing(v: TextView, old: string, near: Pick<Near, "before" | "after">, reach: number): number[] {
+function standing(
+  v: TextView,
+  old: string,
+  near: Pick<Near, "before" | "after">,
+  reach: number,
+  cache?: OccurrenceCache,
+  contiguous = isContiguous(v),
+  baseMatches?: readonly number[],
+): number[] {
   const want = sidesAt(near, reach);
-  const seek = old || want.before + want.after;
+  if (reach === 0) {
+    if (!old) return [];
+    const positions = occurrences(v.text, old, cache);
+    if (contiguous) return positions;
+    const found: number[] = [];
+    for (let k = 0; k < positions.length; k++) {
+      const i = positions[k] as number;
+      if (joined(v, i, i + old.length)) found.push(i);
+    }
+    return found;
+  }
+  const lead = want.before.length;
+  const afterLen = want.after.length;
+  const exactFullNear = contiguous && reach === NEAR && lead === NEAR && afterLen === NEAR;
+  if (baseMatches && old.length > 0 && baseMatches.length * 32 <= v.text.length) {
+    const found: number[] = [];
+    const text = v.text;
+    const oldLen = old.length;
+    const bFirst = lead > 0 ? want.before.charCodeAt(0) : -1;
+    const bMidIdx = lead >> 1;
+    const bMid = lead > 1 ? want.before.charCodeAt(bMidIdx) : -1;
+    const bLast = lead > 0 ? want.before.charCodeAt(lead - 1) : -1;
+    const aFirst = afterLen > 0 ? want.after.charCodeAt(0) : -1;
+    const aMidIdx = afterLen >> 1;
+    const aMid = afterLen > 1 ? want.after.charCodeAt(aMidIdx) : -1;
+    const aLast = afterLen > 0 ? want.after.charCodeAt(afterLen - 1) : -1;
+    for (let k = 0; k < baseMatches.length; k++) {
+      const i = baseMatches[k] as number;
+      if (i < lead || i + oldLen + afterLen > text.length) continue;
+      if (bLast !== -1 && text.charCodeAt(i - 1) !== bLast) continue;
+      if (bFirst !== -1 && text.charCodeAt(i - lead) !== bFirst) continue;
+      if (bMid !== -1 && text.charCodeAt(i - lead + bMidIdx) !== bMid) continue;
+      if (aFirst !== -1 && text.charCodeAt(i + oldLen) !== aFirst) continue;
+      if (aLast !== -1 && text.charCodeAt(i + oldLen + afterLen - 1) !== aLast) continue;
+      if (aMid !== -1 && text.charCodeAt(i + oldLen + aMidIdx) !== aMid) continue;
+      if (lead > 0 && !text.startsWith(want.before, i - lead)) continue;
+      if (afterLen > 0 && !text.startsWith(want.after, i + oldLen)) continue;
+      if (exactFullNear) {
+        found.push(i);
+        continue;
+      }
+      const has = sidesAt(sidesOf(v, i, oldLen), reach);
+      if (sameSides(has, want, reach)) found.push(i);
+    }
+    return found;
+  }
+  const seek = want.before + old + want.after;
+  if (!seek) return [];
   const found: number[] = [];
-  if (!seek) return found;
-  const lead = old ? 0 : want.before.length;
   for (let p = v.text.indexOf(seek); p !== -1; p = v.text.indexOf(seek, p + 1)) {
     const i = p + lead;
-    if (!joined(v, i, i + old.length)) continue;
+    if (exactFullNear) {
+      found.push(i);
+      continue;
+    }
+    if (!contiguous && !joined(v, i, i + old.length)) continue;
     const has = sidesAt(sidesOf(v, i, old.length), reach);
     if (sameSides(has, want, reach)) found.push(i);
   }
@@ -1270,23 +1476,44 @@ function standing(v: TextView, old: string, near: Pick<Near, "before" | "after">
 }
 
 /** What stands around a change's place, and which of the places alike it is, in the document as the edit leaves it. */
-function nearOf(v: TextView, c: GoogleDocChange): Near {
-  const i = v.at.indexOf(c.start);
+function nearOf(v: TextView, c: GoogleDocChange, cache?: OccurrenceCache, contiguous = isContiguous(v)): Near {
+  const i = indexOfSorted(v.at, c.start);
   const sides = sidesOf(v, i, c.old.length);
-  const alike = REACHES.map((reach) => standing(v, c.old, sides, reach));
-  return { ...sides, nth: alike.map((found) => found.indexOf(i)), of: alike.map((found) => found.length) };
+  if (c.old.length > 0) {
+    const found0 = standing(v, c.old, sides, 0, cache, contiguous);
+    if (found0.length === 1 && found0[0] === i) {
+      return { ...sides, nth: [0, 0, 0], of: [1, 1, 1] };
+    }
+    const foundNear = standing(v, c.old, sides, NEAR, cache, contiguous, found0);
+    const foundBeside = standing(v, c.old, sides, BESIDE, cache, contiguous, found0);
+    return {
+      ...sides,
+      nth: [indexOfSorted(foundNear, i), indexOfSorted(foundBeside, i), indexOfSorted(found0, i)],
+      of: [foundNear.length, foundBeside.length, found0.length],
+    };
+  }
+  const alike = REACHES.map((reach) => standing(v, c.old, sides, reach, cache, contiguous));
+  return { ...sides, nth: alike.map((found) => indexOfSorted(found, i)), of: alike.map((found) => found.length) };
 }
 
 /** Where a change's place is now (as a position in the text), or null when what stood there was changed. */
-function placeNow(model: DocModel, c: GoogleDocChange): number | null {
+function placeNow(
+  model: DocModel,
+  c: GoogleDocChange,
+  cache?: OccurrenceCache,
+  contiguous = isContiguous(model),
+): number | null {
   const near = c.near;
+  const baseMatches =
+    c.old.length > 0 ? standing(model, c.old, { before: "", after: "" }, 0, cache, contiguous) : undefined;
   if (!near) {
-    const found = c.old.length >= LONG_EXCERPT ? standing(model, c.old, { before: "", after: "" }, 0) : [];
-    return found.length === 1 ? (found[0] as number) : null;
+    return c.old.length >= LONG_EXCERPT && baseMatches && baseMatches.length === 1 ? (baseMatches[0] as number) : null;
   }
+  if (baseMatches && baseMatches.length === 0) return null;
   for (const [k, reach] of REACHES.entries()) {
     const of = near.of[k] ?? 0;
-    const found = standing(model, c.old, near, reach);
+    const found =
+      reach === 0 && baseMatches ? baseMatches : standing(model, c.old, near, reach, cache, contiguous, baseMatches);
     // Places alike are told apart by their order only while all of them stand, with everything around them.
     if (of === 0 || found.length !== of || (of > 1 && reach !== NEAR)) continue;
     const i = found[near.nth[k] ?? -1];
@@ -1317,8 +1544,8 @@ function placeNow(model: DocModel, c: GoogleDocChange): number | null {
 
 /** Whether a style an edit set is still what the text at `[start, end)` has. */
 function styleKept(model: DocModel, start: number, end: number, style: NonNullable<GoogleDocChange["style"]>) {
-  const runs = model.runs.filter((r) => r.end > start && r.start < end);
-  const paragraphs = model.paragraphs.filter((p) => p.end > start && p.start < end);
+  const runs = overlapping(model.runs, start, end);
+  const paragraphs = overlapping(model.paragraphs, start, end);
   return (
     (style.bold === undefined || runs.every((r) => (r.bold ?? false) === style.bold)) &&
     (style.italic === undefined || runs.every((r) => (r.italic ?? false) === style.italic)) &&
@@ -1336,9 +1563,11 @@ function styleKept(model: DocModel, start: number, end: number, style: NonNullab
  */
 export function placesOf(model: DocModel, inverse: GoogleDocChange[]): (GoogleDocChange | null)[] {
   const taken: { start: number; end: number }[] = [];
+  const cache: OccurrenceCache = new Map();
+  const contiguous = isContiguous(model);
   return inverse.map((c) => {
     if (c.image) return pictureNow(model, c);
-    const i = placeNow(model, c);
+    const i = placeNow(model, c, cache, contiguous);
     const start = i === null ? undefined : model.at[i];
     if (start === undefined) return null;
     const end = start + c.old.length;
@@ -1357,7 +1586,7 @@ export function placesOf(model: DocModel, inverse: GoogleDocChange[]): (GoogleDo
 function pictureNow(model: DocModel, c: GoogleDocChange): GoogleDocChange | null {
   const index = model.pictures.find((p) => p.id === c.image?.objectId)?.index;
   if (index === undefined) return null;
-  const i = model.at.indexOf(index);
+  const i = indexOfSorted(model.at, index);
   const lead = c.old.length - 1;
   const from = i - lead;
   const whole = from >= 0 && joined(model, from, i + 1) && model.text.slice(from, i + 1) === c.old;
@@ -1369,9 +1598,9 @@ function pictureNow(model: DocModel, c: GoogleDocChange): GoogleDocChange | null
   if (c.old[0] !== "\n") return movedTo(c, index - lead);
   // The line above takes the picture's line break, and that line's style with it: it gets back the one it has now, as
   // someone may have written it, or changed it, since the picture went in.
-  const above = model.paragraphs.find((p) => p.end === index);
-  const own = model.paragraphs.find((p) => p.start === index);
-  if (!above || !own || above.bullet !== own.bullet) return only;
+  const above = paragraphEndingAt(model.paragraphs, index);
+  const own = paragraphAt(model.paragraphs, index);
+  if (!above || !own || own.start !== index || above.bullet !== own.bullet) return only;
   const fields: Restore["fields"] = {
     ...restore?.fields,
     ...((above.heading ?? "NORMAL_TEXT") !== (own.heading ?? "NORMAL_TEXT") ? { heading: true } : {}),
@@ -1461,13 +1690,16 @@ export function inverseWithout(
 ): GoogleDocChange[] {
   const back = gone.map((i) => places[i]).filter((c) => c != null);
   const view = viewOf(applyRequests(model, requestsFor(back, model.tabId)));
+  const cache: OccurrenceCache = new Map();
+  const contiguous = isContiguous(view);
+  const goneSet = new Set(gone);
   return inverse.map((kept, i) => {
     const place = places[i];
-    if (!place || gone.includes(i)) return kept;
+    if (!place || goneSet.has(i)) return kept;
     // In the list's own order: at one place, an earlier one's text goes before it and a later one's after.
-    const around = places.filter((c, k) => c && (k === i || gone.includes(k))) as GoogleDocChange[];
+    const around = places.filter((c, k) => c && (k === i || goneSet.has(k))) as GoogleDocChange[];
     const moved = movedTo(place, shiftedIndex(around, place.start, place));
-    return { ...moved, near: nearOf(view, moved) };
+    return { ...moved, near: nearOf(view, moved, cache, contiguous) };
   });
 }
 
@@ -1494,21 +1726,92 @@ function byIndex(model: DocModel): (string | null)[] {
   return out;
 }
 
+type RequestPiece =
+  | { kind: "base"; start: number; len: number }
+  | { kind: "nulls"; len: number }
+  | { kind: "text"; value: string; start: number; len: number };
+
+function splitPieceAt(pieces: RequestPiece[], offset: number): number {
+  if (offset <= 0) return 0;
+  let pos = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i] as RequestPiece;
+    const end = pos + p.len;
+    if (offset === pos) return i;
+    if (offset < end) {
+      const leftLen = offset - pos;
+      const rightLen = p.len - leftLen;
+      const right: RequestPiece =
+        p.kind === "base"
+          ? { kind: "base", start: p.start + leftLen, len: rightLen }
+          : p.kind === "nulls"
+            ? { kind: "nulls", len: rightLen }
+            : { kind: "text", value: p.value, start: p.start + leftLen, len: rightLen };
+      p.len = leftLen;
+      pieces.splice(i + 1, 0, right);
+      return i + 1;
+    }
+    pos = end;
+  }
+  return pieces.length;
+}
+
 /**
  * The document's text once the requests ran, as Google would leave it: their `deleteContentRange`, `insertText` and
  * `insertInlineImage` in order (style requests leave the text as it is).
  */
 export function applyRequests(model: DocModel, requests: Record<string, unknown>[]): (string | null)[] {
-  const doc = byIndex(model);
+  const fastContiguous =
+    model.text.length > 0 &&
+    model.at[0] === 1 &&
+    model.at[model.text.length - 1] === model.text.length &&
+    model.bodyEnd === model.text.length + 1;
+  const base = fastContiguous ? null : byIndex(model);
+  const pieces: RequestPiece[] = fastContiguous
+    ? [
+        { kind: "nulls", len: 1 },
+        { kind: "text", value: model.text, start: 0, len: model.text.length },
+      ]
+    : base && base.length > 0
+      ? [{ kind: "base", start: 0, len: base.length }]
+      : [];
   for (const r of requests) {
     const del = r.deleteContentRange as { range: { startIndex: number; endIndex: number } } | undefined;
-    if (del) doc.splice(del.range.startIndex, del.range.endIndex - del.range.startIndex);
+    if (del) {
+      const len = del.range.endIndex - del.range.startIndex;
+      if (len > 0) {
+        const lo = splitPieceAt(pieces, del.range.startIndex);
+        const hi = splitPieceAt(pieces, del.range.endIndex);
+        if (hi > lo) pieces.splice(lo, hi - lo);
+      }
+    }
     const ins = r.insertText as { location: { index: number }; text: string } | undefined;
-    if (ins) doc.splice(ins.location.index, 0, ...ins.text.split(""));
+    if (ins && ins.text.length > 0) {
+      const at = splitPieceAt(pieces, ins.location.index);
+      pieces.splice(at, 0, { kind: "text", value: ins.text, start: 0, len: ins.text.length });
+    }
     const picture = r.insertInlineImage as { location: { index: number } } | undefined;
-    if (picture) doc.splice(picture.location.index, 0, OBJECT);
+    if (picture) {
+      const at = splitPieceAt(pieces, picture.location.index);
+      pieces.splice(at, 0, { kind: "text", value: OBJECT, start: 0, len: 1 });
+    }
   }
-  return doc;
+  let total = 0;
+  for (let i = 0; i < pieces.length; i++) total += (pieces[i] as RequestPiece).len;
+  const out: (string | null)[] = new Array(total);
+  let cursor = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i] as RequestPiece;
+    if (p.kind === "base") {
+      const src = base as (string | null)[];
+      for (let j = 0; j < p.len; j++) out[cursor++] = src[p.start + j] ?? null;
+    } else if (p.kind === "nulls") {
+      for (let j = 0; j < p.len; j++) out[cursor++] = null;
+    } else {
+      for (let j = 0; j < p.len; j++) out[cursor++] = p.value[p.start + j] as string;
+    }
+  }
+  return out;
 }
 
 const clean = (cells: (string | null)[]) =>
@@ -1554,11 +1857,12 @@ function styleShown(c: GoogleDocChange): GoogleDocChange["style"] {
 export function previewOf(model: DocModel, changes: GoogleDocChange[], tabId: string | null): ApprovalPreviewChange[] {
   const before = byIndex(model);
   const after = applyRequests(model, requestsFor(changes, tabId));
+  const shifter = createShifter(changes);
   const span = PREVIEW_CONTEXT * 2;
   return [...changes]
     .sort((a, b) => a.start - b.start)
     .map((c) => {
-      const s = shiftedIndex(changes, c.start, c);
+      const s = shifter.shift(c.start, c);
       const e = changesText(c) ? s + c.text.length : s + (c.end - c.start);
       const change: ApprovalPreviewChange = {
         kind: c.kind,

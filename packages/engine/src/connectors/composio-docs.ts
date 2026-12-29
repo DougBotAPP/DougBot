@@ -6,13 +6,15 @@ import {
   ComposioLimitError,
   MailError,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNull, schema } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileBytesOf } from "../artifacts";
 import { canTalkTo, speakerOf } from "../audience";
+import { caches, cachesEnabled } from "../cache";
 import { connectorKeyOf } from "../connector-usage";
 import { composioUserId } from "../mail/accounts";
 import type { ResolveHost } from "../net-guard";
 import { can, requirePermission } from "../organizations";
+import { isRightHand, RIGHT_HAND_GRANTS } from "../right-hand";
 import { replyThreadOf } from "../runs";
 import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolPreview, ToolSource } from "../tools/types";
@@ -655,6 +657,60 @@ export async function personDocsReach(
   return docsReachOver(client, db, orgId, [own, ...same]);
 }
 
+const SCOPE_BATCH_CHUNK = 1000;
+
+async function grantedScopeKeysForAgents(
+  db: Database,
+  orgId: string,
+  agents: readonly { id: string; builtin: string | null }[],
+): Promise<Map<string, Set<string>>> {
+  const byAgent = new Map<string, Set<string>>();
+  const missing: { id: string; builtin: string | null }[] = [];
+  const useCache = cachesEnabled();
+  for (const agent of agents) {
+    if (useCache) {
+      const cached = caches.scopes.get(`${orgId}:${agent.id}`) as Set<string> | undefined;
+      if (cached) {
+        byAgent.set(agent.id, cached);
+        continue;
+      }
+    }
+    missing.push(agent);
+  }
+  if (missing.length === 0) return byAgent;
+
+  for (const agent of missing) {
+    const keys = new Set<string>();
+    if (isRightHand(agent)) {
+      for (const scope of RIGHT_HAND_GRANTS) keys.add(grantKey(null, scope));
+    }
+    byAgent.set(agent.id, keys);
+  }
+
+  for (let i = 0; i < missing.length; i += SCOPE_BATCH_CHUNK) {
+    const chunkIds = missing.slice(i, i + SCOPE_BATCH_CHUNK).map((a) => a.id);
+    const rows = await db
+      .select({
+        agentId: schema.agentScopes.agentId,
+        connectionId: schema.agentScopes.connectionId,
+        scope: schema.agentScopes.scope,
+      })
+      .from(schema.agentScopes)
+      .where(and(eq(schema.agentScopes.orgId, orgId), inArray(schema.agentScopes.agentId, chunkIds)));
+    for (const row of rows) {
+      byAgent.get(row.agentId)?.add(grantKey(row.connectionId, row.scope));
+    }
+  }
+
+  if (useCache) {
+    for (const agent of missing) {
+      const keys = byAgent.get(agent.id);
+      if (keys) caches.scopes.set(`${orgId}:${agent.id}`, keys);
+    }
+  }
+  return byAgent;
+}
+
 /**
  * The Google Docs accounts a person may read a document with from its link: their own, and a team one that they manage
  * or that an agent they talk to reads with (`docs_read` never asks, so asking that agent shows them the same text).
@@ -676,14 +732,28 @@ export async function personDocsConnections(
   if (team.length === 0 || can(membership, "manage_connectors")) return [...own, ...team];
   const speaker = speakerOf(membership);
   const agents = await db
-    .select()
+    .select({
+      id: schema.agents.id,
+      ownerUserId: schema.agents.ownerUserId,
+      builtin: schema.agents.builtin,
+    })
     .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt), isNull(schema.agents.deletedAt)));
+    .where(
+      and(
+        eq(schema.agents.orgId, orgId),
+        isNull(schema.agents.archivedAt),
+        isNull(schema.agents.deletedAt),
+        speaker.talks ? undefined : eq(schema.agents.ownerUserId, actorId),
+      ),
+    );
+  const talkable = agents.filter((agent) => canTalkTo(agent, actorId, speaker));
+  if (talkable.length === 0) return own;
+  const keysByAgent = await grantedScopeKeysForAgents(db, orgId, talkable);
   const read = new Set<string>();
-  for (const agent of agents) {
+  for (const agent of talkable) {
     if (read.size === team.length) break;
-    if (!canTalkTo(agent, actorId, speaker)) continue;
-    const keys = await grantedScopeKeys(db, orgId, agent.id);
+    const keys = keysByAgent.get(agent.id);
+    if (!keys) continue;
     for (const c of team) if (mayUseDocTool(keys, c, "docs_read")) read.add(c.id);
   }
   return [...own, ...team.filter((c) => read.has(c.id))];

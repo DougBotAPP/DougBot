@@ -38,6 +38,7 @@ import {
   ValidationError,
   validateAppearance,
 } from "../src";
+import { latestBuiltinBot, latestBuiltinSkill } from "../src/marketplace/origin";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -51,6 +52,41 @@ const mpDeps = () => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub 
 const skillDeps = () => ({ db: f.db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub });
 
 describe("marketplace catalog", () => {
+  test("caches deep-frozen localized catalogs per locale and O(1) builtin release lookups", () => {
+    const pt1 = catalogForLocale("pt");
+    const pt2 = catalogForLocale("pt-BR");
+    const en1 = catalogForLocale("en");
+    const en2 = catalogForLocale("es-ES");
+    expect(pt1).toBe(pt2);
+    expect(en1).toBe(en2);
+    expect(pt1).not.toBe(en1);
+    expect(Object.isFrozen(pt1)).toBe(true);
+    expect(Object.isFrozen(pt1.bots)).toBe(true);
+    expect(Object.isFrozen(pt1.bots[0])).toBe(true);
+    expect(Object.isFrozen(pt1.bots[0]?.tags)).toBe(true);
+    expect(Object.isFrozen(pt1.skills)).toBe(true);
+    expect(Object.isFrozen(pt1.operations)).toBe(true);
+
+    const botPt1 = latestBuiltinBot("builtin-bot-maia", "pt");
+    const botPt2 = latestBuiltinBot("builtin-bot-maia", "pt");
+    const botEn = latestBuiltinBot("builtin-bot-maia", "en");
+    expect(botPt1).not.toBeNull();
+    expect(botPt1).toBe(botPt2);
+    expect(botEn).not.toBeNull();
+    expect(botPt1?.role).not.toBe(botEn?.role);
+    expect(latestBuiltinBot("builtin-bot-does-not-exist", "pt")).toBeNull();
+
+    const skillPt1 = latestBuiltinSkill("builtin-skill-copywriting-conversao", "pt");
+    const skillPt2 = latestBuiltinSkill("builtin-skill-copywriting-conversao", "pt");
+    expect(skillPt1).not.toBeNull();
+    expect(skillPt1).toBe(skillPt2);
+    const bundled1 = latestBuiltinSkill("builtin-bot-maia", "pt", "copywriting-conversao");
+    const bundled2 = latestBuiltinSkill("builtin-bot-maia", "pt", "copywriting-conversao");
+    expect(bundled1).not.toBeNull();
+    expect(bundled1).toBe(bundled2);
+    expect(latestBuiltinSkill("builtin-bot-maia", "pt", "missing-slug")).toBeNull();
+  });
+
   test("lists curated bots and skills with valid structure, filters, locales, and editableAgents", async () => {
     f = await setup();
     const pt = catalogForLocale("pt-BR");

@@ -1668,13 +1668,32 @@ export interface BuiltinOperationEntry {
 
 export const builtinOperationId = (slug: string) => `builtin-operation-${slug}`;
 
-export function catalogForLocale(locale?: string | null): {
+interface BuiltinCatalog {
   locale: CatalogLocale;
   skills: BuiltinSkillEntry[];
   bots: BuiltinBotEntry[];
   operations: BuiltinOperationEntry[];
-} {
-  const lang = normalizeCatalogLocale(locale);
+}
+
+interface CachedLocaleCatalog {
+  catalog: BuiltinCatalog;
+  botsById: ReadonlyMap<string, BuiltinBotEntry>;
+  skillsById: ReadonlyMap<string, BuiltinSkillEntry>;
+}
+
+const CATALOG_CACHE = new Map<CatalogLocale, CachedLocaleCatalog>();
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) {
+      deepFreeze(child);
+    }
+  }
+  return value;
+}
+
+function buildLocaleCatalog(lang: CatalogLocale): CachedLocaleCatalog {
   // An operation's bots and skills are curated entries like any (doug-0114, addendum 2026-12-07).
   const skills: BuiltinSkillEntry[] = [...SKILL_SEEDS, ...OPERATIONS_PACK.skills].map((s) => ({
     id: builtinSkillId(s.slug),
@@ -1750,5 +1769,37 @@ export function catalogForLocale(locale?: string | null): {
     playbook: o.playbook[lang],
     authorName: AUTHOR_NAME,
   }));
-  return { locale: lang, skills, bots, operations };
+  const catalog = deepFreeze({ locale: lang, skills, bots, operations });
+  return {
+    catalog,
+    botsById: new Map(bots.map((b) => [b.id, b])),
+    skillsById: new Map(skills.map((s) => [s.id, s])),
+  };
+}
+
+function cachedCatalogForLocale(locale?: string | null): CachedLocaleCatalog {
+  const lang = normalizeCatalogLocale(locale);
+  let cached = CATALOG_CACHE.get(lang);
+  if (!cached) {
+    cached = buildLocaleCatalog(lang);
+    CATALOG_CACHE.set(lang, cached);
+  }
+  return cached;
+}
+
+export function catalogForLocale(locale?: string | null): {
+  locale: CatalogLocale;
+  skills: BuiltinSkillEntry[];
+  bots: BuiltinBotEntry[];
+  operations: BuiltinOperationEntry[];
+} {
+  return cachedCatalogForLocale(locale).catalog;
+}
+
+export function builtinBotEntry(itemId: string, locale?: string | null): BuiltinBotEntry | undefined {
+  return cachedCatalogForLocale(locale).botsById.get(itemId);
+}
+
+export function builtinSkillEntry(itemId: string, locale?: string | null): BuiltinSkillEntry | undefined {
+  return cachedCatalogForLocale(locale).skillsById.get(itemId);
 }

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import {
   mcpSessionOver,
   notify,
   saveCustomTools,
+  seedToolPins,
   toolFingerprint,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -203,4 +205,100 @@ test("a notice from when changes waited for a review is never listed or counted"
   expect(await f.db.select().from(schema.notifications)).toHaveLength(1);
   const inbox = await listNotifications({ db: f.db }, f.owner.id, f.org.id);
   expect([inbox.items, inbox.counts.waiting, inbox.counts.unread]).toEqual([[], 0, 0]);
+});
+
+test("applyToolPins batches inserts, pending clears, and changed updates while honoring optimistic CAS", async () => {
+  f = await setup();
+  const [conn] = await f.db
+    .insert(schema.connectorConnections)
+    .values({
+      orgId: f.org.id,
+      connector: "custom:batch",
+      label: "Batch MCP",
+      serverUrl: "https://batch.example.com/mcp",
+      authType: "api_key",
+      toolPrefix: "batch",
+      createdByUserId: f.owner.id,
+    })
+    .returning();
+  if (!conn) throw new Error("no connection");
+
+  const v1Tools = Array.from({ length: 15 }, (_, i) => ({
+    name: `tool_${i}`,
+    description: `v1 desc ${i}`,
+    inputSchema: { type: "object", properties: { a: { type: "string" } } },
+  }));
+  await seedToolPins(f.db, conn, v1Tools);
+  await f.db
+    .update(schema.connectorToolPins)
+    .set({ pendingFingerprint: "stale-pending", pendingDescription: "old", changedAt: new Date() })
+    .where(eq(schema.connectorToolPins.connectionId, conn.id));
+
+  // 10 changed, 5 unchanged with stale pending, plus 3 fresh tools.
+  const nextTools = [
+    ...v1Tools.map((t, i) => (i < 10 ? { ...t, description: `v2 desc ${i}` } : t)),
+    ...Array.from({ length: 3 }, (_, i) => ({
+      name: `fresh_${i}`,
+      description: `fresh desc ${i}`,
+      inputSchema: { type: "object" },
+    })),
+  ];
+
+  // Simulate another process already moving `tool_3` before our batched CAS update runs.
+  const stmts = await statementsDuring(() =>
+    applyToolPins(
+      {
+        db: f.db,
+        reclassify: async () => {
+          await f.db
+            .update(schema.connectorToolPins)
+            .set({ fingerprint: "moved-by-sibling", description: "sibling version" })
+            .where(
+              and(eq(schema.connectorToolPins.connectionId, conn.id), eq(schema.connectorToolPins.toolName, "tool_3")),
+            );
+        },
+      },
+      conn,
+      nextTools,
+      () => true,
+    ),
+  );
+
+  // One SELECT + one INSERT (fresh) + one UPDATE (pending clear) + one UPDATE FROM VALUES (changed) + audit + reclassify update.
+  const pinUpdates = stmts.filter((q) => q.includes("update") && q.includes("connector_tool_pins"));
+  // 1 pending clear + 1 sibling update inside reclassify + 1 batched changed update = 3 total (not 15!).
+  expect(pinUpdates).toHaveLength(3);
+
+  const allPins = await f.db
+    .select()
+    .from(schema.connectorToolPins)
+    .where(eq(schema.connectorToolPins.connectionId, conn.id));
+  expect(allPins).toHaveLength(18);
+  const byName = new Map(allPins.map((r) => [r.toolName, r]));
+  // Concurrently moved pin kept its sibling version; the other 9 changed pins moved to v2.
+  expect(byName.get("tool_3")?.description).toBe("sibling version");
+  expect(byName.get("tool_0")?.description).toBe("v2 desc 0");
+  expect(byName.get("tool_9")?.description).toBe("v2 desc 9");
+  // Unchanged pins had their stale pending fields cleared.
+  for (let i = 10; i < 15; i++) {
+    expect(byName.get(`tool_${i}`)?.pendingFingerprint).toBeNull();
+  }
+  // Audit entry records only the 9 pins actually moved by this process, in tool order.
+  const audits = await f.db
+    .select()
+    .from(schema.auditLog)
+    .where(eq(schema.auditLog.action, "connector.tool_definitions_changed"));
+  expect(audits).toHaveLength(1);
+  const auditedTools = ((audits[0]?.details as { tools?: { tool: string }[] })?.tools ?? []).map((t) => t.tool);
+  expect(auditedTools).toEqual([
+    "tool_0",
+    "tool_1",
+    "tool_2",
+    "tool_4",
+    "tool_5",
+    "tool_6",
+    "tool_7",
+    "tool_8",
+    "tool_9",
+  ]);
 });

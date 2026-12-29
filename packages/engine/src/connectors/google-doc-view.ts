@@ -472,14 +472,24 @@ async function followedApproval(
     .orderBy(desc(approvals.createdAt))
     .limit(10);
   const edits = rows.filter((r) => verbOf(r.tool) === "edit");
-  for (const r of [...edits.filter((e) => e.status === "pending"), ...edits.filter((e) => e.status !== "pending")]) {
-    const seen = await getApproval(deps.db, who.actorId, who.orgId, r.id).catch((error) => {
-      if (error instanceof NotFoundError || error instanceof ForbiddenError) return null;
-      throw error;
-    });
-    if (!seen) continue;
+  if (edits.length === 0) return null;
+  const ordered = [...edits.filter((e) => e.status === "pending"), ...edits.filter((e) => e.status !== "pending")];
+  const seen = await approvalsSeen(
+    deps.db,
+    who.actorId,
+    who.orgId,
+    ordered.map((e) => e.id),
+  ).catch((error) => {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError) return [];
+    throw error;
+  });
+  const byId = new Map(seen.map(({ row }) => [row.id, row]));
+  const now = Date.now();
+  for (const r of ordered) {
+    const row = byId.get(r.id);
+    if (!row) continue;
     if (r.status === "pending") return r.id;
-    if (seen.executedAt && Date.now() - Date.parse(seen.executedAt) < FOLLOWED_MS) return r.id;
+    if (row.executedAt && now - row.executedAt.getTime() < FOLLOWED_MS) return r.id;
   }
   return null;
 }

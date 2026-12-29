@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   applyRequests,
   documentRef,
+  expectText,
   inverseOf,
+  inverseWithout,
   placesOf,
   previewOf,
   type RawDocument,
@@ -325,5 +327,60 @@ describe("a short excerpt between two that this round already changed", () => {
     ).filter((c) => c !== null);
     expect(ours).toHaveLength(2);
     expect(() => resolveMoved(readDocument(moved), asked, shown, ours)).toThrow("Someone changed");
+  });
+});
+
+describe("large documents, repeated needles, empty lines, and huge insertions", () => {
+  test("exact inverseOf, placesOf, expectText, and inverseWithout on multi-KB doc with repeated needles and empty lines", () => {
+    const paras: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      if (i % 15 === 0) paras.push("");
+      paras.push(`Linha ${i}: status sim | bloco repetido [ok] marcador #${String(i).padStart(4, "0")} fim.`);
+    }
+    const model = readDocument(fakeDoc(paras));
+    const ops = Array.from({ length: 25 }, (_, k) => ({
+      type: "replace_text" as const,
+      find: `marcador #${String(k * 10).padStart(4, "0")}`,
+      replace: "sim",
+    }));
+    const changes = resolveOperations(model, ops);
+    const reqs = requestsFor(changes, model.tabId);
+    const after = applyRequests(model, reqs);
+    const inv = inverseOf(changes, after);
+    expect(inv).toHaveLength(25);
+
+    const movedParas = [
+      "Cabeçalho novo.",
+      "",
+      ...paras.map((p) => {
+        const m = /marcador #(\d{4})/.exec(p);
+        const n = m ? Number(m[1]) : -1;
+        return n >= 0 && n % 10 === 0 && n / 10 < 25 ? p.replace(`marcador #${String(n).padStart(4, "0")}`, "sim") : p;
+      }),
+    ];
+    const movedDoc = fakeDoc(movedParas, "rev-2");
+    const movedModel = readDocument(movedDoc);
+    const places = placesOf(movedModel, inv);
+    expect(places.every((p) => p !== null)).toBe(true);
+    const kept = places.filter((p): p is NonNullable<typeof p> => p !== null);
+    expect(() => expectText(movedModel, kept)).not.toThrow();
+
+    // Undo all 25 changes and verify exact restoration of original lines after the new header.
+    const undone = textAfter(movedDoc, kept);
+    expect(undone).toBe(`${["Cabeçalho novo.", "", ...paras].join("\n")}\n`);
+
+    // Partial undo (first 5 actions) updates remaining inverses accurately.
+    const remaining = inverseWithout(movedModel, inv, places, [0, 1, 2, 3, 4]);
+    expect(remaining).toHaveLength(25);
+    expect(remaining[5]?.near?.before).toContain("[ok] ");
+  });
+
+  test("applyRequests handles huge (>150 KB) text insertions without call-stack overflow", () => {
+    const model = readDocument(fakeDoc(["Início.", "Fim."]));
+    const huge = "A".repeat(180_000);
+    const changes = resolveOperations(model, [{ type: "insert_text", after: "Início.", text: `\n${huge}` }]);
+    const out = applyRequests(model, requestsFor(changes, model.tabId));
+    const text = out.filter((c) => c !== null).join("");
+    expect(text).toBe(`Início.\n${huge}\nFim.\n`);
   });
 });

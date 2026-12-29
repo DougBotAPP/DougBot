@@ -34,6 +34,41 @@ describe("one-click MCP connectors", () => {
     expect(presetForServer("https://example.com/mcp")).toBeNull();
   });
 
+  test("presetForServer pre-indexed lookup matches every preset across URL normalization edge cases", () => {
+    for (const preset of MCP_PRESETS) {
+      expect(mcpPreset(preset.id)?.id).toBe(preset.id);
+      expect(presetForServer(preset.serverUrl)?.id).toBe(preset.id);
+      const u = new URL(preset.serverUrl);
+      // Uppercase scheme & host + default :443 port + fragment.
+      const upper = `HTTPS://${u.hostname.toUpperCase()}:443${u.pathname}${u.search}#section`;
+      expect(presetForServer(upper)?.id).toBe(preset.id);
+      // Trailing slash (only when no query string so trailing slash stays on pathname).
+      if (!u.search) {
+        const withSlash = preset.serverUrl.endsWith("/") ? preset.serverUrl : `${preset.serverUrl}/`;
+        expect(presetForServer(withSlash)?.id).toBe(preset.id);
+      }
+      // Non-default port must NOT match.
+      expect(presetForServer(`https://${u.hostname}:8443${u.pathname}${u.search}`)).toBeNull();
+      // Composio toolkit URL with trailing slash & uppercase must match.
+      if (preset.composio) {
+        expect(
+          presetForServer(`https://BACKEND.COMPOSIO.DEV/api/v3.1/toolkits/${preset.composio.toolkit.toUpperCase()}/`)
+            ?.id,
+        ).toBe(preset.id);
+      }
+    }
+    // Query-differentiated preset stays distinct from base URL.
+    expect(presetForServer("https://mcp.supabase.com/mcp")?.id).toBe("supabase");
+    expect(presetForServer("https://mcp.supabase.com/mcp?read_only=true&features=database,docs,debugging")?.id).toBe(
+      "supabase-readonly",
+    );
+    // Double trailing slash does not spuriously match.
+    expect(presetForServer("https://mcp.linear.app/mcp//")).toBeNull();
+    expect(presetForServer(null)).toBeNull();
+    expect(presetForServer(undefined)).toBeNull();
+    expect(presetForServer("")).toBeNull();
+  });
+
   test("an agent asks for a kind of service and gets the preset that answers to it, accents or not", () => {
     expect(catalogConnector("Zim Studio")?.id).toBe("zimstudio");
     expect(catalogConnector("geração de mídia")?.id).toBe("zimstudio");
