@@ -295,9 +295,6 @@ export function replyChipsOf(meta: Record<string, unknown> | null | undefined): 
   };
 }
 
-const byTime = (a: Pick<Message, "createdAt">, b: Pick<Message, "createdAt">) =>
-  Date.parse(a.createdAt) - Date.parse(b.createdAt);
-
 /**
  * The person's answer to a question: their first message after it (`afterId`; none: the conversation's first, which
  * the first run's "O que a Acme faz?" starts from). Null while nobody answered.
@@ -306,11 +303,43 @@ export function answerAfter(
   messages: readonly Pick<Message, "id" | "createdAt" | "author" | "body" | "local">[] | undefined,
   afterId: string | null,
 ): string | null {
-  if (!messages) return null;
-  const sorted = [...messages].sort(byTime);
-  const from = afterId === null ? 0 : sorted.findIndex((m) => m.id === afterId) + 1;
-  if (afterId !== null && from === 0) return null;
-  return sorted.slice(from).find((m) => m.author.type === "person" && m.local !== "failed")?.body ?? null;
+  if (!messages || messages.length === 0) return null;
+  let afterTime = Number.NEGATIVE_INFINITY;
+  let afterIdx = -1;
+  if (afterId !== null) {
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (!m || m.id !== afterId) continue;
+      const t = Date.parse(m.createdAt);
+      if (afterIdx === -1 || t < afterTime) {
+        afterTime = t;
+        afterIdx = i;
+      }
+    }
+    if (afterIdx === -1) return null;
+  }
+  const afterIsNaN = Number.isNaN(afterTime);
+  let bestTime = Number.POSITIVE_INFINITY;
+  let bestIdx = -1;
+  let bestBody: string | null = null;
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (!m || m.author.type !== "person" || m.local === "failed" || i === afterIdx) continue;
+    const t = Date.parse(m.createdAt);
+    if (afterIdx !== -1) {
+      if (afterIsNaN) {
+        if (i <= afterIdx) continue;
+      } else if (!(t > afterTime || (t === afterTime && i > afterIdx))) {
+        continue;
+      }
+    }
+    if (bestIdx === -1 || t < bestTime || (t === bestTime && i < bestIdx)) {
+      bestTime = t;
+      bestIdx = i;
+      bestBody = m.body;
+    }
+  }
+  return bestBody;
 }
 
 /** The answers of `choices` an answer holds: what the card shows checked once it was answered. */

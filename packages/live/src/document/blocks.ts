@@ -40,17 +40,7 @@ export function isAssetId(value: unknown): value is string {
   return typeof value === "string" && ASSET_ID.test(value);
 }
 
-function marksOf(run: Partial<DocRun>): Marks {
-  const marks: Marks = {};
-  if (run.bold === true) marks.bold = true;
-  if (run.italic === true) marks.italic = true;
-  if (run.underline === true) marks.underline = true;
-  if (run.strike === true) marks.strike = true;
-  if (run.code === true) marks.code = true;
-  if (isRichColor(run.color)) marks.color = run.color;
-  if (isRichHref(run.link)) marks.link = run.link;
-  return marks;
-}
+const EMPTY_MARKS: Marks = {};
 
 function sameMarks(a: Marks, b: Marks): boolean {
   return (
@@ -69,25 +59,81 @@ function sameMarks(a: Marks, b: Marks): boolean {
  * them: ProseMirror's hard breaks carry no marks in the stored text) and neighbors with the same marks merged.
  */
 export function normalizeRuns(runs: unknown): DocRun[] {
+  if (!Array.isArray(runs) || runs.length === 0) return [];
   const out: DocRun[] = [];
+  let lastMarks: Marks | null = null;
   const push = (text: string, marks: Marks) => {
     if (!text) return;
     const last = out[out.length - 1];
-    if (last && sameMarks(marksOf(last), marks)) last.text += text;
-    else out.push({ text, ...marks });
+    if (last && lastMarks !== null && (lastMarks === marks || sameMarks(lastMarks, marks))) {
+      last.text += text;
+    } else {
+      out.push(marks === EMPTY_MARKS ? { text } : { text, ...marks });
+      lastMarks = marks;
+    }
   };
-  for (const run of Array.isArray(runs) ? (runs as Partial<DocRun>[]) : []) {
+  for (let idx = 0; idx < runs.length; idx++) {
+    const run = runs[idx] as Partial<DocRun> | null | undefined;
     if (!run || typeof run.text !== "string") continue;
-    const marks = marksOf(run);
-    const text = run.text.replace(/\r\n?/g, "\n");
-    if (Object.keys(marks).length === 0) {
+    let hasMark = false;
+    let marks: Marks = EMPTY_MARKS;
+    if (
+      run.bold === true ||
+      run.italic === true ||
+      run.underline === true ||
+      run.strike === true ||
+      run.code === true ||
+      run.color !== undefined ||
+      run.link !== undefined
+    ) {
+      const m: Marks = {};
+      if (run.bold === true) {
+        m.bold = true;
+        hasMark = true;
+      }
+      if (run.italic === true) {
+        m.italic = true;
+        hasMark = true;
+      }
+      if (run.underline === true) {
+        m.underline = true;
+        hasMark = true;
+      }
+      if (run.strike === true) {
+        m.strike = true;
+        hasMark = true;
+      }
+      if (run.code === true) {
+        m.code = true;
+        hasMark = true;
+      }
+      if (run.color !== undefined && isRichColor(run.color)) {
+        m.color = run.color;
+        hasMark = true;
+      }
+      if (run.link !== undefined && isRichHref(run.link)) {
+        m.link = run.link;
+        hasMark = true;
+      }
+      if (hasMark) marks = m;
+    }
+    const rawText = run.text;
+    const text = rawText.includes("\r") ? rawText.replace(/\r\n?/g, "\n") : rawText;
+    if (!hasMark || !text.includes("\n")) {
       push(text, marks);
       continue;
     }
-    text.split("\n").forEach((part, i) => {
-      if (i > 0) push("\n", {});
-      push(part, marks);
-    });
+    let start = 0;
+    for (;;) {
+      const nl = text.indexOf("\n", start);
+      if (nl === -1) {
+        push(text.slice(start), marks);
+        break;
+      }
+      if (nl > start) push(text.slice(start, nl), marks);
+      push("\n", EMPTY_MARKS);
+      start = nl + 1;
+    }
   }
   return out;
 }
@@ -254,10 +300,59 @@ export function blocksText(blocks: readonly DocBlock[]): string {
   return blocks.map(blockText).join("\n");
 }
 
+function runsLength(runs: readonly DocRun[]): number {
+  let n = 0;
+  for (let i = 0; i < runs.length; i++) n += runs[i]?.text.length ?? 0;
+  return n;
+}
+
+function blockLength(block: DocBlock): number {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      return runsLength(block.runs);
+    case "blockquote": {
+      let n = block.blocks.length > 1 ? block.blocks.length - 1 : 0;
+      for (let i = 0; i < block.blocks.length; i++) {
+        const inner = block.blocks[i];
+        if (inner) n += blockLength(inner);
+      }
+      return n;
+    }
+    case "code_block":
+      return block.text.length;
+    case "horizontal_rule":
+      return 0;
+    case "image":
+      return block.alt ? block.alt.length : 0;
+    case "table": {
+      let n = block.rows.length > 1 ? block.rows.length - 1 : 0;
+      for (let r = 0; r < block.rows.length; r++) {
+        const row = block.rows[r];
+        if (!row) continue;
+        if (row.length > 1) n += row.length - 1;
+        for (let c = 0; c < row.length; c++) {
+          const cell = row[c];
+          if (!cell) continue;
+          if (cell.blocks.length > 1) n += cell.blocks.length - 1;
+          for (let p = 0; p < cell.blocks.length; p++) {
+            const para = cell.blocks[p];
+            if (para) n += runsLength(para.runs);
+          }
+        }
+      }
+      return n;
+    }
+  }
+}
+
 /** How many characters of text the blocks hold (what `LIVE_LIMITS.document.chars` counts). */
 export function blocksLength(blocks: readonly DocBlock[]): number {
   let n = 0;
-  for (const block of blocks) n += blockText(block).length;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block) n += blockLength(block);
+  }
   return n;
 }
 
@@ -285,7 +380,7 @@ export function clipBlocks(blocks: readonly DocBlock[], chars: number, rows = 6)
       case "paragraph":
       case "heading":
         out.push({ ...block, runs: clipRuns(block.runs, Math.max(0, left)) });
-        left -= runsText(block.runs).length + 1;
+        left -= runsLength(block.runs) + 1;
         break;
       case "blockquote": {
         const inner = clipBlocks(block.blocks, Math.max(1, left), rows);
@@ -306,7 +401,7 @@ export function clipBlocks(blocks: readonly DocBlock[], chars: number, rows = 6)
           })),
         );
         out.push({ ...block, rows: kept });
-        left -= blockText({ ...block, rows: kept }).length + 1;
+        left -= blockLength({ ...block, rows: kept }) + 1;
         break;
       }
       default:

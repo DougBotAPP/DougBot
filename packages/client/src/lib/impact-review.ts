@@ -75,16 +75,28 @@ export function restoreSay(t: TFunction, p: RestoreView): string {
   ].join("\n");
 }
 
+const WHEN_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function whenFormatter(language: string): Intl.DateTimeFormat {
+  let formatter = WHEN_FORMATTERS.get(language);
+  if (!formatter) {
+    if (WHEN_FORMATTERS.size >= 16) WHEN_FORMATTERS.clear();
+    formatter = new Intl.DateTimeFormat(language, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    WHEN_FORMATTERS.set(language, formatter);
+  }
+  return formatter;
+}
+
 /** A schedule's time as a person reads it ("qui., 18 de dez., 09:00"), in their language. */
 export function whenWords(iso: string | undefined, language: string): string | null {
   if (!iso) return null;
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
-  return at.toLocaleString(language, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return whenFormatter(language).format(at);
 }

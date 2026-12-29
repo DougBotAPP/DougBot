@@ -38,8 +38,18 @@ export function approvalLead(a: Pick<Approval, "why">): { title: string; rest: s
   return { title, rest: words.slice(first.length).trim() || null };
 }
 
+function trimTrailingSentencePunct(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code !== 46 && code !== 33 && code !== 63) break;
+    end--;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function leadTitle(first: string) {
-  const raw = first.replace(/[.!?]+$/, "").trim();
+  const raw = trimTrailingSentencePunct(first).trim();
   if (raw.length > LEAD_MAX || /[`{}<>]|https?:/.test(raw)) return null;
   const title = stripCodeRunnerPrefix(raw);
   return title.length >= LEAD_MIN && title.length <= LEAD_MAX ? title : null;
@@ -65,6 +75,18 @@ export function codeApprovalAction(
   return isDefaultFallbackTitle(existing) ? null : actionFromTitle(existing, LEAD_MAX);
 }
 
+const HAS_RUNNER_VERB = /^(?:para|pra|rodar|executar|to|run|execute)\s/i;
+
+function mayChangeUnderRunnerStrip(first: string): boolean {
+  return (
+    first.charCodeAt(0) > 127 ||
+    first.includes("**") ||
+    first.includes("__") ||
+    first.includes("`") ||
+    HAS_RUNNER_VERB.test(first)
+  );
+}
+
 /**
  * Returns the remaining explanation under an approval card's title, stripping the opening sentence when it already
  * forms (or matches) `shownTitle` so the UI never prints the exact same sentence twice.
@@ -77,19 +99,17 @@ export function approvalLeadRest(
   const words = normalizeSpace(baseText ?? a.why ?? "");
   if (!words) return null;
   const first = firstSentence(words);
-  const rawFirst = first.replace(/[.!?]+$/, "").trim();
-  const strippedFirst = stripCodeRunnerPrefix(first);
-  const shownClean = normalizeSpace(shownTitle)
-    .replace(/[.!?]+$/, "")
-    .trim();
+  const rawFirst = trimTrailingSentencePunct(first).trim();
+  const shownClean = trimTrailingSentencePunct(normalizeSpace(shownTitle)).trim();
   if (!shownClean) return words;
   const lowerShown = shownClean.toLocaleLowerCase();
-  const matches =
-    rawFirst.toLocaleLowerCase() === lowerShown ||
-    strippedFirst.toLocaleLowerCase() === lowerShown ||
-    (shownClean.endsWith("…") &&
-      (rawFirst.toLocaleLowerCase().startsWith(shownClean.slice(0, -1).trim().toLocaleLowerCase()) ||
-        strippedFirst.toLocaleLowerCase().startsWith(shownClean.slice(0, -1).trim().toLocaleLowerCase())));
+  const lowerRaw = rawFirst.toLocaleLowerCase();
+  const prefix = shownClean.endsWith("…") ? shownClean.slice(0, -1).trim().toLocaleLowerCase() : null;
+  let matches = lowerRaw === lowerShown || (prefix !== null && lowerRaw.startsWith(prefix));
+  if (!matches && mayChangeUnderRunnerStrip(first)) {
+    const lowerStripped = stripCodeRunnerPrefix(first).toLocaleLowerCase();
+    matches = lowerStripped === lowerShown || (prefix !== null && lowerStripped.startsWith(prefix));
+  }
   if (!matches) return words;
   const rest = words.slice(first.length).trim();
   return rest || null;

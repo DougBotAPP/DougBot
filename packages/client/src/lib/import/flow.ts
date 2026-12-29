@@ -269,6 +269,18 @@ export function cardName(t: TFunction, card: ImportCard): string {
   return SOURCE_NAME[card];
 }
 
+const NUMBER_FORMATTERS = new Map<string, Intl.NumberFormat>();
+
+function numberFormatter(locale: string): Intl.NumberFormat {
+  let formatter = NUMBER_FORMATTERS.get(locale);
+  if (!formatter) {
+    if (NUMBER_FORMATTERS.size >= 16) NUMBER_FORMATTERS.clear();
+    formatter = new Intl.NumberFormat(locale);
+    NUMBER_FORMATTERS.set(locale, formatter);
+  }
+  return formatter;
+}
+
 /**
  * What went wrong reading or planning, and what to do next. `offline` tells a request that never got an answer
  * (each app knows its own way). A private repository none of the workspace's GitHub reads is said as
@@ -286,7 +298,7 @@ export function importFailureText(
   if (hidden) return hiddenRepoText(t, hidden, mayConnect).text;
   if (cause instanceof ImportError && cause.limit) {
     const { kind, have, max, name } = cause.limit;
-    const size = (n: number) => (kind === "files" ? new Intl.NumberFormat(locale).format(n) : formatBytes(locale, n));
+    const size = (n: number) => (kind === "files" ? numberFormatter(locale).format(n) : formatBytes(locale, n));
     return t(`onboarding.import.errors.limit.${kind}`, {
       have: size(have),
       max: size(max),

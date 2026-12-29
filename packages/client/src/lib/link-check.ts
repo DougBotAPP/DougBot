@@ -18,10 +18,33 @@ export interface LinkCheck {
 /** The server checks at most this many per message. */
 export const LINKS_CHECKED = 5;
 
+const DRAFT_URL = /https?:\/\/[^\s<>()"'`]+/gi;
+
+// . , ; : ! ? ) ] }
+function trimTrailingPunct(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const c = value.charCodeAt(end - 1);
+    if (c !== 46 && c !== 44 && c !== 59 && c !== 58 && c !== 33 && c !== 63 && c !== 41 && c !== 93 && c !== 125)
+      break;
+    end--;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** The links of a draft, in order, each once (http and https), trailing punctuation off. Same rule as the server. */
 export function draftLinks(text: string): string[] {
-  const found = text.match(/https?:\/\/[^\s<>()"'`]+/gi) ?? [];
-  return [...new Set(found.map((u) => u.replace(/[.,;:!?)\]}]+$/, "")))].slice(0, LINKS_CHECKED);
+  DRAFT_URL.lastIndex = 0;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let match = DRAFT_URL.exec(text); match !== null; match = DRAFT_URL.exec(text)) {
+    const cleaned = trimTrailingPunct(match[0]);
+    if (seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= LINKS_CHECKED) break;
+  }
+  return out;
 }
 
 /** Whether a link is one of this server's own files (`/org/<org>/drive/<id>`), checked with no outside visit. */

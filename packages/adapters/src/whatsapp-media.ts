@@ -48,11 +48,16 @@ const durationOf = (out: string) => {
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
 };
 
+// Disjoint character classes and line bounds keep ffmpeg stderr parsing linear even on crafted metadata tags.
+const PROBE_CONTAINER = /Input #0,[ \t]*([^\s,\n][^,\n]*(?:,[^,\s\n]+)*),[ \t]*from/;
+const PROBE_VIDEO = /Stream #0:\d+(?:[^\d:\n][^:\n]*)?:\s*Video:\s*([^\n]+)/;
+const PROBE_AUDIO = /Stream #0:\d+(?:[^\d:\n][^:\n]*)?:\s*Audio:\s*([^\n]+)/;
+
 /** What ffmpeg prints when it opens a file (`ffmpeg -i file`), read into a `MediaProbe`. */
 export function probeOf(out: string): MediaProbe {
-  const container = /Input #0,\s*([^,]+(?:,[^,\s]+)*),\s*from/.exec(out)?.[1]?.trim() ?? null;
-  const videoLine = /Stream #0:\d+[^:]*:\s*Video:\s*([^\n]+)/.exec(out)?.[1] ?? null;
-  const audioLine = /Stream #0:\d+[^:]*:\s*Audio:\s*([^\n]+)/.exec(out)?.[1] ?? null;
+  const container = PROBE_CONTAINER.exec(out)?.[1]?.trim() ?? null;
+  const videoLine = PROBE_VIDEO.exec(out)?.[1] ?? null;
+  const audioLine = PROBE_AUDIO.exec(out)?.[1] ?? null;
   const codec = (line: string | null) => (line ? (/^([a-z0-9_]+)/i.exec(line)?.[1]?.toLowerCase() ?? null) : null);
   const size = videoLine ? /\b(\d{2,5})x(\d{2,5})\b/.exec(videoLine) : null;
   return {

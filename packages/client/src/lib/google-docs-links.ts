@@ -96,13 +96,25 @@ export function googlePlaceOf(raw: string | null): string | null {
 const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 const ADDRESS = /https:\/\/docs\.google\.com\/[^\s<>()[\]"'`]+/gi;
 
+// . , ; : ! ? * _
+function trimTrailingPunct(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const c = value.charCodeAt(end - 1);
+    if (c !== 46 && c !== 44 && c !== 59 && c !== 58 && c !== 33 && c !== 63 && c !== 42 && c !== 95) break;
+    end--;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** The files a message links to, each once, in order, at most `GOOGLE_DOC_CARDS_MAX`. */
 export function googleFileLinksIn(body: string | null | undefined): GoogleFileLink[] {
   if (!body?.includes("docs.google.com/")) return [];
   const seen = new Set<string>();
   const out: GoogleFileLink[] = [];
-  for (const match of body.replace(CODE, " ").matchAll(ADDRESS)) {
-    const link = googleFileLinkOf(match[0].replace(/[.,;:!?*_]+$/, ""));
+  const text = body.includes("`") ? body.replace(CODE, " ") : body;
+  for (const match of text.matchAll(ADDRESS)) {
+    const link = googleFileLinkOf(trimTrailingPunct(match[0]));
     if (!link || seen.has(link.documentId)) continue;
     seen.add(link.documentId);
     out.push(link);

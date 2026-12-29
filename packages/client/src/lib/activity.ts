@@ -748,17 +748,32 @@ export function barEntries(
 ): ActivityEntry[] {
   const out: ActivityEntry[] = [];
   const seen = new Set<string>();
+  let failedRuns: Set<string> | null = null;
+  // Single active runId for an agent, or null when the agent has 2+ distinct active runIds.
+  let activeRunByAgent: Map<string, string | null> | null = null;
+  if (consults.length > 0 && runs.length > 0) {
+    failedRuns = new Set();
+    activeRunByAgent = new Map();
+    for (const r of runs) {
+      if (r.status === "failed") {
+        failedRuns.add(r.runId);
+      } else if (BAR_STATUSES.has(r.status)) {
+        const existing = activeRunByAgent.get(r.agentId);
+        if (existing === undefined) activeRunByAgent.set(r.agentId, r.runId);
+        else if (existing !== null && existing !== r.runId) activeRunByAgent.set(r.agentId, null);
+      }
+    }
+  }
   for (const c of consults) {
     if (seen.has(c.agentId)) continue;
     // Its run failed: its row in the conversation says so.
-    if (runs.some((r) => r.runId === c.runId && r.status === "failed")) continue;
+    if (failedRuns?.has(c.runId)) continue;
     // At work on something else while its question is out (a message that came meanwhile started another turn, or
     // woke the asking one): the bar says that work, and the question takes the line back once it is done.
-    if (
-      c.status === "asking" &&
-      runs.some((r) => r.agentId === c.agentId && (r.runId !== c.runId || c.woke) && BAR_STATUSES.has(r.status))
-    )
-      continue;
+    if (c.status === "asking" && activeRunByAgent) {
+      const activeRunId = activeRunByAgent.get(c.agentId);
+      if (activeRunId !== undefined && (activeRunId === null || activeRunId !== c.runId || c.woke)) continue;
+    }
     seen.add(c.agentId);
     out.push({
       id: c.agentId,
@@ -887,9 +902,16 @@ export function entriesOffScreen(
   runs: LiveRun[],
   rowInView: (run: LiveRun) => boolean,
 ): ActivityEntry[] {
+  let byAgent: Map<string, LiveRun> | null = null;
   return entries.filter((e) => {
     if (e.type !== "agent" || e.consult) return true;
-    const run = runs.find((r) => r.agentId === e.id && BAR_STATUSES.has(r.status));
+    if (!byAgent) {
+      byAgent = new Map();
+      for (const r of runs) {
+        if (BAR_STATUSES.has(r.status) && !byAgent.has(r.agentId)) byAgent.set(r.agentId, r);
+      }
+    }
+    const run = byAgent.get(e.id);
     return !run || !rowInView(run);
   });
 }

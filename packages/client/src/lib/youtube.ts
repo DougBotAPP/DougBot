@@ -52,13 +52,25 @@ export function youtubeLinkOf(raw: string): YouTubeLink | null {
 const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 const ADDRESS = /https?:\/\/[^\s<>()[\]"'`]+/gi;
 
+// . , ; : ! ?
+function trimTrailingPunct(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const c = value.charCodeAt(end - 1);
+    if (c !== 46 && c !== 44 && c !== 59 && c !== 58 && c !== 33 && c !== 63) break;
+    end--;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** The videos a message links to, each once, in order, at most `YOUTUBE_CARDS_MAX`. */
 export function youtubeLinksIn(body: string | null | undefined): YouTubeLink[] {
   if (!body || !/youtu/i.test(body)) return [];
   const seen = new Set<string>();
   const out: YouTubeLink[] = [];
-  for (const match of body.replace(CODE, " ").matchAll(ADDRESS)) {
-    const link = youtubeLinkOf(match[0].replace(/[.,;:!?]+$/, ""));
+  const text = body.includes("`") ? body.replace(CODE, " ") : body;
+  for (const match of text.matchAll(ADDRESS)) {
+    const link = youtubeLinkOf(trimTrailingPunct(match[0]));
     if (!link || seen.has(link.id)) continue;
     seen.add(link.id);
     out.push(link);

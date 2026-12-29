@@ -184,29 +184,42 @@ function needsText(t: TFunction, template: RoutineTemplateItem, apps: ConnectorD
  * Composio) leaves the list: nothing there could make it work.
  */
 export function routineTemplateOptions(t: TFunction, catalog: ConnectorDef[] | undefined): RoutineTemplateOption[] {
-  return ROUTINE_TEMPLATES.flatMap((template) => {
+  let available: Map<string, ConnectorDef> | undefined;
+  if (catalog) {
+    available = new Map();
+    for (const def of catalog) {
+      if (def.available && !available.has(def.id)) available.set(def.id, def);
+    }
+  }
+  const out: RoutineTemplateOption[] = [];
+  for (const template of ROUTINE_TEMPLATES) {
     const wanted: readonly string[] = "apps" in template ? template.apps : [];
-    const apps = wanted.flatMap((id) => catalog?.find((d) => d.id === id && d.available) ?? []);
-    if (catalog && wanted.length > 0 && apps.length === 0) return [];
+    const apps: ConnectorDef[] = [];
+    if (available) {
+      for (const id of wanted) {
+        const hit = available.get(id);
+        if (hit) apps.push(hit);
+      }
+    }
+    if (catalog && wanted.length > 0 && apps.length === 0) continue;
     const text = t(`routines.presets.${template.key}.text`);
     const needs = needsText(t, template, apps);
     const prompt = t(`routines.presets.${template.key}.prompt`);
-    return [
-      {
-        value: template.key,
-        label: t(`routines.presets.${template.key}.name`),
-        text,
-        needs,
-        group: t(`routines.presets.areas.${template.area}`),
-        keywords: `${text} ${needs ?? ""} ${prompt}`,
-        prompt,
-        blank: "blank" in template,
-        report: "report" in template ? template.report : "when_new",
-        apps,
-        template,
-      },
-    ];
-  });
+    out.push({
+      value: template.key,
+      label: t(`routines.presets.${template.key}.name`),
+      text,
+      needs,
+      group: t(`routines.presets.areas.${template.area}`),
+      keywords: `${text} ${needs ?? ""} ${prompt}`,
+      prompt,
+      blank: "blank" in template,
+      report: "report" in template ? template.report : "when_new",
+      apps,
+      template,
+    });
+  }
+  return out;
 }
 
 /** Whether none of a template's apps works here: not connected, or connected and waiting for Reconectar. */
