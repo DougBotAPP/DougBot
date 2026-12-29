@@ -361,7 +361,13 @@ import {
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { agentInstructions, copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
+import {
+  agentInstructions,
+  copiesHouseMaterial,
+  createHouseMaterialScanner,
+  houseAwayMark,
+  withheldFor,
+} from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -608,6 +614,7 @@ import {
   waitOf,
 } from "./run-tools";
 import {
+  AGENT_RUN_META_COLUMNS,
   type AgentRun,
   addRunStep,
   brainFailureText,
@@ -4867,8 +4874,11 @@ async function executeRunInner(
         .update(agentRuns)
         .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: storedTranscript(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id))
-        .returning();
-      return { message: m, canceledRow: canceledRow ?? null };
+        .returning(AGENT_RUN_META_COLUMNS);
+      return {
+        message: m,
+        canceledRow: canceledRow ? { ...canceledRow, transcript: t as unknown as Record<string, unknown> } : null,
+      };
     });
     await closeWorkNow("canceled", canceledRow);
     const [view] = message ? await withWikiLinks(db, run.orgId, [messageView(message)]) : [];
@@ -12381,6 +12391,7 @@ function createTurnText(
   let stretchNo = 0;
   let drafting = false;
   let withheld = false;
+  const houseScan = createHouseMaterialScanner();
   let sentText = "";
   let sends = 0;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -12406,7 +12417,7 @@ function createTurnText(
     if (/NO_REPLY/.test(open) || (first.checkReport?.() && possibleCheckRetry(open))) return;
     // A reply that copies the house's material stops going out as it is written; its post says so instead
     // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
-    if (withheld || copiesHouseMaterial(open) || (first.holds?.() && claimsAnything(open))) {
+    if (withheld || houseScan.check(open) || (first.holds?.() && claimsAnything(open))) {
       withheld = true;
       return;
     }
@@ -12458,6 +12469,7 @@ function createTurnText(
     } else stretchNo++;
     drafting = false;
     sentText = "";
+    houseScan.reset();
   };
   return {
     push(text: string) {

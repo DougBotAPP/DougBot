@@ -851,7 +851,8 @@ type Located = {
 };
 
 /**
- * The tool context of an identity. A run: its row (org and agent must match).
+ * The tool context of an identity. A run: its non-transcript columns plus only the small transcript keys
+ * needed by bridge calls, avoiding multi-hundred-KB TOAST wire reads.
  * A mission task (`taskId`): the task's channel and thread, no run (the
  * gateway records no steps), marked as the task's bridge call.
  */

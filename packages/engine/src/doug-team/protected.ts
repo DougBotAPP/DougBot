@@ -256,6 +256,7 @@ function materialPrints() {
 export function copiesHouseMaterial(text: string) {
   if (text.length < 80) return false;
   const prints = materialPrints();
+  if (prints.core.size === 0 && prints.files.size === 0) return false;
   let coreShared = 0;
   let fileShared = 0;
   for (const s of shingles(text)) {
@@ -263,6 +264,109 @@ export function copiesHouseMaterial(text: string) {
     if (prints.files.has(s) && ++fileShared >= FILE_LEAK_AT) return true;
   }
   return false;
+}
+
+/** True for ASCII non-alphanumeric characters: invariant under NFKD and guaranteed word boundaries in `words()`. */
+const isAsciiWordSep = (code: number) =>
+  code < 128 && !(code >= 0x30 && code <= 0x39) && !(code >= 0x41 && code <= 0x5a) && !(code >= 0x61 && code <= 0x7a);
+
+function lastAsciiWordSep(text: string): number {
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (isAsciiWordSep(text.charCodeAt(i))) return i;
+  }
+  return -1;
+}
+
+export interface HouseMaterialScanner {
+  /**
+   * Streaming O(N) counterpart to `copiesHouseMaterial(open)`. Returns the exact same boolean as
+   * `copiesHouseMaterial(open)`, doing O(delta) work while `open` grows monotonically by appending
+   * and resetting automatically on non-prefix edits or reloaded house texts.
+   */
+  check(open: string): boolean;
+  /** Resets incremental state for a new stretch. */
+  reset(): void;
+}
+
+/**
+ * Incremental streaming scanner for `draftNow` (`executor.ts`): commits words only up to the last ASCII
+ * non-alphanumeric separator, keeping the last `SHINGLE - 1` words and cumulative `coreShared`/`fileShared`
+ * counts so boundary-straddling and spread-out copies match `copiesHouseMaterial(open)` exactly.
+ */
+export function createHouseMaterialScanner(): HouseMaterialScanner {
+  let printsRef: { core: Set<number | bigint>; files: Set<number | bigint> } | null = null;
+  let committedPrefix = "";
+  let tailWords: string[] = [];
+  let coreShared = 0;
+  let fileShared = 0;
+  let committedLeaked = false;
+
+  const reset = () => {
+    printsRef = null;
+    committedPrefix = "";
+    tailWords = [];
+    coreShared = 0;
+    fileShared = 0;
+    committedLeaked = false;
+  };
+
+  const check = (open: string): boolean => {
+    if (open.length < 80) {
+      if (committedPrefix.length > 0 && !open.startsWith(committedPrefix)) reset();
+      return false;
+    }
+    const prints = materialPrints();
+    if (prints.core.size === 0 && prints.files.size === 0) return false;
+    if (prints !== printsRef || (committedPrefix.length > 0 && !open.startsWith(committedPrefix))) {
+      reset();
+      printsRef = prints;
+    }
+    if (committedLeaked) return true;
+
+    const uncommitted = committedPrefix.length > 0 ? open.slice(committedPrefix.length) : open;
+    const sepIdx = lastAsciiWordSep(uncommitted);
+    const newlyCommitted = sepIdx >= 0 ? uncommitted.slice(0, sepIdx + 1) : "";
+    const pending = sepIdx >= 0 ? uncommitted.slice(sepIdx + 1) : uncommitted;
+
+    if (newlyCommitted.length > 0) {
+      const nextWords = words(newlyCommitted);
+      if (nextWords.length > 0) {
+        const combined = tailWords.length > 0 ? [...tailWords, ...nextWords] : nextWords;
+        for (let i = 0; i + SHINGLE <= combined.length; i++) {
+          const h = Bun.hash(combined.slice(i, i + SHINGLE).join(" "));
+          if (prints.core.has(h) && ++coreShared >= LEAK_AT) {
+            committedLeaked = true;
+            committedPrefix = open.slice(0, committedPrefix.length + newlyCommitted.length);
+            return true;
+          }
+          if (prints.files.has(h) && ++fileShared >= FILE_LEAK_AT) {
+            committedLeaked = true;
+            committedPrefix = open.slice(0, committedPrefix.length + newlyCommitted.length);
+            return true;
+          }
+        }
+        tailWords = combined.slice(-(SHINGLE - 1));
+      }
+      committedPrefix = open.slice(0, committedPrefix.length + newlyCommitted.length);
+    }
+
+    if (pending.length > 0) {
+      const pendingWords = words(pending);
+      if (pendingWords.length > 0) {
+        const temp = tailWords.length > 0 ? [...tailWords, ...pendingWords] : pendingWords;
+        let c = coreShared;
+        let f = fileShared;
+        for (let i = 0; i + SHINGLE <= temp.length; i++) {
+          const h = Bun.hash(temp.slice(i, i + SHINGLE).join(" "));
+          if (prints.core.has(h) && ++c >= LEAK_AT) return true;
+          if (prints.files.has(h) && ++f >= FILE_LEAK_AT) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  return { check, reset };
 }
 
 /**

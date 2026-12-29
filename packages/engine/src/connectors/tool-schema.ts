@@ -1,5 +1,5 @@
 import { inlineRefs, type JsonSchema, nestsTooDeep, SCHEMA_LIMITS } from "../tools/json-schema";
-import { toBrainSchema } from "../tools/schema-compat";
+import { cacheBrainSchema, toBrainSchema, toBrainSchemaFromInlined } from "../tools/schema-compat";
 
 /**
  * A server's tool schemas are its own words (docs/adr/doug-0132-mcp-mid-turn-recovery.md): each one is read by itself,
@@ -90,8 +90,14 @@ function read(schema: unknown): JsonSchema {
   const fixed = repaired(schema) as JsonSchema;
   const root = fixed.type === "object" ? fixed : { ...fixed, type: "object" };
   // A ref or a union at the root, or a ref that goes in circles or nowhere: rewritten without them.
-  const rewrite = ["$ref", "allOf", "anyOf", "oneOf"].some((k) => root[k] !== undefined) || inlineRefs(root).lossy;
-  return rewrite ? toBrainSchema(root) : root;
+  if (["$ref", "allOf", "anyOf", "oneOf"].some((k) => root[k] !== undefined)) {
+    return toBrainSchema(root);
+  }
+  const inlined = inlineRefs(root);
+  const brain = toBrainSchemaFromInlined(inlined.schema);
+  if (inlined.lossy) return brain;
+  cacheBrainSchema(root, brain);
+  return root;
 }
 
 const readings = new WeakMap<object, JsonSchema | UnusableSchema>();

@@ -18,6 +18,8 @@ export const MCP_DESCRIPTION_MAX = 4000;
 /** A `maxLength` from this up is a limit no answer meets by accident: left out of the listing. */
 export const LISTED_MAX_LENGTH_FROM = 4000;
 
+const listedSchemas = new WeakMap<object, JsonSchema>();
+
 /**
  * A schema as the listing shows it (doug-0068 addendum 2026-12-06): without the bounds that tell the model nothing,
  * `minLength` 1 (not empty) and a `maxLength` of thousands. The Tool Gateway still checks every call against the
@@ -25,8 +27,11 @@ export const LISTED_MAX_LENGTH_FROM = 4000;
  * one learns it there instead of every list carrying it.
  */
 export function listedSchema(schema: JsonSchema): JsonSchema {
+  if (!schema || typeof schema !== "object") return schema;
+  const cached = listedSchemas.get(schema);
+  if (cached) return cached;
   const lean = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(lean);
+    if (Array.isArray(node)) return Object.freeze(node.map(lean));
     if (!node || typeof node !== "object") return node;
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
@@ -35,14 +40,16 @@ export function listedSchema(schema: JsonSchema): JsonSchema {
       // `properties` maps names to schemas, never bounds: a property may be called `maxLength`.
       out[key] =
         key === "properties" && value && typeof value === "object"
-          ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, lean(s)]))
+          ? Object.freeze(Object.fromEntries(Object.entries(value).map(([name, s]) => [name, lean(s)])))
           : key === "enum" || key === "required" || key === "const" || key === "default"
             ? value
             : lean(value);
     }
-    return out;
+    return Object.freeze(out);
   };
-  return lean(schema) as JsonSchema;
+  const result = lean(schema) as JsonSchema;
+  listedSchemas.set(schema, result);
+  return result;
 }
 
 /** The bridge's `tools/list` as the runner gets it: schemas the coding CLIs accept, lean, and descriptions cut. */
