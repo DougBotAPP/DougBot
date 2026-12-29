@@ -20,7 +20,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { cp, rename, rm } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import type { Installed } from "../shared/types";
@@ -343,14 +343,79 @@ export type Copied = { kind: "same" } | { kind: "first" } | { kind: "update"; fr
 const stamp = (): string => String(Math.floor(Date.now() / 1000));
 export const unixStamp = stamp;
 
+/** Bounded concurrent file copies during async server/web unpacks (avoids serial await-in-loop). */
+export const COPY_CONCURRENCY = 12;
+
 /** Copies a directory tree (the bundle's `server` and `web`). */
 function copyDir(from: string, to: string): void {
   cpSync(from, to, { recursive: true, dereference: false });
 }
 
-/** Non-blocking directory copy so Windows Defender real-time scanning never stalls the Electron UI thread. */
-async function copyDirAsync(from: string, to: string): Promise<void> {
-  await cp(from, to, { recursive: true, dereference: false });
+interface CopyWorkItem {
+  kind: "file" | "symlink";
+  from: string;
+  to: string;
+}
+
+/**
+ * Non-blocking, bounded-concurrency directory copy preserving symlinks (`dereference: false`) so local-server
+ * updates copy large `server/` + `web/` trees faster off the Electron UI thread without starving I/O.
+ */
+export async function copyDirAsync(from: string, to: string, concurrency: number = COPY_CONCURRENCY): Promise<void> {
+  const rootStat = await lstat(from);
+  if (rootStat.isSymbolicLink()) {
+    await mkdir(dirname(to), { recursive: true });
+    await symlink(await readlink(from), to);
+    return;
+  }
+  if (!rootStat.isDirectory()) {
+    await mkdir(dirname(to), { recursive: true });
+    await copyFile(from, to);
+    return;
+  }
+
+  const dirs: string[] = [to];
+  const items: CopyWorkItem[] = [];
+  const queue: Array<{ src: string; dst: string }> = [{ src: from, dst: to }];
+  while (queue.length > 0) {
+    const batch = queue.splice(0, queue.length);
+    const listings = await Promise.all(
+      batch.map(async (pair) => ({ pair, entries: await readdir(pair.src, { withFileTypes: true }) })),
+    );
+    for (const { pair, entries } of listings) {
+      for (const entry of entries) {
+        const src = join(pair.src, entry.name);
+        const dst = join(pair.dst, entry.name);
+        if (entry.isDirectory()) {
+          dirs.push(dst);
+          queue.push({ src, dst });
+        } else if (entry.isSymbolicLink()) {
+          items.push({ kind: "symlink", from: src, to: dst });
+        } else if (entry.isFile()) {
+          items.push({ kind: "file", from: src, to: dst });
+        }
+      }
+    }
+  }
+
+  for (const dir of dirs) await mkdir(dir, { recursive: true });
+
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = cursor++;
+        const item = items[index];
+        if (!item) return;
+        if (item.kind === "symlink") {
+          await symlink(await readlink(item.from), item.to);
+        } else {
+          await copyFile(item.from, item.to);
+        }
+      }
+    }),
+  );
 }
 
 /** The server that holds this folder's lock now (see `liveServer`), never stopped by the app: its database is never copied or moved while it runs. */
@@ -407,7 +472,7 @@ export async function installVersionAsync(folder: Folder, bundle: string, versio
   if (!isFile(folder.entry(version))) {
     const tmp = join(folder.apps(), `${version}.tmp`);
     await rm(tmp, { recursive: true, force: true });
-    for (const part of ["server", "web"]) await copyDirAsync(join(bundle, part), join(tmp, part));
+    await Promise.all(["server", "web"].map((part) => copyDirAsync(join(bundle, part), join(tmp, part))));
     await rm(folder.copy(version), { recursive: true, force: true });
     await rename(tmp, folder.copy(version));
   }

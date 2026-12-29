@@ -23,11 +23,13 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -114,6 +116,78 @@ export function writeLaunchers(bin: string): void {
 const notAtRunTime = (file: string) => file.endsWith(".map") || /[\\/]meta[\\/]\d+_snapshot\.json$/.test(file);
 const runtimeOnly = { recursive: true, filter: (file: string) => !notAtRunTime(file) };
 
+const PGLITE_ESM_PACKAGES = new Set([
+  "@electric-sql/pglite",
+  "@electric-sql/pglite-pgvector",
+  "@electric-sql/pglite-tools",
+]);
+const NON_RUNTIME_DOCS_RE = /(?:^|\/)(?:readme|changelog|history)(?:\.[^/]+)?$/i;
+const DECLARATION_FILE_RE = /\.d\.[cm]?ts$/i;
+
+/**
+ * Runtime file filter for bundled `EXTERNAL` packages under `server/node_modules/`:
+ * prunes unused PGlite contrib `.tar.gz` extensions, duplicate `.cjs` builds in ESM PGlite packages,
+ * browser-only OPFS/worker/live/contrib subtrees, TypeScript declarations, source maps, and docs,
+ * while preserving every WASM/data/ESM runtime file (`pglite.wasm`, `pglite.data`, `initdb.wasm`,
+ * `vector.tar.gz`, `pg_dump.*`, `libpg-query/wasm/index.cjs`, and license/manifest files).
+ */
+export function shouldIncludeExternalFile(pkgName: string, relPath: string): boolean {
+  const rel = relPath.replaceAll("\\", "/").replace(/^\/+/, "");
+  if (!rel) return true;
+  if (rel.endsWith(".map") || DECLARATION_FILE_RE.test(rel) || NON_RUNTIME_DOCS_RE.test(rel)) return false;
+  if (PGLITE_ESM_PACKAGES.has(pkgName) && rel.endsWith(".cjs")) return false;
+  if (pkgName === "@electric-sql/pglite") {
+    if (/^dist\/[^/]+\.tar\.gz$/.test(rel)) return false;
+    if (
+      rel === "dist/contrib" ||
+      rel.startsWith("dist/contrib/") ||
+      rel === "dist/worker" ||
+      rel.startsWith("dist/worker/") ||
+      rel === "dist/live" ||
+      rel.startsWith("dist/live/") ||
+      rel.startsWith("dist/fs/opfs-ahp.")
+    ) {
+      return false;
+    }
+  }
+  if (
+    rel === "src" ||
+    rel.startsWith("src/") ||
+    rel === "test" ||
+    rel.startsWith("test/") ||
+    rel === "tests" ||
+    rel.startsWith("tests/")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Exposes `dougbot-runner.mjs` beside `agentes-runner.mjs` without duplicating the 2.3 MB bundle on disk:
+ * relative symlink on POSIX (0 bytes in tarballs and macOS/Linux bundles), NTFS hardlink on Windows with copy fallback.
+ */
+export function linkRunnerAlias(
+  runnerDir: string,
+  platform: NodeJS.Platform = process.platform,
+): "symlink" | "hardlink" | "copy" {
+  const targetName = "agentes-runner.mjs";
+  const target = join(runnerDir, targetName);
+  const alias = join(runnerDir, "dougbot-runner.mjs");
+  rmSync(alias, { force: true });
+  if (platform !== "win32") {
+    symlinkSync(targetName, alias);
+    return "symlink";
+  }
+  try {
+    linkSync(target, alias);
+    return "hardlink";
+  } catch {
+    cpSync(target, alias);
+    return "copy";
+  }
+}
+
 /** The entry the launcher and the desktop app run; the bundle sits one folder down, like a package's src/. */
 const ENTRY = `import { main } from "./lib/native.js";
 
@@ -139,7 +213,11 @@ function copyPackage(name: string, from: string, into: string, done = new Set<st
   if (done.has(name)) return;
   done.add(name);
   const dir = packageDir(name, from);
-  cpSync(dir, join(into, "node_modules", name), { ...runtimeOnly, dereference: true });
+  cpSync(dir, join(into, "node_modules", name), {
+    recursive: true,
+    dereference: true,
+    filter: (file: string) => shouldIncludeExternalFile(name, relative(dir, file)),
+  });
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
   for (const dep of Object.keys(pkg.dependencies ?? {})) copyPackage(dep, dir, into, done);
 }
@@ -188,19 +266,21 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   const runner = await Bun.build({
     entrypoints: [join(ROOT, "apps/server/runner/main.ts")],
     target: "node",
+    minify: true,
     banner: "#!/usr/bin/env node",
     outdir: join(base, "web/runner"),
     naming: "agentes-runner.mjs",
     metafile: true,
   });
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
-  // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
-  cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
+  // Under DougBot's name too (apps/server/runner/names.ts) without duplicating the bundle bytes.
+  linkRunnerAlias(join(base, "web/runner"));
   // The `doug` command (docs/adr/doug-0220-local-folder-and-cli.md): served by the server here, and what the desktop
   // app installs from its own resources.
   const doug = await Bun.build({
     entrypoints: [join(ROOT, "packages/cli/src/index.ts")],
     target: "node",
+    minify: true,
     banner: "#!/usr/bin/env node",
     outdir: join(base, "web/install"),
     naming: "doug.js",
@@ -213,6 +293,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
     // The freeze watch's thread is a file of its own, loaded beside `native.js` (`startFreezeWatch`).
     entrypoints: [join(ROOT, "apps/server/src/native.ts"), join(ROOT, "apps/server/src/freeze-watch-worker.ts")],
     target: "bun",
+    minify: true,
     outdir: join(server, "lib"),
     external: EXTERNAL,
     metafile: true,

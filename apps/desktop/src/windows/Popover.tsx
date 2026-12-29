@@ -271,6 +271,7 @@ export function Popover() {
   useEffect(() => {
     if (!latestVersion || working) return;
     let live = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
     const look = async () => {
       if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))) return;
       if (!mayTry(latestVersion, readPref<AutoTry | null>(AUTO_TRY_PREF, null), Date.now())) return;
@@ -279,11 +280,21 @@ export function Popover() {
       writePref(AUTO_TRY_PREF, { version: latestVersion, at: Date.now() } satisfies AutoTry);
       await host.installUpdate().catch(() => {});
     };
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        if (!timer) timer = setInterval(() => void look(), 30_000);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
     void look();
-    const timer = setInterval(() => void look(), 30_000);
+    sync();
+    document.addEventListener("visibilitychange", sync);
     return () => {
       live = false;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [latestVersion, working, host]);
 
@@ -468,8 +479,13 @@ export function Popover() {
   }, [host]);
 
   // The menus and the pairing dialog in the app's language (menus.ts); the choices the popover owns come back here.
+  const lastMenuJson = useRef<string | null>(null);
   useEffect(() => {
-    void host.setAppMenu(menuLabels(t)).catch(() => {});
+    const next = menuLabels(t);
+    const json = JSON.stringify(next);
+    if (lastMenuJson.current === json) return;
+    lastMenuJson.current = json;
+    void host.setAppMenu(next).catch(() => {});
   }, [host, t]);
   const pauseRef = useRef<(choice: PauseChoice | "resume") => void>(() => {});
   useEffect(

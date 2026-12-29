@@ -57,6 +57,7 @@ export const NO_WINDOW = -1;
 const zoomByWindow = new Map<number, number>();
 const orgsByWindow = new Map<number, Array<[string, string]>>();
 let labelsNow: Record<string, string> = {};
+let lastLabelsJson: string | null = null;
 
 /** The window the menus speak to now: the one in front, else the last to come forward. */
 const windowNow = (): number => currentServerWindow()?.webContentsId ?? NO_WINDOW;
@@ -79,6 +80,7 @@ const labelListeners: Array<(next: Record<string, string>) => void> = [];
 /** Called with each new set of labels, for what waits on the app's language (a system dialog). */
 export function onLabels(listener: (next: Record<string, string>) => void): void {
   labelListeners.push(listener);
+  if (Object.keys(labelsNow).length > 0) listener(labels());
 }
 
 /** The labels the popover sent last (empty before it did). */
@@ -131,6 +133,238 @@ export function siteCall(fn: string, args: readonly string[]): string {
   return `window.${fn}?.(${args.map((a) => JSON.stringify(a)).join(",")})`;
 }
 
+// ───────────────────────────── default labels (immediate menu/tray readiness) ─────────────────────────────
+
+const EN_LABELS: Readonly<Record<string, string>> = {
+  about: "About DougBot",
+  updates: "Check for updates…",
+  prefs: "App preferences…",
+  orgSettings: "Workspace settings",
+  services: "Services",
+  hide: "Hide DougBot",
+  hideOthers: "Hide others",
+  showAll: "Show all",
+  quit: "Quit DougBot",
+  servers: "Servers",
+  file: "File",
+  newWindow: "New window",
+  newChannel: "New channel",
+  newAgent: "New agent",
+  search: "Search or ask…",
+  print: "Print…",
+  closeWindow: "Close window",
+  edit: "Edit",
+  undo: "Undo",
+  redo: "Redo",
+  cut: "Cut",
+  copy: "Copy",
+  paste: "Paste",
+  selectAll: "Select all",
+  view: "View",
+  back: "Back",
+  forward: "Forward",
+  reload: "Reload",
+  toggleSidebar: "Show or hide the sidebar",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  zoomReset: "Actual size",
+  fullscreen: "Full screen",
+  go: "Go",
+  goHome: "Home",
+  goWaiting: "Waiting for you",
+  goTasks: "Tasks",
+  goWiki: "Wiki",
+  goDrive: "Drive",
+  goDougCentral: "Doug Central",
+  window: "Window",
+  minimize: "Minimize",
+  zoom: "Zoom",
+  thisMac: "This {device}",
+  requests: "Access requests",
+  bringAllToFront: "Bring all to front",
+  help: "Help",
+  downloaded: "Download complete",
+  serversAdd: "Add a server…",
+  serversManage: "Manage servers…",
+  trayOpen: "Open DougBot",
+  trayPrefs: "Preferences…",
+  trayPause: "Pause the agents",
+  trayPause1h: "For 1 hour",
+  trayPauseTomorrow: "Until tomorrow at 9 AM",
+  trayPauseManual: "Until I resume",
+  trayResume: "Resume the agents",
+  trayStopUse: "Stop {agent} from using this computer",
+  trayAnAgent: "an agent",
+  pairTitle: "Let agents of {org} work on this {device}?",
+  pairBody: "{host} asked. Agents get commands, the browser and coding tools here. Folders come later, in Preferences.",
+  pairAllow: "Allow",
+  pairNotNow: "Not now",
+  moveTitle: "Move DougBot to Applications?",
+  moveBody: "Outside Applications, macOS won't let DougBot update itself. Move it there and it opens again by itself.",
+  moveAllow: "Move to Applications",
+  moveNotNow: "Not now",
+  moveFailed: "Couldn't move it. In Finder, drag DougBot into Applications and open it from there.",
+  serverTitle: "DougBot on this {device}",
+  serverRunning: "Running",
+  serverStarting: "Starting",
+  serverStopped: "Stopped",
+  serverFailing: "Not starting",
+  serverStart: "Start it",
+  serverStop: "Stop",
+  serverOpen: "Open",
+  serverOpenNewWindow: "Open in a new window",
+  serversNewWindow: "Open in a new window",
+  serverRestart: "Restart",
+  serverStop1h: "Stop for 1 hour",
+  serverStopHeld: "Stop until I start it",
+  serverStartNow: "Start now",
+  hereStopped: "DougBot stopped on this {device}",
+  hereStoppedBody: "Nobody can use it until it starts again.",
+  hereFailing: "DougBot isn't starting on this {device}",
+  hereFailingBody: "Open the app to see what happened and try again.",
+  hereRestarted: "DougBot restarted 3 times on this {device}",
+  hereRestartedBody: "It comes back by itself. If it keeps happening, open the app to see why.",
+  hereBack: "The update didn't start. DougBot is back on {version}.",
+  hereBackBody: "The new version is tried again with the app's next update.",
+  setupFailed: "Setting up DougBot on this {device} didn't finish",
+  setupFailedBody: "Open DougBot to see what happened.",
+  serversCloud: "DougBot",
+  windowWelcome: "Welcome",
+  windowPrefs: "Preferences",
+  workspaceNewsOne: "1 new notification",
+  workspaceNewsMany: "{count} new notifications",
+  notifyStop: "Stop",
+};
+
+const PT_BR_LABELS: Readonly<Record<string, string>> = {
+  about: "Sobre o DougBot",
+  updates: "Procurar atualizações…",
+  prefs: "Preferências do app…",
+  orgSettings: "Configurações do workspace",
+  services: "Serviços",
+  hide: "Ocultar DougBot",
+  hideOthers: "Ocultar os outros",
+  showAll: "Mostrar tudo",
+  quit: "Sair do DougBot",
+  servers: "Servidores",
+  file: "Arquivo",
+  newWindow: "Nova janela",
+  newChannel: "Novo canal",
+  newAgent: "Novo agente",
+  search: "Buscar ou perguntar…",
+  print: "Imprimir…",
+  closeWindow: "Fechar janela",
+  edit: "Editar",
+  undo: "Desfazer",
+  redo: "Refazer",
+  cut: "Recortar",
+  copy: "Copiar",
+  paste: "Colar",
+  selectAll: "Selecionar tudo",
+  view: "Ver",
+  back: "Voltar",
+  forward: "Avançar",
+  reload: "Recarregar",
+  toggleSidebar: "Mostrar ou ocultar a barra lateral",
+  zoomIn: "Aumentar",
+  zoomOut: "Diminuir",
+  zoomReset: "Tamanho real",
+  fullscreen: "Tela cheia",
+  go: "Ir",
+  goHome: "Início",
+  goWaiting: "Esperando você",
+  goTasks: "Tarefas",
+  goWiki: "Wiki",
+  goDrive: "Drive",
+  goDougCentral: "Doug Central",
+  window: "Janela",
+  minimize: "Minimizar",
+  zoom: "Zoom",
+  thisMac: "Este {device}",
+  requests: "Pedidos de acesso",
+  bringAllToFront: "Trazer tudo para a frente",
+  help: "Ajuda",
+  downloaded: "Download concluído",
+  serversAdd: "Adicionar um servidor…",
+  serversManage: "Gerenciar servidores…",
+  trayOpen: "Abrir o DougBot",
+  trayPrefs: "Preferências…",
+  trayPause: "Pausar os agentes",
+  trayPause1h: "Por 1 hora",
+  trayPauseTomorrow: "Até amanhã às 9h",
+  trayPauseManual: "Até eu retomar",
+  trayResume: "Retomar os agentes",
+  trayStopUse: "Parar {agent} de usar este computador",
+  trayAnAgent: "um agente",
+  pairTitle: "Deixar os agentes de {org} trabalharem neste {device}?",
+  pairBody:
+    "{host} pediu. Os agentes terão comandos, navegador e ferramentas de código daqui. Pastas vêm depois, nas Preferências.",
+  pairAllow: "Permitir",
+  pairNotNow: "Agora não",
+  moveTitle: "Mover o DougBot para Aplicativos?",
+  moveBody: "Fora de Aplicativos, o macOS não deixa o DougBot se atualizar. Mova para lá e ele abre de novo sozinho.",
+  moveAllow: "Mover para Aplicativos",
+  moveNotNow: "Agora não",
+  moveFailed: "Não deu para mover. No Finder, arraste o DougBot para Aplicativos e abra por lá.",
+  serverTitle: "O DougBot neste {device}",
+  serverRunning: "Rodando",
+  serverStarting: "Iniciando",
+  serverStopped: "Parado",
+  serverFailing: "Não está iniciando",
+  serverStart: "Iniciar",
+  serverStop: "Parar",
+  serverOpen: "Abrir",
+  serverOpenNewWindow: "Abrir em nova janela",
+  serversNewWindow: "Abrir em nova janela",
+  serverRestart: "Reiniciar",
+  serverStop1h: "Parar por 1 hora",
+  serverStopHeld: "Parar até eu iniciar",
+  serverStartNow: "Iniciar agora",
+  hereStopped: "O DougBot parou neste {device}",
+  hereStoppedBody: "Ninguém consegue usar até ele iniciar de novo.",
+  hereFailing: "O DougBot não está iniciando neste {device}",
+  hereFailingBody: "Abra o app para ver o que aconteceu e tentar de novo.",
+  hereRestarted: "O DougBot reiniciou 3 vezes neste {device}",
+  hereRestartedBody: "Ele volta sozinho. Se continuar, abra o app para ver o motivo.",
+  hereBack: "A atualização não iniciou. O DougBot voltou para a {version}.",
+  hereBackBody: "A versão nova é tentada de novo na próxima atualização do app.",
+  setupFailed: "A preparação do DougBot neste {device} não terminou",
+  setupFailedBody: "Abra o DougBot para ver o que aconteceu.",
+  serversCloud: "DougBot",
+  windowWelcome: "Boas-vindas",
+  windowPrefs: "Preferências",
+  workspaceNewsOne: "1 notificação nova",
+  workspaceNewsMany: "{count} notificações novas",
+  notifyStop: "Parar",
+};
+
+/** Built-in menu/tray labels so the menu bar and tray build immediately at startup without waiting for a hidden popover. */
+export function defaultLabelsFor(locale = "en", platform: NodeJS.Platform = process.platform): Record<string, string> {
+  const pt = locale.toLowerCase().startsWith("pt");
+  const device = platform === "darwin" ? "Mac" : platform === "win32" ? "PC" : pt ? "computador" : "computer";
+  const base = pt ? PT_BR_LABELS : EN_LABELS;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(base)) {
+    out[key] = value.replaceAll("{device}", device);
+  }
+  return out;
+}
+
+/** Seeds menu/tray labels once at startup when no renderer has sent localized labels yet. */
+export function seedDefaultLabels(locale?: string): boolean {
+  if (Object.keys(labelsNow).length > 0) return false;
+  let detected = locale;
+  if (!detected) {
+    try {
+      detected = api().app?.getLocale?.() ?? "en";
+    } catch {
+      detected = "en";
+    }
+  }
+  setLabels(defaultLabelsFor(detected));
+  return true;
+}
+
 // ───────────────────────────── the popover's labels ─────────────────────────────
 
 /** The popover's labels for the menu bar (it knows the app's language); only the popover sets them. */
@@ -145,7 +379,11 @@ export function setLabels(next: unknown): void {
   ) {
     throw "bad labels";
   }
-  labelsNow = Object.fromEntries(entries as Array<[string, string]>);
+  const nextLabels = Object.fromEntries(entries as Array<[string, string]>);
+  const nextJson = JSON.stringify(nextLabels);
+  if (nextJson === lastLabelsJson) return;
+  lastLabelsJson = nextJson;
+  labelsNow = nextLabels;
   onChanged();
   for (const listener of labelListeners) listener(labels());
   rebuild();
@@ -488,6 +726,7 @@ export function resetMenus(): void {
   zoomByWindow.clear();
   orgsByWindow.clear();
   labelsNow = {};
+  lastLabelsJson = null;
   shown = null;
   lastMenuSignature = null;
   choose = () => {};
