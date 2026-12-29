@@ -828,3 +828,53 @@ describe("the prompt", () => {
     expect(system).toContain(AGENT_CONDUCT_POLICY);
   });
 });
+
+describe("a message mid-work (docs/adr/doug-0256-agent-rhythm.md)", () => {
+  const conversation = async () => {
+    f = await setup({ toolSources: [createSayNowToolSource({})] });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    return { dm, run: await runOver(dm.id) };
+  };
+
+  test("each one read opens one more line, and only one", async () => {
+    const { dm, run } = await conversation();
+    expect((await sayNow(run, LINE)).content).toStartWith("Posted.");
+    expect((await sayNow(run, "Mais uma.")).content).toStartWith("Already told them");
+    const asked = await byPerson(dm.id, "qual a capital da Austrália?");
+    expect((await sayNow(run, "Camberra.")).content).toStartWith("Posted.");
+    expect((await sayNow(run, "Camberra, viu?")).content).toStartWith("Already told them");
+    await byPerson(dm.id, "e a do Canadá?");
+    expect((await sayNow(run, "Ottawa.")).content).toStartWith("Posted.");
+    expect((await lines()).map((m) => m.body)).toEqual([LINE, "Camberra.", "Ottawa."]);
+    expect((await lines())[1]?.meta.sayNow).toEqual({ runId: run.id, answers: asked.id });
+  });
+
+  test("one still unread gets no line; one read after the opening went out still does", async () => {
+    const { dm, run } = await conversation();
+    const early = await byPerson(dm.id, "quanto é 15% de 840?");
+    await f.db
+      .update(schema.agentRuns)
+      .set({ pendingMessageIds: [early.id] })
+      .where(eq(schema.agentRuns.id, run.id));
+    expect((await sayNow(run, LINE)).content).toStartWith("They wrote again");
+    expect(await lines()).toEqual([]);
+    await f.db.update(schema.agentRuns).set({ pendingMessageIds: [] }).where(eq(schema.agentRuns.id, run.id));
+    expect((await sayNow(run, "126.")).content).toStartWith("Posted.");
+    expect((await lines())[0]?.meta.sayNow).toEqual({ runId: run.id, answers: early.id });
+  });
+
+  test("an answer may be longer than a heads-up, never a sign-in", async () => {
+    const { dm, run } = await conversation();
+    await byPerson(dm.id, "me explica rapidinho?");
+    const answer = "É a média ponderada das notas. ".repeat(12).trim();
+    expect((await sayNow(run, answer)).content).toStartWith("Posted.");
+    expect((await lines())[0]?.body).toBe(answer);
+  });
+
+  test("another person's conversation never opens a line here", async () => {
+    const { run } = await conversation();
+    await sayNow(run, LINE);
+    await byPerson(f.general.id, "alguém viu o relatório?");
+    expect((await sayNow(run, "Eu vi.")).content).toStartWith("Already told them");
+  });
+});

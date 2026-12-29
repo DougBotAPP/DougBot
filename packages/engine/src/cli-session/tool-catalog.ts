@@ -30,6 +30,8 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "edit_instructions",
   "hand_off",
   "post_message",
+  // Its own check-back (docs/adr/doug-0256-agent-rhythm.md): behind `tool_search` the model offered to remind instead.
+  "follow_up",
   "search_context",
   "remember",
   "load_skill",

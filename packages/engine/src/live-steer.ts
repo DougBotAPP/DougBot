@@ -9,7 +9,7 @@ import { isHeadsUp, realReplyIds } from "./notices";
 import { hiddenInPageRef } from "./page-ref";
 import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
 import type { AgentRun } from "./runs";
-import { type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
+import { ANSWER_ON_THE_WAY, answersOnTheWay, type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
 import { liftersIn } from "./unblock";
 
 const { agentRuns, messages, users, agents } = schema;
@@ -206,7 +206,9 @@ export async function renderSteered(
       notice ??
       (!options.beforeStart && options.live && options.brain === "claude_code" && sender === "teammate"
         ? `${steerFramedAsUser(name, m.body, attached)}${passedOnSuffix}`
-        : rawText);
+        : options.live && !options.workId && sender === "user" && answersOnTheWay(options.brain, m.body)
+          ? `${rawText}\n${ANSWER_ON_THE_WAY}`
+          : rawText);
     const note =
       options.beforeStart || notice
         ? null
@@ -288,6 +290,11 @@ export interface LiveSteering {
   steerable(steer: Steer | null): void;
   /** The CLI emitted `turn_started`: cancel retry backoff and flush any messages queued during startup. */
   turnStarted(): void;
+  /**
+   * A note of the engine's own to the turn in flight, read at its next step and never a message: false when the turn
+   * takes none. It never cuts a running tool.
+   */
+  remark(text: string): Promise<boolean>;
   /** Resolves once the confirmed messages are applied, before the receipt needs to reach subscribers. */
   read(uuids: string[]): Promise<void> | void;
   /** The turn ended: no more handoffs; what it never confirmed goes back to the inbox. Returns those ids. */
@@ -452,6 +459,14 @@ export function listenLiveSteering(
       reads.add(done);
       done.finally(() => reads.delete(done));
       return applied.catch(() => {});
+    },
+    async remark(text) {
+      if (!steer || refused) return false;
+      const uuid = randomUUID();
+      const reply = await steer([{ uuid, text, waitsForRunningTools: true }]).catch(
+        (): SteerReply => ({ status: "no_turn" }),
+      );
+      return reply.status === "accepted" && reply.accepted.includes(uuid);
     },
     async endTurn() {
       steer = null;

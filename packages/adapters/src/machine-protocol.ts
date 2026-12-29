@@ -3294,6 +3294,11 @@ export type WireBrainEvent =
   | { type: "steer_read"; uuids: string[] }
   /** Protocol 74 (`STEER_POLICY_PROTOCOL`): the CLI turn started and is ready for `brain.steer`. */
   | { type: "turn_started" }
+  /**
+   * The model began writing a call's input (Claude Code): the text before it is whole, long before a big input ends and
+   * the call starts. An older server drops the event.
+   */
+  | { type: "call_writing"; name: string }
   /** Protocol 46: Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
   /** A call the brain starts on its own (Claude Code's Read, Bash, Task): its `tool_call` follows once it ended. */
@@ -5491,6 +5496,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
     }
     case "turn_started":
       return { type: "turn_started" };
+    case "call_writing":
+      return isString(v.name) ? { type: "call_writing", name: v.name.slice(0, BRAIN_LIMITS.toolName) } : null;
     case "speed_fallback":
       return { type: "speed_fallback", message: (isString(v.message) ? v.message : "").slice(0, BRAIN_LIMITS.message) };
     case "tool_started":

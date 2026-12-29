@@ -315,6 +315,8 @@ export type BrainEvent =
   | { type: "steer_read"; uuids: string[] }
   /** The computer brain's turn started and can accept `brain.steer` now (docs/adr/doug-0091-steer-like-lab.md). */
   | { type: "turn_started" }
+  /** The model began writing a call's input: what it wrote before it is whole (docs/adr/doug-0256-agent-rhythm.md). */
+  | { type: "call_writing"; name: string }
   /** Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
   /** A computer brain started a call of its own: shown only, its `tool_call` with `executed` follows. */

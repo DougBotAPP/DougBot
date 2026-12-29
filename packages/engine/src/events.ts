@@ -97,6 +97,19 @@ export function takeStepWords(runId: string): string | undefined {
   return oneLine(sentence.replace(/[.:]$/, ""), STEP_WORDS_MAX) || undefined;
 }
 
+/** Who hears that a call of a run is about to start, on this server (the turn that runs it): what it wrote before it. */
+const callStarts = new Map<string, () => void>();
+
+export function onCallStarting(runId: string, heard: () => void): () => void {
+  callStarts.set(runId, heard);
+  return () => {
+    if (callStarts.get(runId) === heard) callStarts.delete(runId);
+  };
+}
+
+/** A call of this run starts now, through the bridge or in the loop (`onCallStarting`). */
+export const callStarting = (runId: string) => callStarts.get(runId)?.();
+
 const RULES = new Set(["reply", "only_agent", "follow_up", "coordinator", "default", "alone", "lead"]);
 
 /**

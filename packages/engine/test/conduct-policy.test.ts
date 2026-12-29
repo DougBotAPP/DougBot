@@ -23,8 +23,8 @@ const TEAM_WORDS = ["company", "organization", "colleague", "teammate", "team"];
 
 describe("conduct policy (doug-0098)", () => {
   test("stays under the character ceiling in both team and personal modes", () => {
-    expect(CONDUCT_POLICY_MAX_CHARS).toBe(2_800);
-    expect(SYSTEM_RULES_MAX_CHARS).toBe(7_900);
+    expect(CONDUCT_POLICY_MAX_CHARS).toBe(2_950);
+    expect(SYSTEM_RULES_MAX_CHARS).toBe(8_450);
     expect(RIGHT_HAND_RESOLVE_MAX_CHARS).toBe(900);
     expect(AGENT_CONDUCT_POLICY.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);
     expect(AGENT_CONDUCT_POLICY_PERSONAL.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);
@@ -43,8 +43,8 @@ describe("conduct policy (doug-0098)", () => {
     );
 
     // 1. Direct start/resume without setup narration; finish the whole request.
-    expect(AGENT_CONDUCT_POLICY).toContain("without narrating setup, context loading, discovery or readiness");
-    expect(AGENT_CONDUCT_POLICY).toContain("no preambles, filler openers, apologies or recaps");
+    expect(AGENT_CONDUCT_POLICY).toContain("no narrating setup, context loading, discovery or readiness");
+    expect(AGENT_CONDUCT_POLICY).toContain("no filler openers, apologies or recaps");
     expect(AGENT_CONDUCT_POLICY).toContain("Carry the whole request to the end in this turn");
 
     // 2. Updates only on meaningful outcomes/blockers/input; plain words and backstage work; ongoing conversation.

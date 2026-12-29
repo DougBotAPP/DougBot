@@ -33,7 +33,7 @@ import { announceConsultationChange, consultationCardThread, consultationOrigin 
 import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
 import { voiceControl } from "./desktop/control-session";
 import { NotFoundError } from "./errors";
-import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
+import { callStarting, type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
 import { pgSafeStringify } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
@@ -715,6 +715,7 @@ export async function invokeWithChip(
     }
     return outcome;
   }
+  if (!isSayNow(use.name)) callStarting(where.runId);
   const listed = scope.turnTools?.find((t) => t.name === use.name);
   // Through a big connector's directory: the chip shows the real tool (`use_tool` only points at it).
   const role = directoryRole(listed);

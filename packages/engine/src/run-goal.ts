@@ -94,6 +94,21 @@ export function agentGoalBlock(g: RunGoal | null): string {
   ].join("\n");
 }
 
+/** Work calls a run makes without a goal before it is asked for one, once (docs/adr/doug-0256-agent-rhythm.md). */
+export const GOAL_AFTER_CALLS = 2;
+
+/** A request this long, or one that lists or chains things to do, is work of several steps before any call is made. */
+const SEVERAL_STEPS =
+  /(?:^|\n)\s*(?:[-*•]|\d+[.)])\s+\S|\b(?:depois|em seguida|por fim|al[eé]m disso|and then|after that|finally|luego|despu[eé]s)\b/i;
+export const GOAL_REQUEST_CHARS = 160;
+export const asksSeveralSteps = (body: string) => body.trim().length >= GOAL_REQUEST_CHARS || SEVERAL_STEPS.test(body);
+
+/** What such a request says beside it, so the goal goes with the first call and costs no step of its own. */
+export const GOAL_TURN_NOTE = `If this request takes tools and more than two steps, send ${SET_GOAL_TOOL} in the same response as your first work call.`;
+
+/** What it reads then, at its next step: the work goes on, now with an end one can check. */
+export const GOAL_REMARK = `[This is taking several steps and has no goal yet. Call ${SET_GOAL_TOOL} together with your next work call: what the person wants, and 1 to 3 things one can check on the result. Go on with the work, check each one before you deliver, and say nothing about this note.]`;
+
 /** The goal as the turn-end judge reads it (`state.goal`). */
 export const goalForJudge = (g: RunGoal) => ({ goal: g.goal, done_when: g.doneWhen });
 
@@ -114,7 +129,7 @@ export function createGoalToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: SET_GOAL_TOOL,
     description:
-      "Writes down, before work of more than two steps, what the person wants and 1–3 concrete verifiable `done_when` checks (results, not steps). Send it with your first work calls, never alone in a turn. Never for a quick answer; update only if the request changes.",
+      "Send it with the first work call of any work of more than two steps, never alone in a turn: what the person wants and 1–3 concrete verifiable `done_when` checks (results, not steps). Never for a quick answer; update only if the request changes.",
     scope: "",
     inputSchema: {
       type: "object",

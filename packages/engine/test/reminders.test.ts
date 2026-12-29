@@ -83,6 +83,18 @@ describe("one-off times", () => {
     expect(await read("quando der")).toMatchObject({ ok: false, code: "when.unreadable" });
     expect(await read("  ")).toMatchObject({ ok: false, code: "when.required" });
     // Without a reader only ISO is read.
+    // A plain duration is arithmetic: no model to ask, and it can't misread it.
+    for (const [text, minutes] of [
+      ["daqui a 1 minuto", 1],
+      ["em 30 min", 30],
+      ["in 2 hours", 120],
+      ["dentro de uma hora", 60],
+      ["en 15 minutos", 15],
+    ] as const)
+      expect(await parseWhen(null, { orgId: "org", text, timezone: sp, now })).toMatchObject({
+        ok: true,
+        at: new Date(now.getTime() + minutes * 60_000),
+      });
     expect(await parseWhen(null, { orgId: "org", text: "amanhã às 9h", timezone: sp, now })).toMatchObject({
       code: "when.unreadable",
     });
