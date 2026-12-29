@@ -41,10 +41,10 @@ describe("Android glass over the conversation", () => {
     expect(inside).toContain("<ConversationList");
     expect(inside).toContain("<ChatSkeleton");
     expect(inside).not.toContain("<DatePill");
-    expect(inside).not.toContain("<KeyboardStickyView");
+    expect(inside).not.toContain("styles.composerDock");
     const after = chat.slice(close);
     expect(after).toContain("<DatePill");
-    expect(after).toContain("<KeyboardStickyView");
+    expect(after).toContain("styles.composerDock");
   });
 
   test("the composer's field is glass with no shadow", () => {

@@ -192,12 +192,10 @@ describe("going to a message", () => {
 describe("back to the latest messages", () => {
   test("the round button sits at the bottom right, above the composer, riding the keyboard with it", () => {
     const screen = src("features/chat/ChatScreen.tsx");
-    // In the composer's own dock, before the box: one view rides the keyboard and both move in the same frame.
-    const dock = screen.indexOf("style={[styles.composerDock, readingMissions");
+    // In the composer's own dock, before the box: one animated view rides the keyboard and both move in the same frame.
+    const dock = screen.indexOf("style={[styles.composerDock, dockRiseStyle");
     expect(dock).toBeGreaterThan(0);
-    expect(screen.lastIndexOf("<KeyboardStickyView", dock)).toBeGreaterThan(
-      screen.lastIndexOf("</Animated.View>", dock),
-    );
+    expect(screen.lastIndexOf("<Animated.View", dock)).toBeGreaterThan(screen.lastIndexOf("</Animated.View>", dock));
     const button = screen.indexOf("<ToLatest unseen={unseen} onPress={toEnd} />", dock);
     expect(button).toBeGreaterThan(dock);
     expect(screen.indexOf("ref={composerRef}", dock)).toBeGreaterThan(button);
