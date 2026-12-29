@@ -1,6 +1,6 @@
-import { and, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, gte, inArray, lte, schema, sql } from "@dougbot/db";
 import { batchById } from "./batch-by-id";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, memoizedRunRead } from "./cache";
 import { ownTyped } from "./message-origin";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
@@ -482,7 +482,7 @@ async function steeredAuthority(
   transcript: Record<string, unknown> | null | undefined,
 ): Promise<RunAuthority> {
   let relayed = transcript?.steeredRelayed === true;
-  if (!relayed && !Array.isArray(transcript?.messages)) {
+  if (!relayed && !Array.isArray(transcript?.messages) && transcript?.steeredRelayed === undefined) {
     const [row] = await db
       .select({ relayed: sql<boolean | null>`(${agentRuns.transcript}->>'steeredRelayed')::boolean` })
       .from(agentRuns)
@@ -492,14 +492,131 @@ async function steeredAuthority(
   return relayed ? { kind: "person", personId, relayed: true } : { kind: "person", personId };
 }
 
-/** Who is behind a run (see `RunAuthority`). */
-export async function runAuthority(db: Executor, run: AuthorityRun): Promise<RunAuthority> {
-  if (run.background) {
-    const [trigger] = await db
+const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUIDV7_MIN_MS = Date.UTC(2020, 0, 1);
+const UUIDV7_MAX_MS = Date.UTC(2100, 0, 1);
+/** Partition-pruning window around a UUIDv7's timestamp (covers `PLACE_KEPT_MS` and clock skew). */
+const MESSAGE_PARTITION_WINDOW_MS = 60 * 60_000;
+
+/** Extracts the Unix millisecond timestamp from a UUIDv7, or null for other UUID versions / synthetic ids. */
+function uuidv7TimestampMs(id: string): number | null {
+  if (!UUIDV7.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return ms >= UUIDV7_MIN_MS && ms <= UUIDV7_MAX_MS ? ms : null;
+}
+
+/**
+ * Reads a single message's `meta`, bounding `created_at` around its UUIDv7 timestamp so PostgreSQL prunes monthly
+ * partitions (ADR 0009), with an unpruned fallback when the row was stored outside that window.
+ */
+async function selectMessageMeta(
+  db: Executor,
+  orgId: string,
+  messageId: string,
+): Promise<Record<string, unknown> | undefined> {
+  const ts = uuidv7TimestampMs(messageId);
+  if (ts !== null) {
+    const [pruned] = await db
       .select({ meta: messages.meta })
       .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
-    return { kind: "routine", personId: null, brief: routineBriefOf(trigger?.meta) };
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.id, messageId),
+          gte(messages.createdAt, new Date(ts - MESSAGE_PARTITION_WINDOW_MS)),
+          lte(messages.createdAt, new Date(ts + MESSAGE_PARTITION_WINDOW_MS)),
+        ),
+      );
+    if (pruned) return pruned.meta;
+  }
+  const [row] = await db
+    .select({ meta: messages.meta })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  return row?.meta;
+}
+
+/** Reads a routine trigger's brief via `caches.recentMessages`, then `caches.orgResources`, then partition-pruned SQL. */
+async function loadTriggerBrief(db: Executor, orgId: string, messageId: string): Promise<RoutineBrief | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const cached = caches.recentMessages.get(`${orgId}:${messageId}`) as
+      | { meta?: Record<string, unknown> | null }
+      | undefined;
+    if (cached) return routineBriefOf(cached.meta);
+    const loaded = (await caches.orgResources.getOrLoad(
+      `${orgId}:routineBrief:${messageId}`,
+      async () => {
+        const meta = await selectMessageMeta(db, orgId, messageId);
+        return meta === undefined ? undefined : routineBriefOf(meta);
+      },
+      (v) => v !== undefined,
+    )) as RoutineBrief | null | undefined;
+    return loaded ?? null;
+  }
+  return routineBriefOf(await selectMessageMeta(db, orgId, messageId));
+}
+
+const executorIds = new WeakMap<object, number>();
+let nextExecutorId = 0;
+
+function executorTag(db: Executor): number {
+  let id = executorIds.get(db);
+  if (id === undefined) {
+    id = ++nextExecutorId;
+    executorIds.set(db, id);
+  }
+  return id;
+}
+
+/**
+ * Memo key covering every input `runAuthority` depends on: executor identity, org, run, trigger, background mode, and
+ * steering provenance (`steeredBy` + whether `steeredRelayed` is already known). Changing `steeredBy` or
+ * `steeredRelayed` produces a distinct key and invalidates prior entries automatically.
+ */
+function runAuthorityKey(db: Executor, run: AuthorityRun): string {
+  const steeredBy = steeredByOf(run.transcript);
+  const steeredKey = steeredBy
+    ? `${steeredBy}:${
+        run.transcript?.steeredRelayed === true
+          ? "1"
+          : Array.isArray(run.transcript?.messages) || run.transcript?.steeredRelayed !== undefined
+            ? "0"
+            : "?"
+      }`
+    : "";
+  return `runAuthority:${executorTag(db)}:${run.orgId}:${run.id}:${run.triggerMessageId}:${run.background ? "1" : "0"}:${steeredKey}`;
+}
+
+/** In-flight single-flight map scoped per executor so concurrent callers outside `withRunReadMemo` share one read. */
+const inflightAuthority = new WeakMap<object, Map<string, Promise<RunAuthority>>>();
+
+function singleFlightAuthority(db: Executor, key: string, load: () => Promise<RunAuthority>): Promise<RunAuthority> {
+  let map = inflightAuthority.get(db);
+  if (!map) {
+    map = new Map();
+    inflightAuthority.set(db, map);
+  }
+  const existing = map.get(key);
+  if (existing) return existing;
+  const pending = load().finally(() => {
+    if (map.get(key) === pending) map.delete(key);
+  });
+  map.set(key, pending);
+  return pending;
+}
+
+/** Who is behind a run (see `RunAuthority`). */
+export function runAuthority(db: Executor, run: AuthorityRun): Promise<RunAuthority> {
+  if ("rollback" in db) return resolveRunAuthority(db, run);
+  const key = runAuthorityKey(db, run);
+  return memoizedRunRead(key, () =>
+    onceInListing(key, () => singleFlightAuthority(db, key, () => resolveRunAuthority(db, run))),
+  );
+}
+
+async function resolveRunAuthority(db: Executor, run: AuthorityRun): Promise<RunAuthority> {
+  if (run.background) {
+    return { kind: "routine", personId: null, brief: await loadTriggerBrief(db, run.orgId, run.triggerMessageId) };
   }
   const root = await messageRoot(db, run.orgId, run.triggerMessageId);
   if (root.kind === "person") return root;
@@ -529,13 +646,13 @@ export async function feedingBrief(
 ): Promise<RoutineBrief | null> {
   if (root.kind === "routine") {
     if (!root.briefMessageId) return null;
-    const [m] = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, root.briefMessageId)));
-    return routineBriefOf(m?.meta);
+    return loadTriggerBrief(db, orgId, root.briefMessageId);
   }
   if (!root.backgroundRunId || !UUID.test(root.backgroundRunId)) return null;
+  if (cachesEnabled() && !("rollback" in db)) {
+    const header = await getRunHeaderCached(db, orgId, root.backgroundRunId);
+    return header?.background ? loadTriggerBrief(db, orgId, header.triggerMessageId) : null;
+  }
   const [row] = await db
     .select({ meta: messages.meta })
     .from(agentRuns)
