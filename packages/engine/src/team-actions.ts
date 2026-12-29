@@ -12,6 +12,7 @@ import {
   ne,
   or,
   schema,
+  sql,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { caches, markOrgResource } from "./cache";
@@ -366,15 +367,22 @@ export async function checkTeamAction(
   if (told.length > 0) return { proceed: true, reason: call.why?.trim() || "went on after the notice" };
   // Normally a run isn't blocked by its own actions; after a turn failover (ADR doug-0094) the backup starts in a
   // fresh session and must see actions this same run already executed so external sends are never duplicated.
+  // Project only the boolean in SQL so we never de-TOAST and ship multi-MB `agent_runs.transcript` JSONB over the wire.
   const [runRow] = await db
-    .select({ transcript: schema.agentRuns.transcript })
+    .select({
+      includeOwnRun: sql<boolean>`coalesce(
+        (${schema.agentRuns.transcript}->'failedOver' = 'true'::jsonb)
+        or (case
+          when jsonb_typeof(${schema.agentRuns.transcript}->'failoverTried') = 'array'
+            then jsonb_array_length(${schema.agentRuns.transcript}->'failoverTried') > 0
+          else false
+        end),
+        false
+      )`,
+    })
     .from(schema.agentRuns)
     .where(eq(schema.agentRuns.id, ctx.runId));
-  const runTranscript = runRow?.transcript as { failedOver?: unknown; failoverTried?: unknown } | null | undefined;
-  const includeOwnRun = Boolean(
-    runTranscript?.failedOver === true ||
-      (Array.isArray(runTranscript?.failoverTried) && runTranscript.failoverTried.length > 0),
-  );
+  const includeOwnRun = Boolean(runRow?.includeOwnRun);
   const rows = await db
     .select()
     .from(teamActions)

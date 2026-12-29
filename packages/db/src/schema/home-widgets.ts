@@ -196,7 +196,6 @@ export const homeWidgetInstalls = pgTable(
   },
   (t) => [
     uniqueIndex("home_widget_installs_token_hash").on(t.tokenHash),
-    index("home_widget_installs_org_token_idx").on(t.orgId, t.tokenHash),
     index("home_widget_installs_widget_idx").on(t.orgId, t.widgetId),
   ],
 );
