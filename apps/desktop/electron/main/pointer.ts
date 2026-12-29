@@ -71,6 +71,7 @@ const isRecord = (value: unknown): value is Json =>
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 let win: BrowserWindow | null = null;
+let idleDestroyTimer: ReturnType<typeof setTimeout> | null = null;
 let shortcuts = new PointerShortcuts(activateShortcut);
 let waitForRelease = false;
 let currentDisplay: Display | null = null;
@@ -87,6 +88,9 @@ let setupPending = false;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
 export const HOLD_ACTIVATE_MS = defaultHold.delay;
+/** Idle grace (ms) after hiding before destroying the full-screen transparent overlay window to reclaim RAM and VRAM. */
+export const IDLE_DESTROY_MS = 30_000;
+const WINDOW_LABEL_ARG = "--dougbot-window=";
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
@@ -263,6 +267,8 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
       webSecurity: true,
       spellcheck: false,
       devTools: inspectorBuild(),
+      v8CacheOptions: "bypassHeatCheck",
+      additionalArguments: [`${WINDOW_LABEL_ARG}${LABEL}`],
     },
   });
   win = made;
@@ -273,6 +279,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
     if (!isAppPage(url)) event.preventDefault();
   });
   made.on("closed", () => {
+    clearIdleDestroy();
     unregisterPage(LABEL, contents);
     if (win === made) {
       win = null;
@@ -306,6 +313,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
 
 /** Opens the floating overlay in either `pointing` (Point at Screen) or `quick` (Option+Space bar) mode. */
 export async function open(mode: PointerOpenMode, fromHold = false): Promise<void> {
+  clearIdleDestroy();
   const { screen } = api();
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
@@ -315,8 +323,13 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   lastHitResult = null;
   openedByHold = fromHold;
   selectionLocked = mode === "quick";
+  // Lazily warm the Windows UI Automation helper only when Point mode is actually invoked, never at app boot.
+  if (mode === "pointing") prepareScreenHitWorker();
   const target = await ensureWindow(bounds);
-  if (display !== currentDisplay) return;
+  if (display !== currentDisplay) {
+    if (!target.isVisible()) scheduleIdleDestroy();
+    return;
+  }
   target.setBounds(bounds, false);
   target.setIgnoreMouseEvents(false);
   target.setFocusable(true);
@@ -339,20 +352,46 @@ export async function toggle(mode: PointerOpenMode): Promise<void> {
   await open(mode);
 }
 
+function clearIdleDestroy(): void {
+  if (idleDestroyTimer !== null) {
+    clearTimeout(idleDestroyTimer);
+    idleDestroyTimer = null;
+  }
+}
+
+function scheduleIdleDestroy(ms: number = IDLE_DESTROY_MS): void {
+  clearIdleDestroy();
+  const finish = () => {
+    idleDestroyTimer = null;
+    const current = window();
+    if (current && !current.isVisible()) {
+      current.destroy();
+      disposeScreenHitWorkers();
+    }
+  };
+  if (ms <= 0) {
+    finish();
+    return;
+  }
+  idleDestroyTimer = setTimeout(finish, ms);
+  idleDestroyTimer.unref?.();
+}
+
 function endSelection() {
   currentDisplay = null;
   lastHitResult = null;
   if (isLinux()) disposeScreenHitWorkers();
 }
 
-/** Hides the overlay cleanly without activating DougBot's main window. */
-export function hide(): void {
+/** Hides the overlay cleanly without activating DougBot's main window, destroying the idle surface after `idleMs`. */
+export function hide(idleMs: number = IDLE_DESTROY_MS): void {
   endSelection();
   openedByHold = false;
   selectionLocked = false;
   const found = window();
   if (!found) return;
   found.hide();
+  scheduleIdleDestroy(idleMs);
 }
 
 /** Called by the renderer when the user clicks/drags to lock a selection, so releasing Right Option keeps the composer open. */
@@ -753,12 +792,12 @@ export function installShortcuts(): void {
   shortcuts.load();
   shortcuts.install();
   if (!shortcutsEnabled()) return;
-  prepareScreenHitWorker();
   if (shortcuts.settings.holdToPoint) startHoldWatcher();
 }
 
 /** Unregisters global shortcuts on quit or when turned off in Preferences. */
 export function uninstallShortcuts(): void {
+  clearIdleDestroy();
   stopHoldWatcher();
   disposeScreenHitWorkers();
   shortcuts.uninstall();
@@ -766,9 +805,7 @@ export function uninstallShortcuts(): void {
 
 /** Updates pointer shortcut settings from Preferences or first-run setup. */
 export function setShortcuts(update: PointerShortcutUpdate) {
-  const wasOn = shortcutsEnabled();
   const settings = shortcuts.save(update);
-  if (settings.on && !wasOn) prepareScreenHitWorker();
   if (update.holdControl !== undefined) {
     holdDownSince = null;
     waitForRelease = true;
@@ -777,7 +814,7 @@ export function setShortcuts(update: PointerShortcutUpdate) {
   else stopHoldWatcher();
   if (!settings.on) {
     disposeScreenHitWorkers();
-    hide();
+    hide(0);
   }
   return settings;
 }
@@ -932,6 +969,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
 
 /** For tests. */
 export function resetPointer(): void {
+  clearIdleDestroy();
   stopHoldWatcher();
   setupPending = false;
   win = null;

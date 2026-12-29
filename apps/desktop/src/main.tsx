@@ -56,6 +56,7 @@ document.body.dataset.window = host.window;
 document.body.dataset.desktop = host.platform;
 document.documentElement.dataset.desktop = host.platform;
 const LazyNotch = lazy(() => import("./windows/Notch").then((m) => ({ default: m.Notch })));
+const LazyPointer = lazy(() => import("./windows/Pointer").then((m) => ({ default: m.Pointer })));
 const WindowView = lazy(() => import("./WindowView").then((m) => ({ default: m.WindowView })));
 const LazyDevFrame = lazy(() => import("./dev/DevFrame").then((m) => ({ default: m.DevFrame })));
 // The browser harness stands for a Mac's screen, not the browser's: a headless one reports 600 px, which would cap the
@@ -98,23 +99,29 @@ const applyTheme = () => {
 applyTheme();
 dark.addEventListener("change", applyTheme);
 
-const store = new DesktopStore(host, {
-  notchLite: host.window === "notch",
-  // Only the popover window raises notifications (every window has its own store).
-  onAccessRequested: (home, request) => {
-    if (host.window !== "popover" || !readPref("notify", true)) return;
-    const title = i18n.t("desktop.tray.notifTitle", { agent: request.agent.name, folder: baseName(request.path) });
-    const org = home.status?.org?.name;
-    void host.notify(title, org ? `${org} · ${request.reason}` : request.reason).catch(() => {});
-  },
-  // Always told, whatever the notification preference: a tool turned on from elsewhere must never go unseen.
-  onToolAllowed: (home, allowed) => {
-    if (host.window !== "popover") return;
-    const values = { name: allowed.byName || orgName(home), tool: toolWords(i18n.t, allowed.tool) };
-    void host.notify(i18n.t("desktop.tray.allowedTitle", values), i18n.t("desktop.tray.allowedBody")).catch(() => {});
-  },
-});
-store.start();
+// The standalone pointer overlay only uses `useHost()` and never reads runner state: skip DesktopStore and its RPC burst.
+const needsStore = Boolean(fakeHost) || host.window !== "pointer";
+const store = needsStore
+  ? new DesktopStore(host, {
+      notchLite: host.window === "notch",
+      // Only the popover window raises notifications (every window has its own store).
+      onAccessRequested: (home, request) => {
+        if (host.window !== "popover" || !readPref("notify", true)) return;
+        const title = i18n.t("desktop.tray.notifTitle", { agent: request.agent.name, folder: baseName(request.path) });
+        const org = home.status?.org?.name;
+        void host.notify(title, org ? `${org} · ${request.reason}` : request.reason).catch(() => {});
+      },
+      // Always told, whatever the notification preference: a tool turned on from elsewhere must never go unseen.
+      onToolAllowed: (home, allowed) => {
+        if (host.window !== "popover") return;
+        const values = { name: allowed.byName || orgName(home), tool: toolWords(i18n.t, allowed.tool) };
+        void host
+          .notify(i18n.t("desktop.tray.allowedTitle", values), i18n.t("desktop.tray.allowedBody"))
+          .catch(() => {});
+      },
+    })
+  : (null as unknown as DesktopStore);
+store?.start();
 
 if (host.window !== "notch") installTitleTips();
 const root = document.getElementById("root");
@@ -133,6 +140,10 @@ if (root) {
               ) : host.window === "notch" ? (
                 <Suspense fallback={null}>
                   <LazyNotch />
+                </Suspense>
+              ) : host.window === "pointer" ? (
+                <Suspense fallback={null}>
+                  <LazyPointer />
                 </Suspense>
               ) : (
                 <Suspense fallback={null}>

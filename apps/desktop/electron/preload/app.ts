@@ -10,7 +10,38 @@ import { APP_EVENTS, CHANNELS, WINDOW_COMMANDS, type WindowLabel } from "../shar
 type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 type Listener = (payload: unknown) => void;
 
-const label = ipcRenderer.sendSync(CHANNELS.windowLabel) as WindowLabel | null;
+const WINDOW_LABEL_ARG = "--dougbot-window=";
+
+function isOwnAppLocation(): boolean {
+  const loc =
+    typeof window !== "undefined"
+      ? (window as { location?: { protocol?: string; host?: string; hostname?: string } }).location
+      : undefined;
+  if (!loc || typeof loc.protocol !== "string") return true;
+  if (loc.protocol === "dougbot-desktop:") return loc.host === "app";
+  return loc.protocol === "http:" && (loc.hostname === "127.0.0.1" || loc.hostname === "localhost");
+}
+
+function readLabelFromArgs(): WindowLabel | null {
+  const argv = typeof process !== "undefined" && Array.isArray(process.argv) ? process.argv : null;
+  if (!argv) return null;
+  for (let i = argv.length - 1; i >= 0; i -= 1) {
+    const arg = argv[i];
+    if (typeof arg === "string" && arg.startsWith(WINDOW_LABEL_ARG)) {
+      const candidate = arg.slice(WINDOW_LABEL_ARG.length);
+      return Object.hasOwn(WINDOW_COMMANDS, candidate) ? (candidate as WindowLabel) : null;
+    }
+  }
+  return null;
+}
+
+function resolveLabel(): WindowLabel | null {
+  if (typeof process !== "undefined" && (process as { isMainFrame?: boolean }).isMainFrame === false) return null;
+  if (!isOwnAppLocation()) return null;
+  return readLabelFromArgs() ?? (ipcRenderer.sendSync(CHANNELS.windowLabel) as WindowLabel | null);
+}
+
+const label = resolveLabel();
 
 if (label && Object.hasOwn(WINDOW_COMMANDS, label)) {
   const allowed = WINDOW_COMMANDS[label];

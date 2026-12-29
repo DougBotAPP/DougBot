@@ -15,7 +15,51 @@ import type { BootInfo } from "../shared/types";
 
 type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 
-const info = ipcRenderer.sendSync(CHANNELS.bootInfo) as BootInfo | null;
+const BOOT_INFO_ARG = "--dougbot-boot-info=";
+
+function isWebLocation(): boolean {
+  const loc =
+    typeof window !== "undefined"
+      ? (window as { location?: { protocol?: string; origin?: string } }).location
+      : undefined;
+  if (!loc || typeof loc.protocol !== "string") return true;
+  if (loc.protocol !== "http:" && loc.protocol !== "https:") return false;
+  return typeof loc.origin === "string" && loc.origin !== "" && loc.origin !== "null";
+}
+
+function isBootInfo(value: unknown): value is BootInfo {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const platformOk = v.platform === "mac" || v.platform === "windows" || v.platform === "linux";
+  const rendererOk = v.renderer === "gpu" || v.renderer === "cpu";
+  const systemOk = v.system === null || (typeof v.system === "object" && !Array.isArray(v.system));
+  return typeof v.version === "string" && platformOk && rendererOk && systemOk;
+}
+
+function readBootInfoFromArgs(): BootInfo | null {
+  const argv = typeof process !== "undefined" && Array.isArray(process.argv) ? process.argv : null;
+  if (!argv) return null;
+  for (let i = argv.length - 1; i >= 0; i -= 1) {
+    const arg = argv[i];
+    if (typeof arg === "string" && arg.startsWith(BOOT_INFO_ARG)) {
+      try {
+        const parsed: unknown = JSON.parse(decodeURIComponent(arg.slice(BOOT_INFO_ARG.length)));
+        return isBootInfo(parsed) ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function resolveBootInfo(): BootInfo | null {
+  if (typeof process !== "undefined" && (process as { isMainFrame?: boolean }).isMainFrame === false) return null;
+  if (!isWebLocation()) return null;
+  return readBootInfoFromArgs() ?? (ipcRenderer.sendSync(CHANNELS.bootInfo) as BootInfo | null);
+}
+
+const info = resolveBootInfo();
 
 /** What the main process answered, as the page reads it: the value, or a rejection with the plain string. */
 async function answered(channel: string, payload?: unknown): Promise<unknown> {
