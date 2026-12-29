@@ -531,3 +531,34 @@ test.skipIf(!posix || !hasGit)("a checkout without an author commits as the agen
   await commitChanges(repo, "two", { env, handle: "dev", startSha: "" });
   expect(author()).toBe("dev@agents.invalid");
 });
+
+test.skipIf(!posix || !hasGit)(
+  "copyIgnored batches tracked checks across many files and literal bracket names",
+  async () => {
+    const { folder, repo } = await project();
+    const copyList: string[] = [];
+    // Mix tracked files (including a literal `[bracket].env` name) and 25 untracked files.
+    writeFileSync(path.join(repo, "[tracked].env"), "SECRET=tracked\n");
+    writeFileSync(path.join(repo, "[untracked].env"), "SECRET=local\n");
+    run(repo, "add", "[tracked].env");
+    for (let i = 0; i < 25; i++) {
+      const name = `secrets/f-${String(i).padStart(2, "0")}.env`;
+      mkdirSync(path.join(repo, "secrets"), { recursive: true });
+      writeFileSync(path.join(repo, name), `V=${i}\n`);
+      copyList.push(name);
+    }
+    copyList.push("[tracked].env", "[untracked].env", "README.md");
+    writeFileSync(path.join(repo, "dougbot.json"), JSON.stringify({ copy: copyList }));
+    run(repo, "add", "dougbot.json");
+    run(repo, "commit", "-qm", "many copy entries");
+
+    const made = await ensure(folder);
+    expect(made.copied).toHaveLength(26);
+    expect(made.copied).toContain("[untracked].env");
+    expect(made.copied).not.toContain("[tracked].env");
+    expect(made.copied).not.toContain("README.md");
+    const wt = path.join(folder, WT);
+    expect(readFileSync(path.join(wt, "[untracked].env"), "utf8")).toBe("SECRET=local\n");
+    expect(readFileSync(path.join(wt, "secrets", "f-24.env"), "utf8")).toBe("V=24\n");
+  },
+);

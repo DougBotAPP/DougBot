@@ -75,3 +75,59 @@ test("the writer refuses to pass its byte limit", async () => {
   const zip = new ZipWriter(200);
   expect(await errorCode(() => zip.addFile("big.bin", new Uint8Array(randomBytes(500))))).toBe("too_large");
 });
+
+test("already-compressed media extensions are stored directly while compressible files inside .zip dirs still deflate", () => {
+  const mtime = new Date(2026, 4, 1, 12, 0, 0);
+  const media = new Uint8Array(randomBytes(4096));
+  const txt = text("compressible ".repeat(400));
+  const zip = new ZipWriter();
+  zip.addFile("photo.JPG", media, mtime);
+  zip.addFile("archive.zip/notes.txt", txt, mtime);
+  const bytes = zip.finish();
+  // `archive.zip/notes.txt` was deflated, while `photo.JPG` was stored cleanly and both round-trip identically.
+  expect(bytes.byteLength).toBeLessThan(media.byteLength + txt.byteLength);
+  const entries = readZip(bytes, { maxFiles: 10, maxBytes: 1_000_000 });
+  const byPath = new Map(entries.map((e) => [e.path, e.data]));
+  expect(Buffer.from(byPath.get("photo.JPG") as Uint8Array).equals(Buffer.from(media))).toBe(true);
+  expect(Buffer.from(byPath.get("archive.zip/notes.txt") as Uint8Array).equals(Buffer.from(txt))).toBe(true);
+});
+
+test("zipFolder preserves exact sorted DFS order, byte parity, and maxReadBytes under bounded concurrency", async () => {
+  const ws = tempDir();
+  dirs.push(ws);
+  const root = path.join(ws, "pack");
+  mkdirSync(path.join(root, "a", "sub"), { recursive: true });
+  mkdirSync(path.join(root, "b"), { recursive: true });
+  for (let i = 0; i < 40; i++) {
+    const dir = i % 2 === 0 ? path.join(root, "a", "sub") : path.join(root, "b");
+    writeFileSync(path.join(dir, `file-${String(i).padStart(2, "0")}.txt`), `line-${i}\n`.repeat(50));
+  }
+  const pngBytes = new Uint8Array(randomBytes(2048));
+  writeFileSync(path.join(root, "img.png"), pngBytes);
+
+  const bytes = await zipFolder(root, { prefix: "pack", maxBytes: 5_000_000, workspaceReal: ws });
+  const entries = readZip(bytes, { maxFiles: 100, maxBytes: 5_000_000 });
+  expect(entries).toHaveLength(41);
+  // Exact sorted DFS order: `a/sub/*` then `b/*` then `img.png`.
+  const paths = entries.map((e) => e.path);
+  expect(paths).toEqual([...paths].sort());
+  expect(Buffer.from(entries.find((e) => e.path === "pack/img.png")?.data ?? []).equals(Buffer.from(pngBytes))).toBe(
+    true,
+  );
+
+  // `maxReadBytes` limit still throws `too_large` cleanly without unhandled rejections.
+  expect(await errorCode(() => zipFolder(root, { prefix: "pack", maxBytes: 5_000_000, maxReadBytes: 1024 }))).toBe(
+    "too_large",
+  );
+});
+
+test("ZipWriter handles 2000+ entries with O(1) central directory accounting", () => {
+  const mtime = new Date(2026, 4, 1, 12, 0, 0);
+  const zip = new ZipWriter();
+  const payload = text("ok");
+  for (let i = 0; i < 2000; i++) zip.addFile(`f-${i}.txt`, payload, mtime);
+  const bytes = zip.finish();
+  expect(zip.entries).toBe(2000);
+  const entries = readZip(bytes, { maxFiles: 2500, maxBytes: 5_000_000 });
+  expect(entries).toHaveLength(2000);
+});

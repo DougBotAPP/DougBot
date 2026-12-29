@@ -691,36 +691,114 @@ export function recoveringScreen(get: () => Promise<IosScreen>): IosScreen {
   };
 }
 
+const EMPTY_BUFFER = Buffer.alloc(0);
+
+/**
+ * 2-state MJPEG multipart stream parser (headers delimited by `\r\n\r\n`, then exact `Content-Length` body bytes).
+ * Accumulates body chunks and concatenates once per frame rather than copying on every socket chunk.
+ */
+export function createMjpegParser(onFrame: (jpeg: Buffer) => void): (chunk: Buffer) => void {
+  let headerDone = false;
+  let head = EMPTY_BUFFER;
+  let need = -1;
+  const bodyParts: Buffer[] = [];
+  let bodyBytes = 0;
+
+  return (chunk: Buffer) => {
+    let pos = 0;
+    const len = chunk.length;
+    while (pos < len) {
+      if (need > 0) {
+        const avail = len - pos;
+        if (bodyBytes === 0 && avail >= need) {
+          const frame = Buffer.from(chunk.subarray(pos, pos + need));
+          pos += need;
+          need = -1;
+          onFrame(frame);
+          continue;
+        }
+        if (avail < need) {
+          const part = pos === 0 ? chunk : chunk.subarray(pos);
+          bodyParts.push(part);
+          bodyBytes += part.length;
+          need -= part.length;
+          return;
+        }
+        bodyParts.push(chunk.subarray(pos, pos + need));
+        const frame = Buffer.concat(bodyParts, bodyBytes + need);
+        bodyParts.length = 0;
+        bodyBytes = 0;
+        pos += need;
+        need = -1;
+        onFrame(frame);
+        continue;
+      }
+
+      let headStr: string;
+      if (head.length === 0) {
+        const end = chunk.indexOf("\r\n\r\n", pos);
+        if (end < 0) {
+          head = Buffer.from(chunk.subarray(pos));
+          return;
+        }
+        headStr = chunk.subarray(pos, end).toString("latin1");
+        pos = end + 4;
+      } else {
+        const overlap = Math.min(3, head.length);
+        const take = Math.min(3, len - pos);
+        const total = overlap + take;
+        const headBase = head.length - overlap;
+        let seamAt = -1;
+        if (total >= 4) {
+          const byteAt = (idx: number) =>
+            idx < overlap ? (head[headBase + idx] as number) : (chunk[pos + idx - overlap] as number);
+          for (let s = 0; s < overlap && s + 4 <= total; s++) {
+            if (byteAt(s) === 0x0d && byteAt(s + 1) === 0x0a && byteAt(s + 2) === 0x0d && byteAt(s + 3) === 0x0a) {
+              seamAt = s;
+              break;
+            }
+          }
+        }
+        if (seamAt >= 0) {
+          headStr = head.subarray(0, headBase + seamAt).toString("latin1");
+          head = EMPTY_BUFFER;
+          pos += seamAt + 4 - overlap;
+        } else {
+          const end = chunk.indexOf("\r\n\r\n", pos);
+          if (end < 0) {
+            head = Buffer.concat([head, chunk.subarray(pos)]);
+            return;
+          }
+          headStr = head.toString("latin1") + chunk.subarray(pos, end).toString("latin1");
+          head = EMPTY_BUFFER;
+          pos = end + 4;
+        }
+      }
+
+      if (!headerDone) {
+        headerDone = true;
+        continue;
+      }
+      const length = Number(/Content-Length:\s*(\d+)/i.exec(headStr)?.[1] ?? Number.NaN);
+      if (!Number.isFinite(length)) continue;
+      if (length === 0) {
+        onFrame(Buffer.alloc(0));
+        continue;
+      }
+      need = length;
+    }
+  };
+}
+
 /**
  * WDA's MJPEG stream (multipart, each part with its `Content-Length`): `onFrame` gets every JPEG. Its server answers
  * only once the client has sent something, so it's asked like a web page.
  */
 export function mjpegStream(port: number, onFrame: (jpeg: Buffer) => void) {
   const socket = net.connect(port, "127.0.0.1");
-  let buf = Buffer.alloc(0);
-  let headerDone = false;
+  const parse = createMjpegParser(onFrame);
   socket.on("connect", () => socket.write("GET / HTTP/1.0\r\n\r\n"));
-  socket.on("data", (chunk: Buffer) => {
-    buf = Buffer.concat([buf, chunk]);
-    for (;;) {
-      const end = buf.indexOf("\r\n\r\n");
-      if (end < 0) return;
-      const head = buf.subarray(0, end).toString("latin1");
-      if (!headerDone) {
-        headerDone = true;
-        buf = buf.subarray(end + 4);
-        continue;
-      }
-      const length = Number(/Content-Length:\s*(\d+)/i.exec(head)?.[1] ?? Number.NaN);
-      if (!Number.isFinite(length)) {
-        buf = buf.subarray(end + 4);
-        continue;
-      }
-      if (buf.length < end + 4 + length) return;
-      onFrame(Buffer.from(buf.subarray(end + 4, end + 4 + length)));
-      buf = buf.subarray(end + 4 + length);
-    }
-  });
+  socket.on("data", parse);
   const closed = new Promise<void>((resolve) => {
     socket.on("close", () => resolve());
     socket.on("error", () => resolve());

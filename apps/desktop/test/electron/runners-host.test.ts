@@ -65,6 +65,74 @@ describe("the runner's lines", () => {
     expect(texts(s.push(Buffer.from('{"ok":true}\n')))).toEqual(['{"ok":true}']);
   });
 
+  test("LineSplitter matches reference behavior across chunk splits, stray output, nested braces, and whitespace", () => {
+    const refIsJson = (bytes: Buffer): boolean => {
+      const first = bytes.find((b) => !(b === 0x20 || (b >= 0x09 && b <= 0x0d)));
+      if (first !== 0x7b) return false;
+      try {
+        const value: unknown = JSON.parse(bytes.toString("utf8"));
+        return typeof value === "object" && value !== null && !Array.isArray(value);
+      } catch {
+        return false;
+      }
+    };
+    const makeRef = () => {
+      let buf = Buffer.alloc(0);
+      return (chunk: Buffer): Buffer[] => {
+        const out: Buffer[] = [];
+        if (buf.length > 0) {
+          const nl = chunk.indexOf(0x0a);
+          const first = nl >= 0 ? chunk.subarray(0, nl) : chunk;
+          if (refIsJson(first) && !refIsJson(Buffer.concat([buf, first]))) buf = Buffer.alloc(0);
+        }
+        buf = Buffer.concat([buf, chunk]);
+        for (let pos = buf.indexOf(0x0a); pos >= 0; pos = buf.indexOf(0x0a)) {
+          out.push(buf.subarray(0, pos + 1));
+          buf = buf.subarray(pos + 1);
+        }
+        if (refIsJson(buf)) {
+          out.push(buf);
+          buf = Buffer.alloc(0);
+        }
+        if (buf.length > r.MAX_LINE) buf = Buffer.alloc(0);
+        return out;
+      };
+    };
+
+    const bigPayload = JSON.stringify({ type: "frame", text: "olá-🚀-".repeat(4000), nested: { a: 1, b: [1, 2, 3] } });
+    const sequences: Buffer[][] = [
+      // Large JSON line split into arbitrary chunks without newline, then with newline.
+      Array.from({ length: Math.ceil(bigPayload.length / 97) }, (_, i) =>
+        Buffer.from(bigPayload).subarray(i * 97, (i + 1) * 97),
+      ),
+      [
+        Buffer.alloc(0),
+        Buffer.from("   "),
+        Buffer.from('{"leading":"ws"}'),
+        Buffer.from("stray "),
+        Buffer.from("output "),
+        Buffer.from('{"recovered":1}\n{"second":2}'),
+        Buffer.from('{"nested":[{"id":1}'),
+        Buffer.from(',{"id":2}'),
+        Buffer.from("]}  \r\t"),
+        Buffer.from('{"after":"spaces"}\n\n'),
+        Buffer.from("partial "),
+        Buffer.alloc(r.MAX_LINE + 5, "x"),
+        Buffer.from('{"fresh":true}'),
+      ],
+    ];
+
+    for (const seq of sequences) {
+      const fast = new r.LineSplitter();
+      const refPush = makeRef();
+      for (const chunk of seq) {
+        const a = fast.push(chunk).map((b) => b.toString("utf8"));
+        const b = refPush(chunk).map((x) => x.toString("utf8"));
+        expect(a).toEqual(b);
+      }
+    }
+  });
+
   test("restarts after 1, 2, 4, 8, 16, 32 and then 60 seconds", () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7, 20].map(r.backoff)).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60].map((s) => s * 1000));
   });

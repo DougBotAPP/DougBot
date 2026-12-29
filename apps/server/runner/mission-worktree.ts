@@ -43,6 +43,9 @@ export const LEGACY_PROJECT_FILE = "agentes.json";
 const PROJECT_COPY_MAX = 100;
 const PROJECT_PATH_MAX = 300;
 const PROJECT_SETUP_MAX = 2000;
+/** Max paths and command-line characters per batched `git ls-files` call (stays below Windows' 32 KB limit). */
+const LS_FILES_CHUNK = 200;
+const LS_FILES_MAX_CHARS = 24_000;
 const SHA = /^[0-9a-f]{7,64}$/;
 
 export interface GitResult {
@@ -330,7 +333,7 @@ async function copyIgnored(root: string, target: string, config: ProjectConfig):
       wanted = wanted.filter((n) => ignored.has(n));
     }
   }
-  const copied: string[] = [];
+  const candidates: { rel: string; source: string; dest: string }[] = [];
   for (const rel of [...new Set(wanted)]) {
     const source = path.join(root, ...rel.split("/"));
     try {
@@ -339,9 +342,31 @@ async function copyIgnored(root: string, target: string, config: ProjectConfig):
     } catch {
       continue;
     }
-    if (out(await safeGit(root, ["ls-files", "--", rel]))) continue;
     const dest = path.join(target, ...rel.split("/"));
     if (existsSync(dest)) continue;
+    candidates.push({ rel, source, dest });
+  }
+  const tracked = new Set<string>();
+  for (let i = 0; i < candidates.length; ) {
+    const chunk: string[] = [];
+    let chars = 0;
+    while (i < candidates.length && chunk.length < LS_FILES_CHUNK) {
+      const rel = (candidates[i] as (typeof candidates)[number]).rel;
+      if (chunk.length > 0 && chars + rel.length + 1 > LS_FILES_MAX_CHARS) break;
+      chunk.push(rel);
+      chars += rel.length + 1;
+      i++;
+    }
+    const res = await safeGit(root, ["--literal-pathspecs", "ls-files", "-z", "--", ...chunk]);
+    if (res.code === 0 && res.stdout) {
+      for (const entry of res.stdout.split("\0")) {
+        if (entry) tracked.add(entry);
+      }
+    }
+  }
+  const copied: string[] = [];
+  for (const { rel, source, dest } of candidates) {
+    if (tracked.has(rel)) continue;
     try {
       mkdirSync(path.dirname(dest), { recursive: true });
       // A folder on the way that is a link out of the worktree: skip.

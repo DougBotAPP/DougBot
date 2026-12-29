@@ -280,13 +280,64 @@ export function writeSecret(file: string, token: string) {
   return file;
 }
 
+/** Local git config keys and their ordered values (`null` for a valueless boolean key). */
+export type LocalGitConfig = Map<string, (string | null)[]>;
+
+const CONFIG_LIST_VALUES_ARGS = ["config", "--list", "--show-scope", "-z"];
+/** Leave headroom below `runGit`'s 64 KB stdout ring window so a huge config never truncates safety checks. */
+const CONFIG_LIST_SAFE_MAX = 60_000;
+
+/** Parses `git config --list --show-scope -z` into a name-only listing for `unsafeRepoConfig` and local key values. */
+export function parseScopedConfig(listing: string): { namesOnly: string; local: LocalGitConfig } {
+  const parts = listing.split("\0");
+  const namePairs: string[] = [];
+  const local: LocalGitConfig = new Map();
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const scope = parts[i] ?? "";
+    const entry = parts[i + 1] ?? "";
+    if (scope !== "local" && scope !== "worktree") continue;
+    const nl = entry.indexOf("\n");
+    const key = (nl >= 0 ? entry.slice(0, nl) : entry).trim();
+    if (!key) continue;
+    namePairs.push(scope, key);
+    if (scope === "local") {
+      const val = nl >= 0 ? entry.slice(nl + 1) : null;
+      const list = local.get(key);
+      if (list) list.push(val);
+      else local.set(key, [val]);
+    }
+  }
+  return { namesOnly: namePairs.length > 0 ? `${namePairs.join("\0")}\0` : "", local };
+}
+
+const eqConfigValues = (got: (string | null)[] | undefined, want: readonly string[]) =>
+  (got?.length ?? 0) === want.length && want.every((v, i) => got?.[i] === v);
+
+/** True when every local config key `configure()` manages already holds its exact desired values. */
+export function localConfigMatches(
+  local: LocalGitConfig,
+  input: { remote: { url: string; pushUrl?: string; helper: string }; author: GitSyncRequest["author"] },
+): boolean {
+  return (
+    eqConfigValues(local.get("remote.origin.url"), [input.remote.url]) &&
+    eqConfigValues(local.get("remote.origin.pushurl"), input.remote.pushUrl ? [input.remote.pushUrl] : []) &&
+    eqConfigValues(local.get("credential.helper"), ["", input.remote.helper]) &&
+    eqConfigValues(local.get("credential.usehttppath"), ["false"]) &&
+    eqConfigValues(local.get("user.name"), [input.author.name]) &&
+    eqConfigValues(local.get("user.email"), [input.author.email]) &&
+    eqConfigValues(local.get("push.autosetupremote"), ["true"])
+  );
+}
+
 /** Each checkout's own settings: our remote, only our credential helpers, the agent as author. */
 async function configure(
   ctx: GitContext,
   cwd: string,
   input: { remote: Remote; author: GitSyncRequest["author"] },
   deadline: number,
+  currentLocal?: LocalGitConfig | null,
 ) {
+  if (currentLocal && localConfigMatches(currentLocal, input)) return;
   const set = (...args: string[]) => runGit(ctx, ["config", "--local", ...args], { cwd, deadline });
   // Whatever the last sync left (proxy only, or straight from GitHub), before this one's.
   await set("--unset-all", "credential.helper");
@@ -307,12 +358,24 @@ async function configure(
   }
 }
 
-/** Throws (a per-repository failure) when the checkout's own config holds a key that can run a program. */
-async function refuseUnsafeConfig(ctx: GitContext, cwd: string, deadline: number) {
-  const listed = await runGit(ctx, CONFIG_LIST_ARGS, { cwd, deadline });
+/**
+ * Throws (a per-repository failure) when the checkout's own config holds a key that can run a program.
+ * Returns the parsed local config when untruncated so `configure()` can skip redundant `git config` writes.
+ */
+async function refuseUnsafeConfig(ctx: GitContext, cwd: string, deadline: number): Promise<LocalGitConfig | null> {
+  const listed = await runGit(ctx, CONFIG_LIST_VALUES_ARGS, { cwd, deadline });
   if (listed.code !== 0) throw new Error(why(listed, "git couldn't read the checkout's config"));
-  const key = unsafeRepoConfig(listed.stdout);
+  if (listed.stdout.length >= CONFIG_LIST_SAFE_MAX) {
+    const names = await runGit(ctx, CONFIG_LIST_ARGS, { cwd, deadline });
+    if (names.code !== 0) throw new Error(why(names, "git couldn't read the checkout's config"));
+    const key = unsafeRepoConfig(names.stdout);
+    if (key) throw new Error(unsafeConfigMessage(key));
+    return null;
+  }
+  const { namesOnly, local } = parseScopedConfig(listed.stdout);
+  const key = unsafeRepoConfig(namesOnly);
   if (key) throw new Error(unsafeConfigMessage(key));
+  return local;
 }
 
 const trimOut = (r: GitRun) => r.stdout.trim();
@@ -767,8 +830,8 @@ export async function gitSync(ctx: GitContext, req: GitSyncRequest): Promise<Mac
         throw new Error(`${target.rel} exists and isn't a git checkout`);
       }
       // An existing checkout's config may have been changed since it was cloned: only safe keys (`git-guard.ts`).
-      await refuseUnsafeConfig(ctx, target.abs, deadline);
-      await configure(ctx, target.abs, { remote, author }, deadline);
+      const localConfig = await refuseUnsafeConfig(ctx, target.abs, deadline);
+      await configure(ctx, target.abs, { remote, author }, deadline, localConfig);
       let warning: string | undefined;
       let failure: string | undefined;
       try {

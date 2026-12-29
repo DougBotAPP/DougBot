@@ -57,7 +57,8 @@ export function onProgramExit(child: ChildProcess, max: number, done: (error: st
 export class OutputBuffer {
   private head: Buffer[] = [];
   private headBytes = 0;
-  private tail: Buffer[] = [];
+  private tail: (Buffer | undefined)[] = [];
+  private tailHead = 0;
   private tailBytes = 0;
   private total = 0;
 
@@ -78,15 +79,23 @@ export class OutputBuffer {
     this.tailBytes += rest.length;
     const tailLimit = this.limit - half;
     while (this.tailBytes > tailLimit) {
-      const first = this.tail[0] as Buffer;
+      const first = this.tail[this.tailHead] as Buffer;
       const extra = this.tailBytes - tailLimit;
       if (first.length <= extra) {
-        this.tail.shift();
+        this.tail[this.tailHead] = undefined;
+        this.tailHead++;
         this.tailBytes -= first.length;
       } else {
-        this.tail[0] = first.subarray(extra);
+        this.tail[this.tailHead] = first.subarray(extra);
         this.tailBytes -= extra;
       }
+    }
+    if (this.tailHead === this.tail.length) {
+      this.tail.length = 0;
+      this.tailHead = 0;
+    } else if (this.tailHead >= 1024 && this.tailHead * 2 >= this.tail.length) {
+      this.tail = this.tail.slice(this.tailHead);
+      this.tailHead = 0;
     }
   }
 
@@ -95,9 +104,10 @@ export class OutputBuffer {
   }
 
   text(): string {
-    const head = Buffer.concat(this.head);
-    const tail = Buffer.concat(this.tail);
-    if (this.total <= this.limit) return Buffer.concat([head, tail]).toString("utf8");
+    const head = Buffer.concat(this.head, this.headBytes);
+    const activeTail = (this.tailHead > 0 ? this.tail.slice(this.tailHead) : this.tail) as Buffer[];
+    const tail = Buffer.concat(activeTail, this.tailBytes);
+    if (this.total <= this.limit) return Buffer.concat([head, tail], head.length + tail.length).toString("utf8");
     return head.toString("utf8") + CUT_MARKER + tail.toString("utf8");
   }
 }

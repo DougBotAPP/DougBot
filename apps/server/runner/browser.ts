@@ -345,6 +345,8 @@ const COMMANDS = new Set([
 
 /** Commands that only look: they need an open browser and must not launch a blank one. */
 const READS = new Set(["snapshot", "get", "is", "screenshot", "pdf", "console", "errors"]);
+/** Pure read commands safe to coalesce into one `agent-browser batch` call (no navigation, no snapshot prep). */
+const BATCHABLE_READS = new Set(["get", "is"]);
 /**
  * A command that acts on the page: what a page that died since refuses, or what it died under. A look or a wait
  * acts on nothing, and a tolerated command's failure is one the server ignores, as it ignores a look's or a wait's
@@ -2708,8 +2710,38 @@ export class BrowserManager {
       const opening = this.vaultOpening(actor, session);
       session.agentRunning = (session.agentRunning ?? 0) + 1;
       try {
-        for (const p of prepared) {
+        for (let i = 0; i < prepared.length; ) {
           if (signal?.aborted || d.signal.aborted) break;
+          const p = prepared[i] as Prepared & { tolerate: boolean };
+          if (BATCHABLE_READS.has(p.command)) {
+            let end = i + 1;
+            while (end < prepared.length) {
+              const next = prepared[end] as Prepared & { tolerate: boolean };
+              if (!BATCHABLE_READS.has(next.command) || next.tolerate !== p.tolerate) break;
+              end++;
+            }
+            if (end - i >= 2) {
+              const group = prepared.slice(i, end);
+              i = end;
+              let run: { answers: BrowserAnswer[]; stop: boolean };
+              try {
+                run = await this.performReadBatch(session, group, allowed, req.link, signal, call.signal);
+              } catch (err) {
+                if (answers.length === 0) throw err;
+                answers.push({
+                  success: false,
+                  data: null,
+                  error: (err instanceof Error ? err.message : String(err)).slice(0, 2000),
+                });
+                if (acted >= 0) died();
+                break;
+              }
+              answers.push(...run.answers);
+              if (run.stop || (acted >= 0 && (died() || blocked()))) break;
+              continue;
+            }
+          }
+          i++;
           const acts = actsOnPage(p);
           if (acts && died()) break;
           if (acts) acted = answers.length;
@@ -3080,6 +3112,106 @@ export class BrowserManager {
       if (left) return { success: false, data: null, error: left };
     }
     return answer;
+  }
+
+  /**
+   * Runs a consecutive run of pure reads (`get`/`is`) in one `agent-browser batch --json --omit-command` invocation,
+   * checking `foreground`, `browserOpen` and `leftAllowedSites` once upfront since pure reads cannot navigate.
+   */
+  private async performReadBatch(
+    session: Session,
+    group: (Prepared & { tolerate: boolean })[],
+    allowed: string[],
+    link: unknown,
+    signal?: AbortSignal,
+    taken?: AbortSignal,
+  ): Promise<{ answers: BrowserAnswer[]; stop: boolean }> {
+    const first = group[0] as Prepared & { tolerate: boolean };
+    if (taken?.aborted) return { answers: [TOOK_OVER], stop: true };
+    if (session.deadline) session.deadline.step = first.command;
+    session.allowed = allowed;
+    const stops = signal && taken ? AbortSignal.any([signal, taken]) : (signal ?? taken);
+    await this.foreground(session, stops);
+    if (taken?.aborted) return { answers: [TOOK_OVER], stop: true };
+    const failGroup = (error: string): { answers: BrowserAnswer[]; stop: boolean } => {
+      const answer: BrowserAnswer = { success: false, data: null, error };
+      return first.tolerate
+        ? { answers: group.map(() => ({ ...answer })), stop: false }
+        : { answers: [answer], stop: true };
+    };
+    if (!(await this.browserOpen(session, signal))) return failGroup(BROWSER_NOT_OPEN);
+    if (allowed.length > 0) {
+      const left = await this.leftAllowedSites(session, allowed, signal);
+      if (left) return failGroup(left);
+    }
+    if (taken?.aborted) return { answers: [TOOK_OVER], stop: true };
+    const timeoutMs = group.reduce((ms, p) => ms + p.timeoutMs, 0);
+    const bail = !first.tolerate;
+    const out = await this.run(session, ["batch", ...(bail ? ["--bail"] : []), "--json", "--omit-command"], {
+      timeoutMs,
+      stdin: JSON.stringify(group.map((p) => [p.command, ...p.args])),
+      ...(stops ? { signal: stops } : {}),
+    });
+    const results = batchResults(out);
+    if (!results) {
+      const answer = taken?.aborted
+        ? TOOK_OVER
+        : out.success
+          ? { success: false, data: null, error: "The browser returned no batch results" }
+          : out;
+      session.aliveAt = null;
+      this.noteAct(session, first.command, first.args, answer, link);
+      if (taken?.aborted || !first.tolerate) return { answers: [answer], stop: true };
+      return { answers: group.map(() => ({ ...answer })), stop: false };
+    }
+    const mapped: BrowserAnswer[] = [];
+    let stop = false;
+    for (let k = 0; k < group.length; k++) {
+      const p = group[k] as Prepared & { tolerate: boolean };
+      const entry = results[k];
+      let answer: BrowserAnswer;
+      if (!entry) {
+        if (taken?.aborted) {
+          mapped.push(TOOK_OVER);
+          stop = true;
+          break;
+        }
+        answer = {
+          success: false,
+          data: null,
+          error: out.error ?? "The browser returned no answer for this command",
+        };
+      } else {
+        const rec = isRecord(entry) ? entry : null;
+        if (rec?.success === true) {
+          answer = { success: true, data: rec.result ?? null };
+        } else {
+          answer = {
+            success: false,
+            data: null,
+            error:
+              typeof rec?.error === "string" && rec.error
+                ? rec.error.slice(0, 2000)
+                : (out.error ?? "The browser command failed"),
+            ...(typeof rec?.code === "string" && rec.code ? { code: rec.code } : {}),
+          };
+        }
+      }
+      if (taken?.aborted && !answer.success) answer = TOOK_OVER;
+      session.aliveAt = answer.success ? this.now() : null;
+      this.recordAct(session, p.command, p.args, answer, link);
+      mapped.push(answer);
+      if (taken?.aborted && !answer.success) {
+        stop = true;
+        break;
+      }
+      if (!answer.success && !p.tolerate) {
+        stop = true;
+        break;
+      }
+    }
+    this.changed();
+    return { answers: mapped, stop };
   }
 
   /**
@@ -4812,8 +4944,8 @@ export class BrowserManager {
 
   // ── For the desktop app ────────────────────────────────────────────────────
 
-  /** What the last command tells the app: what the agent did, the page's host, the conversation. */
-  private noteAct(session: Session, command: string, args: string[], answer: BrowserAnswer, link?: unknown) {
+  /** Updates session metadata for a completed command without emitting a change notification yet. */
+  private recordAct(session: Session, command: string, args: string[], answer: BrowserAnswer, link?: unknown) {
     if (isLink(link)) session.link = link;
     const doing = DOING[command];
     if (doing) session.doing = doing;
@@ -4827,6 +4959,11 @@ export class BrowserManager {
     const host = url ? pageHost(url) : null;
     if (host) session.host = host;
     if (url && isWebPage(url)) session.url = url;
+  }
+
+  /** What the last command tells the app: what the agent did, the page's host, the conversation. */
+  private noteAct(session: Session, command: string, args: string[], answer: BrowserAnswer, link?: unknown) {
+    this.recordAct(session, command, args, answer, link);
     this.changed();
   }
 

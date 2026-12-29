@@ -473,3 +473,90 @@ test("the Chrome found at boot is the one agent-browser starts", async () => {
   expect(envs[0]?.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/opt/chrome/chrome");
   expect(envs[0]?.HOME).toBe(path.join(dir, "home"));
 });
+
+test("link.batch coalesces consecutive get-attr reads into one batch --json --omit-command call", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-batch-"));
+  const calls: { args: string[]; stdin?: string }[] = [];
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 1,
+    spawn: async (args, _env, _timeout, stdin) => {
+      calls.push({ args, ...(stdin !== undefined ? { stdin } : {}) });
+      if (args.includes("batch")) {
+        const list = JSON.parse(stdin ?? "[]") as string[][];
+        const bail = args.includes("--bail");
+        const out: { index: number; success: boolean; result: unknown; error: string | null }[] = [];
+        for (let i = 0; i < list.length; i++) {
+          const cmd = list[i] as string[];
+          if (cmd[2] === "@e2") {
+            out.push({ index: i, success: false, result: null, error: "Unknown ref: e2" });
+            if (bail) break;
+          } else {
+            out.push({
+              index: i,
+              success: true,
+              result: { value: cmd[3] === "type" ? "password" : null },
+              error: null,
+            });
+          }
+        }
+        return { success: out.every((x) => x.success), data: out };
+      }
+      return { success: true, data: {} };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const link = browser.link("person");
+  // Tolerated batch (matching `inputTraitsOf` for 13 fields = 39 commands): 1 single spawn.
+  const cmds = Array.from({ length: 13 }, (_, i) => i + 1).flatMap((n) =>
+    ["type", "autocomplete", "readonly"].map((attr) => ({
+      command: "get",
+      args: ["attr", `@e${n}`, attr],
+      timeoutSeconds: 5,
+      tolerate: true,
+    })),
+  );
+  const replies = await link.batch(cmds);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.args).toContain("batch");
+  expect(calls[0]?.args).toContain("--omit-command");
+  expect(calls[0]?.args).not.toContain("--bail");
+  expect(JSON.parse(calls[0]?.stdin ?? "[]")).toHaveLength(39);
+  expect(replies).toHaveLength(39);
+  expect(replies[0]).toEqual({ ok: true, data: { value: "password" } });
+  expect(replies[3]?.ok).toBe(false);
+  expect(replies[6]).toEqual({ ok: true, data: { value: "password" } });
+
+  // Non-tolerated batch passes `--bail` and stops on first failure.
+  const bailed = await link.batch([
+    { command: "get", args: ["attr", "@e1", "type"], timeoutSeconds: 5 },
+    { command: "get", args: ["attr", "@e2", "type"], timeoutSeconds: 5 },
+    { command: "get", args: ["attr", "@e3", "type"], timeoutSeconds: 5 },
+  ]);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.args).toContain("--bail");
+  expect(bailed).toHaveLength(2);
+  expect(bailed[0]).toEqual({ ok: true, data: { value: "password" } });
+  expect(bailed[1]?.ok).toBe(false);
+
+  // Disallowed `get` subcommands are still refused before spawning.
+  const before = calls.length;
+  const refused = await link.batch([
+    { command: "get", args: ["html", "body"], timeoutSeconds: 5 },
+    { command: "get", args: ["attr", "@e1", "type"], timeoutSeconds: 5 },
+  ]);
+  expect(refused).toHaveLength(1);
+  expect(refused[0]?.ok).toBe(false);
+  expect(calls).toHaveLength(before);
+
+  // `parseAnswer` parses JSON array batch responses cleanly.
+  expect(parseAnswer('[{"index":0,"success":true,"result":{"value":"text"},"error":null}]', "", 0)).toEqual({
+    success: true,
+    data: [{ index: 0, success: true, result: { value: "text" }, error: null }],
+  });
+});

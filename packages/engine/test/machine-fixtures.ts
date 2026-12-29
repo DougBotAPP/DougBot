@@ -137,6 +137,8 @@ export interface FakeRunnerOptions {
     requestId: string;
     status: "pending" | "granted";
   };
+  /** Optional hook before a `write` completes (for concurrency/ordering tests). */
+  onWrite?: (req: Extract<Request, { op: "write" }>) => Promise<void>;
   /** More of the first hello (`connectedComputer`): `mode: "system"`, its `holds`. */
   hello?: Record<string, unknown>;
 }
@@ -249,6 +251,7 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
         return ok({ timedOut: false, ...r });
       }
       case "write":
+        await options.onWrite?.(req);
         files.set(req.path, new Uint8Array(Buffer.from(req.base64, "base64")));
         return ok({ size: files.get(req.path)?.byteLength });
       case "read": {
