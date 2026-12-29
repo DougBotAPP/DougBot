@@ -12,6 +12,7 @@ import {
   PORTRAIT_MARK,
   randomPerson,
   recipeOfUrl,
+  renderPerson,
   swatchOf,
 } from "../src/person/engine.js";
 
@@ -91,5 +92,19 @@ describe("person portrait engine", () => {
     expect(swatchOf("eyes", "dark")).toMatch(/^#/);
     expect(swatchOf("bg", "sky")).toStartWith("linear-gradient(");
     expect(swatchOf("hair", "bob")).toBeNull();
+  });
+
+  test("renderPerson paints both background and portrait cells when canvas lacks ImageData/OffscreenCanvas", () => {
+    const rects: number[] = [];
+    const ctx = {
+      fillStyle: "",
+      imageSmoothingEnabled: true,
+      fillRect: (x: number, y: number, w: number, h: number) => rects.push(x, y, w, h),
+    };
+    const canvas = { width: 0, height: 0, getContext: () => ctx };
+    renderPerson(canvas as never, DEFAULT, { px: 64, crop: "full" });
+    expect(canvas.width).toBe(64);
+    expect(canvas.height).toBe(64);
+    expect(rects.length).toBe(N * N * 4);
   });
 });

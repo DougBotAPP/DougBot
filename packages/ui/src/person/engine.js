@@ -214,27 +214,105 @@ export const DEFAULT = {
 
 /* ── masks ── */
 const key = (x, y) => y * N + x;
-/** Rows "y:x0-x1[,x0-x1]" → a mask (a set of cell keys). */
+
+function compileMask(set) {
+  const cells = Uint16Array.from(set);
+  const bits = new Uint8Array(N * N);
+  for (let i = 0; i < cells.length; i++) bits[cells[i]] = 1;
+  const seen = new Uint8Array(N * N);
+  const border = [];
+  for (let i = 0; i < cells.length; i++) {
+    const k = cells[i];
+    const x = k & 31;
+    const y = k >> 5;
+    if (x < 31) {
+      const n = k + 1;
+      if (!bits[n] && !seen[n]) {
+        seen[n] = 1;
+        border.push(n);
+      }
+    }
+    if (x > 0) {
+      const n = k - 1;
+      if (!bits[n] && !seen[n]) {
+        seen[n] = 1;
+        border.push(n);
+      }
+    }
+    if (y < 31) {
+      const n = k + N;
+      if (!bits[n] && !seen[n]) {
+        seen[n] = 1;
+        border.push(n);
+      }
+    }
+    if (y > 0) {
+      const n = k - N;
+      if (!bits[n] && !seen[n]) {
+        seen[n] = 1;
+        border.push(n);
+      }
+    }
+  }
+  return { cells, bits, outline: Uint16Array.from(border) };
+}
+
+const ROW_CACHE = new Map();
+/** Rows "y:x0-x1[,x0-x1]" → compiled mask (cached by spec). */
 function rows(spec) {
+  const cached = ROW_CACHE.get(spec);
+  if (cached) return cached;
   const m = new Set();
   for (const line of spec.trim().split(/\s+/)) {
     const [y, spans] = line.split(":");
+    const yi = +y;
+    if (yi < 0 || yi >= N) continue;
     for (const span of spans.split(",")) {
-      const [a, b = a] = span.split("-").map(Number);
-      for (let x = a; x <= b; x++) if (x >= 0 && x < N && +y >= 0 && +y < N) m.add(key(x, +y));
+      const dash = span.indexOf("-");
+      const a = dash < 0 ? +span : +span.slice(0, dash);
+      const b = dash < 0 ? a : +span.slice(dash + 1);
+      for (let x = a; x <= b; x++) if (x >= 0 && x < N) m.add(key(x, yi));
     }
   }
-  return m;
+  const compiled = compileMask(m);
+  ROW_CACHE.set(spec, compiled);
+  return compiled;
 }
 function ellipse(cx, cy, rx, ry) {
   const m = new Set();
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) m.add(key(x, y));
-  return m;
+  return compileMask(m);
 }
-const union = (...ms) => new Set(ms.flatMap((m) => [...m]));
-const minus = (a, b) => new Set([...a].filter((k) => !b.has(k)));
-const mirror = (m) => new Set([...m].map((k) => key(N - 1 - (k % N), Math.floor(k / N))));
+const union = (...ms) => {
+  const s = new Set();
+  for (const m of ms) for (let i = 0; i < m.cells.length; i++) s.add(m.cells[i]);
+  return compileMask(s);
+};
+const minus = (a, b) => {
+  const s = new Set();
+  for (let i = 0; i < a.cells.length; i++) {
+    const k = a.cells[i];
+    if (!b.bits[k]) s.add(k);
+  }
+  return compileMask(s);
+};
+const intersect = (a, b) => {
+  const s = new Set();
+  for (let i = 0; i < a.cells.length; i++) {
+    const k = a.cells[i];
+    if (b.bits[k]) s.add(k);
+  }
+  return compileMask(s);
+};
+const mirror = (m) => {
+  const s = new Set();
+  for (let i = 0; i < m.cells.length; i++) {
+    const k = m.cells[i];
+    s.add(key(N - 1 - (k & 31), k >> 5));
+  }
+  return compileMask(s);
+};
 const both = (m) => union(m, mirror(m));
 
 const FACE = rows(
@@ -248,6 +326,8 @@ const NECK_F = rows("22:14-17 23:14-17 24:14-17 25:14-17");
 const BODY_F = rows("25:11-20 26:8-23 27:6-25 28:5-26 29:5-26 30:5-26 31:5-26");
 const NECK = rows("22:13-18 23:13-18 24:13-18 25:13-18");
 const BODY = rows("25:10-21 26:7-24 27:5-26 28:4-27 29:4-27 30:4-27 31:4-27");
+const HEAD_M = union(FACE, EARS);
+const HEAD_F = union(FACE_F, EARS);
 
 /** The cap of hair every short cut shares. */
 const CAP = rows("5:11-20 6:9-22 7:8-23 8:8-23 9:8-23 10:8-9,22-23 11:8-9,22-23 12:8,23");
@@ -416,40 +496,80 @@ const BEARD_SHAPES = {
   ),
 };
 
+// Pre-compile hat-cropped hair sides and face-clipped beards once at module init.
+for (const shape of Object.values(HAIR_SHAPES)) {
+  if (shape.front && !shape.thin) {
+    const s = new Set();
+    for (let i = 0; i < shape.front.cells.length; i++) {
+      const k = shape.front.cells[i];
+      if (k >> 5 >= 10) s.add(k);
+    }
+    shape.frontSides = compileMask(s);
+  }
+}
+
+const BEARD_IN_FACE_M = {};
+const BEARD_IN_FACE_F = {};
+for (const [name, mask] of Object.entries(BEARD_SHAPES)) {
+  if (!mask) continue;
+  BEARD_IN_FACE_M[name] = intersect(mask, FACE);
+  BEARD_IN_FACE_F[name] = intersect(mask, FACE_F);
+}
+
+const MASK_BOWTIE = rows("25:13-18 26:13-14,17-18");
+const MASK_MUFFLER = rows("22:12-19 23:11-20 24:11-20 25:12-19 26:17-19 27:17-19 28:17-19");
+const MASK_BANDANA = rows("7:8-23 8:8-23 8:24-25 9:24");
+const MASK_BOW = rows("3:18-19,23-24 4:18-24 5:18-24 6:18-19,23-24");
+const MASK_FLOWER = rows("3:20-21 4:19-22 5:19-22 6:20-21");
+const MASK_CROWN = rows("1:10,13,15-16,18,21 2:10-11,13-18,20-21 3:10-21 4:10-21");
+const MASK_HAT = rows("1:11-20 2:10-21 3:10-21 4:10-21 5:10-21 6:10-21 7:5-26 8:5-26");
+const MASK_SCARF = minus(
+  rows(
+    "4:11-20 5:9-22 6:8-23 7:7-24 8:7-24 9:6-25 10:6-25 11:6-25 12:6-25 13:6-25 14:6-25 15:6-25 16:6-25 17:6-25 18:6-25 19:6-25 20:6-25 21:6-25 22:6-25 23:7-24 24:7-24 25:8-23 26:10-21",
+  ),
+  rows("10:11-20 11:10-21 12:10-21 13:10-21 14:10-21 15:10-21 16:10-21 17:10-21 18:10-21 19:10-21 20:11-20 21:12-19"),
+);
+const MASK_HEADPHONES = rows(
+  "2:11-20 3:9-22 4:7-9,22-24 5:6-7,24-25 6:6-7,24-25 7:6-7,24-25 8:6-7,24-25 9:6-7,24-25 10:6-7,24-25",
+);
+const MASK_HEADPHONES_CUPS = both(rows("11:5-8 12:5-8 13:5-8 14:5-8 15:5-8 16:5-8 17:5-8"));
+const MASK_CAP = rows("3:11-20 4:9-22 5:8-23 6:8-23 7:8-23 8:8-23 9:8-23");
+const MASK_CAP_BRIM = rows("9:8-27 10:10-27");
+const MASK_BEANIE = rows("0:15-16 1:14-17 2:11-20 3:9-22 4:8-23 5:8-23 6:8-23 7:7-24 8:7-24 9:7-24 10:7-24");
+
 /* ── drawing ── */
 function paint(buf, mask, fill, outline = INK) {
-  if (outline)
-    for (const k of mask) {
-      const x = k % N,
-        y = Math.floor(k / N);
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const X = x + dx,
-          Y = y + dy;
-        if (X >= 0 && X < N && Y >= 0 && Y < N && !mask.has(key(X, Y))) buf[key(X, Y)] = outline;
-      }
+  if (outline) {
+    const border = mask.outline;
+    for (let i = 0; i < border.length; i++) buf[border[i]] = outline;
+  }
+  const cells = mask.cells;
+  if (typeof fill === "function") {
+    for (let i = 0; i < cells.length; i++) {
+      const k = cells[i];
+      buf[k] = fill(k & 31, k >> 5);
     }
-  for (const k of mask) buf[k] = typeof fill === "function" ? fill(k % N, Math.floor(k / N)) : fill;
+  } else {
+    for (let i = 0; i < cells.length; i++) buf[cells[i]] = fill;
+  }
 }
 const dot = (buf, spec, color) => {
-  for (const k of rows(spec)) buf[k] = color;
+  const cells = rows(spec).cells;
+  for (let i = 0; i < cells.length; i++) buf[cells[i]] = color;
 };
 
 function hairFill(color, shape, mask) {
   const hi = mixHex(color, "#ffffff", 0.28);
   const lo = mixHex(color, "#000000", 0.28);
+  const bits = mask.bits;
   return (x, y) => {
     if (shape.braid && y > 12 && (x < 10 || x > 21)) return y % 4 === 1 ? lo : y % 4 === 3 ? hi : color;
     if (shape.spike && y <= 4) return (x + y * 2) % 5 === 0 ? lo : y <= 1 ? hi : color;
     if (shape.slick && y <= 9 && x % 3 === 0) return lo;
     if (shape.curl) return (x + y * 3) % 5 === 0 ? lo : (x * 2 + y) % 7 === 0 ? hi : color;
     // light at the top left, shade along the bottom edge
-    if (!mask.has(key(x, y + 1)) && y > 9) return lo;
-    if (shape.wave && (x + Math.floor(y / 2)) % 6 === 0 && y > 9) return lo;
+    if (y > 9 && !bits[(y + 1) * N + x]) return lo;
+    if (shape.wave && (x + (y >> 1)) % 6 === 0 && y > 9) return lo;
     if (y >= 6 && y <= 7 && x >= 11 && x <= 15) return hi;
     if (y === 8 && x >= 10 && x <= 12) return hi;
     return color;
@@ -469,9 +589,8 @@ export function drawPerson(recipe) {
   const clothInk = mixHex(cloth, INK, 0.75);
   const skinInk = mixHex(skin.shade, INK, 0.5);
   const shape = HAIR_SHAPES[r.hair] ?? {};
-  const hatted = ["cap", "beanie", "hat", "scarf"].includes(r.extra);
+  const hatted = r.extra === "cap" || r.extra === "beanie" || r.extra === "hat" || r.extra === "scarf";
   const fem = r.build === "f";
-  const face = fem ? FACE_F : FACE;
   const body = fem ? BODY_F : BODY;
 
   // hair behind the head
@@ -480,7 +599,8 @@ export function drawPerson(recipe) {
   // body and clothes
   paint(buf, body, (x, _y) => (x <= 5 || x >= 26 ? clothLo : cloth), clothInk);
   // the neck goes after the body, so the clothes' outline does not cover it
-  paint(buf, fem ? NECK_F : NECK, (_x, y) => (y <= 23 ? mixHex(skin.base, skin.shade, 0.6) : skin.base), skinInk);
+  const neckShade = mixHex(skin.base, skin.shade, 0.6);
+  paint(buf, fem ? NECK_F : NECK, (_x, y) => (y <= 23 ? neckShade : skin.base), skinInk);
   const shirt = r.clothesColor === "white" ? "#dfe6f2" : "#f6f5f1";
   if (r.clothes === "tee") {
     dot(buf, "25:12-19 26:13-18", skin.base);
@@ -517,18 +637,22 @@ export function drawPerson(recipe) {
     dot(buf, "27:12-14,17-19 27:15-16 28:15-16 29:15-16", clothLo);
     dot(buf, "28:16", "#f6f5f1");
   } else if (r.clothes === "dress") {
-    for (const k of body) {
-      const x = k % N,
-        y = Math.floor(k / N);
+    const cells = body.cells;
+    for (let i = 0; i < cells.length; i++) {
+      const k = cells[i];
+      const x = k & 31;
+      const y = k >> 5;
       if (y >= 26 && (x <= 9 || x >= 22)) buf[k] = x === 9 || x === 22 ? clothInk : skin.base;
     }
     dot(buf, "25:12-19 26:11-20 27:11-20 28:12-14,17-19", skin.base);
     dot(buf, "25:11,20 26:10,21 27:10,21", cloth);
     dot(buf, "28:11,15-16,20 29:12-14,17-19", clothInk);
   } else if (r.clothes === "tank") {
-    for (const k of body) {
-      const x = k % N,
-        y = Math.floor(k / N);
+    const cells = body.cells;
+    for (let i = 0; i < cells.length; i++) {
+      const k = cells[i];
+      const x = k & 31;
+      const y = k >> 5;
       if (y >= 26 && (x <= 9 || x >= 22)) buf[k] = x === 9 || x === 22 ? clothInk : skin.base;
     }
     dot(buf, "25:12-19 26:12-19 27:13-18", skin.base);
@@ -541,7 +665,8 @@ export function drawPerson(recipe) {
     dot(buf, "28:15-16 29:15-16 30:15-16 31:15-16", clothInk);
     dot(buf, "28:16 30:16", "#c9c9d2");
   } else if (r.clothes === "overall") {
-    for (const k of body) buf[k] = shirt;
+    const cells = body.cells;
+    for (let i = 0; i < cells.length; i++) buf[cells[i]] = shirt;
     dot(buf, "25:13-18 26:14-17", skin.base);
     dot(buf, "26:10-12,19-21 27:10-12,19-21 28:10-12,19-21 29:9-22 30:9-22 31:9-22", cloth);
     dot(buf, "28:9,13,18,22 27:9,13,18,22 26:13,18", clothInk);
@@ -561,33 +686,31 @@ export function drawPerson(recipe) {
     dot(buf, "26:15,17 25:18", "#c9c9d6");
   } else if (r.neck === "choker") dot(buf, `24:${neckW}`, "#2a2430");
   else if (r.neck === "bowtie") {
-    paint(buf, rows("25:13-18 26:13-14,17-18"), "#c2334d", INK);
+    paint(buf, MASK_BOWTIE, "#c2334d", INK);
     dot(buf, "25:15-16", "#7a1f3a");
   } else if (r.neck === "muffler")
-    paint(
-      buf,
-      rows("22:12-19 23:11-20 24:11-20 25:12-19 26:17-19 27:17-19 28:17-19"),
-      (x, y) => ((x + y) % 4 < 1 ? "#f6f5f1" : "#d6455d"),
-      "#5a1525",
-    );
+    paint(buf, MASK_MUFFLER, (x, y) => ((x + y) % 4 < 1 ? "#f6f5f1" : "#d6455d"), "#5a1525");
 
   // head
-  paint(buf, union(face, EARS), skin.base, skinInk);
+  paint(buf, fem ? HEAD_F : HEAD_M, skin.base, skinInk);
   dot(buf, "15:8,23", skin.shade);
 
   // beard (inside the face only; the full and the long one go past the chin)
   const beard = BEARD_SHAPES[r.beard];
   if (beard) {
     const over = r.beard === "full" || r.beard === "long";
-    const m = over ? beard : new Set([...beard].filter((k) => face.has(k)));
+    const m = over ? beard : fem ? BEARD_IN_FACE_F[r.beard] : BEARD_IN_FACE_M[r.beard];
     if (r.beard === "stubble")
       paint(buf, m, mixHex(skin.base, hairC === HAIR_COLORS.blond ? "#8a6a3a" : hairC, 0.34), null);
-    else paint(buf, m, (x, y) => ((x + y) % 4 === 0 ? mixHex(hairC, "#000000", 0.2) : hairC), over ? hairInk : null);
+    else {
+      const beardShade = mixHex(hairC, "#000000", 0.2);
+      paint(buf, m, (x, y) => ((x + y) % 4 === 0 ? beardShade : hairC), over ? hairInk : null);
+    }
   }
   const bearded = r.beard === "full" || r.beard === "long";
 
   // face
-  const framed = ["round", "square", "gold", "tinted"].includes(r.glasses);
+  const framed = r.glasses === "round" || r.glasses === "square" || r.glasses === "gold" || r.glasses === "tinted";
   const lens = r.glasses === "tinted" ? mixHex(skin.base, "#e8537a", 0.38) : mixHex(skin.base, "#ffffff", 0.2);
   const eyeBg = framed ? lens : skin.base;
   if (framed) dot(buf, "13:11-14,17-20 14:11-14,17-20 15:11-14,17-20", lens);
@@ -641,30 +764,24 @@ export function drawPerson(recipe) {
   } else dot(buf, "18:13,18 19:14-17", bearded ? skin.blush : lip);
 
   // shaved sides under a longer top
-  if (shape.fade && r.extra !== "scarf")
-    paint(
-      buf,
-      shape.fade,
-      (x, y) => ((x + y) % 2 ? mixHex(skin.base, hairC, 0.55) : mixHex(skin.base, hairC, 0.75)),
-      null,
-    );
+  if (shape.fade && r.extra !== "scarf") {
+    const fadeLo = mixHex(skin.base, hairC, 0.55);
+    const fadeHi = mixHex(skin.base, hairC, 0.75);
+    paint(buf, shape.fade, (x, y) => ((x + y) % 2 ? fadeLo : fadeHi), null);
+  }
 
   // hair in front
   if (r.extra === "scarf") {
     // the scarf covers all the hair
   } else if (shape.front && !hatted) {
-    if (shape.thin)
-      paint(
-        buf,
-        shape.front,
-        (x, y) => ((x + y) % 2 ? mixHex(skin.base, hairC, 0.55) : mixHex(skin.base, hairC, 0.75)),
-        null,
-      );
-    else paint(buf, shape.front, hairFill(hairC, shape, shape.front), hairInk);
-  } else if (shape.front && hatted && !shape.thin) {
+    if (shape.thin) {
+      const thinLo = mixHex(skin.base, hairC, 0.55);
+      const thinHi = mixHex(skin.base, hairC, 0.75);
+      paint(buf, shape.front, (x, y) => ((x + y) % 2 ? thinLo : thinHi), null);
+    } else paint(buf, shape.front, hairFill(hairC, shape, shape.front), hairInk);
+  } else if (shape.frontSides && hatted && !shape.thin) {
     // under a hat only what falls at the sides shows
-    const sides = new Set([...shape.front].filter((k) => Math.floor(k / N) >= 10));
-    paint(buf, sides, hairFill(hairC, shape, sides), hairInk);
+    paint(buf, shape.frontSides, hairFill(hairC, shape, shape.frontSides), hairInk);
   }
 
   // glasses
@@ -703,85 +820,48 @@ export function drawPerson(recipe) {
     dot(buf, "7:8-23", cloth);
     dot(buf, "5:9-22 8:8-23", clothInk);
   } else if (r.extra === "bandana") {
-    paint(
-      buf,
-      rows("7:8-23 8:8-23 8:24-25 9:24"),
-      (x, y) => ((x * 3 + y) % 5 === 0 ? "#f6f5f1" : "#d6455d"),
-      "#5a1525",
-    );
+    paint(buf, MASK_BANDANA, (x, y) => ((x * 3 + y) % 5 === 0 ? "#f6f5f1" : "#d6455d"), "#5a1525");
   } else if (r.extra === "bow") {
-    paint(
-      buf,
-      rows("3:18-19,23-24 4:18-24 5:18-24 6:18-19,23-24"),
-      (x, _y) => (x === 21 || x === 22 ? "#b93a5e" : "#e8537a"),
-      INK,
-    );
+    paint(buf, MASK_BOW, (x, _y) => (x === 21 || x === 22 ? "#b93a5e" : "#e8537a"), INK);
   } else if (r.extra === "flower") {
-    paint(
-      buf,
-      rows("3:20-21 4:19-22 5:19-22 6:20-21"),
-      (x, y) => ((x === 20 || x === 21) && (y === 4 || y === 5) ? "#f4c531" : "#f6a6c1"),
-      INK,
-    );
+    paint(buf, MASK_FLOWER, (x, y) => ((x === 20 || x === 21) && (y === 4 || y === 5) ? "#f4c531" : "#f6a6c1"), INK);
   } else if (r.extra === "crown") {
     paint(
       buf,
-      rows("1:10,13,15-16,18,21 2:10-11,13-18,20-21 3:10-21 4:10-21"),
+      MASK_CROWN,
       (x, y) =>
         y === 4 && (x === 12 || x === 15 || x === 16 || x === 19) ? "#d6455d" : y === 3 ? "#f4c531" : "#e0ac1c",
       "#6b4a08",
     );
   } else if (r.extra === "hat") {
-    paint(
-      buf,
-      rows("1:11-20 2:10-21 3:10-21 4:10-21 5:10-21 6:10-21 7:5-26 8:5-26"),
-      (_x, y) => (y === 5 || y === 6 ? clothLo : y >= 7 ? clothHi : cloth),
-      clothInk,
-    );
+    paint(buf, MASK_HAT, (_x, y) => (y === 5 || y === 6 ? clothLo : y >= 7 ? clothHi : cloth), clothInk);
   } else if (r.extra === "scarf") {
-    const m = minus(
-      rows(
-        "4:11-20 5:9-22 6:8-23 7:7-24 8:7-24 9:6-25 10:6-25 11:6-25 12:6-25 13:6-25 14:6-25 15:6-25 16:6-25 17:6-25 18:6-25 19:6-25 20:6-25 21:6-25 22:6-25 23:7-24 24:7-24 25:8-23 26:10-21",
-      ),
-      rows(
-        "10:11-20 11:10-21 12:10-21 13:10-21 14:10-21 15:10-21 16:10-21 17:10-21 18:10-21 19:10-21 20:11-20 21:12-19",
-      ),
-    );
-    paint(buf, m, (x, y) => (x <= 7 || x >= 24 || y >= 24 ? clothLo : y <= 6 && x <= 15 ? clothHi : cloth), clothInk);
-  } else if (r.extra === "headphones") {
-    const m = union(
-      rows("2:11-20 3:9-22 4:7-9,22-24 5:6-7,24-25 6:6-7,24-25 7:6-7,24-25 8:6-7,24-25 9:6-7,24-25 10:6-7,24-25"),
-    );
-    paint(buf, m, "#3a3a44", INK);
     paint(
       buf,
-      both(rows("11:5-8 12:5-8 13:5-8 14:5-8 15:5-8 16:5-8 17:5-8")),
-      (x, y) => (x === 6 && y < 14 ? "#8c8c98" : "#55555f"),
-      INK,
-    );
-  } else if (r.extra === "cap") {
-    paint(
-      buf,
-      rows("3:11-20 4:9-22 5:8-23 6:8-23 7:8-23 8:8-23 9:8-23"),
-      (x, y) => (y <= 4 && x < 15 ? clothHi : cloth),
+      MASK_SCARF,
+      (x, y) => (x <= 7 || x >= 24 || y >= 24 ? clothLo : y <= 6 && x <= 15 ? clothHi : cloth),
       clothInk,
     );
-    paint(buf, rows("9:8-27 10:10-27"), clothLo, clothInk);
+  } else if (r.extra === "headphones") {
+    paint(buf, MASK_HEADPHONES, "#3a3a44", INK);
+    paint(buf, MASK_HEADPHONES_CUPS, (x, y) => (x === 6 && y < 14 ? "#8c8c98" : "#55555f"), INK);
+  } else if (r.extra === "cap") {
+    paint(buf, MASK_CAP, (x, y) => (y <= 4 && x < 15 ? clothHi : cloth), clothInk);
+    paint(buf, MASK_CAP_BRIM, clothLo, clothInk);
     dot(buf, "9:8-23", clothLo);
   } else if (r.extra === "beanie") {
-    paint(
-      buf,
-      rows("0:15-16 1:14-17 2:11-20 3:9-22 4:8-23 5:8-23 6:8-23 7:7-24 8:7-24 9:7-24 10:7-24"),
-      (x, y) => (y <= 1 ? "#f6f5f1" : y >= 8 ? (x % 2 ? clothHi : cloth) : cloth),
-      clothInk,
-    );
+    paint(buf, MASK_BEANIE, (x, y) => (y <= 1 ? "#f6f5f1" : y >= 8 ? (x % 2 ? clothHi : cloth) : cloth), clothInk);
   }
   return buf;
 }
 
+const BG_TONE_IDX = new Uint8Array(N * N);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) BG_TONE_IDX[y * N + x] = Math.min(4, toneAt(x, y, N) + 1);
+
 /** The background: the sky's dither in the chosen color, on the portrait's own grid. */
 export function bgAt(color, x, y) {
   const tones = bodyTones(color);
+  if (x >= 0 && x < N && y >= 0 && y < N && (x | 0) === x && (y | 0) === y) return tones[BG_TONE_IDX[y * N + x]];
   return tones[Math.min(4, toneAt(x, y, N) + 1)];
 }
 
@@ -800,24 +880,108 @@ export function cropFor(px) {
   return px <= 48 ? "face" : "full";
 }
 
+const PORTRAIT_BITMAP_CACHE = new Map();
+const PORTRAIT_BITMAP_LIMIT = 128;
+const HEX_INT_CACHE = new Map();
+let portraitScratchImg = null;
+
+function hexInt(hex) {
+  let n = HEX_INT_CACHE.get(hex);
+  if (n === undefined) {
+    n = Number.parseInt(hex.slice(1, 7), 16);
+    if (HEX_INT_CACHE.size < 512) HEX_INT_CACHE.set(hex, n);
+  }
+  return n;
+}
+
+function makePortraitCanvas() {
+  if (typeof ImageData !== "function") return null;
+  let canvas = null;
+  if (typeof OffscreenCanvas === "function") {
+    try {
+      canvas = new OffscreenCanvas(N, N);
+    } catch {
+      canvas = null;
+    }
+  }
+  if (!canvas && typeof document !== "undefined") {
+    canvas = document.createElement("canvas");
+    canvas.width = N;
+    canvas.height = N;
+  }
+  if (!canvas) return null;
+  const g = canvas.getContext?.("2d");
+  if (!g || typeof g.putImageData !== "function") return null;
+  return { canvas, ctx: g };
+}
+
+function portraitBitmap(r, code) {
+  const cached = PORTRAIT_BITMAP_CACHE.get(code);
+  if (cached) {
+    // LRU touch
+    PORTRAIT_BITMAP_CACHE.delete(code);
+    PORTRAIT_BITMAP_CACHE.set(code, cached);
+    return cached;
+  }
+  const off = makePortraitCanvas();
+  if (!off) return null;
+  const buf = drawPerson(r);
+  const bgTones = bodyTones(r.bg);
+  if (!portraitScratchImg) portraitScratchImg = new ImageData(N, N);
+  const data = portraitScratchImg.data;
+  for (let i = 0; i < N * N; i++) {
+    const n = hexInt(buf[i] ?? bgTones[BG_TONE_IDX[i]]);
+    const o = i * 4;
+    data[o] = (n >> 16) & 255;
+    data[o + 1] = (n >> 8) & 255;
+    data[o + 2] = n & 255;
+    data[o + 3] = 255;
+  }
+  off.ctx.putImageData(portraitScratchImg, 0, 0);
+  if (PORTRAIT_BITMAP_CACHE.size >= PORTRAIT_BITMAP_LIMIT) {
+    const oldest = PORTRAIT_BITMAP_CACHE.keys().next().value;
+    if (oldest !== undefined) PORTRAIT_BITMAP_CACHE.delete(oldest);
+  }
+  PORTRAIT_BITMAP_CACHE.set(code, off.canvas);
+  return off.canvas;
+}
+
 /**
  * Paints the portrait on a canvas, `px` device pixels wide: each cell is a
  * whole number of pixels (rounded up), so the canvas may come out a bit larger
  * than asked and whoever shows it scales it down. False where there is no 2D
  * context.
  */
+function canDrawImage(ctx) {
+  if (!ctx || typeof ctx !== "object") return false;
+  if (typeof CanvasRenderingContext2D === "function" && ctx instanceof CanvasRenderingContext2D) return true;
+  if (typeof OffscreenCanvasRenderingContext2D === "function" && ctx instanceof OffscreenCanvasRenderingContext2D)
+    return true;
+  return Object.prototype.hasOwnProperty.call(ctx, "drawImage") && typeof ctx.drawImage === "function";
+}
+
 export function renderPerson(canvas, recipe, { crop = "full", px = 256 } = {}) {
   const r = cleanRecipe(recipe);
   const ctx = canvas.getContext?.("2d");
   if (!ctx) return false;
-  const buf = drawPerson(r);
   const [x0, y0, n] = crop === "face" ? [4, 3, 24] : [0, 0, N];
   const cell = Math.max(1, Math.ceil(px / n));
   canvas.width = cell * n;
   canvas.height = cell * n;
+  if (canDrawImage(ctx)) {
+    const bmp = portraitBitmap(r, encodeCleanRecipe(r));
+    if (bmp) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bmp, x0, y0, n, n, 0, 0, cell * n, cell * n);
+      return true;
+    }
+  }
+  const buf = drawPerson(r);
+  const bgTones = bodyTones(r.bg);
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
-      ctx.fillStyle = buf[key(x + x0, y + y0)] ?? bgAt(r.bg, x + x0, y + y0);
+      const k = key(x + x0, y + y0);
+      ctx.fillStyle = buf[k] ?? bgTones[BG_TONE_IDX[k]];
       ctx.fillRect(x * cell, y * cell, cell, cell);
     }
   return true;
@@ -846,22 +1010,29 @@ export const FIELDS = {
   bg: BGS,
 };
 
+const FIELD_KEYS = Object.keys(FIELDS);
+const FIELD_RULES = FIELD_KEYS.map((field) => [field, new Set(FIELDS[field]), DEFAULT[field]]);
+
 /** A whole recipe: unknown fields are dropped and unknown values fall back to the default. */
 export function cleanRecipe(recipe) {
   const out = {};
-  for (const [field, values] of Object.entries(FIELDS)) {
+  for (let i = 0; i < FIELD_RULES.length; i++) {
+    const [field, valid, fallback] = FIELD_RULES[i];
     const v = recipe?.[field];
-    out[field] = values.includes(v) ? v : DEFAULT[field];
+    out[field] = valid.has(v) ? v : fallback;
   }
   return out;
 }
 
+function encodeCleanRecipe(r) {
+  let code = "1";
+  for (let i = 0; i < FIELD_KEYS.length; i++) code += `.${r[FIELD_KEYS[i]]}`;
+  return code;
+}
+
 /** The code kept with the photo: "1." and the values in `FIELDS` order ("1.f.s3.wavy.dark.…"). */
 export function encodeRecipe(recipe) {
-  const r = cleanRecipe(recipe);
-  return `1.${Object.keys(FIELDS)
-    .map((field) => r[field])
-    .join(".")}`;
+  return encodeCleanRecipe(cleanRecipe(recipe));
 }
 
 /** The recipe a code holds, or null when it is not one. Fields a newer code adds are ignored. */

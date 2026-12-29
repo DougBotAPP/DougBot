@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { columnValue, foldBands, rgbOf, settle, WAVE_BANDS } from "../src/live-voice/voice-wave";
+import { columnValue, foldBands, rgbOf, settle, WAVE_BANDS, WavePainter } from "../src/live-voice/voice-wave";
 
 const RATE = 48_000;
 const BINS = 512;
@@ -53,5 +53,63 @@ describe("the voice wave", () => {
     expect(rgbOf(" #fff ")).toEqual([255, 255, 255]);
     expect(rgbOf("rgb(63, 102, 0)")).toEqual([63, 102, 0]);
     expect(rgbOf("")).toBeNull();
+  });
+
+  test("WavePainter batches lit dots into quantized buckets and scales a downsampled glow canvas", () => {
+    const painter = new WavePainter();
+    let dotFills = 0;
+    let dotRects = 0;
+    let glowScale: [number, number] = [0, 0];
+    let glowFills = 0;
+    const makeCtx = (
+      w: number,
+      h: number,
+      onFill: () => void,
+      onRect?: () => void,
+      onTransform?: (a: number, d: number) => void,
+    ) =>
+      ({
+        canvas: { width: w, height: h },
+        fillStyle: "",
+        setTransform: (a: number, _b: number, _c: number, d: number) => onTransform?.(a, d),
+        clearRect: () => {},
+        beginPath: () => {},
+        moveTo: () => {},
+        arc: () => {},
+        rect: () => onRect?.(),
+        fill: () => onFill(),
+      }) as unknown as CanvasRenderingContext2D;
+
+    const dots = makeCtx(
+      640,
+      240,
+      () => dotFills++,
+      () => dotRects++,
+    );
+    const glow = makeCtx(
+      160,
+      60,
+      () => glowFills++,
+      undefined,
+      (a, d) => {
+        glowScale = [a, d];
+      },
+    );
+    const me = new Float32Array(WAVE_BANDS).fill(0.8);
+    const them = new Float32Array(WAVE_BANDS).fill(0.4);
+    const look = {
+      me: [156, 250, 5] as [number, number, number],
+      them: [80, 180, 255] as [number, number, number],
+      off: "rgba(255,255,255,0.1)",
+      pitch: 10,
+      still: false,
+    };
+    painter.paint(dots, glow, { width: 320, height: 120, ratio: 2 }, me, them, look, 1000);
+    // Unlit background + quantized lit buckets (at most 64 buckets, far fewer than dotRects).
+    expect(dotRects).toBeGreaterThan(100);
+    expect(dotFills).toBeGreaterThan(1);
+    expect(dotFills).toBeLessThanOrEqual(65);
+    expect(glowFills).toBeGreaterThan(0);
+    expect(glowScale).toEqual([0.5, 0.5]);
   });
 });

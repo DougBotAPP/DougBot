@@ -22,6 +22,7 @@ import {
   spriteBody,
   spriteGrid,
 } from "../src/agent/engine.js";
+import { gradientOf as gradientOfLite } from "../src/agent/gradients";
 import { agentGradient, appearanceStyle, normalizeAppearance } from "../src/components/AgentLook";
 import { SPRITE } from "../src/sky/engine";
 
@@ -188,5 +189,34 @@ describe("an agent's @mention tone", () => {
   test("contrastOf is the WCAG ratio", () => {
     expect(contrastOf("#000000", "#ffffff")).toBeCloseTo(21);
     expect(contrastOf("#ffffff", "#ffffff")).toBe(1);
+  });
+
+  test("cached gradientOf, bodyTones and mentionTone stay frozen and exact past the 256-entry cap", () => {
+    const g1 = gradientOf("#2a7be0");
+    expect(gradientOf("#2A7BE0")).toBe(g1);
+    expect(Object.isFrozen(g1)).toBe(true);
+    expect(gradientOfLite("#2a7be0")).toEqual(g1);
+    expect(Object.isFrozen(gradientOfLite("#2a7be0"))).toBe(true);
+
+    const t1 = bodyTones("#2a7be0", false);
+    expect(bodyTones("#2A7BE0", false)).toBe(t1);
+    expect(Object.isFrozen(t1)).toBe(true);
+
+    const m1 = mentionTone("#2a7be0", true);
+    expect(mentionTone("#2A7BE0", true)).toBe(m1);
+    expect(Object.isFrozen(m1)).toBe(true);
+
+    // Fill past the 256-entry FIFO bound and verify recomputed values stay identical.
+    for (let i = 0; i < 300; i++) {
+      const hex = `#${(((i * 2654435761) >>> 8) & 0xffffff).toString(16).padStart(6, "0")}`;
+      expect(gradientOf(hex)).toEqual(gradientOfLite(hex));
+      expect(bodyTones(hex, (i & 1) === 1)).toHaveLength(5);
+      expect(
+        contrastOf(mentionTone(hex, (i & 1) === 1).ink, mentionTone(hex, (i & 1) === 1).background),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(gradientOf("#2a7be0")).toEqual(g1);
+    expect(bodyTones("#2a7be0", false)).toEqual(t1);
+    expect(mentionTone("#2a7be0", true)).toEqual(m1);
   });
 });

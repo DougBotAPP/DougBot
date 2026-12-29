@@ -263,9 +263,21 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
   const latest = useRef(options);
   latest.current = options;
   const timer = useRef<HTMLSpanElement | null>(null);
+  const lastPaint = useRef<{
+    rec: Recording;
+    canvas: HTMLCanvasElement;
+    paused: boolean;
+    levels: number;
+    pos: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const lastTimer = useRef<{ el: HTMLSpanElement; whole: number } | null>(null);
 
   const idle = useCallback(() => {
     current.current = null;
+    lastPaint.current = null;
+    lastTimer.current = null;
     setPhase("idle");
     setHold(false);
     setListening(false);
@@ -365,29 +377,76 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     else latest.current?.onNotice("noPlayback");
   }, [ended]);
 
-  const paint = useCallback(() => {
-    const rec = current.current;
-    if (!rec) return;
-    if (rec.paused) drawVoiceWave(wave.current, rec.levels, { progress: rec.position(), handle: true });
-    else drawVoiceWave(wave.current, rec.levels, { live: true, still: reducedMotion() });
-  }, [wave]);
-  useWaveRepaint(wave, paint);
+  const paint = useCallback(
+    (force = false) => {
+      const rec = current.current;
+      const canvas = wave.current;
+      if (!rec || !canvas) return;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const pos = rec.paused ? rec.position() : 0;
+      const levels = rec.levels.length;
+      const prev = lastPaint.current;
+      if (
+        !force &&
+        prev &&
+        prev.rec === rec &&
+        prev.canvas === canvas &&
+        prev.paused === rec.paused &&
+        prev.levels === levels &&
+        prev.pos === pos &&
+        prev.width === width &&
+        prev.height === height
+      ) {
+        return;
+      }
+      lastPaint.current =
+        width > 0 && height > 0 ? { rec, canvas, paused: rec.paused, levels, pos, width, height } : null;
+      if (rec.paused) drawVoiceWave(canvas, rec.levels, { progress: pos, handle: true });
+      else drawVoiceWave(canvas, rec.levels, { live: true, still: reducedMotion() });
+    },
+    [wave],
+  );
+
+  const syncClock = useCallback((rec: Recording) => {
+    const elapsed = rec.elapsed();
+    const shown = rec.listening || rec.pos > 0 ? rec.pos * elapsed : elapsed;
+    const whole = Math.round(shown / 1000);
+    const el = timer.current;
+    if (el && (lastTimer.current?.el !== el || lastTimer.current.whole !== whole)) {
+      lastTimer.current = { el, whole };
+      el.textContent = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+    }
+    const nextSeconds = Math.ceil(elapsed / 1000);
+    setSeconds((was) => (was === nextSeconds ? was : nextSeconds));
+    return elapsed;
+  }, []);
 
   // Levels, the wave and the clock, while there is a recording. The clock's digits go straight to the page.
+  // While paused and idle (not listening back), draw once on transition/seek/resize instead of spinning rAF at 60fps.
   const active = phase === "rec" || phase === "paused";
+  const repaint = useCallback(() => {
+    if (active) paint(true);
+  }, [active, paint]);
+  useWaveRepaint(wave, repaint);
+
+  const ticking = phase === "rec" || (phase === "paused" && listening);
   useEffect(() => {
     if (!active) return;
+    const rec = current.current;
+    if (!rec) return;
+    if (!ticking) {
+      paint();
+      syncClock(rec);
+      return;
+    }
     let frame = 0;
     const tick = (now: number) => {
-      const rec = current.current;
-      if (!rec) return;
-      rec.listen(now);
+      const live = current.current;
+      if (!live) return;
+      live.listen(now);
       paint();
-      const elapsed = rec.elapsed();
-      const shown = rec.listening || rec.pos > 0 ? rec.pos * elapsed : elapsed;
-      const whole = Math.round(shown / 1000);
-      if (timer.current) timer.current.textContent = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-      setSeconds((was) => (was === Math.ceil(elapsed / 1000) ? was : Math.ceil(elapsed / 1000)));
+      const elapsed = syncClock(live);
       // The limit stops it and sends it: nothing recorded is lost.
       if (elapsed >= MAX_MS) {
         void send();
@@ -397,7 +456,16 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [active, paint, send]);
+  }, [active, ticking, paint, syncClock, send]);
+
+  // If the paused wave canvas or timer remounted (e.g. after dismissing a confirmation), repaint it once.
+  useEffect(() => {
+    if (phase !== "paused" || listening) return;
+    const rec = current.current;
+    if (!rec) return;
+    if (wave.current && lastPaint.current?.canvas !== wave.current) paint(true);
+    if (timer.current && lastTimer.current?.el !== timer.current) syncClock(rec);
+  });
 
   // Each second recorded (`onRecording`), none while starting or paused.
   const recordingSecond = phase === "rec" ? seconds : -1;
@@ -445,8 +513,13 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
       if (!rec?.paused) return;
       e.preventDefault();
       const el = e.currentTarget;
-      rec.scrub(waveAt(el, e.clientX), ended);
-      const move = (ev: PointerEvent) => rec.scrub(waveAt(el, ev.clientX), ended);
+      const scrubTo = (clientX: number) => {
+        rec.scrub(waveAt(el, clientX), ended);
+        paint();
+        syncClock(rec);
+      };
+      scrubTo(e.clientX);
+      const move = (ev: PointerEvent) => scrubTo(ev.clientX);
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
@@ -456,7 +529,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
     },
-    [ended],
+    [ended, paint, syncClock],
   );
 
   // The microphone button: a click stays recording and pauses after that; held, letting go sends.

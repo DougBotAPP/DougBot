@@ -1,3 +1,17 @@
+interface CachedSelection {
+  value: string;
+  start: number;
+  end: number;
+  width: number;
+  scrollHeight: number;
+  relLeft: number;
+  relRight: number;
+  relTop: number;
+  relBottom: number;
+}
+
+const selectionCache = new WeakMap<HTMLTextAreaElement, CachedSelection>();
+
 /**
  * The box, in the window, of the text selected in a text area (a text area has no ranges to measure): a hidden copy
  * of it with the same type, padding and width holds the same words, the selected ones in a span, and the span's lines
@@ -6,6 +20,26 @@
  */
 export function selectionRect(el: HTMLTextAreaElement, start: number, end: number) {
   const box = el.getBoundingClientRect();
+  const width = el.clientWidth;
+  const scrollHeight = el.scrollHeight;
+  const originX = box.left + el.clientLeft - el.scrollLeft;
+  const originY = box.top + el.clientTop - el.scrollTop;
+  const cached = selectionCache.get(el);
+  if (
+    cached &&
+    cached.value === el.value &&
+    cached.start === start &&
+    cached.end === end &&
+    cached.width === width &&
+    cached.scrollHeight === scrollHeight
+  ) {
+    return {
+      left: Math.max(box.left, Math.min(originX + cached.relLeft, box.right)),
+      right: Math.max(box.left, Math.min(originX + cached.relRight, box.right)),
+      top: Math.max(box.top, Math.min(originY + cached.relTop, box.bottom)),
+      bottom: Math.max(box.top, Math.min(originY + cached.relBottom, box.bottom)),
+    };
+  }
   const cs = getComputedStyle(el);
   const copy = document.createElement("div");
   const picked = document.createElement("span");
@@ -17,9 +51,9 @@ export function selectionRect(el: HTMLTextAreaElement, start: number, end: numbe
     visibility: "hidden",
     pointerEvents: "none",
     boxSizing: "border-box",
-    left: `${box.left + el.clientLeft}px`,
-    top: `${box.top + el.clientTop - el.scrollTop}px`,
-    width: `${el.clientWidth}px`,
+    left: `${originX}px`,
+    top: `${originY}px`,
+    width: `${width}px`,
     padding: cs.padding,
     font: cs.font,
     letterSpacing: cs.letterSpacing,
@@ -35,6 +69,19 @@ export function selectionRect(el: HTMLTextAreaElement, start: number, end: numbe
   const right = Math.max(...lines.map((r) => r.right));
   const top = Math.min(...lines.map((r) => r.top));
   const bottom = Math.max(...lines.map((r) => r.bottom));
+  if (width > 0) {
+    selectionCache.set(el, {
+      value: el.value,
+      start,
+      end,
+      width,
+      scrollHeight,
+      relLeft: left - originX,
+      relRight: right - originX,
+      relTop: top - originY,
+      relBottom: bottom - originY,
+    });
+  }
   return {
     left: Math.max(box.left, Math.min(left, box.right)),
     right: Math.max(box.left, Math.min(right, box.right)),
