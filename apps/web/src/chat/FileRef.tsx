@@ -3,6 +3,7 @@ import { KIND_ICON } from "@dougbot/client/lib/artifacts";
 import { fileIcon } from "@dougbot/client/lib/files";
 import { type FileLink, filePath } from "@dougbot/client/lib/message-links";
 import { Icon } from "@dougbot/ui";
+import { type MouseEvent, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { useOrg } from "@/components/org-context";
@@ -17,61 +18,99 @@ export interface PillFile {
   contentType?: string | null;
 }
 
+function samePillFile(a: PillFile, b: PillFile): boolean {
+  return (
+    a === b ||
+    (a.id === b.id &&
+      a.title === b.title &&
+      a.kind === b.kind &&
+      a.fileName === b.fileName &&
+      a.contentType === b.contentType)
+  );
+}
+
 /**
  * A file's pill in a text, wherever it came from (a file's link, `FileRef`; an id, `IdRef`): its icon and name in the
  * #channel pill, the icon beside the name and never over it, the name wrapping inside the pill. A click opens the viewer here; another
  * workspace's file, or a page with no viewer, opens its Drive.
  */
-export function FilePill({ orgId, file, version }: { orgId: string; file: PillFile; version?: number }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const viewer = useMaybeArtifactViewer();
-  const icon =
-    file.kind === "file"
-      ? fileIcon(file.fileName ?? file.title, file.contentType ?? "")
-      : (KIND_ICON[file.kind as ArtifactKind] ?? "file");
-  const label = t("share.fileRef", { title: file.title });
-  return (
-    <a
-      href={filePath(orgId, file.id, version)}
-      className="channel-ref file-ref"
-      aria-label={label}
-      title={label}
-      onClick={orgId === org.id && viewer ? (e) => inPlaceClick(e, () => viewer.open(file.id, version)) : undefined}
-    >
-      <Icon name={icon} />
-      <span className="channel-ref__text">{file.title}</span>
-    </a>
-  );
-}
+export const FilePill = memo(
+  function FilePill({ orgId, file, version }: { orgId: string; file: PillFile; version?: number }) {
+    const { t } = useTranslation();
+    const { org } = useOrg();
+    const viewer = useMaybeArtifactViewer();
+    const canOpenInPlace = orgId === org.id && Boolean(viewer);
+    const onClick = useMemo(
+      () =>
+        canOpenInPlace && viewer
+          ? (e: MouseEvent<HTMLAnchorElement>) => inPlaceClick(e, () => viewer.open(file.id, version))
+          : undefined,
+      [canOpenInPlace, viewer, file.id, version],
+    );
+    const icon =
+      file.kind === "file"
+        ? fileIcon(file.fileName ?? file.title, file.contentType ?? "")
+        : (KIND_ICON[file.kind as ArtifactKind] ?? "file");
+    const label = t("share.fileRef", { title: file.title });
+    return (
+      <a
+        href={filePath(orgId, file.id, version)}
+        className="channel-ref file-ref"
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+      >
+        <Icon name={icon} />
+        <span className="channel-ref__text">{file.title}</span>
+      </a>
+    );
+  },
+  (prev, next) => prev.orgId === next.orgId && prev.version === next.version && samePillFile(prev.file, next.file),
+);
 
 /**
  * A file's link in a text (`parseFileLink`: the app's address, or the API's address of its bytes that a browser's
  * downloads keep), as its `FilePill`, never the raw address. One the reader can't open, deleted or out of reach, is the
  * same plain "Arquivo sem acesso", as the server keeps them one.
  */
-export function FileRef({ link }: { link: FileLink }) {
-  const { t } = useTranslation();
-  const version = link.version ?? undefined;
-  const query = useArtifact(link.orgId, link.artifactId, version);
-  const a = query.data;
-  if (query.isPending) {
-    return (
-      <span className="channel-ref file-ref" aria-busy="true">
-        <Icon name="file" label={t("share.fileRefNone")} />
-      </span>
-    );
-  }
-  if (!a) {
-    return (
-      <span className="message-ref message-ref--none">
-        <Icon name="lock" size={14} />
-        <span className="channel-ref__text">{t("share.fileRefNone")}</span>
-      </span>
-    );
-  }
-  const content = a.content.kind === "file" ? { fileName: a.content.name, contentType: a.content.contentType } : {};
-  return (
-    <FilePill orgId={link.orgId} file={{ id: a.id, title: a.title, kind: a.kind, ...content }} version={version} />
-  );
-}
+export const FileRef = memo(
+  function FileRef({ link }: { link: FileLink }) {
+    const { t } = useTranslation();
+    const version = link.version ?? undefined;
+    const query = useArtifact(link.orgId, link.artifactId, version);
+    const a = query.data;
+    const file = useMemo<PillFile | null>(() => {
+      if (!a) return null;
+      return a.content.kind === "file"
+        ? {
+            id: a.id,
+            title: a.title,
+            kind: a.kind,
+            fileName: a.content.name,
+            contentType: a.content.contentType,
+          }
+        : { id: a.id, title: a.title, kind: a.kind };
+    }, [a]);
+    if (query.isPending) {
+      return (
+        <span className="channel-ref file-ref" aria-busy="true">
+          <Icon name="file" label={t("share.fileRefNone")} />
+        </span>
+      );
+    }
+    if (!file) {
+      return (
+        <span className="message-ref message-ref--none">
+          <Icon name="lock" size={14} />
+          <span className="channel-ref__text">{t("share.fileRefNone")}</span>
+        </span>
+      );
+    }
+    return <FilePill orgId={link.orgId} file={file} version={version} />;
+  },
+  (prev, next) =>
+    prev.link === next.link ||
+    (prev.link.orgId === next.link.orgId &&
+      prev.link.artifactId === next.link.artifactId &&
+      prev.link.version === next.link.version),
+);

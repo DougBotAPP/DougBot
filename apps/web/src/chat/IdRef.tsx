@@ -1,8 +1,9 @@
 import { useIdRef } from "@dougbot/client";
+import type { MessageLink } from "@dougbot/client/lib/message-links";
 import { Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
-import { FilePill } from "@/chat/FileRef";
+import { type MouseEvent, memo, type ReactNode, useMemo } from "react";
+import { FilePill, type PillFile } from "@/chat/FileRef";
 import { MessageRef } from "@/chat/MessageRef";
 import { useInPlace } from "@/components/InPlace";
 import { useOrg } from "@/components/org-context";
@@ -15,11 +16,43 @@ import { inPlaceClick } from "@/lib/navigate";
  * a quiet pill, so the id never shows on its way to its name; one that names nothing the reader sees stays as written
  * (`shown`: as its code span, when it was one).
  */
-export function IdRef({ id, text, shown }: { id: string; text: string; shown?: ReactNode }) {
+export const IdRef = memo(function IdRef({ id, text, shown }: { id: string; text: string; shown?: ReactNode }) {
   const { org } = useOrg();
   const inPlace = useInPlace();
   const query = useIdRef(org.id, id);
   const ref = query.data;
+  const messageLink = useMemo<MessageLink | null>(() => {
+    if (ref?.kind !== "message") return null;
+    const m = ref.message;
+    return {
+      orgId: org.id,
+      messageId: m.id,
+      channelId: m.threadId ? null : m.channelId,
+      threadId: m.threadId,
+    };
+  }, [org.id, ref]);
+  const taskNumber = ref?.kind === "task" ? ref.number : null;
+  const taskParams = useMemo(
+    () => (taskNumber === null ? null : { orgId: org.id, number: String(taskNumber) }),
+    [org.id, taskNumber],
+  );
+  const onTaskClick = useMemo(
+    () =>
+      inPlace && taskNumber !== null
+        ? (e: MouseEvent<HTMLAnchorElement>) => inPlaceClick(e, () => inPlace.issue(taskNumber))
+        : undefined,
+    [inPlace, taskNumber],
+  );
+  const pillFile = useMemo<PillFile | null>(() => {
+    if (!ref || ref.kind === "message" || ref.kind === "task") return null;
+    return {
+      id: ref.id,
+      title: ref.title,
+      kind: ref.artifactKind,
+      fileName: ref.fileName,
+      contentType: ref.contentType,
+    };
+  }, [ref]);
   if (query.isPending) {
     return (
       <span className="channel-ref id-ref" aria-busy="true">
@@ -28,48 +61,20 @@ export function IdRef({ id, text, shown }: { id: string; text: string; shown?: R
     );
   }
   if (!ref) return shown ?? <>{text}</>;
-  if (ref.kind === "message") {
-    const m = ref.message;
+  if (messageLink) return <MessageRef link={messageLink} />;
+  if (ref.kind === "task" && taskParams) {
     return (
-      <MessageRef
-        link={{
-          orgId: org.id,
-          messageId: m.id,
-          channelId: m.threadId ? null : m.channelId,
-          threadId: m.threadId,
-        }}
-      />
-    );
-  }
-  if (ref.kind === "task") {
-    const number = ref.number;
-    return (
-      <Link
-        to="/org/$orgId/issues/$number"
-        params={{ orgId: org.id, number: String(number) }}
-        className="channel-ref id-ref"
-        onClick={inPlace ? (e) => inPlaceClick(e, () => inPlace.issue(number)) : undefined}
-      >
+      <Link to="/org/$orgId/issues/$number" params={taskParams} className="channel-ref id-ref" onClick={onTaskClick}>
         <Icon name="issues" />
         <span className="channel-ref__text">
-          #{number} {ref.title}
+          #{ref.number} {ref.title}
         </span>
       </Link>
     );
   }
-  return (
-    <FilePill
-      orgId={org.id}
-      file={{
-        id: ref.id,
-        title: ref.title,
-        kind: ref.artifactKind,
-        fileName: ref.fileName,
-        contentType: ref.contentType,
-      }}
-    />
-  );
-}
+  if (!pillFile) return shown ?? <>{text}</>;
+  return <FilePill orgId={org.id} file={pillFile} />;
+});
 
 /** The renderer to pass to `<Markdown idRef>` where people read what agents write: chat, tasks, the wiki. */
 export const renderIdRef: IdRenderer = (id, text, key, shown): ReactNode => (
