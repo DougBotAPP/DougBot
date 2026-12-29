@@ -3,8 +3,10 @@ import {
   ANNOTATION_FRAMEWORKS,
   cancelHandoff,
   claimHandoff,
+  drivesComputer,
   finishHandoff,
   getHandoff,
+  getMachine,
   type HandoffDeps,
   handoffViewFor,
   MAX_MESSAGE_LENGTH,
@@ -12,7 +14,6 @@ import {
   openPageInControl,
   PAGE_MOVES,
   requireBrowserAccess,
-  requireBrowserControl,
   SHARED_SEAT,
   startTakeover,
   stopAgentBrowser,
@@ -115,9 +116,14 @@ export function browserRoutes(deps: AppDeps) {
         const { orgId, agentId } = c.req.valid("param");
         const userId = c.get("user").id;
         const shared = c.req.valid("query").seat === SHARED_SEAT;
-        await requireBrowserAccess(db, userId, orgId, agentId, undefined, screen, shared);
-        // Whoever asks: on the right hand each person reads only their own seat's, or the shared one's (ADR 0175).
-        const open = await openHandoffOf(db, orgId, agentId, screen, viewerSeat({ userId, shared }));
+        const [access, handoff] = await Promise.allSettled([
+          requireBrowserAccess(db, userId, orgId, agentId, undefined, screen, shared),
+          // Whoever asks: on the right hand each person reads only their own seat's, or the shared one's (ADR 0175).
+          openHandoffOf(db, orgId, agentId, screen, viewerSeat({ userId, shared })),
+        ]);
+        if (access.status === "rejected") throw access.reason;
+        if (handoff.status === "rejected") throw handoff.reason;
+        const open = handoff.value;
         return c.json({ handoff: open ? await handoffViewFor(db, open) : null }, 200);
       },
     );
@@ -137,11 +143,23 @@ export function browserRoutes(deps: AppDeps) {
         const { orgId, agentId } = c.req.valid("param");
         const userId = c.get("user").id;
         const shared = c.req.valid("query").seat === SHARED_SEAT;
-        await requireBrowserAccess(db, userId, orgId, agentId, undefined, screen, shared);
-        const canControl = await requireBrowserControl(db, userId, orgId, agentId, undefined, screen, shared).then(
-          () => true,
-          () => false,
-        );
+        const access = await requireBrowserAccess(db, userId, orgId, agentId, undefined, screen, shared);
+        let canControl = false;
+        if (access.seat && screen === "browser") {
+          canControl = false;
+        } else if (access.admin || access.owner === userId) {
+          canControl = true;
+        } else {
+          const [open, machine] = await Promise.all([
+            openHandoffOf(db, orgId, agentId, screen, viewerSeat({ userId, shared })),
+            screen === "desktop" && access.machineId ? getMachine(db, orgId, access.machineId) : null,
+          ]);
+          if (open && (open.status === "pending" || open.status === "active") && open.requestedForUserId === userId) {
+            canControl = true;
+          } else if (machine && drivesComputer(machine, { userId, admin: false, own: true, owner: false })) {
+            canControl = true;
+          }
+        }
         return c.json({ canControl }, 200);
       },
     );

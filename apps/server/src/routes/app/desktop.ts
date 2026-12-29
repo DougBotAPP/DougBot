@@ -1,5 +1,6 @@
 import {
   agentHoldsFor,
+  type DesktopPictureView,
   desktopPicture,
   desktopStatus,
   SHARED_SEAT,
@@ -94,6 +95,21 @@ const AgentHolds = z
 /** A person's refreshes, every agent together: a few tabs on the slowest computers stay under it. */
 const PICTURES_PER_MINUTE = { limit: 120, windowMs: 60_000 };
 
+/** Cached JSON serialization per immutable `DesktopPictureView` reference held in the engine's capture cache. */
+const serializedPictures = new WeakMap<DesktopPictureView, string>();
+
+/** Weak ETag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  if (header === etag) return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const raw of header.split(",")) {
+    const part = raw.trim();
+    if (part === "*" || part === etag || (part.startsWith("W/") ? part.slice(2) : part) === target) return true;
+  }
+  return false;
+}
+
 /**
  * An agent's desktop (ADR 0058): its state. The live screen is a WebSocket (`/api/desktop`), which starts the
  * desktop when it isn't running; it then stays on. Taking control and handing back are the screens' routes
@@ -136,7 +152,23 @@ export function desktopRoutes(deps: AppDeps) {
       const limit = await deps.adapters.rateLimiter.consume(`desktop-picture:${userId}`, PICTURES_PER_MINUTE);
       if (!limit.allowed) throw new TooManyError("Slow down");
       const shared = c.req.valid("query").seat === SHARED_SEAT;
-      return c.json(await desktopPicture(desktopDeps(), userId, orgId, agentId, shared), 200);
+      const view = await desktopPicture(desktopDeps(), userId, orgId, agentId, shared);
+      const etag = view.picture
+        ? `W/"${view.picture.capturedAt}:${view.picture.data.length}"`
+        : `W/"none:${view.reason ?? ""}"`;
+      if (etagMatches(c.req.header("if-none-match"), etag)) {
+        return c.body(null, 304, { etag, "cache-control": "private, no-cache" }) as never;
+      }
+      let body = serializedPictures.get(view);
+      if (body === undefined) {
+        body = JSON.stringify(view);
+        serializedPictures.set(view, body);
+      }
+      return c.body(body, 200, {
+        etag,
+        "cache-control": "private, no-cache",
+        "content-type": "application/json; charset=UTF-8",
+      }) as never;
     },
   );
 

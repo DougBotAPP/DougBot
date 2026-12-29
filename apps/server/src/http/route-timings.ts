@@ -52,24 +52,34 @@ function percentile(sorted: number[], p: number): number {
 }
 
 const round = (ms: number) => Math.round(ms * 10) / 10;
+const STATUS_CLASSES = ["0xx", "1xx", "2xx", "3xx", "4xx", "5xx"] as const;
 
 export function createRouteTimings(
   options: { now?: () => number; log?: Pick<Logger, "warn">; slowMs?: number } = {},
 ): RouteTimings {
   const now = options.now ?? (() => performance.now());
   const slowMs = options.slowMs ?? SLOW_REQUEST_MS;
-  let buckets = new Map<string, Bucket>();
+  let byMethod = new Map<string, Map<string, Bucket>>();
+  let totalRoutes = 0;
 
   function record(method: string, route: string, status: number, ms: number) {
-    let key = `${method} ${route}`;
-    if (!buckets.has(key) && buckets.size >= MAX_ROUTES) key = `${method} ${OTHER_ROUTE}`;
-    let bucket = buckets.get(key);
+    let routes = byMethod.get(method);
+    if (!routes) {
+      routes = new Map();
+      byMethod.set(method, routes);
+    }
+    let bucket = routes.get(route);
     if (!bucket) {
-      bucket = { count: 0, statuses: {}, samples: [], next: 0, maxMs: 0 };
-      buckets.set(key, bucket);
+      const target = totalRoutes >= MAX_ROUTES ? OTHER_ROUTE : route;
+      bucket = routes.get(target);
+      if (!bucket) {
+        bucket = { count: 0, statuses: {}, samples: [], next: 0, maxMs: 0 };
+        routes.set(target, bucket);
+        totalRoutes += 1;
+      }
     }
     bucket.count += 1;
-    const statusClass = `${Math.floor(status / 100)}xx`;
+    const statusClass = STATUS_CLASSES[(status / 100) | 0] ?? `${Math.floor(status / 100)}xx`;
     bucket.statuses[statusClass] = (bucket.statuses[statusClass] ?? 0) + 1;
     if (bucket.samples.length < SAMPLES_PER_ROUTE) bucket.samples.push(ms);
     else {
@@ -79,20 +89,21 @@ export function createRouteTimings(
     if (ms > bucket.maxMs) bucket.maxMs = ms;
   }
 
-  function summarize(from: Map<string, Bucket>): RouteTiming[] {
+  function summarize(from: Map<string, Map<string, Bucket>>): RouteTiming[] {
     const out: RouteTiming[] = [];
-    for (const [key, bucket] of from) {
-      const space = key.indexOf(" ");
-      const sorted = [...bucket.samples].sort((a, b) => a - b);
-      out.push({
-        method: key.slice(0, space),
-        route: key.slice(space + 1),
-        count: bucket.count,
-        statuses: { ...bucket.statuses },
-        p50Ms: round(percentile(sorted, 0.5)),
-        p95Ms: round(percentile(sorted, 0.95)),
-        maxMs: round(bucket.maxMs),
-      });
+    for (const [method, routes] of from) {
+      for (const [route, bucket] of routes) {
+        const sorted = [...bucket.samples].sort((a, b) => a - b);
+        out.push({
+          method,
+          route,
+          count: bucket.count,
+          statuses: { ...bucket.statuses },
+          p50Ms: round(percentile(sorted, 0.5)),
+          p95Ms: round(percentile(sorted, 0.95)),
+          maxMs: round(bucket.maxMs),
+        });
+      }
     }
     return out.sort((a, b) => b.p95Ms - a.p95Ms || b.count - a.count);
   }
@@ -123,10 +134,11 @@ export function createRouteTimings(
   return {
     record,
     middleware,
-    snapshot: () => summarize(buckets),
+    snapshot: () => summarize(byMethod),
     take: () => {
-      const taken = buckets;
-      buckets = new Map();
+      const taken = byMethod;
+      byMethod = new Map();
+      totalRoutes = 0;
       return summarize(taken);
     },
   };

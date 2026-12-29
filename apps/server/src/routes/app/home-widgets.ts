@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   askHomeWidgetForUser,
   createHomeWidget,
@@ -22,10 +23,28 @@ import { HOME_WIDGET_TEMPLATES } from "@dougbot/ui/home-widgets";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, domainErrorResponse } from "../../http/errors";
+import { pickEncoding } from "../../http/static-assets";
 import type { AppDeps } from "./context";
 import { createAppRouter, requireSession } from "./context";
 
 const tags = ["HomeWidgets"];
+const STATIC_JSON_ENCODINGS = ["zstd", "gzip"] as const;
+const HOME_WIDGET_TEMPLATES_BYTES = Buffer.from(
+  JSON.stringify({
+    templates: HOME_WIDGET_TEMPLATES.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      icon: t.icon,
+      example: t.example,
+      spec: t.spec,
+      initialData: t.initialData,
+    })),
+  }),
+);
+const HOME_WIDGET_TEMPLATES_ETAG = `W/"${createHash("sha256").update(HOME_WIDGET_TEMPLATES_BYTES).digest("hex").slice(0, 16)}"`;
+const HOME_WIDGET_TEMPLATES_GZIP = Bun.gzipSync(HOME_WIDGET_TEMPLATES_BYTES);
+const HOME_WIDGET_TEMPLATES_ZSTD = Bun.zstdCompressSync(HOME_WIDGET_TEMPLATES_BYTES);
 
 function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
   if (!header) return false;
@@ -96,16 +115,44 @@ export function homeWidgetRoutes(deps: AppDeps) {
 
   app.get("/organizations/:orgId/home-widgets/templates", (c) => {
     if (!deps.config.HOME_WIDGETS) return off(c);
-    return c.json({
-      templates: HOME_WIDGET_TEMPLATES.map((t) => ({
-        id: t.id,
-        name: t.name,
-        description: t.description,
-        icon: t.icon,
-        example: t.example,
-        spec: t.spec,
-        initialData: t.initialData,
-      })),
+    const baseHeaders = {
+      etag: HOME_WIDGET_TEMPLATES_ETAG,
+      "cache-control": "private, max-age=3600",
+      vary: "Accept-Encoding",
+    };
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), HOME_WIDGET_TEMPLATES_ETAG)) {
+      return c.body(null, 304, baseHeaders);
+    }
+    const encoding = pickEncoding(c.req.header("accept-encoding"), STATIC_JSON_ENCODINGS);
+    if (encoding === "zstd") {
+      return new Response(HOME_WIDGET_TEMPLATES_ZSTD, {
+        status: 200,
+        headers: {
+          ...baseHeaders,
+          "content-type": "application/json; charset=UTF-8",
+          "content-encoding": "zstd",
+          "content-length": String(HOME_WIDGET_TEMPLATES_ZSTD.byteLength),
+        },
+      });
+    }
+    if (encoding === "gzip") {
+      return new Response(HOME_WIDGET_TEMPLATES_GZIP, {
+        status: 200,
+        headers: {
+          ...baseHeaders,
+          "content-type": "application/json; charset=UTF-8",
+          "content-encoding": "gzip",
+          "content-length": String(HOME_WIDGET_TEMPLATES_GZIP.byteLength),
+        },
+      });
+    }
+    return new Response(HOME_WIDGET_TEMPLATES_BYTES, {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        "content-type": "application/json; charset=UTF-8",
+        "content-length": String(HOME_WIDGET_TEMPLATES_BYTES.byteLength),
+      },
     });
   });
 

@@ -64,9 +64,8 @@ export function tabLinkRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
-      if (!(await member(user.id, orgId)))
-        return apiError(c, 403, "org.not_member", "Not a member of this organization");
-      const link = await tabLinkOf(db, orgId, user.id);
+      const [isMember, link] = await Promise.all([member(user.id, orgId), tabLinkOf(db, orgId, user.id)]);
+      if (!isMember) return apiError(c, 403, "org.not_member", "Not a member of this organization");
       return c.json(
         {
           connected: link !== null,
@@ -152,9 +151,12 @@ export function tabLinkRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
-      if (!(await member(user.id, orgId)))
-        return apiError(c, 403, "org.not_member", "Not a member of this organization");
-      return c.json({ sessions: await panelSessions(db, { orgId, userId: user.id }) }, 200);
+      const [isMember, sessions] = await Promise.all([
+        member(user.id, orgId),
+        panelSessions(db, { orgId, userId: user.id }),
+      ]);
+      if (!isMember) return apiError(c, 403, "org.not_member", "Not a member of this organization");
+      return c.json({ sessions }, 200);
     },
   );
 

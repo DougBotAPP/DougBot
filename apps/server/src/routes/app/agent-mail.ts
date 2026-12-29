@@ -1,16 +1,21 @@
+import { and, eq, isNull, schema } from "@dougbot/db";
 import {
+  AGENT_MAIL_VIA,
   agentMailAttachment,
   agentMailboxView,
   attachmentDisposition,
   createAgentMailbox,
+  isUuid,
   listAgentMail,
   type MailDeps,
   type RoutineDeps,
   readAgentMail,
   removeAgentMailbox,
+  requireAgentManager,
   restoreAgentMailRoutine,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { rangedResponse } from "../../http/byte-range";
 import {
   type AppDeps,
   body,
@@ -24,6 +29,18 @@ import {
 } from "./context";
 
 const tags = ["Agents"];
+
+/** Weak ETag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  if (header === etag) return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const raw of header.split(",")) {
+    const part = raw.trim();
+    if (part === "*" || part === etag || (part.startsWith("W/") ? part.slice(2) : part) === target) return true;
+  }
+  return false;
+}
 
 const AgentParams = OrgParams.extend({ agentId: z.uuid().openapi({ param: { name: "agentId", in: "path" } }) });
 const MessageParams = AgentParams.extend({
@@ -213,22 +230,60 @@ export function agentMailRoutes(deps: AppDeps) {
   app.get("/organizations/:orgId/agents/:agentId/mailbox/messages/:messageId/attachments/:index", async (c) => {
     const index = Number(c.req.param("index"));
     if (!Number.isInteger(index) || index < 0 || index > 1000) return c.json({ error: "not found" }, 404);
-    const file = await agentMailAttachment(
-      mail,
-      c.get("user").id,
-      c.req.param("orgId"),
-      c.req.param("agentId"),
-      c.req.param("messageId"),
-      index,
-    );
-    return new Response(file.data, {
-      headers: {
-        "content-type": "application/octet-stream",
-        "content-disposition": attachmentDisposition(file.filename),
-        "x-content-type-options": "nosniff",
-        "content-security-policy": "sandbox",
-        "cache-control": "private, no-store",
-      },
+    const orgId = c.req.param("orgId");
+    const agentId = c.req.param("agentId");
+    const messageId = c.req.param("messageId");
+    const userId = c.get("user").id;
+    const etag = `"mail-att-${messageId}-${index}"`;
+    const inm = c.req.header("if-none-match");
+    // Immutable email attachments: validate access and row metadata before touching blob storage or MIME parsing.
+    if (
+      inm &&
+      etagMatches(inm, etag) &&
+      adapters.mail?.agentMail?.blobs &&
+      isUuid(orgId) &&
+      isUuid(agentId) &&
+      isUuid(messageId)
+    ) {
+      const [auth, rows] = await Promise.allSettled([
+        requireAgentManager(db, userId, orgId, agentId),
+        db
+          .select({ rawKey: schema.agentMailMessages.rawKey, attachments: schema.agentMailMessages.attachments })
+          .from(schema.agentMailMessages)
+          .innerJoin(schema.mailAccounts, eq(schema.agentMailMessages.accountId, schema.mailAccounts.id))
+          .where(
+            and(
+              eq(schema.agentMailMessages.id, messageId),
+              eq(schema.mailAccounts.orgId, orgId),
+              eq(schema.mailAccounts.agentId, agentId),
+              eq(schema.mailAccounts.via, AGENT_MAIL_VIA),
+              isNull(schema.mailAccounts.revokedAt),
+            ),
+          )
+          .limit(1),
+      ]);
+      if (auth.status === "rejected") throw auth.reason;
+      const row = rows.status === "fulfilled" ? rows.value[0] : undefined;
+      if (row?.rawKey && Array.isArray(row.attachments) && row.attachments.some((att) => att.index === index)) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            etag,
+            "cache-control": "private, no-cache",
+            "x-content-type-options": "nosniff",
+            "content-security-policy": "sandbox",
+          },
+        });
+      }
+    }
+    const file = await agentMailAttachment(mail, userId, orgId, agentId, messageId, index);
+    return rangedResponse(file.data, c.req.header("range"), {
+      "content-type": "application/octet-stream",
+      "content-disposition": attachmentDisposition(file.filename),
+      etag,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-cache",
     });
   });
 

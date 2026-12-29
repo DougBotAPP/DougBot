@@ -93,8 +93,13 @@ export function sandboxRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(await settingsView(orgId), 200);
+      const [perm, settings] = await Promise.allSettled([
+        requirePermission(db, c.get("user").id, orgId, "read"),
+        settingsView(orgId),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (settings.status === "rejected") throw settings.reason;
+      return c.json(settings.value, 200);
     },
   );
 

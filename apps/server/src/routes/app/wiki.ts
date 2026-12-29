@@ -302,10 +302,15 @@ export function wikiRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
       const input = c.req.valid("json");
       const text = [input.text ?? "", ...(input.targets ?? []).map((t) => `[[${t.replace(/[[\]]/g, "")}]]`)].join("\n");
-      return c.json({ links: await resolveWikiTargets(db, orgId, parseWikiLinks(text)) }, 200);
+      const [perm, links] = await Promise.allSettled([
+        requirePermission(db, c.get("user").id, orgId, "read"),
+        resolveWikiTargets(db, orgId, parseWikiLinks(text)),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (links.status === "rejected") throw links.reason;
+      return c.json({ links: links.value }, 200);
     },
   );
 

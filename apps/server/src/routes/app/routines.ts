@@ -689,10 +689,16 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { phrase, timezone } = c.req.valid("json");
+      const userId = c.get("user").id;
       // Membership is the gate for this org's schedule reader (a model call): a
       // supplied timezone otherwise skips the only path that checked it.
-      await requirePermission(db, c.get("user").id, orgId, "read");
-      const zone = await routineTimezone(db, c.get("user").id, orgId, timezone);
+      const [perm, resolvedZone] = await Promise.allSettled([
+        requirePermission(db, userId, orgId, "read"),
+        routineTimezone(db, userId, orgId, timezone),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (resolvedZone.status === "rejected") throw resolvedZone.reason;
+      const zone = resolvedZone.value;
       const reader = routines.context ? schedulesOf(routines.context) : null;
       const reading = await readSchedule(reader, { orgId, phrase, timezone: zone });
       if (!reading.ok) {
