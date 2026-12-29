@@ -9701,6 +9701,15 @@
     "projects": "Proyek",
     "noProject": "Tanpa proyek",
     "ended": "Selesai",
+    "queue": {
+      "label": "Antrean",
+      "count": "Antrean {{count}}",
+      "position": "#{{position}}",
+      "add": "Tambahkan ke antrean",
+      "remove": "Hapus dari antrean",
+      "moveUp": "Naikkan di antrean",
+      "moveDown": "Turunkan di antrean"
+    },
     "emptyText": "Setiap permintaan punya branch, percakapan, check, dan PR sendiri.",
     "emptyViewer": "Saat seseorang meminta kode ke agen, hasilnya muncul di sini.",
     "gone": "Permintaan ini sudah tidak ada di sini",

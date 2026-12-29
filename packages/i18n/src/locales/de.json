@@ -10018,6 +10018,15 @@
     "projects": "Projekte",
     "noProject": "Ohne Projekt",
     "ended": "Beendet",
+    "queue": {
+      "label": "Warteschlange",
+      "count": "Warteschlange {{count}}",
+      "position": "#{{position}}",
+      "add": "Zur Warteschlange hinzufügen",
+      "remove": "Aus der Warteschlange entfernen",
+      "moveUp": "In der Warteschlange nach oben",
+      "moveDown": "In der Warteschlange nach unten"
+    },
     "emptyText": "Jede Anfrage bekommt eigenen Branch, eigene Unterhaltung, Checks und einen eigenen PR.",
     "emptyViewer": "Wenn jemand einen Agenten um Code bittet, erscheint es hier.",
     "gone": "Diese Anfrage ist nicht mehr hier",

@@ -10748,6 +10748,15 @@
     "projects": "Projekty",
     "noProject": "Bez projektu",
     "ended": "Zakończone",
+    "queue": {
+      "label": "Kolejka",
+      "count": "Kolejka {{count}}",
+      "position": "#{{position}}",
+      "add": "Dodaj do kolejki",
+      "remove": "Usuń z kolejki",
+      "moveUp": "Przesuń wyżej w kolejce",
+      "moveDown": "Przesuń niżej w kolejce"
+    },
     "emptyText": "Każda prośba ma własny branch, rozmowę, testy i pull request.",
     "emptyViewer": "Gdy ktoś poprosi agenta o kod, pojawi się tutaj.",
     "gone": "Tej prośby już tu nie ma",

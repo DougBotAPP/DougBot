@@ -144,6 +144,89 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
   font-size: 13px;
   font-weight: 400;
 }
+.dev-side__queue-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  height: 18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vd-accent) 16%, transparent);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dev-side__item {
+  position: relative;
+  display: block;
+}
+.dev-side__qbadge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vd-accent) 16%, transparent);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.dev-side__qactions {
+  position: absolute;
+  right: var(--space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+.dev-side__item:hover .dev-side__qactions,
+.dev-side__item:focus-within .dev-side__qactions,
+.dev-side__item.is-queued .dev-side__qactions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.dev-side__qbtn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.dev-side__qbtn:hover:not(:disabled) {
+  background: var(--lab-lens-hover-bg);
+  color: var(--ink);
+}
+.dev-side__qbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+html:not([data-pointer]) .dev-side__qbtn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 .dev-side__row {
   display: flex;
   align-items: flex-start;

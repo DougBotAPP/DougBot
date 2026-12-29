@@ -73,6 +73,8 @@ export interface ChatPrefs {
   groupsName?: string;
   /** This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); unset, its default. */
   dougColor?: DougColor;
+  /** Personal ordered DEV mission queue per project key (private to this member; zero access impact). */
+  devQueue?: Record<string, string[]>;
 }
 
 export const DEFAULT_CHAT_TONE: ChatTone = "light";

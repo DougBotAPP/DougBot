@@ -9677,6 +9677,15 @@
     "projects": "项目",
     "noProject": "无项目",
     "ended": "已结束",
+    "queue": {
+      "label": "队列",
+      "count": "队列 {{count}}",
+      "position": "#{{position}}",
+      "add": "加入队列",
+      "remove": "从队列移除",
+      "moveUp": "在队列中上移",
+      "moveDown": "在队列中下移"
+    },
     "emptyText": "每个请求都有自己的分支、对话、检查和拉取请求。",
     "emptyViewer": "有人请智能体写代码时，会显示在这里。",
     "gone": "这个请求已不存在",

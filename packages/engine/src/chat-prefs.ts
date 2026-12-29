@@ -80,10 +80,48 @@ export interface ChatPrefs {
    * (`assignDougColors`). Kept here for the same reason (theirs alone, per workspace, every device).
    */
   dougColor?: DougColor;
+  /**
+   * Personal ordered DEV mission queue per project key (zero migration, private to this member; never grants access
+   * or affects other members).
+   */
+  devQueue?: Record<string, string[]>;
 }
 
 /** A groups name at most this long: a section's heading, one line in the sidebar. */
 export const GROUPS_NAME_MAX = 32;
+/** Bounds on a member's personal DEV project queue inside `chatPrefs.devQueue`. */
+export const DEV_QUEUE_MAX_PROJECTS = 30;
+export const DEV_QUEUE_MAX_ITEMS = 40;
+export const DEV_QUEUE_KEY_MAX = 120;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function sanitizeDevQueue(stored: unknown): Record<string, string[]> | undefined {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return undefined;
+  const out: Record<string, string[]> = {};
+  let count = 0;
+  for (const [rawKey, rawIds] of Object.entries(stored as Record<string, unknown>)) {
+    if (count >= DEV_QUEUE_MAX_PROJECTS) break;
+    const key = rawKey.trim().toLowerCase().slice(0, DEV_QUEUE_KEY_MAX);
+    if (!key || FORBIDDEN_KEYS.has(key) || !Array.isArray(rawIds)) continue;
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const item of rawIds) {
+      if (ids.length >= DEV_QUEUE_MAX_ITEMS) break;
+      if (typeof item !== "string") continue;
+      const id = item.trim().toLowerCase();
+      if (!UUID_RE.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    if (ids.length > 0) {
+      out[key] = ids;
+      count++;
+    }
+  }
+  return out;
+}
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown) => (list.includes(v as T) ? (v as T) : undefined);
 
@@ -108,6 +146,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
         ? o.groupsName.trim().slice(0, GROUPS_NAME_MAX)
         : undefined,
     dougColor: oneOf(DOUG_COLORS, o.dougColor),
+    devQueue: sanitizeDevQueue(o.devQueue),
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
       : undefined,

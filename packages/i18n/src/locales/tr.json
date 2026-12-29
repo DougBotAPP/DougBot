@@ -9990,6 +9990,15 @@
     "projects": "Projeler",
     "noProject": "Proje yok",
     "ended": "Bitti",
+    "queue": {
+      "label": "Sıra",
+      "count": "Sıra {{count}}",
+      "position": "#{{position}}",
+      "add": "Sıraya ekle",
+      "remove": "Sıradan çıkar",
+      "moveUp": "Sırada yukarı taşı",
+      "moveDown": "Sırada aşağı taşı"
+    },
     "emptyText": "Her isteğin kendi branch'i, sohbeti, kontrolleri ve pull request'i olur.",
     "emptyViewer": "Biri bir ajandan kod istediğinde burada görünür.",
     "gone": "Bu istek artık burada değil",

@@ -640,4 +640,55 @@ describe("DEV (ADR doug-0217)", () => {
     await press(stopButtons[0] as HTMLElement);
     expect(called(scene, "stopSession")[0]).toEqual({ tool: "orca", sessionId: "orca-wrk-1" });
   });
+
+  test("personal per-project queue adds, orders with badges, reorders, and removes via setChatPrefs", async () => {
+    await open({}, undefined, ({ api, missions }) => {
+      const list = api.missions.list;
+      api.missions.list = async (org, query) => {
+        const res = await list(org, query);
+        if (query?.status === "closed") return res;
+        return {
+          ...res,
+          missions: [
+            ...res.missions,
+            {
+              ...missions.free,
+              id: "00000000-0000-4000-8000-000000000999",
+              title: "Rascunho sem projeto",
+              repo: null,
+              repoDir: "",
+              branch: null,
+            },
+          ],
+        };
+      };
+    });
+    const side = document.querySelector(".dev-side") as HTMLElement;
+    const noProjectGroup = within(side)
+      .getByRole("button", { name: /Sem projeto/ })
+      .closest(".dev-side__project");
+    expect(noProjectGroup).toBeTruthy();
+    expect(within(noProjectGroup as HTMLElement).queryAllByRole("button", { name: "Adicionar à fila" })).toHaveLength(
+      0,
+    );
+
+    const addButtons = within(side).getAllByRole("button", { name: "Adicionar à fila" });
+    expect(addButtons.length).toBeGreaterThanOrEqual(2);
+
+    // Add second mission first, then first mission -> badges #1 and #2 with Fila 2 pill.
+    await press(addButtons[1] as HTMLElement);
+    await press(addButtons[0] as HTMLElement);
+    expect(within(side).getByText("Fila 2")).toBeTruthy();
+    expect(within(side).getByText("#1")).toBeTruthy();
+    expect(within(side).getByText("#2")).toBeTruthy();
+
+    // Move #2 up.
+    const upButtons = within(side).getAllByRole("button", { name: "Subir" });
+    await press(upButtons[1] as HTMLElement);
+
+    // Remove from queue drops back to Fila 1.
+    const removeButtons = within(side).getAllByRole("button", { name: "Tirar da fila" });
+    await press(removeButtons[0] as HTMLElement);
+    expect(within(side).getByText("Fila 1")).toBeTruthy();
+  });
 });
