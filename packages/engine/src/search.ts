@@ -188,16 +188,33 @@ export async function reindexOrg(
 ) {
   const size = options.pageSize ?? 200;
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError("Invalid search page size");
+  const targetKinds = [...new Set<SearchKind>(["message", "context_item", ...builders.keys()])].filter(
+    (kind) => (!options.kinds?.length || options.kinds.includes(kind)) && pages.has(kind),
+  );
+  if (targetKinds.length === 0) return 0;
+  let indexPromise: Promise<SearchIndex> | undefined;
+  const getIndex = () => (indexPromise ??= deps.search.forOrg(orgId));
+  const settled = await Promise.allSettled(
+    targetKinds.map(async (kind) => {
+      const scan = pages.get(kind);
+      if (!scan) return 0;
+      let count = 0;
+      for await (const docs of scan(deps.db, orgId, size)) {
+        if (docs.length === 0) continue;
+        const index = await getIndex();
+        await upsertWithEmbeddings(deps, orgId, docs, index);
+        count += docs.length;
+      }
+      return count;
+    }),
+  );
   let indexed = 0;
-  for (const kind of new Set<SearchKind>(["message", "context_item", ...builders.keys()])) {
-    if (options.kinds?.length && !options.kinds.includes(kind)) continue;
-    const scan = pages.get(kind);
-    if (!scan) continue;
-    for await (const docs of scan(deps.db, orgId, size)) {
-      await upsertWithEmbeddings(deps, orgId, docs);
-      indexed += docs.length;
-    }
+  let firstError: { err: unknown } | null = null;
+  for (const r of settled) {
+    if (r.status === "fulfilled") indexed += r.value;
+    else if (!firstError) firstError = { err: r.reason };
   }
+  if (firstError) throw firstError.err;
   return indexed;
 }
 
@@ -553,7 +570,7 @@ export async function searchForUser(
         // An agent reading for them follows the wiki's rule for what sharing adds, which a person's list can't check.
         reach ? [] : fileSearchScopes(deps.db, orgId, userId),
       ]);
-  let hits = await searchVisible(deps, {
+  const hits = await searchVisible(deps, {
     orgId,
     ...rest,
     kinds,
@@ -562,57 +579,75 @@ export async function searchForUser(
     visibleIssueScopes,
     visibleFileScopes,
   });
-  // An archived thread is out of search (ADR 0029 §11): its replies go, its root stays with the channel's timeline.
+  if (hits.length === 0) return hits;
   const found = hits.filter((h) => h.kind === "message").map((h) => h.sourceId);
-  if (found.length > 0) {
-    const { messages: m, threads: t } = schema;
-    const archived = await deps.db
-      .select({ id: m.id })
-      .from(m)
-      .innerJoin(t, and(eq(t.orgId, m.orgId), eq(t.rootMessageId, m.threadId)))
-      .where(and(eq(m.orgId, orgId), inArray(m.id, found), eq(t.state, "archived")));
-    const gone = new Set(archived.map((r) => r.id));
-    hits = hits.filter((h) => h.kind !== "message" || !gone.has(h.sourceId));
-  }
-  // A file's document follows a change of who sees it a moment later: the file itself decides.
   const files = hits.filter((h) => h.kind === "file").map((h) => h.sourceId);
-  if (files.length > 0) {
-    const shown = await deps.db
-      .select({ id: schema.artifacts.id })
-      .from(schema.artifacts)
-      .where(and(inArray(schema.artifacts.id, files), fileSeenSql(sql`${userId}::text`)));
-    const seen = new Set(shown.map((f) => f.id));
-    hits = hits.filter((h) => h.kind !== "file" || seen.has(h.sourceId));
-  }
-  // A task's document follows a change of who sees it a moment later: the task itself decides.
   const tasks = hits.filter((h) => h.kind === "issue").map((h) => h.sourceId);
-  if (tasks.length > 0) {
-    const shown = await deps.db
-      .select({ id: schema.issues.id })
-      .from(schema.issues)
-      .where(and(inArray(schema.issues.id, tasks), taskSeenSql("issues", sql`${userId}::text`)));
-    const seen = new Set(shown.map((t) => t.id));
-    hits = hits.filter((h) => h.kind !== "issue" || seen.has(h.sourceId));
-  }
-  // Memory is indexed by channel only: the same rule as `listContextItems` for an agent's and a person's items.
   const items = hits.filter((h) => h.kind === "context_item").map((h) => h.sourceId);
-  if (items.length > 0) {
-    const [rows, agentsSeen] = await Promise.all([
-      deps.db
-        .select({
-          id: contextItems.id,
-          agentId: contextItems.agentId,
-          scopeType: contextItems.scopeType,
-          scopeId: contextItems.scopeId,
-          kind: contextItems.kind,
-          createdByKind: contextItems.createdByKind,
-        })
-        .from(contextItems)
-        .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, items))),
-      agentIdsSeen(deps.db, userId, orgId),
-    ]);
+  const wikiIds = hits.filter((h) => h.kind === "wiki").map((h) => h.sourceId);
+  const [archivedMessages, shownFiles, shownTasks, itemVisibility, seenWiki] = await Promise.all([
+    // An archived thread is out of search (ADR 0029 §11): its replies go, its root stays with the channel's timeline.
+    found.length > 0
+      ? deps.db
+          .select({ id: schema.messages.id })
+          .from(schema.messages)
+          .innerJoin(
+            schema.threads,
+            and(
+              eq(schema.threads.orgId, schema.messages.orgId),
+              eq(schema.threads.rootMessageId, schema.messages.threadId),
+            ),
+          )
+          .where(
+            and(
+              eq(schema.messages.orgId, orgId),
+              inArray(schema.messages.id, found),
+              eq(schema.threads.state, "archived"),
+            ),
+          )
+          .then((rows) => new Set(rows.map((r) => r.id)))
+      : null,
+    // A file's document follows a change of who sees it a moment later: the file itself decides.
+    files.length > 0
+      ? deps.db
+          .select({ id: schema.artifacts.id })
+          .from(schema.artifacts)
+          .where(and(inArray(schema.artifacts.id, files), fileSeenSql(sql`${userId}::text`)))
+          .then((rows) => new Set(rows.map((f) => f.id)))
+      : null,
+    // A task's document follows a change of who sees it a moment later: the task itself decides.
+    tasks.length > 0
+      ? deps.db
+          .select({ id: schema.issues.id })
+          .from(schema.issues)
+          .where(and(inArray(schema.issues.id, tasks), taskSeenSql("issues", sql`${userId}::text`)))
+          .then((rows) => new Set(rows.map((t) => t.id)))
+      : null,
+    // Memory is indexed by channel only: the same rule as `listContextItems` for an agent's and a person's items.
+    items.length > 0
+      ? Promise.all([
+          deps.db
+            .select({
+              id: contextItems.id,
+              agentId: contextItems.agentId,
+              scopeType: contextItems.scopeType,
+              scopeId: contextItems.scopeId,
+              kind: contextItems.kind,
+              createdByKind: contextItems.createdByKind,
+            })
+            .from(contextItems)
+            .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, items))),
+          agentIdsSeen(deps.db, userId, orgId),
+        ])
+      : null,
+    // Wiki pages are indexed for the whole workspace; a restricted one only reaches its audience.
+    wikiIds.length > 0 ? visibleWikiPageIds(deps.db, userId, wikiIds) : null,
+  ]);
+  let shownItems: Set<string> | null = null;
+  if (itemVisibility) {
+    const [rows, agentsSeen] = itemVisibility;
     const reviews = can(membership, "review_memory");
-    const shown = new Set(
+    shownItems = new Set(
       rows
         .filter(
           (r) =>
@@ -622,13 +657,15 @@ export async function searchForUser(
         )
         .map((r) => r.id),
     );
-    hits = hits.filter((h) => h.kind !== "context_item" || shown.has(h.sourceId));
   }
-  // Wiki pages are indexed for the whole workspace; a restricted one only reaches its audience.
-  const pages = hits.filter((h) => h.kind === "wiki").map((h) => h.sourceId);
-  if (pages.length === 0) return hits;
-  const seen = await visibleWikiPageIds(deps.db, userId, pages);
-  return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
+  return hits.filter((h) => {
+    if (h.kind === "message" && archivedMessages) return !archivedMessages.has(h.sourceId);
+    if (h.kind === "file" && shownFiles) return shownFiles.has(h.sourceId);
+    if (h.kind === "issue" && shownTasks) return shownTasks.has(h.sourceId);
+    if (h.kind === "context_item" && shownItems) return shownItems.has(h.sourceId);
+    if (h.kind === "wiki" && seenWiki) return seenWiki.has(h.sourceId);
+    return true;
+  });
 }
 
 /** A search result's neighbours needn't match the query or have reached the index yet. */
@@ -719,46 +756,57 @@ export async function describeHits<H extends SearchHit>(
   hits: H[],
 ): Promise<(H & HitSource)[]> {
   const ids = hits.filter((h) => h.kind === "message").map((h) => h.sourceId);
-  const rows = ids.length
-    ? await db
-        .select({
-          id: messages.id,
-          body: messages.body,
-          meta: messages.meta,
-          threadId: messages.threadId,
-          authorType: messages.authorType,
-          userId: messages.authorUserId,
-          agentId: messages.authorAgentId,
-          userName: schema.users.name,
-          agentName: schema.agents.name,
-        })
-        .from(messages)
-        .leftJoin(schema.users, eq(schema.users.id, messages.authorUserId))
-        .leftJoin(schema.agents, eq(schema.agents.id, messages.authorAgentId))
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)))
-    : [];
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  // Replies: their thread's title, else its root message's first line.
-  const rootIds = [...new Set(rows.flatMap((r) => (r.threadId && r.threadId !== r.id ? [r.threadId] : [])))];
-  const roots = rootIds.length
-    ? await db
-        .select({ id: messages.id, body: messages.body, meta: messages.meta, title: schema.threads.title })
-        .from(messages)
-        .leftJoin(schema.threads, and(eq(schema.threads.orgId, orgId), eq(schema.threads.rootMessageId, messages.id)))
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, rootIds)))
-    : [];
-  const threadTitles = new Map(
-    roots.map((r) => [r.id, r.title?.trim() || replyExcerpt(readableBody(r.body, r.meta), THREAD_TITLE_LENGTH)]),
-  );
-  // The team's outside actions (ADR 0064): the agent that did it.
   const actionIds = hits.filter((h) => h.kind === "action").map((h) => h.sourceId);
-  const actionRows = actionIds.length
-    ? await db
-        .select({ id: schema.teamActions.id, agentId: schema.teamActions.agentId, agentName: schema.agents.name })
-        .from(schema.teamActions)
-        .leftJoin(schema.agents, eq(schema.agents.id, schema.teamActions.agentId))
-        .where(and(eq(schema.teamActions.orgId, orgId), inArray(schema.teamActions.id, actionIds)))
-    : [];
+  const [messageData, actionRows] = await Promise.all([
+    (async () => {
+      const rows = ids.length
+        ? await db
+            .select({
+              id: messages.id,
+              body: messages.body,
+              meta: messages.meta,
+              threadId: messages.threadId,
+              authorType: messages.authorType,
+              userId: messages.authorUserId,
+              agentId: messages.authorAgentId,
+              userName: schema.users.name,
+              agentName: schema.agents.name,
+            })
+            .from(messages)
+            .leftJoin(schema.users, eq(schema.users.id, messages.authorUserId))
+            .leftJoin(schema.agents, eq(schema.agents.id, messages.authorAgentId))
+            .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)))
+        : [];
+      // Replies: their thread's title, else its root message's first line.
+      const rootIds = [...new Set(rows.flatMap((r) => (r.threadId && r.threadId !== r.id ? [r.threadId] : [])))];
+      const roots = rootIds.length
+        ? await db
+            .select({ id: messages.id, body: messages.body, meta: messages.meta, title: schema.threads.title })
+            .from(messages)
+            .leftJoin(
+              schema.threads,
+              and(eq(schema.threads.orgId, orgId), eq(schema.threads.rootMessageId, messages.id)),
+            )
+            .where(and(eq(messages.orgId, orgId), inArray(messages.id, rootIds)))
+        : [];
+      return { rows, roots };
+    })(),
+    // The team's outside actions (ADR 0064): the agent that did it.
+    actionIds.length
+      ? db
+          .select({ id: schema.teamActions.id, agentId: schema.teamActions.agentId, agentName: schema.agents.name })
+          .from(schema.teamActions)
+          .leftJoin(schema.agents, eq(schema.agents.id, schema.teamActions.agentId))
+          .where(and(eq(schema.teamActions.orgId, orgId), inArray(schema.teamActions.id, actionIds)))
+      : Promise.resolve([]),
+  ]);
+  const byId = new Map(messageData.rows.map((r) => [r.id, r]));
+  const threadTitles = new Map(
+    messageData.roots.map((r) => [
+      r.id,
+      r.title?.trim() || replyExcerpt(readableBody(r.body, r.meta), THREAD_TITLE_LENGTH),
+    ]),
+  );
   const actionsById = new Map(actionRows.map((r) => [r.id, r]));
   return hits.map((h) => {
     const a = h.kind === "action" ? actionsById.get(h.sourceId) : undefined;

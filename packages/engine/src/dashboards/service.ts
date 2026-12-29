@@ -207,9 +207,10 @@ export async function requireReachableAgent(
   return agent;
 }
 
-async function assertBoardRoom(db: Executor, orgId: string) {
+/** Checks board capacity and returns the next list position in one query. */
+async function boardRoomAndPosition(db: Executor, orgId: string): Promise<number> {
   const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(*)::int`, top: sql<number | null>`max(${dashboards.position})` })
     .from(dashboards)
     .where(and(eq(dashboards.orgId, orgId), eq(dashboards.kind, "board"), isNull(dashboards.deletedAt)));
   if (Number(row?.n ?? 0) >= DASHBOARDS_MAX) {
@@ -217,15 +218,18 @@ async function assertBoardRoom(db: Executor, orgId: string) {
       max: DASHBOARDS_MAX,
     });
   }
+  return row?.top == null ? 0 : Number(row.top) + 1;
 }
 
-/** Where a new board goes in the list: after the others. */
-async function nextBoardPosition(db: Executor, orgId: string) {
-  const [row] = await db
-    .select({ top: sql<number | null>`max(${dashboards.position})` })
-    .from(dashboards)
-    .where(and(eq(dashboards.orgId, orgId), eq(dashboards.kind, "board"), isNull(dashboards.deletedAt)));
-  return row?.top == null ? 0 : Number(row.top) + 1;
+/** Runs independent checks concurrently while rethrowing the first failure in declaration order. */
+async function settledTuple<T extends readonly Promise<unknown>[]>(
+  promises: [...T],
+): Promise<{ [K in keyof T]: Awaited<T[K]> }> {
+  const results = await Promise.allSettled(promises);
+  for (const r of results) {
+    if (r.status === "rejected") throw r.reason;
+  }
+  return results.map((r) => (r as PromiseFulfilledResult<unknown>).value) as { [K in keyof T]: Awaited<T[K]> };
 }
 
 const tooManyWidgets = () =>
@@ -333,62 +337,75 @@ export async function widgetViews(
   viewer?: DashboardViewer | null,
 ): Promise<WidgetView[]> {
   const first = rows[0];
-  const closed = first ? closedRefusal(await orgStanding(db, first.orgId)) !== null : false;
-  const routineIds = closed
-    ? []
-    : [...new Set(rows.flatMap((r) => (r.routineId && r.schedule !== "manual" ? [r.routineId] : [])))];
-  const next = new Map<string, Date | null>();
-  if (routineIds.length > 0) {
-    for (const r of await db
-      .select({ id: routines.id, nextRunAt: routines.nextRunAt })
-      .from(routines)
-      .where(and(inArray(routines.id, routineIds), isNull(routines.deletedAt), eq(routines.active, true))))
-      next.set(r.id, r.nextRunAt);
-  }
-  const cost = new Map<string, number>();
-  const lastFailure = new Map<string, string | null>();
   const ids = rows.map((r) => r.id);
-  if (ids.length > 0) {
-    const latest = await db
-      .selectDistinctOn([dashboardWidgetUpdates.widgetId], {
-        widgetId: dashboardWidgetUpdates.widgetId,
-        costNanoUsd: dashboardWidgetUpdates.costNanoUsd,
-      })
-      .from(dashboardWidgetUpdates)
-      .where(inArray(dashboardWidgetUpdates.widgetId, ids))
-      .orderBy(
-        dashboardWidgetUpdates.widgetId,
-        desc(dashboardWidgetUpdates.createdAt),
-        desc(dashboardWidgetUpdates.id),
-      );
-    for (const u of latest) cost.set(u.widgetId, Number(u.costNanoUsd));
-  }
-  // What stopped a widget that failed in a row: its history's latest row that isn't the stop itself.
   const stopped = rows.flatMap((r) => (r.status === "failed" && r.failureCode === "failing" ? [r.id] : []));
-  if (stopped.length > 0) {
-    const last = await db
-      .selectDistinctOn([dashboardWidgetUpdates.widgetId], {
-        widgetId: dashboardWidgetUpdates.widgetId,
-        failureCode: dashboardWidgetUpdates.failureCode,
-      })
-      .from(dashboardWidgetUpdates)
-      .where(
-        and(
-          inArray(dashboardWidgetUpdates.widgetId, stopped),
-          sql`${dashboardWidgetUpdates.failureCode} is distinct from 'failing'`,
-        ),
-      )
-      .orderBy(
-        dashboardWidgetUpdates.widgetId,
-        desc(dashboardWidgetUpdates.createdAt),
-        desc(dashboardWidgetUpdates.id),
-      );
-    for (const u of last) lastFailure.set(u.widgetId, u.failureCode);
-  }
   const busy = rows.flatMap((r) =>
     r.routineId && (r.status === "building" || r.status === "updating") ? [r.routineId] : [],
   );
-  const waits = await widgetRunWaits(db, busy);
+  const [next, cost, lastFailure, waits] = await Promise.all([
+    (async () => {
+      const map = new Map<string, Date | null>();
+      if (!first) return map;
+      const closed = closedRefusal(await orgStanding(db, first.orgId)) !== null;
+      if (closed) return map;
+      const routineIds = [
+        ...new Set(rows.flatMap((r) => (r.routineId && r.schedule !== "manual" ? [r.routineId] : []))),
+      ];
+      if (routineIds.length > 0) {
+        for (const r of await db
+          .select({ id: routines.id, nextRunAt: routines.nextRunAt })
+          .from(routines)
+          .where(and(inArray(routines.id, routineIds), isNull(routines.deletedAt), eq(routines.active, true))))
+          map.set(r.id, r.nextRunAt);
+      }
+      return map;
+    })(),
+    (async () => {
+      const map = new Map<string, number>();
+      if (ids.length > 0) {
+        const latest = await db
+          .selectDistinctOn([dashboardWidgetUpdates.widgetId], {
+            widgetId: dashboardWidgetUpdates.widgetId,
+            costNanoUsd: dashboardWidgetUpdates.costNanoUsd,
+          })
+          .from(dashboardWidgetUpdates)
+          .where(inArray(dashboardWidgetUpdates.widgetId, ids))
+          .orderBy(
+            dashboardWidgetUpdates.widgetId,
+            desc(dashboardWidgetUpdates.createdAt),
+            desc(dashboardWidgetUpdates.id),
+          );
+        for (const u of latest) map.set(u.widgetId, Number(u.costNanoUsd));
+      }
+      return map;
+    })(),
+    // What stopped a widget that failed in a row: its history's latest row that isn't the stop itself.
+    (async () => {
+      const map = new Map<string, string | null>();
+      if (stopped.length > 0) {
+        const last = await db
+          .selectDistinctOn([dashboardWidgetUpdates.widgetId], {
+            widgetId: dashboardWidgetUpdates.widgetId,
+            failureCode: dashboardWidgetUpdates.failureCode,
+          })
+          .from(dashboardWidgetUpdates)
+          .where(
+            and(
+              inArray(dashboardWidgetUpdates.widgetId, stopped),
+              sql`${dashboardWidgetUpdates.failureCode} is distinct from 'failing'`,
+            ),
+          )
+          .orderBy(
+            dashboardWidgetUpdates.widgetId,
+            desc(dashboardWidgetUpdates.createdAt),
+            desc(dashboardWidgetUpdates.id),
+          );
+        for (const u of last) map.set(u.widgetId, u.failureCode);
+      }
+      return map;
+    })(),
+    widgetRunWaits(db, busy),
+  ]);
   const who = viewer?.membership ? { userId: viewer.userId, membership: viewer.membership } : null;
   return Promise.all(
     rows.map(async (r) => {
@@ -573,8 +590,10 @@ async function loadWidgetRow(db: Executor, widgetId: string): Promise<WidgetRow>
 async function resolveBoardNotices(deps: DashboardDeps, orgId: string, dashboardId: string, widgetIds: string[]) {
   const n = { db: deps.db, pubsub: deps.pubsub, now: deps.now };
   // Proposal and failure keys carry a suffix per request/streak, so they are matched by prefix.
-  await resolveDashboardProposal(n, orgId, dashboardId);
-  for (const id of widgetIds) await resolveWidgetNotices(n, orgId, id);
+  await Promise.all([
+    resolveDashboardProposal(n, orgId, dashboardId),
+    ...widgetIds.map((id) => resolveWidgetNotices(n, orgId, id)),
+  ]);
 }
 
 // ── Boards ───────────────────────────────────────────────────────────────────
@@ -587,15 +606,17 @@ export async function listDashboards(deps: DashboardDeps, actorId: string, orgId
     .select()
     .from(dashboards)
     .where(and(eq(dashboards.orgId, orgId), dashboardSeerSql("dashboards", actorId, viewer.admin)));
-  const widgets = await widgetsOf(
-    deps.db,
-    rows.map((r) => r.id),
-  );
+  const [widgets, chosen] = await Promise.all([
+    widgetsOf(
+      deps.db,
+      rows.map((r) => r.id),
+    ),
+    // The board chosen for Início counts only while the person still sees it; else Início shows their own.
+    homeChoiceOf(deps.db, orgId, actorId),
+  ]);
   const views = await summarize(deps.db, rows, viewer, widgets);
   const home = views.find((v) => v.kind === "home" && v.ownerUserId === actorId) ?? null;
   const boards = views.filter((v) => v.kind === "board").sort(byListOrder);
-  // The board chosen for Início counts only while the person still sees it; else Início shows their own.
-  const chosen = await homeChoiceOf(deps.db, orgId, actorId);
   return { home, dashboards: boards, homeDashboardId: boards.some((b) => b.id === chosen) ? chosen : null };
 }
 
@@ -707,9 +728,11 @@ export async function createDashboard(
   if (audience !== "private" && !viewer.mayPublish) {
     throw publishForbidden();
   }
-  const roleIds = await dashboardRoleIds(deps.db, orgId, audience, input.roleIds);
-  const editRoleIds = await dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds);
-  await assertBoardRoom(deps.db, orgId);
+  const [roleIds, editRoleIds, position] = await settledTuple([
+    dashboardRoleIds(deps.db, orgId, audience, input.roleIds),
+    dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds),
+    boardRoomAndPosition(deps.db, orgId),
+  ]);
   const [board] = await deps.db
     .insert(dashboards)
     .values({
@@ -722,7 +745,7 @@ export async function createDashboard(
       audienceRoleIds: roleIds,
       editPolicy,
       editRoleIds,
-      position: await nextBoardPosition(deps.db, orgId),
+      position,
     })
     .returning();
   if (!board) throw new Error("dashboard insert failed");
@@ -773,8 +796,10 @@ export async function shareDashboard(
   if (board.kind === "home") throw new ValidationError("Your home is always yours", DASHBOARD_ERRORS.homeFixed);
   const audience = audienceOf(input.audience);
   const editPolicy = editPolicyOf(input.editPolicy);
-  const roleIds = await dashboardRoleIds(deps.db, orgId, audience, input.roleIds);
-  const editRoleIds = await dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds);
+  const [roleIds, editRoleIds] = await settledTuple([
+    dashboardRoleIds(deps.db, orgId, audience, input.roleIds),
+    dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds),
+  ]);
   if (
     widensDashboardAudience({ audience: board.audience, roleIds: board.audienceRoleIds }, { audience, roleIds }) &&
     !viewer.mayPublish
@@ -808,7 +833,7 @@ export async function deleteDashboard(
     .select({ id: dashboardWidgets.id })
     .from(dashboardWidgets)
     .where(eq(dashboardWidgets.dashboardId, board.id));
-  for (const w of widgets) await dropWidgetRoutine(deps, orgId, w.id);
+  await Promise.all(widgets.map((w) => dropWidgetRoutine(deps, orgId, w.id)));
   const at = nowOf(deps);
   await deps.db
     .update(dashboards)
@@ -873,11 +898,19 @@ export async function saveDashboardLayout(
   }
   const at = nowOf(deps);
   const next = await deps.db.transaction(async (tx) => {
-    for (const i of items) {
-      await tx
-        .update(dashboardWidgets)
-        .set({ position: i.position, w: i.w, h: i.h, updatedAt: at })
-        .where(and(eq(dashboardWidgets.id, i.id), eq(dashboardWidgets.dashboardId, board.id)));
+    if (items.length > 0) {
+      await tx.execute(sql`update ${dashboardWidgets} w set
+        position = v.position,
+        w = v.w,
+        h = v.h,
+        updated_at = ${at}
+      from jsonb_to_recordset(${JSON.stringify(items)}::jsonb) as v(
+        id uuid,
+        position double precision,
+        w int,
+        h int
+      )
+      where w.id = v.id and w.dashboard_id = ${board.id}::uuid`);
     }
     const [row] = await tx
       .update(dashboards)
@@ -1465,8 +1498,10 @@ export async function insertDashboard(
 ): Promise<DashboardRow> {
   const title = boardTitle(input.title);
   const editPolicy = input.editPolicy ? editPolicyOf(input.editPolicy) : "owner";
-  const editRoleIds = await dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds);
-  await assertBoardRoom(deps.db, orgId);
+  const [editRoleIds, position] = await settledTuple([
+    dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds),
+    boardRoomAndPosition(deps.db, orgId),
+  ]);
   const [board] = await deps.db
     .insert(dashboards)
     .values({
@@ -1480,7 +1515,7 @@ export async function insertDashboard(
       audience: "private",
       editPolicy,
       editRoleIds,
-      position: await nextBoardPosition(deps.db, orgId),
+      position,
     })
     .returning();
   if (!board) throw new Error("dashboard insert failed");

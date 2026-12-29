@@ -99,10 +99,40 @@ export async function emailDeliveries(
 
 /** How long a request waits for its emails' first answer before it says they are still on their way. */
 const SETTLE_MS = 8000;
+/** Progressive poll backoff when `options.pollMs` is omitted: fast for quick sends, bounded at 1 s for slow ones. */
+const SETTLE_POLL_STEPS_MS = [100, 150, 250, 400, 600, 800, 1000] as const;
 
 export interface SettleOptions {
   timeoutMs?: number;
   pollMs?: number;
+}
+
+/** `emailJobs` once every email has had its first answer, or after `timeoutMs`. */
+async function settledEmailJobs(
+  db: Database,
+  orgId: string,
+  keys: readonly string[],
+  options: SettleOptions = {},
+): Promise<Map<string, EmailJob>> {
+  if (keys.length === 0) return new Map();
+  const deadline = Date.now() + (options.timeoutMs ?? SETTLE_MS);
+  for (let attempt = 0; ; attempt++) {
+    const jobs = await emailJobs(db, orgId, keys);
+    let sending = false;
+    for (const job of jobs.values()) {
+      if (deliveryOf(job) === "sending") {
+        sending = true;
+        break;
+      }
+    }
+    const remaining = deadline - Date.now();
+    if (!sending || remaining <= 0) return jobs;
+    const wait =
+      options.pollMs !== undefined
+        ? options.pollMs
+        : Math.min(SETTLE_POLL_STEPS_MS[Math.min(attempt, SETTLE_POLL_STEPS_MS.length - 1)] ?? 1000, remaining);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
 }
 
 /** `emailDeliveries` once every email has had its first answer, or after `timeoutMs`. */
@@ -112,12 +142,8 @@ export async function settledEmailDeliveries(
   keys: readonly string[],
   options: SettleOptions = {},
 ): Promise<Map<string, EmailDelivery>> {
-  const deadline = Date.now() + (options.timeoutMs ?? SETTLE_MS);
-  for (;;) {
-    const states = await emailDeliveries(db, orgId, keys);
-    if (![...states.values()].includes("sending") || Date.now() >= deadline) return states;
-    await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? 200));
-  }
+  const jobs = await settledEmailJobs(db, orgId, keys, options);
+  return new Map([...jobs].map(([key, job]) => [key, deliveryOf(job)] as const));
 }
 
 type Sent = { id: string; expiresAt: Date };
@@ -209,10 +235,10 @@ export async function mailWords(
   emails: readonly QueuedEmail[],
 ): Promise<Record<string, string>> {
   if (emails.length === 0) return {};
-  let states = new Map<string, EmailDelivery>();
+  let settledJobs = new Map<string, EmailJob>();
   if (mail.delivers) {
     mail.wake?.();
-    states = await settledEmailDeliveries(
+    settledJobs = await settledEmailJobs(
       db,
       orgId,
       emails.map((e) => e.key),
@@ -220,22 +246,20 @@ export async function mailWords(
     );
   }
   const gaps = { failed: [] as string[], none: [] as string[], sending: [] as string[] };
+  const retrying: { to: string; job: EmailJob }[] = [];
   for (const email of emails) {
-    const state = states.get(email.key);
+    const job = settledJobs.get(email.key);
+    const state = job ? deliveryOf(job) : undefined;
     if (!mail.delivers) gaps.none.push(email.to);
-    else if (state === "failed" || state === "retrying") gaps.failed.push(email.to);
-    else if (state === "sending") gaps.sending.push(email.to);
+    else if (state === "failed" || state === "retrying") {
+      gaps.failed.push(email.to);
+      if (state === "retrying" && job) retrying.push({ to: email.to, job });
+    } else if (state === "sending") gaps.sending.push(email.to);
   }
   const said = (["failed", "none", "sending"] as const).filter((gap) => gaps[gap].length > 0);
   if (said.length === 0) return {};
-  const retrying = emails.filter((e) => states.get(e.key) === "retrying");
-  const jobs = await emailJobs(
-    db,
-    orgId,
-    retrying.map((e) => e.key),
-  );
   const now = new Date();
-  const retry = longestRetry([...jobs.values()].map((job) => retriesOf(job, now)));
+  const retry = longestRetry(retrying.map(({ job }) => retriesOf(job, now)));
   return {
     mail: said[0] as string,
     ...Object.fromEntries(said.map((gap) => [`mail_${gap}`, gaps[gap].join(", ")])),

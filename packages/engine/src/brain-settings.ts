@@ -765,8 +765,12 @@ async function workspaceAi(db: Database, agent: Agent, userId: string): Promise<
   const brain = brainOf(agent.brain);
   if (brain === "model" || !agent.brainAccountId)
     return { brain: "model", ownerId: null, servesYou: true, key: await workspaceKey(db, agent) };
-  const ownerId = await accountOwnerOf(db, agent.orgId, agent.brainAccountId);
-  const everyone = await servesEveryone(db, agent.orgId, agent.brainAccountId);
+  const [row] = await db
+    .select({ ownerId: schema.machineAccounts.createdBy, serves: schema.machineAccounts.serves })
+    .from(schema.machineAccounts)
+    .where(and(eq(schema.machineAccounts.orgId, agent.orgId), eq(schema.machineAccounts.id, agent.brainAccountId)));
+  const ownerId = row?.ownerId ?? null;
+  const everyone = row !== undefined && servesWorkspace(row.serves);
   if (everyone || ownerId === userId) return { brain, ownerId, servesYou: true };
   // A plan kept to its owner: the workspace's key answers this person instead (`rightHandStandIn`, ADR doug-0003,
   // addendum 2026-11-20, item 7), so their row names it rather than saying nobody answers.
@@ -834,8 +838,7 @@ async function setPersonalBrain(
       await audit(null);
       // What waited on the old AI (its plan's limit, its computer) goes on now with the workspace's, as an agent's own
       // change does; another person's runs look again and park quietly where nothing changed for them.
-      await wakeAgentsBrainWaits(deps, orgId, [agent.id]);
-      await wakeParkedOnAiChange(db, orgId, [agent.id]);
+      await Promise.all([wakeAgentsBrainWaits(deps, orgId, [agent.id]), wakeParkedOnAiChange(db, orgId, [agent.id])]);
       onResult?.({ changed: true, machineRelevant: true });
     } else {
       onResult?.({ changed: false, machineRelevant: false });
@@ -946,8 +949,10 @@ async function setPersonalBrain(
   });
   forgetAgents(orgId, released);
   // The right hand too: a run parked on the old plan's limit goes on with the new AI now, never at the old one's reset.
-  await wakeAgentsBrainWaits(deps, orgId, [agent.id, ...released]);
-  await wakeParkedOnAiChange(db, orgId, [agent.id]);
+  await Promise.all([
+    wakeAgentsBrainWaits(deps, orgId, [agent.id, ...released]),
+    wakeParkedOnAiChange(db, orgId, [agent.id]),
+  ]);
   await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {
     await recordAudit(db, {
@@ -1321,7 +1326,7 @@ export async function getAgentBrain(
   const agent = await settingsAgent(deps.db, access.agent, userId);
   const machineLook = agentMachine(deps.db, orgId, agent.machineId);
   const { providerCredentials } = schema;
-  const [machine, machines, accounts, keys, fallbacks] = await Promise.all([
+  const [machine, machines, accounts, keys, fallbacks, fallbackAi] = await Promise.all([
     machineLook,
     candidateMachines(deps.db, userId, orgId, admin, agent.machineId),
     machineLook.then((m) => brainAccounts(deps.db, userId, orgId, agent, m)),
@@ -1330,13 +1335,14 @@ export async function getAgentBrain(
       .from(providerCredentials)
       .where(and(eq(providerCredentials.orgId, orgId), isNull(providerCredentials.revokedAt))),
     loadFallbackViews(deps.db, orgId, agent.id),
+    access.scope ? workspaceAi(deps.db, access.agent, userId) : Promise.resolve(undefined),
   ]);
   const lacked = lackedModelsOf(orgId, keys);
   return {
     ...view(agent, machine, machines, accounts, userId, fallbacks),
     keys,
     ...(lacked.length ? { lackedModels: lacked } : {}),
-    ...(access.scope ? { workspaceAi: await workspaceAi(deps.db, access.agent, userId) } : {}),
+    ...(fallbackAi ? { workspaceAi: fallbackAi } : {}),
   };
 }
 
@@ -1733,8 +1739,10 @@ export async function setAgentBrain(
         ),
       );
   }
-  const accounts = await brainAccounts(deps.db, userId, orgId, agent, machine);
-  const existingFallbacks = input.fallbacks !== undefined ? await loadAgentFallbacks(deps.db, orgId, agentId) : null;
+  const [accounts, existingFallbacks] = await Promise.all([
+    brainAccounts(deps.db, userId, orgId, agent, machine),
+    input.fallbacks !== undefined ? loadAgentFallbacks(deps.db, orgId, agentId) : Promise.resolve(null),
+  ]);
   const normalizedFallbacks =
     input.fallbacks !== undefined
       ? await validateAndNormalizeFallbacks(deps.db, userId, orgId, agent, input.fallbacks, {
@@ -2000,8 +2008,7 @@ export async function setAgentBrain(
     handoffChanged ||
     chainChanged
   ) {
-    await wakeAgentsBrainWaits(deps, orgId, [agentId]);
-    await wakeParkedOnAiChange(deps.db, orgId, [agentId]);
+    await Promise.all([wakeAgentsBrainWaits(deps, orgId, [agentId]), wakeParkedOnAiChange(deps.db, orgId, [agentId])]);
   }
   // The account's `usedBy` changed with it.
   // The right hand's row is on no computer: shown as its settings see it again.
@@ -2323,18 +2330,22 @@ function reserveModel(kind: string, model: unknown) {
 }
 
 async function orderChanged(deps: { db: Database; pubsub?: PubSub }, orgId: string, machines: string[]) {
-  for (const id of new Set(machines)) await publishAccountsChanged(deps.pubsub, orgId, id);
-  await publishMachineAgentsChanged(deps.pubsub, orgId);
-  const active = await deps.db
-    .select({ id: schema.agents.id })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
-  await wakeAgentsBrainWaits(
-    deps,
-    orgId,
-    active.map((a) => a.id),
-  );
-  await wakeParkedOnAiChange(deps.db, orgId);
+  const [, , active] = await Promise.all([
+    Promise.all([...new Set(machines)].map((id) => publishAccountsChanged(deps.pubsub, orgId, id))),
+    publishMachineAgentsChanged(deps.pubsub, orgId),
+    deps.db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt))),
+  ]);
+  await Promise.all([
+    wakeAgentsBrainWaits(
+      deps,
+      orgId,
+      active.map((a) => a.id),
+    ),
+    wakeParkedOnAiChange(deps.db, orgId),
+  ]);
 }
 
 /**

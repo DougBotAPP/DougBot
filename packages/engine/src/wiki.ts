@@ -496,6 +496,7 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
     throw new NotFoundError("Page not found", "wiki.page_not_found");
   }
   const slug = wikiSlug(key) || key;
+  if (!slug) throw new NotFoundError("Page not found", "wiki.page_not_found");
   if (options.deleted) {
     const [row] = await db
       .select()
@@ -506,9 +507,19 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
     if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
     return row;
   }
-  const page = (await pagesBySlug(db, orgId, [slug])).get(slug);
-  if (!page) throw new NotFoundError("Page not found", "wiki.page_not_found");
-  const [row] = await db.select().from(wikiPages).where(eq(wikiPages.id, page.id));
+  // A current slug wins over another page's old alias, fetched in a single round-trip.
+  const [row] = await db
+    .select()
+    .from(wikiPages)
+    .where(
+      and(
+        eq(wikiPages.orgId, orgId),
+        isNull(wikiPages.deletedAt),
+        or(eq(wikiPages.slug, slug), sql`${wikiPages.aliases} && ${textArray([slug])}`),
+      ),
+    )
+    .orderBy(sql`case when ${wikiPages.slug} = ${slug} then 0 else 1 end`)
+    .limit(1);
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
   return row;
 }
@@ -594,46 +605,64 @@ async function backlinksOf(db: Database, actor: WikiActor, page: PageRow): Promi
     .where(and(eq(wikiLinks.orgId, page.orgId), eq(wikiLinks.toPageId, page.id)))
     .orderBy(desc(wikiLinks.createdAt))
     .limit(200);
-  const out: WikiBacklink[] = [];
   const pageIds = rows.filter((r) => r.fromType === "page" && r.fromId !== page.id).map((r) => r.fromId);
-  if (pageIds.length) {
-    const from = await db
-      .select({ slug: wikiPages.slug, title: wikiPages.title, body: wikiPages.body })
-      .from(wikiPages)
-      .where(and(inArray(wikiPages.id, pageIds), isNull(wikiPages.deletedAt), visibleTo(actor)))
-      .orderBy(asc(wikiPages.title));
-    for (const p of from) out.push({ kind: "page", slug: p.slug, title: p.title, excerpt: excerpt(p.body, page) });
-  }
   // Messages and issues only where the reader can see them (people: their channels and public ones).
   const viewer = actor.type === "person" ? actor.userId : null;
   const messageIds = rows.filter((r) => r.fromType === "message").map((r) => r.fromId);
-  if (messageIds.length && viewer) {
-    const found = await db
-      .select({
-        id: messages.id,
-        channelId: messages.channelId,
-        body: messages.body,
-        createdAt: messages.createdAt,
-        channelName: channels.name,
-        kind: channels.kind,
-        dmKey: channels.dmKey,
-        visibility: channels.visibility,
-        memberId: channelMembers.id,
-        admin: sql<boolean>`${adminChannelSql(sql`${channels.orgId}`, sql`${viewer}::text`)}`,
-      })
-      .from(messages)
-      .innerJoin(channels, eq(channels.id, messages.channelId))
-      .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, viewer)))
-      .where(
-        and(
-          eq(messages.orgId, page.orgId),
-          inArray(messages.id, messageIds),
-          isNull(messages.deletedAt),
-          isNull(channels.archivedAt),
-        ),
-      )
-      .orderBy(desc(messages.createdAt));
-    for (const m of found) {
+  const issueIds = rows.filter((r) => r.fromType === "issue").map((r) => r.fromId);
+  const [fromPages, foundMessages, foundIssues] = await Promise.all([
+    pageIds.length
+      ? db
+          .select({ slug: wikiPages.slug, title: wikiPages.title, body: wikiPages.body })
+          .from(wikiPages)
+          .where(and(inArray(wikiPages.id, pageIds), isNull(wikiPages.deletedAt), visibleTo(actor)))
+          .orderBy(asc(wikiPages.title))
+      : [],
+    messageIds.length && viewer
+      ? db
+          .select({
+            id: messages.id,
+            channelId: messages.channelId,
+            body: messages.body,
+            createdAt: messages.createdAt,
+            channelName: channels.name,
+            kind: channels.kind,
+            dmKey: channels.dmKey,
+            visibility: channels.visibility,
+            memberId: channelMembers.id,
+            admin: sql<boolean>`${adminChannelSql(sql`${channels.orgId}`, sql`${viewer}::text`)}`,
+          })
+          .from(messages)
+          .innerJoin(channels, eq(channels.id, messages.channelId))
+          .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, viewer)))
+          .where(
+            and(
+              eq(messages.orgId, page.orgId),
+              inArray(messages.id, messageIds),
+              isNull(messages.deletedAt),
+              isNull(channels.archivedAt),
+            ),
+          )
+          .orderBy(desc(messages.createdAt))
+      : [],
+    issueIds.length && viewer
+      ? db
+          .select({ number: issues.number, title: issues.title })
+          .from(issues)
+          .where(
+            and(
+              eq(issues.orgId, page.orgId),
+              inArray(issues.id, issueIds),
+              taskSeenSql("issues", sql`${viewer}::text`),
+            ),
+          )
+          .orderBy(desc(issues.number))
+      : [],
+  ]);
+  const out: WikiBacklink[] = [];
+  for (const p of fromPages) out.push({ kind: "page", slug: p.slug, title: p.title, excerpt: excerpt(p.body, page) });
+  if (viewer) {
+    for (const m of foundMessages) {
       const admin = m.admin === true || String(m.admin) === "t";
       if (!(m.memberId || admin || (m.visibility === "public" && m.kind === "channel"))) continue;
       out.push({
@@ -646,17 +675,7 @@ async function backlinksOf(db: Database, actor: WikiActor, page: PageRow): Promi
         at: m.createdAt.toISOString(),
       });
     }
-  }
-  const issueIds = rows.filter((r) => r.fromType === "issue").map((r) => r.fromId);
-  if (issueIds.length && viewer) {
-    const found = await db
-      .select({ number: issues.number, title: issues.title })
-      .from(issues)
-      .where(
-        and(eq(issues.orgId, page.orgId), inArray(issues.id, issueIds), taskSeenSql("issues", sql`${viewer}::text`)),
-      )
-      .orderBy(desc(issues.number));
-    for (const i of found) {
+    for (const i of foundIssues) {
       out.push({ kind: "issue", number: i.number, title: i.title });
     }
   }
@@ -1285,10 +1304,12 @@ export async function importWikiPages(
 /** "by Theo, at Walter's request: …" for agent edits; the given text for people. */
 async function defaultNote(db: Executor, actor: WikiActor, what: string) {
   if (actor.type === "person") return what;
-  const [agent] = await db.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId));
-  const [person] = actor.requestedByUserId
-    ? await db.select({ name: users.name }).from(users).where(eq(users.id, actor.requestedByUserId))
-    : [];
+  const [[agent], [person]] = await Promise.all([
+    db.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)),
+    actor.requestedByUserId
+      ? db.select({ name: users.name }).from(users).where(eq(users.id, actor.requestedByUserId))
+      : Promise.resolve([]),
+  ]);
   return `by ${agent?.name ?? "agent"}${person ? `, at ${person.name}'s request` : ""}: ${what}`;
 }
 
@@ -1993,23 +2014,21 @@ async function requireAudienceChooser(db: Database, userId: string, orgId: strin
 async function cleanPeople(db: Executor, orgId: string, list: WikiAudience) {
   const wantedRoles = [...new Set(list.roleIds)].filter((id) => UUID.test(id));
   const wantedUsers = [...new Set(list.userIds)];
-  const roleIds = wantedRoles.length
-    ? (
-        await db
+  const [roleRows, userRows] = await Promise.all([
+    wantedRoles.length
+      ? db
           .select({ id: orgRoles.id })
           .from(orgRoles)
           .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, wantedRoles)))
-      ).map((r) => r.id)
-    : [];
-  const userIds = wantedUsers.length
-    ? (
-        await db
+      : Promise.resolve([]),
+    wantedUsers.length
+      ? db
           .select({ id: organizationMembers.userId })
           .from(organizationMembers)
           .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, wantedUsers)))
-      ).map((r) => r.id)
-    : [];
-  return { roleIds, userIds };
+      : Promise.resolve([]),
+  ]);
+  return { roleIds: roleRows.map((r) => r.id), userIds: userRows.map((r) => r.id) };
 }
 
 /** Only this workspace's active agents. */
@@ -2527,25 +2546,27 @@ export function unifiedPatch(lines: DiffLine[], fromName: string, toName: string
 /** Pages and their links (only between existing pages); `unresolved` lists links to pages not written yet. */
 export async function wikiGraph(db: Database, actor: WikiActor, orgId: string) {
   await requireReader(db, actor, orgId);
-  const pages = await db
-    .select({
-      id: wikiPages.id,
-      slug: wikiPages.slug,
-      title: wikiPages.title,
-      folder: wikiPages.folder,
-      tags: wikiPages.tags,
-      createdByType: wikiPages.createdByType,
-      createdById: wikiPages.createdById,
-      source: wikiPages.source,
-    })
-    .from(wikiPages)
-    .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt), visibleTo(actor)))
-    .limit(5000);
-  const links = await db
-    .select({ from: wikiLinks.fromId, to: wikiLinks.toPageId, toSlug: wikiLinks.toSlug })
-    .from(wikiLinks)
-    .where(and(eq(wikiLinks.orgId, orgId), eq(wikiLinks.fromType, "page")))
-    .limit(50_000);
+  const [pages, links] = await Promise.all([
+    db
+      .select({
+        id: wikiPages.id,
+        slug: wikiPages.slug,
+        title: wikiPages.title,
+        folder: wikiPages.folder,
+        tags: wikiPages.tags,
+        createdByType: wikiPages.createdByType,
+        createdById: wikiPages.createdById,
+        source: wikiPages.source,
+      })
+      .from(wikiPages)
+      .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt), visibleTo(actor)))
+      .limit(5000),
+    db
+      .select({ from: wikiLinks.fromId, to: wikiLinks.toPageId, toSlug: wikiLinks.toSlug })
+      .from(wikiLinks)
+      .where(and(eq(wikiLinks.orgId, orgId), eq(wikiLinks.fromType, "page")))
+      .limit(50_000),
+  ]);
   const byId = new Map(pages.map((p) => [p.id, p]));
   const edges: { from: string; to: string }[] = [];
   const unresolved: { from: string; toSlug: string }[] = [];
@@ -2652,16 +2673,14 @@ async function sourceBlock(deps: WikiDeps, userId: string, orgId: string, source
   const m = await getMessage(db, orgId, source.messageId);
   if (!m || m.deletedAt || m.channelId !== source.channelId)
     throw new NotFoundError("Message not found", "message.not_found");
-  const [channel] = await db
-    .select({ name: channels.name, kind: channels.kind })
-    .from(channels)
-    .where(eq(channels.id, m.channelId));
-  const [author] =
+  const [[channel], [author]] = await Promise.all([
+    db.select({ name: channels.name, kind: channels.kind }).from(channels).where(eq(channels.id, m.channelId)),
     m.authorType === "agent" && m.authorAgentId
-      ? await db.select({ name: agents.name }).from(agents).where(eq(agents.id, m.authorAgentId))
+      ? db.select({ name: agents.name }).from(agents).where(eq(agents.id, m.authorAgentId))
       : m.authorUserId
-        ? await db.select({ name: users.name }).from(users).where(eq(users.id, m.authorUserId))
-        : [];
+        ? db.select({ name: users.name }).from(users).where(eq(users.id, m.authorUserId))
+        : Promise.resolve([]),
+  ]);
   const where = channel?.kind === "dm" ? "a DM" : `#${channel?.name ?? "channel"}`;
   const date = m.createdAt.toISOString().slice(0, 10);
   return {
