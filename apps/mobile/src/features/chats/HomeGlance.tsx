@@ -1,5 +1,6 @@
 import { usePortalOverview, useVideoReviews, type VideoReviewSummary } from "@dougbot/client";
 import { portalClientName } from "@dougbot/client/lib/portal";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, Text, useTheme } from "@/ui";
@@ -32,6 +33,9 @@ const WORDS = {
   },
 } as const;
 
+const EMPTY_ADJUSTING: { total: number; clients: string[] } = { total: 0, clients: [] };
+const EMPTY_CLIENTS: readonly { client: string; counts: { adjusting?: number } }[] = [];
+
 /**
  * Início's glance, under the tools: small cards side by side with what the team asks about all day: what the editor
  * is on now (from the videos they send to Revisão: making changes, sent for review,
@@ -43,40 +47,41 @@ export function HomeGlance() {
   const w = WORDS[i18n.language?.startsWith("pt") ? "pt" : "en"];
   const orgId = useOrgId();
   const meId = useMeId();
-  const reviews: VideoReviewSummary[] = useVideoReviews(orgId).data ?? [];
-  const editor = editorNow(reviews, meId);
+  const reviews: VideoReviewSummary[] | undefined = useVideoReviews(orgId).data;
+  const editor = useMemo(() => (reviews ? editorNow(reviews, meId) : null), [reviews, meId]);
   const portalOn = usePortalOn();
-  const portalClients = usePortalOverview(orgId, portalOn).data?.clients ?? [];
-  const adjusting = portalAdjusting(portalClients);
-  const cards: GlanceCardData[] = [
-    ...(editor
-      ? [
-          {
-            key: "editor",
-            icon: "play" as const,
-            title: w.editor(editor.name),
-            big: w.doing[editor.status],
-            line: editor.title,
-            hot: editor.status === "in_review",
-            onPress: () => router.push(`/review/${editor.reviewId}`),
-          },
-        ]
-      : []),
-    ...(portalOn
-      ? [
-          {
-            key: "client",
-            icon: "flag" as const,
-            title: w.client,
-            big: adjusting.total > 0 ? String(adjusting.total) : w.clientNone,
-            line: adjusting.clients.map(portalClientName).join(", "),
-            hot: adjusting.total > 0,
-            // Straight to the changes asked: that client's Quadro, or the Portal narrowed to who asked.
-            onPress: () => router.navigate(adjustmentsHref(portalClients) as never),
-          },
-        ]
-      : []),
-  ];
+  const portalClients = usePortalOverview(orgId, portalOn).data?.clients;
+  const adjusting = useMemo(
+    () => (portalOn && portalClients ? portalAdjusting(portalClients) : EMPTY_ADJUSTING),
+    [portalOn, portalClients],
+  );
+  const cards = useMemo<GlanceCardData[]>(() => {
+    const out: GlanceCardData[] = [];
+    if (editor) {
+      out.push({
+        key: "editor",
+        icon: "play",
+        title: w.editor(editor.name),
+        big: w.doing[editor.status],
+        line: editor.title,
+        hot: editor.status === "in_review",
+        onPress: () => router.push(`/review/${editor.reviewId}`),
+      });
+    }
+    if (portalOn) {
+      out.push({
+        key: "client",
+        icon: "flag",
+        title: w.client,
+        big: adjusting.total > 0 ? String(adjusting.total) : w.clientNone,
+        line: adjusting.clients.map(portalClientName).join(", "),
+        hot: adjusting.total > 0,
+        // Straight to the changes asked: that client's Quadro, or the Portal narrowed to who asked.
+        onPress: () => router.navigate(adjustmentsHref(portalClients ?? EMPTY_CLIENTS) as never),
+      });
+    }
+    return out;
+  }, [editor, portalOn, adjusting, portalClients, w]);
   // Threads aren't a card of their own (ADR doug-0018): work is in Tarefas, a thread opens from its conversation.
   if (cards.length === 0) return null;
   return (
@@ -101,7 +106,7 @@ export interface GlanceCardData {
   onPress: () => void;
 }
 
-export function GlanceCard({ card }: { card: GlanceCardData }) {
+export const GlanceCard = memo(function GlanceCard({ card }: { card: GlanceCardData }) {
   const c = useColors();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
@@ -132,7 +137,7 @@ export function GlanceCard({ card }: { card: GlanceCardData }) {
       ) : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },

@@ -124,12 +124,20 @@ export function fileAgentId(input: {
   const ok = (w: Who | undefined): w is { type: string; id: string } =>
     w?.type === "agent" && typeof w.id === "string" && input.askable(w.id);
   if (ok(input.createdBy)) return input.createdBy.id;
-  const spoke = [...input.spoke].reverse().find(ok);
-  if (spoke) return spoke.id;
-  const took = [...input.participants].reverse().find(ok);
-  if (took) return took.id;
+  for (let i = input.spoke.length - 1; i >= 0; i--) {
+    const w = input.spoke[i];
+    if (ok(w)) return w.id;
+  }
+  for (let i = input.participants.length - 1; i >= 0; i--) {
+    const w = input.participants[i];
+    if (ok(w)) return w.id;
+  }
   if (input.rightHandId && input.askable(input.rightHandId)) return input.rightHandId;
-  return input.agentIds.find((id) => input.askable(id)) ?? null;
+  for (let i = 0; i < input.agentIds.length; i++) {
+    const id = input.agentIds[i];
+    if (id !== undefined && input.askable(id)) return id;
+  }
+  return null;
 }
 
 /** What "Ask Atlas" writes in the composer: the agent's handle, ready for the person's words. */

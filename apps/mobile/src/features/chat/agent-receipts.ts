@@ -203,7 +203,14 @@ export function markRowId(
   messageId: string,
   look: { faces: boolean; bubbles: boolean },
 ): string | null {
-  let at = rows.findIndex((r) => r.kind === "message" && r.message?.id === messageId);
+  let at = -1;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (r && r.kind === "message" && r.message?.id === messageId) {
+      at = i;
+      break;
+    }
+  }
   if (at < 0) return null;
   const m = rows[at]?.message;
   const bubbled = look.bubbles && Boolean(m?.body) && !m?.meta?.choiceReply;
@@ -239,15 +246,17 @@ export function receiptRows(
   receipt: MessageReceipt | undefined,
   reactedBy: readonly string[] = [],
 ): { agentId: string; phase: ReceiptRowPhase }[] {
-  const view = receiptView(receipt);
-  const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
-  return view.seen.map((agentId) => {
-    const phase = phases.get(agentId) ?? "seen";
+  if (!receipt || (receipt.picking && !receipt.routed) || receipt.agents.length === 0) return [];
+  const reacted = reactedBy.length > 0 ? new Set(reactedBy) : null;
+  const referenced = receipt.referenced && receipt.referenced.length > 0 ? new Set(receipt.referenced) : null;
+  const out: { agentId: string; phase: ReceiptRowPhase }[] = [];
+  for (const [agentId, phase] of receipt.agents) {
     // A reaction was its answer, whatever its run's state says.
-    if (reactedBy.includes(agentId)) return { agentId, phase: "reacted" };
-    if (phase === "seen" && view.referenced.includes(agentId)) return { agentId, phase: "referenced" };
-    return { agentId, phase };
-  });
+    if (reacted?.has(agentId)) out.push({ agentId, phase: "reacted" });
+    else if (phase === "seen" && referenced?.has(agentId)) out.push({ agentId, phase: "referenced" });
+    else out.push({ agentId, phase });
+  }
+  return out;
 }
 
 /** The i18n key of an agent's phase in the sheet. */

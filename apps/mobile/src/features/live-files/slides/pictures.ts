@@ -12,10 +12,18 @@ export function useFilePictures(orgId: string, fileId: string): (assetId: string
   const api = useApi();
   return useMemo(() => {
     const headers = appHeaders(lastCookie());
-    return (assetId: string) => ({
-      uri: api.live.assetUrl(orgId, fileId, assetId),
-      headers,
-      cacheKey: `live-asset:${fileId}:${assetId}`,
-    });
+    const cache = new Map<string, ImageSource>();
+    return (assetId: string) => {
+      let source = cache.get(assetId);
+      if (!source) {
+        source = {
+          uri: api.live.assetUrl(orgId, fileId, assetId),
+          headers,
+          cacheKey: `live-asset:${fileId}:${assetId}`,
+        };
+        cache.set(assetId, source);
+      }
+      return source;
+    };
   }, [api, orgId, fileId]);
 }

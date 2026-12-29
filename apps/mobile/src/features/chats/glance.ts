@@ -23,14 +23,23 @@ export function editorNow(
   }[],
   meId: string | null | undefined,
 ): EditorNow | null {
-  const theirs = reviews.filter(
-    (r): r is typeof r & { status: EditorNow["status"] } =>
-      Boolean(r.sender) && r.sender?.id !== meId && r.status !== "archived",
-  );
-  if (theirs.length === 0) return null;
-  const last = theirs.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+  let last: ((typeof reviews)[number] & { status: EditorNow["status"] }) | undefined;
+  for (let i = 0; i < reviews.length; i++) {
+    const r = reviews[i];
+    if (!r?.sender || r.sender.id === meId || r.status === "archived") continue;
+    if (!last || r.updatedAt > last.updatedAt) {
+      last = r as (typeof reviews)[number] & { status: EditorNow["status"] };
+    }
+  }
+  if (!last) return null;
   const name = last.sender?.name ?? "";
-  return { name: name.split(" ")[0] || name, reviewId: last.id, title: last.title, status: last.status };
+  const space = name.indexOf(" ");
+  return {
+    name: space > 0 ? name.slice(0, space) : name,
+    reviewId: last.id,
+    title: last.title,
+    status: last.status,
+  };
 }
 
 /** The posts clients sent back for changes at the portal, in all, and the clients with the most first (three). */
@@ -38,11 +47,41 @@ export function portalAdjusting(clients: readonly { client: string; counts: { ad
   total: number;
   clients: string[];
 } {
-  const asking = clients
-    .map((c) => ({ client: c.client, n: c.counts.adjusting ?? 0 }))
-    .filter((c) => c.n > 0)
-    .sort((a, b) => b.n - a.n);
-  return { total: asking.reduce((sum, c) => sum + c.n, 0), clients: asking.slice(0, 3).map((c) => c.client) };
+  let total = 0;
+  let c0 = "";
+  let n0 = 0;
+  let c1 = "";
+  let n1 = 0;
+  let c2 = "";
+  let n2 = 0;
+  for (let i = 0; i < clients.length; i++) {
+    const c = clients[i];
+    if (!c) continue;
+    const n = c.counts.adjusting ?? 0;
+    if (!(n > 0)) continue;
+    total += n;
+    if (n > n0) {
+      c2 = c1;
+      n2 = n1;
+      c1 = c0;
+      n1 = n0;
+      c0 = c.client;
+      n0 = n;
+    } else if (n > n1) {
+      c2 = c1;
+      n2 = n1;
+      c1 = c.client;
+      n1 = n;
+    } else if (n > n2) {
+      c2 = c.client;
+      n2 = n;
+    }
+  }
+  const top: string[] = [];
+  if (n0 > 0) top.push(c0);
+  if (n1 > 0) top.push(c1);
+  if (n2 > 0) top.push(c2);
+  return { total, clients: top };
 }
 
 /**
@@ -50,8 +89,12 @@ export function portalAdjusting(clients: readonly { client: string; counts: { ad
  * being adjusted is there); several, the Portal's list narrowed to them; none, the Portal.
  */
 export function adjustmentsHref(clients: readonly { client: string; counts: { adjusting?: number } }[]): string {
-  const asking = clients.filter((c) => (c.counts.adjusting ?? 0) > 0);
-  const only = asking.length === 1 ? asking[0] : undefined;
-  if (only) return `/portal/client/${encodeURIComponent(only.client)}?tab=board`;
-  return asking.length > 1 ? "/portal?alteracoes=1" : "/portal";
+  let only: string | undefined;
+  for (let i = 0; i < clients.length; i++) {
+    const c = clients[i];
+    if (!c || !((c.counts.adjusting ?? 0) > 0)) continue;
+    if (only !== undefined) return "/portal?alteracoes=1";
+    only = c.client;
+  }
+  return only !== undefined ? `/portal/client/${encodeURIComponent(only)}?tab=board` : "/portal";
 }
