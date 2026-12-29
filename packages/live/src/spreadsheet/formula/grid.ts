@@ -24,6 +24,9 @@ interface CachedAxis extends Axis {
   /** The open transaction it was built in, or null when built between transactions. */
   tx: Y.Transaction | null;
   version: number;
+  /** For local open transactions: `doc.store.clients.get(doc.clientID)` length and its tail struct's length. */
+  clientLen: number;
+  tailLen: number;
 }
 
 const EMPTY_AXIS: Axis = { ids: [], pos: new Map() };
@@ -56,19 +59,39 @@ function watch(doc: Y.Doc): void {
   doc.on("beforeObserverCalls", forgetChanged);
 }
 
-function build(array: Y.Array<unknown>): { ids: string[]; pos: Map<string, number> } {
+function build<T>(array: Y.Array<T>): { ids: string[]; pos: Map<string, number> } {
   const ids: string[] = [];
   const pos = new Map<string, number>();
   for (const id of array.toArray()) {
-    if (typeof id !== "string" || pos.has(id)) continue;
+    if (typeof id !== "string" || id.length === 0 || pos.has(id)) continue;
     pos.set(id, ids.length);
     ids.push(id);
   }
   return { ids, pos };
 }
 
+/**
+ * Whether `array` has had no local inserts/splits since `hit` was built or last checked in the same open local
+ * transaction. Since `hit.length === array.length` is checked by the caller, any length-preserving mutation to `array`
+ * must include a local insertion into `array`, which appends a struct with `parent === array` or grows/splits the
+ * previous tail struct. Advances `clientLen`/`tailLen` so repeated checks are O(1) amortized.
+ */
+function localAxisUnchanged<T>(doc: Y.Doc, array: Y.Array<T>, hit: CachedAxis): boolean {
+  const structs = doc.store.clients.get(doc.clientID);
+  const len = structs ? structs.length : 0;
+  if (len < hit.clientLen) return false;
+  if (hit.clientLen > 0 && (structs?.[hit.clientLen - 1]?.length ?? 0) !== hit.tailLen) return false;
+  for (let i = hit.clientLen; i < len; i++) {
+    const s = structs?.[i];
+    if (s instanceof Y.Item && s.parent === array) return false;
+  }
+  hit.clientLen = len;
+  hit.tailLen = len > 0 ? (structs?.[len - 1]?.length ?? 0) : 0;
+  return true;
+}
+
 /** The index of a rows or columns array. */
-export function axisOf(array: Y.Array<unknown> | undefined): Axis {
+export function axisOf<T = unknown>(array: Y.Array<T> | undefined): Axis {
   if (!array) return EMPTY_AXIS;
   const doc = array.doc;
   const tr = openTransaction(doc);
@@ -76,8 +99,8 @@ export function axisOf(array: Y.Array<unknown> | undefined): Axis {
   if (hit && hit.length === array.length) {
     if (hit.tx === null) {
       if (!tr?.changed.has(array)) return hit;
-    } else if (tr === hit.tx && doc && hit.version === txVersion(doc, tr)) {
-      return hit;
+    } else if (tr === hit.tx && doc) {
+      if (tr.local ? localAxisUnchanged(doc, array, hit) : hit.version === txVersion(doc, tr)) return hit;
     }
   }
   const { ids, pos } = build(array);
@@ -86,12 +109,21 @@ export function axisOf(array: Y.Array<unknown> | undefined): Axis {
   const item = array._item;
   const made = tr && item ? item.id.clock >= (tr.beforeState.get(item.id.client) ?? 0) : false;
   const own = doc && tr && (tr.changed.has(array) || made) ? tr : null;
+  let clientLen = 0;
+  let tailLen = 0;
+  if (doc && own?.local) {
+    const structs = doc.store.clients.get(doc.clientID);
+    clientLen = structs ? structs.length : 0;
+    tailLen = clientLen > 0 ? (structs?.[clientLen - 1]?.length ?? 0) : 0;
+  }
   const axis: CachedAxis = {
     ids,
     pos,
     length: array.length,
     tx: own,
-    version: doc && own ? txVersion(doc, own) : 0,
+    version: doc && own && !own.local ? txVersion(doc, own) : 0,
+    clientLen,
+    tailLen,
   };
   if (doc) {
     watch(doc);

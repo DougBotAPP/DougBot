@@ -6,6 +6,7 @@
 import type { CellError, CellValue } from "../../values";
 import { type ArrValue, type Env, ERR, isArr, isErr, isRef, type Val } from "../runtime";
 import {
+  type CompiledCriterion,
   cleanFloor,
   cleanTrunc,
   criteriaGrid,
@@ -38,10 +39,10 @@ function power(x: number, y: number): number | CellError {
 }
 
 /** SUMIF's and SUMIFS's sum: numbers at the matched positions; an error there is the result. */
-function sumAt(values: ArrValue, positions: readonly number[]): CellValue {
+function sumAt(values: ArrValue, positions: readonly number[] | Int32Array): CellValue {
   let s = 0;
-  for (const i of positions) {
-    const v = values.v[i] as CellValue;
+  for (let k = 0; k < positions.length; k++) {
+    const v = values.v[positions[k] as number] as CellValue;
     if (typeof v === "number") s += v;
     else if (isErr(v)) return v;
   }
@@ -156,8 +157,8 @@ export const MATH: Record<string, FnSpec> = {
       const where = criteriaGrid(range, env);
       const values = sumRange === undefined ? where : criteriaGrid(sumRange, env, where);
       if (values.rows !== where.rows || values.cols !== where.cols) return ERR["#VALUE!"];
-      return perCriteria([criteria], env, ([test]) => {
-        const at = matchPositions([{ range: where, test: test as (v: CellValue) => boolean }], env);
+      return perCriteria([criteria], env, ([crit]) => {
+        const at = matchPositions([{ range: where, crit: crit as CompiledCriterion }], env);
         return isErr(at) ? at : sumAt(values, at);
       });
     },
@@ -176,9 +177,9 @@ export const MATH: Record<string, FnSpec> = {
         ranges.push(criteriaGrid(args[i], env));
         criteria.push(args[i + 1]);
       }
-      return perCriteria(criteria, env, (tests) => {
+      return perCriteria(criteria, env, (crits) => {
         const at = matchPositions(
-          ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
+          ranges.map((range, i) => ({ range, crit: crits[i] as CompiledCriterion })),
           env,
         );
         if (isErr(at)) return at;

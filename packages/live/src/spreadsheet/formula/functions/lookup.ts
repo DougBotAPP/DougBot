@@ -34,6 +34,7 @@ import {
   criteriaGrid,
   type FnSpec,
   gridOf,
+  lowerBound,
   numArg,
   oneOf,
   optBool,
@@ -64,8 +65,87 @@ function same(lookup: CellValue, item: CellValue): boolean {
   return lookup === item;
 }
 
+interface ExactLookupIndex {
+  strFirst: Map<string, number>;
+  strLast: Map<string, number>;
+  numVals: Float64Array;
+  numFirst: Int32Array;
+  numLast: Int32Array;
+  trueFirst: number;
+  trueLast: number;
+  falseFirst: number;
+  falseLast: number;
+}
+
+const EMPTY_F64 = new Float64Array(0);
+const EMPTY_I32 = new Int32Array(0);
+const seenExact = new WeakSet<ArrValue>();
+const exactCache = new WeakMap<ArrValue, ExactLookupIndex>();
+const seenNonEmpty = new WeakSet<ArrValue>();
+const nonEmptyCache = new WeakMap<ArrValue, Int32Array>();
+
+function buildExactLookupIndex(arr: ArrValue): ExactLookupIndex {
+  const strFirst = new Map<string, number>();
+  const strLast = new Map<string, number>();
+  const numFirstMap = new Map<number, number>();
+  const numLastMap = new Map<number, number>();
+  let trueFirst = -1;
+  let trueLast = -1;
+  let falseFirst = -1;
+  let falseLast = -1;
+  const items = arr.v;
+  for (let i = 0; i < items.length; i++) {
+    const v = items[i];
+    if (typeof v === "number") {
+      const k = v === 0 ? 0 : v;
+      if (!numFirstMap.has(k)) numFirstMap.set(k, i);
+      numLastMap.set(k, i);
+    } else if (typeof v === "string") {
+      const lower = v.toLowerCase();
+      if (!strFirst.has(lower)) strFirst.set(lower, i);
+      strLast.set(lower, i);
+    } else if (typeof v === "boolean") {
+      if (v) {
+        if (trueFirst < 0) trueFirst = i;
+        trueLast = i;
+      } else {
+        if (falseFirst < 0) falseFirst = i;
+        falseLast = i;
+      }
+    }
+  }
+  const numCount = numFirstMap.size;
+  const numVals = numCount > 0 ? new Float64Array(numCount) : EMPTY_F64;
+  let k = 0;
+  for (const v of numFirstMap.keys()) numVals[k++] = v;
+  numVals.sort();
+  const numFirst = numCount > 0 ? new Int32Array(numCount) : EMPTY_I32;
+  const numLast = numCount > 0 ? new Int32Array(numCount) : EMPTY_I32;
+  for (let i = 0; i < numCount; i++) {
+    const v = numVals[i] as number;
+    numFirst[i] = numFirstMap.get(v) as number;
+    numLast[i] = numLastMap.get(v) as number;
+  }
+  return { strFirst, strLast, numVals, numFirst, numLast, trueFirst, trueLast, falseFirst, falseLast };
+}
+
+/** Lazy 2nd-hit lookup index, keeping 1-shot lookups at zero extra overhead. */
+function getExactLookupIndex(arr: ArrValue): ExactLookupIndex | null {
+  const hit = exactCache.get(arr);
+  if (hit) return hit;
+  if (!seenExact.has(arr)) {
+    seenExact.add(arr);
+    return null;
+  }
+  const built = buildExactLookupIndex(arr);
+  exactCache.set(arr, built);
+  return built;
+}
+
 /** The first (or last) exact match, with wildcards in text when asked; -1 when none. */
-function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: boolean, fromEnd = false): number {
+function exactIndex(lookup: CellValue, arr: ArrValue, wildcards: boolean, fromEnd = false): number {
+  if (lookup === null || isErr(lookup)) return -1;
+  const items = arr.v;
   const n = items.length;
   if (typeof lookup === "string" && wildcards && hasWildcards(lookup)) {
     const re = wildcardRegExp(lookup);
@@ -75,6 +155,32 @@ function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: b
       if (typeof v === "string" && re.test(v)) return i;
     }
     return -1;
+  }
+  const idx = getExactLookupIndex(arr);
+  if (idx) {
+    if (typeof lookup === "string") {
+      return (fromEnd ? idx.strLast : idx.strFirst).get(lookup.toLowerCase()) ?? -1;
+    }
+    if (typeof lookup === "boolean") {
+      return lookup ? (fromEnd ? idx.trueLast : idx.trueFirst) : fromEnd ? idx.falseLast : idx.falseFirst;
+    }
+    const vals = idx.numVals;
+    const m = vals.length;
+    if (m === 0) return -1;
+    const delta = Math.abs(lookup) * 2 ** -47;
+    const hiBound = lookup + delta;
+    let i = lowerBound(vals, lookup - delta);
+    let best = -1;
+    while (i < m) {
+      const v = vals[i] as number;
+      if (v > hiBound) break;
+      if (approxEqual(lookup, v)) {
+        const pos = (fromEnd ? idx.numLast[i] : idx.numFirst[i]) as number;
+        if (best < 0 || (fromEnd ? pos > best : pos < best)) best = pos;
+      }
+      i++;
+    }
+    return best;
   }
   for (let k = 0; k < n; k++) {
     const i = fromEnd ? n - 1 - k : k;
@@ -87,9 +193,26 @@ function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: b
  * Binary search over data sorted ascending (or descending): the last item ≤ the lookup (≥ when descending), skipping
  * empty cells as Excel does; -1 when none.
  */
-function sortedIndex(lookup: CellValue, items: readonly CellValue[], descending: boolean): number {
-  const at: number[] = [];
-  for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) at.push(i);
+function sortedIndex(lookup: CellValue, arr: ArrValue, descending: boolean): number {
+  const items = arr.v;
+  let at: Int32Array | number[];
+  const cached = nonEmptyCache.get(arr);
+  if (cached) {
+    at = cached;
+  } else if (seenNonEmpty.has(arr)) {
+    let count = 0;
+    for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) count++;
+    const idx = count > 0 ? new Int32Array(count) : EMPTY_I32;
+    let k = 0;
+    for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) idx[k++] = i;
+    nonEmptyCache.set(arr, idx);
+    at = idx;
+  } else {
+    seenNonEmpty.add(arr);
+    const list: number[] = [];
+    for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) list.push(i);
+    at = list;
+  }
   let lo = 0;
   let hi = at.length - 1;
   let found = -1;
@@ -105,17 +228,18 @@ function sortedIndex(lookup: CellValue, items: readonly CellValue[], descending:
 }
 
 /** XLOOKUP's and XMATCH's search: `mode` 0 exact, -1 or next smaller, 1 or next larger, 2 wildcards. */
-function xIndex(lookup: CellValue, items: readonly CellValue[], mode: number, search: number): number | CellError {
+function xIndex(lookup: CellValue, arr: ArrValue, mode: number, search: number): number | CellError {
   if (![0, -1, 1, 2].includes(mode)) return ERR["#VALUE!"];
   if (![1, -1, 2, -2].includes(search)) return ERR["#VALUE!"];
+  const items = arr.v;
   if (search === 2 || search === -2) {
-    const i = sortedIndex(lookup, items, search === -2);
+    const i = sortedIndex(lookup, arr, search === -2);
     if (i >= 0 && same(lookup, items[i] as CellValue)) return i;
     if (mode === 0 || mode === 2) return -1;
     if (mode === -1) return search === 2 ? i : nextIndex(lookup, items, -1, 1);
     return nextIndex(lookup, items, 1, 1);
   }
-  const exact = exactIndex(lookup, items, mode === 2, search === -1);
+  const exact = exactIndex(lookup, arr, mode === 2, search === -1);
   if (exact >= 0 || mode === 0 || mode === 2) return exact;
   return nextIndex(lookup, items, mode, search);
 }
@@ -153,11 +277,11 @@ function slice(v: Val | undefined, env: Env, i: number, row: boolean): Val {
   return row ? makeArr(1, g.cols, out) : makeArr(g.rows, 1, out);
 }
 
-/** The items of a one-row or one-column argument; null when it has both several rows and several columns. */
-function vectorOf(v: Val | undefined, env: Env): CellValue[] | null {
+/** The items of a one-row or one-column argument as its array; null when it has both several rows and several columns. */
+function vectorArrOf(v: Val | undefined, env: Env): ArrValue | null {
   const { rows, cols } = shapeOf(v);
   if (rows > 1 && cols > 1) return null;
-  return gridOf(v, env).v;
+  return gridOf(v, env);
 }
 
 /** VLOOKUP and HLOOKUP: search the first column (row) of the table, read from the `index`th. */
@@ -179,7 +303,7 @@ function tableLookup(vertical: boolean): FnSpec {
       if (index < 1) return ERR["#VALUE!"];
       const { rows, cols } = shapeOf(table);
       if (index > (vertical ? cols : rows)) return ERR["#REF!"];
-      const keys = gridOf(slice(table, env, 0, !vertical), env).v;
+      const keys = gridOf(slice(table, env, 0, !vertical), env);
       const i = approx ? sortedIndex(lookup, keys, false) : exactIndex(lookup, keys, true);
       if (i < 0) return ERR["#N/A"];
       if (table !== undefined && isRef(table)) {
@@ -336,21 +460,21 @@ export const LOOKUP: Record<string, FnSpec> = {
     fn: ([lookupArg, where, result], env) => {
       const lookup = oneOf(lookupArg, env);
       if (isErr(lookup)) return lookup;
-      let keys: CellValue[];
+      let keys: ArrValue;
       let values: CellValue[];
       if (result === undefined) {
         const { rows, cols } = shapeOf(where);
         const byRow = cols > rows;
-        keys = gridOf(slice(where, env, 0, byRow), env).v;
+        keys = gridOf(slice(where, env, 0, byRow), env);
         values = gridOf(slice(where, env, byRow ? rows - 1 : cols - 1, byRow), env).v;
       } else {
-        keys = vectorOf(where, env) ?? gridOf(where, env).v;
+        keys = vectorArrOf(where, env) ?? gridOf(where, env);
         // A result range shorter than the lookup range reads on past its end, in its own direction, as in Excel.
         const rs = shapeOf(result);
         const across = rs.rows === 1 && rs.cols > 1;
         values =
           isRef(result) && (rs.rows === 1 || rs.cols === 1)
-            ? criteriaGrid(result, env, across ? { rows: 1, cols: keys.length } : { rows: keys.length, cols: 1 }).v
+            ? criteriaGrid(result, env, across ? { rows: 1, cols: keys.v.length } : { rows: keys.v.length, cols: 1 }).v
             : gridOf(result, env).v;
       }
       const i = sortedIndex(lookup, keys, false);
@@ -368,7 +492,7 @@ export const LOOKUP: Record<string, FnSpec> = {
       if (isErr(lookup)) return lookup;
       const type = optNum(typeArg, env, 1);
       if (isErr(type)) return type;
-      const items = vectorOf(where, env);
+      const items = vectorArrOf(where, env);
       if (!items) return ERR["#N/A"];
       const i = type === 0 ? exactIndex(lookup, items, true) : sortedIndex(lookup, items, type < 0);
       return i < 0 ? ERR["#N/A"] : i + 1;
@@ -387,7 +511,7 @@ export const LOOKUP: Record<string, FnSpec> = {
       if (isErr(mode)) return mode;
       const search = optInt(searchArg, env, 1);
       if (isErr(search)) return search;
-      const items = vectorOf(where, env);
+      const items = vectorArrOf(where, env);
       if (!items) return ERR["#VALUE!"];
       const i = xIndex(lookup, items, mode, search);
       if (isErr(i)) return i;
@@ -413,7 +537,7 @@ export const LOOKUP: Record<string, FnSpec> = {
       const rs = shapeOf(result);
       const len = vertical ? shape.rows : shape.cols;
       if ((vertical ? rs.rows : rs.cols) !== len) return ERR["#VALUE!"];
-      const items = gridOf(where, env).v;
+      const items = gridOf(where, env);
       const i = xIndex(lookup, items, mode, search);
       if (isErr(i)) return i;
       if (i < 0) return notFound === undefined ? ERR["#N/A"] : deref(notFound, env);
