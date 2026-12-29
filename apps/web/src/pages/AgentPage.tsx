@@ -55,16 +55,14 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
 import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields";
-import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { LoadingPage } from "@/components/Loading";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
-import { RightHandSettingsSection } from "@/components/RightHandSettings";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   AGENT_TABS,
@@ -93,23 +91,31 @@ import { fullLook, lookOf } from "@/lib/look";
 import { handleAfterRename, handleProblemText, readBudget, takenHandles } from "@/lib/new-agent";
 import { agentPanelSearch } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
-import { AccessTab } from "./agent/AccessTab";
-import { ActivityTab } from "./agent/ActivityTab";
-import { AdvancedTab } from "./agent/AdvancedTab";
 import { type AgentEdit, AgentEditProvider, type Change, type Draft } from "./agent/context";
-import { FilesTab } from "./agent/FilesTab";
 import { AgentFront } from "./agent/Front";
 import { AgentHero } from "./agent/Hero";
-import { InstructionsTab } from "./agent/InstructionsTab";
-import { MemoryTab } from "./agent/MemoryTab";
-import { OverviewTab } from "./agent/OverviewTab";
-import { AgentPublicCard } from "./agent/PublicCard";
 import { useVisibleChannels } from "./agent/pieces";
-import { RepoDialog } from "./agent/Repos";
-import { SaveBar } from "./agent/SaveBar";
-import { SettingsTab } from "./agent/SettingsTab";
-import { UsageTab } from "./agent/UsageTab";
-import { type WorkDialog, WorkDialogs } from "./agent/Work";
+import type { WorkDialog } from "./agent/Work";
+
+const LazyDeleteAgentDialog = lazy(() =>
+  import("@/components/DeleteAgentDialog").then((m) => ({ default: m.DeleteAgentDialog })),
+);
+const LazyRightHandSettingsSection = lazy(() =>
+  import("@/components/RightHandSettings").then((m) => ({ default: m.RightHandSettingsSection })),
+);
+const LazyAccessTab = lazy(() => import("./agent/AccessTab").then((m) => ({ default: m.AccessTab })));
+const LazyActivityTab = lazy(() => import("./agent/ActivityTab").then((m) => ({ default: m.ActivityTab })));
+const LazyAdvancedTab = lazy(() => import("./agent/AdvancedTab").then((m) => ({ default: m.AdvancedTab })));
+const LazyFilesTab = lazy(() => import("./agent/FilesTab").then((m) => ({ default: m.FilesTab })));
+const LazyInstructionsTab = lazy(() => import("./agent/InstructionsTab").then((m) => ({ default: m.InstructionsTab })));
+const LazyMemoryTab = lazy(() => import("./agent/MemoryTab").then((m) => ({ default: m.MemoryTab })));
+const LazyOverviewTab = lazy(() => import("./agent/OverviewTab").then((m) => ({ default: m.OverviewTab })));
+const LazyAgentPublicCard = lazy(() => import("./agent/PublicCard").then((m) => ({ default: m.AgentPublicCard })));
+const LazyRepoDialog = lazy(() => import("./agent/Repos").then((m) => ({ default: m.RepoDialog })));
+const LazySaveBar = lazy(() => import("./agent/SaveBar").then((m) => ({ default: m.SaveBar })));
+const LazySettingsTab = lazy(() => import("./agent/SettingsTab").then((m) => ({ default: m.SettingsTab })));
+const LazyUsageTab = lazy(() => import("./agent/UsageTab").then((m) => ({ default: m.UsageTab })));
+const LazyWorkDialogs = lazy(() => import("./agent/Work").then((m) => ({ default: m.WorkDialogs })));
 
 const sortIds = (ids: string[]) => [...ids].sort();
 
@@ -243,11 +249,24 @@ export function AgentPage(props: AgentPageProps) {
       <div className="page page--full">
         <PageHeader title={agent.name} meta={t("settings.sectionText.right_hand")} />
         {tellsNameStory(agent) && <p className="page__note">{t("rightHand.profile.nameStory")}</p>}
-        <RightHandSettingsSection agent={agent} />
+        <Suspense fallback={<LoadingPage rows={4} />}>
+          <LazyRightHandSettingsSection agent={agent} />
+        </Suspense>
       </div>
     );
   }
-  if (!seesDetails(agent)) return <AgentPublicCard agent={agent} />;
+  if (!seesDetails(agent))
+    return (
+      <Suspense
+        fallback={
+          <div className="page page--full">
+            <LoadingPage rows={4} />
+          </div>
+        }
+      >
+        <LazyAgentPublicCard agent={agent} />
+      </Suspense>
+    );
   if (front)
     return (
       <AgentFront
@@ -870,29 +889,29 @@ function AgentProfile({
 
   const renderFocusedContent = () => {
     if (rightHand) {
-      if (view === "access") return <AccessTab />;
-      if (view === "memory") return <MemoryTab item={item} />;
+      if (view === "access") return <LazyAccessTab />;
+      if (view === "memory") return <LazyMemoryTab item={item} />;
       // Under the profile, whose Cérebro already holds "Sua IA": the same line again here would be twice the same choice.
-      return <RightHandSettingsSection agent={agent} hideMineAi />;
+      return <LazyRightHandSettingsSection agent={agent} hideMineAi />;
     }
     switch (view) {
       case "overview":
-        return <OverviewTab />;
+        return <LazyOverviewTab />;
       case "instructions":
-        return <InstructionsTab />;
+        return <LazyInstructionsTab />;
       case "access":
-        return <AccessTab part="all" />;
+        return <LazyAccessTab part="all" />;
       case "memory":
-        return <MemoryTab item={item} />;
+        return <LazyMemoryTab item={item} />;
       case "files":
-        return <FilesTab />;
+        return <LazyFilesTab />;
       case "usage":
-        return <UsageTab />;
+        return <LazyUsageTab />;
       case "activity":
-        return <ActivityTab />;
+        return <LazyActivityTab />;
       default:
         return (
-          <SettingsTab
+          <LazySettingsTab
             part="all"
             onlySection={section ?? "identity"}
             section={section}
@@ -941,8 +960,19 @@ function AgentProfile({
               </div>
             )}
           </header>
-          <div className="lab-prof__subbody">{renderFocusedContent()}</div>
-          <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
+          <div className="lab-prof__subbody">
+            <Suspense fallback={<LoadingPage rows={4} />}>{renderFocusedContent()}</Suspense>
+          </div>
+          {dirty && (
+            <Suspense fallback={null}>
+              <LazySaveBar
+                saving={saving}
+                onSave={() => void save()}
+                onDiscard={discard}
+                onJump={(c) => goTo(c.tab, c.sec)}
+              />
+            </Suspense>
+          )}
         </div>
       ) : rightHand ? (
         <div className="page page--full" data-dirty={dirty || undefined}>
@@ -958,14 +988,25 @@ function AgentProfile({
               {null}
             </Tabs>
           </div>
-          {view === "access" ? (
-            <AccessTab />
-          ) : view === "memory" ? (
-            <MemoryTab item={item} />
-          ) : (
-            <RightHandSettingsSection agent={agent} />
+          <Suspense fallback={<LoadingPage rows={4} />}>
+            {view === "access" ? (
+              <LazyAccessTab />
+            ) : view === "memory" ? (
+              <LazyMemoryTab item={item} />
+            ) : (
+              <LazyRightHandSettingsSection agent={agent} />
+            )}
+          </Suspense>
+          {dirty && (
+            <Suspense fallback={null}>
+              <LazySaveBar
+                saving={saving}
+                onSave={() => void save()}
+                onDiscard={discard}
+                onJump={(c) => goTo(c.tab, c.sec)}
+              />
+            </Suspense>
           )}
-          <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
         </div>
       ) : (
         <div
@@ -1031,57 +1072,74 @@ function AgentProfile({
             >
               <TabPanel value={view}>
                 <div className="agp-view" key={view}>
-                  {view === "overview" && <OverviewTab />}
-                  {view === "instructions" && <InstructionsTab />}
-                  {view === "access" && <AccessTab part={personal ? "basic" : "all"} />}
-                  {view === "memory" && <MemoryTab item={item} />}
-                  {view === "files" && <FilesTab />}
-                  {view === "usage" && <UsageTab />}
-                  {view === "activity" && <ActivityTab />}
-                  {view === "settings" && (
-                    <SettingsTab
-                      part={personal ? "basic" : "all"}
-                      section={section}
-                      onSection={(sec) => goTo("settings", sec)}
-                      onArchive={() => setArchiving(true)}
-                      onDelete={() => setDeleting(true)}
-                    />
-                  )}
-                  {view === "advanced" && (
-                    <AdvancedTab
-                      section={section}
-                      onSection={(sec) => goTo("settings", sec)}
-                      onOpen={(next) => goTo(next)}
-                      onArchive={() => setArchiving(true)}
-                      onDelete={() => setDeleting(true)}
-                    />
-                  )}
+                  <Suspense fallback={<LoadingPage rows={4} />}>
+                    {view === "overview" && <LazyOverviewTab />}
+                    {view === "instructions" && <LazyInstructionsTab />}
+                    {view === "access" && <LazyAccessTab part={personal ? "basic" : "all"} />}
+                    {view === "memory" && <LazyMemoryTab item={item} />}
+                    {view === "files" && <LazyFilesTab />}
+                    {view === "usage" && <LazyUsageTab />}
+                    {view === "activity" && <LazyActivityTab />}
+                    {view === "settings" && (
+                      <LazySettingsTab
+                        part={personal ? "basic" : "all"}
+                        section={section}
+                        onSection={(sec) => goTo("settings", sec)}
+                        onArchive={() => setArchiving(true)}
+                        onDelete={() => setDeleting(true)}
+                      />
+                    )}
+                    {view === "advanced" && (
+                      <LazyAdvancedTab
+                        section={section}
+                        onSection={(sec) => goTo("settings", sec)}
+                        onOpen={(next) => goTo(next)}
+                        onArchive={() => setArchiving(true)}
+                        onDelete={() => setDeleting(true)}
+                      />
+                    )}
+                  </Suspense>
                 </div>
               </TabPanel>
             </Tabs>
           </div>
-          <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
+          {dirty && (
+            <Suspense fallback={null}>
+              <LazySaveBar
+                saving={saving}
+                onSave={() => void save()}
+                onDiscard={discard}
+                onJump={(c) => goTo(c.tab, c.sec)}
+              />
+            </Suspense>
+          )}
         </div>
       )}
       {picking && (
-        <RepoDialog
-          add={picking.add}
-          onClose={() => setPicking(null)}
-          onUse={(next: RepoChoice) => {
-            set("repos", next);
-            setPicking(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyRepoDialog
+            add={picking.add}
+            onClose={() => setPicking(null)}
+            onUse={(next: RepoChoice) => {
+              set("repos", next);
+              setPicking(null);
+            }}
+          />
+        </Suspense>
       )}
 
-      <WorkDialogs
-        open={work}
-        brainAt={section === "brain" ? brainAt : undefined}
-        onClose={() => {
-          setWork(null);
-          if (section === "brain") onNavigate(unified ? undefined : tab);
-        }}
-      />
+      {work && (
+        <Suspense fallback={null}>
+          <LazyWorkDialogs
+            open={work}
+            brainAt={section === "brain" ? brainAt : undefined}
+            onClose={() => {
+              setWork(null);
+              if (section === "brain") onNavigate(unified ? undefined : tab);
+            }}
+          />
+        </Suspense>
+      )}
 
       <Dialog
         open={blocker.status === "blocked" || closing}
@@ -1135,7 +1193,11 @@ function AgentProfile({
         </DialogFooter>
       </Dialog>
 
-      <DeleteAgentDialog agent={deleting ? agent : null} onClose={() => setDeleting(false)} onDeleted={leave} />
+      {deleting && (
+        <Suspense fallback={null}>
+          <LazyDeleteAgentDialog agent={agent} onClose={() => setDeleting(false)} onDeleted={leave} />
+        </Suspense>
+      )}
     </AgentEditProvider>
   );
 }

@@ -1,4 +1,5 @@
-import type { ArtifactKind } from "@dougbot/client";
+import type { ArtifactFilters, ArtifactKind } from "@dougbot/client";
+import { keys } from "@dougbot/client/boot";
 import { ARTIFACT_KINDS } from "@dougbot/client/lib/artifact-kinds";
 import {
   DRIVE_GROUPS,
@@ -37,6 +38,44 @@ export interface DriveRouteSearch {
  * `?folder=…` the folder open (docs/adr/doug-0036-drive-folders.md).
  */
 export const Route = createFileRoute("/org/$orgId/drive")({
+  loaderDeps: ({ search: { folder, q, who, kind, sort, trash } }) => ({ folder, q, who, kind, sort, trash }),
+  loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
+    const artifacts = api.artifacts;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !artifacts) return;
+    if (artifacts.folders) {
+      void queryClient.prefetchQuery({
+        queryKey: keys.driveFolders(orgId),
+        queryFn: () => artifacts.folders(orgId),
+        staleTime: 15_000,
+      });
+    }
+    if (deps.trash) {
+      if (artifacts.trash) {
+        void queryClient.prefetchQuery({
+          queryKey: [...keys.artifacts(orgId), "trash"] as const,
+          queryFn: () => artifacts.trash(orgId),
+          staleTime: 15_000,
+        });
+      }
+      return;
+    }
+    if (!artifacts.page) return;
+    const filters: ArtifactFilters = {};
+    const trimmed = deps.q?.trim();
+    if (trimmed) filters.q = trimmed;
+    const kinds = deps.kind ? deps.kind.split(",").filter(isArtifactKind) : [];
+    if (kinds.length > 0) filters.kinds = kinds;
+    if (deps.who && deps.who !== "all") filters.who = deps.who;
+    if (deps.sort && deps.sort !== "recent") filters.sort = deps.sort;
+    const looking = Boolean(trimmed) || kinds.length > 0 || Boolean(filters.who);
+    filters.folder = { id: deps.folder ?? null, deep: looking };
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: keys.artifactList(orgId, filters),
+      queryFn: ({ pageParam }) => artifacts.page(orgId, filters, pageParam || undefined),
+      initialPageParam: "",
+      staleTime: 15_000,
+    });
+  },
   validateSearch: (search: Record<string, unknown>): DriveRouteSearch => ({
     ...openSearch(search),
     artifact: typeof search.artifact === "string" ? search.artifact : undefined,

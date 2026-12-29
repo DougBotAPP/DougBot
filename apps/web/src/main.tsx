@@ -250,9 +250,9 @@ const router = createRouter({
   defaultPreload: "intent",
   defaultPreloadStaleTime: 30_000,
   // A page change keeps the screen before until the next one is ready; past 150 ms (the kit's skeleton delay) the next
-  // page's skeleton stands in, for at least 300 ms on web so it never flashes, or 0 ms in the desktop shell.
+  // page's skeleton stands in without holding it open once the target route resolves.
   defaultPendingMs: SKELETON_DELAY_MS,
-  defaultPendingMinMs: inDesktopApp() ? 0 : 300,
+  defaultPendingMinMs: 0,
   defaultPendingComponent: PagePending,
   scrollRestoration: true,
   scrollToTopSelectors: pageScroll.selectors,
