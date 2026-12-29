@@ -3,6 +3,7 @@ import type { EventEmitter } from "node:events";
 import {
   copyFileSync,
   existsSync,
+  constants as fsConstants,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -2475,6 +2476,23 @@ function launchSystem(req: BrainTurnRequest, cwd: string, withRepo: boolean, tol
 const ranKeyOf = (req: BrainTurnRequest, session: string) =>
   typeof req.account === "string" && req.account ? `${req.account}:${session}` : session;
 
+const CLAUDE_PROJECTS_CACHE_MAX = 64;
+const claudeProjectsDirCache = new Map<string, { mtimeMs: number; dirs: string[] }>();
+
+function listClaudeProjectDirs(projects: string, look: typeof lstatSync): string[] {
+  const dirStat = look(projects, { throwIfNoEntry: false });
+  if (!dirStat?.isDirectory()) return [];
+  const cached = claudeProjectsDirCache.get(projects);
+  if (cached && cached.mtimeMs === dirStat.mtimeMs) return cached.dirs;
+  const dirs = readdirSync(projects);
+  if (claudeProjectsDirCache.size >= CLAUDE_PROJECTS_CACHE_MAX && !claudeProjectsDirCache.has(projects)) {
+    const oldest = claudeProjectsDirCache.keys().next().value;
+    if (oldest !== undefined) claudeProjectsDirCache.delete(oldest);
+  }
+  claudeProjectsDirCache.set(projects, { mtimeMs: dirStat.mtimeMs, dirs });
+  return dirs;
+}
+
 /**
  * A conversation that moves to another folder (the agent's folder, then its
  * checkout `repos/owner/name` once cloned) keeps its Claude Code session:
@@ -2487,7 +2505,7 @@ export function carryClaudeSession(claudeHome: string, cwd: string, session: str
   if (!newest || newest === target) return;
   try {
     mkdirSync(path.dirname(target), { recursive: true });
-    copyFileSync(newest, target);
+    copyFileSync(newest, target, fsConstants.COPYFILE_FICLONE);
   } catch {
     // unreadable: Claude Code decides as before
   }
@@ -2498,7 +2516,7 @@ function newestClaudeSession(claudeHome: string, session: string, look: typeof l
   const projects = path.join(claudeHome, "projects");
   let newest: { file: string; mtime: number } | null = null;
   try {
-    for (const dir of readdirSync(projects)) {
+    for (const dir of listClaudeProjectDirs(projects, look)) {
       const file = path.join(projects, dir, `${session}.jsonl`);
       const st = look(file, { throwIfNoEntry: false });
       if (st?.isFile() && (!newest || st.mtimeMs > newest.mtime)) newest = { file, mtime: st.mtimeMs };

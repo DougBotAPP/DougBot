@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
-import { existsSync, readdirSync } from "node:fs";
+import { createWriteStream, existsSync, readdirSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 import type { PhoneKind, PhoneReason, RunnerToolchains } from "@dougbot/adapters/machine-protocol";
 import { type AppleTunnels, type Tunnel, TunnelMissing, tunnelForward } from "./apple-tunnel";
 import { jpegSize } from "./browser";
@@ -1401,11 +1403,7 @@ export class IosHelper {
       "ffmpeg",
       this.opts.fetch,
     );
-    await mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    await writeFile(tmp, gunzipSync(gz), { mode: 0o755 });
-    await chmod(tmp, 0o755);
-    await rename(tmp, file);
+    await writeGunzippedExecutable(gz, file);
     return file;
   }
 
@@ -1414,6 +1412,20 @@ export class IosHelper {
     const r = await runTool(ffmpeg, ["-hide_banner", "-encoders"], { timeoutMs: 20_000, env: this.opts.env });
     const list = r.stdout.toString("utf8");
     return /h264_videotoolbox/.test(list) ? "h264_videotoolbox" : /libx264/.test(list) ? "libx264" : "mpeg4";
+  }
+}
+
+/** Streams a gzipped executable directly to disk without blocking the event loop on a giant gunzipSync buffer. */
+export async function writeGunzippedExecutable(gz: Uint8Array, file: string): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    await pipeline(Readable.from([gz]), createGunzip(), createWriteStream(tmp, { mode: 0o755 }));
+    await chmod(tmp, 0o755);
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
   }
 }
 

@@ -6511,6 +6511,8 @@ export interface BrowserFrameHeader {
 const BROWSER_FRAME_VERSION = 1;
 /** A frame's header is a few hundred bytes (an address and a title at most). */
 const BROWSER_FRAME_HEADER_MAX = 16 * 1024;
+const browserFrameEncoder = new TextEncoder();
+const browserFrameDecoder = new TextDecoder();
 
 /**
  * A live view frame as bytes (protocol 49, ADR 0040 §7.1): a version byte (1), the header's length (4 bytes, big
@@ -6519,26 +6521,54 @@ const BROWSER_FRAME_HEADER_MAX = 16 * 1024;
  * (`packages/client/src/browser/frame-bytes.ts`).
  */
 export function encodeBrowserFrame(header: BrowserFrameHeader, jpeg: Uint8Array): Uint8Array {
-  const head = new TextEncoder().encode(JSON.stringify({ seq: header.seq, metadata: header.metadata }));
-  const out = new Uint8Array(5 + head.byteLength + jpeg.byteLength);
+  const head = browserFrameEncoder.encode(JSON.stringify({ seq: header.seq, metadata: header.metadata }));
+  const headLen = head.byteLength;
+  const out = new Uint8Array(5 + headLen + jpeg.byteLength);
   out[0] = BROWSER_FRAME_VERSION;
-  new DataView(out.buffer).setUint32(1, head.byteLength);
+  out[1] = (headLen >>> 24) & 0xff;
+  out[2] = (headLen >>> 16) & 0xff;
+  out[3] = (headLen >>> 8) & 0xff;
+  out[4] = headLen & 0xff;
   out.set(head, 5);
-  out.set(jpeg, 5 + head.byteLength);
+  out.set(jpeg, 5 + headLen);
   return out;
+}
+
+/**
+ * Single-allocation variant of `encodeBrowserFrame` when the JPEG is already base64: decodes directly into the framed
+ * output buffer with zero intermediate JPEG copy (bit-for-bit identical to `encodeBrowserFrame(header, Buffer.from(b64, "base64"))`).
+ */
+export function encodeBrowserFrameFromBase64(header: BrowserFrameHeader, base64Jpeg: string): Uint8Array {
+  const headJson = JSON.stringify({ seq: header.seq, metadata: header.metadata });
+  const headLen = Buffer.byteLength(headJson, "utf8");
+  const jpegLen = Buffer.byteLength(base64Jpeg, "base64");
+  const out = Buffer.allocUnsafe(5 + headLen + jpegLen);
+  out[0] = BROWSER_FRAME_VERSION;
+  out[1] = (headLen >>> 24) & 0xff;
+  out[2] = (headLen >>> 16) & 0xff;
+  out[3] = (headLen >>> 8) & 0xff;
+  out[4] = headLen & 0xff;
+  out.write(headJson, 5, headLen, "utf8");
+  const written = out.write(base64Jpeg, 5 + headLen, jpegLen, "base64");
+  return written === jpegLen ? out : out.subarray(0, 5 + headLen + written);
 }
 
 /** A frame's bytes (`encodeBrowserFrame`), checked like a `browser.frame`; null when they aren't one. */
 export function decodeBrowserFrame(bytes: Uint8Array): (BrowserFrameHeader & { jpeg: Uint8Array }) | null {
   if (bytes.byteLength < 6 || bytes[0] !== BROWSER_FRAME_VERSION) return null;
-  const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1);
+  const length =
+    (((bytes[1] as number) << 24) |
+      ((bytes[2] as number) << 16) |
+      ((bytes[3] as number) << 8) |
+      (bytes[4] as number)) >>>
+    0;
   if (length > BROWSER_FRAME_HEADER_MAX || 5 + length >= bytes.byteLength) return null;
   const jpeg = bytes.subarray(5 + length);
   // The same picture as a `browser.frame` may carry (its limit counts base64, a third larger).
   if (jpeg.byteLength > (BROWSER_LIMITS.frameBytes / 4) * 3) return null;
   let f: unknown;
   try {
-    f = JSON.parse(new TextDecoder().decode(bytes.subarray(5, 5 + length)));
+    f = JSON.parse(browserFrameDecoder.decode(bytes.subarray(5, 5 + length)));
   } catch {
     return null;
   }

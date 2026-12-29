@@ -13,7 +13,7 @@ import {
   rmdirSync,
   unlinkSync,
 } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import {
@@ -448,8 +448,9 @@ export interface SupervisorOptions {
   reclaimMs?: number;
   /** What root relayed, `relayed.json` (the live view of the agents' browsers is counted here). */
   relayed?: RelayCount;
-  /** Tests: where processes are read (`/proc`), and how systemd is asked to move one. */
+  /** Tests: where processes are read (`/proc`), cgroup v2 mount (`/sys/fs/cgroup`), and how systemd is asked to move one. */
   proc?: string;
+  cgroupRoot?: string;
   busctl?: (args: string[]) => Promise<{ code: number; output: string }>;
   /** Tests: whether systemd takes `OOMPolicy=` on scopes (`scopeOomPolicy`). */
   scopeOomPolicy?: () => boolean;
@@ -1834,6 +1835,9 @@ export class Supervisor {
     );
   }
 
+  /** Last created transient scope unit per `${uid}:${kind}` for direct `cgroup.procs` fast-path moves. */
+  private readonly activeScopes = new Map<string, string>();
+
   /**
    * `scope.enter`: a process of the worker's agent, already in that agent's slice, goes into the agent's
    * slice for its kind (`agentCategorySlice`), named from the worker's uid and never from the frame, where the
@@ -1850,14 +1854,39 @@ export class Supervisor {
     const { uid } = w.user;
     const read = (file: string) =>
       readFile(path.join(this.opts.proc ?? "/proc", String(pid), file), "utf8").catch(() => "");
-    const ids = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/m.exec(await read("status"));
+    const [statusText, cgroupText] = await Promise.all([read("status"), read("cgroup")]);
+    const ids = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/m.exec(statusText);
     if (!ids || ids.slice(1).some((id) => Number(id) !== uid)) return "That isn't this agent's process";
     const agentDir = `/agents.slice/${agentSlice(uid)}/`;
-    const cgroup = async () => /^0::(\/.*)$/m.exec(await read("cgroup"))?.[1] ?? "";
-    if (!(await cgroup()).startsWith(agentDir)) return "That process isn't in this agent's slice";
+    const parseCgroup = (raw: string) => /^0::(\/.*)$/m.exec(raw)?.[1] ?? "";
+    const cgroup = async () => parseCgroup(await read("cgroup"));
+    const currentCgroup = parseCgroup(cgroupText);
+    if (!currentCgroup.startsWith(agentDir)) return "That process isn't in this agent's slice";
     const slice = agentCategorySlice(uid, kind);
+    const targetPrefix = `${agentDir}${slice}/`;
+    if (currentCgroup.startsWith(targetPrefix)) return undefined;
     // As the launcher's scopes (`systemLauncher`): a tab or a tool's command stopped for memory takes only itself.
     const oom = (this.opts.scopeOomPolicy ?? scopeOomPolicy)() ? ["OOMPolicy", "s", "continue"] : [];
+    const scopeKey = `${uid}:${kind}`;
+    const existingUnit = oom.length > 0 ? this.activeScopes.get(scopeKey) : undefined;
+    if (existingUnit) {
+      const cgroupRoot = this.opts.cgroupRoot ?? "/sys/fs/cgroup";
+      const procsPath = path.join(cgroupRoot, agentDir.slice(1), slice, existingUnit, "cgroup.procs");
+      try {
+        // Open O_WRONLY (never O_CREAT) so a collected scope directory fails immediately with ENOENT.
+        const fh = await open(procsPath, constants.O_WRONLY);
+        try {
+          await fh.writeFile(`${pid}\n`);
+        } finally {
+          await fh.close();
+        }
+        if ((await cgroup()).startsWith(targetPrefix)) return undefined;
+      } catch {
+        // Scope was garbage-collected or cgroup v2 path is unavailable: fall back to systemd StartTransientUnit.
+      }
+      this.activeScopes.delete(scopeKey);
+    }
+    const unit = `agentes-${kind}-${uid}-${pid}.scope`;
     const asked = await (this.opts.busctl ?? busctl)([
       "call",
       "--timeout=5",
@@ -1866,7 +1895,7 @@ export class Supervisor {
       "org.freedesktop.systemd1.Manager",
       "StartTransientUnit",
       "ssa(sv)a(sa(sv))",
-      `agentes-${kind}-${uid}-${pid}.scope`,
+      unit,
       "fail",
       String(oom.length > 0 ? 4 : 3),
       ...oom,
@@ -1887,7 +1916,10 @@ export class Supervisor {
       return "systemd didn't move it";
     }
     for (let waited = 0; waited <= SCOPE_SHOW_MS; waited += SCOPE_POLL_MS) {
-      if ((await cgroup()).startsWith(`${agentDir}${slice}/`)) return undefined;
+      if ((await cgroup()).startsWith(targetPrefix)) {
+        if (oom.length > 0) this.activeScopes.set(scopeKey, unit);
+        return undefined;
+      }
       await new Promise((r) => setTimeout(r, SCOPE_POLL_MS));
     }
     return "It didn't show in its slice in time";
