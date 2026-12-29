@@ -109,6 +109,7 @@ import { claimIndex, kindFamily } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
 import { memoryFocus } from "./memory-focus";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS, redactForReview } from "./memory-review-prompt";
+import { promptNames } from "./person-notes";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import {
   matchingActions,
@@ -178,17 +179,16 @@ export function itemLabel(
 export const itemText = (item: Pick<ContextItem, "title" | "content" | "evidence">, content = item.content) =>
   `${item.title && !isQuote(item) ? `${item.title}: ` : ""}${content}`;
 
-/** The names of the people whose own words these trusted items are (`personSaid`), by item id: one query. */
+/** The names of the people whose own words these trusted items are (`personSaid`), by item id (cached in `caches.userNames`). */
 export async function speakersOf(db: Database, items: ContextItem[]): Promise<Map<string, string>> {
   const said = items.filter((i) => i.trust === "high" && personSaid(i) && i.createdById);
   if (said.length === 0) return new Map();
-  const rows = await db
-    .select({ id: schema.users.id, name: schema.users.name })
-    .from(schema.users)
-    .where(inArray(schema.users.id, [...new Set(said.map((i) => i.createdById as string))]));
-  const names = new Map(rows.map((r) => [r.id, r.name]));
+  const names = await promptNames(db, new Set(said.map((i) => i.createdById as string)));
   return new Map(
-    said.flatMap((i) => (names.get(i.createdById ?? "") ? [[i.id, names.get(i.createdById ?? "") as string]] : [])),
+    said.flatMap((i) => {
+      const name = names.get(i.createdById ?? "");
+      return name ? [[i.id, name]] : [];
+    }),
   );
 }
 
@@ -2230,18 +2230,41 @@ export async function retrieveForRun(
         break;
     }
   }
-  let searched: ContextItem[] = [];
-  if (hasQuery) {
+  // Memoize per-item DM visibility within this retrieval so items overlapping
+  // recent/indexed, searched, static buckets and `often` call `dm.item` at most once.
+  const dmDecision = dm ? new Map<string, Promise<boolean>>() : null;
+  const checkDm = (item: ContextItem): Promise<boolean> => {
+    if (!dm || !dmDecision) return Promise.resolve(true);
+    let decision = dmDecision.get(item.id);
+    if (!decision) {
+      decision = dm.item(item);
+      dmDecision.set(item.id, decision);
+    }
+    return decision;
+  };
+  const staticCandidates = [...team, ...essential, ...pinned, ...personal, ...said, ...own, ...holders];
+  const staticSafe = staticCandidates.filter(safeMemory);
+  const oftenRelevant = often.filter(relevant);
+  const staticSpeakerIds = new Set<string>();
+  for (const item of staticSafe) {
+    if (item.trust === "high" && personSaid(item) && item.createdById) {
+      staticSpeakerIds.add(item.createdById);
+    }
+  }
+  const loadSearch = async (): Promise<ContextItem[]> => {
+    if (!hasQuery) return [];
     const ids = hits.map((h) => h.sourceId);
-    const indexed = ids.length
+    const recentIds = new Set(recent.map((i) => i.id));
+    const missingIds = ids.filter((id) => !recentIds.has(id));
+    const indexed = missingIds.length
       ? await db
           .select()
           .from(contextItems)
-          .where(and(eligible, inArray(contextItems.id, ids)))
+          .where(and(eligible, inArray(contextItems.id, missingIds)))
       : [];
-    const candidates = [...new Map([...recent, ...indexed].map((i) => [i.id, i])).values()];
-    const authorized = dm ? await filterAsync(candidates, (i) => dm.item(i)) : candidates;
-    const readable = authorized.filter(relevant);
+    const searchCandidates = [...new Map([...recent, ...indexed].map((i) => [i.id, i])).values()];
+    const preReadable = searchCandidates.filter(relevant);
+    const readable = dm ? await filterAsync(preReadable, checkDm) : preReadable;
     const live = new Map(readable.map((i) => [i.id, i]));
     const corrections = readable.filter((i) => humanLesson(i) && correctionParts(i.content));
     const feedback = await correctionFeedback(
@@ -2268,7 +2291,7 @@ export async function retrieveForRun(
       query,
       ids.filter((id) => live.has(id)),
     );
-    searched = await withLinked(
+    return withLinked(
       db,
       base,
       focus
@@ -2276,25 +2299,79 @@ export async function retrieveForRun(
         .slice(0, 15)
         .flatMap((id) => live.get(id) ?? []),
     );
-  }
+  };
+  // Overlap the search/feedback/linked pipeline with independent DM checks
+  // (static buckets + `often`) and speaker-name resolution for static candidates.
+  const [searched, staticDmResults, oftenDmResults, staticSpeakerNames] = await Promise.all([
+    loadSearch(),
+    dm ? Promise.all(staticSafe.map(checkDm)) : Promise.resolve(null),
+    dm ? Promise.all(oftenRelevant.map(checkDm)) : Promise.resolve(null),
+    staticSpeakerIds.size ? promptNames(db, staticSpeakerIds) : Promise.resolve(new Map<string, string>()),
+  ]);
   const budget = input.budgetChars ?? MEMORY_BUDGET_CHARS;
   // The fixed core first and never cut: what people said and pinned (plus essential memories when review is active).
   const essentialIds = new Set(essential.map((i) => i.id));
   const core = new Set([...team, ...essential, ...pinned, ...personal, ...said].map((i) => i.id));
   const candidates = [...team, ...essential, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
-  const fromDm = dm ? await Promise.all(candidates.map((i) => dm.item(i))) : null;
+  // Searched hits were already authorized in `loadSearch`; only brand-new linked items from `withLinked` invoke `dm.item`.
+  const hasUncheckedSearched = Boolean(dmDecision && searched.some((i) => !dmDecision.has(i.id)));
+  let prefetchedExtraNames: Map<string, string> | null = null;
+  let searchedDmResults: boolean[] | null = null;
+  if (dm) {
+    if (hasUncheckedSearched) {
+      const searchedSpeakerIds = new Set<string>();
+      for (const item of searched) {
+        if (item.trust === "high" && personSaid(item) && item.createdById && !staticSpeakerIds.has(item.createdById)) {
+          searchedSpeakerIds.add(item.createdById);
+        }
+      }
+      [searchedDmResults, prefetchedExtraNames] = await Promise.all([
+        Promise.all(searched.map(checkDm)),
+        searchedSpeakerIds.size ? promptNames(db, searchedSpeakerIds) : Promise.resolve(null),
+      ]);
+    } else {
+      searchedDmResults = await Promise.all(searched.map(checkDm));
+    }
+  }
+  const dmRejected = new Set<string>();
+  if (staticDmResults) {
+    for (let i = 0; i < staticSafe.length; i++) {
+      if (staticDmResults[i] === false) dmRejected.add((staticSafe[i] as ContextItem).id);
+    }
+  }
+  if (searchedDmResults) {
+    for (let i = 0; i < searched.length; i++) {
+      if (searchedDmResults[i] === false) dmRejected.add((searched[i] as ContextItem).id);
+    }
+  }
   const matched = new Set(searched.map((i) => i.id));
   const matchedItems = new Set(searched);
   // Matches and their links were already checked. Pins, preferences and other
   // automatic inclusions must pass the same check even when search is off.
   const picked = pickDistinct(
-    candidates.filter((item, i) => fromDm?.[i] !== false && (matchedItems.has(item) || safeMemory(item))),
+    candidates.filter((item) => !dmRejected.has(item.id) && (matchedItems.has(item) || safeMemory(item))),
     input.known ?? "",
     focus.pattern,
   );
   const seen = new Set<string>();
   const lines: string[] = [];
-  const speakers = await speakersOf(db, picked);
+  const extraSpeakerIds = new Set<string>();
+  if (!prefetchedExtraNames) {
+    for (const item of picked) {
+      if (item.trust === "high" && personSaid(item) && item.createdById && !staticSpeakerIds.has(item.createdById)) {
+        extraSpeakerIds.add(item.createdById);
+      }
+    }
+  }
+  const extraSpeakerNames =
+    prefetchedExtraNames ?? (extraSpeakerIds.size ? await promptNames(db, extraSpeakerIds) : null);
+  const speakers = new Map<string, string>();
+  for (const item of picked) {
+    if (item.trust === "high" && personSaid(item) && item.createdById) {
+      const name = staticSpeakerNames.get(item.createdById) ?? extraSpeakerNames?.get(item.createdById);
+      if (name) speakers.set(item.id, name);
+    }
+  }
   let used = 0;
   let essentialUsed = 0;
   for (const item of picked) {
@@ -2345,8 +2422,8 @@ export async function retrieveForRun(
     if (isEssential) essentialUsed += content.length;
     else used += line.length;
   }
-  const rest = (dm ? await filterAsync(often, (i) => dm.item(i)) : often)
-    .filter((i) => !seen.has(i.id) && relevant(i))
+  const rest = (oftenDmResults ? oftenRelevant.filter((_, i) => oftenDmResults[i]) : oftenRelevant)
+    .filter((i) => !seen.has(i.id))
     .slice(0, ALSO_SHOWN);
   const also = rest.length
     ? `- Also in your memory, open with expand: ${rest.map((i) => `${cutText(nameOf(i), 50)} (id ${i.id})`).join("; ")}`
