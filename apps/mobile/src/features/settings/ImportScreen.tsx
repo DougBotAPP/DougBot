@@ -28,7 +28,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import type { TFunction } from "i18next";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { appHeaders, readCookie } from "@/lib/auth";
@@ -177,8 +177,11 @@ export function ImportScreen() {
     });
   };
 
-  const blocked = planned ? blockedItems(planned.bundle, planned.items, pick) : new Map<string, ImportSkipReason>();
-  const chosenIds = planned ? picksOf(planned.items, pick, blocked) : [];
+  const blocked = useMemo(
+    () => (planned ? blockedItems(planned.bundle, planned.items, pick) : new Map<string, ImportSkipReason>()),
+    [planned, pick],
+  );
+  const chosenIds = useMemo(() => (planned ? picksOf(planned.items, pick, blocked) : []), [planned, pick, blocked]);
 
   const applyImport = async () => {
     if (!planned || chosenIds.length === 0 || phase !== "idle") return;
@@ -220,10 +223,34 @@ export function ImportScreen() {
     planned !== null &&
     (planned.bundle.source.ref === `dougbot:${orgId}` || planned.bundle.source.ref === `agenteschat:${orgId}`);
   const origin = planned ? bundleOrigin(planned.bundle) : null;
-  const anyChoosable = planned ? planned.items.some(choosable) : false;
-  const allUnchanged = planned
-    ? planned.items.length > 0 && planned.items.every((i) => i.action === "unchanged")
-    : false;
+  const { groups, anyChoosable, allUnchanged } = useMemo(() => {
+    if (!planned) {
+      return {
+        groups: [] as { kind: ImportItemKind; items: ImportItemResult[] }[],
+        anyChoosable: false,
+        allUnchanged: false,
+      };
+    }
+    const byKind = new Map<ImportItemKind, ImportItemResult[]>();
+    let any = false;
+    let unchanged = planned.items.length > 0;
+    for (const item of planned.items) {
+      if (!any && choosable(item)) any = true;
+      if (unchanged && item.action !== "unchanged") unchanged = false;
+      let bucket = byKind.get(item.kind);
+      if (!bucket) {
+        bucket = [];
+        byKind.set(item.kind, bucket);
+      }
+      bucket.push(item);
+    }
+    const grouped: { kind: ImportItemKind; items: ImportItemResult[] }[] = [];
+    for (const kind of IMPORT_KINDS) {
+      const items = byKind.get(kind);
+      if (items && items.length > 0) grouped.push({ kind, items });
+    }
+    return { groups: grouped, anyChoosable: any, allUnchanged: unchanged };
+  }, [planned]);
 
   const confirmButton =
     planned && !report && mayImport ? (
@@ -338,54 +365,50 @@ export function ImportScreen() {
                     </View>
                   ) : null}
 
-                  {IMPORT_KINDS.map((kind) => {
-                    const items = planned.items.filter((i) => i.kind === kind);
-                    if (items.length === 0) return null;
-                    return (
-                      <Fragment key={kind}>
-                        <GroupedHeader>{t(`onboarding.import.groups.${kind}`)}</GroupedHeader>
-                        <GroupedList>
-                          {items.map((item) => {
-                            const id = itemId(item);
-                            const canPick = choosable(item);
-                            const blockedReason = blocked.get(id);
-                            const statusText = blockedReason
-                              ? whyText(t, item.kind, blockedReason)
-                              : item.action === "skip"
-                                ? item.reason
-                                  ? whyText(t, item.kind, item.reason)
-                                  : t("onboarding.import.status.skip")
-                                : item.action === "unchanged"
-                                  ? t("onboarding.import.status.unchanged")
-                                  : item.action === "update"
-                                    ? item.reason === "exists"
-                                      ? t("onboarding.import.status.join")
-                                      : t("onboarding.import.status.update")
-                                    : item.renamedTo
-                                      ? t("onboarding.import.renamed", { handle: item.renamedTo })
-                                      : undefined;
-                            return (
-                              <GroupedRow
-                                key={id}
-                                icon={KIND_ICON[item.kind]}
-                                label={item.label}
-                                labelLines={2}
-                                {...(statusText ? { sub: statusText, subLines: 2 } : {})}
-                                {...(canPick
-                                  ? {
-                                      checked: pick.has(id) && !blockedReason,
-                                      disabled: busy || Boolean(blockedReason),
-                                      faint: Boolean(blockedReason),
-                                      onPress: () => toggleItem(id),
-                                    }
-                                  : { faint: true })}
-                              />
-                            );
-                          })}
-                        </GroupedList>
-                      </Fragment>
-                    );
-                  })}
+                  {groups.map(({ kind, items }) => (
+                    <Fragment key={kind}>
+                      <GroupedHeader>{t(`onboarding.import.groups.${kind}`)}</GroupedHeader>
+                      <GroupedList>
+                        {items.map((item) => {
+                          const id = itemId(item);
+                          const canPick = choosable(item);
+                          const blockedReason = blocked.get(id);
+                          const statusText = blockedReason
+                            ? whyText(t, item.kind, blockedReason)
+                            : item.action === "skip"
+                              ? item.reason
+                                ? whyText(t, item.kind, item.reason)
+                                : t("onboarding.import.status.skip")
+                              : item.action === "unchanged"
+                                ? t("onboarding.import.status.unchanged")
+                                : item.action === "update"
+                                  ? item.reason === "exists"
+                                    ? t("onboarding.import.status.join")
+                                    : t("onboarding.import.status.update")
+                                  : item.renamedTo
+                                    ? t("onboarding.import.renamed", { handle: item.renamedTo })
+                                    : undefined;
+                          return (
+                            <GroupedRow
+                              key={id}
+                              icon={KIND_ICON[item.kind]}
+                              label={item.label}
+                              labelLines={2}
+                              {...(statusText ? { sub: statusText, subLines: 2 } : {})}
+                              {...(canPick
+                                ? {
+                                    checked: pick.has(id) && !blockedReason,
+                                    disabled: busy || Boolean(blockedReason),
+                                    faint: Boolean(blockedReason),
+                                    onPress: () => toggleItem(id),
+                                  }
+                                : { faint: true })}
+                            />
+                          );
+                        })}
+                      </GroupedList>
+                    </Fragment>
+                  ))}
 
                   {applyError ? (
                     <View style={styles.note}>

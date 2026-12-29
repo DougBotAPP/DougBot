@@ -53,17 +53,42 @@ export function designPrefetchTargets(
   slide: number,
 ): { version: number; page: number }[] {
   const out: { version: number; page: number }[] = [];
-  const cur = review.versions.find((v) => v.version === version);
-  if (cur && slide < cur.pages.length && !(cur.missingPages ?? []).includes(slide + 1)) {
+  let cur: VideoReviewVersion | undefined;
+  let best1: VideoReviewVersion | undefined;
+  let best1Dist = Number.POSITIVE_INFINITY;
+  let best2: VideoReviewVersion | undefined;
+  let best2Dist = Number.POSITIVE_INFINITY;
+
+  for (let i = 0; i < review.versions.length; i++) {
+    const v = review.versions[i];
+    if (!v) continue;
+    if (v.version === version) {
+      if (cur === undefined) cur = v;
+      continue;
+    }
+    if (v.pages.length === 0) continue;
+    const dist = Math.abs(v.version - version);
+    if (best1 === undefined || dist < best1Dist) {
+      best2 = best1;
+      best2Dist = best1Dist;
+      best1 = v;
+      best1Dist = dist;
+    } else if (best2 === undefined || dist < best2Dist) {
+      best2 = v;
+      best2Dist = dist;
+    }
+  }
+
+  if (cur && slide < cur.pages.length && !cur.missingPages?.includes(slide + 1)) {
     out.push({ version, page: slide + 1 });
   }
-  const others = review.versions
-    .filter((v) => v.version !== version && v.pages.length > 0)
-    .sort((a, b) => Math.abs(a.version - version) - Math.abs(b.version - version))
-    .slice(0, 2);
-  for (const v of others) {
-    const page = Math.min(slide, v.pages.length);
-    if (!(v.missingPages ?? []).includes(page)) out.push({ version: v.version, page });
+  if (best1) {
+    const page = Math.min(slide, best1.pages.length);
+    if (!best1.missingPages?.includes(page)) out.push({ version: best1.version, page });
+  }
+  if (best2) {
+    const page = Math.min(slide, best2.pages.length);
+    if (!best2.missingPages?.includes(page)) out.push({ version: best2.version, page });
   }
   return out;
 }
@@ -88,8 +113,14 @@ export const pinsOn = (notes: VideoReviewNote[], page: number) =>
   notes.filter((n) => n.page === page && n.x !== null && n.y !== null);
 
 /** Notes not yet sent on one slide: the strip's count. */
-export const openOn = (notes: VideoReviewNote[], page: number) =>
-  notes.filter((n) => n.page === page && !n.sent).length;
+export function openOn(notes: VideoReviewNote[], page: number): number {
+  let count = 0;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (n && n.page === page && !n.sent) count++;
+  }
+  return count;
+}
 
 /** One version of the piece, the newest when it isn't listed. */
 export const designVersion = (review: Pick<VideoReview, "versions">, version: number) =>

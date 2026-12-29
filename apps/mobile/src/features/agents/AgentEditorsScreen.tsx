@@ -1,9 +1,9 @@
-import { type Agent, type AgentEditors, useRoles, useUpdateAgent } from "@dougbot/client";
+import { type Agent, type AgentEditors, type OrgRole, useRoles, useUpdateAgent } from "@dougbot/client";
 import { editorsOf, editorsSummary } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, RoleMark, useToast } from "@/ui";
@@ -19,18 +19,39 @@ type Level = "in" | "out";
 export const openAgentEditors = (agentId: string) =>
   router.push({ pathname: "/agent-editors/[id]", params: { id: agentId } });
 
+function same(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  if (a.length === 0) return true;
+  const set = new Set(b);
+  for (let i = 0; i < a.length; i++) {
+    if (!set.has(a[i] as string)) return false;
+  }
+  return true;
+}
+
 /** "Quem pode editar" in one line, the web's: its owner, then the people and roles it names, or "Só quem cuida dele". */
 export function useEditorsSummary() {
   const { t } = useTranslation();
   const dir = useDirectory();
   const roles = useRoles(useOrgId()).data?.roles;
-  return (agent: Agent) =>
-    editorsSummary(
-      t,
-      agent,
-      (id) => dir.memberById.get(id)?.name,
-      (id) => roles?.find((r) => r.id === id)?.name,
-    );
+  const roleById = useMemo(() => {
+    const map = new Map<string, OrgRole>();
+    if (!roles) return map;
+    for (const r of roles) {
+      if (!map.has(r.id)) map.set(r.id, r);
+    }
+    return map;
+  }, [roles]);
+  return useCallback(
+    (agent: Agent) =>
+      editorsSummary(
+        t,
+        agent,
+        (id) => dir.memberById.get(id)?.name,
+        (id) => roleById.get(id)?.name,
+      ),
+    [t, dir.memberById, roleById],
+  );
 }
 
 /**
@@ -55,10 +76,14 @@ function EditorsForm({ agent }: { agent: Agent }) {
   const roles = useRoles(orgId);
   const update = useUpdateAgent(orgId, agent.id);
   const g = agentGrammar(agent.name);
-  const initial = editorsOf(agent);
+  const initial = useMemo(() => editorsOf(agent), [agent]);
   const [draft, setDraft] = useState<AgentEditors>(initial);
-  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
-  const changed = !same(draft.userIds, initial.userIds) || !same(draft.roleIds, initial.roleIds);
+  const draftRoleIds = useMemo(() => new Set(draft.roleIds), [draft.roleIds]);
+  const draftUserIds = useMemo(() => new Set(draft.userIds), [draft.userIds]);
+  const changed = useMemo(
+    () => !same(draft.userIds, initial.userIds) || !same(draft.roleIds, initial.roleIds),
+    [draft.userIds, draft.roleIds, initial.userIds, initial.roleIds],
+  );
   const busy = update.isPending;
 
   const save = () =>
@@ -75,21 +100,46 @@ function EditorsForm({ agent }: { agent: Agent }) {
     );
 
   const levelName = (level: Level) => (level === "in" ? t("editors.access.level") : t("editors.access.out"));
-  const pick = (list: "roleIds" | "userIds", id: string, label: string): AccessListRow<Level> => ({
-    key: id,
-    icon: list === "roleIds" ? "shield" : "person",
-    label,
-    level: draft[list].includes(id) ? "in" : "out",
-    levels: ["out", "in"],
-    onChange: (next) =>
-      setDraft((d) => ({
-        ...d,
-        [list]: next === "in" ? [...d[list].filter((x) => x !== id), id] : d[list].filter((x) => x !== id),
-      })),
-  });
-  const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
+  const pick = useCallback(
+    (list: "roleIds" | "userIds", id: string, label: string, selected: ReadonlySet<string>): AccessListRow<Level> => ({
+      key: id,
+      icon: list === "roleIds" ? "shield" : "person",
+      label,
+      level: selected.has(id) ? "in" : "out",
+      levels: ["out", "in"],
+      onChange: (next) =>
+        setDraft((d) => ({
+          ...d,
+          [list]: next === "in" ? [...d[list].filter((x) => x !== id), id] : d[list].filter((x) => x !== id),
+        })),
+    }),
+    [],
+  );
+  const roleList = useMemo(
+    () => sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))),
+    [roles.data?.roles],
+  );
   // Its owner always edits it: never one of the names.
-  const people = [...dir.memberById.values()].filter((m) => m.userId !== agent.ownerUserId);
+  const people = useMemo(
+    () => [...dir.memberById.values()].filter((m) => m.userId !== agent.ownerUserId),
+    [dir.memberById, agent.ownerUserId],
+  );
+  const roleRows = useMemo(
+    () =>
+      roleList.map((r) => ({
+        ...pick("roleIds", r.id, r.name, draftRoleIds),
+        leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
+      })),
+    [roleList, pick, draftRoleIds],
+  );
+  const peopleRows = useMemo(
+    () =>
+      people.map((m) => ({
+        ...pick("userIds", m.userId, m.name, draftUserIds),
+        ...(m.email ? { hint: m.email } : {}),
+      })),
+    [people, pick, draftUserIds],
+  );
 
   return (
     <SettingsPage
@@ -113,19 +163,8 @@ function EditorsForm({ agent }: { agent: Agent }) {
             },
           ]}
         />
-        <AccessList
-          title={t("editors.access.roles")}
-          levelName={levelName}
-          rows={roleList.map((r) => ({
-            ...pick("roleIds", r.id, r.name),
-            leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
-          }))}
-        />
-        <AccessList
-          title={t("editors.access.people")}
-          levelName={levelName}
-          rows={people.map((m) => ({ ...pick("userIds", m.userId, m.name), ...(m.email ? { hint: m.email } : {}) }))}
-        />
+        <AccessList title={t("editors.access.roles")} levelName={levelName} rows={roleRows} />
+        <AccessList title={t("editors.access.people")} levelName={levelName} rows={peopleRows} />
         <View style={styles.inset}>
           <GroupedFooter>{t("editors.note", g)}</GroupedFooter>
         </View>

@@ -1,7 +1,7 @@
 import { timecode } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import type { StudioAction, StudioProject } from "@dougbot/ui/app-api";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedHeader, GroupedList, GroupedRow, Locked, Segmented, Text } from "@/ui";
@@ -16,6 +16,28 @@ import { latestMaster, productionMetrics } from "./studio-logic";
 
 type Props = { project: StudioProject; act: (request: StudioAction) => void };
 type Format = Extract<StudioAction, { kind: "derive" }>["format"];
+
+const NEXT_AT_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+};
+const nextAtFormats = new Map<string, Intl.DateTimeFormat>();
+
+function formatNextAt(iso: string, pt: boolean): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return date.toString();
+  const locale = pt ? "pt-BR" : "en";
+  let format = nextAtFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, NEXT_AT_OPTIONS);
+    nextAtFormats.set(locale, format);
+  }
+  return format.format(date);
+}
 
 function Variants({ project, act, at }: Props & { at: number }) {
   const w = useStudioWords();
@@ -252,7 +274,11 @@ export function StudioDelivery(props: Props & { busy: boolean; at: number; mayCr
     project.review?.scenes.length &&
     project.review.status !== "archived" &&
     project.review.status !== "locked";
-  const versions = project.outputs.filter((o) => o.kind !== "master");
+  const versions = useMemo(() => project.outputs.filter((o) => o.kind !== "master"), [project.outputs]);
+  const nextAtLabel = useMemo(
+    () => (project.nextAt ? formatNextAt(project.nextAt, pt) : undefined),
+    [project.nextAt, pt],
+  );
   const schedule = !!project.board && !project.input.sources.length && (allowed || !!project.nextAt);
   if (!master && !schedule) return null;
   return (
@@ -296,7 +322,7 @@ export function StudioDelivery(props: Props & { busy: boolean; at: number; mayCr
           <GroupedRow
             icon="calendar"
             label={pt ? "Próximos episódios" : "Next episodes"}
-            sub={project.nextAt ? new Date(project.nextAt).toLocaleString(pt ? "pt-BR" : "en") : undefined}
+            sub={nextAtLabel}
             onPress={() => toggle("schedule")}
             checked={panel === "schedule"}
           />

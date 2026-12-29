@@ -28,9 +28,23 @@ export function orderWidgets<T extends { id: string; type: "widget" | "tile" }>(
   items: readonly T[],
   ids: readonly string[],
 ): T[] {
-  const widgets = items.filter((item) => item.type === "widget");
-  const byId = new Map(widgets.map((w) => [w.id, w]));
-  const queue = [...ids.flatMap((id) => byId.get(id) ?? []), ...widgets.filter((w) => !ids.includes(w.id))];
+  const widgets: T[] = [];
+  const byId = new Map<string, T>();
+  for (const item of items) {
+    if (item.type === "widget") {
+      widgets.push(item);
+      byId.set(item.id, item);
+    }
+  }
+  const idSet = new Set(ids);
+  const queue: T[] = [];
+  for (const id of ids) {
+    const widget = byId.get(id);
+    if (widget !== undefined) queue.push(widget);
+  }
+  for (const w of widgets) {
+    if (!idSet.has(w.id)) queue.push(w);
+  }
   let k = 0;
   return items.map((item) => (item.type === "widget" ? (queue[k++] ?? item) : item));
 }

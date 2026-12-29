@@ -1,6 +1,6 @@
 import { nextLabel } from "@dougbot/client/lib/format";
 import { runClocks, runLabel } from "@dougbot/client/lib/recurrence";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -9,24 +9,44 @@ import { useOpenMotion } from "@/ui/motion/light";
 import { useColors } from "../shared/hooks";
 import { useMyZone } from "./hooks";
 
-export function UpcomingRuns({ runs, zone, form }: { runs: string[]; zone?: string; form?: boolean }) {
+export const UpcomingRuns = memo(function UpcomingRuns({
+  runs,
+  zone,
+  form,
+}: {
+  runs: string[];
+  zone?: string;
+  form?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const open = useOpenMotion();
   const [local, setLocal] = useState(true);
-  const clocks = runClocks(i18n.language, runs, zone, useMyZone());
-  if (!runs.length) return null;
+  const myZone = useMyZone();
+  const lang = i18n.language;
+  const clocks = useMemo(() => runClocks(lang, runs, zone, myZone), [lang, runs, zone, myZone]);
+  const formatted = useMemo(() => {
+    if (!runs.length) return null;
+    if (form && zone) {
+      return { kind: "form" as const, text: runs.map((iso) => runLabel(lang, iso, zone)).join(" · ") };
+    }
+    return {
+      kind: "chips" as const,
+      items: runs.map((iso) => ({ iso, label: nextLabel(lang, iso, zone) })),
+    };
+  }, [form, zone, runs, lang]);
+  if (!runs.length || !formatted) return null;
   const preview =
-    form && zone ? (
+    formatted.kind === "form" ? (
       <GroupedFooter>
-        {t("routines.form.next")}: {runs.map((iso) => runLabel(i18n.language, iso, zone)).join(" · ")}
+        {t("routines.form.next")}: {formatted.text}
       </GroupedFooter>
     ) : (
       <View style={styles.nexts}>
-        {runs.map((iso) => (
+        {formatted.items.map(({ iso, label }) => (
           <View key={iso} style={[styles.next, { backgroundColor: c.sunken }]}>
             <Text variant="footnote" tone="ink2">
-              {nextLabel(i18n.language, iso, zone)}
+              {label}
             </Text>
           </View>
         ))}
@@ -70,7 +90,7 @@ export function UpcomingRuns({ runs, zone, form }: { runs: string[]; zone?: stri
       </View>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   nexts: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
