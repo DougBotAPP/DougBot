@@ -11,6 +11,7 @@ import {
 import {
   and,
   count,
+  currentQueryCount,
   type Database,
   desc,
   type Executor,
@@ -742,7 +743,7 @@ import {
   requestedFields,
 } from "./tools/record-selection";
 import { requestedRecord } from "./tools/result-table";
-import { cliApprovalsLevel, toolKind } from "./tools/run-policy";
+import { cliApprovalsLevel, isParallelSafeReadTool } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import {
@@ -761,6 +762,7 @@ import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
   budgetUsedPercent,
   continuesPastPlan,
+  IGNORE_LIMIT_TOOL,
   isLongWork,
   joinUsageNote,
   LINE_SAFETY_MS,
@@ -795,6 +797,7 @@ import {
   wakePlanWaits,
 } from "./usage-pause";
 import { savedVaultItemForRequest } from "./vault";
+import { readRunActiveMs, writeRunActiveMs } from "./w23-run-bridge-cols";
 import { waitsOnTakeover } from "./waits";
 import { startRunWhatsAppTyping, type WhatsAppTypingDeps, type WhatsAppTypingHandle } from "./whatsapp/typing";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
@@ -1428,6 +1431,13 @@ export interface Transcript {
   takenOver?: number;
   /** Time spent working before this claim (ms), without its waits: the long-work safety net counts it (ADR 0121). */
   activeMs?: number;
+  /** Per-claim stage timing profiles kept for work analytics (`work-analytics.ts`), capped at `RUN_PROFILES_KEPT`. */
+  profiles?: {
+    stages: StageTiming[];
+    total: { ms: number; queries: number };
+    parts?: StageTiming[];
+    brain?: BrainTurnTimings[];
+  }[];
   /** The "unavailable" note already posted in this run (its code): not repeated while it waits. */
   brainNotice?: string;
   /**
@@ -1903,10 +1913,13 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
   const whatsappTyping: { current: WhatsAppTypingHandle | null } = { current: null };
+  const profileSlot = { saved: false };
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
     return await asRunWork(deps.db, runId, () =>
-      withRunReadMemo(() => executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping)),
+      withRunReadMemo(() =>
+        executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping, profileSlot),
+      ),
     );
   } finally {
     steerGate.close();
@@ -1915,9 +1928,10 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
     unregisterRunAbort(runId, abort);
     if (prof.stages.length > 0) {
       deps.onRunProfile?.({ runId, stages: prof.stages, parts: prof.parts, total: prof.total() });
-      // Kept with the run, so the operator's work analytics can say where time went (`work-analytics.ts`). In its
-      // transcript, not as a step: steps are the run's trail, and its last one marks where a pause began (`whileHeld`).
-      if (prof.run) {
+      // Kept with the run, so the operator's work analytics can say where time went (`work-analytics.ts`). Clean
+      // completions already folded this profile into `finishWithTranscript`; run the fallback update only on error,
+      // suspend, cancel, or early-return paths to avoid a second full-transcript TOAST rewrite.
+      if (prof.run && !profileSlot.saved) {
         const brain = prof.brain.length > 0 ? { brain: prof.brain } : {};
         const parts = prof.parts.length > 0 ? { parts: prof.parts } : {};
         const kept = JSON.stringify([{ stages: prof.stages, total: prof.total(), ...parts, ...brain }]);
@@ -1955,6 +1969,7 @@ async function executeRunInner(
   signal: AbortSignal,
   steerGate: { close: () => void },
   whatsappTyping: { current: WhatsAppTypingHandle | null },
+  profileSlot: { saved: boolean },
 ) {
   const { db } = deps;
   // A job for one wait for the computer (back, grace, plan reset, room): only while the run still waits on it.
@@ -2162,16 +2177,21 @@ async function executeRunInner(
   prof.run = { id: run.id, orgId: run.orgId, agentId: run.agentId };
   steerGate.close = answerNoTurn(deps.pubsub, run.id);
   const claimedAt = Date.now();
+  const rawInitialTr = run.transcript as Record<string, unknown> | null;
+  /** Pre-column resumed rows may still carry legacy bridge keys inside `transcript` JSONB until taken once. */
+  let hasLegacyBridgeKeys = Boolean(rawInitialTr && ("bridgeEffects" in rawInitialTr || "bridgeCalls" in rawInitialTr));
+  /** Only set when `ignore_usage_limit` executes in this claim, requiring a row-side `usageGrant` merge. */
+  let usageGrantDirty = false;
+  const transcriptSql = (t: object) =>
+    storedTranscript(t, {
+      preserveLegacyBridge: hasLegacyBridgeKeys,
+      preserveUsageGrant: usageGrantDirty,
+    });
+  const legacyActiveBase = (run.transcript as unknown as Transcript | null)?.activeMs ?? 0;
   /** Active time across claims (waits excluded): what the long-work safety net counts (ADR 0121 §1). */
-  const activeBase = (run.transcript as unknown as Transcript | null)?.activeMs ?? 0;
+  const activeBase = !fresh && run.workId ? await readRunActiveMs(db, run.id, legacyActiveBase) : legacyActiveBase;
   const activeMs = () => activeBase + (Date.now() - claimedAt);
-  const saveActiveMs = () =>
-    db
-      .update(agentRuns)
-      .set({
-        transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{activeMs}', to_jsonb(${activeMs()}::bigint))`,
-      })
-      .where(eq(agentRuns.id, run.id));
+  const saveActiveMs = () => writeRunActiveMs(db, run.id, activeMs());
   // Long work (ADR 0118) counts the calls of this claim: a person acting on the run starts a new one.
   const turnsAtClaim = run.turns;
   rememberRunHeader(run);
@@ -2637,7 +2657,7 @@ async function executeRunInner(
         db
           .update(agentRuns)
           .set({
-            ...(t0 ? { transcript: storedTranscript(t0) } : {}),
+            ...(t0 ? { transcript: transcriptSql(t0) } : {}),
             ...(brain ? { brain } : {}),
             updatedAt: new Date(),
             ...worked(),
@@ -3663,6 +3683,137 @@ async function executeRunInner(
    * it went out live, ADR 0010). `note`: a line the server writes about the run (not its words).
    */
   const evidence: Evidence[] = [];
+  type WorkToolSummary = {
+    name: string;
+    connector: string | null;
+    service: string | null;
+    serviceIcon: string | null;
+    n: number;
+  };
+  type PostEnrichment = {
+    body: string;
+    expectedThreadId: string | null;
+    teamChecks: Awaited<ReturnType<typeof runChecksForReply>>;
+    proof: Awaited<ReturnType<typeof runProof>> | null;
+    proofCalls: number;
+    answer: Awaited<ReturnType<typeof answerMeta>>;
+    tools: WorkToolSummary[];
+    loneCallInfo: { name: string; info: Awaited<ReturnType<typeof loneCall>> } | null;
+    unreached: string[];
+    missed: string[];
+    withoutHouse: { houseAway?: true };
+    readEv: Evidence[];
+  };
+  const loadWorkTools = async (
+    exec: Executor,
+  ): Promise<{
+    tools: WorkToolSummary[];
+    loneCallInfo: { name: string; info: Awaited<ReturnType<typeof loneCall>> } | null;
+  }> => {
+    if (!hadTools) return { tools: [], loneCallInfo: null };
+    const name = sql<string>`${agentRunSteps.data}->>'name'`;
+    const screen = sql`substring(${name} from '^(?:mcp__agentes__)?(browser|desktop)_')`;
+    const app = sql`coalesce(${agentRunSteps.data}->>'service', ${agentRunSteps.data}->>'connector', ${screen}, ${name})`;
+    const tools = await exec
+      .select({
+        name: sql<string>`min(${name})`,
+        connector: sql<string | null>`min(${agentRunSteps.data}->>'connector')`,
+        service: sql<string | null>`min(${agentRunSteps.data}->>'service')`,
+        serviceIcon: sql<string | null>`min(${agentRunSteps.data}->>'serviceIcon')`,
+        n: count(),
+      })
+      .from(agentRunSteps)
+      .where(
+        and(
+          eq(agentRunSteps.runId, run.id),
+          eq(agentRunSteps.kind, "tool_call"),
+          sql`coalesce(${name}, '') !~ ${UNCOUNTED_TOOLS}`,
+          sql`(${agentRunSteps.data}->>'name' is distinct from ${PERMISSION_TOOL} or ${agentRunSteps.data}->'input'->>'request_id' is null)`,
+        ),
+      )
+      .groupBy(app)
+      .orderBy(sql`min(${agentRunSteps.seq})`);
+    const besideScreens = tools.length > 1 ? tools.filter((t) => !SCREEN_TOOL.test(t.name)) : [];
+    const loneName =
+      tools.length === 1 && tools[0]?.n === 1
+        ? tools[0].name
+        : besideScreens.length === 1 && besideScreens[0]?.n === 1
+          ? besideScreens[0].name
+          : null;
+    const loneCallInfo = loneName ? { name: loneName, info: await loneCall(exec, run.id, loneName) } : null;
+    return { tools, loneCallInfo };
+  };
+  /**
+   * Fetches all independent read-only enrichments for `post()` outside `db.transaction()` in a single parallel
+   * fan-out, reusing pre-judge mentions and proof when already loaded so the commit transaction holds locks only
+   * for `publishable` freshness checks and writes.
+   */
+  const preparePostEnrichment = async (
+    threadId: string | null,
+    body: string,
+    reuse?: {
+      body?: string;
+      outside?: string[];
+      unseen?: string[];
+      getProof?: () => Promise<Awaited<ReturnType<typeof runProof>> | null>;
+    },
+  ): Promise<PostEnrichment> => {
+    const opensTurn = threadId === null && channelRow?.kind === "channel" && !run.workId && !run.background;
+    const line = opensTurn ? transcript?.turnLine : undefined;
+    const expectedThreadId = line ?? threadId;
+    const calls = transcript?.executedCalls ?? 0;
+    const needsProof = Boolean(transcript && calls > (transcript.proof?.calls ?? 0));
+    const mentionsPossible = Boolean(channelRow && !isAgentOnlyDm(channelRow) && body.includes("@"));
+    // When no tools ever ran in this run, `agent_consultations` cannot hold an `asker_run_id` row for it, so
+    // pre-judge `unreachedAgents(..., { handedTo: run.id })` is identical to `post()`'s check.
+    const canReuseOutside =
+      mentionsPossible && reuse?.body === body && reuse.outside !== undefined && !hadTools && run.turns === 0;
+    const canReuseUnseen = mentionsPossible && reuse?.body === body && reuse.unseen !== undefined;
+    const [teamChecks, proof, answer, workTools, unreached, missed, withoutHouse, readEv] = await Promise.all([
+      hadTools ? runChecksForReply(db, run.orgId, run.id) : Promise.resolve([]),
+      !needsProof
+        ? Promise.resolve(null)
+        : !transcript?.proof && reuse?.getProof
+          ? reuse.getProof()
+          : runProof(db, run, transcript?.proof ?? null).catch(() => null),
+      hadTools ? answerMeta(db, run, body).catch(() => null) : Promise.resolve(null),
+      loadWorkTools(db),
+      !mentionsPossible
+        ? Promise.resolve([])
+        : canReuseOutside
+          ? Promise.resolve(reuse.outside as string[])
+          : unreachedAgents(db, {
+              orgId: run.orgId,
+              channelId: run.channelId,
+              authorAgentId: run.agentId,
+              body,
+            }),
+      !mentionsPossible
+        ? Promise.resolve([])
+        : canReuseUnseen
+          ? Promise.resolve(reuse.unseen as string[])
+          : unreachedPeople(db, { orgId: run.orgId, channelId: run.channelId, body }),
+      houseAwayMark(db, agent, run.channelId, expectedThreadId),
+      hadTools && body.trim() ? readEvidence(db, run) : Promise.resolve([]),
+    ]);
+    return {
+      body,
+      expectedThreadId,
+      teamChecks,
+      proof,
+      proofCalls: calls,
+      answer,
+      tools: workTools.tools,
+      loneCallInfo: workTools.loneCallInfo,
+      unreached,
+      missed,
+      withoutHouse,
+      readEv,
+    };
+  };
+  const flushPostEvents = async (events: ChannelEvent[]) => {
+    for (const ev of events) await publishChannelEvent(deps.pubsub, ev);
+  };
   const post = async (
     tx: Executor,
     threadId: string | null,
@@ -3670,65 +3821,67 @@ async function executeRunInner(
     meta?: Record<string, unknown>,
     createdAt?: Date,
     note = false,
+    options?: {
+      prepared?: PostEnrichment;
+      deferEvents?: ChannelEvent[];
+      messageStep?: Record<string, unknown>;
+    },
   ) => {
     // A report that goes by itself (ADR 0160 §12) is queued with the message that says so, never kept on it.
     const { [FEEDBACK_SEND]: feedbackSend, ...shown } = (meta ?? {}) as Record<string, unknown> & {
       [FEEDBACK_SEND]?: { key: string; feedback: Feedback };
     };
     const tagged = report && !note ? { routine: report } : {};
+    const pre = !note ? options?.prepared : undefined;
     const said = note ? body : await publishable(tx, threadId, body);
-    // Team actions (ADR 0064): what the run didn't repeat because the team already did it rides on its reply.
-    const teamChecks = note || !hadTools ? [] : await runChecksForReply(tx, run.orgId, run.id);
-    // Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): what it did since its last message, read from its
-    // steps, never from its words.
-    // Only after a call it executed since the last proof (`executedCalls`): a reply with nothing done since reads
-    // nothing (the query budget), and a call counted after this post leaves the mark where it was for the next one.
     const calls = transcript?.executedCalls ?? 0;
-    const proof =
+    const sameBody = pre !== undefined && pre.body === said;
+    const canReuseProof = pre !== undefined && pre.proofCalls === calls;
+    const needsMentions = !note && Boolean(channelRow && !isAgentOnlyDm(channelRow) && said.includes("@"));
+    const [teamChecks, proof, answer, workTools, unreached, missed] = await Promise.all([
+      note || !hadTools
+        ? Promise.resolve([])
+        : pre
+          ? Promise.resolve(pre.teamChecks)
+          : runChecksForReply(tx, run.orgId, run.id),
       note || !transcript || calls <= (transcript.proof?.calls ?? 0)
-        ? null
-        : await runProof(tx, run, transcript.proof ?? null).catch(() => null);
-    // Rich answers (docs/adr/doug-0054-rich-answers.md): the cards its `::card[…]` lines name and the sites it drew on.
-    const answer = note || !hadTools ? null : await answerMeta(tx, run, said).catch(() => null);
-    // "Ver o que ele fez" under the reply: how many tool calls so far, so the apps leave it out at 0, and one call
-    // per logo of the closed block, in order of first use: per service, else app, else screen, else tool (a
-    // connector's dozens of tools would push the next apps past the few kept). A reaction already shows on the
-    // message it reacts to, looking a tool up is how our tools load (`find_tools`, a big connector's own, a
-    // `use_tool` that named none), the line before slow work is a message already (`say_now`, ADR 0207), and the runner
-    // asking again about a command waiting on a person is that command's line (`promptPoll`): none is counted, as the
-    // apps leave them out of the opened block (`UNLISTED`).
-    const name = sql<string>`${agentRunSteps.data}->>'name'`;
-    const screen = sql`substring(${name} from '^(?:mcp__agentes__)?(browser|desktop)_')`;
-    const app = sql`coalesce(${agentRunSteps.data}->>'service', ${agentRunSteps.data}->>'connector', ${screen}, ${name})`;
-    const tools = !hadTools
-      ? []
-      : await tx
-          .select({
-            name: sql<string>`min(${name})`,
-            connector: sql<string | null>`min(${agentRunSteps.data}->>'connector')`,
-            service: sql<string | null>`min(${agentRunSteps.data}->>'service')`,
-            serviceIcon: sql<string | null>`min(${agentRunSteps.data}->>'serviceIcon')`,
-            n: count(),
-          })
-          .from(agentRunSteps)
-          .where(
-            and(
-              eq(agentRunSteps.runId, run.id),
-              eq(agentRunSteps.kind, "tool_call"),
-              sql`coalesce(${name}, '') !~ ${UNCOUNTED_TOOLS}`,
-              sql`(${agentRunSteps.data}->>'name' is distinct from ${PERMISSION_TOOL} or ${agentRunSteps.data}->'input'->>'request_id' is null)`,
-            ),
-          )
-          .groupBy(app)
-          .orderBy(sql`min(${agentRunSteps.seq})`);
+        ? Promise.resolve(null)
+        : canReuseProof
+          ? Promise.resolve(pre.proof)
+          : runProof(tx, run, transcript.proof ?? null).catch(() => null),
+      note || !hadTools
+        ? Promise.resolve(null)
+        : sameBody
+          ? Promise.resolve(pre.answer)
+          : answerMeta(tx, run, said).catch(() => null),
+      pre ? Promise.resolve({ tools: pre.tools, loneCallInfo: pre.loneCallInfo }) : loadWorkTools(tx),
+      !needsMentions
+        ? Promise.resolve([])
+        : sameBody
+          ? Promise.resolve(pre.unreached)
+          : unreachedAgents(tx, {
+              orgId: run.orgId,
+              channelId: run.channelId,
+              authorAgentId: run.agentId,
+              body: said,
+            }),
+      !needsMentions
+        ? Promise.resolve([])
+        : sameBody
+          ? Promise.resolve(pre.missed)
+          : unreachedPeople(tx, { orgId: run.orgId, channelId: run.channelId, body: said }),
+    ]);
+    const { tools, loneCallInfo } = workTools;
     // The one call beside the screens' (their cards show those steps): its time and outcome, for its own line.
     const besideScreens = tools.length > 1 ? tools.filter((t) => !SCREEN_TOOL.test(t.name)) : [];
     const leftover = besideScreens.length === 1 && besideScreens[0]?.n === 1 ? besideScreens[0] : null;
-    const leftoverCall = leftover ? await loneCall(tx, run.id, leftover.name) : {};
+    const leftoverCall = leftover && loneCallInfo?.name === leftover.name ? loneCallInfo.info : {};
+    const singleCall =
+      tools.length === 1 && tools[0]?.n === 1 && loneCallInfo?.name === tools[0].name ? loneCallInfo.info : {};
     const work = {
       steps: tools.reduce((n, t) => n + t.n, 0),
       durationMs: Math.max(0, Date.now() - run.createdAt.getTime()),
-      ...(tools.length === 1 && tools[0]?.n === 1 ? await loneCall(tx, run.id, tools[0].name) : {}),
+      ...singleCall,
       calls: tools.slice(0, WORK_CALLS).map((t) => ({
         name: t.name,
         n: t.n,
@@ -3738,22 +3891,6 @@ async function executeRunInner(
         ...(t === leftover ? leftoverCall : {}),
       })),
     };
-    // A mention reaches only this conversation's members: the agents it names that aren't here stay on the message,
-    // and the agent reads so in its next context (`toTurns`). Not where mentions start nobody anyway (the agents'
-    // DM).
-    const unreached =
-      note || !channelRow || isAgentOnlyDm(channelRow)
-        ? []
-        : await unreachedAgents(tx, {
-            orgId: run.orgId,
-            channelId: run.channelId,
-            authorAgentId: run.agentId,
-            body: said,
-          });
-    const missed =
-      note || !channelRow || isAgentOnlyDm(channelRow)
-        ? []
-        : await unreachedPeople(tx, { orgId: run.orgId, channelId: run.channelId, body: said });
     // A second message of its own in a channel's main timeline goes under its first, and so does the rest of the run
     // (ADR 0261): moved here, on the second, a run whose one message is its answer costs nothing more.
     const opensTurn = !note && threadId === null && channelRow?.kind === "channel" && !run.workId && !run.background;
@@ -3762,15 +3899,30 @@ async function executeRunInner(
       placeTurn(line);
       threadId = line;
       // The apps keep a live row where it started: it ends in the main timeline and starts over in the thread.
-      await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
-      await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
+      const moveEvents: ChannelEvent[] = [
+        { type: "agent.idle", ...where, threadId: null, ...bg },
+        { type: "agent.thinking", ...where, ...bg },
+      ];
+      if (options?.deferEvents) {
+        options.deferEvents.push(...moveEvents);
+      } else {
+        await flushPostEvents(moveEvents);
+      }
     }
     // Without the house's material (doug-0136): the server's own mark, since the model may not say it.
-    const withoutHouse = note ? {} : await houseAwayMark(tx, agent, run.channelId, threadId);
-    const origins =
-      note || !said.trim()
-        ? []
-        : matchOrigins(said, [...(tools.length ? await readEvidence(tx, run) : []), ...evidence]);
+    const [withoutHouse, readEv] = await Promise.all([
+      note
+        ? Promise.resolve({})
+        : pre && pre.expectedThreadId === threadId
+          ? Promise.resolve(pre.withoutHouse)
+          : houseAwayMark(tx, agent, run.channelId, threadId),
+      note || !said.trim() || !tools.length
+        ? Promise.resolve([])
+        : pre
+          ? Promise.resolve(pre.readEv)
+          : readEvidence(tx, run),
+    ]);
+    const origins = note || !said.trim() ? [] : matchOrigins(said, [...readEv, ...evidence]);
     const m = await postAgentMessage(
       tx,
       run,
@@ -3795,12 +3947,23 @@ async function executeRunInner(
     );
     // Its first words in a channel's main timeline: kept, so what it posts after them goes in their thread.
     if (opensTurn && threadId === null && transcript) transcript.turnLine = m.id;
-    await linkRunChecks(
-      tx,
-      run.orgId,
-      teamChecks.map((c) => c.id),
-      m.id,
-    );
+    const [, , linkedActions] = await Promise.all([
+      teamChecks.length > 0
+        ? linkRunChecks(
+            tx,
+            run.orgId,
+            teamChecks.map((c) => c.id),
+            m.id,
+          )
+        : undefined,
+      feedbackSend ? queueFeedback(tx, { orgId: run.orgId, ...feedbackSend }) : undefined,
+      // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
+      hadTools ? linkRunActions(tx, run.orgId, run.id, m.id) : 0,
+      // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
+      !note && !run.background ? foldLateReply(tx, run, m) : undefined,
+      options?.messageStep ? addRunStep(tx, run, "message", { messageId: m.id, ...options.messageStep }) : undefined,
+    ]);
+    if (linkedActions > 0) withReceipts.push(m.id);
     if (report && !note && !reportMessage) {
       reportMessage = {
         routineRunId: report.runId,
@@ -3811,12 +3974,7 @@ async function executeRunInner(
         ...(report.nothingNew ? { nothingNew: true } : {}),
       };
     }
-    if (feedbackSend) await queueFeedback(tx, { orgId: run.orgId, ...feedbackSend });
     postedAt = new Date();
-    // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
-    if (hadTools && (await linkRunActions(tx, run.orgId, run.id, m.id)) > 0) withReceipts.push(m.id);
-    // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
-    if (!note && !run.background) await foldLateReply(tx, run, m);
     if (!note && transcript) {
       transcript.lastPosted = body.trim();
       if (proof) transcript.proof = { ...proof.mark, calls };
@@ -3861,35 +4019,74 @@ async function executeRunInner(
     ...state,
     transcript: t as unknown as Record<string, unknown>,
   });
+  const foldProfileForTerminal = (
+    t: Transcript,
+    terminalStages?: { persistStart: number; persistQueriesBefore: number },
+  ) => {
+    if (!prof.run || prof.stages.length === 0) return;
+    const stages: StageTiming[] = [...prof.stages];
+    if (terminalStages) {
+      const persistMs = Math.round((performance.now() - terminalStages.persistStart) * 10) / 10;
+      const persistQueries = Math.max(0, currentQueryCount() - terminalStages.persistQueriesBefore);
+      stages.push({ stage: "persist", ms: persistMs, queries: persistQueries });
+      stages.push({ stage: "events", ms: 0, queries: 0 });
+    }
+    const total = {
+      ms: Math.round(stages.reduce((n, s) => n + s.ms, 0) * 10) / 10,
+      queries: stages.reduce((n, s) => n + s.queries, 0),
+    };
+    const entry = {
+      stages,
+      total,
+      ...(prof.parts.length > 0 ? { parts: [...prof.parts] } : {}),
+      ...(prof.brain.length > 0 ? { brain: [...prof.brain] } : {}),
+    };
+    const prior = Array.isArray(t.profiles) ? t.profiles : [];
+    const next = [...prior, entry];
+    t.profiles = next.length > RUN_PROFILES_KEPT ? next.slice(-RUN_PROFILES_KEPT) : next;
+  };
   const finishWithTranscript = async (
     tx: Executor,
     t: Transcript,
-    patch: { replyMessageId?: string; skipReleaseProfiles?: boolean } = {},
+    patch: {
+      replyMessageId?: string;
+      skipReleaseProfiles?: boolean;
+      terminalStages?: { persistStart: number; persistQueriesBefore: number };
+    } = {},
   ) => {
+    const { terminalStages, ...runPatch } = patch;
+    foldProfileForTerminal(t, terminalStages);
     const done = await transitionRun(
       tx,
       run.id,
       "running",
       "done",
       {
-        ...patch,
+        skipReleaseProfiles: !hadTools,
+        ...runPatch,
         error: null,
-        transcript: storedTranscript(t),
+        transcript: transcriptSql(t),
       },
       "state",
     );
     if (!done) throw new PermanentJobError("run changed state while executing");
+    // Standalone non-transactional completions are already committed; transactional callers set `profileSlot.saved`
+    // after `db.transaction` resolves so a rollback still triggers the `finally` fallback.
+    if (!("rollback" in tx)) profileSlot.saved = true;
     return withTranscript(done, t);
   };
 
   const saveTranscript = (tx: Executor, t: Transcript) =>
     tx
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date(), ...worked() })
+      .set({ transcript: transcriptSql(t), updatedAt: new Date(), ...worked() })
       .where(eq(agentRuns.id, run.id));
 
-  // What the bridge kept stays on the row until taken (`takeBridgeResult`); this copy never carries it.
-  if (transcript) delete (transcript as unknown as Record<string, unknown>).bridgeEffects;
+  // What the bridge kept stays on its columns until taken (`takeBridgeResult`); this copy never carries it.
+  if (transcript) {
+    delete (transcript as unknown as Record<string, unknown>).bridgeEffects;
+    delete (transcript as unknown as Record<string, unknown>).bridgeCalls;
+  }
   // Resumed (its computer back, a decision, an answer): its teammates as they are after the wait.
   if (transcript) {
     const ai = { db, gateway: deps.gateway, machines: deps.machines };
@@ -4577,7 +4774,7 @@ async function executeRunInner(
       runAt: new Date(at),
       maxAttempts: 4,
     });
-    const waiting = { transcript: storedTranscript(t), ...(machineId ? { waitingMachineId: machineId } : {}) };
+    const waiting = { transcript: transcriptSql(t), ...(machineId ? { waitingMachineId: machineId } : {}) };
     if (!(await transitionRun(db, run.id, "running", "waiting_input", waiting)))
       throw new PermanentJobError("run changed state while executing");
     const outage = machineId ? undefined : true;
@@ -4797,7 +4994,7 @@ async function executeRunInner(
       await addRunStep(db, run, "error", stopStep);
       await db
         .update(agentRuns)
-        .set({ transcript: storedTranscript(t), updatedAt: new Date() })
+        .set({ transcript: transcriptSql(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id));
       // Stopped by a person: "stopped" with who. Any other stop (a pause, a delete, the next slot) is
       // closed by whoever stopped it, with its own reason.
@@ -4865,7 +5062,7 @@ async function executeRunInner(
       await addRunStep(tx, run, "error", { ...stopStep, ...(m ? { messageId: m.id } : {}) });
       const [canceledRow] = await tx
         .update(agentRuns)
-        .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: storedTranscript(t), updatedAt: new Date() })
+        .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: transcriptSql(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id))
         .returning();
       return { message: m, canceledRow: canceledRow ?? null };
@@ -5010,7 +5207,7 @@ async function executeRunInner(
         .update(agentRuns)
         .set({
           turns: sql`${agentRuns.turns} + 1`,
-          transcript: storedTranscript(t),
+          transcript: transcriptSql(t),
           updatedAt: new Date(),
           ...worked(),
         })
@@ -5199,7 +5396,7 @@ async function executeRunInner(
       const write = () =>
         db
           .update(agentRuns)
-          .set({ transcript: storedTranscript(t0), updatedAt: new Date(), ...worked(), ...setBrain })
+          .set({ transcript: transcriptSql(t0), updatedAt: new Date(), ...worked(), ...setBrain })
           .where(eq(agentRuns.id, run.id));
       // When a computer brain is already unavailable, await the write so blip/outage waits and status checks see `brain` immediately.
       if (brainPlan.unavailable) await write();
@@ -5371,12 +5568,32 @@ async function executeRunInner(
     const calls = t.executedCalls ? await turnCalls(db, run).catch(() => null) : null;
     const work = (t.executedCalls ?? 0) - (calls?.repeated ?? 0);
     const evidence = { means: [] as string[], tried: [] as string[] };
+    let cachedProof: { channelId: string; promise: Promise<Awaited<ReturnType<typeof runProof>> | null> } | null = null;
+    const getProof = () => {
+      if (!t.executedCalls) return Promise.resolve(null);
+      if (cachedProof?.channelId === run.channelId) return cachedProof.promise;
+      const promise = (calls ? calls.proof(run.channelId) : runProof(db, run)).catch(() => null);
+      cachedProof = { channelId: run.channelId, promise };
+      return promise;
+    };
     const gather = async (reply: string) => {
       const names = new Set([...granted, ...tools].map((x) => x.name));
-      const auth =
-        reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent))
-          ? await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> }).catch(() => null)
-          : null;
+      const needsAuth = reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent));
+      const [{ auth, teammates }, personal, proof] = await Promise.all([
+        needsAuth
+          ? runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> })
+              .catch(() => null)
+              .then(async (resolved) => ({
+                auth: resolved,
+                teammates:
+                  reachesTeammates(names) && resolved
+                    ? await teammateMeans(ctx, resolved.personId ?? routineCreatorOf(resolved)).catch(() => [])
+                    : [],
+              }))
+          : Promise.resolve({ auth: null, teammates: [] as string[] }),
+        isPersonalWorkspace(db, run.orgId),
+        getProof(),
+      ]);
       const own =
         // The right hand's turn is locked (`RIGHT_HAND_TURN`), and so is a run an app's message started (ADR 0252):
         // a nudge toward shell or files would get it killed.
@@ -5384,15 +5601,6 @@ async function executeRunInner(
           ? []
           : // The web is ours on every brain (`web_search`, `web_fetch`, in `turnMeans`).
             ["your computer's own tools: shell and files"];
-      // Whose teammates, from the run in memory: the Tool Gateway read its row already.
-      const teammates =
-        reachesTeammates(names) && auth
-          ? await teammateMeans(ctx, auth.personId ?? routineCreatorOf(auth)).catch(() => [])
-          : [];
-      const [personal, proof] = await Promise.all([
-        isPersonalWorkspace(db, run.orgId),
-        t.executedCalls ? (calls ? calls.proof(run.channelId) : runProof(db, run)).catch(() => null) : null,
-      ]);
       evidence.means = [...turnMeans(names, teammates, personal), ...own];
       // Retry the read only if it failed when counting progress.
       evidence.tried = t.executedCalls
@@ -5400,7 +5608,7 @@ async function executeRunInner(
         : (t.harnessTried ?? []);
       return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [] };
     };
-    return { evidence, gather, work, calls: calls?.calls ?? [] };
+    return { evidence, gather, getProof, work, calls: calls?.calls ?? [] };
   };
   /**
    * The titles of the agent's own work running in the background in this conversation (ADR 0121), other than this
@@ -5496,12 +5704,16 @@ async function executeRunInner(
     // Long work (ADR 0121): this closing line is its report, home; out of steps or stuck, it didn't finish.
     const unfinished = code === "step_limit" ? "run.too_many_tool_calls" : code === "stuck" ? "run.stuck" : undefined;
     const held = t.held || t.heldWording;
+    const preClose = !held ? await preparePostEnrichment(workThread(), text) : undefined;
+    const deferEvents: ChannelEvent[] = [];
     const { posted, done } = await db.transaction(async (tx) => {
-      const lead = held ? await post(tx, workThread(), held, withFallback(t, takeMemoryUpdates(t))) : null;
-      if (lead) {
-        t.postedCount++;
-        await addRunStep(tx, run, "message", { messageId: lead.id, held: true });
-      }
+      const lead = held
+        ? await post(tx, workThread(), held, withFallback(t, takeMemoryUpdates(t)), undefined, false, {
+            deferEvents,
+            messageStep: { held: true },
+          })
+        : null;
+      if (lead) t.postedCount++;
       const m = await post(
         tx,
         workThread(),
@@ -5510,13 +5722,17 @@ async function executeRunInner(
           t,
           withCode({ ...takeMemoryUpdates(t), ...meta, ...workEnd(unfinished) }, code ? bodyCode(code) : undefined),
         ),
+        undefined,
+        false,
+        { prepared: preClose, deferEvents, messageStep: step },
       );
       t.postedUpTo = t.messages.length;
       t.postedCount++;
-      await addRunStep(tx, run, "message", { messageId: m.id, ...step });
       const done = await finishWithTranscript(tx, t, { replyMessageId: m.id });
       return { posted: [lead, m], done };
     });
+    profileSlot.saved = true;
+    await flushPostEvents(deferEvents);
     const closedWork = await closeWorkNow("done", done);
     for (const m of posted) {
       const published =
@@ -6795,7 +7011,7 @@ async function executeRunInner(
       });
     }
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      transcript: transcriptSql(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -6999,7 +7215,7 @@ async function executeRunInner(
     t.postedUpTo = t.messages.length;
     await db
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date() })
+      .set({ transcript: transcriptSql(t), updatedAt: new Date() })
       .where(and(eq(agentRuns.id, run.id), inArray(agentRuns.status, ["waiting_approval", "waiting_input"])));
     if (message) {
       const [view] = await withWikiLinks(db, run.orgId, [messageView(message)]);
@@ -7058,18 +7274,30 @@ async function executeRunInner(
       await saveTranscript(db, t);
       return fail(`brain_interrupted: ${why}`, { code: failure.code, detail: why });
     }
+    const interruptedBody = said ? `${said}\n\n${note}` : note;
+    const preInterrupted = await preparePostEnrichment(workThread(), interruptedBody);
+    const deferEvents: ChannelEvent[] = [];
     const { reply, done } = await db.transaction(async (tx) => {
-      const m = await post(tx, workThread(), said ? `${said}\n\n${note}` : note, {
-        ...(takeMemoryUpdates(t) ?? {}),
-        brainInterrupted: { brain: from, code: failure.code, message: why, text: said, tools: executed },
-        ...workEnd("run.brain_interrupted"),
-      });
+      const m = await post(
+        tx,
+        workThread(),
+        interruptedBody,
+        {
+          ...(takeMemoryUpdates(t) ?? {}),
+          brainInterrupted: { brain: from, code: failure.code, message: why, text: said, tools: executed },
+          ...workEnd("run.brain_interrupted"),
+        },
+        undefined,
+        false,
+        { prepared: preInterrupted, deferEvents, messageStep: {} },
+      );
       t.postedUpTo = t.messages.length;
       t.postedCount++;
-      await addRunStep(tx, run, "message", { messageId: m.id });
       const done = await finishWithTranscript(tx, t, { replyMessageId: m.id });
       return { reply: m, done };
     });
+    profileSlot.saved = true;
+    await flushPostEvents(deferEvents);
     await closeWorkNow("done", done);
     const [view] = await withWikiLinks(db, run.orgId, [messageView(reply)]);
     if (view) await publishMessageCreated(deps.pubsub, view);
@@ -7116,7 +7344,7 @@ async function executeRunInner(
       ...(serverStop ? { serverStop: true } : {}),
     });
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      transcript: transcriptSql(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -7232,7 +7460,7 @@ async function executeRunInner(
       workRecovery: { attempt: nextAttempt, reason },
     });
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      transcript: transcriptSql(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -7764,7 +7992,7 @@ async function executeRunInner(
     }
     await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      transcript: transcriptSql(t),
       waitingMachineId: null,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -7874,7 +8102,7 @@ async function executeRunInner(
     if (plan.kind !== "model" && nextPrompt) t.continued = { prompt: nextPrompt };
     await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      transcript: transcriptSql(t),
       waitingMachineId: null,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -8576,7 +8804,7 @@ async function executeRunInner(
           }),
           db
             .update(agentRuns)
-            .set({ transcript: storedTranscript(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
+            .set({ transcript: transcriptSql(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
             .where(eq(agentRuns.id, run.id)),
         ]).then(() => {});
         if (admitted && !admitted.fromLine)
@@ -9455,6 +9683,8 @@ async function executeRunInner(
         if (turnPlan.kind !== "model") {
           // What the bridge kept during this turn (cards, a reaction) is the engine's now.
           const bridged = await takeBridgeResult(db, run.id).catch(() => ({ effects: null, calls: 0 }));
+          hasLegacyBridgeKeys = false;
+          if ("usageGrantWritten" in bridged && bridged.usageGrantWritten) usageGrantDirty = true;
           const saidBefore = transcript.saidNow?.length ?? 0;
           mergeToolEffects(transcript, bridged.effects);
           heardSaidNow(transcript, saidBefore);
@@ -9471,7 +9701,7 @@ async function executeRunInner(
         // Only while the run is running: never over the pending calls of a bridged pause.
         await db
           .update(agentRuns)
-          .set({ transcript: storedTranscript(transcript), updatedAt: new Date() })
+          .set({ transcript: transcriptSql(transcript), updatedAt: new Date() })
           .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
           .catch(() => {});
         // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
@@ -10099,6 +10329,8 @@ async function executeRunInner(
       // Side effects of the tools a computer brain ran through the bridge (cards, a `react`): for this reply.
       if (counted?.bridge) {
         const bridged = counted.bridge;
+        hasLegacyBridgeKeys = false;
+        if (bridged.usageGrantWritten) usageGrantDirty = true;
         const saidBefore = transcript.saidNow?.length ?? 0;
         mergeToolEffects(transcript, bridged.effects);
         heardSaidNow(transcript, saidBefore);
@@ -10149,6 +10381,16 @@ async function executeRunInner(
             unavailable = true;
           // The shutdown aborted it while it ran: its error may hide work it already did.
           const cutShort = shuttingDown();
+          if (outcome.type === "result" && !outcome.output.isError) {
+            const directName = bareName(use.name);
+            const wrapped =
+              use.input && typeof use.input === "object" && !Array.isArray(use.input)
+                ? directoryCall(use.input as Record<string, unknown>).named
+                : null;
+            if (directName === IGNORE_LIMIT_TOOL || (wrapped && bareName(wrapped) === IGNORE_LIMIT_TOOL)) {
+              usageGrantDirty = true;
+            }
+          }
           await absorbToolOutcome(use, outcome);
           if (outcome.type === "approval") {
             calls.push({ toolUseId: use.id, name: use.name, approvalId: outcome.approval.id });
@@ -10398,12 +10640,18 @@ async function executeRunInner(
         const said = takeover ? "" : await heldWords(own);
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
+        const prePauseLead =
+          !takeover && said ? await preparePostEnrichment(workThread(), said).catch(() => undefined) : undefined;
+        const pauseDeferEvents: ChannelEvent[] = [];
         const posted = await db.transaction(async (tx) => {
           await lockDocRounds(tx, waiting);
           const lead = takeover
             ? await takeover(tx)
             : said
-              ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t)))
+              ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t)), undefined, false, {
+                  prepared: prePauseLead,
+                  deferEvents: pauseDeferEvents,
+                })
               : null;
           // The cards, the same way a computer brain's bridged call posts them (`postPauseCards`).
           const pause = await postPauseCards(tx, run, {
@@ -10424,6 +10672,7 @@ async function executeRunInner(
           return { lead, pause };
         });
         prof.mark("persist");
+        await flushPostEvents(pauseDeferEvents);
         if (posted.lead) {
           const [view] = await withWikiLinks(db, run.orgId, [messageView(posted.lead)]);
           if (view) await publishMessageCreated(deps.pubsub, view);
@@ -10664,7 +10913,7 @@ async function executeRunInner(
                 .update(agentRuns)
                 .set({
                   brainSessionId: freshId,
-                  transcript: storedTranscript(transcript),
+                  transcript: transcriptSql(transcript),
                   updatedAt: new Date(),
                   ...worked(),
                 })
@@ -10944,57 +11193,16 @@ async function executeRunInner(
       // person with a card, or it is done. One choke point for every run kind but a routine's (above).
       const decided = t.decided;
       delete t.decided;
-      // A mission's report card is its answer (`silent`): what it said there is what is judged. The reply it held back,
-      // posted alone, was judged already.
-      const judged = !silent
-        ? held && words === held
-          ? ""
-          : words
-        : plan.missionId && t.reported
-          ? said || (await missionReportSince(db, run, replyThreadId).catch(() => ""))
-          : "";
-      // In an agents' DM only a run that still owes another agent its answer is read (ADR 0095): its last message
-      // is that answer, and nothing wakes it there again.
-      const owesAnswer = !betweenAgents || (await answersOpen(db, run).catch(() => false));
       const state = t.continuation ?? { count: 0 };
       // A run at its turn cap has no turn left to give.
       const capped = run.turns + 1 >= maxTurns;
-      const outside =
-        text.includes("@") && channelRow
-          ? await unreachedAgents(db, {
-              orgId: run.orgId,
-              channelId: run.channelId,
-              authorAgentId: run.agentId,
-              body: text,
-              // Naming an agent it already handed this to (`ask_agent`, `tell_agent`) is no hand-off.
-              handedTo: run.id,
-            }).catch(() => [])
-          : [];
-      const unseen =
-        text.includes("@") && channelRow && !betweenAgents
-          ? await unreachedPeople(db, { orgId: run.orgId, channelId: run.channelId, body: text }).catch(() => [])
-          : [];
-      const unreached = channelRow
-        ? unreachedNote(
-            outside,
-            channelRow.kind === "dm" ? "this DM" : `#${channelRow.name}`,
-            channelRow.kind !== "dm",
-            unseen,
-          )
-        : "";
       // Help it asked for in this run and stopped waiting on (a person wrote meanwhile): only then a lookup.
       const detachedIds = waitsLeft(t).map((d) => d.waitId);
-      const openRequest =
+      const needsOpenRequests =
         detachedIds.length > 0 &&
         !state.requestNudged &&
         !betweenAgents &&
-        granted.some((g) => g.name === WITHDRAW_REQUEST_TOOL)
-          ? openRequestNudge(
-              (await openRequestsOf(db, run.orgId, run.agentId, run.channelId).catch(() => [])).filter((r) =>
-                detachedIds.includes(r.id),
-              ),
-            )
-          : "";
+        granted.some((g) => g.name === WITHDRAW_REQUEST_TOOL);
       const request = t.request ?? triggerMessage?.body ?? triggerText;
       // Only this turn's words, when they are posted: a reply it held back (`held`) was read already. A person who chose
       // technical replies welcomes tool names and paths (ADR 0147), and in a repository's or a mission's work they are
@@ -11028,7 +11236,63 @@ async function executeRunInner(
           : [];
       // The person who connected that computer as their own can open them; a server's own computer is nobody's.
       const computerId = cited.length > 0 ? (plan.session?.machineId ?? agent.machineId) : null;
-      const machine = computerId ? await getMachine(db, run.orgId, computerId).catch(() => null) : null;
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md) or with `conductJudges` off
+      // (docs/adr/doug-0098-agent-communication-policy.md): no judge second-guesses conduct; code bounds stay as
+      // safety nets, and the judge only runs where the reply may ask for a secret in the chat (`SECRET_WORDS`).
+      const pure = agent.cliSession === true && plan.kind !== "model";
+      const noConductJudges = pure || deps.conductJudges === false;
+      // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
+      // nor when conduct judges are off or in a pure CLI session.
+      const settlesAlone =
+        !betweenAgents && cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always";
+      const instinctHere = () => instinctModeOf(db, run.orgId).catch(() => false);
+      // Fan out all independent pre-judge DB lookups concurrently into one roundtrip instead of 6-8 serial awaits.
+      const [judged, owesAnswer, outside, unseen, openRequests, machine, judging, instinctFlag, outsiderAuth] =
+        await Promise.all([
+          // A mission's report card is its answer (`silent`): what it said there is what is judged. The reply it held back,
+          // posted alone, was judged already.
+          !silent
+            ? Promise.resolve(held && words === held ? "" : words)
+            : plan.missionId && t.reported
+              ? said
+                ? Promise.resolve(said)
+                : missionReportSince(db, run, replyThreadId).catch(() => "")
+              : Promise.resolve(""),
+          // In an agents' DM only a run that still owes another agent its answer is read (ADR 0095): its last message
+          // is that answer, and nothing wakes it there again.
+          !betweenAgents ? Promise.resolve(true) : answersOpen(db, run).catch(() => false),
+          text.includes("@") && channelRow
+            ? unreachedAgents(db, {
+                orgId: run.orgId,
+                channelId: run.channelId,
+                authorAgentId: run.agentId,
+                body: text,
+                // Naming an agent it already handed this to (`ask_agent`, `tell_agent`) is no hand-off.
+                handedTo: run.id,
+              }).catch(() => [])
+            : Promise.resolve([]),
+          text.includes("@") && channelRow && !betweenAgents
+            ? unreachedPeople(db, { orgId: run.orgId, channelId: run.channelId, body: text }).catch(() => [])
+            : Promise.resolve([]),
+          needsOpenRequests
+            ? openRequestsOf(db, run.orgId, run.agentId, run.channelId).catch(() => [])
+            : Promise.resolve([]),
+          computerId ? getMachine(db, run.orgId, computerId).catch(() => null) : Promise.resolve(null),
+          evidenceFor(t),
+          !noConductJudges && settlesAlone ? instinctHere() : Promise.resolve(false),
+          triggerMessage?.authorType !== "person" ? authority().catch(() => null) : Promise.resolve(null),
+        ]);
+      const unreached = channelRow
+        ? unreachedNote(
+            outside,
+            channelRow.kind === "dm" ? "this DM" : `#${channelRow.name}`,
+            channelRow.kind !== "dm",
+            unseen,
+          )
+        : "";
+      const openRequest = needsOpenRequests
+        ? openRequestNudge(openRequests.filter((r) => detachedIds.includes(r.id)))
+        : "";
       const theirs = Boolean(
         machine &&
           triggerMessage?.authorUserId &&
@@ -11036,19 +11300,8 @@ async function executeRunInner(
           machine.pairedByUserId === triggerMessage.authorUserId,
       );
       const localPaths = theirs ? [] : cited;
-      const judging = await evidenceFor(t);
-      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md) or with `conductJudges` off
-      // (docs/adr/doug-0098-agent-communication-policy.md): no judge second-guesses conduct; code bounds stay as
-      // safety nets, and the judge only runs where the reply may ask for a secret in the chat (`SECRET_WORDS`).
-      const pure = agent.cliSession === true && plan.kind !== "model";
-      const noConductJudges = pure || deps.conductJudges === false;
       const judgeHere = (noConductJudges ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
-      // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
-      // nor when conduct judges are off or in a pure CLI session.
-      const settlesAlone =
-        !betweenAgents && cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always";
-      const instinctHere = () => instinctModeOf(db, run.orgId).catch(() => false);
-      const instinct = !noConductJudges && settlesAlone && (await instinctHere());
+      const instinct = !noConductJudges && settlesAlone && instinctFlag;
       // Nobody judges this end (a CLI session, an install with no judge): what it leaves undone is read in code
       // (docs/adr/doug-0235-loose-ends-read-in-code.md). Its words first: a reply that leaves nothing open costs nothing.
       const planned = Boolean(runMeta.planMode || triggerMessage?.meta?.planMode);
@@ -11071,6 +11324,19 @@ async function executeRunInner(
               });
             };
       let turnGap = "";
+      /**
+       * Read-only post-turn enrichments started concurrently with `continuationVerdict` so they finish for free in the
+       * shadow of the judge network call on the common `"done"` outcome.
+       */
+      const speculativePost: {
+        current: {
+          threadId: string | null;
+          channelId: string;
+          body: string;
+          promise: Promise<PostEnrichment | null>;
+        } | null;
+      } = { current: null };
+      const postReuse = { body: text, outside, unseen, getProof: judging.getProof };
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
@@ -11097,7 +11363,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
-        outsider: triggerMessage?.authorType !== "person" && fromOutside(await authority().catch(() => null)),
+        outsider: triggerMessage?.authorType !== "person" && fromOutside(outsiderAuth),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
         wakesLater: async () =>
@@ -11115,8 +11381,16 @@ async function executeRunInner(
             ? async () => {
                 if (!judgeHere) return leaveByWords(judged);
                 try {
-                  const facts = await judging.gather(judged);
-                  const backgroundWork = await backgroundWorkHere();
+                  const [facts, backgroundWork] = await Promise.all([judging.gather(judged), backgroundWorkHere()]);
+                  if (text && !silent && !speculativePost.current) {
+                    const targetThread = workThread();
+                    speculativePost.current = {
+                      threadId: targetThread,
+                      channelId: run.channelId,
+                      body: text,
+                      promise: preparePostEnrichment(targetThread, text, postReuse).catch(() => null),
+                    };
+                  }
                   const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
                     agentId: run.agentId,
@@ -11296,6 +11570,16 @@ async function executeRunInner(
           later(() => addRunStep(db, run, "context", { overtaken: t.overtaken }));
           continue;
         }
+        const resolvePrepared = async (targetThread: string | null) => {
+          const spec = speculativePost.current;
+          if (spec && spec.body === text && spec.threadId === targetThread && spec.channelId === run.channelId) {
+            const hit = await spec.promise;
+            if (hit) return hit;
+          }
+          return preparePostEnrichment(targetThread, text, postReuse);
+        };
+        const preMid = text && !repeatsLastPost(text) ? await resolvePrepared(replyThreadId) : undefined;
+        const midDeferEvents: ChannelEvent[] = [];
         const posted =
           text && !repeatsLastPost(text)
             ? await db.transaction(async (tx) => {
@@ -11310,14 +11594,17 @@ async function executeRunInner(
                       code,
                     ),
                   ),
+                  undefined,
+                  false,
+                  { prepared: preMid, deferEvents: midDeferEvents, messageStep: {} },
                 );
                 t.postedUpTo = t.messages.length;
                 t.postedCount++;
-                await addRunStep(tx, run, "message", { messageId: m.id });
                 await saveTranscript(tx, t);
                 return m;
               })
             : null;
+        await flushPostEvents(midDeferEvents);
         if (posted) {
           const [view] = await withWikiLinks(db, run.orgId, [messageView(posted)]);
           if (view) await publishMessageCreated(deps.pubsub, view);
@@ -11330,15 +11617,32 @@ async function executeRunInner(
       }
       // A move made since (a computer brain's tool, through the bridge): the report goes home, or it waits in line.
       if (await workWaitsInLine(still.workId)) return parkQueuedWork();
-      if (text && !readOutside && !hadTools) {
-        readOutside = await runReadOutside(
-          db,
-          { ...run, transcript: t as unknown as Record<string, unknown> },
-          undefined,
-          outsideMemo,
-          { skipStepRead: true, trigger: triggerMessage ?? null },
-        );
-      }
+      const finalThread = workThread();
+      const specFinal = speculativePost.current;
+      const [preFinal] = await Promise.all([
+        text
+          ? specFinal &&
+            specFinal.body === text &&
+            specFinal.threadId === finalThread &&
+            specFinal.channelId === run.channelId
+            ? specFinal.promise.then((hit) => hit ?? preparePostEnrichment(finalThread, text, postReuse))
+            : preparePostEnrichment(finalThread, text, postReuse)
+          : Promise.resolve(undefined),
+        text && !readOutside && !hadTools
+          ? runReadOutside(
+              db,
+              { ...run, transcript: t as unknown as Record<string, unknown> },
+              undefined,
+              outsideMemo,
+              { skipStepRead: true, trigger: triggerMessage ?? null },
+            ).then((r) => {
+              readOutside = r;
+            })
+          : Promise.resolve(),
+      ]);
+      const finalDeferEvents: ChannelEvent[] = [];
+      const persistStart = performance.now();
+      const persistQueriesBefore = currentQueryCount();
       const { message: reply, done } = await db.transaction(async (tx) => {
         // Told to wrap up near its cap, or found stuck twice: this is where it stands, and Continuar under it goes
         // on from here.
@@ -11358,7 +11662,7 @@ async function executeRunInner(
         const message = text
           ? await post(
               tx,
-              workThread(),
+              finalThread,
               text,
               withFallback(
                 t,
@@ -11367,24 +11671,28 @@ async function executeRunInner(
                   code,
                 ),
               ),
+              undefined,
+              false,
+              {
+                prepared: preFinal,
+                deferEvents: finalDeferEvents,
+                messageStep: { truncated: result.stopReason === "max_tokens" },
+              },
             )
           : null;
         t.postedUpTo = t.messages.length;
         if (message) t.postedCount++;
-        if (message) {
-          await addRunStep(tx, run, "message", {
-            messageId: message.id,
-            truncated: result.stopReason === "max_tokens",
-          });
-        }
-        // State, reply and transcript in one statement.
+        // State, reply and transcript (with stage profile folded in) in one statement.
         const done = await finishWithTranscript(tx, t, {
           ...(message ? { replyMessageId: message.id } : {}),
           skipReleaseProfiles: !hadTools,
+          terminalStages: { persistStart, persistQueriesBefore },
         });
         return { message, done };
       });
+      profileSlot.saved = true;
       prof.mark("persist");
+      await flushPostEvents(finalDeferEvents);
       const closedWork = await closeWorkNow("done", done);
       if (reply) {
         const publishedReply =
@@ -12229,7 +12537,7 @@ export function isParallelReadCall(
   const listed = turnTools.find((t) => t.name === name);
   if (!listed || listed.whyAsks || isSensitive(listed)) return false;
   const role = directoryRole(listed);
-  if (!role) return toolKind(listed).kind === "read";
+  if (!role) return isParallelSafeReadTool(listed);
   if (role.kind === "find") return true;
   if (!use.input || typeof use.input !== "object" || Array.isArray(use.input)) return false;
   // The gateway cleans keys too. A second key may replace the first after removing a NUL.
@@ -12238,7 +12546,7 @@ export function isParallelReadCall(
   const raw = bareName(named);
   const target =
     resolveDirectoryTool(role, named) ?? (!role.prefix ? turnTools.find((t) => t.name === raw) : undefined);
-  return Boolean(target && !target.whyAsks && !isSensitive(target) && toolKind(target).kind === "read");
+  return Boolean(target && !target.whyAsks && !isSensitive(target) && isParallelSafeReadTool(target));
 }
 
 /** The run's system text is a quick answer's short one (`compactAnswerPolicyBlock`). */

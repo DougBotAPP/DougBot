@@ -713,14 +713,16 @@ export async function transitionRun(
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }
   if (row && isTerminal(to)) {
-    await recordRunFinished(
-      db,
-      row,
-      to === "failed"
-        ? { code: failure?.code ?? runErrorDetail(row.error)?.errorCode ?? null, cause: failure?.cause ?? null }
-        : undefined,
-    );
-    if (!skipReleaseProfiles) await releaseProfileTurns(db, row.id, row.orgId);
+    await Promise.all([
+      recordRunFinished(
+        db,
+        row,
+        to === "failed"
+          ? { code: failure?.code ?? runErrorDetail(row.error)?.errorCode ?? null, cause: failure?.cause ?? null }
+          : undefined,
+      ),
+      !skipReleaseProfiles ? releaseProfileTurns(db, row.id, row.orgId) : undefined,
+    ]);
   }
   return row ?? null;
 }
