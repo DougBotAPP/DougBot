@@ -1274,6 +1274,23 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
 /** Run errors the person already sees explained elsewhere, or that no one can act on. */
 const UNREPORTED = new Set(["agent_archived", "no_ai", "person_limit", "canceled"]);
 
+/** Columns needed to deliver a notice or inspect a run's stretch without transferring `agent_runs.transcript`. */
+const noticeRunColumns = {
+  id: schema.agentRuns.id,
+  orgId: schema.agentRuns.orgId,
+  agentId: schema.agentRuns.agentId,
+  channelId: schema.agentRuns.channelId,
+  threadRootId: schema.agentRuns.threadRootId,
+  triggerMessageId: schema.agentRuns.triggerMessageId,
+  replyInThread: schema.agentRuns.replyInThread,
+  hop: schema.agentRuns.hop,
+  trigger: schema.agentRuns.trigger,
+  stretchId: schema.agentRuns.stretchId,
+  background: schema.agentRuns.background,
+} as const;
+
+type NoticeRun = Pick<AgentRun, keyof typeof noticeRunColumns>;
+
 /**
  * A conversation run failed for good (I5): the person accountable for it (the person behind it, else the routine's
  * creator, else the agent's owner) gets one `run_failed` notification per agent and conversation, resolved by the
@@ -1326,11 +1343,13 @@ export async function reportRunFailure(
       .from(schema.messages)
       .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)));
     if (!trigger?.agentId || !trigger.runId || trigger.agentId === run.agentId) return;
-    const [sender] = await deps.db
-      .select()
-      .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.orgId, run.orgId), eq(schema.agentRuns.id, trigger.runId)));
-    const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
+    const [[sender], agent] = await Promise.all([
+      deps.db
+        .select(noticeRunColumns)
+        .from(schema.agentRuns)
+        .where(and(eq(schema.agentRuns.orgId, run.orgId), eq(schema.agentRuns.id, trigger.runId))),
+      getAgentCached(deps.db, run.orgId, run.agentId),
+    ]);
     if (!sender || sender.background || !agent) return;
     // Its mention of the same agent failing again in the stretch is written, not woken for: a run that names it
     // each time would wake itself each time.
@@ -1387,7 +1406,7 @@ const handedOffRun = async (db: Database, run: AgentRun) => {
 };
 
 /** The `refs` of the `kind` notices `run`'s agent got in its stretch (ADR 0089), in its conversation. */
-async function stretchNoticeRefs(db: Database, run: AgentRun, kind: NoticeKind) {
+async function stretchNoticeRefs(db: Database, run: NoticeRun, kind: NoticeKind) {
   const rows = await db
     .select({ refs: sql<Record<string, string> | null>`${schema.messages.meta}->'notice'->'refs'` })
     .from(schema.messages)
@@ -1410,7 +1429,7 @@ async function stretchNoticeRefs(db: Database, run: AgentRun, kind: NoticeKind) 
  */
 export async function tellWakeSkipped(
   deps: { db: Database; pubsub?: PubSub },
-  run: AgentRun,
+  run: NoticeRun,
   messageId: string,
   skipped: { handle: string; why: string }[],
   reason: "audience" | "callable",
@@ -1465,23 +1484,25 @@ export async function reportDroppedMentions(
     }
     const audience = dropped.filter((d) => d.reason === "audience");
     if (audience.length === 0 || !message.agentRunId) return;
-    const [sender] = await deps.db
-      .select()
-      .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId)));
-    if (!sender || sender.background) return;
-    const rows = await deps.db
-      .select()
-      .from(schema.agents)
-      .where(
-        and(
-          eq(schema.agents.orgId, message.orgId),
-          inArray(
-            schema.agents.id,
-            audience.map((d) => d.agentId),
+    const [[sender], rows] = await Promise.all([
+      deps.db
+        .select(noticeRunColumns)
+        .from(schema.agentRuns)
+        .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId))),
+      deps.db
+        .select({ handle: schema.agents.handle })
+        .from(schema.agents)
+        .where(
+          and(
+            eq(schema.agents.orgId, message.orgId),
+            inArray(
+              schema.agents.id,
+              audience.map((d) => d.agentId),
+            ),
           ),
         ),
-      );
+    ]);
+    if (!sender || sender.background) return;
     await tellWakeSkipped(
       deps,
       sender,
