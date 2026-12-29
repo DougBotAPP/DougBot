@@ -196,6 +196,19 @@ interface PromptInput {
   lanes?: LodiLane[];
   /** What this run has of a computer (`seatState`); absent, none. */
   computer?: SeatState;
+  /** Bound CLI sessions drop `# The team now` and `# The clients' posts now` in `leanSystem`: skip their DB reads. */
+  skipLiveSnapshot?: boolean;
+}
+
+/**
+ * The right hand's prompt split into its static standing instructions (placed in `system[2]` and `standingPrompt`) and
+ * its volatile live/per-speaker sections (`# Who you talk to`, `# The team now`, `# The clients' posts now`,
+ * `# Not set up yet`, live reminders, person's computers, Doug Central, `# Where you are`) placed after the cached
+ * prefix so budget ticks, reminders or speaker changes never invalidate the prompt cache or restart CLI sessions.
+ */
+export interface RightHandPromptParts {
+  standing: string;
+  turn: string[];
 }
 
 /**
@@ -204,9 +217,16 @@ interface PromptInput {
  * snapshot is what this person may see), and the rules of its cards.
  */
 export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Promise<string> {
+  const { standing, turn } = await rightHandPromptParts(deps, input);
+  return [standing, ...turn].filter(Boolean).join("\n\n");
+}
+
+/** `rightHandPrompt` split into static `standing` instructions and volatile `turn` sections. */
+export async function rightHandPromptParts(deps: PromptDeps, input: PromptInput): Promise<RightHandPromptParts> {
   const { db } = deps;
   const { orgId, agent, personId } = input;
   const inDm = input.inDm && personId !== null;
+  const skipLive = input.skipLiveSnapshot === true;
   const membership = personId ? await getMembership(db, personId, orgId) : null;
   const [person, personal, [settings]] = await Promise.all([
     personId
@@ -245,8 +265,11 @@ export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Pro
   const [laneBlocks, snapshot] = await Promise.all([
     inDm ? lodiPromptBlocks(db, { orgId, agentId: agent.id, personId }, input.lanes) : [],
     personId
-      ? workspaceSnapshot(deps, { ...input, personId }, membership, personal, dougRole)
-      : [await clientsPosts(db, orgId, null), AI_PLAN_ANSWER],
+      ? workspaceSnapshot(deps, { ...input, personId }, membership, personal, dougRole, skipLive)
+      : {
+          standing: [AI_PLAN_ANSWER],
+          turn: [skipLive ? "" : await clientsPosts(db, orgId, null)],
+        },
   ]);
   // Changes that are always a card someone reads first, named once the catalog has them. Loaded here: the catalog
   // imports what builds a run's context, which imports this file.
@@ -271,24 +294,14 @@ export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Pro
 
   // Only a run with no computer hands on the work that needs one (`RIGHT_HAND_COMPUTER` says what it has).
   const noComputer = (input.computer ?? "none") === "none" ? " or needs a computer" : "";
-  return [
+  const standing = [
     personal
       ? `You are ${agent.name} (@${agent.handle}), this person's right hand in their personal workspace: the one agent they talk to about their agents. Status: team_status. A question for one of their agents: ask_agent. Assign substantive work with create_issue (starts a task conversation), small work with tell_agent. Use follow_up if slow. Delegate once, results return here. You also set up and change their agents and the workspace with them. Do small web, file and app tasks yourself. Work that is an agent's job${noComputer}: hand it on, or propose an agent. In this workspace the app calls channels "group conversations": use those words with them.`
       : `You are ${agent.name} (@${agent.handle}), this workspace's assistant: the team's right hand and the one agent people talk to. Status: team_status. A question for a teammate: ask_agent. Assign substantive work with create_issue (starts a task conversation), small work with tell_agent. Use follow_up if slow. Delegate once, results return here. You also set up and change the team and the workspace with them. Do small web, file and app tasks yourself. Work that is a teammate's job${noComputer}: hand it on, or propose an agent.`,
     dougRole
       ? `# Your role in this workspace\nThe workspace chose the Doug team: besides being its right hand, you are its operations manager, as below. Where these lines and the rest of this block differ, the rest of this block wins.\n\n${dougRole}`
       : "",
-    !personId
-      ? NOBODY_BEHIND
-      : [
-          "# Who you talk to",
-          `${name}${owner ? (personal ? ", whose workspace this is" : ", an owner of this workspace") : ""}${roleNames.length ? ` (roles: ${roleNames.join(", ")})` : ""}. You act with their permissions, never more.`,
-          may.length ? `They may: ${may.join("; ")}.` : "",
-          mayNot.length ? `They can't: ${mayNot.join("; ")}. Still make the card.` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-    ...snapshot,
+    ...snapshot.standing,
     [
       "# Your cards",
       "- A change they asked for and may make applies at once with Undo, unless this turn read outside content. Any other waits on its card, for whoever may decide it. Say it is done only when the tool does.",
@@ -313,8 +326,24 @@ export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Pro
     ].join("\n"),
     // Its defaults in every workspace (docs/adr/doug-0041-doug-defaults.md), never the workspace's to switch off.
     RIGHT_HAND_RESOLVE,
-    ...laneBlocks,
     rightHandTools(input.computer ?? "none"),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const turn = [
+    !personId
+      ? NOBODY_BEHIND
+      : [
+          "# Who you talk to",
+          `${name}${owner ? (personal ? ", whose workspace this is" : ", an owner of this workspace") : ""}${roleNames.length ? ` (roles: ${roleNames.join(", ")})` : ""}. You act with their permissions, never more.`,
+          may.length ? `They may: ${may.join("; ")}.` : "",
+          mayNot.length ? `They can't: ${mayNot.join("; ")}. Still make the card.` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+    ...snapshot.turn,
+    ...laneBlocks,
     inDm ? ownComputersLine(own) : "",
     // Someone who runs their workspaces from Doug Central (docs/adr/doug-0212-doug-central.md): how to answer them here.
     inDm && dougCentralPrefsOf(person[0]?.dougCentral).enabled ? DOUG_CENTRAL_PROMPT : "",
@@ -323,9 +352,9 @@ export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Pro
       : inDm
         ? "# Where you are\nYour private conversation with this person: answer every message. Nobody else reads it."
         : "# Where you are\nA channel others read, where you were called by name or the message came to you as one of its members: answer briefly, and pass when it is another agent's job. Never paste budgets or other agents' apps here, and offer to set things up in your DM with this person.",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  ].filter(Boolean);
+
+  return { standing, turn };
 }
 
 const clientsPosts = (db: Database, orgId: string, personId: string | null) =>
@@ -339,7 +368,8 @@ async function workspaceSnapshot(
   membership: Membership | null,
   personal: boolean,
   dougRole: string,
-) {
+  skipLive: boolean,
+): Promise<{ standing: string[]; turn: string[] }> {
   const { db } = deps;
   const { orgId, agent, personId } = input;
   const owner = membership?.role === "owner";
@@ -388,7 +418,7 @@ async function workspaceSnapshot(
   const brandWaits = dougRole !== "" && can(membership, "manage_agents") && (await brandMissing(db, orgId));
   const seen = team.filter((a) => seesAgentDetails(a, personId, membership));
   // The plan each agent thinks with, by its account's name: a card names accounts that exist (inspect_ai has the rest).
-  const accountIds = [...new Set(seen.flatMap((a) => (a.brainAccountId ? [a.brainAccountId] : [])))];
+  const accountIds = skipLive ? [] : [...new Set(seen.flatMap((a) => (a.brainAccountId ? [a.brainAccountId] : [])))];
   const accountRows = accountIds.length
     ? await db
         .select({
@@ -537,29 +567,33 @@ async function workspaceSnapshot(
       : [...firstThings, ...laterThings, ...teamThings];
 
   // The clients' posts it manages (ADR 9001 §12), only where the approval portal's cards are tasks here.
-  const posts = await clientsPosts(db, orgId, personId);
+  const posts = skipLive ? "" : await clientsPosts(db, orgId, personId);
+  const teamNow = skipLive
+    ? ""
+    : [
+        personal ? "# Their agents now" : "# The team now",
+        agentLines.length ? agentLines.join("\n") : "No agents yet besides you.",
+        hidden > 0 ? `(${hidden} more agent${hidden > 1 ? "s" : ""} this person can't see.)` : "",
+        `People: ${people
+          .slice(0, SNAPSHOT_MAX)
+          .map((p) => `${p.name}${p.handle ? ` (@${p.handle})` : ""}${p.role === "owner" ? ", owner" : ""}`)
+          .join("; ")}.`,
+        named.length
+          ? `${input.inDm ? "Channels they see" : "Public channels"}: ${named.map((c) => `#${c.name} (${seats.filter((s) => s.channelId === c.id).length} members)`).join(", ")}.`
+          : "",
+        apps.length && input.inDm ? `Apps connected: ${apps.map((a) => a.label).join(", ")}.` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-  return [
-    [
-      personal ? "# Their agents now" : "# The team now",
-      agentLines.length ? agentLines.join("\n") : "No agents yet besides you.",
-      hidden > 0 ? `(${hidden} more agent${hidden > 1 ? "s" : ""} this person can't see.)` : "",
-      `People: ${people
-        .slice(0, SNAPSHOT_MAX)
-        .map((p) => `${p.name}${p.handle ? ` (@${p.handle})` : ""}${p.role === "owner" ? ", owner" : ""}`)
-        .join("; ")}.`,
-      named.length
-        ? `${input.inDm ? "Channels they see" : "Public channels"}: ${named.map((c) => `#${c.name} (${seats.filter((s) => s.channelId === c.id).length} members)`).join(", ")}.`
+  return {
+    standing: [input.inDm ? (personal ? PERSONAL_INTERVIEW : TEAM_INTERVIEW) : "", AI_PLAN_ANSWER],
+    turn: [
+      teamNow,
+      posts,
+      checklist.length
+        ? `# Not set up yet\nRaise only the first that fits, once what they asked is done, one per turn:\n${checklist.map((l) => `- ${l}`).join("\n")}`
         : "",
-      apps.length && input.inDm ? `Apps connected: ${apps.map((a) => a.label).join(", ")}.` : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    posts,
-    checklist.length
-      ? `# Not set up yet\nRaise only the first that fits, once what they asked is done, one per turn:\n${checklist.map((l) => `- ${l}`).join("\n")}`
-      : "",
-    input.inDm ? (personal ? PERSONAL_INTERVIEW : TEAM_INTERVIEW) : "",
-    AI_PLAN_ANSWER,
-  ];
+    ],
+  };
 }

@@ -535,6 +535,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
   if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
+  if (tool.name && WHATSAPP_TOOLS.has(tool.name) && !tool.connectionId) return WHATSAPP_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
   if (tool.name && STRATEGY_TOOLS.has(tool.name) && !tool.connectionId) return STRATEGY_GROUP;
   if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return LOCAL_APPS_GROUP;
@@ -710,6 +711,29 @@ export const CRM_TOOLS: ReadonlySet<string> = new Set([
 const CRM_GROUP = "crm";
 
 /**
+ * Workspace WhatsApp number tools (`whatsapp/tools.ts`, docs/adr/doug-0001-whatsapp-numbers.md): 14 empty-scope tools
+ * (~13.7 KB of schemas) whose availability is gated per speaker/number. Grouping them keeps them out of the core
+ * always-loaded prefix and prevents cross-speaker token-#0 prompt-cache invalidation.
+ */
+export const WHATSAPP_TOOLS: ReadonlySet<string> = new Set([
+  "whatsapp_conversations",
+  "whatsapp_read",
+  "whatsapp_search",
+  "whatsapp_ad_leads",
+  "whatsapp_open_file",
+  "whatsapp_suggest",
+  "whatsapp_group_info",
+  "whatsapp_agent",
+  "whatsapp_send",
+  "whatsapp_send_poll",
+  "whatsapp_link_me",
+  "whatsapp_contact_member",
+  "whatsapp_number_rules",
+  "whatsapp_group_rules",
+]);
+export const WHATSAPP_GROUP = "whatsapp";
+
+/**
  * Live files (ADR 0196 §6, ADR 0197): spreadsheets, presentations and canvases, and images onto a canvas. Under the
  * Drive's scopes, in a group of their own, so a run about a spreadsheet loads these and not every Drive tool (and the
  * other way round).
@@ -857,6 +881,7 @@ const GROUP_LABELS: Record<string, string> = {
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
+  [WHATSAPP_GROUP]: "WhatsApp (workspace numbers: conversations, messages, polls, files, ad leads, suggestions, rules)",
   calendar: "Calendar",
   schedule: "Schedule, reminders, one-off tasks (a message at a set time) and routines",
   wiki: "Organization wiki (writing)",

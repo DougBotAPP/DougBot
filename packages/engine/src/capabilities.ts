@@ -2,7 +2,6 @@ import { UNDOABLE_TOOLS } from "./agent-actions";
 import { listedByName } from "./cli-session/tool-catalog";
 import { productHelpGuidance } from "./product-help";
 import {
-  type DirectoryRole,
   deferrableGroups,
   directoryRole,
   isCore,
@@ -15,16 +14,19 @@ import {
   promptGroupLabel,
   shortGroupLabel,
   turnMeans,
+  WHATSAPP_GROUP,
+  WHATSAPP_TOOLS,
   withoutDirectories,
 } from "./tools/directory";
 import { isSensitive } from "./tools/gateway";
 import type { ToolDefinition } from "./tools/types";
 
 /**
- * The connected apps of a CLI session's text, by name alone. A listing goes cold after an hour and is waited for 40 ms,
- * so what it says (names, counts, "didn't load just now") changed from one conversation to the next: the provider's
- * cache then wrote the agent's whole text again, one conversation in five in production (doug-0068 addendum
- * 2026-12-24 (2)). `tool_search` waits for the app it names, lists its tools and says when its server doesn't answer.
+ * Connected apps in the prompt, by name alone (both CLI sessions and API runs). A listing goes cold after an hour and
+ * is waited for 40 ms, so what it says (names, counts, "didn't load just now") changed from one conversation to the
+ * next: the provider's cache then wrote the agent's whole text again, one conversation in five in production (doug-0068
+ * addendum 2026-12-24 (2)). `tool_search` / `find_tools` waits for the app it names, lists its tools and says when its
+ * server doesn't answer.
  */
 const appsLine = (apps: string[]) => `- Connected apps: ${apps.join(", ")}`;
 
@@ -49,11 +51,13 @@ const GROUPS: Record<string, string> = {
   // Live files' tools (ADR 0196 §6): under the Drive's scopes, named apart (`LIVE_FILE_TOOLS`).
   [LIVE_FILES_GROUP]: "Spreadsheets, presentations and canvases",
   [LOCAL_APPS_GROUP]: "Apps",
+  [WHATSAPP_GROUP]: "WhatsApp",
 };
 
 const groupOf = (tool: Pick<ToolDefinition, "scope"> & { name?: string; connectionId?: string | null }) => {
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LIVE_FILES_GROUP] as string;
   if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LOCAL_APPS_GROUP] as string;
+  if (tool.name && WHATSAPP_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[WHATSAPP_GROUP] as string;
   const prefix = tool.scope.split(":")[0] ?? "";
   if (Object.hasOwn(GROUPS, prefix)) return GROUPS[prefix] as string;
   if (prefix.startsWith("custom")) return "Organization tools";
@@ -143,23 +147,21 @@ export function describeCapabilities(
   } = {},
 ) {
   const compact = options.compact === true;
-  // The same apps whether their servers answered in time or not.
-  const apps = compact
-    ? [
-        ...new Set([
-          ...withoutDirectories(held).flatMap((t) => (t.connectionId ? [t.connectorLabel ?? groupOf(t)] : [])),
-          ...pending.flatMap((p) => (p.loading ? [p.label] : [])),
-          ...(options.personalApps ?? []),
-        ]),
-      ].sort()
-    : [];
-  if (compact) pending = pending.filter((p) => !p.loading);
+  // The same apps whether their servers answered in time or not (both CLI sessions and API runs).
+  const apps = [
+    ...new Set([
+      ...withoutDirectories(held).flatMap((t) => (t.connectionId ? [t.connectorLabel ?? groupOf(t)] : [])),
+      ...pending.flatMap((p) => (p.loading ? [p.label] : [])),
+      ...(options.personalApps ?? []),
+    ]),
+  ].sort();
+  pending = pending.filter((p) => !p.loading);
   if (options.answering || options.failureReport) {
     const tools = compact ? withoutDirectories(held) : held;
     const findTool = !compact ? tools.find((t) => t.name === ON_DEMAND_FIND) : undefined;
     const onDemand = findTool ? directoryRole(findTool as ToolDefinition) : undefined;
     const lines = ["# What you can do"];
-    if (tools.length === 0) {
+    if (tools.length === 0 && apps.length === 0) {
       lines.push("You only write messages in this chat: you have no tools.");
     } else {
       lines.push(
@@ -170,29 +172,19 @@ export function describeCapabilities(
             : "Use the tools listed to you when needed.",
       );
       if (options.failureReport) {
-        const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => t.name);
+        const approval = tools.filter((t) => !t.connectionId && isSensitive(t)).map((t) => t.name);
         if (apps.length) approval.push("apps' tools taking `why`");
         if (approval.length) lines.push(`Need a person's approval: ${approval.join(", ")}.`);
         lines.push(
           "Report network errors as given. Never ask for secrets in chat. Check available Vault entries before requesting credentials.",
         );
       } else if (onDemand && !onDemand.every && tools.length > 2) {
-        const more = deferrableGroups(onDemand.tools, true).map(
-          (g) => `${shortGroupLabel(g.label)} (${g.tools.length})`,
-        );
+        const more = deferrableGroups(
+          onDemand.tools.filter((t) => !t.connectionId),
+          true,
+        ).map((g) => `${shortGroupLabel(g.label)} (${g.tools.length})`);
         if (more.length > 0) lines.push(`- On demand: ${more.join(", ")}.`);
       }
-      const connectors = new Map<string, { label: string; count: number }>();
-      for (const t of tools) {
-        if (!t.connectionId || compact) continue;
-        const entry = connectors.get(t.connectionId) ?? { label: t.connectorLabel ?? groupOf(t), count: 0 };
-        const d = directoryRole(t as ToolDefinition);
-        // The find/use pair describes the same complete list for this connection.
-        entry.count = d?.tools.length ?? entry.count + 1;
-        connectors.set(t.connectionId, entry);
-      }
-      for (const c of connectors.values())
-        lines.push(`- Connected app: ${c.label} (${c.count} ${c.count === 1 ? "tool" : "tools"})`);
     }
     if (apps.length > 0) lines.push(appsLine(apps));
     if (pending.length > 0) {
@@ -211,7 +203,7 @@ export function describeCapabilities(
   const q = (name: string) => (compact ? name : `\`${name}\``);
   const lines = ["# What you can do"];
   let means: string[] = [];
-  if (tools.length === 0) {
+  if (tools.length === 0 && apps.length === 0) {
     lines.push(
       "You only write messages in this chat: you have no tools and you don't act outside this conversation (files, code, external systems).",
     );
@@ -232,25 +224,11 @@ export function describeCapabilities(
     // The approval and Undo lines below already list these tools by name. On a
     // CLI, say each there instead of repeating it under its scope as well.
     const undoable = tools.filter((t) => UNDOABLE_TOOLS.has(t.name) && !isSensitive(t)).map((t) => q(t.name));
-    const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => q(t.name));
+    const approval = tools.filter((t) => !t.connectionId && isSensitive(t)).map((t) => q(t.name));
     const namedByPolicy = compact ? new Set([...undoable, ...approval]) : null;
-    // A connector's tools carry their own descriptions: here one line per connector, by name only,
-    // and a big one (a directory, tools/directory.ts) says how to find its tools instead of listing them.
-    const connectors = new Map<string, { label: string; names: string[]; directory: DirectoryRole | null }>();
     for (const t of [...tools].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (t.connectionId) {
-        if (compact) continue;
-        const entry = connectors.get(t.connectionId) ?? {
-          label: t.connectorLabel ?? groupOf(t),
-          names: [],
-          directory: null,
-        };
-        const role = directoryRole(t as ToolDefinition);
-        if (role) entry.directory = role;
-        else entry.names.push(q(t.name));
-        connectors.set(t.connectionId, entry);
-        continue;
-      }
+      // Connected apps are named once in `appsLine(apps)` so warm and cold listings keep the prompt byte-identical.
+      if (t.connectionId) continue;
       // Tools on demand (ADR 0043): their directory gets a line of its own below.
       if (onDemand && (t.name === ON_DEMAND_FIND || t.name === ON_DEMAND_USE)) continue;
       const group = groupOf(t);
@@ -268,14 +246,6 @@ export function describeCapabilities(
     if (core.length > 0) lines.push(`- Your tools for: ${core.join(", ")}`);
     for (const [group, items] of groups)
       if (!coreGroups.has(group) && items.length > 0) lines.push(`- ${group}: ${items.join(", ")}`);
-    for (const c of connectors.values()) {
-      const d = c.directory;
-      lines.push(
-        d
-          ? `- ${c.label} (${d.tools.length} tools): find the one you need with \`${d.prefix}_find_tools\`, then run it with \`${d.prefix}_use_tool\`.`
-          : `- ${c.label}: ${c.names.join(", ")}`,
-      );
-    }
     if (apps.length > 0) lines.push(appsLine(apps));
     const webVersion = noComputer
       ? "."
@@ -290,17 +260,20 @@ export function describeCapabilities(
         `- Search all your tools by what you need with \`${ON_DEMAND_FIND}\` (and run any of them with \`${ON_DEMAND_USE}\`). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
       );
     } else if (onDemand) {
-      const more = deferrableGroups(onDemand.tools, true).map(
-        (g) => `${promptGroupLabel(g.label)} (${g.tools.length})`,
-      );
+      const more = deferrableGroups(
+        onDemand.tools.filter((t) => !t.connectionId),
+        true,
+      ).map((g) => `${promptGroupLabel(g.label)} (${g.tools.length})`);
       lines.push(
-        `- On demand: ${more.join(", ")}. Find the one you need with \`${ON_DEMAND_FIND}\` and run it with \`${ON_DEMAND_USE}\` (also any tool named here that isn't in your tool list). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
+        more.length > 0
+          ? `- On demand: ${more.join(", ")}. Find the one you need with \`${ON_DEMAND_FIND}\` and run it with \`${ON_DEMAND_USE}\` (also any tool named here that isn't in your tool list). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`
+          : `- Find tools you need with \`${ON_DEMAND_FIND}\` and run them with \`${ON_DEMAND_USE}\` (also any tool named here that isn't in your tool list). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
       );
     }
-    // What the guidance below is about: every tool the run can reach, loaded or on demand.
-    const names = new Set([...tools, ...(onDemand?.tools ?? [])].map((t) => t.name));
+    // What the guidance below is about: every built-in tool the run can reach, loaded or on demand.
+    const names = new Set([...tools, ...(onDemand?.tools ?? [])].filter((t) => !t.connectionId).map((t) => t.name));
     // A section on how to use a group comes with the group itself, not while it is on demand (token-trim B4).
-    const loaded = new Set(tools.map((t) => t.name));
+    const loaded = new Set(tools.filter((t) => !t.connectionId).map((t) => t.name));
     if (!compact) means = turnMeans(names);
     lines.push(...toolGuidance(names, loaded, noComputer, compact));
     if (compact && names.has("analyze_reference_video"))
@@ -313,11 +286,6 @@ export function describeCapabilities(
           ? `Done at once, no approval (Undo under your reply for a few minutes): ${undoable.join(", ")}.`
           : `Done right away, no approval (the person sees each change under your reply with Undo for a few minutes): ${undoable.join(", ")}.`,
       );
-    }
-    // A big connector's approvals are marked by its search ("asks a person's approval"), not named one by one.
-    for (const c of connectors.values()) {
-      const n = c.directory ? c.directory.tools.filter((t) => isSensitive(t)).length : 0;
-      if (n > 0) approval.push(`${n} ${c.label} tools (its search marks them)`);
     }
     if (apps.length > 0) approval.push("apps' tools taking `why`");
     if (approval.length > 0) {

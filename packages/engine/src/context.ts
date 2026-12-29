@@ -125,7 +125,7 @@ import {
 import { linePrompt } from "./reporting";
 import { isRightHand } from "./right-hand";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
-import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
+import { rightHandPromptParts, rightHandTools } from "./right-hand-prompt";
 import { rightHandRondaBrief, specialistRondaBrief } from "./right-hand-ronda";
 import { seatState } from "./right-hand-seats";
 import { isRondaTarget, RONDA_EVENT, type RondaSources, rondaEventText } from "./ronda-changes";
@@ -1623,7 +1623,7 @@ export async function buildRunContext(
     ),
     isRightHand(agent) && requester ? lostAskedAfter(db, run.orgId, requester, trigger.body) : Promise.resolve([]),
     computer && (requester || (isRightHand(agent) && isComputerBrain(agent.brain)))
-      ? rightHandPrompt(
+      ? rightHandPromptParts(
           { db, ai: options.ai, workspaceComputer: options.workspaceComputer },
           {
             orgId: run.orgId,
@@ -1631,6 +1631,7 @@ export async function buildRunContext(
             personId: requester ?? null,
             inDm: channel.kind === "dm",
             computer,
+            skipLiveSnapshot: agent.cliSession === true && isComputerBrain(agent.brain),
           },
         )
       : Promise.resolve(null),
@@ -1648,7 +1649,7 @@ export async function buildRunContext(
   const dougRole = houseInstructions(DOUG_RIGHT_HAND);
   const houseMaterialHere =
     Boolean(agent.houseTemplate) ||
-    (rightHand !== null && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))) ||
+    (rightHand !== null && dougRole !== "" && rightHand.standing.includes(dougRole.slice(0, 200))) ||
     (options.skills ?? []).some((s) => Boolean(s.houseSkill));
   // Without the house's texts the agent is told what it is without, so nothing else passes for it
   // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
@@ -1771,7 +1772,7 @@ export async function buildRunContext(
         ? // A right hand that was an agent of the team before (ADR 0137 addendum, DougBot: the team's own agent made the
           // right hand keeps what it was told): its own instructions follow the product's block, never replace it.
           [
-            rightHand,
+            rightHand.standing,
             told.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(told.instructions.trim())}` : "",
             WHO_GIVES_WORK,
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
@@ -1807,11 +1808,21 @@ export async function buildRunContext(
             .filter(Boolean)
             .join("\n\n"),
     },
+    // Static own skills precede dynamic capabilities and requester-dependent team visibility so prefix caches keep them.
+    ...(skillsBlock ? [skillsBlock] : []),
     ...(capBlock ? [capBlock] : []),
-    ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(teamBlock ? [teamBlock] : []),
-    ...(skillsBlock ? [skillsBlock] : []),
+    // Volatile right-hand live snapshot, speaker permissions, reminders and place: excluded from `system[2]` and
+    // `standingPrompt`, read after the cached prefix in `# This turn` on API brains (`apiSplit`) while computer brains
+    // still receive them in their system/opening pipeline. Kept as a single block so its trailing `# Where you are`
+    // note never shadows the canonical `{ turn: true }` `# Where you are` block below.
+    ...(rightHand && rightHand.turn.length > 0
+      ? (() => {
+          const text = rightHand.turn.join("\n\n");
+          return [{ text, apiSplit: { system: "", notes: text } } satisfies ContextBlock];
+        })()
+      : []),
     ...(recentActions.length > 0
       ? [
           {
@@ -1902,8 +1913,9 @@ export async function buildRunContext(
       : []),
     ...(whatsappRoutine ? [{ conversation: true as const, text: whatsappRoutine }] : []),
     // Per turn from here on: a computer brain reads these in "# This turn" (`thisTurnText`).
-    // Team memory is volatile across turns; keeping it as a turn block prevents prompt-cache invalidation (doug-0093).
+    // Team memory and live meetings are volatile across turns; keeping them as turn blocks prevents prompt-cache invalidation (doug-0093).
     ...(teamMemory ? [{ turn: true, found: true, text: teamMemory }] : []),
+    ...(activeMeetingLine ? [{ turn: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // The local time (the person's, or the routine's zone).
     {
       turn: true,
@@ -2034,10 +2046,10 @@ export async function buildRunContext(
       : []),
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
-  // with settings (the agent's, what it can do, its team, its own skills); what follows changes from run to run. The
+  // with settings (the agent's, its own skills, what it can do, its team); what follows changes from run to run. The
   // skills the request matched are read after the trigger by the model brain (`apiSplit`): without skills of its own
   // its skills block isn't in its system, and the breakpoint stays on the block before.
-  const settled = (ownSkills.length > 0 ? skillsBlock : null) ?? teamBlock ?? capBlock ?? system[2];
+  const settled = teamBlock ?? capBlock ?? (ownSkills.length > 0 ? skillsBlock : null) ?? system[2];
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
