@@ -27,7 +27,7 @@ import { pairedHomes } from "../control/store";
 import { type PairTools, pairTools, toolsFound } from "../control/this-mac";
 import { useLocalServer, useOpenPrefs, usePending } from "../hooks";
 import { MacPortrait, OrgTile, Spinner } from "../ui/bits";
-import { MacPermissionCard, needsPrepare, useMacGrants } from "../ui/permissions";
+import { cachedAppInfo, MacPermissionCard, needsPrepare, useMacGrants } from "../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../ui/settings";
 import { InternetCardFor } from "./InternetRow";
 import { PeoplePicker } from "./prefs/ThisMac";
@@ -616,8 +616,7 @@ export function PermissionAskSheet({ onClose, resumed }: { onClose: () => void; 
     [],
   );
   useEffect(() => {
-    void host
-      .appInfo()
+    void cachedAppInfo(host)
       .then((info) => {
         if (alive.current) setSystem(info.system ?? null);
       })
@@ -634,14 +633,23 @@ export function PermissionAskSheet({ onClose, resumed }: { onClose: () => void; 
       });
   }, [host, resumed]);
   useEffect(() => {
+    let checking = false;
     const clear = (a: PermissionAsk) =>
       store.request(a.homeId, { type: "permission.clear", permission: a.need.permission }).catch(() => {});
     const check = () => {
-      for (const a of permissionAsks(pairedHomes(store.getSnapshot()))) {
-        void permissionOn(host, a.need.permission)
-          .then((on) => (on ? clear(a) : undefined))
-          .catch(() => {});
-      }
+      if (!alive.current || checking) return;
+      const list = permissionAsks(pairedHomes(store.getSnapshot()));
+      if (list.length === 0) return;
+      checking = true;
+      void Promise.all(
+        list.map((a) =>
+          permissionOn(host, a.need.permission)
+            .then((on) => (alive.current && on ? clear(a) : undefined))
+            .catch(() => {}),
+        ),
+      ).finally(() => {
+        checking = false;
+      });
     };
     check();
     window.addEventListener("focus", check);

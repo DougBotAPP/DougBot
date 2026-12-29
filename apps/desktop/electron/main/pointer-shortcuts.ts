@@ -142,11 +142,15 @@ export class PointerShortcuts {
       contents.setIgnoreMenuShortcuts(true);
       this.editorTarget = target;
       this.detach = () => {
-        focused.off("blur", stop);
-        focused.off("closed", stop);
-        contents.off("did-start-loading", stop);
-        contents.off("render-process-gone", stop);
-        if (!contents.isDestroyed()) contents.setIgnoreMenuShortcuts(false);
+        if (!focused.isDestroyed?.()) {
+          focused.off("blur", stop);
+          focused.off("closed", stop);
+        }
+        if (!contents.isDestroyed?.()) {
+          contents.off("did-start-loading", stop);
+          contents.off("render-process-gone", stop);
+          contents.setIgnoreMenuShortcuts(false);
+        }
       };
     }
     this.releaseCandidate();

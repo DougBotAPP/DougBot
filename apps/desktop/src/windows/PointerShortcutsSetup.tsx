@@ -1,5 +1,5 @@
 import { Button, Icon } from "@dougbot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type PointerShortcutKind,
@@ -22,6 +22,7 @@ export function PointerShortcutsSetup({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<PointerShortcutKind | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const showLoadError = useEffectEvent(() => toast(t("desktop.common.error"), "alert"));
   useEffect(() => {
     let live = true;
     host
@@ -30,12 +31,12 @@ export function PointerShortcutsSetup({ onClose }: { onClose: () => void }) {
         if (live) setSettings(value);
       })
       .catch(() => {
-        if (live) toast(t("desktop.common.error"), "alert");
+        if (live) showLoadError();
       });
     return () => {
       live = false;
     };
-  }, [host, t, toast]);
+  }, [host]);
 
   const pointKey = settings?.accelerator ?? SHORTCUT_POINT;
   const quickKey = settings?.quickAccelerator ?? SHORTCUT_QUICK;

@@ -1,6 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { Button, Dialog, DialogFooter, Input, Select, Switch } from "@dougbot/ui";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { BROWSER_NOTIFY_PREF } from "../../control/browser";
@@ -19,6 +19,9 @@ import { useToast } from "../../ui/Toast";
 import { DougCommandRow } from "./DougCommandRow";
 import { PointerShortcutRow } from "./PointerShortcutRow";
 import { ThisMacCards } from "./ThisMac";
+
+const LOCALE_OPTIONS = locales.map((l) => ({ value: l.code, label: l.label }));
+const MemoDougCommandRow = memo(DougCommandRow);
 
 export function General() {
   const { t, i18n } = useTranslation();
@@ -46,19 +49,34 @@ export function General() {
   // On by default on a Mac (the window only exists while it's on).
   const [notch, setNotch] = usePref(NOTCH_PREF, notchDefault(host.platform));
   const [spot, setSpot] = usePref<IslandSpot>(ISLAND_SPOT_PREF, "bar");
-  // The choice only means something on a screen without a notch; read again when a screen may have changed.
+  // The choice only means something on a screen without a notch; update when displays change instead of polling on focus.
   const [island, setIsland] = useState(false);
   useEffect(() => {
     if (!mac) return;
+    let live = true;
     const ask = () =>
       void host
         .notchInfo()
-        .then((info) => setIsland(info?.mode === "island"))
+        .then((info) => {
+          if (live) setIsland(info?.mode === "island");
+        })
         .catch(() => {});
     ask();
-    window.addEventListener("focus", ask);
-    return () => window.removeEventListener("focus", ask);
+    const unlisten = host.onNotchScreen?.(ask);
+    return () => {
+      live = false;
+      unlisten?.();
+    };
   }, [host, mac]);
+  const islandSpotOptions = useMemo<Array<{ value: IslandSpot; label: string }>>(
+    () => [
+      { value: "bar", label: t("desktop.prefs.general.islandSpotBar") },
+      { value: "below", label: t("desktop.prefs.general.islandSpotBelow") },
+      { value: "left", label: t("desktop.prefs.general.islandSpotLeft") },
+      { value: "right", label: t("desktop.prefs.general.islandSpotRight") },
+    ],
+    [t],
+  );
   const [menuBar, setMenuBar] = usePref<boolean | null>(MENU_BAR_PREF, null);
   const [language, setLanguage] = usePref<AppLocale | "auto">(LOCALE_PREF, "auto");
   const [leaving, setLeaving] = useState<Home | null>(null);
@@ -276,7 +294,7 @@ export function General() {
                 setLanguage(v);
                 switchDesktopLocale(i18n, v, host.platform);
               }}
-              options={locales.map((l) => ({ value: l.code, label: l.label }))}
+              options={LOCALE_OPTIONS}
             />
           }
         />
@@ -324,7 +342,7 @@ export function General() {
           </>
         )}
         <PointerShortcutRow />
-        <DougCommandRow />
+        <MemoDougCommandRow />
         {mac && (
           <PrefRow
             title={t("desktop.prefs.general.menuBarTitle")}
@@ -416,12 +434,7 @@ export function General() {
                     toast(t("desktop.common.error"), "alert");
                   });
                 }}
-                options={[
-                  { value: "bar", label: t("desktop.prefs.general.islandSpotBar") },
-                  { value: "below", label: t("desktop.prefs.general.islandSpotBelow") },
-                  { value: "left", label: t("desktop.prefs.general.islandSpotLeft") },
-                  { value: "right", label: t("desktop.prefs.general.islandSpotRight") },
-                ]}
+                options={islandSpotOptions}
               />
             }
           />

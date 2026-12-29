@@ -169,7 +169,8 @@ export function stageOnMac(native: NativeUpdater, waitMs: number = STAGE_WAIT_MS
  * install failed, opens again on the version it has: never a window that says "Reopening…" with nothing behind it.
  */
 export function quitForInstall(
-  autoUpdater: Pick<UpdaterModule["autoUpdater"], "on" | "quitAndInstall">,
+  autoUpdater: Pick<UpdaterModule["autoUpdater"], "on" | "quitAndInstall"> &
+    Partial<Pick<UpdaterModule["autoUpdater"], "removeListener">>,
   waitMs: number = LEAVE_WAIT_MS,
 ): void {
   let failed = false;
@@ -177,6 +178,7 @@ export function quitForInstall(
     if (failed) return;
     failed = true;
     clearTimeout(timer);
+    autoUpdater.removeListener?.("error", fail);
     logLine(`update: the install failed, opening again as it was: ${reason(why)}`);
     reopenAsWas();
   };
@@ -230,12 +232,15 @@ async function install(): Promise<boolean> {
   autoUpdater.on("download-progress", onProgress);
   try {
     // The check and the download are one task: Preferences shows Cancel from the click, and the check can take its 30 s.
+    let checkTimer: ReturnType<typeof setTimeout> | undefined;
     const found = await Promise.race([
       autoUpdater.checkForUpdates(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("the update check took too long")), CHECK_WAIT_MS),
-      ),
-    ]);
+      new Promise<never>((_, reject) => {
+        checkTimer = setTimeout(() => reject(new Error("the update check took too long")), CHECK_WAIT_MS);
+      }),
+    ]).finally(() => {
+      clearTimeout(checkTimer);
+    });
     if (cancelRequested) throw "cancelled";
     if (!found?.isUpdateAvailable) return false;
     await autoUpdater.downloadUpdate(token);

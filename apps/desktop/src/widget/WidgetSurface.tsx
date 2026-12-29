@@ -96,6 +96,7 @@ export function WidgetSurface() {
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
   const keepButtonRef = useRef<HTMLButtonElement | null>(null);
+  const menuFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resizeRef = useRef<{
     startX: number;
     startY: number;
@@ -105,6 +106,22 @@ export function WidgetSurface() {
     targetH: number;
     raf: number | null;
   } | null>(null);
+
+  useEffect(
+    () => () => {
+      if (menuFocusTimerRef.current !== null) {
+        clearTimeout(menuFocusTimerRef.current);
+        menuFocusTimerRef.current = null;
+      }
+      const activeResize = resizeRef.current;
+      if (activeResize && activeResize.raf !== null) {
+        cancelAnimationFrame(activeResize.raf);
+        activeResize.raf = null;
+      }
+      resizeRef.current = null;
+    },
+    [],
+  );
 
   // The question opens at the panel's foot, past what a small widget shows: it comes into sight with the safe answer
   // focused, or the press looks like it did nothing.
@@ -132,11 +149,14 @@ export function WidgetSurface() {
     };
   }, []);
 
+  const hasState = state !== null;
+  const theme = state?.theme;
+  const title = state?.title;
   useEffect(() => {
-    if (!state) return;
-    switchTheme(state.theme);
-    document.title = state.title || "Douggy Widget";
-  }, [state]);
+    if (!hasState) return;
+    if (theme) switchTheme(theme);
+    document.title = title || "Douggy Widget";
+  }, [hasState, theme, title]);
 
   useEffect(() => {
     if (!toast) return;
@@ -151,9 +171,9 @@ export function WidgetSurface() {
   }, [localNotice]);
 
   useEffect(() => {
-    if (panel === "manage") {
-      setTimeout(() => backButtonRef.current?.focus(), 0);
-    }
+    if (panel !== "manage") return;
+    const timer = setTimeout(() => backButtonRef.current?.focus(), 0);
+    return () => clearTimeout(timer);
   }, [panel]);
 
   useEffect(() => {
@@ -165,7 +185,11 @@ export function WidgetSurface() {
       }
       if (panel === "manage") {
         setPanel("none");
-        setTimeout(() => menuButtonRef.current?.focus(), 0);
+        if (menuFocusTimerRef.current !== null) clearTimeout(menuFocusTimerRef.current);
+        menuFocusTimerRef.current = setTimeout(() => {
+          menuFocusTimerRef.current = null;
+          menuButtonRef.current?.focus();
+        }, 0);
       }
     };
     window.addEventListener("keydown", onKey);

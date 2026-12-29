@@ -10,11 +10,21 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { openUrl } from "./external";
 import { hooks } from "./hooks";
-import { accessibilityTrusted, browseLocalNetwork, screenCaptureAllowed, systemVersion } from "./mac-native";
 import { APP_ID, appDataDir, homeDir, isMac } from "./paths";
 import * as servers from "./servers";
 
 const execFileAsync = promisify(execFile);
+
+let macNativePromise: Promise<typeof import("./mac-native")> | null = null;
+let macNativeLoaded: typeof import("./mac-native") | null = null;
+
+function loadMacNative(): Promise<typeof import("./mac-native")> {
+  macNativePromise ??= import("./mac-native").then((mod) => {
+    macNativeLoaded = mod;
+    return mod;
+  });
+  return macNativePromise;
+}
 
 /** The setup kept in the app's data folder while it is on screen: what the page sent, the time and the main window's page. */
 const FILE = "setup.json";
@@ -37,16 +47,38 @@ export interface Resume {
 
 const file = (): string => join(appDataDir(), FILE);
 
+/** Tracks whether `setup.json` exists for the active `appDataDir()` so window closes skip sync FS when absent. */
+let setupFilePath: string | null = null;
+let hasSetupFile: boolean | null = null;
+
+function setupPath(): string {
+  const next = file();
+  if (next !== setupFilePath) {
+    setupFilePath = next;
+    hasSetupFile = null;
+  }
+  return next;
+}
+
 function read(): Setup | null {
+  const path = setupPath();
+  if (hasSetupFile === false) return null;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file(), "utf8"));
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    hasSetupFile = true;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Setup) : null;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") hasSetupFile = false;
     return null;
   }
 }
 
-const forget = (): void => rmSync(file(), { force: true });
+function forget(): void {
+  const path = setupPath();
+  if (hasSetupFile === false) return;
+  rmSync(path, { force: true });
+  hasSetupFile = false;
+}
 
 const nowSecs = (): number => Math.floor(Date.now() / 1000);
 
@@ -82,7 +114,8 @@ export function resume(atLogin: boolean): Resume | null {
 /** Its window closed by hand: the setup ends with it (quitting never closes windows, so a kept setup survives that). */
 export function closed(label: string): void {
   const state = read();
-  const kept = state ? resumeOf(state, nowSecs())?.window : undefined;
+  if (!state) return;
+  const kept = resumeOf(state, nowSecs())?.window;
   if (kept === undefined || kept === label) forget();
 }
 
@@ -119,8 +152,10 @@ export function setupStateSet(state: unknown): void {
   else delete fields.page;
   const bytes = JSON.stringify(fields);
   if (Buffer.byteLength(bytes) > MAX_BYTES) throw "setup too large";
+  const path = setupPath();
   mkdirSync(appDataDir(), { recursive: true });
-  writeFileSync(file(), bytes);
+  writeFileSync(path, bytes);
+  hasSetupFile = true;
 }
 
 /** Whether the first of `files` that is there opens. */
@@ -137,25 +172,36 @@ export function opensFirst(files: readonly string[]): boolean {
   return false;
 }
 
+/** Full Disk Access requires Quit & Reopen on macOS, so cache the probe per `homeDir()`. */
+let diskAccessCache: { home: string; allowed: boolean } | null = null;
+
 /**
  * Full Disk Access has no prompt and no call that reads it. The privacy database opens only with it, and a refused
  * open is "operation not permitted", never a prompt: the user's copy, or the system's on an account without one yet.
  */
 export function diskAccess(): boolean {
   if (!isMac()) return true;
+  const home = homeDir();
+  if (diskAccessCache && diskAccessCache.home === home) return diskAccessCache.allowed;
   const tcc = join("Library", "Application Support", "com.apple.TCC", "TCC.db");
-  return opensFirst([join(homeDir(), tcc), join("/", tcc)]);
+  const allowed = opensFirst([join(home, tcc), join("/", tcc)]);
+  diskAccessCache = { home, allowed };
+  return allowed;
 }
 
-export const screenAccess = (): boolean => screenCaptureAllowed(false);
+export function screenAccess(): boolean | Promise<boolean> {
+  if (!isMac()) return true;
+  if (macNativeLoaded) return macNativeLoaded.screenCaptureAllowed(false);
+  return loadMacNative().then((mod) => mod.screenCaptureAllowed(false));
+}
 
 let screenAsked = false;
 
 export interface ScreenAskDeps {
-  allowed?: () => boolean;
+  allowed?: () => boolean | Promise<boolean>;
   asked?: { current: boolean };
   reset?: () => Promise<void> | void;
-  prompt?: () => boolean;
+  prompt?: () => boolean | Promise<boolean>;
   pane?: () => Promise<void> | void;
 }
 
@@ -164,8 +210,8 @@ export interface ScreenAskDeps {
  * ScreenCapture`) so macOS shows its own prompt cleanly; subsequent asks in the same run open System Settings' pane.
  */
 export async function screenAsk(deps: ScreenAskDeps = {}): Promise<boolean> {
-  const allowed = deps.allowed ?? (() => !isMac() || screenCaptureAllowed(false));
-  if (allowed()) return true;
+  const allowed = deps.allowed ?? (() => screenAccess());
+  if (await allowed()) return true;
   const asked = deps.asked ?? {
     get current() {
       return screenAsked;
@@ -180,7 +226,8 @@ export async function screenAsk(deps: ScreenAskDeps = {}): Promise<boolean> {
   }
   asked.current = true;
   await deps.reset?.();
-  return (deps.prompt ?? (() => screenCaptureAllowed(true)))();
+  const prompt = deps.prompt ?? (() => loadMacNative().then((mod) => mod.screenCaptureAllowed(true)));
+  return await prompt();
 }
 
 export async function screenRequest(): Promise<boolean> {
@@ -197,11 +244,33 @@ export async function screenRequest(): Promise<boolean> {
   });
 }
 
-export const accessibilityAccess = (): boolean => accessibilityTrusted();
-export { systemVersion };
+export function accessibilityAccess(): boolean | Promise<boolean> {
+  if (!isMac()) return true;
+  if (macNativeLoaded) return macNativeLoaded.accessibilityTrusted();
+  return loadMacNative().then((mod) => mod.accessibilityTrusted());
+}
+
+export function systemVersion(): string | null {
+  if (!isMac()) return null;
+  const getSystemVersion = (process as { getSystemVersion?: () => string }).getSystemVersion;
+  if (typeof getSystemVersion === "function") {
+    try {
+      const version = getSystemVersion.call(process).trim();
+      if (version) return version;
+    } catch {
+      // Fall back to mac-native once loaded.
+    }
+  }
+  if (macNativeLoaded) return macNativeLoaded.systemVersion();
+  void loadMacNative().catch(() => {});
+  return null;
+}
 
 /** Off the main thread's way: the browse stays open a moment. */
-export const askLocalNetwork = (): Promise<void> => browseLocalNetwork();
+export async function askLocalNetwork(): Promise<void> {
+  if (!isMac()) return;
+  await (await loadMacNative()).browseLocalNetwork();
+}
 
 /** System Settings › Privacy & Security on one pane. */
 export function paneUrl(pane: string): string | null {
