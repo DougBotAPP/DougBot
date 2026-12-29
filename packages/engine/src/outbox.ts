@@ -1,5 +1,5 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
-import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
@@ -529,7 +529,53 @@ export interface ProcessOptions extends ClaimOptions {
   onError?: (job: OutboxJob, error: unknown, outcome: "retry" | "failed") => void;
 }
 
-async function completeJobsBatch(db: Database, jobs: OutboxJob[], now = new Date()): Promise<void> {
+/** Maximum jobs completed in a single batched UPDATE statement. */
+const MAX_COMPLETE_BATCH = 64;
+
+/**
+ * Extends the leases of multiple running jobs in one fenced UPDATE, returning the `${id}:${attempts}` keys
+ * of the claims still held by this worker. Lost claims are omitted so callers stop renewing them.
+ */
+export async function renewLeasesBatch(
+  db: Database,
+  jobs: OutboxJob[],
+  leaseMs = DEFAULT_LEASE_MS,
+  now = new Date(),
+): Promise<Set<string>> {
+  if (jobs.length === 0) return new Set();
+  if (jobs.length === 1) {
+    const job = jobs[0] as OutboxJob;
+    const owned = await renewLease(db, job, leaseMs, now);
+    return owned ? new Set([`${job.id}:${job.attempts}`]) : new Set();
+  }
+  const lockedBy = jobs[0]?.lockedBy;
+  if (!lockedBy || jobs.some((j) => j.lockedBy !== lockedBy)) {
+    const renewed = await Promise.all(
+      jobs.map(async (j) => ((await renewLease(db, j, leaseMs, now)) ? `${j.id}:${j.attempts}` : null)),
+    );
+    return new Set(renewed.filter((k): k is string => k !== null));
+  }
+  const ids = `{${jobs.map((j) => j.id).join(",")}}`;
+  const attempts = `{${jobs.map((j) => j.attempts).join(",")}}`;
+  const until = new Date(now.getTime() + leaseMs).toISOString();
+  const rows = rowsOf<{ id: string; attempts: number }>(
+    await db.execute(sql`update ${outbox} o
+      set locked_until = ${until}::timestamptz
+      from unnest(${ids}::uuid[], ${attempts}::int[]) as v(id, attempts)
+      where o.id = v.id
+        and o.status = 'processing'
+        and o.locked_by = ${lockedBy}
+        and o.attempts = v.attempts
+      returning o.id, o.attempts`),
+  );
+  return new Set(rows.map((r) => `${r.id}:${Number(r.attempts)}`));
+}
+
+/**
+ * Marks a batch of jobs done in one fenced UPDATE (guarded by `id`, `status`, `locked_by`, and `attempts`).
+ * Claims taken over after their lease expired are left untouched.
+ */
+export async function completeJobsBatch(db: Database, jobs: OutboxJob[], now = new Date()): Promise<void> {
   if (jobs.length === 0) return;
   if (jobs.length === 1) {
     await completeJob(db, jobs[0] as OutboxJob, now);
@@ -540,11 +586,158 @@ async function completeJobsBatch(db: Database, jobs: OutboxJob[], now = new Date
     await Promise.all(jobs.map((j) => completeJob(db, j, now)));
     return;
   }
-  const ids = jobs.map((j) => j.id);
-  await db
-    .update(outbox)
-    .set({ status: "done", completedAt: now, lockedUntil: null, lastError: null, lastErrorStatus: null })
-    .where(and(inArray(outbox.id, ids), eq(outbox.status, "processing"), eq(outbox.lockedBy, lockedBy)));
+  const ids = `{${jobs.map((j) => j.id).join(",")}}`;
+  const attempts = `{${jobs.map((j) => j.attempts).join(",")}}`;
+  const at = now.toISOString();
+  await db.execute(sql`update ${outbox} o
+    set status = 'done',
+        completed_at = ${at}::timestamptz,
+        locked_until = null,
+        last_error = null,
+        last_error_status = null
+    from unnest(${ids}::uuid[], ${attempts}::int[]) as v(id, attempts)
+    where o.id = v.id
+      and o.status = 'processing'
+      and o.locked_by = ${lockedBy}
+      and o.attempts = v.attempts`);
+}
+
+interface LeaseRenewer {
+  /** Tracks a claimed job's lease until the returned untrack callback runs, its lease is lost, or MAX_RENEWED_MS passes. */
+  track(job: OutboxJob): () => void;
+}
+
+/**
+ * Worker-level lease renewer: keeps one unref'd interval for all in-flight jobs on a worker and renews them
+ * in a single batched UPDATE per tick instead of spawning one timer and one query per job.
+ */
+function createLeaseRenewer(db: Database, leaseMs: number): LeaseRenewer {
+  const active = new Map<string, { job: OutboxJob; until: number }>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let renewing = false;
+  const stopIfEmpty = () => {
+    if (active.size === 0 && timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+  const tick = () => {
+    if (renewing || active.size === 0) return;
+    const nowMs = Date.now();
+    const batch: { key: string; job: OutboxJob }[] = [];
+    for (const [key, entry] of active) {
+      if (nowMs > entry.until) active.delete(key);
+      else batch.push({ key, job: entry.job });
+    }
+    if (batch.length === 0) {
+      stopIfEmpty();
+      return;
+    }
+    renewing = true;
+    void renewLeasesBatch(
+      db,
+      batch.map((b) => b.job),
+      leaseMs,
+      new Date(nowMs),
+    )
+      .then(
+        (renewed) => {
+          // Taken over (our lease lapsed, or a stale-run recovery ended it): stop renewing lost claims.
+          for (const { key } of batch) {
+            if (!renewed.has(key)) active.delete(key);
+          }
+          stopIfEmpty();
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        renewing = false;
+      });
+  };
+  return {
+    track(job) {
+      const key = `${job.id}:${job.attempts}`;
+      const entry = { job, until: Date.now() + MAX_RENEWED_MS };
+      active.set(key, entry);
+      if (timer === null) {
+        timer = setInterval(tick, leaseMs / 3);
+        timer.unref?.();
+      }
+      return () => {
+        if (active.get(key) === entry) active.delete(key);
+        stopIfEmpty();
+      };
+    },
+  };
+}
+
+interface CompletionBatcher {
+  complete(job: OutboxJob): Promise<void>;
+  flushAll(): void;
+  drain(): Promise<void>;
+}
+
+/**
+ * Micro-batches job completions on the same event-loop turn via `setImmediate` (flushing immediately once
+ * `maxBatchSize` is reached or `flushAll`/`drain` is called) so concurrent jobs finish in one fenced UPDATE.
+ */
+function createCompletionBatcher(db: Database, now?: Date, maxBatchSize = MAX_COMPLETE_BATCH): CompletionBatcher {
+  const pending: { job: OutboxJob; resolve: () => void; reject: (error: unknown) => void }[] = [];
+  const inFlight = new Set<Promise<void>>();
+  let scheduled: ReturnType<typeof setImmediate> | null = null;
+  const schedule = () => {
+    if (scheduled === null) {
+      scheduled = setImmediate(() => {
+        scheduled = null;
+        flush();
+      });
+    }
+  };
+  const flush = () => {
+    if (scheduled !== null) {
+      clearImmediate(scheduled);
+      scheduled = null;
+    }
+    if (pending.length === 0) return;
+    const batch = pending.splice(0, maxBatchSize);
+    if (pending.length > 0) schedule();
+    const p = completeJobsBatch(
+      db,
+      batch.map((item) => item.job),
+      now ?? new Date(),
+    )
+      .then(
+        () => {
+          for (const item of batch) item.resolve();
+        },
+        (error) => {
+          for (const item of batch) item.reject(error);
+        },
+      )
+      .finally(() => {
+        inFlight.delete(p);
+      });
+    inFlight.add(p);
+  };
+  const flushAll = () => {
+    while (pending.length > 0) flush();
+  };
+  return {
+    complete(job) {
+      return new Promise<void>((resolve, reject) => {
+        pending.push({ job, resolve, reject });
+        if (pending.length >= maxBatchSize) flush();
+        else schedule();
+      });
+    },
+    flushAll,
+    async drain() {
+      while (pending.length > 0 || inFlight.size > 0) {
+        flushAll();
+        if (inFlight.size > 0) await Promise.all(inFlight);
+      }
+    },
+  };
 }
 
 async function runJob(
@@ -552,20 +745,16 @@ async function runJob(
   handlers: JobHandlers,
   job: OutboxJob,
   options: ProcessOptions,
-  deferComplete = false,
+  controls?: {
+    deferComplete?: boolean;
+    complete?: (job: OutboxJob) => Promise<void>;
+    renewer?: LeaseRenewer;
+  },
 ): Promise<boolean> {
   const handler = handlers[job.kind];
   // A long handler (an agent run can outlast the lease) keeps its lease so no other worker re-claims it mid-run.
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
-  const until = Date.now() + MAX_RENEWED_MS;
-  const renew = setInterval(() => {
-    if (Date.now() > until) return clearInterval(renew);
-    // Taken over (our lease lapsed, or a stale-run recovery ended it): renewing again can't help.
-    void renewLease(db, job, leaseMs).then(
-      (owned) => owned || clearInterval(renew),
-      () => undefined,
-    );
-  }, leaseMs / 3);
+  const untrack = (controls?.renewer ?? createLeaseRenewer(db, leaseMs)).track(job);
   const owned = async () => {
     const [row] = await db.select({ id: outbox.id }).from(outbox).where(held(job));
     return Boolean(row);
@@ -579,7 +768,8 @@ async function runJob(
     await runAutomatically({ cause: { type: "job", id: job.id } }, () =>
       handler(job, { finalAttempt: job.attempts >= job.maxAttempts, owned, failed }),
     );
-    if (!deferComplete) await completeJob(db, job, options.now);
+    if (controls?.complete) await controls.complete(job);
+    else if (!controls?.deferComplete) await completeJob(db, job, options.now);
     return true;
   } catch (error) {
     // The database may be what failed: the failure can't be recorded then, and the lease brings the job back.
@@ -589,7 +779,7 @@ async function runJob(
     options.onError?.(job, error, outcome);
     return false;
   } finally {
-    clearInterval(renew);
+    untrack();
     done();
   }
 }
@@ -597,11 +787,15 @@ async function runJob(
 /** Claims one batch and runs it (jobs in parallel). Returns how many jobs were attempted. */
 export async function processOutbox(db: Database, handlers: JobHandlers, options: ProcessOptions): Promise<number> {
   const jobs = await claimJobs(db, options);
-  if (jobs.length <= 1) {
-    await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
-    return jobs.length;
+  if (jobs.length === 0) return 0;
+  const renewer = createLeaseRenewer(db, options.leaseMs ?? DEFAULT_LEASE_MS);
+  if (jobs.length === 1) {
+    await runJob(db, handlers, jobs[0] as OutboxJob, options, { renewer });
+    return 1;
   }
-  const outcomes = await Promise.all(jobs.map((job) => runJob(db, handlers, job, options, true)));
+  const outcomes = await Promise.all(
+    jobs.map((job) => runJob(db, handlers, job, options, { deferComplete: true, renewer })),
+  );
   const succeeded = jobs.filter((_, i) => outcomes[i]);
   if (succeeded.length > 0) await completeJobsBatch(db, succeeded, options.now);
   return jobs.length;
@@ -856,6 +1050,8 @@ export function createOutboxPump(
   let waits = noWaits();
   const peak: LaneSlots = { quick: 0, long: 0 };
   const alarms = { quick: laneAlarm(), long: laneAlarm(), background: laneAlarm() };
+  const renewer = createLeaseRenewer(db, options.leaseMs ?? DEFAULT_LEASE_MS);
+  const completions = createCompletionBatcher(db, options.now);
   const onTiming: NonNullable<ClaimOptions["onTiming"]> = (name, ms, attrs) => {
     if (name === "queue_wait_ms") waits[attrs.background ? "background" : attrs.long ? "long" : "quick"].push(ms);
     options.onTiming?.(name, ms, attrs);
@@ -886,7 +1082,10 @@ export function createOutboxPump(
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
         if (job.kind === TEAM_IMPORT) importing++;
-        const p: Promise<void> = runJob(db, handlers, job, options)
+        const p: Promise<void> = runJob(db, handlers, job, options, {
+          complete: completions.complete,
+          renewer,
+        })
           .then(() => undefined)
           .finally(() => {
             running.delete(p);
@@ -904,7 +1103,11 @@ export function createOutboxPump(
     inFlight: () => running.size,
     longInFlight: () => longRunning,
     async idle() {
-      while (running.size > 0) await Promise.all(running);
+      while (running.size > 0) {
+        completions.flushAll();
+        await Promise.all(running);
+      }
+      await completions.drain();
     },
     async tune({
       now = new Date(),
