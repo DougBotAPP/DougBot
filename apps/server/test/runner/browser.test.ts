@@ -1975,10 +1975,15 @@ test.if(posix)(
 test.if(posix)("every snapshot names the page's unnamed icon buttons first", async () => {
   const t = setup();
   await t.act("open", ["https://shop.example.com"]);
+  const before = t.logged().length;
   await t.act("snapshot", ["-i"]);
-  const tail = t.logged().map((c) => c.args.slice(-2));
-  expect(tail.at(-1)).toEqual(["snapshot", "-i"]);
-  expect(tail.at(-2)).toEqual(["eval", NAME_CONTROLS]);
+  const calls = t.logged().slice(before);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.args.slice(-3)).toEqual(["batch", "--json", "--omit-command"]);
+  expect(JSON.parse(calls[0]?.stdin ?? "[]")).toEqual([
+    ["eval", NAME_CONTROLS],
+    ["snapshot", "-i"],
+  ]);
 });
 
 test("NAME_CONTROLS labels an icon button from its tooltip, and leaves named ones alone", () => {

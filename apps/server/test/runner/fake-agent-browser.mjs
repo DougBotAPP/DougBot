@@ -204,17 +204,32 @@ switch (command) {
       await new Promise((resolve) => setTimeout(resolve, state.typingMs));
     }
     const bail = argv.includes("--bail");
+    const omitCommand = argv.includes("--omit-command");
     const results = [];
     let focused = state.focusedRef ?? null;
-    for (const cmd of list) {
-      let result = { command: cmd[0], success: true, result: {}, error: null };
+    for (let idx = 0; idx < list.length; idx++) {
+      const cmd = list[idx];
+      if (state.hang && cmd[0] === state.hang.command) {
+        await new Promise((resolve) => setTimeout(resolve, state.hang.ms));
+      }
+      let result = omitCommand
+        ? { index: idx, success: true, result: {}, error: null }
+        : { command: cmd[0], success: true, result: {}, error: null };
+      if (cmd[0] === "snapshot") {
+        result.result = { snapshot: '- button "Go" [ref=e1]' };
+      }
       if (cmd[0] === "focus") focused = cmd[1];
       if (cmd[0] === "mouse" && cmd[1] === "down") focused = state.hit?.ref ?? null;
       if (cmd[0] === "get" && cmd[1] === "box") {
         const box = state.boxes?.[cmd[2]];
         result = box
-          ? { command: cmd, success: true, result: box, error: null }
-          : { command: cmd, success: false, result: null, error: `Element not found: ${cmd[2]}` };
+          ? { ...(omitCommand ? { index: idx } : { command: cmd }), success: true, result: box, error: null }
+          : {
+              ...(omitCommand ? { index: idx } : { command: cmd }),
+              success: false,
+              result: null,
+              error: `Element not found: ${cmd[2]}`,
+            };
       }
       if (cmd[0] === "eval") {
         const before = JSON.stringify(state.marks ?? {});
@@ -222,7 +237,7 @@ switch (command) {
           result.result = { result: pageEval(cmd[1], focused) };
         } catch (err) {
           result = {
-            command: cmd[0],
+            ...(omitCommand ? { index: idx } : { command: cmd[0] }),
             success: false,
             result: null,
             error: `Evaluation failed: ${err?.message ?? err}`,
@@ -237,7 +252,13 @@ switch (command) {
       if (cmd[0] === "fill" && typeof cmd[1] === "string" && cmd[1].startsWith("[")) {
         const ref = markedField(cmd[1]);
         if (ref) state.filled = [...(state.filled ?? []), { ref, url: state.url }];
-        else result = { command: "fill", success: false, result: null, error: `Element not found: ${cmd[1]}` };
+        else
+          result = {
+            ...(omitCommand ? { index: idx } : { command: "fill" }),
+            success: false,
+            result: null,
+            error: `Element not found: ${cmd[1]}`,
+          };
       }
       results.push(result);
       if (!result.success && bail) break;

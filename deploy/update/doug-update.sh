@@ -18,7 +18,10 @@
 set -u
 
 DIR=${DOUG_DIR:-$(cd "$(dirname "$0")" && pwd)}
-SERVICE= # the app's service in docker-compose.yml (`app_service`)
+SERVICE= # the app's service in docker-compose.yml (`discover_app` or `app_service`)
+APP_CID= # running app container ID discovered from Compose labels
+NL='
+'
 LOG="$DIR/update.log"
 HEALTH_WAIT=180        # seconds for the new container to become healthy
 STOP_WAIT=$((15 * 60)) # seconds for the agents to reach a stopping point
@@ -36,7 +39,29 @@ say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >>"$LOG"; }
 compose() { (cd "$DIR" && docker compose "$@"); }
 # `dougbot`; an install made before that name keeps `agentes`.
 app_service() { if compose config --services 2>/dev/null | grep -qx dougbot; then echo dougbot; else echo agentes; fi; }
-in_app() { compose exec -T "$SERVICE" sh -c "$1"; }
+# Fast path: find the running app container via Compose labels without parsing docker-compose.yml.
+discover_app() {
+  APP_CID=
+  SERVICE=
+  found=$(docker ps \
+    --filter "label=com.docker.compose.project.working_dir=$DIR" \
+    --filter "status=running" \
+    --format '{{.ID}} {{.Label "com.docker.compose.service"}}' 2>/dev/null |
+    awk '$2 == "dougbot" { print; ok=1; exit } $2 == "agentes" && !a { a=$0 } END { if (!ok && a) print a }')
+  if [ -n "$found" ]; then
+    APP_CID=${found%% *}
+    SERVICE=${found#* }
+    return 0
+  fi
+  return 1
+}
+in_app() {
+  if [ -n "$APP_CID" ]; then
+    docker exec "$APP_CID" sh -c "$1" </dev/null
+  else
+    compose exec -T "$SERVICE" sh -c "$1"
+  fi
+}
 now_iso() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
 
 # The folder the server reads, inside its files volume (FILES_DIR in the container).
@@ -107,7 +132,7 @@ restore() {
 health() { docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$1" 2>/dev/null; }
 
 update() {
-  C=$(container)
+  C=${APP_CID:-$(container)}
   [ -n "$C" ] || { say "no $SERVICE container: run docker compose up -d first"; return 1; }
   IMAGE=$(docker inspect --format '{{.Config.Image}}' "$C")
   OLD_ID=$(docker inspect --format '{{.Image}}' "$C")
@@ -143,6 +168,7 @@ update() {
   fi
 
   compose up -d "$SERVICE" >>"$LOG" 2>&1
+  APP_CID=
   waited=0
   while [ "$waited" -lt "$HEALTH_WAIT" ]; do
     C=$(container)
@@ -163,6 +189,7 @@ update() {
     if [ "$RESTORE" = off ] || ! restore; then
       # The new version fits the database: unhealthy serves more than stopped.
       compose start "$SERVICE" >>"$LOG" 2>&1
+      APP_CID=
       say "the database was migrated and $DUMP wasn't restored: staying on ${TO:-the new version}, which the old one can't follow. By hand: docker compose stop $SERVICE, restore $DUMP (SELF_HOSTING.md, Backups and restore), docker tag dougbot-previous:latest $IMAGE, docker compose up -d $SERVICE"
       sleep 20
       F=$(folder) && status failed "$FROM" "$TO"
@@ -171,16 +198,27 @@ update() {
   fi
   docker tag dougbot-previous:latest "$IMAGE"
   compose up -d "$SERVICE" >>"$LOG" 2>&1
+  APP_CID=
   sleep 20
   F=$(folder) && status failed "$FROM" "$TO"
   return 1
 }
 
 run() {
-  F=$(folder) || exit 0 # the server isn't up: nothing to answer yet
-  put agent "{\"at\":\"$(now_iso)\"}"
-  request=$(in_app "cat '$F/request' 2>/dev/null; rm -f '$F/request'" 2>/dev/null)
-  [ -n "$request" ] && update
+  discover_app || SERVICE=$(app_service)
+  at=$(now_iso)
+  # One exec: read FILES_DIR, write the heartbeat atomically, and consume any pending update request.
+  out=$(in_app '[ -n "$FILES_DIR" ] || exit 1; f="$FILES_DIR/.doug-update"; mkdir -p "$f" && printf "{\"at\":\"%s\"}" "'"$at"'" > "$f/agent.tmp" && mv "$f/agent.tmp" "$f/agent" || exit 1; printf "%s\n" "$f"; if [ -f "$f/request" ]; then cat "$f/request" 2>/dev/null; rm -f "$f/request"; fi' 2>/dev/null) || exit 0
+  F=${out%%"$NL"*}
+  [ -n "$F" ] || exit 0
+  case $out in
+    *"$NL"*) request=${out#*"$NL"} ;;
+    *) request= ;;
+  esac
+  if [ -n "$request" ]; then
+    [ -n "$SERVICE" ] || SERVICE=$(app_service)
+    update
+  fi
   return 0
 }
 
@@ -218,11 +256,13 @@ EOF
 # One run at a time: the timer's next pass waits for an update in progress.
 lock() { exec 9>"$DIR/.doug-update.lock" && flock -n 9 || exit 0; }
 
-SERVICE=$(app_service)
-
 case "${1:-run}" in
   run) lock; run ;;
-  now) lock; F=$(folder) || { echo "The server isn't running." >&2; exit 1; }; update ;;
+  now)
+    lock
+    discover_app || SERVICE=$(app_service)
+    F=$(folder) || { echo "The server isn't running." >&2; exit 1; }
+    update ;;
   install) install_units ;;
   uninstall)
     systemctl disable --now $UNIT.timer 2>/dev/null

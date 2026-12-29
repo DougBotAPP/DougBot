@@ -401,6 +401,30 @@ const optionalNumber = (args: Record<string, unknown>, key: string) => {
 const flag = (args: Record<string, unknown>, key: string) => args[key] === true || args[key] === "true";
 
 const errno = (err: unknown) => (err as NodeJS.ErrnoException | null)?.code;
+export const STAT_CONCURRENCY = 64;
+
+/** Sorts matching paths by descending mtime using a bounded `stat()` worker pool; 0-1 paths need no `stat()`. */
+export async function sortPathsByMtime(
+  paths: string[],
+  cwd: string,
+  statFn: typeof statOrNull = statOrNull,
+  concurrency = STAT_CONCURRENCY,
+): Promise<string[]> {
+  if (paths.length <= 1) return paths;
+  const times = new Array<{ f: string; at: number }>(paths.length);
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= paths.length) return;
+      const f = paths[i] as string;
+      times[i] = { f, at: (await statFn(path.resolve(cwd, f)).catch(() => null))?.mtimeMs ?? 0 };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), paths.length) }, worker));
+  return times.sort((a, b) => b.at - a.at).map((t) => t.f);
+}
+
 const statOrNull = (file: string) =>
   stat(file).catch((err: unknown) => {
     if (errno(err) === "ENOENT" || errno(err) === "ENOTDIR") return null;
@@ -1384,10 +1408,8 @@ export class DelegatedTools {
       return result(`${kept.join("\n")}\n\n${summary}${pagination ? ` with pagination = ${pagination}` : ""}`);
     }
     if (lines.length === 0) return result("No files found");
-    const times = await Promise.all(
-      lines.map(async (f) => ({ f, at: (await statOrNull(path.resolve(s.cwd, f)).catch(() => null))?.mtimeMs ?? 0 })),
-    );
-    const { kept, pagination } = page(times.sort((a, b) => b.at - a.at).map((t) => t.f));
+    const ordered = await sortPathsByMtime(lines, s.cwd);
+    const { kept, pagination } = page(ordered);
     if (kept.length === 0) return result("No entries at this offset");
     return result(
       `Found ${kept.length} ${plural(kept.length, "file", "files")}${pagination ? ` ${pagination}` : ""}\n${kept.join("\n")}`,

@@ -2350,7 +2350,7 @@ export class RunnerDaemon implements RequestObserver {
       if (this.session === session && generation === this.egressGeneration) {
         const egress = this.egress.current;
         if (egress && egress !== before) session.connection.send({ type: "pong", at: this.now(), egress });
-        this.updateStartPages();
+        if (egress !== before) this.updateStartPages();
       } else if (this.session && !this.stopped) void this.sampleEgress();
     }
   }
@@ -2359,8 +2359,9 @@ export class RunnerDaemon implements RequestObserver {
     if (!this.session) return;
     try {
       if (this.session.agentUser && !this.opts.workers) {
+        const byId = new Map(this.agents.map((a) => [a.id, a]));
         for (const user of readAgentUsers(this.opts.home)) {
-          const agent = this.agents.find((a) => a.id === user.id);
+          const agent = byId.get(user.id);
           if (agent) prepareSystemStartPage(user, agent, { locale: agent.locale, egress: this.egress.current });
         }
       } else this.session.browser.updateStartPages();

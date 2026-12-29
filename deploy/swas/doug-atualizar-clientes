@@ -109,13 +109,18 @@ SEP=$'\x1f'
 readonly R_ATUALIZOU=0 R_JA_ATUAL=10 R_VOLTOU=20 R_FALHOU=30 R_RECUSOU=31 R_PULOU=40 R_PARADO=50
 
 # O cliente em curso: o que o trap precisa para desfazer a troca se o script for morto no meio.
-C_CODIGO="" C_DIR="" C_ENV="" C_GUARDA="" C_NOVO="" C_EM_CURSO="" C_PORTA="" C_PARCIAL=""
+C_CODIGO="" C_DIR="" C_ENV="" C_GUARDA="" C_NOVO="" C_EM_CURSO="" C_PORTA="" C_PARCIAL="" C_SERVICOS=""
+C_DADOS_KB="" C_PG_KB=""
 C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0
 C_MOTIVO=
 C_RECUPERADO=0 # a execução anterior morreu no meio: o cliente recuperado não diz nada sobre a imagem nova
 LOG_ATUAL=
 BACKUP_FEITO=
 FALHOU_APAGADOS=0
+# Caches de rodada: evita repetir pulls do bot de reuniões e leituras de /api/openapi.json por imagem já vista.
+declare -A REUNIAO_PULL_FEITO=()
+declare -A REUNIAO_IMG_ID=()
+declare -A CONHECE_PARADA_IMG=()
 
 uso() {
   sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
@@ -314,6 +319,22 @@ compose_log() {
   compose_prazo "$@" >>"${LOG_ATUAL:-/dev/null}" 2>&1
 }
 
+# Um comando `docker` fora do compose, com o mesmo cuidado de prazo e descritores de trava.
+docker_log() {
+  local prazo=$1
+  shift
+  local -a antes=()
+  ((prazo > 0)) && antes=(timeout -k 10 "$prazo")
+  "${antes[@]+"${antes[@]}"}" docker "$@" >>"${LOG_ATUAL:-/dev/null}" 2>&1 6>&- 7>&- 8>&- 9>&- </dev/null
+}
+
+# Serviços declarados no compose.yml do cliente em curso, cacheados uma vez por cliente em C_SERVICOS.
+servicos_compose() {
+  if [[ -z $C_SERVICOS ]]; then
+    C_SERVICOS=$(compose_prazo 30 config --services 2>/dev/null) || { C_SERVICOS=""; return 1; }
+  fi
+}
+
 # O .env de um cliente criado antes do instalador atual pode não ter DOUG_UID, que o compose atual pede. O uid nunca é
 # calculado aqui: quem o escreve é o instalador.
 dica_uid() {
@@ -348,13 +369,21 @@ saude() { api_ler /api/health 5; }
 # O servidor no ar conhece o aviso de troca? Mesma conferência da instância principal: o contrato da API cita o ADR.
 # Uma leitura que falha, ou que chega pela metade, não quer dizer "não conhece": até 3 tentativas de 30 s, e só uma
 # resposta completa (um objeto JSON fechado) sem `doug-0005` diz que não. 0 conhece; 1 não conhece; 2 sem leitura.
+# O resultado definitivo (0 ou 1) é memoizado por imagem atual ($1) durante a rodada.
 conhece_parada() {
-  local corpo tentativa
+  local img=${1:-} corpo tentativa
+  if [[ -n $img && -n ${CONHECE_PARADA_IMG[$img]+x} ]]; then
+    return "${CONHECE_PARADA_IMG[$img]}"
+  fi
   for ((tentativa = 1; tentativa <= 3; tentativa++)); do
     if corpo=$(api_ler /api/openapi.json 30); then
       corpo=${corpo%"${corpo##*[![:space:]]}"}
       if [[ $corpo == '{'* && $corpo == *'}' ]]; then
-        [[ $corpo == *doug-0005* ]] && return 0
+        if [[ $corpo == *doug-0005* ]]; then
+          [[ -z $img ]] || CONHECE_PARADA_IMG[$img]=0
+          return 0
+        fi
+        [[ -z $img ]] || CONHECE_PARADA_IMG[$img]=1
         return 1
       fi
     fi
@@ -383,19 +412,57 @@ reuniao_em_curso() {
   [[ $corpo == *'"busy":true'* ]]
 }
 
-# As imagens do bot saem à parte da do servidor: baixa as novas e troca só fora de chamada. Nada aqui derruba nem
-# desfaz a troca do servidor; o que uma chamada adiou fica para a próxima rodada.
+# As imagens do bot saem à parte da do servidor: baixa cada imagem uma vez na rodada e só troca os sidecars cuja
+# imagem rodando difere da mais nova, fora de chamada. Nada aqui derruba nem desfaz a troca do servidor; o que uma
+# chamada adiou fica para a próxima rodada.
 atualizar_reuniao() {
-  local servicos
-  servicos=$(compose_prazo 30 config --services 2>/dev/null | grep -xE 'meeting-bot|meeting-egress') || return 0
-  # shellcheck disable=SC2086 # uma palavra por serviço
-  compose_log "$UP_S" pull --quiet $servicos || { diz "AVISO: não baixei a imagem nova do bot de reuniões"; return 0; }
+  local -a servicos=() precisa=()
+  servicos_compose || return 0
+  mapfile -t servicos < <(printf '%s\n' "$C_SERVICOS" | grep -xE 'meeting-bot|meeting-egress')
+  ((${#servicos[@]})) || return 0
+  local svc cid info ref env_ref rodando_id nova_id
+  for svc in "${servicos[@]}"; do
+    cid=$(docker ps -q --filter "label=com.docker.compose.project=doug-$C_CODIGO" \
+      --filter "label=com.docker.compose.service=$svc" 2>/dev/null 6>&- 7>&- 8>&- 9>&- </dev/null)
+    cid=${cid%%$'\n'*}
+    ref=
+    rodando_id=
+    if [[ -n $cid ]] && info=$(docker inspect --format '{{.Config.Image}} {{.Image}}' "$cid" 2>/dev/null 6>&- 7>&- 8>&- 9>&- </dev/null); then
+      info=${info%%$'\n'*}
+      ref=${info%% *}
+      rodando_id=${info#* }
+      [[ $rodando_id != "$info" ]] || rodando_id=
+    fi
+    env_ref=
+    case $svc in
+      meeting-bot) env_ref=$(env_valor "$C_ENV" DOUGBOT_MEETING_BOT_IMAGE) ;;
+      meeting-egress) env_ref=$(env_valor "$C_ENV" DOUGBOT_MEETING_EGRESS_IMAGE) ;;
+    esac
+    ref=${env_ref:-${ref:-ghcr.io/dougbotapp/$svc:latest}}
+    if [[ -z ${REUNIAO_PULL_FEITO[$ref]+x} ]]; then
+      if docker_log "$UP_S" pull --quiet "$ref"; then
+        REUNIAO_PULL_FEITO[$ref]=ok
+        nova_id=$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null 6>&- 7>&- 8>&- 9>&- </dev/null) || nova_id=
+        REUNIAO_IMG_ID[$ref]=${nova_id%%$'\n'*}
+      else
+        REUNIAO_PULL_FEITO[$ref]=falha
+      fi
+    fi
+    if [[ ${REUNIAO_PULL_FEITO[$ref]} != ok ]]; then
+      diz "AVISO: não baixei a imagem nova do bot de reuniões"
+      return 0
+    fi
+    nova_id=${REUNIAO_IMG_ID[$ref]:-}
+    if [[ -z $cid || -z $rodando_id || -z $nova_id || $rodando_id != "$nova_id" ]]; then
+      precisa+=("$svc")
+    fi
+  done
+  ((${#precisa[@]})) || return 0
   if reuniao_em_curso; then
     diz "o bot de reuniões está numa chamada: a versão nova dele fica para a próxima rodada"
     return 0
   fi
-  # shellcheck disable=SC2086 # uma palavra por serviço
-  compose_log "$UP_S" up -d --no-deps $servicos || diz "AVISO: o bot de reuniões não subiu; o servidor segue na versão nova"
+  compose_log "$UP_S" up -d --no-deps "${precisa[@]}" || diz "AVISO: o bot de reuniões não subiu; o servidor segue na versão nova"
 }
 
 # Sobe o cliente com o .env como está e confere health e imagem. $1 imagem esperada. Em C_MOTIVO, por que falhou.
@@ -404,7 +471,10 @@ subir_e_conferir() {
   C_MOTIVO=
   # A etiqueta do bot é a mesma para todos os clientes: um `up -d` inteiro trocaria o dele no meio de uma chamada.
   local -a so=()
-  if reuniao_em_curso; then mapfile -t so < <(compose config --services 2>/dev/null | grep -vxE 'meeting-bot|meeting-egress'); fi
+  servicos_compose || true
+  if printf '%s\n' "$C_SERVICOS" | grep -qx 'meeting-bot' && reuniao_em_curso; then
+    mapfile -t so < <(printf '%s\n' "$C_SERVICOS" | grep -vxE 'meeting-bot|meeting-egress')
+  fi
   compose_log "$UP_S" up -d "${so[@]+"${so[@]}"}"
   rc=$?
   if ((rc == 124 || rc == 137)); then
@@ -476,10 +546,10 @@ esperar_pronto() {
 # Anuncia a troca (SIGUSR2), só a um servidor que a conhece, e espera `restart: ready`. Devolve sempre 0. Efeitos:
 # C_SINALIZADO, C_PRONTO.
 esperar_parada() {
-  local conhece
+  local img=${1:-} conhece
   C_SINALIZADO=0
   C_PRONTO=0
-  conhece_parada
+  conhece_parada "$img"
   conhece=$?
   case $conhece in
     0) ;;
@@ -546,11 +616,33 @@ liberar_servidor() {
 
 # ─── cota, backups, marcas ───────────────────────────────────────────────────
 
+# Mede $dir/dados e $dir/dados/postgres em uma única passagem para evitar percorrer dados/postgres duas vezes.
+medir_dados() {
+  local dir=$1 total="" pg="" kb caminho
+  C_DADOS_KB=
+  C_PG_KB=
+  if [[ -d $dir/dados ]]; then
+    while IFS=$'\t' read -r kb caminho; do
+      if [[ $caminho == "$dir/dados" ]]; then
+        total=$kb
+      elif [[ $caminho == "$dir/dados/postgres" ]]; then
+        pg=$kb
+      fi
+    done < <(du -kP --max-depth=1 "$dir/dados" 2>/dev/null)
+  fi
+  C_DADOS_KB=${total:-0}
+  C_PG_KB=$pg
+}
+
 # Quantos GB os dados do cliente ocupam, arredondado para cima; confere a cota.
 conferir_cota() {
   local dir=$1 kb gb
-  kb=$(du -skP "$dir/dados" 2>/dev/null | cut -f1)
-  kb=${kb:-0}
+  if [[ -n $C_DADOS_KB ]]; then
+    kb=$C_DADOS_KB
+  else
+    kb=$(du -skP "$dir/dados" 2>/dev/null | cut -f1)
+    kb=${kb:-0}
+  fi
   gb=$(((kb + 1024 * 1024 - 1) / (1024 * 1024)))
   if ((gb > COTA_GB)); then
     diz "COTA: ${gb} GB em dados/, passa dos ${COTA_GB} GB do cliente"
@@ -571,7 +663,11 @@ conferir_disco() {
   fi
   usado=0
   if [[ -d $dir/dados/postgres ]]; then
-    usado=$(du -skP "$dir/dados/postgres" 2>/dev/null | cut -f1)
+    if [[ -n $C_PG_KB ]]; then
+      usado=$C_PG_KB
+    else
+      usado=$(du -skP "$dir/dados/postgres" 2>/dev/null | cut -f1)
+    fi
     if [[ ! $usado =~ ^[0-9]+$ ]]; then
       diz "FALHOU: não medi $dir/dados/postgres"
       return 1
@@ -787,7 +883,8 @@ _atualizar_um() {
     return $R_RECUSOU
   fi
 
-  C_CODIGO=$codigo C_DIR=$dir C_ENV=$env C_GUARDA="" C_NOVO="" C_PARCIAL="" C_PORTA=$porta_reg
+  C_CODIGO=$codigo C_DIR=$dir C_ENV=$env C_GUARDA="" C_NOVO="" C_PARCIAL="" C_PORTA=$porta_reg C_SERVICOS=""
+  C_DADOS_KB="" C_PG_KB=""
   C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0 C_MOTIVO=
 
   # A trava do doug-cliente: ele não cria nem remove este cliente enquanto o script o toca.
@@ -823,7 +920,8 @@ _atualizar_um() {
   # Uma rodada pode misturar clientes das duas gerações. Não adivinhe se os dois serviços existem.
   SERVICO_SERVIDOR=${DOUG_SERVER_SERVICE:-}
   if [[ -z $SERVICO_SERVIDOR ]]; then
-    if ! SERVICO_SERVIDOR=$(compose_prazo 30 config --services | grep -xE 'dougbot|agentes') ||
+    if ! servicos_compose ||
+      ! SERVICO_SERVIDOR=$(printf '%s\n' "$C_SERVICOS" | grep -xE 'dougbot|agentes') ||
       [[ $SERVICO_SERVIDOR == *$'\n'* ]]; then
       diz "FALHOU: não identifiquei um único servidor em $dir/compose.yml (DOUG_SERVER_SERVICE)"
       return $R_RECUSOU
@@ -943,6 +1041,7 @@ _atualizar_um() {
     return $R_PULOU
   fi
 
+  medir_dados "$dir"
   conferir_cota "$dir" || { diz "FALHOU: cota excedida (DOUG_QUOTA_ESTRITA=1)"; return $R_RECUSOU; }
   conferir_disco "$dir" || return $R_RECUSOU
 
@@ -973,7 +1072,7 @@ _atualizar_um() {
   chmod --reference="$env" "$C_NOVO" 2>/dev/null || chmod 600 "$C_NOVO"
   chown --reference="$env" "$C_NOVO" 2>/dev/null || true
 
-  esperar_parada
+  esperar_parada "$atual"
 
   if ! fazer_backup "$codigo" "$nova" "$slug"; then
     liberar_servidor

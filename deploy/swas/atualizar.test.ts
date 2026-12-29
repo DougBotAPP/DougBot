@@ -70,7 +70,19 @@ printf '%s\\n' "docker[$here] $*" >>"$state/calls"
 if [[ $here != - ]]; then printf '%s\\n' "$* stdin=$(readlink /proc/$$/fd/0)" >>"$state/stdin-calls"; fi
 now=$(( $(date +%s%N) / 1000000 ))
 case "$*" in
+"image inspect --format {{.Id}} "*)
+  cat "$state/reuniao-img-nova" 2>/dev/null || echo "sha256:meet-new" ;;
 "image inspect "*) grep -qx "$3" "$state/images" ;;
+"ps -q --filter label=com.docker.compose.project=doug-"*)
+  cod=\${4#label=com.docker.compose.project=doug-}
+  svc=\${6#label=com.docker.compose.service=}
+  if grep -q "^\${cod}-" "$state/com-reuniao" 2>/dev/null; then echo "cid-\${cod}-\${svc}"; fi ;;
+"inspect --format {{.Config.Image}} {{.Image}} cid-"*)
+  cid=$4
+  svc=\${cid#cid-???-}
+  running_id=$(cat "$state/reuniao-img-atual" 2>/dev/null || echo "sha256:meet-old")
+  echo "ghcr.io/dougbotapp/\${svc}:latest \${running_id}" ;;
+"pull --quiet "*) if [[ -e $state/reuniao-sem-imagem ]]; then exit 1; fi ;;
 "inspect --format {{.Config.Image}} dougbot-dougbot-1") cat "$state/principal" 2>/dev/null || exit 1 ;;
 "inspect --format {{.Config.Image}} agentes-chat-agentes-1") cat "$state/principal-antiga" 2>/dev/null || exit 1 ;;
 "compose kill -s SIGUSR2 dougbot"|"compose kill -s SIGUSR2 agentes")
@@ -389,7 +401,8 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
 
   describe("o bot de reuniões", () => {
     const nome = (c: Cliente) => `${c.codigo}-${c.slug}`;
-    const PULL = "compose pull --quiet meeting-egress meeting-bot";
+    const PULL_EGRESS = "docker[-] pull --quiet ghcr.io/dougbotapp/meeting-egress:latest";
+    const PULL_BOT = "docker[-] pull --quiet ghcr.io/dougbotapp/meeting-bot:latest";
     const UP = "compose up -d --no-deps meeting-egress meeting-bot";
 
     test("baixa a imagem nova antes de subir, depois do servidor, também em quem já está na versão", () => {
@@ -398,10 +411,17 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       for (const servidor of [true, false]) {
         a.marca("calls", "");
         expect(a.rodar([NEW]).code).toBe(0);
-        const d = deste(a.chamadas(), c1);
+        const all = a.chamadas();
+        const d = deste(all, c1);
         expect(d.includes("compose up -d")).toBe(servidor);
-        expect(d.indexOf(PULL)).toBeGreaterThan(d.indexOf("compose up -d"));
-        expect(d.indexOf(UP)).toBeGreaterThan(d.indexOf(PULL));
+        const serverUp = all.indexOf(`docker[${nome(c1)}] compose up -d`);
+        const pullEgress = all.indexOf(PULL_EGRESS);
+        const pullBot = all.indexOf(PULL_BOT);
+        const sidecarUp = all.indexOf(`docker[${nome(c1)}] ${UP}`);
+        expect(pullEgress).toBeGreaterThan(serverUp);
+        expect(pullBot).toBeGreaterThan(serverUp);
+        expect(sidecarUp).toBeGreaterThan(pullEgress);
+        expect(sidecarUp).toBeGreaterThan(pullBot);
       }
     });
 
