@@ -372,15 +372,35 @@ export async function deleteFolder(
       .select()
       .from(driveFolders)
       .where(and(eq(driveFolders.orgId, orgId), eq(driveFolders.parentId, folderId)));
-    for (const child of children) {
-      let name = child.name;
-      for (let n = 2; await findNamed(tx, orgId, folder.parentId, name); n++) {
-        name = `${child.name.slice(0, FOLDER_NAME_MAX - 6)} (${n})`;
-      }
-      await tx
-        .update(driveFolders)
-        .set({ parentId: folder.parentId, name, updatedAt: new Date() })
-        .where(eq(driveFolders.id, child.id));
+    if (children.length > 0) {
+      const siblings = await tx
+        .select({ name: driveFolders.name })
+        .from(driveFolders)
+        .where(
+          and(
+            eq(driveFolders.orgId, orgId),
+            folder.parentId ? eq(driveFolders.parentId, folder.parentId) : isNull(driveFolders.parentId),
+          ),
+        );
+      const taken = new Set(siblings.map((s) => s.name.toLowerCase()));
+      const now = new Date();
+      const updates = children.map((child) => {
+        let name = child.name;
+        for (let n = 2; taken.has(name.toLowerCase()); n++) {
+          name = `${child.name.slice(0, FOLDER_NAME_MAX - 6)} (${n})`;
+        }
+        taken.add(name.toLowerCase());
+        return { id: child.id, name };
+      });
+      const parentExpr = folder.parentId ? sql`${folder.parentId}::uuid` : sql`null::uuid`;
+      await tx.execute(sql`
+        update ${driveFolders} df
+        set parent_id = ${parentExpr},
+            name = v.name,
+            updated_at = ${now}
+        from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(id uuid, name text)
+        where df.id = v.id
+      `);
     }
     await tx.delete(driveFolders).where(eq(driveFolders.id, folderId));
     await recordAudit(tx, {

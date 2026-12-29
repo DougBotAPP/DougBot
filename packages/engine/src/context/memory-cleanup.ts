@@ -1,12 +1,12 @@
-import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { getAgent } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { caches } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
-import { enqueueIndex } from "../search";
-import { type ContextItem, insertContextItem } from "./items";
+import { type ContextItem, checkContent, normalizeSubject } from "./items";
 import { extractJsonObject, redactForReview } from "./memory-review-prompt";
 import { resolveReviewModel } from "./review-model";
 import type { ContextDeps } from "./summaries";
@@ -342,6 +342,26 @@ export async function latestMemoryCleanupProposal(
   return row ? toRow(row) : null;
 }
 
+/** Batches search indexing outbox rows in a single statement (matches `enqueueIndex`). */
+async function enqueueContextIndexBatch(tx: Executor, orgId: string, sourceIds: readonly string[]) {
+  if (sourceIds.length === 0) return;
+  const now = new Date();
+  for (let i = 0; i < sourceIds.length; i += 500) {
+    await tx
+      .insert(schema.outbox)
+      .values(
+        sourceIds.slice(i, i + 500).map((sourceId) => ({
+          orgId,
+          kind: "search.index",
+          payload: { kind: "context_item", sourceId },
+          nextAttemptAt: now,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+}
+
 /**
  * Phase 2 (explicit owner/admin apply): applies a `proposed` cleanup plan in a single transaction,
  * recording a full snapshot so it can be reverted byte-for-byte.
@@ -364,7 +384,6 @@ export async function applyMemoryCleanup(
   }
 
   const plan = proposal.plan as unknown as MemoryCleanupPlan;
-  const touchedIds: string[] = [];
 
   const updated = await db.transaction(async (tx) => {
     const [agent] = await tx
@@ -393,6 +412,7 @@ export async function applyMemoryCleanup(
 
     const snapshotItems: MemoryCleanupSnapshotItem[] = [];
     const createdItemIds: string[] = [];
+    const touchedIds: string[] = [];
     const now = new Date();
     const consumed = new Set<string>();
 
@@ -415,17 +435,26 @@ export async function applyMemoryCleanup(
       });
     };
 
+    const archiveIds: string[] = [];
     for (const a of plan.archive ?? []) {
       const row = eligibleNow(a.itemId);
       if (!row) continue;
       consumed.add(row.id);
       recordSnapshot(row);
-      await tx.update(contextItems).set({ status: "archived", updatedAt: now }).where(eq(contextItems.id, row.id));
+      archiveIds.push(row.id);
       touchedIds.push(row.id);
     }
+    if (archiveIds.length > 0) {
+      await tx
+        .update(contextItems)
+        .set({ status: "archived", updatedAt: now })
+        .where(inArray(contextItems.id, archiveIds));
+    }
 
+    const mergedRows: (typeof contextItems.$inferInsert)[] = [];
+    const supersededUpdates: { id: string; superseded_by: string }[] = [];
     for (const m of plan.merge ?? []) {
-      const sources = m.sourceIds.map(eligibleNow).filter((r): r is ContextItem => r !== null);
+      const sources = [...new Set(m.sourceIds)].map(eligibleNow).filter((r): r is ContextItem => r !== null);
       if (sources.length < 2) continue;
       const content = m.content.trim();
       if (!content || redactForReview(content) !== content) continue;
@@ -435,7 +464,8 @@ export async function applyMemoryCleanup(
         recordSnapshot(s);
       }
 
-      const first = sources[0]!;
+      const [first] = sources;
+      if (!first) continue;
       const channelIds = [...new Set(sources.flatMap((s) => s.channelIds))];
       const sourceIds = [...new Set(sources.flatMap((s) => s.sourceIds))];
       const kind =
@@ -445,32 +475,62 @@ export async function applyMemoryCleanup(
           : "fact");
       const stayLocal =
         sources.some((s) => s.reach === "here" || s.scopeType === "person") || kind === "fact" || kind === "decision";
+      const title = content.slice(0, 120);
+      checkContent(`${title}\n${content}`);
+      const mergedId = Bun.randomUUIDv7();
 
-      const merged = await insertContextItem(tx, {
+      mergedRows.push({
+        id: mergedId,
         orgId,
         agentId: proposal.agentId,
         scopeType: first.scopeType as "thread" | "channel" | "org" | "agent" | "entity" | "person",
-        scopeId: first.scopeId,
+        scopeId: first.scopeId ?? null,
         kind,
-        title: content.slice(0, 120),
-        content,
-        inclusion: m.inclusion,
-        userControlled: false,
-        reach: stayLocal ? "here" : null,
-        channelIds,
+        subjectKey: normalizeSubject(title),
+        title: title.slice(0, 300),
+        content: content.slice(0, 8000),
         sourceIds,
+        channelIds,
+        trust: "high",
+        verified: true,
+        evidence: [],
+        confidence: 0.7,
+        pinned: false,
+        coversUntil: null,
         createdByKind: "job",
         createdById: null,
+        relatedIds: [],
+        disputed: false,
+        reach: stayLocal ? "here" : null,
+        inclusion: m.inclusion,
+        userControlled: false,
+        strategy: null,
       });
-      createdItemIds.push(merged.id);
-      touchedIds.push(merged.id);
+      createdItemIds.push(mergedId);
+      touchedIds.push(mergedId);
 
-      const srcIds = sources.map((s) => s.id);
-      await tx
-        .update(contextItems)
-        .set({ status: "archived", supersededBy: merged.id, updatedAt: now })
-        .where(inArray(contextItems.id, srcIds));
-      touchedIds.push(...srcIds);
+      for (const s of sources) {
+        supersededUpdates.push({ id: s.id, superseded_by: mergedId });
+        touchedIds.push(s.id);
+      }
+    }
+
+    if (mergedRows.length > 0) {
+      for (let i = 0; i < mergedRows.length; i += 500) {
+        await tx.insert(contextItems).values(mergedRows.slice(i, i + 500));
+      }
+      caches.contextPresence.delete(`${orgId}:`);
+    }
+    if (supersededUpdates.length > 0) {
+      await tx.execute(sql`
+        update ${contextItems} ci
+        set status = 'archived',
+            superseded_by = v.superseded_by,
+            updated_at = ${now}
+        from jsonb_to_recordset(${JSON.stringify(supersededUpdates)}::jsonb)
+          as v(id uuid, superseded_by uuid)
+        where ci.id = v.id
+      `);
     }
 
     let previousInstructions: string | null = null;
@@ -518,6 +578,8 @@ export async function applyMemoryCleanup(
       .returning();
     if (!saved) throw new ConflictError("Cleanup proposal was already decided");
 
+    await enqueueContextIndexBatch(tx, orgId, [...new Set(touchedIds)]);
+
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
@@ -533,10 +595,6 @@ export async function applyMemoryCleanup(
 
     return saved;
   });
-
-  for (const id of [...new Set(touchedIds)]) {
-    await enqueueIndex(db, { orgId, kind: "context_item", sourceId: id }).catch(() => {});
-  }
 
   return toRow(updated);
 }
@@ -564,22 +622,31 @@ export async function revertMemoryCleanup(
   }
 
   const snapshot = proposal.snapshot as unknown as MemoryCleanupSnapshot;
-  const touchedIds: string[] = [];
 
   const updated = await db.transaction(async (tx) => {
     const now = new Date();
+    const touchedIds: string[] = [];
 
-    for (const item of snapshot.items ?? []) {
-      await tx
-        .update(contextItems)
-        .set({
-          status: item.status,
-          supersededBy: item.supersededBy,
-          inclusion: item.inclusion,
-          updatedAt: new Date(item.updatedAt),
-        })
-        .where(and(eq(contextItems.orgId, orgId), eq(contextItems.id, item.id)));
-      touchedIds.push(item.id);
+    const restoreItems = snapshot.items ?? [];
+    if (restoreItems.length > 0) {
+      const records = restoreItems.map((item) => ({
+        id: item.id,
+        status: item.status,
+        superseded_by: item.supersededBy,
+        inclusion: item.inclusion,
+        updated_at: item.updatedAt,
+      }));
+      await tx.execute(sql`
+        update ${contextItems} ci
+        set status = v.status::context_status,
+            superseded_by = v.superseded_by,
+            inclusion = v.inclusion,
+            updated_at = v.updated_at
+        from jsonb_to_recordset(${JSON.stringify(records)}::jsonb)
+          as v(id uuid, status text, superseded_by uuid, inclusion text, updated_at timestamptz)
+        where ci.org_id = ${orgId}::uuid and ci.id = v.id
+      `);
+      for (const item of restoreItems) touchedIds.push(item.id);
     }
 
     if ((snapshot.createdItemIds ?? []).length > 0) {
@@ -619,6 +686,9 @@ export async function revertMemoryCleanup(
       .returning();
     if (!saved) throw new ConflictError("Cleanup proposal was already reverted");
 
+    await enqueueContextIndexBatch(tx, orgId, [...new Set(touchedIds)]);
+    caches.contextPresence.delete(`${orgId}:`);
+
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
@@ -634,10 +704,6 @@ export async function revertMemoryCleanup(
 
     return saved;
   });
-
-  for (const id of [...new Set(touchedIds)]) {
-    await enqueueIndex(db, { orgId, kind: "context_item", sourceId: id }).catch(() => {});
-  }
 
   return toRow(updated);
 }
