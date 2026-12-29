@@ -538,6 +538,8 @@ export function inviteRoutes(deps: AppDeps) {
       const from = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
       const ip = await adapters.rateLimiter.consume(`join-code:ip:${from}`, CODES_PER_IP);
       if (!ip.allowed) return apiError(c, 429, "join.rate_limited", TOO_MANY);
+      // Fast-fail before the external bot-check roundtrip and link counter when this server cannot deliver email.
+      if (adapters.email.delivers !== true) return apiError(c, 409, "join.no_email", "This server doesn't send email.");
       // Before the link's count, so refused bots don't spend what everyone asking through it shares.
       const refused = await humanCheckRefusal(
         adapters.humanCheck,
@@ -548,7 +550,6 @@ export function inviteRoutes(deps: AppDeps) {
       if (refused) return apiError(c, 403, refused.code, refused.message);
       const link = await adapters.rateLimiter.consume(`join-code:link:${sha256(token)}`, CODES_PER_LINK);
       if (!link.allowed) throw linkBusy();
-      if (adapters.email.delivers !== true) return apiError(c, 409, "join.no_email", "This server doesn't send email.");
       const { email } = c.req.valid("json");
       const user = await sessionUser(deps.auth, c.req.raw.headers);
       if (!user && !email) return apiError(c, 400, "invalid_request", "Your email is needed");

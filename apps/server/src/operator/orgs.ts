@@ -1,6 +1,7 @@
 import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@dougbot/client/lib/work-area";
 import { operatorListOrgs, operatorOrg, operatorUser } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
@@ -160,6 +161,7 @@ const User = z
   .openapi("OperatorUser");
 
 export function registerOperatorOrgs(api: OpenAPIHono, { db, version, humanCheck }: OperatorDeps) {
+  api.use("*", compressJson);
   const started = new Date();
   api.openapi(
     createRoute({

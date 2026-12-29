@@ -1,5 +1,6 @@
-import { listWaiting, NOTIFICATION_KINDS } from "@dougbot/engine";
+import { listWaiting, NOTIFICATION_KINDS, requirePermission } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 import { NotificationSource } from "./notifications";
 
@@ -43,6 +44,32 @@ const WaitingItem = z
 export function waitingRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
+  const waitingCache = createRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 1024,
+    maxBytes: 8 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("user:")) {
+        const [, orgId, userId] = topic.split(":");
+        if (
+          orgId &&
+          userId &&
+          (event.type.startsWith("notification.") ||
+            event.type === "channel.member_removed" ||
+            event.type === "channel.member_added")
+        ) {
+          cache.invalidateOrgUser(orgId, userId);
+        }
+      } else if (topic.startsWith("org:")) {
+        const orgId = topic.slice(4);
+        const type = orgEventType(event);
+        if (type === "channel.archived" || type === "channels.changed") {
+          cache.invalidateOrg(orgId);
+        }
+      }
+    },
+  });
 
   app.openapi(
     createRoute({
@@ -60,14 +87,21 @@ export function waitingRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ items: z.array(WaitingItem), count: z.number().int() })), ...errors },
     }),
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
-      const waiting = await listWaiting(
-        { db: deps.db, pubsub: deps.adapters.pubsub },
-        c.get("user").id,
-        orgId,
-        c.req.valid("query"),
+      const query = c.req.valid("query");
+      return waitingCache.respond(
+        c,
+        `${orgId}:${userId}:${query.channelId ?? ""}`,
+        () => listWaiting({ db: deps.db, pubsub: deps.adapters.pubsub }, userId, orgId, query),
+        {
+          orgId,
+          userId,
+          authorize: async () => {
+            await requirePermission(deps.db, userId, orgId, "read");
+          },
+        },
       );
-      return c.json(waiting, 200);
     },
   );
 

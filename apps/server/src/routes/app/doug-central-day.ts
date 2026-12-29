@@ -7,6 +7,7 @@ import {
   QUEUE_STATUSES,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Doug Central"];
@@ -46,6 +47,36 @@ export function dougCentralDayRoutes(deps: AppDeps) {
     pubsub: deps.adapters.pubsub,
     hidden: (m) => hidesBugDesk(bugReportDesk(deps.config), m),
   };
+  const dayCache = createRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 512,
+    maxBytes: 4 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("user:")) {
+        const [, , userId] = topic.split(":");
+        if (userId && (event.type.startsWith("calendar.") || event.type.startsWith("issue."))) {
+          cache.invalidateUser(userId);
+        }
+      } else if (topic.startsWith("org:")) {
+        const type = orgEventType(event);
+        if (
+          type.startsWith("issue.") ||
+          type === "issues.changed" ||
+          type === "calendar.changed" ||
+          type === "membership.revoked" ||
+          type === "members.changed" ||
+          type === "roles.changed" ||
+          type === "org.standing" ||
+          type === "org.deleting" ||
+          type === "org.reset"
+        ) {
+          if (typeof event.userId === "string") cache.invalidateUser(event.userId);
+          else cache.clear();
+        }
+      }
+    },
+  });
   endpoints.get(
     "/doug-central/day",
     {
@@ -54,8 +85,12 @@ export function dougCentralDayRoutes(deps: AppDeps) {
       responses: { 200: json(Day), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { from, to } = c.req.valid("query");
-      return c.json(await getDougCentralDay(day, c.get("user").id, from, to), 200);
+      return dayCache.respond(c, `${userId}:${from}:${to}`, () => getDougCentralDay(day, userId, from, to), {
+        userId,
+        shouldCache: (v) => v.unavailable.length === 0,
+      });
     },
   );
   endpoints.post(
@@ -65,7 +100,14 @@ export function dougCentralDayRoutes(deps: AppDeps) {
       request: { body: body(TaskRef) },
       responses: { 200: json(TaskRef), ...errors },
     },
-    async (c) => c.json(await completeDougCentralTask(day, c.get("user").id, c.req.valid("json")), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      try {
+        return c.json(await completeDougCentralTask(day, userId, c.req.valid("json")), 200);
+      } finally {
+        dayCache.invalidateUser(userId);
+      }
+    },
   );
   return app;
 }

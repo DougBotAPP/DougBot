@@ -15,6 +15,7 @@ import {
   pinMessageAsWidget,
   refreshWidgetNow,
   removeWidget,
+  requireActiveMembership,
   saveDashboardLayout,
   setHomeDashboard,
   shareDashboard,
@@ -24,6 +25,7 @@ import {
   widgetSuggestions,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import {
   type AppDeps,
   aiCheckOf,
@@ -83,6 +85,26 @@ export function dashboardRoutes(deps: AppDeps) {
     ai: aiCheckOf(deps),
   };
   const wake = () => deps.wakeWorkers?.();
+  const dashboardCache = createRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    maxBytes: 8 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("org:")) {
+        const orgId = topic.slice(4);
+        const type = orgEventType(event);
+        if (type.startsWith("dashboard.") || type.startsWith("widget.") || type === "agents.changed") {
+          cache.invalidateOrg(orgId);
+        }
+      } else if (topic.startsWith("user:")) {
+        const [, orgId, userId] = topic.split(":");
+        if (orgId && userId && (event.type.startsWith("dashboard.") || event.type.startsWith("widget."))) {
+          cache.invalidateOrgUser(orgId, userId);
+        }
+      }
+    },
+  });
 
   // ── Boards ──────────────────────────────────────────────────────────────────
 
@@ -93,7 +115,17 @@ export function dashboardRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(DashboardList), ...errors },
     },
-    async (c) => c.json(await listDashboards(boards, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return dashboardCache.respond(c, `list:${orgId}:${userId}`, () => listDashboards(boards, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          await requireActiveMembership(deps.db, userId, orgId);
+        },
+      });
+    },
   );
 
   endpoints.post(
@@ -105,8 +137,14 @@ export function dashboardRoutes(deps: AppDeps) {
       request: { params: OrgParams, body: body(CreateDashboardBody) },
       responses: { 201: json(Dashboard, "Created"), ...errors },
     },
-    async (c) =>
-      c.json(await createDashboard(boards, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 201),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await createDashboard(boards, c.get("user").id, orgId, c.req.valid("json")), 201);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
+    },
   );
 
   // Before `/dashboards/{dashboardId}`: `home` is not a board's id.
@@ -117,7 +155,17 @@ export function dashboardRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(Dashboard), ...errors },
     },
-    async (c) => c.json(await getOrCreateHome(boards, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return dashboardCache.respond(c, `home:${orgId}:${userId}`, () => getOrCreateHome(boards, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          await requireActiveMembership(deps.db, userId, orgId);
+        },
+      });
+    },
   );
 
   endpoints.put(
@@ -127,16 +175,15 @@ export function dashboardRoutes(deps: AppDeps) {
       request: { params: OrgParams, body: body(HomeChoice) },
       responses: { 200: json(HomeChoice), ...errors },
     },
-    async (c) =>
-      c.json(
-        await setHomeDashboard(
-          boards,
-          c.get("user").id,
-          c.req.valid("param").orgId,
-          c.req.valid("json").homeDashboardId,
-        ),
-        200,
-      ),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await setHomeDashboard(boards, userId, orgId, c.req.valid("json").homeDashboardId), 200);
+      } finally {
+        dashboardCache.invalidateOrgUser(orgId, userId);
+      }
+    },
   );
 
   endpoints.get(
@@ -147,8 +194,20 @@ export function dashboardRoutes(deps: AppDeps) {
       responses: { 200: json(Dashboard), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, dashboardId } = c.req.valid("param");
-      return c.json(await getDashboard(boards, c.get("user").id, orgId, dashboardId), 200);
+      return dashboardCache.respond(
+        c,
+        `board:${orgId}:${userId}:${dashboardId}`,
+        () => getDashboard(boards, userId, orgId, dashboardId),
+        {
+          orgId,
+          userId,
+          authorize: async () => {
+            await requireActiveMembership(deps.db, userId, orgId);
+          },
+        },
+      );
     },
   );
 
@@ -161,7 +220,11 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
-      return c.json(await updateDashboard(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")), 200);
+      try {
+        return c.json(await updateDashboard(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")), 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -174,8 +237,12 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
-      await deleteDashboard(boards, c.get("user").id, orgId, dashboardId);
-      return c.body(null, 204);
+      try {
+        await deleteDashboard(boards, c.get("user").id, orgId, dashboardId);
+        return c.body(null, 204);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -190,7 +257,11 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
-      return c.json(await shareDashboard(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")), 200);
+      try {
+        return c.json(await shareDashboard(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")), 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -203,7 +274,14 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
-      return c.json(await saveDashboardLayout(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")), 200);
+      try {
+        return c.json(
+          await saveDashboardLayout(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json")),
+          200,
+        );
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -218,7 +296,11 @@ export function dashboardRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
       const { decision } = c.req.valid("json");
-      return c.json(await decideDashboardProposal(boards, c.get("user").id, orgId, dashboardId, decision), 200);
+      try {
+        return c.json(await decideDashboardProposal(boards, c.get("user").id, orgId, dashboardId, decision), 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -235,9 +317,13 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
-      const widget = await createWidget(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json"));
-      wake();
-      return c.json(widget, 201);
+      try {
+        const widget = await createWidget(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json"));
+        wake();
+        return c.json(widget, 201);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -251,10 +337,15 @@ export function dashboardRoutes(deps: AppDeps) {
       responses: { 202: json(Widget, "Accepted: its test build started"), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, dashboardId } = c.req.valid("param");
-      const widget = await testWidget(boards, c.get("user").id, orgId, dashboardId, c.req.valid("json"));
-      wake();
-      return c.json(widget, 202);
+      try {
+        const widget = await testWidget(boards, userId, orgId, dashboardId, c.req.valid("json"));
+        wake();
+        return c.json(widget, 202);
+      } finally {
+        dashboardCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -270,9 +361,13 @@ export function dashboardRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, widgetId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const widget = await confirmWidget(boards, c.get("user").id, orgId, widgetId, input);
-      if (input.schedule !== "manual") wake();
-      return c.json(widget, 200);
+      try {
+        const widget = await confirmWidget(boards, c.get("user").id, orgId, widgetId, input);
+        if (input.schedule !== "manual") wake();
+        return c.json(widget, 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -286,9 +381,13 @@ export function dashboardRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, dashboardId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const widget = await pinMessageAsWidget(boards, c.get("user").id, orgId, dashboardId, input);
-      if (input.schedule !== "manual") wake();
-      return c.json(widget, 201);
+      try {
+        const widget = await pinMessageAsWidget(boards, c.get("user").id, orgId, dashboardId, input);
+        if (input.schedule !== "manual") wake();
+        return c.json(widget, 201);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -315,9 +414,13 @@ export function dashboardRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, widgetId } = c.req.valid("param");
       const patch = c.req.valid("json");
-      const widget = await updateWidget(boards, c.get("user").id, orgId, widgetId, patch);
-      if (patch.schedule !== undefined || patch.prompt !== undefined) wake();
-      return c.json(widget, 200);
+      try {
+        const widget = await updateWidget(boards, c.get("user").id, orgId, widgetId, patch);
+        if (patch.schedule !== undefined || patch.prompt !== undefined) wake();
+        return c.json(widget, 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -330,8 +433,12 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, widgetId } = c.req.valid("param");
-      await removeWidget(boards, c.get("user").id, orgId, widgetId);
-      return c.body(null, 204);
+      try {
+        await removeWidget(boards, c.get("user").id, orgId, widgetId);
+        return c.body(null, 204);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -347,9 +454,13 @@ export function dashboardRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, widgetId } = c.req.valid("param");
       const { auto } = c.req.valid("json");
-      const widget = await refreshWidgetNow(boards, c.get("user").id, orgId, widgetId, { auto: auto === true });
-      wake();
-      return c.json(widget, 200);
+      try {
+        const widget = await refreshWidgetNow(boards, c.get("user").id, orgId, widgetId, { auto: auto === true });
+        wake();
+        return c.json(widget, 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -363,9 +474,13 @@ export function dashboardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, widgetId } = c.req.valid("param");
-      const widget = await askWidgetChange(boards, c.get("user").id, orgId, widgetId, c.req.valid("json").text);
-      wake();
-      return c.json(widget, 200);
+      try {
+        const widget = await askWidgetChange(boards, c.get("user").id, orgId, widgetId, c.req.valid("json").text);
+        wake();
+        return c.json(widget, 200);
+      } finally {
+        dashboardCache.invalidateOrg(orgId);
+      }
     },
   );
 

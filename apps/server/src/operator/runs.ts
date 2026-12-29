@@ -37,6 +37,7 @@ import {
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../http/errors";
+import { createRouteCache, respondJsonWithEtag, respondSerializedJson } from "../http/route-cache";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 import { Next, paging, word } from "./lookups";
@@ -676,11 +677,41 @@ export const jobJson = (job: Found<typeof operatorRunTrace>["jobs"][number]) => 
 
 const at = <T extends { at: Date }>(row: T) => ({ ...row, at: row.at.toISOString() });
 
+const TERMINAL_RUN_STATUSES = new Set(["done", "failed", "canceled"]);
+const OPEN_ASK_STATUSES = new Set(["pending", "open"]);
+const TERMINAL_JOB_STATUSES = new Set(["done", "failed"]);
+
+const formatTrace = (trace: Found<typeof operatorRunTrace>) => {
+  const { machine } = trace;
+  return {
+    ...trace,
+    run: runJson(trace.run),
+    steps: trace.steps.map(at),
+    asks: trace.asks.map(askJson),
+    jobs: trace.jobs.map(jobJson),
+    machine: machine && { ...machine, lastSeenAt: iso(machine.lastSeenAt) },
+  };
+};
+
+type TracePayload = ReturnType<typeof formatTrace>;
+
+const isImmutableTrace = (trace: TracePayload) =>
+  trace.run.finishedAt !== null &&
+  TERMINAL_RUN_STATUSES.has(trace.run.status) &&
+  trace.asks.every((a) => !OPEN_ASK_STATUSES.has(a.status)) &&
+  trace.jobs.every((j) => j.completedAt !== null && TERMINAL_JOB_STATUSES.has(j.status));
+
 /**
  * Runs and conversations (ADR 0056, its addendum on them): what a run did and why a message did or did not start
  * one, never what was said, sent to a tool or answered by it. All `GET`.
  */
 export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorDeps) {
+  const traceCache = createRouteCache({
+    ttlMs: 5 * 60_000,
+    maxEntries: 512,
+    maxBytes: 16 * 1024 * 1024,
+  });
+
   api.openapi(
     createRoute({
       method: "get",
@@ -697,23 +728,20 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
       if (groupBy) {
         const counted = await operatorRunErrors(db, orgId, range);
         if (!counted) return apiError(c, 404, "not_found", "No workspace with this id");
-        return c.json(
-          {
-            from: counted.from.toISOString(),
-            to: counted.to.toISOString(),
-            errors: counted.errors.map((e) => ({
-              ...e,
-              firstAt: e.firstAt.toISOString(),
-              lastAt: e.lastAt.toISOString(),
-            })),
-            more: counted.more,
-          },
-          200,
-        );
+        return respondJsonWithEtag(c, {
+          from: counted.from.toISOString(),
+          to: counted.to.toISOString(),
+          errors: counted.errors.map((e) => ({
+            ...e,
+            firstAt: e.firstAt.toISOString(),
+            lastAt: e.lastAt.toISOString(),
+          })),
+          more: counted.more,
+        });
       }
       const page = await operatorRuns(db, orgId, range);
       if (!page) return apiError(c, 404, "not_found", "No workspace with this id");
-      return c.json({ runs: page.runs.map(runJson), next: page.next }, 200);
+      return respondJsonWithEtag(c, { runs: page.runs.map(runJson), next: page.next });
     },
   );
 
@@ -729,23 +757,18 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
       responses: { 200: json(Trace), ...errors },
     }),
     async (c) => {
-      const trace = await operatorRunTrace(db, c.req.valid("param").runId, {
-        ...c.req.valid("query"),
-        secret: config.DOUGBOT_SECRET,
-      });
-      if (!trace) return apiError(c, 404, "not_found", "No run with this id");
-      const { machine } = trace;
-      return c.json(
-        {
-          ...trace,
-          run: runJson(trace.run),
-          steps: trace.steps.map(at),
-          asks: trace.asks.map(askJson),
-          jobs: trace.jobs.map(jobJson),
-          machine: machine && { ...machine, lastSeenAt: iso(machine.lastSeenAt) },
+      const { runId } = c.req.valid("param");
+      const query = c.req.valid("query");
+      const serialized = await traceCache.loadSerialized(
+        `${runId}:${query.limit}:${query.beforeSeq ?? ""}`,
+        async () => {
+          const trace = await operatorRunTrace(db, runId, { ...query, secret: config.DOUGBOT_SECRET });
+          return trace ? formatTrace(trace) : null;
         },
-        200,
+        { shouldCache: isImmutableTrace },
       );
+      if (!serialized) return apiError(c, 404, "not_found", "No run with this id");
+      return respondSerializedJson<TracePayload>(c, serialized);
     },
   );
 
@@ -769,11 +792,11 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
         : await operatorToolCalls(db, orgId, { ...range, secret: config.DOUGBOT_SECRET });
       if (!found) return apiError(c, 404, "not_found", "No such workspace, or no such run in it");
       const dates = { from: found.from.toISOString(), to: found.to.toISOString() };
-      return c.json(
+      return respondJsonWithEtag(
+        c,
         "groups" in found
           ? { ...dates, groups: found.groups, more: found.more }
           : { ...dates, calls: found.calls.map(at), next: found.next },
-        200,
       );
     },
   );
@@ -797,18 +820,15 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
         to: to ? new Date(to) : undefined,
       });
       if (!found) return apiError(c, 404, "not_found", "No such workspace, conversation or message");
-      return c.json(
-        {
-          channelId: found.channelId,
-          from: found.from.toISOString(),
-          to: found.to.toISOString(),
-          events: found.events.map((e) =>
-            e.type === "run" ? at({ ...e, ...runJson(e) }) : e.type === "ask" ? at({ ...e, ...askJson(e) }) : at(e),
-          ),
-          next: found.next,
-        },
-        200,
-      );
+      return respondJsonWithEtag(c, {
+        channelId: found.channelId,
+        from: found.from.toISOString(),
+        to: found.to.toISOString(),
+        events: found.events.map((e) =>
+          e.type === "run" ? at({ ...e, ...runJson(e) }) : e.type === "ask" ? at({ ...e, ...askJson(e) }) : at(e),
+        ),
+        next: found.next,
+      });
     },
   );
 
@@ -828,16 +848,13 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
         maxHops: config.AGENT_MAX_HOPS,
       });
       if (!found) return apiError(c, 404, "not_found", "No message with this id");
-      return c.json(
-        {
-          ...found,
-          message: at(found.message),
-          agents: found.agents.map((a) => ({ ...a, run: a.run && runJson(a.run) })),
-          routing: found.routing && at(found.routing),
-          postedJob: found.postedJob && jobJson(found.postedJob),
-        },
-        200,
-      );
+      return respondJsonWithEtag(c, {
+        ...found,
+        message: at(found.message),
+        agents: found.agents.map((a) => ({ ...a, run: a.run && runJson(a.run) })),
+        routing: found.routing && at(found.routing),
+        postedJob: found.postedJob && jobJson(found.postedJob),
+      });
     },
   );
 
@@ -861,11 +878,11 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
         : await operatorUnanswered(db, orgId, { ...range, limit, cursor });
       if (!found) return apiError(c, 404, "not_found", "No workspace with this id");
       const dates = { from: found.from.toISOString(), to: found.to.toISOString() };
-      return c.json(
+      return respondJsonWithEtag(
+        c,
         "counts" in found
           ? { ...dates, counts: found.counts }
           : { ...dates, messages: found.messages.map(at), next: found.next },
-        200,
       );
     },
   );

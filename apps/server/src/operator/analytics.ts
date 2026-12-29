@@ -17,6 +17,7 @@ import {
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { errorResponse } from "../http/errors";
+import { createRouteCache } from "../http/route-cache";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 
@@ -512,6 +513,12 @@ const AiAccountPage = z
   .openapi("OperatorAiAccountPage");
 
 export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps) {
+  const analyticsCache = createRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 256,
+    maxBytes: 16 * 1024 * 1024,
+  });
+
   api.openapi(
     createRoute({
       method: "get",
@@ -523,7 +530,10 @@ export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps
       request: { query: Range },
       responses: { 200: json(Analytics), 400: errors[400], 401: errors[401] },
     }),
-    async (c) => c.json(await operatorAnalytics(db, c.req.valid("query")), 200),
+    async (c) => {
+      const query = c.req.valid("query");
+      return analyticsCache.respond(c, `analytics:${query.from}:${query.to}`, () => operatorAnalytics(db, query));
+    },
   );
 
   api.openapi(
@@ -536,8 +546,13 @@ export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps
       request: { params: ConnectorParams, query: Range },
       responses: { 200: json(ConnectorAnalytics), 400: errors[400], 401: errors[401] },
     }),
-    async (c) =>
-      c.json(await operatorConnectorAnalytics(db, c.req.valid("param").connector, c.req.valid("query")), 200),
+    async (c) => {
+      const { connector } = c.req.valid("param");
+      const query = c.req.valid("query");
+      return analyticsCache.respond(c, `connector:${connector}:${query.from}:${query.to}`, () =>
+        operatorConnectorAnalytics(db, connector, query),
+      );
+    },
   );
 
   const workDescription =
@@ -552,7 +567,10 @@ export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps
       request: { query: WorkRange },
       responses: { 200: json(WorkAnalytics), 400: errors[400], 401: errors[401] },
     }),
-    async (c) => c.json(await operatorWorkAnalytics(db, c.req.valid("query")), 200),
+    async (c) => {
+      const query = c.req.valid("query");
+      return analyticsCache.respond(c, `work:${query.from}:${query.to}`, () => operatorWorkAnalytics(db, query));
+    },
   );
 
   api.openapi(
@@ -565,7 +583,16 @@ export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps
       request: { params: OrgParams, query: WorkRange },
       responses: { 200: json(OrgWorkAnalytics), 400: errors[400], 401: errors[401] },
     }),
-    async (c) => c.json(await operatorOrgWorkAnalytics(db, c.req.valid("param").orgId, c.req.valid("query")), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const query = c.req.valid("query");
+      return analyticsCache.respond(
+        c,
+        `work-org:${orgId}:${query.from}:${query.to}`,
+        () => operatorOrgWorkAnalytics(db, orgId, query),
+        { orgId },
+      );
+    },
   );
 
   api.openapi(
@@ -579,7 +606,10 @@ export function registerOperatorAnalytics(api: OpenAPIHono, { db }: OperatorDeps
       request: { query: Range },
       responses: { 200: json(AiAccounts), 400: errors[400], 401: errors[401] },
     }),
-    async (c) => c.json(await operatorAiAccounts(db, c.req.valid("query")), 200),
+    async (c) => {
+      const query = c.req.valid("query");
+      return analyticsCache.respond(c, `ai-accounts:${query.from}:${query.to}`, () => operatorAiAccounts(db, query));
+    },
   );
 
   api.openapi(

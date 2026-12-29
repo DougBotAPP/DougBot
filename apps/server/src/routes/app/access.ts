@@ -6,11 +6,13 @@ import {
   isRightHandId,
   MAX_AGENT_REPOSITORIES,
   publishMachineAgentsChanged,
+  requirePermission,
   setAgentAccess,
   setAgentMergeRepositories,
   setAgentRepositories,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { OthersQuery } from "./connectors-custom";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
@@ -65,6 +67,28 @@ export function accessRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+  const matrixCache = createRouteCache({
+    ttlMs: 20_000,
+    maxEntries: 256,
+    maxBytes: 8 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (!topic.startsWith("org:")) return;
+      const orgId = topic.slice(4);
+      const type = orgEventType(event);
+      if (
+        type === "agents.changed" ||
+        type === "connectors.changed" ||
+        type === "databases.changed" ||
+        type === "mail.changed" ||
+        type === "machines.changed" ||
+        type.startsWith("connector.") ||
+        type.startsWith("access.")
+      ) {
+        cache.invalidateOrg(orgId);
+      }
+    },
+  });
 
   endpoints.get(
     "/organizations/{orgId}/agents/{agentId}/access",
@@ -106,12 +130,16 @@ export function accessRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const tree = await setAgentAccess(db, c.get("user").id, orgId, agentId, c.req.valid("json"), {
-        others: c.req.valid("query").others === "1",
-      });
-      // The right hand's shared seat goes with its last computer grant: the workspace's computer hears it now.
-      if (await isRightHandId(db, orgId, agentId)) await publishMachineAgentsChanged(deps.adapters.pubsub, orgId);
-      return c.json(tree, 200);
+      try {
+        const tree = await setAgentAccess(db, c.get("user").id, orgId, agentId, c.req.valid("json"), {
+          others: c.req.valid("query").others === "1",
+        });
+        // The right hand's shared seat goes with its last computer grant: the workspace's computer hears it now.
+        if (await isRightHandId(db, orgId, agentId)) await publishMachineAgentsChanged(deps.adapters.pubsub, orgId);
+        return c.json(tree, 200);
+      } finally {
+        matrixCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -149,14 +177,18 @@ export function accessRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const repositories = await setAgentRepositories(
-        db,
-        c.get("user").id,
-        orgId,
-        agentId,
-        c.req.valid("json").repositories,
-      );
-      return c.json({ repositories }, 200);
+      try {
+        const repositories = await setAgentRepositories(
+          db,
+          c.get("user").id,
+          orgId,
+          agentId,
+          c.req.valid("json").repositories,
+        );
+        return c.json({ repositories }, 200);
+      } finally {
+        matrixCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -194,14 +226,18 @@ export function accessRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const repositories = await setAgentMergeRepositories(
-        db,
-        c.get("user").id,
-        orgId,
-        agentId,
-        c.req.valid("json").repositories,
-      );
-      return c.json({ repositories }, 200);
+      try {
+        const repositories = await setAgentMergeRepositories(
+          db,
+          c.get("user").id,
+          orgId,
+          agentId,
+          c.req.valid("json").repositories,
+        );
+        return c.json({ repositories }, 200);
+      } finally {
+        matrixCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -221,7 +257,17 @@ export function accessRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => c.json(await accessMatrix(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return matrixCache.respond(c, `${orgId}:${userId}`, () => accessMatrix(db, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          await requirePermission(db, userId, orgId, "manage_agents");
+        },
+      });
+    },
   );
 
   return app;
