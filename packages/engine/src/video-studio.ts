@@ -1,5 +1,5 @@
-import { and, type Database, desc, type Executor, eq, schema } from "@dougbot/db";
-import type { StudioAction, StudioStart } from "@dougbot/ui/app-api";
+import { and, type Database, desc, type Executor, eq, schema, sql } from "@dougbot/db";
+import type { StudioAction, StudioStart, StudioSummary } from "@dougbot/ui/app-api";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { checkGuardrailPause } from "./guardrails";
 import { requirePermission } from "./organizations";
@@ -19,7 +19,6 @@ import {
   scope,
   studioEdit,
   studioStart,
-  summaryOf,
   workOf,
 } from "./studio-project";
 import { advanceStudio, type StudioDeps } from "./studio-worker";
@@ -36,11 +35,35 @@ async function lookup(db: Executor, orgId: string, userId: string, id: string) {
   if (!row) throw new NotFoundError();
   return row;
 }
-export async function listStudio(db: Database, orgId: string, userId: string) {
+export async function listStudio(db: Database, orgId: string, userId: string): Promise<StudioSummary[]> {
   await requirePermission(db, userId, orgId, "read");
-  return (await db.select().from(table).where(scope(orgId, userId)).orderBy(desc(table.updatedAt)).limit(200)).map(
-    summaryOf,
-  );
+  const rows = await db
+    .select({
+      id: table.id,
+      revision: table.revision,
+      createdAt: table.createdAt,
+      updatedAt: table.updatedAt,
+      title: sql<string | null>`${table.state}->>'title'`,
+      client: sql<string | null>`${table.state}->>'client'`,
+      stage: sql<StudioSummary["stage"] | null>`${table.state}->>'stage'`,
+      cadence: sql<StudioSummary["cadence"] | null>`${table.state}->>'cadence'`,
+      nextAt: sql<string | null>`${table.state}->>'nextAt'`,
+    })
+    .from(table)
+    .where(scope(orgId, userId))
+    .orderBy(desc(table.updatedAt))
+    .limit(200);
+  return rows.map((row) => ({
+    id: row.id,
+    revision: row.revision,
+    title: row.title ?? "",
+    client: row.client ?? "",
+    stage: row.stage ?? "planning",
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    cadence: row.cadence ?? "off",
+    ...(row.nextAt ? { nextAt: row.nextAt } : {}),
+  }));
 }
 export async function getStudio(db: Database, orgId: string, userId: string, id: string) {
   await requirePermission(db, userId, orgId, "read");

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, type Executor, eq, isNotNull, schema } from "@dougbot/db";
+import { and, asc, desc, type Executor, eq, inArray, isNotNull, ne, schema, sql } from "@dougbot/db";
 import type {
   StudioAction,
   StudioBoard,
@@ -109,7 +109,7 @@ export type StudioWork = Omit<StudioProject, "id" | "revision" | "createdAt" | "
   pins?: Record<string, number>;
   jobKey?: string;
   derivative?: Extract<StudioAction, { kind: "derive" }>;
-  pending?: { at: number; since: number };
+  pending?: { at: number; since: number; generationId?: string };
   scheduled?: boolean;
   lastEpisode?: string;
   derivativeScenes?: schema.ReviewScene[];
@@ -244,33 +244,112 @@ export async function studioHistory(db: Executor, row: StudioRow) {
   const w = workOf(row);
   if (!w.input.remember || !row.clientKey) return "";
   const old = await db
-    .select()
+    .select({
+      aspect: sql<StudioWork["input"]["aspect"] | null>`${projects.state}->'input'->>'aspect'`,
+      board: sql<StudioBoard | null>`${projects.state}->'previous'->'board'`,
+      timing: sql<schema.ReviewScene[] | null>`${projects.state}->'previous'->'timing'`,
+      outputs: sql<StudioWork["outputs"] | null>`${projects.state}->'outputs'`,
+      metrics: sql<StudioWork["metrics"] | null>`${projects.state}->'metrics'`,
+    })
     .from(projects)
-    .where(and(scope(row.orgId, row.userId), eq(projects.clientKey, row.clientKey)))
+    .where(
+      and(
+        scope(row.orgId, row.userId),
+        eq(projects.clientKey, row.clientKey),
+        ne(projects.id, row.id),
+        sql`${projects.state} ? 'previous'`,
+        sql`${projects.state}->'previous' <> 'null'::jsonb`,
+        sql`${projects.state}->'input'->>'remember' = 'true'`,
+      ),
+    )
     .orderBy(desc(projects.updatedAt))
     .limit(12);
+  const candidates = old.flatMap((prev) => {
+    const master = Array.isArray(prev.outputs) ? prev.outputs.filter((o) => o.kind === "master").at(-1) : undefined;
+    return prev.board && Array.isArray(prev.timing) && master
+      ? [{ aspect: prev.aspect ?? "", board: prev.board, timing: prev.timing, metrics: prev.metrics, master }]
+      : [];
+  });
+  if (!candidates.length) return "";
+  const reviewIds = [...new Set(candidates.map((c) => c.master.reviewId))];
+  const reviewRows = await db
+    .select({
+      id: videoReviews.id,
+      version: videoReviews.version,
+      status: videoReviews.status,
+      scenes: videoReviewVersions.scenes,
+      timeline: videoReviewVersions.timeline,
+      qa: videoReviewVersions.qa,
+    })
+    .from(videoReviews)
+    .innerJoin(
+      videoReviewVersions,
+      and(
+        eq(videoReviewVersions.orgId, row.orgId),
+        eq(videoReviewVersions.reviewId, videoReviews.id),
+        eq(videoReviewVersions.version, videoReviews.version),
+      ),
+    )
+    .where(and(eq(videoReviews.orgId, row.orgId), inArray(videoReviews.id, reviewIds)));
+  const reviewById = new Map(reviewRows.map((r) => [r.id, r]));
+  const matchedReviewIds = [
+    ...new Set(
+      candidates.flatMap((c) => {
+        const r = reviewById.get(c.master.reviewId);
+        return r && r.version === c.master.version && r.status !== "archived" ? [r.id] : [];
+      }),
+    ),
+  ];
+  if (!matchedReviewIds.length) return "";
+  const ranked = db
+    .select({
+      reviewId: videoReviewNotes.reviewId,
+      body: videoReviewNotes.body,
+      at: videoReviewNotes.atMs,
+      rn: sql<number>`row_number() over (partition by ${videoReviewNotes.reviewId} order by ${videoReviewNotes.createdAt} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(videoReviewNotes)
+    .where(
+      and(
+        eq(videoReviewNotes.orgId, row.orgId),
+        inArray(videoReviewNotes.reviewId, matchedReviewIds),
+        isNotNull(videoReviewNotes.sentAt),
+      ),
+    )
+    .as("ranked");
+  const commentRows = await db
+    .select({ reviewId: ranked.reviewId, body: ranked.body, at: ranked.at })
+    .from(ranked)
+    .where(sql`${ranked.rn} <= 12`)
+    .orderBy(asc(ranked.rn));
+  const notesByReview = new Map<string, string[]>();
+  for (const c of commentRows) {
+    const formatted = (c.at === null ? "" : `${(c.at / 1000).toFixed(1)}s · `) + c.body.slice(0, 350);
+    const list = notesByReview.get(c.reviewId);
+    if (list) list.push(formatted);
+    else notesByReview.set(c.reviewId, [formatted]);
+  }
   const pt = w.input.language === "pt";
   const lines: string[] = [];
-  for (const prev of old) {
-    const before = workOf(prev);
-    if (prev.id === row.id || !before.input.remember || !before.previous) continue;
-    const r = await masterReview(db, row.orgId, before, true);
-    if (!r || r.version !== masterOf(before)?.version || r.status === "archived") continue;
-    const board = before.previous.board;
-    const timing = before.previous.timing;
+  for (const prev of candidates) {
+    const r = reviewById.get(prev.master.reviewId);
+    if (!r || r.version !== prev.master.version || r.status === "archived") continue;
+    const scenes = scenesOf(r);
+    const notes = notesByReview.get(r.id) ?? [];
+    const { board, timing } = prev;
     const approved = board.scenes.filter(
       (_, i) =>
         r.status === "approved" ||
-        (r.scenes[i]?.approved &&
-          r.scenes[i]?.startMs === timing[i]?.startMs &&
-          r.scenes[i]?.endMs === timing[i]?.endMs),
+        (scenes[i]?.approved && scenes[i]?.startMs === timing[i]?.startMs && scenes[i]?.endMs === timing[i]?.endMs),
     );
     const items: string[] = [];
     if (approved.length) {
       items.push(
         (pt ? "Aprovado" : "Approved") +
           " · " +
-          before.input.aspect +
+          prev.aspect +
           " · " +
           approved
             .slice(0, 3)
@@ -279,9 +358,8 @@ export async function studioHistory(db: Executor, row: StudioRow) {
       );
       if (!w.input.bible) w.input.bible = board.bible;
     }
-    if (r.notes.length)
-      items.push(`${pt ? "Ajustes pedidos" : "Requested changes"} · ${r.notes.slice(0, 4).join(" / ")}`);
-    const m = before.metrics;
+    if (notes.length) items.push(`${pt ? "Ajustes pedidos" : "Requested changes"} · ${notes.slice(0, 4).join(" / ")}`);
+    const m = prev.metrics;
     if (m)
       items.push(
         (pt ? "Retenção" : "Retention") +
@@ -298,6 +376,46 @@ export async function studioHistory(db: Executor, row: StudioRow) {
     if (lines.length >= 5) break;
   }
   return lines.join("\n\n").slice(0, 4000);
+}
+
+export async function mapConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+  signal?: AbortSignal,
+): Promise<R[]> {
+  if (!items.length) return [];
+  signal?.throwIfAborted();
+  const out = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  let firstError: unknown;
+  const worker = async () => {
+    while (!failed) {
+      if (signal?.aborted) {
+        if (!failed) {
+          failed = true;
+          firstError = signal.reason;
+        }
+        break;
+      }
+      const i = next++;
+      if (i >= items.length) break;
+      try {
+        out[i] = await fn(items[i] as T, i);
+      } catch (err) {
+        if (!failed) {
+          failed = true;
+          firstError = err;
+        }
+        break;
+      }
+    }
+  };
+  await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  if (signal?.aborted) throw signal.reason;
+  if (failed) throw firstError;
+  return out;
 }
 
 export function unchangedScenes(w: StudioWork, b: StudioBoard) {

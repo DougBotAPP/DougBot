@@ -1,8 +1,9 @@
-import { and, asc, type Database, eq, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { ValidationError } from "./errors";
 
 const { videoReviews: reviews } = schema;
+const ACTIVE_REVIEW_STATUSES: schema.VideoReviewStatus[] = ["in_review", "changes", "approved"];
 type Review = typeof reviews.$inferSelect;
 type Scope = Pick<Review, "orgId" | "channelId" | "agentId">;
 
@@ -43,7 +44,7 @@ function sameFilm(scope: Scope, title: string) {
     eq(reviews.channelId, scope.channelId),
     scope.agentId ? eq(reviews.agentId, scope.agentId) : isNull(reviews.agentId),
     eq(reviews.medium, "video"),
-    ne(reviews.status, "archived"),
+    inArray(reviews.status, ACTIVE_REVIEW_STATUSES),
     sql`${reviews.film}->>'title' = ${title}`,
   );
 }
@@ -82,7 +83,7 @@ export async function filmReviewIds(db: Database, review: Review) {
             eq(reviews.taskId, review.taskId),
             eq(reviews.medium, "video"),
             isNull(reviews.film),
-            ne(reviews.status, "archived"),
+            inArray(reviews.status, ACTIVE_REVIEW_STATUSES),
           )
         : undefined;
   if (!group) return [];

@@ -1,4 +1,5 @@
 import { mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { findFfmpeg, findFfprobe } from "./ffmpeg";
 import { readCappedStream } from "./read-capped";
@@ -128,9 +129,59 @@ async function probe(job: Job, path: string) {
   return { ...info, picture: track, durationMs };
 }
 
+export interface StudioMediaProbe {
+  durationMs: number;
+  pictureIndex: number;
+  hasAudio: boolean;
+}
+
+export async function probeStudioMedia(path: string, signal?: AbortSignal): Promise<StudioMediaProbe> {
+  const timeout = AbortSignal.timeout(30_000);
+  const job = { dir: process.cwd(), signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+  const info = await probe(job, local(path));
+  return { durationMs: info.durationMs, pictureIndex: info.picture.index, hasAudio: !!info.audio };
+}
+
 export async function studioDurationMs(path: string): Promise<number> {
-  const job = { dir: process.cwd(), signal: AbortSignal.timeout(30_000) };
-  return (await probe(job, local(path))).durationMs;
+  return (await probeStudioMedia(path)).durationMs;
+}
+
+async function runPool<T>(
+  items: readonly T[],
+  limit: number,
+  parentSignal: AbortSignal,
+  fn: (item: T, signal: AbortSignal, abort: (reason: unknown) => void) => Promise<void>,
+): Promise<void> {
+  if (!items.length) return;
+  parentSignal.throwIfAborted();
+  const controller = new AbortController();
+  const poolSignal = AbortSignal.any([parentSignal, controller.signal]);
+  let firstError: unknown;
+  let failed = false;
+  const abort = (reason: unknown) => {
+    if (!failed) {
+      failed = true;
+      firstError = reason;
+    }
+    if (!controller.signal.aborted) controller.abort(reason);
+  };
+  let next = 0;
+  const worker = async () => {
+    while (!failed && !poolSignal.aborted) {
+      const i = next++;
+      if (i >= items.length) break;
+      try {
+        await fn(items[i] as T, poolSignal, abort);
+      } catch (err) {
+        abort(err);
+        break;
+      }
+    }
+  };
+  const workers = Math.max(1, Math.min(limit, items.length));
+  await Promise.allSettled(Array.from({ length: workers }, worker));
+  if (parentSignal.aborted) throw parentSignal.reason;
+  if (failed) throw firstError;
 }
 
 // Each video frame and its 1600 audio samples share a single cut decision. Reset timestamps only after selection.
@@ -199,7 +250,7 @@ function cutAudio(source: string, frames: number, gaps: { start: number; end: nu
   return `${filters.join(";")};${kept.join("")}concat=n=${kept.length}:v=0:a=1,asetpts=N/SR/TB`;
 }
 
-async function captionFilter(job: Job, text: string, width: number) {
+async function captionFilter(job: Job, text: string, width: number, idx: number) {
   if (text.length > 500 || text.includes("\0")) throw new Error("Invalid studio caption");
   const size = Math.min(width > 720 ? 44 : 36, Math.floor(Math.sqrt((width * 240) / text.length)));
   const columns = Math.floor((width * 0.84) / (size * 0.68));
@@ -216,9 +267,10 @@ async function captionFilter(job: Job, text: string, width: number) {
   }
   lines.push(line);
   // The graph only ever sees a fixed basename. Quotes, percent escapes and filter syntax are literal glyphs.
-  await writeFile(join(job.dir, "caption.txt"), lines.join("\n"));
+  const fileName = `caption-${idx}.txt`;
+  await writeFile(join(job.dir, fileName), lines.join("\n"));
   return [
-    ",drawtext=textfile=caption.txt:expansion=none",
+    `,drawtext=textfile=${fileName}:expansion=none`,
     `fontsize=${size}:fontcolor=white:line_spacing=6:box=1:boxcolor=black@0.76:boxborderw=12`,
     "x=(w-text_w)/2:y='min(h*0.68-text_h/2,h*0.75-text_h)'",
   ].join(":");
@@ -241,6 +293,7 @@ async function renderClip(
   size: readonly [number, number],
   file: string,
   bytesLeft: number,
+  idx: number,
 ) {
   const start = clip.startMs ?? 0;
   const end = clip.endMs ?? media.durationMs;
@@ -270,7 +323,7 @@ async function renderClip(
     `[0:${media.picture.index}]fps=${FPS}:start_time=0:eof_action=pass,tpad=stop_mode=clone:stop=${FPS},`,
     `trim=start_frame=${before}:end_frame=${before + frames},`,
     `${select}setpts=N,${canvas(...size)}`,
-    caption ? await captionFilter(job, caption, size[0]) : "",
+    caption ? await captionFilter(job, caption, size[0], idx) : "",
     "[v]",
   ].join("");
   const raw = media.audio
@@ -333,30 +386,84 @@ export async function renderStudioVideo(input: {
   const job = { dir, signal };
   try {
     const media = new Map<string, Awaited<ReturnType<typeof probe>>>();
+    const uniquePaths = [...new Set(clips.map((c) => c.path))];
+    const uniqueNarrations = [...new Set(clips.flatMap((c) => (c.narrationPath ? [c.narrationPath] : [])))];
+    type PrepTask = { kind: "probe"; path: string } | { kind: "check"; path: string };
+    const prepTasks: PrepTask[] = [
+      ...uniquePaths.map((path): PrepTask => ({ kind: "probe", path })),
+      ...uniqueNarrations.map((path): PrepTask => ({ kind: "check", path })),
+    ];
+    await runPool(prepTasks, 6, signal, async (task, poolSignal) => {
+      if (task.kind === "probe") {
+        media.set(task.path, await probe({ dir, signal: poolSignal }, task.path));
+      } else {
+        await checkFile(task.path);
+      }
+    });
+
+    interface UniqueClip {
+      idx: number;
+      key: string;
+      clip: Omit<Clip, "label">;
+      file: string;
+    }
+    const uniqueClips: UniqueClip[] = [];
+    const uniqueByKey = new Map<string, UniqueClip>();
+    const clipKeys: string[] = [];
+    for (const { label: _label, ...clip } of clips) {
+      const key = JSON.stringify(clip);
+      clipKeys.push(key);
+      if (!uniqueByKey.has(key)) {
+        const idx = uniqueClips.length;
+        const entry: UniqueClip = { idx, key, clip, file: `${idx}.mov` };
+        uniqueByKey.set(key, entry);
+        uniqueClips.push(entry);
+      }
+    }
+
     const rendered = new Map<string, { file: string; frames: number }>();
+    const renderConcurrency = Math.max(2, Math.min(4, Math.floor(availableParallelism() / 2)));
+    let bytesLeft = MAX_PART_BYTES;
+    await runPool(uniqueClips, renderConcurrency, signal, async (entry, poolSignal, abortPool) => {
+      poolSignal.throwIfAborted();
+      if (bytesLeft <= 0) {
+        const overflow = new Error("Studio render exceeds scratch space limit");
+        abortPool(overflow);
+        throw overflow;
+      }
+      const info = media.get(entry.clip.path);
+      if (!info) throw new Error("Studio could not read the media");
+      const frames = await renderClip(
+        { dir, signal: poolSignal },
+        entry.clip,
+        info,
+        SIZES[input.aspect],
+        entry.file,
+        Math.max(1, bytesLeft),
+        entry.idx,
+      );
+      const size = await checkFile(join(dir, entry.file));
+      bytesLeft -= size;
+      if (bytesLeft <= 0) {
+        const overflow = new Error("Studio render exceeds scratch space limit");
+        abortPool(overflow);
+        throw overflow;
+      }
+      rendered.set(entry.key, { file: entry.file, frames });
+    });
+
     const scenes: Scene[] = [];
     const manifest: string[] = [];
     let total = 0;
-    let bytesLeft = MAX_PART_BYTES;
-    for (const { label, ...clip } of clips) {
-      signal.throwIfAborted();
-      const key = JSON.stringify(clip);
-      let part = rendered.get(key);
-      if (!part) {
-        const info = media.get(clip.path) ?? (await probe(job, clip.path));
-        media.set(clip.path, info);
-        if (clip.narrationPath) await checkFile(clip.narrationPath);
-        const file = `${rendered.size}.mov`;
-        const frames = await renderClip(job, clip, info, SIZES[input.aspect], file, bytesLeft);
-        bytesLeft -= await checkFile(join(dir, file));
-        if (bytesLeft <= 0) throw new Error("Studio render exceeds scratch space limit");
-        part = { file, frames };
-        rendered.set(key, part);
-      }
+    for (let i = 0; i < clips.length; i++) {
+      const clip = clips[i];
+      const key = clipKeys[i];
+      const part = key === undefined ? undefined : rendered.get(key);
+      if (!clip || !part) throw new Error("Incomplete studio render");
       const startMs = milliseconds(total);
       total += part.frames;
       if (milliseconds(total) > MAX_MS) throw new Error("Studio assembly exceeds six hours");
-      scenes.push({ startMs, endMs: milliseconds(total), label, approved: false });
+      scenes.push({ startMs, endMs: milliseconds(total), label: clip.label, approved: false });
       // FFconcat uses microseconds. Derive each delta from absolute edges to avoid cumulative rounding.
       const duration = microseconds(total) - microseconds(total - part.frames);
       manifest.push(`file ${part.file}\nduration ${(duration / 1_000_000).toFixed(6)}\n`);
@@ -407,24 +514,52 @@ export async function renderStudioVideo(input: {
 
 // Short, time-addressed samples give the editor evidence for its cuts without decoding
 // hours of footage or retaining additional copies of a person's raw images or speech.
-export async function sampleStudioMedia(path: string, count: number, withSpeech: boolean, signal: AbortSignal) {
-  const dir = await mkdtemp(join(dirname(local(path)), ".samples-"));
+export async function sampleStudioMedia(
+  path: string,
+  count: number,
+  withSpeech: boolean,
+  signal: AbortSignal,
+  options?: { durationMs?: number; pictureIndex?: number; hasAudio?: boolean },
+) {
+  const resolved = local(path);
+  const dir = await mkdtemp(join(dirname(resolved), ".samples-"));
   const job = { dir, signal };
   try {
-    const media = await probe(job, local(path));
-    const n = Math.max(1, Math.min(12, Math.ceil(media.durationMs / 4000), count));
-    const samples: { atMs: number; frame: Uint8Array; startMs: number; endMs: number; audio?: Uint8Array }[] = [];
-    for (let i = 0; i < n; i++) {
-      const atMs = Math.max(0, Math.min(media.durationMs - 100, Math.floor((media.durationMs * (i + 0.5)) / n)));
-      const startMs = Math.max(0, Math.floor(Math.max((media.durationMs * i) / n, atMs - 6000)));
-      const endMs = Math.min(media.durationMs, Math.round(Math.min((media.durationMs * (i + 1)) / n, atMs + 6000)));
+    let durationMs: number;
+    let pictureMap: string;
+    let hasAudio: boolean;
+    if (
+      options?.durationMs !== undefined &&
+      Number.isSafeInteger(options.durationMs) &&
+      options.durationMs > 0 &&
+      (!withSpeech || options.hasAudio !== undefined)
+    ) {
+      await checkFile(resolved);
+      durationMs = options.durationMs;
+      pictureMap = options.pictureIndex !== undefined ? `0:${options.pictureIndex}` : "0:v:0";
+      hasAudio = !!options.hasAudio;
+    } else {
+      const media = await probe(job, resolved);
+      durationMs = media.durationMs;
+      pictureMap = `0:${media.picture.index}`;
+      hasAudio = !!media.audio;
+    }
+    const n = Math.max(1, Math.min(12, Math.ceil(durationMs / 4000), count));
+    type SamplePoint = { atMs: number; frame: Uint8Array; startMs: number; endMs: number; audio?: Uint8Array };
+    const results = new Array<SamplePoint | null>(n).fill(null);
+    const slots = Array.from({ length: n }, (_, i) => i);
+    await runPool(slots, 6, signal, async (i, poolSignal) => {
+      const poolJob = { dir, signal: poolSignal };
+      const atMs = Math.max(0, Math.min(durationMs - 100, Math.floor((durationMs * (i + 0.5)) / n)));
+      const startMs = Math.max(0, Math.floor(Math.max((durationMs * i) / n, atMs - 6000)));
+      const endMs = Math.min(durationMs, Math.round(Math.min((durationMs * (i + 1)) / n, atMs + 6000)));
       const picture = `p${i}.jpg`;
-      await run(job, "sample a frame", [
+      await run(poolJob, "sample a frame", [
         "-ss",
         String(atMs / 1000),
-        ...source(local(path)),
+        ...source(resolved),
         "-map",
-        `0:${media.picture.index}`,
+        pictureMap,
         "-frames:v",
         "1",
         "-vf",
@@ -434,14 +569,14 @@ export async function sampleStudioMedia(path: string, count: number, withSpeech:
         picture,
       ]);
       const jpeg = Bun.file(join(dir, picture));
-      if (!(await jpeg.exists())) continue;
+      if (!(await jpeg.exists())) return;
       const frame = new Uint8Array(await jpeg.arrayBuffer());
-      if (withSpeech && media.audio && endMs - startMs >= 500) {
+      if (withSpeech && hasAudio && endMs - startMs >= 500) {
         const audio = `a${i}.mp3`;
-        await run(job, "sample speech", [
+        await run(poolJob, "sample speech", [
           "-ss",
           String(startMs / 1000),
-          ...source(local(path)),
+          ...source(resolved),
           "-map",
           "0:a:0",
           "-t",
@@ -456,13 +591,13 @@ export async function sampleStudioMedia(path: string, count: number, withSpeech:
         ]);
         const track = Bun.file(join(dir, audio));
         if ((await track.exists()) && track.size > 500) {
-          samples.push({ atMs, frame, startMs, endMs, audio: new Uint8Array(await track.arrayBuffer()) });
-          continue;
+          results[i] = { atMs, frame, startMs, endMs, audio: new Uint8Array(await track.arrayBuffer()) };
+          return;
         }
       }
-      samples.push({ atMs, frame, startMs, endMs });
-    }
-    return samples;
+      results[i] = { atMs, frame, startMs, endMs };
+    });
+    return results.filter((s): s is SamplePoint => s !== null);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

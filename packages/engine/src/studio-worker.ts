@@ -8,10 +8,11 @@ import type { MediaDeps } from "./media-generation";
 import { requireChangePermission } from "./organizations";
 import { allowedText, inspectSources, productionTitle, renderCut } from "./studio-cut";
 import { directStudio } from "./studio-director";
-import { produceStudioShot, quoteStudioShot, type StudioShot } from "./studio-media";
+import { produceStudioShot, quoteStudioShots, type StudioShot } from "./studio-media";
 import {
   checkLocks,
   editBoard,
+  mapConcurrent,
   masterOf,
   type StudioRow,
   type StudioWork,
@@ -213,14 +214,24 @@ export async function advanceStudio(
   if (w.stage === "quoting") {
     await checkLocks(db, orgId, w, w.board);
     if (!w.framesOnly) await ensureVoice(deps, orgId, w);
-    const prices: (StudioPrice | null)[] = [];
+    signal.throwIfAborted();
+    const pending: number[] = [];
     for (let i = 0; i < w.clips.length; i++) {
-      signal.throwIfAborted();
-      prices.push(
-        (w.framesOnly ? w.frames?.[i] : w.clips[i])
-          ? null
-          : await quoteStudioShot(deps.media, orgId, userId, await shot(deps, row, w, i)),
+      if (!(w.framesOnly ? w.frames?.[i] : w.clips[i])) pending.push(i);
+    }
+    const prices: (StudioPrice | null)[] = w.clips.map(() => null);
+    if (pending.length) {
+      const shots = await mapConcurrent(
+        pending,
+        8,
+        async (i) => {
+          signal.throwIfAborted();
+          return shot(deps, row, w, i);
+        },
+        signal,
       );
+      const quoted = await quoteStudioShots(deps.media, orgId, userId, shots, signal);
+      for (const [k, i] of pending.entries()) prices[i] = quoted[k] ?? null;
     }
     w.prices = prices;
     w.stage = "quoted";
@@ -235,9 +246,21 @@ export async function advanceStudio(
     if (!q || !w.jobKey) throw new ConflictError("Confirm the budget again.");
     const request = await shot(deps, row, w, i);
     if (!(await current())) return 0;
-    const result = await produceStudioShot(deps.media, orgId, userId, request, q, `${row.id}/${w.jobKey}/${i}`);
+    const knownId = w.pending?.at === i ? w.pending.generationId : undefined;
+    const result = await produceStudioShot(
+      deps.media,
+      orgId,
+      userId,
+      request,
+      q,
+      `${row.id}/${w.jobKey}/${i}`,
+      knownId,
+    );
     if (!result.artifactId) {
-      w.pending ??= { at: i, since: Date.now() };
+      w.pending =
+        w.pending?.at === i
+          ? { ...w.pending, generationId: result.generationId }
+          : { at: i, since: Date.now(), generationId: result.generationId };
       if (Date.now() - w.pending.since > 3600000)
         throw new ConflictError("The clip has not arrived yet. Check the generation before retrying.");
       return 10000;
