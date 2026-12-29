@@ -20,6 +20,7 @@ import { publishAgentsChanged, publishChannelEvent } from "./events";
 import { setAgentComputerTarget } from "./machines";
 import { DEFAULT_MAIL_POLICY, setAgentMail } from "./mail/policies";
 import { setAgentChannels } from "./management";
+import { messageAt } from "./message-place";
 import { getMessage, type Message } from "./messages";
 import type { Notice } from "./notices";
 import { notify, resolveNotifications } from "./notifications";
@@ -29,6 +30,7 @@ import { type RoutineAccess, type RoutineReport, routineAccessOf, routineReportO
 import { checkFrequency, createRoutine, routineTimezone } from "./routines";
 import type { ScheduleRule } from "./rrule";
 import { agentGoalOf, type RunGoal } from "./run-goal";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { deliverNoticeToRun } from "./run-resume";
 import { parseSchedule } from "./schedule";
 import { releaseHeldLine } from "./unmade-claims";
@@ -772,8 +774,8 @@ async function setCard(db: Database, message: Message, card: AgentProposalCard, 
     .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(card)}::jsonb)` })
     .where(
       and(
-        eq(messages.id, message.id),
         eq(messages.orgId, message.orgId),
+        messageAt(message.id, message.createdAt),
         sql`${messages.meta}->'actionCard'->>'state' = ${from}`,
       ),
     )
@@ -835,7 +837,7 @@ async function settle(
   });
   const [run] = message.agentRunId
     ? await deps.db
-        .select()
+        .select(AGENT_RUN_META_COLUMNS)
         .from(agentRuns)
         .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)))
     : [];
@@ -994,8 +996,8 @@ export async function createProposedRoutine(deps: ProposedAgentDeps, userId: str
       .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard,routineId}', ${JSON.stringify(to)}::jsonb)` })
       .where(
         and(
-          eq(messages.id, message.id),
           eq(messages.orgId, orgId),
+          messageAt(message.id, message.createdAt),
           from === null
             ? sql`coalesce(${messages.meta}->'actionCard'->>'routineId', '') = ''`
             : sql`${messages.meta}->'actionCard'->>'routineId' = ${from}`,
@@ -1374,8 +1376,8 @@ export async function askAgentProposal(deps: AgentProposalDeps, userId: string, 
     .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(next)}::jsonb)` })
     .where(
       and(
-        eq(messages.id, message.id),
         eq(messages.orgId, orgId),
+        messageAt(message.id, message.createdAt),
         sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
         sql`not (${messages.meta}->'actionCard' ? 'askedAt')`,
       ),

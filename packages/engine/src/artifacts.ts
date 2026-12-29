@@ -103,6 +103,7 @@ import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { isTeamWorkAttachment, teamWorkAttachmentSql, teamWorkScope } from "./portal-attachments";
 import { routineCreatorOf } from "./requester";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
 import { registerDocumentBuilder } from "./search-sources";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
@@ -372,6 +373,37 @@ export const ARTIFACT_LIMITS = {
 };
 
 type ArtifactRow = typeof artifacts.$inferSelect;
+/** An `artifacts` row without its `excerpt` column (up to 20 KB of search text, TOASTed out of line). */
+export type ArtifactMetaRow = Omit<ArtifactRow, "excerpt">;
+/**
+ * Every column of `artifacts` except `excerpt`. Checked at compile time against `ArtifactMetaRow` so newly added
+ * columns cannot be silently dropped and `excerpt` cannot leak back into Drive/Trash reads or `caches.artifacts`.
+ */
+export const ARTIFACT_META_COLUMNS = {
+  id: artifacts.id,
+  orgId: artifacts.orgId,
+  kind: artifacts.kind,
+  title: artifacts.title,
+  channelId: artifacts.channelId,
+  threadId: artifacts.threadId,
+  untrusted: artifacts.untrusted,
+  inDrive: artifacts.inDrive,
+  share: artifacts.share,
+  shareUserIds: artifacts.shareUserIds,
+  shareRoleIds: artifacts.shareRoleIds,
+  currentVersion: artifacts.currentVersion,
+  conversationChannelId: artifacts.conversationChannelId,
+  conversationRootId: artifacts.conversationRootId,
+  createdByType: artifacts.createdByType,
+  createdById: artifacts.createdById,
+  updatedByType: artifacts.updatedByType,
+  updatedById: artifacts.updatedById,
+  deletedAt: artifacts.deletedAt,
+  folderId: artifacts.folderId,
+  expiresAt: artifacts.expiresAt,
+  createdAt: artifacts.createdAt,
+  updatedAt: artifacts.updatedAt,
+} satisfies { [K in keyof ArtifactMetaRow]: unknown };
 type VersionRow = typeof artifactVersions.$inferSelect;
 
 const sha256Hex = (body: Uint8Array) => createHash("sha256").update(body).digest("hex");
@@ -1187,7 +1219,7 @@ const authorOf = (actor: ArtifactActor): ArtifactAuthor =>
 const auditActor = (author: ArtifactAuthor) =>
   author.type === "person" ? actingFor(author.id) : { actor: { type: "agent" as const, id: author.id } };
 
-function view(a: ArtifactRow, canEdit: boolean): ArtifactView {
+function view(a: ArtifactMetaRow, canEdit: boolean): ArtifactView {
   return {
     id: a.id,
     kind: a.kind,
@@ -1216,11 +1248,11 @@ async function loadArtifact(db: Database, orgId: string, id: string) {
   if (!UUID.test(id)) return null;
   return (await caches.artifacts.getOrLoad(`${orgId}:${id}`, async () => {
     const [a] = await db
-      .select()
+      .select(ARTIFACT_META_COLUMNS)
       .from(artifacts)
       .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)));
     return a ?? null;
-  })) as ArtifactRow | null;
+  })) as ArtifactMetaRow | null;
 }
 
 /**
@@ -1230,7 +1262,7 @@ async function loadArtifact(db: Database, orgId: string, id: string) {
 async function agentRefusal(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string, id: string) {
   const [gone] = UUID.test(id)
     ? await db
-        .select()
+        .select(ARTIFACT_META_COLUMNS)
         .from(artifacts)
         .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), sql`${artifacts.deletedAt} is not null`))
     : [];
@@ -1411,7 +1443,7 @@ async function placeFile(
   const room = await agentRoom(db, orgId, actor.channelId);
   if (!room) return place;
   const [run] = await db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(schema.agentRuns)
     .where(and(eq(schema.agentRuns.orgId, orgId), eq(schema.agentRuns.id, actor.runId)));
   if (!run) return place;
@@ -1441,7 +1473,7 @@ async function insertArtifact(
     /** Its id, chosen before (a live file's pictures are stored under it first). */
     id?: string;
     /** More rows of the same file, in the same transaction (a live file's document and pictures, ADR 0196). */
-    inTx?: (tx: Executor, row: ArtifactRow) => Promise<void>;
+    inTx?: (tx: Executor, row: ArtifactMetaRow) => Promise<void>;
     /**
      * Who else sees it (ADR 0157): by default its conversation alone, and a file of the Drive itself the whole
      * workspace (amendment 2026-11-17). A copy of a Drive file takes the original's, so it reaches nobody more.
@@ -1514,7 +1546,7 @@ async function insertArtifact(
         target: { type: "artifact", id },
         details: { kind: input.kind, version: 1, size: blob.size },
       });
-      const a: ArtifactRow = {
+      const a: ArtifactMetaRow = {
         id,
         orgId,
         kind: input.kind,
@@ -1523,7 +1555,6 @@ async function insertArtifact(
         threadId: input.threadId,
         untrusted: input.untrusted,
         inDrive,
-        excerpt: input.excerpt,
         share: sharing.mode,
         shareUserIds: sharing.userIds,
         shareRoleIds: sharing.roleIds,
@@ -1582,7 +1613,7 @@ async function insertArtifact(
         updatedByType: author.type,
         updatedById: author.id,
       })
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!a) throw new Error("artifact insert returned nothing");
     const [v] = await tx
       .insert(artifactVersions)
@@ -1645,7 +1676,7 @@ export async function insertVersion(
   deps: ArtifactDeps,
   actor: ArtifactActor,
   orgId: string,
-  current: ArtifactRow,
+  current: ArtifactMetaRow,
   input: {
     stored: Stored;
     excerpt: string;
@@ -1676,7 +1707,7 @@ export async function insertVersion(
         expiresAt: sql`case when ${artifacts.expiresAt} is null then null else greatest(${artifacts.expiresAt}, now() + ${`${DRAFT_DAYS} days`}::interval) end`,
       })
       .where(and(eq(artifacts.id, artifactId), eq(artifacts.currentVersion, current.currentVersion)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!a) throw new ConflictError("Someone saved a newer version. Reload and try again.");
     await tx.insert(artifactVersions).values({
       orgId,
@@ -1843,7 +1874,7 @@ export async function createMcpAppArtifact(
   return detail(artifact, 1, content);
 }
 
-async function isAppView(deps: ArtifactDeps, a: ArtifactRow) {
+async function isAppView(deps: ArtifactDeps, a: ArtifactMetaRow) {
   const content = await contentOf(deps, a, await versionRow(deps.db, a));
   return content.kind === "block" && content.app !== undefined;
 }
@@ -1859,7 +1890,7 @@ export async function keepBlock(deps: ArtifactDeps, userId: string, orgId: strin
       .update(artifacts)
       .set({ inDrive: true })
       .where(and(eq(artifacts.id, artifactId), eq(artifacts.orgId, orgId)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!a) throw new NotFoundError("Artifact not found");
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: artifactId });
     return a;
@@ -2173,7 +2204,7 @@ export async function createFileArtifactsBatch(
         details: { kind: "file", version: 1, size: b.size },
       })),
     );
-    const createdRows: ArtifactRow[] = items.map(({ p }) => ({
+    const createdRows: ArtifactMetaRow[] = items.map(({ p }) => ({
       id: p.id,
       orgId,
       kind: "file",
@@ -2182,7 +2213,6 @@ export async function createFileArtifactsBatch(
       threadId: place.threadId,
       untrusted: true,
       inDrive: true,
-      excerpt: p.parsed.name,
       share: sharing.mode,
       shareUserIds: sharing.userIds,
       shareRoleIds: sharing.roleIds,
@@ -2314,7 +2344,7 @@ async function sharedDriveRefusal(
   db: Database,
   actor: Extract<ArtifactActor, { type: "agent" }>,
   orgId: string,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
 ) {
   const [here] = await db
     .select({ kind: channels.kind, visibility: channels.visibility })
@@ -2368,7 +2398,7 @@ export async function moveToSharedDrive(
       .update(artifacts)
       .set({ channelId: null, threadId: null, share: "everyone", shareUserIds: [], shareRoleIds: [] })
       .where(and(eq(artifacts.id, a.id), eq(artifacts.orgId, orgId)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!moved) throw new NotFoundError("Artifact not found");
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
@@ -2519,7 +2549,7 @@ async function checkOpeningFiles(
   );
 }
 
-async function versionRow(db: Database, a: ArtifactRow, version?: number) {
+async function versionRow(db: Database, a: ArtifactMetaRow, version?: number) {
   const wanted = version ?? a.currentVersion;
   // A link's `?version=abc` names no version: Postgres would fail on it, a failure of ours to whoever opened it.
   if (!Number.isSafeInteger(wanted)) {
@@ -2540,7 +2570,7 @@ async function versionRow(db: Database, a: ArtifactRow, version?: number) {
   return v;
 }
 
-async function readVersion(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow) {
+async function readVersion(deps: ArtifactDeps, a: ArtifactMetaRow, v: VersionRow) {
   const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
   const object = await store.get(v.blobKey);
   if (!object) throw new NotFoundError("The stored file is missing");
@@ -2548,7 +2578,7 @@ async function readVersion(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow) {
 }
 
 /** A version's content: decoded text kinds; a `file`'s metadata (its bytes read only for a small text file). */
-async function contentOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Promise<ArtifactContent> {
+async function contentOf(deps: ArtifactDeps, a: ArtifactMetaRow, v: VersionRow): Promise<ArtifactContent> {
   if (a.kind === "file") return fileContent(v, wantsFileText(v) ? (await readVersion(deps, a, v)).body : null);
   // A live file's version is a snapshot of its document: its preview, as the head's (ADR 0196 §7).
   if (isLiveArtifactKind(a.kind)) return snapshotContent(a.kind, (await readVersion(deps, a, v)).body, v.contentType);
@@ -2566,7 +2596,7 @@ export async function blockSpecAt(
   version: number,
 ): Promise<BlockSpec | null> {
   const [a] = await deps.db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.id, artifactId), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)));
   if (a?.kind !== "block") return null;
@@ -2624,7 +2654,7 @@ export async function fileBytesOf(
 export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string, version?: number) {
   if (!UUID.test(artifactId) || !UUID.test(orgId)) return null;
   const [a] = await deps.db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
   if (!a || a.kind !== "file") return null;
@@ -2651,7 +2681,7 @@ export async function fileForModel(
   return openModelFile(deps, a, v);
 }
 
-async function openModelFile(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Promise<ModelFile> {
+async function openModelFile(deps: ArtifactDeps, a: ArtifactMetaRow, v: VersionRow): Promise<ModelFile> {
   const name = v.fileName ?? "file";
   if (v.size > MODEL_FILE_READ_BYTES) return { note: tooBigToReadNote(name, v.contentType, v.size) };
   const { body } = await readVersion(deps, a, v);
@@ -2669,7 +2699,7 @@ const VIDEO_PREVIEW_NOTE =
  */
 async function videoForModel(
   deps: ArtifactDeps,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
   v: VersionRow,
   video: Uint8Array,
   fallback: ModelFile,
@@ -2702,7 +2732,7 @@ const AUDIO_MAX_BYTES = 25 * 1024 * 1024;
 
 async function audioForModel(
   deps: ArtifactDeps,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
   v: VersionRow,
   audio: Uint8Array,
   /** The sound's own type when it isn't the file's (a video's track, `videoForModel`). */
@@ -2791,7 +2821,7 @@ export async function artifactForModel(
   };
 }
 
-async function artifactDetail(deps: ArtifactDeps, a: ArtifactRow, version?: number): Promise<ArtifactDetailView> {
+async function artifactDetail(deps: ArtifactDeps, a: ArtifactMetaRow, version?: number): Promise<ArtifactDetailView> {
   // A live file without a version asked: its head, newer than any version (ADR 0196 §7).
   if (version === undefined && isLiveArtifactKind(a.kind)) {
     const head = await liveHeadContent(deps, a, a.kind);
@@ -2807,7 +2837,7 @@ async function artifactDetail(deps: ArtifactDeps, a: ArtifactRow, version?: numb
  */
 async function liveHeadContent(
   deps: ArtifactDeps,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
   kind: LiveArtifactKind,
 ): Promise<LiveContent | null> {
   const row = await liveDocMeta(deps.db, a.orgId, a.id);
@@ -3053,7 +3083,7 @@ export async function listArtifacts(
         ? [sql`array_position(${`{${KIND_ORDER.join(",")}}`}::text[], ${artifacts.kind}::text) nulls last`]
         : [];
   const rows = await db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(where, kindsSql(filters)))
     .orderBy(...order, desc(artifacts.updatedAt), desc(artifacts.id))
@@ -3103,7 +3133,7 @@ export async function listArtifactsPage(
   const hasKindFilter = Boolean(filters.kind || filters.kinds?.length);
   const needSeparateCount = filters.includeCounts && (filters.offset > 0 || hasKindFilter);
   const pageQuery = db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(scope.where, kindsSql(filters)))
     .orderBy(...order, desc(artifacts.updatedAt), desc(artifacts.id))
@@ -3725,7 +3755,7 @@ export async function setFileSharing(
       .update(artifacts)
       .set({ share: next.mode, shareUserIds: next.userIds, shareRoleIds: next.roleIds })
       .where(and(eq(artifacts.id, a.id), eq(artifacts.orgId, orgId)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!saved) throw new NotFoundError("Artifact not found");
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
@@ -3835,7 +3865,7 @@ export interface TrashedArtifactView {
 /** A trashed file this person can still read (as `readable` for live files), else null. */
 async function deletedRow(db: Database, userId: string, orgId: string, id: string) {
   const [a] = await db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), sql`${artifacts.deletedAt} is not null`));
   return a && (await personCanRead(db, userId, orgId, a)) ? a : null;
@@ -3856,7 +3886,7 @@ export async function listDeletedArtifacts(
   await requireActiveMembership(db, userId, orgId);
   const since = new Date(Date.now() - ARTIFACT_TRASH_DAYS * 86_400_000);
   const rows = await db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), sql`${artifacts.deletedAt} > ${since.toISOString()}::timestamptz`))
     .orderBy(desc(artifacts.deletedAt))
@@ -3871,7 +3901,7 @@ export async function listDeletedArtifacts(
   // A file of the Drive itself: its maker's and administrators' (ADR 0157, amendment 2026-11-17).
   const othersDrive = rows.some((a) => !a.channelId && !madeByPerson(a, userId));
   const admin = othersDrive && (await sharedByRole(db, userId, orgId, []));
-  const reads = (a: ArtifactRow) =>
+  const reads = (a: ArtifactMetaRow) =>
     (a.channelId ? readable.has(a.channelId) : admin || madeByPerson(a, userId)) || sharedIds.has(a.id);
   const deletable = await deletableIds(db, userId, orgId, rows.filter(reads));
   const out: TrashedArtifactView[] = [];
@@ -3916,7 +3946,7 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
       // A draft taken back from the trash is kept: it would go again at the next sweep.
       .set({ deletedAt: null, expiresAt: null })
       .where(and(eq(artifacts.id, a.id), inTrash()))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (updated.length === 0) throw new NotFoundError("Artifact not found", "artifact.not_found");
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
@@ -4076,7 +4106,7 @@ export async function withDeletedArtifacts<T extends { meta: Record<string, unkn
   });
 }
 
-const fileName = (a: ArtifactRow, version: number, ext: string) => {
+const fileName = (a: ArtifactMetaRow, version: number, ext: string) => {
   const slug =
     a.title
       .normalize("NFKD")
@@ -4293,7 +4323,7 @@ export interface LiveExport {
  */
 export type LiveExporter = (input: {
   deps: ArtifactDeps;
-  artifact: ArtifactRow;
+  artifact: ArtifactMetaRow;
   kind: LiveArtifactKind;
   doc: Y.Doc;
   format: ArtifactFileFormat | null;
@@ -4307,7 +4337,7 @@ export function setLiveExporter(exporter: LiveExporter | null) {
 }
 
 /** A live file's document at its head, or at its latest version when it has no live document (never one made here). */
-async function liveHeadDoc(deps: ArtifactDeps, a: ArtifactRow): Promise<Y.Doc> {
+async function liveHeadDoc(deps: ArtifactDeps, a: ArtifactMetaRow): Promise<Y.Doc> {
   const stored = await loadStored(deps.db, a.orgId, a.id);
   if (stored) return docOf(stored.state, stored.changes);
   const v = await versionRow(deps.db, a);
@@ -4317,7 +4347,7 @@ async function liveHeadDoc(deps: ArtifactDeps, a: ArtifactRow): Promise<Y.Doc> {
 /** A live file's download: its head (no version asked) or a version's snapshot, as the exporter writes it. */
 async function liveFile(
   deps: ArtifactDeps,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
   kind: LiveArtifactKind,
   v: VersionRow,
   options: { version?: number; format?: ArtifactFileFormat },
@@ -4351,7 +4381,7 @@ async function liveFile(
 /** How a live file opens for someone (ADR 0196 §1). */
 export interface LiveFileAccess {
   /** Its row, deleted ones included (in the trash it opens read-only). */
-  artifact: ArtifactRow;
+  artifact: ArtifactMetaRow;
   kind: LiveArtifactKind;
   /** `edit`, or `view`: in the trash, a workspace being deleted, or (an agent) out of its reach to change. */
   mode: LiveMode;
@@ -4379,7 +4409,7 @@ export async function liveFileAccess(
     closed = closedRefusal(membership.standing) !== null;
   }
   const [a] = await db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.id, fileId), eq(artifacts.orgId, orgId)));
   const kind = a?.kind;
@@ -4658,7 +4688,7 @@ export async function copyLiveArtifact(
   deps: ArtifactDeps,
   actor: ArtifactActor,
   orgId: string,
-  a: ArtifactRow,
+  a: ArtifactMetaRow,
   kind: LiveArtifactKind,
   input: {
     title?: string;
@@ -4707,7 +4737,7 @@ export async function renameLiveFile(
       .update(artifacts)
       .set({ title: name, updatedByType: author.type, updatedById: author.id, updatedAt: new Date() })
       .where(and(eq(artifacts.id, fileId), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (!saved) throw new NotFoundError("Artifact not found", "artifact.not_found");
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: fileId });
     await recordAudit(tx, {
@@ -4767,7 +4797,12 @@ export async function touchLiveArtifact(
   if (!a) return;
   const edited = input.editedAt;
   const bump = edited !== null && edited > a.updatedAt && input.now.getTime() - a.updatedAt.getTime() >= 60_000;
-  const retext = input.excerpt !== a.excerpt;
+  const [cur] = await deps.db
+    .select({ retext: sql<boolean>`${artifacts.excerpt} is distinct from ${input.excerpt}` })
+    .from(artifacts)
+    .where(and(eq(artifacts.id, a.id), isNull(artifacts.deletedAt)));
+  if (!cur) return;
+  const retext = cur.retext === true;
   if (!bump && !retext) return;
   const row = await deps.db.transaction(async (tx) => {
     const [saved] = await tx
@@ -4778,7 +4813,7 @@ export async function touchLiveArtifact(
         ...(bump && input.by ? { updatedByType: input.by.type, updatedById: input.by.id } : {}),
       })
       .where(and(eq(artifacts.id, a.id), isNull(artifacts.deletedAt)))
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     if (saved && retext) await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     return saved;
   });
@@ -4866,13 +4901,13 @@ export async function pictureById(
 ) {
   if (!UUID.test(artifactId)) return null;
   const [a] = await deps.db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
   return a ? pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size) : null;
 }
 
-async function pictureOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, size: PictureSize) {
+async function pictureOf(deps: ArtifactDeps, a: ArtifactMetaRow, v: VersionRow, size: PictureSize) {
   const filename = v.fileName ?? fileName(a, v.version, "bin");
   const contentType = fileContentType(filename, v.contentType);
   // Raster pictures only: anything else (SVG, HTML) is never served inline, only downloaded.
@@ -5032,7 +5067,7 @@ export async function fileArtifacts(
       : [];
     if (!folder) throw new NotFoundError("Folder not found", "drive.folder_not_found");
   }
-  const rows: ArtifactRow[] = [];
+  const rows: ArtifactMetaRow[] = [];
   for (const id of unique) rows.push(await writable(deps, actor, orgId, id));
   const moved = await deps.db.transaction(async (tx) => {
     const out = await tx
@@ -5048,7 +5083,7 @@ export async function fileArtifacts(
           isNull(artifacts.deletedAt),
         ),
       )
-      .returning();
+      .returning(ARTIFACT_META_COLUMNS);
     for (const a of out) {
       await recordAudit(tx, {
         orgId,
@@ -5084,7 +5119,7 @@ export async function setDraft(
     .update(artifacts)
     .set({ expiresAt: draft ? sql`now() + ${`${DRAFT_DAYS} days`}::interval` : null })
     .where(and(eq(artifacts.id, a.id), isNull(artifacts.deletedAt)))
-    .returning();
+    .returning(ARTIFACT_META_COLUMNS);
   if (!row) throw new NotFoundError("Artifact not found", "artifact.not_found");
   caches.artifacts.delete(`${orgId}:${a.id}`);
   if (!draft && a.expiresAt) {
@@ -5113,7 +5148,7 @@ export async function trashOwnFiles(
 ): Promise<{ trashed: Pick<ArtifactRow, "id" | "title">[]; refused: { id: string; why: string }[] }> {
   const unique = [...new Set(ids)];
   if (unique.length > FILE_BATCH_MAX) throw new ValidationError(`At most ${FILE_BATCH_MAX} files at a time`);
-  const mine: ArtifactRow[] = [];
+  const mine: ArtifactMetaRow[] = [];
   const refused: { id: string; why: string }[] = [];
   for (const id of unique) {
     try {

@@ -18,7 +18,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { announceAgentStatus } from "./agent-status";
 import { agentsOnlyIn } from "./agent-work";
 import { managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
-import { runAuthority } from "./authority";
+import { runAuthority, runAuthorityForHeader } from "./authority";
 import { askStillOpen, unrequested } from "./brakes";
 import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
@@ -45,6 +45,7 @@ import { isWithdrawnRequest } from "./open-requests";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
+import { AGENT_RUN_META_COLUMNS, type AgentRunMetaRow } from "./run-meta";
 import { deliverNoticeToRun, lateNoticeSent } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { refusedAtLimit, runStretchOf, stretchStop } from "./stretch";
@@ -373,7 +374,7 @@ const publishLine = async (pubsub: PubSub | undefined, line: Message) => {
 async function conversationRun(ctx: ToolContext) {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
   const [run] = await ctx.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
   return run && !run.background ? run : null;
@@ -385,7 +386,7 @@ async function conversationRun(ctx: ToolContext) {
  */
 async function placeFollowUp(
   deps: { db: Database; pubsub?: PubSub },
-  run: AgentRun,
+  run: AgentRunMetaRow,
   f: { at: Date; note: string; about: string; personId: string | null; refs?: Record<string, string> },
 ): Promise<Message | "run" | "conversation"> {
   const line = await deps.db.transaction(async (tx) => {
@@ -551,7 +552,7 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
         const note = str(input.note).trim();
         const about = str(input.about).trim();
         const at = new Date(due).toISOString();
-        const personId = (await runAuthority(ctx.db, run)).personId;
+        const personId = (await runAuthorityForHeader(ctx.db, run)).personId;
         const line = await placeFollowUp({ db: ctx.db, pubsub: deps.pubsub }, run, {
           at: new Date(due),
           note,
@@ -584,7 +585,7 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
         const run = await conversationRun(ctx);
         if (!run) return refused("Only a conversation's run has follow-ups.");
         const id = str(input.id);
-        const personId = (await runAuthority(ctx.db, run)).personId;
+        const personId = (await runAuthorityForHeader(ctx.db, run)).personId;
         const pending = (await pendingFollowUps(ctx.db, run, personId)).filter((p) => !id || p.id === id);
         if (pending.length === 0) return refused(id ? "No such follow-up waits here." : "No follow-up waits here.");
         const lines: Message[] = [];
@@ -618,14 +619,14 @@ export async function wakeFollowUp(deps: { db: Database; pubsub?: PubSub }, orgI
     if (!line || line.deletedAt || !isFollowUpLine(line) || refsOf(line).state !== "pending") return null;
     const refs = refsOf(line);
     const [run] = await tx
-      .select()
+      .select(AGENT_RUN_META_COLUMNS)
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, refs.runId ?? "")));
     let here = run ? await stillHere(tx, run) : false;
     // Work nobody asked for that asked the person something they haven't answered waits for their answer, not the
     // clock (ADR 0131 §1): the line stays pending and looks again later; a day past its time it is canceled. What a
     // person asked for comes back at its time.
-    if (here && run && unrequested(await runAuthority(tx, run)) && (await askStillOpen(tx, run))) {
+    if (here && run && unrequested(await runAuthorityForHeader(tx, run)) && (await askStillOpen(tx, run))) {
       const due = Date.parse(refs.at ?? "") || line.createdAt.getTime();
       if (Date.now() < due + FOLLOW_UP_LIMITS.maxMinutes * 60_000) {
         await enqueue(tx, {
@@ -670,8 +671,8 @@ export async function wakeFollowUp(deps: { db: Database; pubsub?: PubSub }, orgI
  * At a follow-up's time the agent is still in its conversation and may answer the person behind the run that
  * set it, who can still post there: neither changed since (a removal doesn't cancel the line, its time does).
  */
-export async function stillHere(tx: Executor, run: AgentRun) {
-  const personId = (await runAuthority(tx, run)).personId;
+export async function stillHere(tx: Executor, run: AgentRunMetaRow) {
+  const personId = (await runAuthorityForHeader(tx, run)).personId;
   const agents = await eligibleChannelAgents(
     tx,
     run.orgId,

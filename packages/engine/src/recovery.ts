@@ -13,6 +13,7 @@ import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { closeRoutineRun } from "./routine-ledger";
 import { releaseInbox } from "./run-inbox";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { type RunPlanItem, runPlanFromStep } from "./run-plan";
 import { stepResult } from "./run-proof";
 import { revokeRunToolTokens } from "./run-tool-tokens";
@@ -385,7 +386,7 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
   await onConsultedRunFinished({ db, pubsub: deps.pubsub }, run, "failed", INTERRUPTED_BY_RESTART).catch(() => {});
   // A work ends before the release, which would drop a reply turn's own message passed on to it (`endWork` keeps it).
   if (run.workId) {
-    const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    const [ended] = await db.select(AGENT_RUN_META_COLUMNS).from(agentRuns).where(eq(agentRuns.id, run.id));
     if (ended) await endWork(deps, ended, "failed").catch(() => null);
   }
   // What was sent to it and not read gets a run of its own.

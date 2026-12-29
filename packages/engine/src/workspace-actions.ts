@@ -49,6 +49,7 @@ import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
 import { isEmailAddress } from "./mail/text";
 import { getOrgSettings, updateChannel, updateOrgSettings } from "./management";
 import { AVAILABILITIES, type Availability, setMyStatus } from "./member-status";
+import { messageAt } from "./message-place";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { NOTICE_CATEGORIES, type NoticeCategory, noticePrefsView, setNoticePref } from "./notice-prefs";
 import type { Notice } from "./notices";
@@ -90,6 +91,7 @@ import {
   setRowHolders,
   updateRole,
 } from "./roles";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
@@ -2716,7 +2718,7 @@ async function tellCardRefused(
 ) {
   if (!message.agentRunId) return;
   const [run] = await deps.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)));
   if (!run) return;
@@ -2768,7 +2770,7 @@ export async function decideWorkspaceAction(
     const [row] = await db
       .select({ meta: messages.meta })
       .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
+      .where(and(eq(messages.orgId, orgId), messageAt(messageId, found.message.createdAt)))
       .for("update");
     const current = cardOf(row?.meta);
     if (current?.state !== "pending") throw decided();
@@ -2815,7 +2817,7 @@ export async function decideWorkspaceAction(
     await db
       .update(messages)
       .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(card)}::jsonb)` })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+      .where(and(eq(messages.orgId, orgId), messageAt(messageId, found.message.createdAt)));
     await recordAudit(db, {
       orgId,
       ...actingFor(userId),
@@ -2846,7 +2848,7 @@ export async function decideWorkspaceAction(
         .where(
           and(
             eq(messages.orgId, orgId),
-            eq(messages.id, messageId),
+            messageAt(messageId, found.message.createdAt),
             sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
           ),
         )
@@ -2871,7 +2873,7 @@ export async function decideWorkspaceAction(
       .set({
         meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,words}', ${messages.meta}->'actionCard'->'params'->'words' || ${JSON.stringify(mail)}::jsonb)`,
       })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+      .where(and(eq(messages.orgId, orgId), messageAt(messageId, found.message.createdAt)));
     await deps.db
       .update(agentActions)
       .set({ params: withWords(mail) })
@@ -2905,8 +2907,8 @@ export async function askWorkspaceAction(deps: ActionDeps, userId: string, orgId
     .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(next)}::jsonb)` })
     .where(
       and(
-        eq(messages.id, message.id),
         eq(messages.orgId, orgId),
+        messageAt(message.id, message.createdAt),
         sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
         sql`not (${messages.meta}->'actionCard' ? 'askedAt')`,
       ),

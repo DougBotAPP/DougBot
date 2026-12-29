@@ -24,6 +24,7 @@ import type { Message } from "./messages";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
+import { AGENT_RUN_META_COLUMNS, messagesCreatedAtBound } from "./run-meta";
 import { inChannelRun, inCurrentSession, inSessionOf, mainTimelineSql } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
@@ -58,6 +59,7 @@ export async function personAmong(db: Executor, orgId: string, ids: string[]): P
       and(
         eq(messages.orgId, orgId),
         inArray(messages.id, ids),
+        messagesCreatedAtBound(ids),
         eq(messages.authorType, "person"),
         isNull(messages.deletedAt),
       ),
@@ -392,7 +394,7 @@ async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, o
  * background work stays: the work reads it once the decision comes, or its end takes it (`endWork`).
  */
 export async function releaseHeldInbox(db: Database, pubsub: PubSub | undefined, runId: string) {
-  const [row] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
+  const [row] = await db.select(AGENT_RUN_META_COLUMNS).from(agentRuns).where(eq(agentRuns.id, runId));
   // What waits for after its task waits no longer behind the decision either (`releaseInbox` takes it).
   if (!row || row.pendingMessageIds.length + row.afterMessageIds.length === 0 || !(await holdsMessages(db, row)))
     return null;
@@ -416,6 +418,7 @@ export async function passedOnTo(db: Executor, orgId: string, workId: string, id
       and(
         eq(messages.orgId, orgId),
         inArray(messages.id, ids),
+        messagesCreatedAtBound(ids),
         sql`${messages.meta}->'steeredWorkIds' ? ${workId}::text`,
       ),
     );
@@ -695,6 +698,7 @@ async function handOn(
           and(
             eq(messages.orgId, run.orgId),
             inArray(messages.id, ids),
+            messagesCreatedAtBound(ids),
             isNull(messages.deletedAt),
             // Lock before testing the state. A worker can take an ask, or a sweep can close it,
             // between taking this inbox and starting the next run. Ordinary messages have no such row.
@@ -847,7 +851,7 @@ export async function sweepEndedInboxes(
   const cutoff = new Date(now.getTime() - (options.graceMs ?? INBOX_SWEEP_GRACE_MS));
   const stale = now.getTime() - (options.maxAgeMs ?? INBOX_SWEEP_MAX_AGE_MS);
   const ended = await deps.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(
       and(

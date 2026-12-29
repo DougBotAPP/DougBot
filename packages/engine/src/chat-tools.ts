@@ -26,6 +26,7 @@ import { actingRoutineOfCall, personBehindCall } from "./requester";
 import { isRightHandId } from "./right-hand";
 import { isRoutineRoomKey } from "./routine-brief";
 import { personCanPost } from "./routine-state";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import type { ArtifactLink } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import { accountInUse } from "./standing";
@@ -264,7 +265,10 @@ export function createChatToolSource(deps: {
             return { content: askerSpeaksThere(channel.name), isError: true };
           }
           const moving = input.move_here === true;
-          const [run] = await ctx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
+          const [run] = await ctx.db
+            .select(AGENT_RUN_META_COLUMNS)
+            .from(schema.agentRuns)
+            .where(eq(schema.agentRuns.id, ctx.runId));
           // A channel that replies in threads keeps a run there (ADR 0214): it never moves to a main timeline. A run
           // under its own first message (ADR 0261) was asked in a main timeline: it moves like one.
           const underOwnLine = async () =>

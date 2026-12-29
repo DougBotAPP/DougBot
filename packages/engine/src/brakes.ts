@@ -24,6 +24,7 @@ import { insertMessage, type Message, messageView } from "./messages";
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 
@@ -229,7 +230,12 @@ async function proposeCostly(
 ) {
   const message = await deps.db.transaction(async (tx) => {
     const [row] = await tx
-      .select()
+      .select({
+        threadRootId: agentRuns.threadRootId,
+        triggerMessageId: agentRuns.triggerMessageId,
+        replyInThread: agentRuns.replyInThread,
+        hop: agentRuns.hop,
+      })
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.runId)));
     if (!row) return null;
@@ -360,7 +366,7 @@ export async function decideCostlyProposal(
     }
     const [run] = signal.runId
       ? await tx
-          .select()
+          .select(AGENT_RUN_META_COLUMNS)
           .from(agentRuns)
           .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, signal.runId)))
       : [];

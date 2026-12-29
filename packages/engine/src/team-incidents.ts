@@ -37,7 +37,8 @@ import { lodiSwitches } from "./right-hand-proactive";
 import { isRoutineRoomKey } from "./routine-brief";
 import type { RoutineTarget } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { type AgentRun, NO_AI, replyThreadOf, runErrorDetail, STALLED_ERROR, transitionRun } from "./runs";
+import { AGENT_RUN_META_COLUMNS, type AgentRunMetaRow } from "./run-meta";
+import { NO_AI, replyThreadOf, runErrorDetail, STALLED_ERROR, transitionRun } from "./runs";
 import { closedRefusal, orgStanding, standingErrorDetail } from "./standing";
 import { noAgentText } from "./team";
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
@@ -967,13 +968,13 @@ export async function retryThread(
     typeof input.channel_id === "string" && UUID_RE.test(input.channel_id.trim()) ? input.channel_id.trim() : null;
   let requestedThreadId: string | null =
     typeof input.thread_id === "string" && UUID_RE.test(input.thread_id.trim()) ? input.thread_id.trim() : null;
-  let stoppedRun: AgentRun | null = null;
+  let stoppedRun: AgentRunMetaRow | null = null;
 
   if (typeof input.run_id === "string" && input.run_id.trim()) {
     const rid = input.run_id.trim();
     if (!UUID_RE.test(rid)) return refuse("run_id must be a valid UUID.");
     const [foundRun] = await db
-      .select()
+      .select(AGENT_RUN_META_COLUMNS)
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, rid)));
     if (!foundRun) return refuse("Run not found in this workspace.");
@@ -1033,7 +1034,7 @@ export async function retryThread(
   let fallbackIncident: schema.TeamIncidentRow | null = null;
   if (!stoppedRun) {
     const [latestRun] = await db
-      .select()
+      .select(AGENT_RUN_META_COLUMNS)
       .from(agentRuns)
       .where(
         and(
@@ -1063,7 +1064,7 @@ export async function retryThread(
       fallbackIncident = inc ?? null;
       if (inc?.runId) {
         const [incRun] = await db
-          .select()
+          .select(AGENT_RUN_META_COLUMNS)
           .from(agentRuns)
           .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, inc.runId)));
         stoppedRun = incRun ?? null;
@@ -1219,7 +1220,12 @@ export async function retryThread(
     ? `[Retry after interruption — keep existing context and files. Guidance from @${rightHand?.handle ?? "doug"}: ${note}]`
     : `[Retry after interruption — continue the task from where it stopped, keeping all existing context and files.]`;
 
-  const storedTranscript = stoppedRun.transcript as Transcript | null;
+  // Load `transcript` only after all guards pass so refused/routine retries never fetch megabytes of TOASTed JSONB.
+  const [trRow] = await db
+    .select({ transcript: agentRuns.transcript })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, stoppedRun.id)));
+  const storedTranscript = (trRow?.transcript ?? null) as Transcript | null;
   const hasUsableTranscript = Boolean(
     storedTranscript &&
       Array.isArray(storedTranscript.system) &&

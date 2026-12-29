@@ -11,6 +11,7 @@ import { insertMessage, messageView } from "./messages";
 import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { deliverNoticeToRun, resumeRunWithResult, type StoredTranscript } from "./run-resume";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { personCardPlace } from "./works";
@@ -424,7 +425,7 @@ export async function afterDeviceAccessDecided(
   }
   if (any) return true;
   const [run] = await deps.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, decided.runId)));
   if (!run) return false;

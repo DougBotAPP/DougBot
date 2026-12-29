@@ -70,6 +70,7 @@ import {
   toolMachineId,
   viewerScope,
 } from "../right-hand-seats";
+import { AGENT_RUN_META_COLUMNS } from "../run-meta";
 import { resumeRunWithResult } from "../run-resume";
 import { bodyCode } from "../run-tools";
 import { SandboxUnavailableError } from "../sandbox";
@@ -815,7 +816,7 @@ async function cardWhere(db: Executor, row: BrowserHandoffRow) {
 async function runPlace(db: Executor, orgId: string, runId: string | null) {
   if (!runId) return null;
   const [run] = await db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
   if (!run) return null;
@@ -1061,7 +1062,7 @@ export function createBrowserHandoffToolSource(
       if (onWhatsApp) return onWhatsApp;
     }
     const [run] = await ctx.db
-      .select()
+      .select(AGENT_RUN_META_COLUMNS)
       .from(agentRuns)
       .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
     if (!run) return { content: "This call can't wait for a person here.", isError: true };
