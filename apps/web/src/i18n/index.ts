@@ -1,6 +1,5 @@
 import { locateLanguage } from "@dougbot/client/lib/country-locale";
 import { type LocaleState, useLocaleSync } from "@dougbot/client/lib/locale-sync";
-import { resources } from "@dougbot/i18n";
 import { BRAND_NAME, brandName, brandTree } from "@dougbot/i18n/brand";
 import { defaultLoadStrings, loadBootStrings, loadRestStrings, loadStrings } from "@dougbot/i18n/load";
 import {
@@ -12,7 +11,7 @@ import {
   localeInfo,
   readyLocales,
 } from "@dougbot/i18n/locale";
-import i18n, { type i18n as I18n, type InitOptions } from "i18next";
+import i18n, { type i18n as I18n, type InitOptions, type Resource } from "i18next";
 import { useEffect, useState } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -353,9 +352,20 @@ export function translateTabTitle(instance: I18n, { title = true }: { title?: bo
   });
 }
 
+let cachedResources: Resource | undefined;
+
+function allResources(): Resource {
+  if (!cachedResources) {
+    // Non-static specifier keeps Vite from crawling the all-locales barrel at dev/build time.
+    const id = ["@dougbot", "i18n"].join("/");
+    cachedResources = (require(id) as { resources: Resource }).resources;
+  }
+  return cachedResources;
+}
+
 /** An instance with every language loaded at once (tests). */
 export function createI18n(lng: LocaleCode = DEFAULT_LOCALE): I18n {
   const instance = i18n.createInstance();
-  void instance.use(initReactI18next).init({ ...options(lng), resources });
+  void instance.use(initReactI18next).init({ ...options(lng), resources: allResources() });
   return instance;
 }
