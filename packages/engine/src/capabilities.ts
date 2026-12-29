@@ -51,13 +51,23 @@ const GROUPS: Record<string, string> = {
   [LOCAL_APPS_GROUP]: "Apps",
 };
 
-const groupOf = (tool: Pick<ToolDefinition, "scope"> & { name?: string; connectionId?: string | null }) => {
-  if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LIVE_FILES_GROUP] as string;
-  if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LOCAL_APPS_GROUP] as string;
-  const prefix = tool.scope.split(":")[0] ?? "";
+const scopePrefix = (scope: string): string => {
+  const colon = scope.indexOf(":");
+  return colon === -1 ? scope : scope.slice(0, colon);
+};
+
+const groupNameOfPrefix = (prefix: string): string => {
   if (Object.hasOwn(GROUPS, prefix)) return GROUPS[prefix] as string;
   if (prefix.startsWith("custom")) return "Organization tools";
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+};
+
+const groupOf = (tool: Pick<ToolDefinition, "scope"> & { name?: string; connectionId?: string | null }) => {
+  if (tool.name && !tool.connectionId) {
+    if (LIVE_FILE_TOOLS.has(tool.name)) return GROUPS[LIVE_FILES_GROUP] as string;
+    if (LOCAL_APPS_TOOLS.has(tool.name)) return GROUPS[LOCAL_APPS_GROUP] as string;
+  }
+  return groupNameOfPrefix(scopePrefix(tool.scope));
 };
 
 /** The group a tool is listed under: its connector's name, else its scope's group ("Files (Drive)"). */
@@ -67,13 +77,22 @@ export const toolGroupLabel = (
 
 /** A scope's group as a stable key (`drive:write` → `drive`, any custom connector → `custom`); "" = conversation. */
 const groupKeyOf = (scope: string) => {
-  const prefix = scope.split(":")[0] ?? "";
+  const prefix = scopePrefix(scope);
   return prefix.startsWith("custom") ? "custom" : prefix;
 };
 
 /** What a set of scopes allows, as stable group keys (`drive`, `github`, `calendar`…), for the app to label. */
 export function capabilityKeys(scopes: string[]) {
-  return [...new Set(scopes.map(groupKeyOf))].filter((k) => k !== "");
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = 0; i < scopes.length; i++) {
+    const k = groupKeyOf(scopes[i] as string);
+    if (k !== "" && !seen.has(k)) {
+      seen.add(k);
+      out.push(k);
+    }
+  }
+  return out;
 }
 
 /**
@@ -82,13 +101,25 @@ export function capabilityKeys(scopes: string[]) {
  * open one.
  */
 export function summarizeScopes(scopes: string[]) {
-  const held = new Set(scopes);
-  const groups = capabilityKeys(scopes).map((key) => {
-    const name = groupOf({ scope: key });
-    if (key !== "drive") return name;
-    if (held.has("drive:read")) return `${name}, spreadsheets and documents included`;
-    return `${name}, without reading them`;
-  });
+  if (scopes.length === 0) return "conversation only";
+  const seen = new Set<string>();
+  const groups: string[] = [];
+  let hasDriveRead = false;
+  let driveIdx = -1;
+  for (let i = 0; i < scopes.length; i++) {
+    const scope = scopes[i] as string;
+    if (scope === "drive:read") hasDriveRead = true;
+    const key = groupKeyOf(scope);
+    if (key === "" || seen.has(key)) continue;
+    seen.add(key);
+    if (key === "drive") driveIdx = groups.length;
+    groups.push(groupNameOfPrefix(key));
+  }
+  if (driveIdx !== -1) {
+    groups[driveIdx] = hasDriveRead
+      ? `${groups[driveIdx]}, spreadsheets and documents included`
+      : `${groups[driveIdx]}, without reading them`;
+  }
   return groups.length > 0 ? groups.join(", ") : "conversation only";
 }
 
@@ -99,21 +130,45 @@ export function summarizeScopes(scopes: string[]) {
  * Denials name nothing.
  */
 export function summarizeGrants(rows: { scope: string; connectionLabel: string | null }[], orgConnections: string[]) {
+  if (rows.length === 0) return "conversation only";
   const named = new Set<string>();
-  const builtin: string[] = [];
+  const seenGroups = new Set<string>();
+  const seenParts = new Set<string>();
+  const parts: string[] = [];
   let everything = false;
-  for (const r of rows) {
-    if (r.scope.startsWith("deny:")) continue;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] as { scope: string; connectionLabel: string | null };
+    const scope = r.scope;
+    if (scope.startsWith("deny:")) continue;
     if (r.connectionLabel) named.add(r.connectionLabel);
-    else if (r.scope === "*") everything = true;
-    else if (!r.scope.startsWith("tool:") && !r.scope.startsWith("connector:")) builtin.push(r.scope);
+    else if (scope === "*") everything = true;
+    else if (!scope.startsWith("tool:") && !scope.startsWith("connector:")) {
+      const key = groupKeyOf(scope);
+      if (key !== "" && !seenGroups.has(key)) {
+        seenGroups.add(key);
+        const name = groupNameOfPrefix(key);
+        if (!seenParts.has(name)) {
+          seenParts.add(name);
+          parts.push(name);
+        }
+      }
+    }
   }
-  const parts = capabilityKeys(builtin).map((key) => groupOf({ scope: key }));
   if (everything) {
-    const apps = [...new Set([...orgConnections, ...named])];
-    parts.unshift(`every tool of the organization${apps.length > 0 ? ` (${apps.join(", ")})` : ""}`);
-  } else parts.push(...named);
-  return parts.length > 0 ? [...new Set(parts)].join(", ") : "conversation only";
+    const apps = new Set<string>(orgConnections);
+    for (const label of named) apps.add(label);
+    const allLine = `every tool of the organization${apps.size > 0 ? ` (${Array.from(apps).join(", ")})` : ""}`;
+    if (parts.length === 0) return allLine;
+    if (!seenParts.has(allLine)) parts.unshift(allLine);
+    return parts.join(", ");
+  }
+  for (const label of named) {
+    if (!seenParts.has(label)) {
+      seenParts.add(label);
+      parts.push(label);
+    }
+  }
+  return parts.length > 0 ? parts.join(", ") : "conversation only";
 }
 
 /**
@@ -143,21 +198,39 @@ export function describeCapabilities(
   } = {},
 ) {
   const compact = options.compact === true;
+  // A CLI session has one search, `tool_search`, over every tool by its own name: no directory is spoken of, a big
+  // connector's (`slack_find_tools`) or the run's.
+  const tools = compact ? withoutDirectories(held) : held;
   // The same apps whether their servers answered in time or not.
-  const apps = compact
-    ? [
-        ...new Set([
-          ...withoutDirectories(held).flatMap((t) => (t.connectionId ? [t.connectorLabel ?? groupOf(t)] : [])),
-          ...pending.flatMap((p) => (p.loading ? [p.label] : [])),
-          ...(options.personalApps ?? []),
-        ]),
-      ].sort()
-    : [];
-  if (compact) pending = pending.filter((p) => !p.loading);
+  let apps: string[] = [];
+  if (compact) {
+    const appSet = new Set<string>();
+    for (const t of tools) {
+      if (t.connectionId) appSet.add(t.connectorLabel ?? groupOf(t));
+    }
+    if (pending.length > 0) {
+      const filtered: { label: string; reason: string; loading?: true }[] = [];
+      for (const p of pending) {
+        if (p.loading) appSet.add(p.label);
+        else filtered.push(p);
+      }
+      pending = filtered;
+    }
+    if (options.personalApps) {
+      for (const app of options.personalApps) appSet.add(app);
+    }
+    if (appSet.size > 0) apps = Array.from(appSet).sort();
+  }
   if (options.answering || options.failureReport) {
-    const tools = compact ? withoutDirectories(held) : held;
-    const findTool = !compact ? tools.find((t) => t.name === ON_DEMAND_FIND) : undefined;
-    const onDemand = findTool ? directoryRole(findTool as ToolDefinition) : undefined;
+    let onDemand: DirectoryRole | undefined;
+    if (!compact) {
+      for (const t of tools) {
+        if (t.name === ON_DEMAND_FIND) {
+          onDemand = directoryRole(t as ToolDefinition);
+          break;
+        }
+      }
+    }
     const lines = ["# What you can do"];
     if (tools.length === 0) {
       lines.push("You only write messages in this chat: you have no tools.");
@@ -170,7 +243,10 @@ export function describeCapabilities(
             : "Use the tools listed to you when needed.",
       );
       if (options.failureReport) {
-        const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => t.name);
+        const approval: string[] = [];
+        for (const t of tools) {
+          if (!(compact && t.connectionId) && isSensitive(t)) approval.push(t.name);
+        }
         if (apps.length) approval.push("apps' tools taking `why`");
         if (approval.length) lines.push(`Need a person's approval: ${approval.join(", ")}.`);
         lines.push(
@@ -182,17 +258,22 @@ export function describeCapabilities(
         );
         if (more.length > 0) lines.push(`- On demand: ${more.join(", ")}.`);
       }
-      const connectors = new Map<string, { label: string; count: number }>();
-      for (const t of tools) {
-        if (!t.connectionId || compact) continue;
-        const entry = connectors.get(t.connectionId) ?? { label: t.connectorLabel ?? groupOf(t), count: 0 };
-        const d = directoryRole(t as ToolDefinition);
-        // The find/use pair describes the same complete list for this connection.
-        entry.count = d?.tools.length ?? entry.count + 1;
-        connectors.set(t.connectionId, entry);
+      if (!compact) {
+        const connectors = new Map<string, { label: string; count: number }>();
+        for (const t of tools) {
+          if (!t.connectionId) continue;
+          let entry = connectors.get(t.connectionId);
+          if (!entry) {
+            entry = { label: t.connectorLabel ?? groupOf(t), count: 0 };
+            connectors.set(t.connectionId, entry);
+          }
+          const d = directoryRole(t as ToolDefinition);
+          // The find/use pair describes the same complete list for this connection.
+          entry.count = d?.tools.length ?? entry.count + 1;
+        }
+        for (const c of connectors.values())
+          lines.push(`- Connected app: ${c.label} (${c.count} ${c.count === 1 ? "tool" : "tools"})`);
       }
-      for (const c of connectors.values())
-        lines.push(`- Connected app: ${c.label} (${c.count} ${c.count === 1 ? "tool" : "tools"})`);
     }
     if (apps.length > 0) lines.push(appsLine(apps));
     if (pending.length > 0) {
@@ -203,10 +284,15 @@ export function describeCapabilities(
     return lines.join("\n");
   }
   const listed = listedByName;
-  // A CLI session has one search, `tool_search`, over every tool by its own name: no directory is spoken of, a big
-  // connector's (`slack_find_tools`) or the run's.
-  const tools = compact ? withoutDirectories(held) : held;
-  const searches = compact && held.some((t) => t.name === ON_DEMAND_FIND && directoryRole(t as ToolDefinition));
+  let searches = false;
+  if (compact) {
+    for (const t of held) {
+      if (t.name === ON_DEMAND_FIND && directoryRole(t as ToolDefinition)) {
+        searches = true;
+        break;
+      }
+    }
+  }
   /** A tool's name as the text shows it: quoted, or bare in the compact text. */
   const q = (name: string) => (compact ? name : `\`${name}\``);
   const lines = ["# What you can do"];
@@ -222,33 +308,56 @@ export function describeCapabilities(
         ? "You can, besides the tools listed to you (these through tool_search and tool_call, not ToolSearch):"
         : "You can:",
     );
-    // Tools on demand (ADR 0043): the run's other tools, behind `find_tools` / `use_tool`.
-    const findTool = tools.find((t) => t.name === ON_DEMAND_FIND);
-    const onDemand = findTool ? directoryRole(findTool as ToolDefinition) : undefined;
+    // Single pass over `tools`: locate on-demand directory, build loaded name set, classify undoable/approval once per
+    // tool (never calling `isSensitive` twice), and collect the slice that needs sorting (skipping compact connectors).
+    let onDemand: DirectoryRole | undefined;
+    const loaded = new Set<string>();
+    const undoable: string[] = [];
+    const approval: string[] = [];
+    const namedByPolicy = compact ? new Set<string>() : null;
+    const toGroup: typeof tools = [];
+    for (const t of tools) {
+      const name = t.name;
+      loaded.add(name);
+      if (onDemand === undefined && name === ON_DEMAND_FIND) onDemand = directoryRole(t as ToolDefinition);
+      const isCompactConnector = compact && Boolean(t.connectionId);
+      const maybeUndoable = UNDOABLE_TOOLS.has(name);
+      if (!isCompactConnector) {
+        const sensitive = isSensitive(t);
+        if (sensitive) {
+          approval.push(q(name));
+          if (namedByPolicy) namedByPolicy.add(name);
+        } else if (maybeUndoable) {
+          undoable.push(q(name));
+          if (namedByPolicy) namedByPolicy.add(name);
+        }
+        toGroup.push(t);
+      } else if (maybeUndoable && !isSensitive(t)) {
+        undoable.push(q(name));
+        if (namedByPolicy) namedByPolicy.add(name);
+      }
+    }
     const groups = new Map<string, string[]>();
     /** Groups whose every tool is a core one (`isCore`), and the others. */
     const coreGroups = new Set<string>();
     const notCore = new Set<string>();
-    // The approval and Undo lines below already list these tools by name. On a
-    // CLI, say each there instead of repeating it under its scope as well.
-    const undoable = tools.filter((t) => UNDOABLE_TOOLS.has(t.name) && !isSensitive(t)).map((t) => q(t.name));
-    const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => q(t.name));
-    const namedByPolicy = compact ? new Set([...undoable, ...approval]) : null;
     // A connector's tools carry their own descriptions: here one line per connector, by name only,
     // and a big one (a directory, tools/directory.ts) says how to find its tools instead of listing them.
-    const connectors = new Map<string, { label: string; names: string[]; directory: DirectoryRole | null }>();
-    for (const t of [...tools].sort((a, b) => a.name.localeCompare(b.name))) {
+    const connectors = compact
+      ? null
+      : new Map<string, { label: string; names: string[]; directory: DirectoryRole | null }>();
+    toGroup.sort((a, b) => a.name.localeCompare(b.name));
+    for (const t of toGroup) {
       if (t.connectionId) {
-        if (compact) continue;
-        const entry = connectors.get(t.connectionId) ?? {
-          label: t.connectorLabel ?? groupOf(t),
-          names: [],
-          directory: null,
-        };
+        if (!connectors) continue;
+        let entry = connectors.get(t.connectionId);
+        if (!entry) {
+          entry = { label: t.connectorLabel ?? groupOf(t), names: [], directory: null };
+          connectors.set(t.connectionId, entry);
+        }
         const role = directoryRole(t as ToolDefinition);
         if (role) entry.directory = role;
         else entry.names.push(q(t.name));
-        connectors.set(t.connectionId, entry);
         continue;
       }
       // Tools on demand (ADR 0043): their directory gets a line of its own below.
@@ -259,22 +368,30 @@ export function describeCapabilities(
         notCore.add(group);
         coreGroups.delete(group);
       }
-      const items = groups.get(group) ?? [];
+      let items = groups.get(group);
+      if (!items) {
+        items = [];
+        groups.set(group, items);
+      }
       if (!(compact && listed(t.name)) && !namedByPolicy?.has(t.name)) items.push(q(t.name));
-      groups.set(group, items);
     }
     // The core groups by name only: every run lists their tools, each with its own definition (token-trim B4).
-    const core = [...groups.keys()].filter((g) => coreGroups.has(g) && (groups.get(g)?.length ?? 0) > 0);
+    const core: string[] = [];
+    for (const [group, items] of groups) {
+      if (coreGroups.has(group) && items.length > 0) core.push(group);
+    }
     if (core.length > 0) lines.push(`- Your tools for: ${core.join(", ")}`);
     for (const [group, items] of groups)
       if (!coreGroups.has(group) && items.length > 0) lines.push(`- ${group}: ${items.join(", ")}`);
-    for (const c of connectors.values()) {
-      const d = c.directory;
-      lines.push(
-        d
-          ? `- ${c.label} (${d.tools.length} tools): find the one you need with \`${d.prefix}_find_tools\`, then run it with \`${d.prefix}_use_tool\`.`
-          : `- ${c.label}: ${c.names.join(", ")}`,
-      );
+    if (connectors) {
+      for (const c of connectors.values()) {
+        const d = c.directory;
+        lines.push(
+          d
+            ? `- ${c.label} (${d.tools.length} tools): find the one you need with \`${d.prefix}_find_tools\`, then run it with \`${d.prefix}_use_tool\`.`
+            : `- ${c.label}: ${c.names.join(", ")}`,
+        );
+      }
     }
     if (apps.length > 0) lines.push(appsLine(apps));
     const webVersion = noComputer
@@ -298,9 +415,13 @@ export function describeCapabilities(
       );
     }
     // What the guidance below is about: every tool the run can reach, loaded or on demand.
-    const names = new Set([...tools, ...(onDemand?.tools ?? [])].map((t) => t.name));
+    let names: ReadonlySet<string> = loaded;
+    if (onDemand && onDemand.tools.length > 0) {
+      const all = new Set<string>(loaded);
+      for (const t of onDemand.tools) all.add(t.name);
+      names = all;
+    }
     // A section on how to use a group comes with the group itself, not while it is on demand (token-trim B4).
-    const loaded = new Set(tools.map((t) => t.name));
     if (!compact) means = turnMeans(names);
     lines.push(...toolGuidance(names, loaded, noComputer, compact));
     if (compact && names.has("analyze_reference_video"))
@@ -315,9 +436,13 @@ export function describeCapabilities(
       );
     }
     // A big connector's approvals are marked by its search ("asks a person's approval"), not named one by one.
-    for (const c of connectors.values()) {
-      const n = c.directory ? c.directory.tools.filter((t) => isSensitive(t)).length : 0;
-      if (n > 0) approval.push(`${n} ${c.label} tools (its search marks them)`);
+    if (connectors) {
+      for (const c of connectors.values()) {
+        if (!c.directory) continue;
+        let n = 0;
+        for (const t of c.directory.tools) if (isSensitive(t)) n++;
+        if (n > 0) approval.push(`${n} ${c.label} tools (its search marks them)`);
+      }
     }
     if (apps.length > 0) approval.push("apps' tools taking `why`");
     if (approval.length > 0) {
@@ -339,10 +464,15 @@ export function describeCapabilities(
   return lines.join("\n");
 }
 
+function hasPrefix(set: ReadonlySet<string>, prefix: string): boolean {
+  for (const n of set) if (n.startsWith(prefix)) return true;
+  return false;
+}
+
 /** Specialty guidance attached to `find_tools` results when on-demand tools are discovered mid-run. */
 export function guidanceForTools(matched: ReadonlySet<string>, noComputer: boolean): string[] {
   const out: string[] = [];
-  if (matched.has("git_clone") || [...matched].some((n) => n.startsWith("github_")))
+  if (matched.has("git_clone") || hasPrefix(matched, "github_"))
     out.push(noComputer ? GITHUB_TOOLS_GUIDANCE : GITHUB_GUIDANCE);
   if (matched.has("browser_read") || matched.has("browser_do") || matched.has("browser_open"))
     out.push(BROWSER_GUIDANCE);
@@ -383,7 +513,13 @@ function toolGuidance(
   noComputer: boolean,
   compact: boolean,
 ): string[] {
-  const out = [cardsLine(names, compact), signLine(names, compact), delegationLine(names, compact)].filter(Boolean);
+  const out: string[] = [];
+  const cards = cardsLine(names, compact);
+  if (cards) out.push(cards);
+  const sign = signLine(names, compact);
+  if (sign) out.push(sign);
+  const delegation = delegationLine(names, compact);
+  if (delegation) out.push(delegation);
   if (loaded.has("create_artifact"))
     out.push(
       compact
@@ -398,7 +534,7 @@ function toolGuidance(
         ? "- Report network errors (DNS, refused) as given. Don't blame permissions."
         : "- If a command fails because of the network (DNS, connection refused), say exactly what the tool says about it; don't blame permissions.",
     );
-  if (loaded.has("git_clone") || [...loaded].some((n) => n.startsWith("github_")))
+  if (loaded.has("git_clone") || hasPrefix(loaded, "github_"))
     out.push(noComputer ? GITHUB_TOOLS_GUIDANCE : GITHUB_GUIDANCE);
   if (loaded.has("browser_read") || loaded.has("browser_do") || loaded.has("browser_open")) out.push(BROWSER_GUIDANCE);
   else if (names.has("browser_read"))
@@ -520,8 +656,17 @@ function cardsLine(names: ReadonlySet<string>, compact: boolean): string {
   if (names.has("request_approval")) parts.push(`approval request to whom a rule names ${q("request_approval")}`);
   if (names.has("purchase_check")) parts.push(`purchase check ${q("purchase_check")}, before any payment`);
   if (names.has("request_secret")) parts.push(`secret request card ${q("request_secret")}`);
-  const asks = ["request_connection", "request_permission"].filter((n) => names.has(n)).map(q);
-  if (asks.length > 0) parts.push(`missing app or access ${asks.join(" or ")}, only after the other ways failed`);
+  const hasConn = names.has("request_connection");
+  const hasPerm = names.has("request_permission");
+  if (hasConn || hasPerm) {
+    const asks =
+      hasConn && hasPerm
+        ? `${q("request_connection")} or ${q("request_permission")}`
+        : hasConn
+          ? q("request_connection")
+          : q("request_permission");
+    parts.push(`missing app or access ${asks}, only after the other ways failed`);
+  }
   return parts.length > 0 ? `- Cards that ask: ${parts.join("; ")}.` : "";
 }
 
@@ -550,16 +695,13 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
       ? "always find_agent by need first, then "
       : `${q("find_agent")} first with what you need, even when you think you know who, then `
     : "";
-  const how = [
-    ask ? `${q("ask_agent")} for an answer` : "",
-    tell
-      ? compact
-        ? "tell_agent for the full job with context"
-        : `${q("tell_agent")} to hand it the whole job with what it needs`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" or ");
+  const askText = ask ? `${q("ask_agent")} for an answer` : "";
+  const tellText = tell
+    ? compact
+      ? "tell_agent for the full job with context"
+      : `${q("tell_agent")} to hand it the whole job with what it needs`
+    : "";
+  const how = askText && tellText ? `${askText} or ${tellText}` : askText || tellText;
   return `- Another agent's specialty or service: ${find}${how}, never by @mention.`;
 }
 
@@ -583,15 +725,16 @@ function persistenceLine(names: ReadonlySet<string>, compact: boolean): string {
         ? "human-decided client strategy → set_strategy"
         : `a client's strategy a person decided or changed → ${q("set_strategy")}`,
     );
-  if (names.has("update_skill") || names.has("create_skill"))
+  const hasUpdateSkill = names.has("update_skill");
+  const hasCreateSkill = names.has("create_skill");
+  if (hasUpdateSkill || hasCreateSkill) {
+    const upd = hasUpdateSkill ? `${q("update_skill")} with \`old_text\`/\`new_text\`` : "";
+    const cre = hasCreateSkill ? `${q("create_skill")} with \`person_rules: true\`` : "";
+    const how = upd && cre ? `${upd}, or ${cre}` : upd || cre;
     parts.push(
-      `${compact ? "task rule → its skill now, verbatim" : "a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now"} (${[
-        names.has("update_skill") ? `${q("update_skill")} with \`old_text\`/\`new_text\`` : "",
-        names.has("create_skill") ? `${q("create_skill")} with \`person_rules: true\`` : "",
-      ]
-        .filter(Boolean)
-        .join(", or ")})`,
+      `${compact ? "task rule → its skill now, verbatim" : "a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now"} (${how})`,
     );
+  }
   if (names.has("save_how_to"))
     parts.push(
       compact

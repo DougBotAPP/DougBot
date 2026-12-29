@@ -21,8 +21,18 @@ export interface HouseKeyStore {
  * answer now is an error to retry, never "none kept".
  */
 export function houseKeyStore(db: Database, wrappers: () => KeyWrapper[]): HouseKeyStore {
+  let cached: { key: string; kekId: string; wrapperRef: KeyWrapper; primaryRef: KeyWrapper | undefined } | null = null;
   const get = async () => {
-    const [row] = await db.select().from(instanceHouseKey).where(eq(instanceHouseKey.id, 1)).limit(1);
+    const ws = wrappers();
+    if (cached && ws[0] === cached.primaryRef && (ws[0] === cached.wrapperRef || ws.includes(cached.wrapperRef))) {
+      return cached.key;
+    }
+    cached = null;
+    const [row] = await db
+      .select({ secret: instanceHouseKey.secret })
+      .from(instanceHouseKey)
+      .where(eq(instanceHouseKey.id, 1))
+      .limit(1);
     if (!row) return null;
     let sealed: SealedSecret;
     try {
@@ -30,9 +40,12 @@ export function houseKeyStore(db: Database, wrappers: () => KeyWrapper[]): House
     } catch {
       return null;
     }
-    if (!wrappers().some((w) => w.id === sealed.kekId)) return null;
+    const matched = ws.find((w) => w.id === sealed.kekId);
+    if (!matched) return null;
     try {
-      return await openSecret(wrappers(), sealed, AAD);
+      const key = await openSecret(ws, sealed, AAD);
+      cached = { key, kekId: sealed.kekId, wrapperRef: matched, primaryRef: ws[0] };
+      return key;
     } catch (error) {
       if (error instanceof SealedValueError) return null;
       throw error;
@@ -49,8 +62,10 @@ export function houseKeyStore(db: Database, wrappers: () => KeyWrapper[]): House
         .insert(instanceHouseKey)
         .values({ id: 1, ...values })
         .onConflictDoUpdate({ target: instanceHouseKey.id, set: values });
+      cached = { key, kekId: sealer.id, wrapperRef: sealer, primaryRef: sealer };
     },
     async forget() {
+      cached = null;
       await db.delete(instanceHouseKey).where(eq(instanceHouseKey.id, 1));
     },
   };

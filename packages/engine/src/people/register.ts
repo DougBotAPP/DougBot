@@ -1,8 +1,8 @@
-import { TtlCache } from "../cache";
 import { cnpjOf } from "./cnpj";
 import { createShared, createTurns, jsonOf } from "./http";
 import { isAccountantMail, isMailProvider, ownDomain } from "./mail-domains";
 import { digits, nameCase, plain, withoutCpf } from "./text";
+import { TtlCache } from "./ttl-cache";
 
 /**
  * One company in Brazil's open register (Receita Federal's CNPJ data, which the law makes public), asked of the free
@@ -211,6 +211,8 @@ const COPIES: { id: string; url: string; parse: (data: unknown) => Company | nul
   { id: "brasilapi", url: "https://brasilapi.com.br/api/cnpj/v1/", parse: parseMinhaReceita },
 ];
 const COPY_TIMEOUT_MS = 3500;
+/** Delay before hedging onto the next healthy register copy when the primary is slow. */
+const HEDGE_DELAY_MS = 1200;
 /** How long a copy that failed is left alone. */
 const REST_MS = 60_000;
 const KEPT_MS = 24 * 60 * 60_000;
@@ -222,54 +224,150 @@ export const PEOPLE_HEADERS = { "user-agent": "DougBot/1.0 (+https://dougbot.app
 
 /**
  * A company by its number, from the first copy that answers; null when none knows it, throws when none answers. A
- * lookup under way serves everyone who asks for that number, and one who gives up never counts as a copy's failure.
+ * lookup under way serves everyone who asks for that number, aborts when every caller gives up, and never counts a
+ * caller's cancellation as a copy's failure.
  */
-export function createRegister(deps: { fetch?: Fetch; now?: () => number } = {}) {
+export function createRegister(deps: { fetch?: Fetch; now?: () => number; hedgeMs?: number } = {}) {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const now = deps.now ?? Date.now;
-  const kept = new TtlCache<Company | null>(KEPT_MS, 3000);
+  const hedgeMs = deps.hedgeMs ?? HEDGE_DELAY_MS;
+  const kept = new TtlCache<Company | null>(KEPT_MS, 3000, now);
   const resting = new Map<string, number>();
   const turns = new Map(COPIES.map((c) => [c.id, createTurns(AT_ONCE)]));
   const shared = createShared<Company | null>();
   const rests = (id: string) => (resting.get(id) ?? 0) > now();
 
-  const lookup = async (cnpj: string): Promise<Company | null> => {
+  const lookup = async (cnpj: string, lookupSignal: AbortSignal): Promise<Company | null> => {
+    if (lookupSignal.aborted) throw lookupSignal.reason;
+    const candidates = COPIES.filter((c) => !rests(c.id));
+    if (candidates.length === 0) throw new Error("the company register didn't answer");
+
+    const { promise, resolve, reject } = Promise.withResolvers<Company | null>();
+    const controllers = new Set<AbortController>();
+    let nextIdx = 0;
+    let active = 0;
     let unknown = false;
-    for (const copy of COPIES) {
-      if (rests(copy.id)) continue;
-      try {
-        const company = await (turns.get(copy.id) as ReturnType<typeof createTurns>)(async () => {
-          // It may have failed while this one waited its turn.
-          if (rests(copy.id)) return undefined;
+    let settled = false;
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearHedge = () => {
+      if (hedgeTimer !== undefined) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = undefined;
+      }
+    };
+    const abortAll = (except?: AbortController) => {
+      for (const ctrl of controllers) {
+        if (ctrl !== except && !ctrl.signal.aborted) ctrl.abort();
+      }
+    };
+    const finishIfDone = () => {
+      if (settled || active > 0 || nextIdx < candidates.length) return;
+      settled = true;
+      clearHedge();
+      if (!unknown) {
+        reject(new Error("the company register didn't answer"));
+      } else {
+        kept.set(cnpj, null);
+        resolve(null);
+      }
+    };
+    const scheduleHedge = () => {
+      clearHedge();
+      if (settled || lookupSignal.aborted || nextIdx >= candidates.length || hedgeMs <= 0) return;
+      hedgeTimer = setTimeout(() => {
+        hedgeTimer = undefined;
+        if (!settled && !lookupSignal.aborted && nextIdx < candidates.length) startNext();
+      }, hedgeMs);
+    };
+    const startNext = () => {
+      while (!settled && !lookupSignal.aborted && nextIdx < candidates.length) {
+        const copy = candidates[nextIdx++];
+        if (!copy || rests(copy.id)) continue;
+        const ctrl = new AbortController();
+        controllers.add(ctrl);
+        active++;
+        const attemptSignal = AbortSignal.any([lookupSignal, ctrl.signal]);
+        const turn = turns.get(copy.id) as ReturnType<typeof createTurns>;
+        void turn(async () => {
+          // It may have failed or been superseded while waiting its turn.
+          if (attemptSignal.aborted || rests(copy.id)) return undefined;
+          const reqSignal = AbortSignal.any([AbortSignal.timeout(COPY_TIMEOUT_MS), attemptSignal]);
           const res = await http(copy.url + cnpj, {
             headers: PEOPLE_HEADERS,
             redirect: "error",
-            signal: AbortSignal.timeout(COPY_TIMEOUT_MS),
+            signal: reqSignal,
           });
-          if (!res.ok) await res.body?.cancel();
+          if (!res.ok) await res.body?.cancel().catch(() => {});
           if (res.status === 404) return null;
           if (!res.ok) throw new Error(`answered ${res.status}`);
-          const read = copy.parse(await jsonOf(res, RECORD_BYTES));
+          const read = copy.parse(await jsonOf(res, RECORD_BYTES, reqSignal));
           // Another company's record, or none that reads: this copy isn't to be trusted now.
           if (read?.cnpj !== cnpj) throw new Error("another company");
           return read;
-        });
-        if (company === null) unknown = true;
-        if (!company) continue;
-        kept.set(cnpj, company);
-        return company;
-      } catch {
-        resting.set(copy.id, now() + REST_MS);
+        }, attemptSignal).then(
+          (company) => {
+            active--;
+            controllers.delete(ctrl);
+            if (settled || lookupSignal.aborted) return;
+            if (company) {
+              settled = true;
+              clearHedge();
+              abortAll(ctrl);
+              kept.set(cnpj, company);
+              resolve(company);
+              return;
+            }
+            if (company === null) unknown = true;
+            if (nextIdx < candidates.length) {
+              clearHedge();
+              startNext();
+            } else {
+              finishIfDone();
+            }
+          },
+          () => {
+            active--;
+            controllers.delete(ctrl);
+            // Caller cancellation or hedge victory never blames a copy.
+            if (!settled && !lookupSignal.aborted && !ctrl.signal.aborted) {
+              resting.set(copy.id, now() + REST_MS);
+            }
+            if (settled || lookupSignal.aborted) return;
+            if (nextIdx < candidates.length) {
+              clearHedge();
+              startNext();
+            } else {
+              finishIfDone();
+            }
+          },
+        );
+        scheduleHedge();
+        return;
       }
+      finishIfDone();
+    };
+
+    const onLookupAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearHedge();
+      abortAll();
+      reject(lookupSignal.reason);
+    };
+    lookupSignal.addEventListener("abort", onLookupAbort, { once: true });
+    startNext();
+    try {
+      return await promise;
+    } finally {
+      clearHedge();
+      lookupSignal.removeEventListener("abort", onLookupAbort);
     }
-    if (!unknown) throw new Error("the company register didn't answer");
-    kept.set(cnpj, null);
-    return null;
   };
 
   return async (cnpj: string, signal?: AbortSignal): Promise<Company | null> => {
     const seen = kept.get(cnpj);
-    return seen !== undefined ? seen : shared(cnpj, () => lookup(cnpj), signal);
+    return seen !== undefined ? seen : shared(cnpj, (lookupSignal) => lookup(cnpj, lookupSignal), signal);
   };
 }
 export type Register = ReturnType<typeof createRegister>;

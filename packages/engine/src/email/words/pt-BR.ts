@@ -1,5 +1,5 @@
-import { plural } from "@dougbot/i18n/format";
 import { atHost, sentences, type Words } from "./en";
+import { plural } from "./plural";
 
 export const ptBR: Words = {
   sentBy: (host) => (host ? atHost("Enviado pelo servidor do DougBot", "em", host) : "Enviado pelo DougBot."),

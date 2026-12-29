@@ -1,6 +1,6 @@
-import { plural } from "@dougbot/i18n/format";
 import { atHost, sentences } from "./en";
 import type { EmailWords } from "./index";
+import { plural } from "./plural";
 
 /**
  * The emails in nl: whatever is here replaces English, word group by word group (`deepMerge`); write a count's

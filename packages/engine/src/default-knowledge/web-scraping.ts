@@ -23,10 +23,20 @@ const RASPA_CMD = /\brasp[ae]\b/i;
 const RASPA_TARGET = /\b(?:pre[çc]os?|produtos?|im[óo]veis|an[úu]ncios|dados|itens|tabela|lista|loja)\b/i;
 
 export function matchesWebScraping(text: string): boolean {
-  if (DIRECT.test(text) || MARKERS.test(text)) return true;
-  if (CLOUDFLARE.test(text) && (CLOUDFLARE_SCRAPING.test(text) || WEB_TARGET.test(text))) return true;
-  if (RASPA_CMD.test(text) && (WEB_TARGET.test(text) || RASPA_TARGET.test(text))) return true;
-  return EXTRACTION.test(text) && WEB_TARGET.test(text);
+  if ((text.includes("_") && MARKERS.test(text)) || DIRECT.test(text)) return true;
+  let webTarget = 0; // 0 = unchecked, 1 = false, 2 = true
+  if (CLOUDFLARE.test(text)) {
+    if (CLOUDFLARE_SCRAPING.test(text)) return true;
+    webTarget = WEB_TARGET.test(text) ? 2 : 1;
+    if (webTarget === 2) return true;
+  }
+  if (RASPA_CMD.test(text)) {
+    if (RASPA_TARGET.test(text)) return true;
+    if (webTarget === 0) webTarget = WEB_TARGET.test(text) ? 2 : 1;
+    if (webTarget === 2) return true;
+  }
+  if (webTarget === 1 || !EXTRACTION.test(text)) return false;
+  return webTarget === 2 || WEB_TARGET.test(text);
 }
 
 const BODY = `# Web scraping e extração de dados
