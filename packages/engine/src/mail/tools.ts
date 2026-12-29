@@ -19,6 +19,7 @@ import { recordOperatorEvent } from "../operator-events";
 import { ownerApprovers, personalUseCheck } from "../personal-use";
 import { replyThreadOf } from "../runs";
 import { stepOutcomeOf } from "../step-outcome";
+import type { JsonSchema } from "../tools/json-schema";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import {
@@ -97,6 +98,174 @@ const shown = (rules: string[]) => rules.join(", ");
 
 const ARRAY_OF_ADDRESSES = { type: "array", items: { type: "string", maxLength: 320 }, maxItems: 50 };
 const MESSAGE_ID = { type: "string", minLength: 1, maxLength: 500, description: "The message id from search results." };
+
+const SEARCH_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    folder: {
+      type: "string",
+      maxLength: 300,
+      description: "Folder id from the folders tool; default the inbox.",
+    },
+    from: { type: "string", maxLength: 320, description: "Sender address or @domain." },
+    to: { type: "string", maxLength: 320 },
+    subject: { type: "string", maxLength: 300 },
+    text: { type: "string", maxLength: 300, description: "Words in the subject or body." },
+    query: { type: "string", maxLength: 300, description: "Same as text." },
+    since: { type: "string", maxLength: 40, description: "ISO date (inclusive)." },
+    before: { type: "string", maxLength: 40, description: "ISO date (exclusive)." },
+    unread_only: { type: "boolean" },
+    limit: { type: "integer", minimum: 1, maximum: 50 },
+  },
+};
+
+const READ_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { message_id: MESSAGE_ID },
+  required: ["message_id"],
+};
+
+const FOLDERS_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {},
+};
+
+const ATTACHMENT_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { message_id: MESSAGE_ID, attachment_id: { type: "string", minLength: 1, maxLength: 500 } },
+  required: ["message_id", "attachment_id"],
+};
+
+const MOVE_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    message_id: MESSAGE_ID,
+    folder: { type: "string", minLength: 1, maxLength: 300, description: "Folder id from the folders tool." },
+  },
+  required: ["message_id", "folder"],
+};
+
+const MARK_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { message_id: MESSAGE_ID, read: { type: "boolean" }, flagged: { type: "boolean" } },
+  required: ["message_id"],
+};
+
+const ARCHIVE_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { message_id: MESSAGE_ID },
+  required: ["message_id"],
+};
+
+const TRASH_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { message_id: MESSAGE_ID },
+  required: ["message_id"],
+};
+
+const OUTGOING_BODY = { type: "string", minLength: 1, maxLength: 100_000, description: "Plain text." } as const;
+let cachedOutgoingAttachments:
+  | {
+      readonly type: "array";
+      readonly items: { readonly type: "string"; readonly maxLength: 100 };
+      readonly maxItems: number;
+      readonly description: string;
+    }
+  | undefined;
+
+function outgoingAttachmentsSchema() {
+  if (!cachedOutgoingAttachments) {
+    cachedOutgoingAttachments = {
+      type: "array",
+      items: { type: "string", maxLength: 100 },
+      maxItems: ATTACH_MAX_FILES,
+      description: `Files to attach, up to 18 MB together; a written document goes as its PDF. Each: ${DRIVE_FILE_INPUT}`,
+    };
+  }
+  return cachedOutgoingAttachments;
+}
+
+interface OutgoingSchemas {
+  send: JsonSchema;
+  reply: JsonSchema;
+  forward: JsonSchema;
+  draft: JsonSchema;
+}
+
+const outgoingSchemasCache = new Map<string, OutgoingSchemas>();
+const OUTGOING_SCHEMAS_MAX = 512;
+
+function outgoingSchemasFor(hasFiles: boolean, fromDescription: string): OutgoingSchemas {
+  const key = `${hasFiles ? 1 : 0}\0${fromDescription}`;
+  const hit = outgoingSchemasCache.get(key);
+  if (hit) return hit;
+  const from = { type: "string", maxLength: 320, description: fromDescription };
+  const attachments = hasFiles ? outgoingAttachmentsSchema() : undefined;
+  const outgoingProps = {
+    to: ARRAY_OF_ADDRESSES,
+    cc: ARRAY_OF_ADDRESSES,
+    bcc: ARRAY_OF_ADDRESSES,
+    subject: { type: "string", maxLength: 500 },
+    body: OUTGOING_BODY,
+    ...(attachments ? { attachments } : {}),
+    from,
+  };
+  const built: OutgoingSchemas = {
+    send: {
+      type: "object",
+      additionalProperties: false,
+      properties: outgoingProps,
+      required: ["to", "subject", "body"],
+    },
+    reply: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        message_id: MESSAGE_ID,
+        body: OUTGOING_BODY,
+        ...(attachments ? { attachments } : {}),
+        reply_all: { type: "boolean" },
+        cc: ARRAY_OF_ADDRESSES,
+        bcc: ARRAY_OF_ADDRESSES,
+        from,
+      },
+      required: ["message_id", "body"],
+    },
+    forward: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        message_id: MESSAGE_ID,
+        to: ARRAY_OF_ADDRESSES,
+        cc: ARRAY_OF_ADDRESSES,
+        bcc: ARRAY_OF_ADDRESSES,
+        body: { type: "string", maxLength: 100_000 },
+        from,
+      },
+      required: ["message_id", "to"],
+    },
+    draft: {
+      type: "object",
+      additionalProperties: false,
+      properties: { ...outgoingProps, in_reply_to: MESSAGE_ID },
+      required: ["subject", "body"],
+    },
+  };
+  if (outgoingSchemasCache.size >= OUTGOING_SCHEMAS_MAX) {
+    const oldest = outgoingSchemasCache.keys().next().value;
+    if (oldest !== undefined) outgoingSchemasCache.delete(oldest);
+  }
+  outgoingSchemasCache.set(key, built);
+  return built;
+}
 
 /** The day (UTC) a send counts toward the cap. */
 const utcDayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -343,14 +512,14 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const make = (
       verb: string,
       description: string,
-      inputSchema: Record<string, unknown>,
+      inputSchema: JsonSchema,
       extra: Pick<ToolDefinition, "execute"> & Partial<ToolDefinition>,
     ): ToolDefinition => {
       const effect = effectOf(verb);
       return {
         name: `mail_${slug}_${verb}`,
         description: `${label} ${description}`.slice(0, 1024),
-        inputSchema: { type: "object", additionalProperties: false, ...inputSchema },
+        inputSchema,
         scope: MAIL_SCOPES[effect],
         connectionId: account.id,
         connector: { ...mailboxConnector(account), tool: verb },
@@ -385,24 +554,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const search = make(
       "search",
       "Search this mailbox (newest first). Returns ids, senders, subjects and short snippets; read a message with the read tool.",
-      {
-        properties: {
-          folder: {
-            type: "string",
-            maxLength: 300,
-            description: "Folder id from the folders tool; default the inbox.",
-          },
-          from: { type: "string", maxLength: 320, description: "Sender address or @domain." },
-          to: { type: "string", maxLength: 320 },
-          subject: { type: "string", maxLength: 300 },
-          text: { type: "string", maxLength: 300, description: "Words in the subject or body." },
-          query: { type: "string", maxLength: 300, description: "Same as text." },
-          since: { type: "string", maxLength: 40, description: "ISO date (inclusive)." },
-          before: { type: "string", maxLength: 40, description: "ISO date (exclusive)." },
-          unread_only: { type: "boolean" },
-          limit: { type: "integer", minimum: 1, maximum: 50 },
-        },
-      },
+      SEARCH_SCHEMA,
       {
         checkCall: async (input) => folderAllowed(str(input.folder) || undefined),
         execute: async (input, ctx) => {
@@ -439,56 +591,42 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       },
     );
 
-    const readTool = make(
-      "read",
-      "Read one message in full (headers, text, attachment list).",
-      { properties: { message_id: MESSAGE_ID }, required: ["message_id"] },
-      {
-        checkCall: (input, ctx) => checkMessage(ctx.db, str(input.message_id)),
-        execute: async (input, ctx) => {
-          try {
-            const m =
-              recalled(account.id, str(input.message_id)) ?? (await read(ctx.db, account, str(input.message_id)));
-            return { content: wrapUntrusted(messageText(m)), data: { messageId: m.id } };
-          } catch (error) {
-            return failure(ctx.db, account, error);
-          }
-        },
+    const readTool = make("read", "Read one message in full (headers, text, attachment list).", READ_SCHEMA, {
+      checkCall: (input, ctx) => checkMessage(ctx.db, str(input.message_id)),
+      execute: async (input, ctx) => {
+        try {
+          const m = recalled(account.id, str(input.message_id)) ?? (await read(ctx.db, account, str(input.message_id)));
+          return { content: wrapUntrusted(messageText(m)), data: { messageId: m.id } };
+        } catch (error) {
+          return failure(ctx.db, account, error);
+        }
       },
-    );
+    });
 
-    const folders = make(
-      "folders",
-      "List this mailbox's folders (ids to use in the other tools).",
-      { properties: {} },
-      {
-        execute: async (_input, ctx) => {
-          try {
-            const all = await withMailbox(ctx.db, account, (p) => p.listFolders());
-            const shownFolders = all.filter((f) => folderIn(policy, f.id));
-            return {
-              content: wrapUntrusted(
-                shownFolders
-                  .map((f) => `${f.id}${f.name !== f.id ? ` (${f.name})` : ""}${f.role ? ` [${f.role}]` : ""}`)
-                  .join("\n"),
-              ),
-            };
-          } catch (error) {
-            return failure(ctx.db, account, error);
-          }
-        },
+    const folders = make("folders", "List this mailbox's folders (ids to use in the other tools).", FOLDERS_SCHEMA, {
+      execute: async (_input, ctx) => {
+        try {
+          const all = await withMailbox(ctx.db, account, (p) => p.listFolders());
+          const shownFolders = all.filter((f) => folderIn(policy, f.id));
+          return {
+            content: wrapUntrusted(
+              shownFolders
+                .map((f) => `${f.id}${f.name !== f.id ? ` (${f.name})` : ""}${f.role ? ` [${f.role}]` : ""}`)
+                .join("\n"),
+            ),
+          };
+        } catch (error) {
+          return failure(ctx.db, account, error);
+        }
       },
-    );
+    });
 
     const files = deps.artifacts;
     const attachment = files
       ? make(
           "attachment",
           "Save one attachment of a message as a file in the Drive (returns the file's id and what is in it).",
-          {
-            properties: { message_id: MESSAGE_ID, attachment_id: { type: "string", minLength: 1, maxLength: 500 } },
-            required: ["message_id", "attachment_id"],
-          },
+          ATTACHMENT_SCHEMA,
           {
             checkCall: (input, ctx) => checkMessage(ctx.db, str(input.message_id)),
             execute: async (input, ctx) => {
@@ -531,30 +669,10 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       : null;
 
     // ── Writing ──────────────────────────────────────────────────────────
-    const outgoingProps = {
-      to: ARRAY_OF_ADDRESSES,
-      cc: ARRAY_OF_ADDRESSES,
-      bcc: ARRAY_OF_ADDRESSES,
-      subject: { type: "string", maxLength: 500 },
-      body: { type: "string", minLength: 1, maxLength: 100_000, description: "Plain text." },
-      ...(files
-        ? {
-            attachments: {
-              type: "array",
-              items: { type: "string", maxLength: 100 },
-              maxItems: ATTACH_MAX_FILES,
-              description: `Files to attach, up to 18 MB together; a written document goes as its PDF. Each: ${DRIVE_FILE_INPUT}`,
-            },
-          }
-        : {}),
-      from: {
-        type: "string",
-        maxLength: 320,
-        description: pinned
-          ? `Optional; the only From this agent may use is ${pinned}.`
-          : `Optional; one of ${shown(own)}. By default a reply or forward goes out from the address the message was sent to, and a new email from ${newFrom}.`,
-      },
-    };
+    const fromDescription = pinned
+      ? `Optional; the only From this agent may use is ${pinned}.`
+      : `Optional; one of ${shown(own)}. By default a reply or forward goes out from the address the message was sent to, and a new email from ${newFrom}.`;
+    const outgoingSchemas = outgoingSchemasFor(Boolean(files), fromDescription);
 
     /** The exact message a send verb would send; null when the original isn't known yet. */
     const plan = (verb: "send" | "reply" | "forward", input: Record<string, unknown>): Planned | null => {
@@ -777,47 +895,26 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const send = make(
       "send",
       "Send a new email, with files attached if any. This is how email goes out: never the browser. A send asks a person first, unless this agent was set up to send to these recipients without asking or never asks.",
-      { properties: outgoingProps, required: ["to", "subject", "body"] },
+      outgoingSchemas.send,
       { describe: describeSend("send"), checkCall: checkSend("send"), execute: executeSend("send") },
     );
     const reply = make(
       "reply",
       "Reply to a message in its thread (recipients come from the original; reply_all adds its other recipients).",
-      {
-        properties: {
-          message_id: MESSAGE_ID,
-          body: outgoingProps.body,
-          ...("attachments" in outgoingProps ? { attachments: outgoingProps.attachments } : {}),
-          reply_all: { type: "boolean" },
-          cc: ARRAY_OF_ADDRESSES,
-          bcc: ARRAY_OF_ADDRESSES,
-          from: outgoingProps.from,
-        },
-        required: ["message_id", "body"],
-      },
+      outgoingSchemas.reply,
       { describe: describeSend("reply"), checkCall: checkSend("reply"), execute: executeSend("reply") },
     );
     const forward = make(
       "forward",
       "Forward a message (with its attachments) to other people, with an optional note above it.",
-      {
-        properties: {
-          message_id: MESSAGE_ID,
-          to: ARRAY_OF_ADDRESSES,
-          cc: ARRAY_OF_ADDRESSES,
-          bcc: ARRAY_OF_ADDRESSES,
-          body: { type: "string", maxLength: 100_000 },
-          from: outgoingProps.from,
-        },
-        required: ["message_id", "to"],
-      },
+      outgoingSchemas.forward,
       { describe: describeSend("forward"), checkCall: checkSend("forward"), execute: executeSend("forward") },
     );
 
     const draft = make(
       "draft",
       "Save a draft in the mailbox for a person to review and send (never sends).",
-      { properties: { ...outgoingProps, in_reply_to: MESSAGE_ID }, required: ["subject", "body"] },
+      outgoingSchemas.draft,
       {
         describe: describeDraft,
         checkCall: async (input, ctx) => {
@@ -859,52 +956,45 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const organize = (
       verb: "move" | "mark" | "archive" | "trash",
       description: string,
-      properties: Record<string, unknown>,
-      required: string[],
+      inputSchema: JsonSchema,
       run: (p: MailProvider, input: Record<string, unknown>) => Promise<void>,
       done: (input: Record<string, unknown>) => string,
       checkCall?: ToolDefinition["checkCall"],
     ) =>
-      make(
-        verb,
-        description,
-        { properties: { message_id: MESSAGE_ID, ...properties }, required: ["message_id", ...required] },
-        {
-          ...(checkCall ? { checkCall } : {}),
-          ...(verb === "trash"
-            ? {
-                describe: (input: Record<string, unknown>) => {
-                  const m = recalled(account.id, str(input.message_id));
-                  return {
-                    title: `Delete email${m ? ` "${oneLine(m.subject, 120)}" from ${m.from?.address ?? "?"}` : ` ${str(input.message_id)}`} in ${account.address}`,
-                    detail: `Moves the message to the trash of ${account.address}.`,
-                  };
-                },
-              }
-            : {}),
-          execute: async (input, ctx) => {
-            try {
-              await withMailbox(ctx.db, account, (p) => run(p, input));
-              await recordAudit(ctx.db, {
-                orgId: ctx.orgId,
-                actor: { type: "agent", id: ctx.agentId },
-                action: `mail.${verb}`,
-                target: { type: "mail_account", id: account.id },
-                details: { messageId: str(input.message_id), runId: ctx.runId },
-              }).catch(() => {});
-              return { content: done(input), data: { mailAccountId: account.id } };
-            } catch (error) {
-              return failure(ctx.db, account, error);
+      make(verb, description, inputSchema, {
+        ...(checkCall ? { checkCall } : {}),
+        ...(verb === "trash"
+          ? {
+              describe: (input: Record<string, unknown>) => {
+                const m = recalled(account.id, str(input.message_id));
+                return {
+                  title: `Delete email${m ? ` "${oneLine(m.subject, 120)}" from ${m.from?.address ?? "?"}` : ` ${str(input.message_id)}`} in ${account.address}`,
+                  detail: `Moves the message to the trash of ${account.address}.`,
+                };
+              },
             }
-          },
+          : {}),
+        execute: async (input, ctx) => {
+          try {
+            await withMailbox(ctx.db, account, (p) => run(p, input));
+            await recordAudit(ctx.db, {
+              orgId: ctx.orgId,
+              actor: { type: "agent", id: ctx.agentId },
+              action: `mail.${verb}`,
+              target: { type: "mail_account", id: account.id },
+              details: { messageId: str(input.message_id), runId: ctx.runId },
+            }).catch(() => {});
+            return { content: done(input), data: { mailAccountId: account.id } };
+          } catch (error) {
+            return failure(ctx.db, account, error);
+          }
         },
-      );
+      });
 
     const move = organize(
       "move",
       "Move a message to another folder.",
-      { folder: { type: "string", minLength: 1, maxLength: 300, description: "Folder id from the folders tool." } },
-      ["folder"],
+      MOVE_SCHEMA,
       (p, input) => p.move(str(input.message_id), str(input.folder)),
       (input) => `Moved to ${str(input.folder)}.`,
       async (input) => folderAllowed(str(input.folder)),
@@ -912,8 +1002,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const mark = organize(
       "mark",
       "Mark a message read or unread, flagged or not.",
-      { read: { type: "boolean" }, flagged: { type: "boolean" } },
-      [],
+      MARK_SCHEMA,
       (p, input) =>
         p.setFlags(str(input.message_id), {
           ...(typeof input.read === "boolean" ? { read: input.read } : {}),
@@ -924,16 +1013,14 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const archive = organize(
       "archive",
       "Archive a message (out of the inbox, kept).",
-      {},
-      [],
+      ARCHIVE_SCHEMA,
       (p, input) => p.archive(str(input.message_id)),
       () => "Archived.",
     );
     const trash = organize(
       "trash",
       "Move a message to the trash. A deletion asks a person first, unless this agent never asks.",
-      {},
-      [],
+      TRASH_SCHEMA,
       (p, input) => p.trash(str(input.message_id)),
       () => "Moved to the trash.",
       async (input, ctx) => {

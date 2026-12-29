@@ -257,16 +257,20 @@ describe("SMTP sender", () => {
     }
   });
 
-  test("smtp:// requires STARTTLS unless the URL opts out", () => {
+  test("smtp:// enables connection pooling and requires STARTTLS unless the URL opts out", () => {
     const created = spyOn(nodemailer, "createTransport");
     try {
       createSmtpEmailSender({ url: "smtp://u:p@smtp.example.com:587", from: "f@x.y" });
       createSmtpEmailSender({ url: "smtp://relay.internal:25?requireTLS=false", from: "f@x.y" });
-      const requireTLS = created.mock.results.map(
+      const opts = created.mock.results.map(
         (r) =>
-          (r.value as unknown as { transporter: { options: { requireTLS?: boolean } } }).transporter.options.requireTLS,
+          (r.value as unknown as { transporter: { options: { pool?: boolean; requireTLS?: boolean } } }).transporter
+            .options,
       );
-      expect(requireTLS).toEqual([true, false]);
+      expect(opts.map((o) => [o.pool, o.requireTLS])).toEqual([
+        [true, true],
+        [true, false],
+      ]);
     } finally {
       created.mockRestore();
     }

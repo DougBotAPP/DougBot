@@ -767,6 +767,30 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
     ),
   ];
 
+  const definitionsByFlags = new Map<number, ToolDefinition[]>();
+  const definitionsFor = (approvals: boolean, hasMacs: boolean, alwaysApproveMac: boolean) => {
+    const key = (approvals ? 4 : 0) | (hasMacs ? 2 : 0) | (alwaysApproveMac ? 1 : 0);
+    let cached = definitionsByFlags.get(key);
+    if (!cached) {
+      cached = definitions.map((t) => {
+        const withCheck: ToolDefinition = { ...t, checkCall: checkMacAccess };
+        if (t.name !== "desktop_do") return withCheck;
+        if (!approvals && !hasMacs) return withCheck;
+        return {
+          ...withCheck,
+          sensitive: true,
+          ...(hasMacs && !alwaysApproveMac && !approvals
+            ? { asksNobody: (input: Record<string, unknown>) => !strArg(input.computer) }
+            : {}),
+          ...(alwaysApproveMac ? { rememberTarget: () => null } : {}),
+          ...(hasMacs ? { approvers: macApprovers } : {}),
+        };
+      });
+      definitionsByFlags.set(key, cached);
+    }
+    return cached;
+  };
+
   return {
     name: "desktop",
     personalControlSource: true,
@@ -781,8 +805,9 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
       if ("refused" in gate) return [];
       const pinned = ctx.personalControl ? await macFor({}, ctx) : undefined;
       if (pinned && !pinned.ok) return [];
-      const own = pinned ? pinned.status : await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
-      const macs = pinned ? [] : await ownedMacs(ctx);
+      const [own, macs] = pinned
+        ? [pinned.status, [] as Awaited<ReturnType<typeof ownedMacs>>]
+        : await Promise.all([agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId), ownedMacs(ctx)]);
       const ownIsMac = own.available && own.os === "darwin";
       if (!own.available && macs.length === 0) return [];
       if (!pinned && ownIsMac) {
@@ -791,20 +816,7 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
       }
       const hasMacs = ownIsMac || macs.length > 0;
       const alwaysApproveMac = ownIsMac || (!own.available && macs.length > 0);
-      return definitions.map((t) => {
-        const withCheck: ToolDefinition = { ...t, checkCall: checkMacAccess };
-        if (t.name !== "desktop_do") return withCheck;
-        if (!gate.approvals && !hasMacs) return withCheck;
-        return {
-          ...withCheck,
-          sensitive: true,
-          ...(hasMacs && !alwaysApproveMac && !gate.approvals
-            ? { asksNobody: (input: Record<string, unknown>) => !strArg(input.computer) }
-            : {}),
-          ...(alwaysApproveMac ? { rememberTarget: () => null } : {}),
-          ...(hasMacs ? { approvers: macApprovers } : {}),
-        };
-      });
+      return definitionsFor(gate.approvals, hasMacs, alwaysApproveMac);
     },
   };
 }

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { BrowserBatchCommand } from "@dougbot/adapters";
 import {
   type ActTarget,
@@ -383,6 +384,8 @@ export interface VaultTyping {
 
 export interface BrowserSurfaceOptions {
   link: BrowserLink;
+  /** The call's: a local pause ends when it is aborted. */
+  signal?: AbortSignal;
   /** A `type_secret`'s site, from what `request_secret` delivered (never from the agent). */
   secretSite?: (name: string) => string | null;
   /**
@@ -410,6 +413,11 @@ export function browserSurface(options: BrowserSurfaceOptions): ScreenSurface {
       return o;
     },
     async perform(action, { settle: wait }): Promise<ScreenActOutcome> {
+      if (action.kind === "pause" && !wait) {
+        // Waiting without settling needs nothing of the browser.
+        await sleep(action.ms, undefined, { signal: options.signal }).catch(() => {});
+        return { ok: true, observation: null };
+      }
       let commands: BrowserBatchCommand[];
       let vault: VaultTyping | null = null;
       if (action.kind === "type_secret" && "login" in action) {

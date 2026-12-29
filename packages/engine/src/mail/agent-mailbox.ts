@@ -17,6 +17,7 @@ import {
   forwardBody,
   forwardSubject,
   inboundAttachment,
+  inboundAttachments,
   type MailAdapters,
   type MailAddress,
   type MailConnector,
@@ -312,18 +313,17 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             if (original.rawKey && original.attachments.length > 0) {
               const raw = await deps.blobs.get(original.rawKey);
               if (raw) {
-                attachments = [];
-                for (const a of original.attachments) {
-                  const file = await inboundAttachment(raw.body, a.index);
-                  // Its name and type as any sender takes them: a quote or slash in the name, or a type's
-                  // parameters, never keep a forwarded file from going out.
-                  if (file)
-                    attachments.push({
-                      filename: mailAttachmentFilename(file.filename),
-                      contentType: mailAttachmentType(file.contentType),
-                      content: file.data,
-                    });
-                }
+                const files = await inboundAttachments(
+                  raw.body,
+                  original.attachments.map((a) => a.index),
+                );
+                // Its name and type as any sender takes them: a quote or slash in the name, or a type's
+                // parameters, never keep a forwarded file from going out.
+                attachments = files.map((file) => ({
+                  filename: mailAttachmentFilename(file.filename),
+                  contentType: mailAttachmentType(file.contentType),
+                  content: file.data,
+                }));
               }
             }
           }

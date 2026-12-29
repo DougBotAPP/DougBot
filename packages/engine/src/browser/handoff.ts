@@ -1248,12 +1248,15 @@ export function createBrowserHandoffToolSource(
     async tools(ctx) {
       if (!hub) return [];
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-      const offered: ToolDefinition[] = [];
-      for (const screen of SCREEN_KINDS) {
-        const t = tools[screen];
-        if (isAllowed(toolAccess(granted, t)) && !("unavailable" in (await places[screen](ctx)))) offered.push(t);
-      }
-      return offered;
+      const allowed = SCREEN_KINDS.filter((screen) => isAllowed(toolAccess(granted, tools[screen])));
+      if (allowed.length === 0) return [];
+      const statuses = await Promise.all(allowed.map((screen) => places[screen](ctx)));
+      return allowed
+        .filter((_, i) => {
+          const status = statuses[i];
+          return status !== undefined && !("unavailable" in status);
+        })
+        .map((screen) => tools[screen]);
     },
   };
 }

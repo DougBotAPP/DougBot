@@ -3,6 +3,7 @@ import {
   AGENT_MAIL_HEADERS,
   AgentMailSignatureError,
   inboundAttachment,
+  inboundAttachments,
   parseInboundMail,
   signAgentMail,
   verifyAgentMail,
@@ -95,4 +96,35 @@ test("a message with no date or subject still reads", async () => {
   expect(mail.date).toBe(at.toISOString());
   expect(mail.text).toBe("just text");
   expect(mail.attachments).toEqual([]);
+});
+
+test("inboundAttachments reads several attachments in one pass in the requested order", async () => {
+  const multi = [
+    "From: a@b.com",
+    "To: doug@agents.example.com",
+    "Subject: Files",
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/mixed; boundary="x"',
+    "",
+    "--x",
+    'Content-Type: text/plain; name="first.txt"',
+    'Content-Disposition: attachment; filename="first.txt"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from("one").toString("base64"),
+    "--x",
+    'Content-Type: text/plain; name="second.txt"',
+    'Content-Disposition: attachment; filename="second.txt"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from("two").toString("base64"),
+    "--x--",
+    "",
+  ].join("\r\n");
+  expect(await inboundAttachments(enc(multi), [])).toEqual([]);
+  const files = await inboundAttachments(enc(multi), [1, 5, 0]);
+  expect(files.map((f) => [f.filename, new TextDecoder().decode(f.data)])).toEqual([
+    ["second.txt", "two"],
+    ["first.txt", "one"],
+  ]);
 });
