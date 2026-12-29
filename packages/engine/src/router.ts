@@ -23,6 +23,7 @@ import {
   modelProvider,
   ProviderError,
   routerModelOf,
+  type SystemBlock,
 } from "@dougbot/providers";
 import type { AiStatusDeps } from "./ai-status";
 import { audienceSql } from "./audience";
@@ -107,6 +108,11 @@ export interface RoutingInput {
   authorUserId?: string | null;
   /** A rule already picks (a reply to an agent, a person alone with one agent): a slow step leaves it to the rule. */
   ruleDecides?: boolean;
+  /**
+   * True when the rule outcome is deterministic for a single-agent reply (answering the agent's question or
+   * asking a question in its reply/thread with no other candidate): even fast network steps skip the roundtrip.
+   */
+  deterministicRule?: boolean;
   /**
    * A personal workspace (ADR 0159): one person, and maybe their family, with their agents. Most messages there are
    * the person talking to their agents, not people talking among themselves.
@@ -450,9 +456,11 @@ export function routerPrompt(input: RoutingInput) {
   const alone = input.aloneWith
     ? `This person is the only one here with @${input.aloneWith}: what they write to the room is for it.`
     : "";
-  const prompt = [
+  const channelAndAgents = [
     `Channel #${input.channel.name}${input.channel.topic ? ` (topic: ${input.channel.topic})` : ""}.`,
     `Agents:\n${agentsText}`,
+  ].join("\n\n");
+  const userPrompt = [
     history ? `<history>\n${history}\n</history>` : "",
     continuity,
     alone,
@@ -460,7 +468,10 @@ export function routerPrompt(input: RoutingInput) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return { system: input.personal ? ROUTER_SYSTEM_PERSONAL : ROUTER_SYSTEM, prompt, schema };
+  const prompt = [channelAndAgents, userPrompt].filter(Boolean).join("\n\n");
+  const system = input.personal ? ROUTER_SYSTEM_PERSONAL : ROUTER_SYSTEM;
+  const systemBlocks: SystemBlock[] = [{ text: system }, { text: channelAndAgents, cache: true }];
+  return { system, systemBlocks, prompt, userPrompt, schema };
 }
 
 /** A router answer's scores by agent (unknown handles dropped), clamped, and who it speaks to (`withAddressee`). */
@@ -523,17 +534,18 @@ export function createLlmRouterStrategy(deps: {
   return {
     name: "llm",
     async decide(input) {
+      if (input.ruleDecides && input.deterministicRule) throw new RouterSkip();
       const model = await deps.resolveModel(input.orgId);
       if (!model) throw new RouterSkip();
-      const { system, prompt, schema } = routerPrompt(input);
+      const { systemBlocks, userPrompt, schema } = routerPrompt(input);
       const signal = AbortSignal.timeout(ROUTER_MODEL_TIMEOUT_MS);
       const result = await deps.gateway
         .complete({
           orgId: input.orgId,
           kind: "router",
           model,
-          system,
-          messages: [{ role: "user", content: prompt }],
+          system: systemBlocks,
+          messages: [{ role: "user", content: userPrompt }],
           // Thinking counts toward the cap: a model that can't turn it off needs room for it.
           maxTokens: modelInfo(model)?.leastThinking === "off" ? 512 : 2048,
           effort: "none",
@@ -1510,6 +1522,21 @@ export async function routeMessage(
   // A default pick the agent may pass on: one the router could not read, or an ack said alone with the team.
   let mayPass = false;
 
+  const askedHere = (agentId: string) =>
+    hasQuestionMark(
+      conversation
+        .find((m) => m.authorAgentId === agentId)
+        ?.body.trim()
+        .split("\n")
+        .at(-1) ?? "",
+    );
+  const deterministicRule =
+    !byAgent &&
+    !options.forSomeoneElse &&
+    candidates.length === 1 &&
+    repliedAgentId !== null &&
+    (answersAgent !== null || askedHere(repliedAgentId) || (!toPerson && !peopleTalking && hasQuestionMark(saidText)));
+
   let result: RoutingResult | null = null;
   let failures: string[] = [];
   try {
@@ -1534,6 +1561,7 @@ export async function routeMessage(
       aloneWith: onlyAgentId ? (candidates[0]?.handle ?? null) : null,
       authorUserId: byAgent ? null : message.authorUserId,
       ruleDecides: repliedAgentId !== null || onlyAgentId !== null,
+      ...(deterministicRule ? { deterministicRule: true } : {}),
       personal,
       hasChannelLead: leadAgentId !== null,
     });
@@ -1686,14 +1714,6 @@ export async function routeMessage(
   // agent's reaction, not a run, and a follow-up the step needs no agent for (`NO_AGENT_NEED`) gets nobody. Not when
   // the agent's last words here asked something, nor for an answer to its question to this person: those are answers.
   const [only] = pick.length === 1 ? pick : [];
-  const askedHere = (agentId: string) =>
-    hasQuestionMark(
-      conversation
-        .find((m) => m.authorAgentId === agentId)
-        ?.body.trim()
-        .split("\n")
-        .at(-1) ?? "",
-    );
   const social = decided.social ? decided.social.react : isAck(decided.needsAgent ?? 0);
   const heldBack =
     !byAgent &&

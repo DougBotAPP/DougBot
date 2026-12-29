@@ -289,6 +289,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
     personId: string | null,
     maxTokens: number,
     recovery?: { available: boolean; firstOutputMs?: number },
+    session?: string,
   ) {
     const models = deps.models.filter((m) => (resting.get(m) ?? 0) <= now());
     const order = models.length > 0 ? models : deps.models;
@@ -305,6 +306,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
             messages: [{ role: "user", content: prompt }],
             maxTokens,
             navigator: { model },
+            ...(session ? { session } : {}),
             ...(firstOutputMs ? { firstOutputMs } : {}),
             onDelta: () => {},
             ...(ctx.signal ? { signal: ctx.signal } : {}),
@@ -382,7 +384,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
     const pageBlock = (label: string, text: string, max: number) =>
       untrustedBlock(label, screenPageText(page?.url, text).text, max);
     const done: string[] = [];
-    const system = contact ? `${NAVIGATOR_SYSTEM}\n\n${NAVIGATOR_CONTACT_RULE}` : NAVIGATOR_SYSTEM;
+    // Stable per-invocation session pins OpenRouter sticky routing and enables prompt-cache reuse across rounds;
+    // keeping static instructions + Task in `system` separates the stable prefix from the per-round page snapshot.
+    const session = `web_task:${ctx.runId}:${started}`;
+    const system = [
+      contact ? `${NAVIGATOR_SYSTEM}\n\n${NAVIGATOR_CONTACT_RULE}` : NAVIGATOR_SYSTEM,
+      `Task: ${task}`,
+    ].join("\n\n");
     /** What `fill_contact` wrote and what the contact lacks, over every round, for the answer. */
     const written = new Set<string>();
     const lacking = new Set<string>();
@@ -430,14 +438,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
       if (now() - started > WEB_TASK_MS) break;
       if (!pending) {
         const prompt = [
-          `Task: ${task}`,
           done.length > 0 ? `Done so far:\n${done.join("\n")}` : "Nothing was done yet.",
           `The page now:\n${pageBlock("web page", pageText(page), PAGE_CHARS + 500)}`,
         ].join("\n\n");
         let turn: NavigatorTurn | null;
         try {
           const read = async (asked: string) =>
-            navigatorTurnOf(await navigate(ctx, system, asked, personId, 2000, recovery), {
+            navigatorTurnOf(await navigate(ctx, system, asked, personId, 2000, recovery, session), {
               contact: contact !== null,
             });
           turn = await read(prompt);

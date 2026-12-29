@@ -460,24 +460,64 @@ export function cutOldToolSteps(
  * 20 MB), so a run that read several large pictures still goes out.
  */
 export const IMAGES_PER_REQUEST_CHARS = 15_000_000;
+/**
+ * Low-water mark after `IMAGES_PER_REQUEST_CHARS` is exceeded (60% of the cap): evicting a batch of oldest images
+ * at once leaves headroom for multiple subsequent image turns without mutating an earlier message and busting the
+ * prompt cache on every single step.
+ */
+export const IMAGES_LOW_WATER_CHARS = 9_000_000;
 
-/** The messages with older tool results' images dropped (a note says so) past `maxChars` of base64, else the same array. */
-export function dropOldImages(messages: ModelMessage[], maxChars = IMAGES_PER_REQUEST_CHARS): ModelMessage[] {
+/**
+ * The messages with older tool results' images dropped (a note says so) past `maxChars` of base64, else the same
+ * array. When `maxChars` is exceeded, oldest images are evicted in one batch down to `targetChars` (defaulting to
+ * `IMAGES_LOW_WATER_CHARS` for the standard 15 MB request cap, or `maxChars` when an explicit exact cap is given),
+ * keeping a contiguous suffix of newest images and preserving the newest single image block if it alone fits in
+ * `maxChars`.
+ */
+export function dropOldImages(
+  messages: ModelMessage[],
+  maxChars = IMAGES_PER_REQUEST_CHARS,
+  targetChars = maxChars === IMAGES_PER_REQUEST_CHARS ? IMAGES_LOW_WATER_CHARS : maxChars,
+): ModelMessage[] {
   let total = 0;
+  for (const m of messages) {
+    if (typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type === "tool_result" && b.images?.length) {
+        for (const img of b.images) total += img.data.length;
+      }
+    }
+  }
+  if (total <= maxChars) return messages;
+  const keepBudget = Math.min(maxChars, Math.max(0, targetChars));
+  let kept = 0;
+  let keptAny = false;
+  let evicting = false;
   let changed = false;
   const out = [...messages];
   for (let i = out.length - 1; i >= 0; i--) {
     const m = out[i] as ModelMessage;
     if (typeof m.content === "string") continue;
     let dropped = false;
-    const content = m.content.map((b) => {
-      if (b.type !== "tool_result" || !b.images?.length) return b;
-      total += b.images.reduce((n, img) => n + img.data.length, 0);
-      if (total <= maxChars) return b;
+    const content = [...m.content];
+    for (let j = content.length - 1; j >= 0; j--) {
+      const b = content[j] as ContentBlock;
+      if (b.type !== "tool_result" || !b.images?.length) continue;
+      const blockChars = b.images.reduce((n, img) => n + img.data.length, 0);
+      const limit = !keptAny ? maxChars : keepBudget;
+      if (!evicting && kept + blockChars <= limit) {
+        kept += blockChars;
+        keptAny = true;
+        continue;
+      }
+      evicting = true;
       dropped = true;
       const { images: _images, ...rest } = b;
-      return { ...rest, content: `${b.content}\n[Image removed to save space. Read the file again if you need it.]` };
-    });
+      content[j] = {
+        ...rest,
+        content: `${b.content}\n[Image removed to save space. Read the file again if you need it.]`,
+      };
+    }
     if (dropped) {
       out[i] = { ...m, content };
       changed = true;

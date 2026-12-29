@@ -248,14 +248,18 @@ describe("Jev's questions", () => {
       thread: [],
       candidates: [cand("dev"), cand("qa")],
     });
-    const questions = jev.requests[0]?.body.questions as {
-      for_everyone: { instructions: string };
-      agent_0: { instructions: { question: string } };
+    const body = jev.requests[0]?.body as {
+      state: { rules: { addressing: string; agent_reply: string } };
+      questions: {
+        for_everyone: { instructions: string };
+        agent_0: { instructions: { question: string } };
+      };
     };
     for (const phrase of ["everyone", "all of you", "gente", "vocês", "agentes"]) {
-      expect(questions.for_everyone.instructions).toContain(`"${phrase}"`);
-      expect(questions.agent_0.instructions.question).toContain(`"${phrase}"`);
+      expect(body.questions.for_everyone.instructions).toContain(`"${phrase}"`);
+      expect(body.state.rules.agent_reply).toContain(`"${phrase}"`);
     }
+    expect(body.questions.agent_0.instructions.question).toContain("rules.agent_reply");
   });
 
   test("read who each message names and a person's messages in a row as one, and say who those are for", async () => {
@@ -269,7 +273,7 @@ describe("Jev's questions", () => {
       aloneWith: "ada",
     });
     const body = jev.requests[0]?.body as {
-      state: Record<string, unknown>;
+      state: Record<string, unknown> & { rules: { addressing: string; agent_reply: string } };
       questions: { needs_agent: { instructions: string }; agent_0: { instructions: { question: string } } };
     };
     expect(body.state).toMatchObject({
@@ -277,10 +281,13 @@ describe("Jev's questions", () => {
       recent_messages: [{ from: "@ada", names: [], text: "Campanha publicada." }],
       alone_with: "@ada",
     });
+    expect(body.state.rules.addressing).toContain("Messages a person sends in a row continue the same address");
+    expect(body.state.rules.addressing).toContain(
+      "A message to a person, by @ or by name, is for that person, not for an agent.",
+    );
+    expect(body.state.rules.addressing).toContain("Greetings and small talk between people get no agent.");
     for (const text of [body.questions.needs_agent.instructions, body.questions.agent_0.instructions.question]) {
-      expect(text).toContain("Messages a person sends in a row continue the same address");
-      expect(text).toContain("A message to a person, by @ or by name, is for that person, not for an agent.");
-      expect(text).toContain("Greetings and small talk between people get no agent.");
+      expect(text).toContain("rules.addressing");
     }
   });
 });
@@ -307,28 +314,34 @@ describe("who a message speaks to", () => {
   test("Jev is asked which agent it speaks to, and an agent it only names as someone to ask is a no", async () => {
     const { jev, decided } = decide(() => ({ nouls: {}, needs: 0.8 }), "ada pergunta pro theo ai qual meu email");
     await decided;
-    const questions = jev.requests[0]?.body.questions as {
-      needs_agent: { instructions: string };
-      agent_1: { instructions: { question: string } };
-      best_agent: { instructions: string };
-      addressee: { type: string; instructions: string; criteria: Record<string, string> };
+    const body = jev.requests[0]?.body as {
+      state: { rules: { addressing: string; agent_reply: string } };
+      questions: {
+        needs_agent: { instructions: string };
+        agent_1: { instructions: { question: string } };
+        best_agent: { instructions: string };
+        addressee: { type: string; instructions: string; criteria: Record<string, string> };
+      };
     };
+    const { questions } = body;
     expect(questions.addressee.type).toBe("choice");
     expect(questions.addressee.criteria).toEqual({
       ada: "Ada (@ada), Engenharia",
       theo: "Theo (@theo)",
       none: "No agent in particular.",
     });
+    expect(body.state.rules.addressing).toContain(SPOKEN_TO);
     for (const text of [
       questions.needs_agent.instructions,
       questions.agent_1.instructions.question,
       questions.best_agent.instructions,
       questions.addressee.instructions,
     ])
-      expect(text).toContain(SPOKEN_TO);
-    expect(questions.agent_1.instructions.question).toContain(
+      expect(text).toContain("rules.addressing");
+    expect(body.state.rules.agent_reply).toContain(
       "No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to",
     );
+    expect(questions.agent_1.instructions.question).toContain("rules.agent_reply");
     // Right after Theo spoke, "pergunta pra Ada se o PR subiu" speaks to Theo.
     expect(SPOKEN_TO).toContain(
       "A follow-up that names another agent only as someone to ask, involve or hand over to still speaks to the agent the person was just talking to",

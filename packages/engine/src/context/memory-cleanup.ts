@@ -22,6 +22,7 @@ const { agents, contextItems, memoryCleanupProposals } = schema;
  */
 
 const CLEANUP_BATCH_SIZE = 80;
+const CLEANUP_BATCH_CONCURRENCY = 4;
 const LEARNED_HEADING_RE = /^##\s+Learned\b/m;
 
 export interface CleanupArchiveOp {
@@ -129,9 +130,10 @@ function cleanupPrompt(
   agentName: string,
   items: { id: string; kind: string; inclusion: string; content: string }[],
   instructionsWithLearned: string | null,
-): string {
-  const lines = [
-    `You are proposing a ONE-TIME cleanup of legacy memories for agent "${redactForReview(agentName)}".`,
+): { system: string; user: string } {
+  const system = [
+    "You propose safe, reversible memory cleanup plans in JSON. Never use tools.",
+    "You are proposing a ONE-TIME cleanup of legacy memories for an AI agent.",
     "You ONLY propose a plan; a human owner/admin will inspect and approve it before anything changes.",
     "Rules:",
     "- Archive obsolete, duplicate noise, or stale temporary notes in `archive`.",
@@ -142,14 +144,17 @@ function cleanupPrompt(
       ? "- The agent's instructions currently contain a legacy `## Learned` section. In `rewriteInstructions`, fold the still-valid rules into the existing structured headings (or a concise topical heading) and REMOVE the `## Learned` section completely without losing valid rules."
       : "- Set `rewriteInstructions` to null.",
     'Answer ONLY a JSON object: {"archive":[{"itemId":"...","reason":"..."}],"merge":[{"sourceIds":["...","..."],"content":"...","inclusion":"essential|searchable","kind":"fact|decision|lesson|preference"}],"promoteToSkill":[{"itemIds":["..."],"name":"...","description":"...","reason":"..."}],"rewriteInstructions":null|{"after":"...","summary":"..."}}',
+  ].join("\n");
+  const userLines = [
+    `Agent: "${redactForReview(agentName)}"`,
     "<legacy_memories>",
     JSON.stringify(items),
     "</legacy_memories>",
   ];
   if (instructionsWithLearned !== null) {
-    lines.push("<current_instructions>", redactForReview(instructionsWithLearned), "</current_instructions>");
+    userLines.push("<current_instructions>", redactForReview(instructionsWithLearned), "</current_instructions>");
   }
-  return lines.join("\n");
+  return { system, user: userLines.join("\n") };
 }
 
 function toRow(row: typeof memoryCleanupProposals.$inferSelect): MemoryCleanupProposalRow {
@@ -222,33 +227,47 @@ export async function proposeMemoryCleanup(
     batches.push([]);
   }
 
-  for (let idx = 0; idx < batches.length; idx++) {
-    const batch = batches[idx] ?? [];
+  const batchResults: (z.infer<typeof cleanupOutputSchema> | null)[] = new Array(batches.length).fill(null);
+  let nextIdx = 0;
+  const workers = Math.min(CLEANUP_BATCH_CONCURRENCY, batches.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (true) {
+        const idx = nextIdx++;
+        if (idx >= batches.length) return;
+        const batch = batches[idx] ?? [];
+        const includeInstructions = idx === 0 ? instructionsInput : null;
+        const promptItems = batch.map((item) => ({
+          id: item.id,
+          kind: item.kind,
+          inclusion: item.inclusion ?? "searchable",
+          content: redactForReview(item.content),
+        }));
+        const { system, user } = cleanupPrompt(agent.name, promptItems, includeInstructions);
+        const res = await gateway.completeForAgent({
+          orgId,
+          agentId,
+          agent,
+          model: resolved.model,
+          credentialId: resolved.credentialId,
+          kind: "summary",
+          system: [{ text: system, cache: true }],
+          messages: [{ role: "user", content: user }],
+          maxTokens: 4096,
+        });
+        const raw = extractJsonObject(res.text);
+        const parsed = raw ? cleanupOutputSchema.safeParse(raw) : null;
+        if (parsed?.success) batchResults[idx] = parsed.data;
+      }
+    }),
+  );
+
+  for (let idx = 0; idx < batchResults.length; idx++) {
+    const data = batchResults[idx];
+    if (!data) continue;
     const includeInstructions = idx === 0 ? instructionsInput : null;
-    const promptItems = batch.map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      inclusion: item.inclusion ?? "searchable",
-      content: redactForReview(item.content),
-    }));
 
-    const res = await gateway.completeForAgent({
-      orgId,
-      agentId,
-      agent,
-      model: resolved.model,
-      credentialId: resolved.credentialId,
-      kind: "summary",
-      system: "You propose safe, reversible memory cleanup plans in JSON. Never use tools.",
-      messages: [{ role: "user", content: cleanupPrompt(agent.name, promptItems, includeInstructions) }],
-      maxTokens: 4096,
-    });
-
-    const raw = extractJsonObject(res.text);
-    const parsed = raw ? cleanupOutputSchema.safeParse(raw) : null;
-    if (!parsed?.success) continue;
-
-    for (const m of parsed.data.merge ?? []) {
+    for (const m of data.merge ?? []) {
       const uniqueSources = [...new Set(m.sourceIds)].filter((id) => eligibleById.has(id) && !claimedIds.has(id));
       if (uniqueSources.length < 2) continue;
       const content = m.content.trim();
@@ -262,13 +281,13 @@ export async function proposeMemoryCleanup(
       });
     }
 
-    for (const a of parsed.data.archive ?? []) {
+    for (const a of data.archive ?? []) {
       if (!eligibleById.has(a.itemId) || claimedIds.has(a.itemId)) continue;
       claimedIds.add(a.itemId);
       plan.archive.push({ itemId: a.itemId, reason: a.reason.trim() });
     }
 
-    for (const p of parsed.data.promoteToSkill ?? []) {
+    for (const p of data.promoteToSkill ?? []) {
       const validIds = [...new Set(p.itemIds)].filter((id) => eligibleById.has(id));
       if (validIds.length === 0) continue;
       plan.promoteToSkill.push({
@@ -279,8 +298,8 @@ export async function proposeMemoryCleanup(
       });
     }
 
-    if (includeInstructions !== null && parsed.data.rewriteInstructions && !plan.rewriteInstructions) {
-      const after = parsed.data.rewriteInstructions.after.trim();
+    if (includeInstructions !== null && data.rewriteInstructions && !plan.rewriteInstructions) {
+      const after = data.rewriteInstructions.after.trim();
       if (
         after.length > 0 &&
         !LEARNED_HEADING_RE.test(after) &&
@@ -290,7 +309,7 @@ export async function proposeMemoryCleanup(
         plan.rewriteInstructions = {
           before: includeInstructions,
           after,
-          summary: parsed.data.rewriteInstructions.summary.trim(),
+          summary: data.rewriteInstructions.summary.trim(),
         };
       }
     }
