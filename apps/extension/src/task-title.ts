@@ -5,36 +5,94 @@
  * 2026-12-09).
  */
 
-/** Verbs a request starts with, by their stem, and the noun the task takes (Portuguese and English). */
-const NOUNS: [RegExp, string, "pt" | "en"][] = [
-  [/^test(a|e|ar|ando)?$/i, "Teste", "pt"],
-  [/^verific(a|ar|que)$/i, "Verificação", "pt"],
-  [/^confer(e|ir)$/i, "Conferência", "pt"],
-  [/^corrig(e|ir)|^consert(a|ar|e)$|^arrum(a|ar|e)$/i, "Correção", "pt"],
-  [/^cri(a|ar|e)$/i, "Criação", "pt"],
-  [/^analis(a|ar|e)$/i, "Análise", "pt"],
-  [/^pesquis(a|ar|e)$|^procur(a|ar|e)$|^busc(a|ar|que)$/i, "Pesquisa", "pt"],
-  [/^preench(e|er|a)$/i, "Preenchimento", "pt"],
-  [/^compar(a|ar|e)$/i, "Comparação", "pt"],
-  [/^resum(e|ir|a)$/i, "Resumo", "pt"],
-  [/^l(ê|e|er|eia)$/i, "Leitura", "pt"],
-  [/^revis(a|ar|e)$|^revej?a$/i, "Revisão", "pt"],
-  [/^extra(i|ir|ia)$/i, "Extração", "pt"],
-  [/^cadastr(a|ar|e)$/i, "Cadastro", "pt"],
-  [/^atualiz(a|ar|e)$/i, "Atualização", "pt"],
-  [/^tradu(z|zir|za)$/i, "Tradução", "pt"],
-  [/^escrev(e|er|a)$/i, "Texto", "pt"],
-  [/^audit(a|ar|e)$/i, "Auditoria", "pt"],
-  [/^test$/i, "Test", "en"],
-  [/^check$/i, "Check", "en"],
-  [/^fix$/i, "Fix", "en"],
-  [/^find|^search|^look$/i, "Search", "en"],
-  [/^fill$/i, "Filling", "en"],
-  [/^compare$/i, "Comparison", "en"],
-  [/^summari[sz]e$/i, "Summary", "en"],
-  [/^review$/i, "Review", "en"],
-  [/^read$/i, "Reading", "en"],
-];
+/** Verbs a request starts with, by their lowercase inflections, and the noun the task takes (Portuguese). */
+const PT_VERBS = new Map<string, string>([
+  ["test", "Teste"],
+  ["testa", "Teste"],
+  ["teste", "Teste"],
+  ["testar", "Teste"],
+  ["testando", "Teste"],
+  ["verifica", "Verificação"],
+  ["verificar", "Verificação"],
+  ["verificque", "Verificação"],
+  ["confere", "Conferência"],
+  ["conferir", "Conferência"],
+  ["corrige", "Correção"],
+  ["corrigir", "Correção"],
+  ["conserta", "Correção"],
+  ["consertar", "Correção"],
+  ["conserte", "Correção"],
+  ["arruma", "Correção"],
+  ["arrumar", "Correção"],
+  ["arrume", "Correção"],
+  ["cria", "Criação"],
+  ["criar", "Criação"],
+  ["crie", "Criação"],
+  ["analisa", "Análise"],
+  ["analisar", "Análise"],
+  ["analise", "Análise"],
+  ["pesquisa", "Pesquisa"],
+  ["pesquisar", "Pesquisa"],
+  ["pesquise", "Pesquisa"],
+  ["procura", "Pesquisa"],
+  ["procurar", "Pesquisa"],
+  ["procure", "Pesquisa"],
+  ["busca", "Pesquisa"],
+  ["buscar", "Pesquisa"],
+  ["buscque", "Pesquisa"],
+  ["preenche", "Preenchimento"],
+  ["preencher", "Preenchimento"],
+  ["preencha", "Preenchimento"],
+  ["compara", "Comparação"],
+  ["comparar", "Comparação"],
+  ["compare", "Comparação"],
+  ["resume", "Resumo"],
+  ["resumir", "Resumo"],
+  ["resuma", "Resumo"],
+  ["lê", "Leitura"],
+  ["le", "Leitura"],
+  ["ler", "Leitura"],
+  ["leia", "Leitura"],
+  ["revisa", "Revisão"],
+  ["revisar", "Revisão"],
+  ["revise", "Revisão"],
+  ["revea", "Revisão"],
+  ["reveja", "Revisão"],
+  ["extrai", "Extração"],
+  ["extrair", "Extração"],
+  ["extraia", "Extração"],
+  ["cadastra", "Cadastro"],
+  ["cadastrar", "Cadastro"],
+  ["cadastre", "Cadastro"],
+  ["atualiza", "Atualização"],
+  ["atualizar", "Atualização"],
+  ["atualize", "Atualização"],
+  ["traduz", "Tradução"],
+  ["traduzir", "Tradução"],
+  ["traduza", "Tradução"],
+  ["escreve", "Texto"],
+  ["escrever", "Texto"],
+  ["escreva", "Texto"],
+  ["audita", "Auditoria"],
+  ["auditar", "Auditoria"],
+  ["audite", "Auditoria"],
+]);
+
+/** Verbs a request starts with, by their lowercase inflections, and the noun the task takes (English). */
+const EN_VERBS = new Map<string, string>([
+  ["test", "Test"],
+  ["check", "Check"],
+  ["fix", "Fix"],
+  ["find", "Search"],
+  ["search", "Search"],
+  ["look", "Search"],
+  ["fill", "Filling"],
+  ["compare", "Comparison"],
+  ["summarize", "Summary"],
+  ["summarise", "Summary"],
+  ["review", "Review"],
+  ["read", "Reading"],
+]);
 
 /** Words before the request itself: "pode", "por favor", "você consegue", "can you", "please". */
 const POLITE =
@@ -43,46 +101,102 @@ const POLITE =
 /** Portuguese "de" + article: "do", "da", "dos", "das". */
 const OF: Record<string, string> = { o: "do", a: "da", os: "dos", as: "das" };
 
+const WHITESPACE = /\s+/g;
+const COLLAPSE_NEEDED = / {2,}|[^\S ]/;
+const TRAILING_PUNCT = /[.!?…]+$/;
+const CUT_WORD = /\s+\S*$/;
+
 const MAX = 60;
+
+function firstNonEmptyLine(request: string): string {
+  let start = 0;
+  while (start < request.length) {
+    const end = request.indexOf("\n", start);
+    const trimmed = (end === -1 ? request.slice(start) : request.slice(start, end)).trim();
+    if (trimmed) return trimmed;
+    if (end === -1) break;
+    start = end + 1;
+  }
+  return "";
+}
+
+function lookupPt(lower: string): string | undefined {
+  const exact = PT_VERBS.get(lower);
+  if (exact) return exact;
+  if (lower.startsWith("corrige") || lower.startsWith("corrigir")) return "Correção";
+  return undefined;
+}
+
+function lookupEn(lower: string): string | undefined {
+  const exact = EN_VERBS.get(lower);
+  if (exact) return exact;
+  if (lower.startsWith("find") || lower.startsWith("search")) return "Search";
+  return undefined;
+}
 
 /** The request as a task's name, its site after a dot; empty words give back an empty name. */
 export function taskTitle(
   request: string,
   opts: { host?: string | null; qa?: boolean; lang?: "pt" | "en" } = {},
 ): string {
-  let words = request.split("\n").find((line) => line.trim()) ?? "";
-  words = words
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/[.!?…]+$/, "");
+  let words = firstNonEmptyLine(request);
+  if (!words) return "";
+  if (COLLAPSE_NEEDED.test(words)) words = words.replace(WHITESPACE, " ");
+  const last = words.charCodeAt(words.length - 1);
+  if (last === 46 || last === 33 || last === 63 || last === 8230) {
+    words = words.replace(TRAILING_PUNCT, "");
+  }
   for (let i = 0; i < 4; i++) {
     const next = words.replace(POLITE, "");
     if (next === words) break;
     words = next.trim();
   }
   let title = words;
-  const m = /^(\S+)\s+(.*)$/.exec(words);
-  // The panel's language first: "test" is a Portuguese stem too.
-  const verb = m?.[1] ?? "";
-  const lang = opts.lang ?? "pt";
-  const found = m
-    ? (NOUNS.find(([re, , l]) => l === lang && re.test(verb)) ?? NOUNS.find(([re]) => re.test(verb)))
-    : undefined;
-  if (m && found) {
-    const [, noun, nounLang] = found;
-    const rest = m[2] ?? "";
-    const art = /^(o|a|os|as)\s+(.*)$/i.exec(rest);
-    title =
-      nounLang === "en"
-        ? `${noun} of ${rest}`
-        : art
-          ? `${noun} ${OF[(art[1] ?? "").toLowerCase()]} ${art[2]}`
-          : `${noun} de ${rest}`;
+  const sp = words.indexOf(" ");
+  if (sp > 0) {
+    // The panel's language first: "test" and "compare" are stems in both languages.
+    const verb = words.slice(0, sp).toLowerCase();
+    const lang = opts.lang ?? "pt";
+    let noun: string | undefined;
+    let nounLang: "pt" | "en" = lang;
+    if (lang === "en") {
+      noun = lookupEn(verb);
+      if (!noun) {
+        noun = lookupPt(verb);
+        nounLang = "pt";
+      }
+    } else {
+      noun = lookupPt(verb);
+      if (!noun) {
+        noun = lookupEn(verb);
+        nounLang = "en";
+      }
+    }
+    if (noun) {
+      const rest = words.slice(sp + 1);
+      if (nounLang === "en") {
+        title = `${noun} of ${rest}`;
+      } else {
+        const artSp = rest.indexOf(" ");
+        const contracted = artSp === 1 || artSp === 2 ? OF[rest.slice(0, artSp).toLowerCase()] : undefined;
+        title = contracted ? `${noun} ${contracted} ${rest.slice(artSp + 1)}` : `${noun} de ${rest}`;
+      }
+    } else if (opts.qa && words) {
+      title = `${opts.lang === "en" ? "Test" : "Teste"}: ${words}`;
+    }
   } else if (opts.qa && words) {
     title = `${opts.lang === "en" ? "Test" : "Teste"}: ${words}`;
   }
-  title = title ? title[0]?.toLocaleUpperCase() + title.slice(1) : "";
-  if (title.length > MAX) title = `${title.slice(0, MAX).replace(/\s+\S*$/, "")}…`;
-  const host = opts.host?.replace(/^www\./, "");
+  if (title) {
+    const c0 = title.charCodeAt(0);
+    if (c0 >= 97 && c0 <= 122) {
+      title = String.fromCharCode(c0 - 32) + title.slice(1);
+    } else if (c0 < 65 || c0 > 90) {
+      title = title[0]?.toLocaleUpperCase() + title.slice(1);
+    }
+  }
+  if (title.length > MAX) title = `${title.slice(0, MAX).replace(CUT_WORD, "")}…`;
+  const rawHost = opts.host;
+  const host = rawHost ? (rawHost.startsWith("www.") ? rawHost.slice(4) : rawHost) : rawHost;
   return title && host && !title.toLowerCase().includes(host.toLowerCase()) ? `${title} · ${host}` : title;
 }

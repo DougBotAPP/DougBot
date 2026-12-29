@@ -1,5 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsc.tsbuildinfo"
+  },
   "include": ["src", "scripts", "test", "eval", "*.ts"],
   "exclude": ["eval/routing/fixture", "eval/routing/hidden"]
 }

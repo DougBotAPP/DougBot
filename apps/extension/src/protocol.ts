@@ -40,6 +40,10 @@ export type FromSite =
   | { type: "annotate-note"; index: number; note: string }
   | { type: "annotate-capture" };
 
+const TAB_CALL_ID = /^[0-9a-f-]{36}$/i;
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/;
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
 /** A message from the site, or null for anything else (another frame, another shape, an address that isn't web). */
 export function siteMessage(data: unknown): FromSite | null {
   if (!data || typeof data !== "object") return null;
@@ -64,7 +68,7 @@ export function siteMessage(data: unknown): FromSite | null {
       : null;
   }
   if (d.type === "tab-call") {
-    return typeof d.id === "string" && /^[0-9a-f-]{36}$/i.test(d.id)
+    return typeof d.id === "string" && d.id.length === 36 && TAB_CALL_ID.test(d.id)
       ? { type: "tab-call", id: d.id, call: d.call }
       : null;
   }
@@ -81,12 +85,17 @@ export function siteMessage(data: unknown): FromSite | null {
  * this computer, a private or Tailscale address, a `.local`/`.lan`/`.internal`/`.home.arpa` name, or one word.
  */
 export function localNetworkHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  let host = hostname.toLowerCase();
+  if (host.charCodeAt(0) === 91) host = host.slice(1);
+  if (host.charCodeAt(host.length - 1) === 93) host = host.slice(0, -1);
   if (host === "localhost" || host === "::1" || (!host.includes(".") && !host.includes(":"))) return true;
-  if (/\.(local|lan|internal|home\.arpa)$/.test(host)) return true;
-  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".home.arpa")) {
+    return true;
+  }
+  const ip = IPV4.exec(host);
   if (!ip) return false;
-  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  const a = Number(ip[1]);
+  const b = Number(ip[2]);
   return (
     a === 10 ||
     a === 127 ||
@@ -105,7 +114,7 @@ export function localNetworkHost(hostname: string): boolean {
 export function serverCandidates(typed: string): string[] {
   const raw = typed.trim();
   if (!raw) return [];
-  const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+  const schemed = HAS_SCHEME.test(raw);
   let url: URL;
   try {
     url = new URL(schemed ? raw : `https://${raw}`);
@@ -113,13 +122,12 @@ export function serverCandidates(typed: string): string[] {
     return [];
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return [];
-  const oneWord = !url.hostname.includes(".") && !url.hostname.startsWith("[") && !/^localhost$/i.test(url.hostname);
+  const oneWord = !url.hostname.includes(".") && !url.hostname.startsWith("[") && url.hostname !== "localhost";
   if (oneWord && !url.port) return [];
   if (schemed) return [url.origin];
   if (!localNetworkHost(url.hostname)) return [url.origin];
-  const plain = new URL(url.origin);
-  plain.protocol = "http:";
-  return [plain.origin, url.origin];
+  const plainOrigin = url.port === "80" ? `http://${url.hostname}` : `http://${url.host}`;
+  return [plainOrigin, url.origin];
 }
 
 /** The server's origin from what the person typed: the likelier of `serverCandidates`. Null when it isn't an address. */
