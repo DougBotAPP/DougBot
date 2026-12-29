@@ -23,38 +23,88 @@ export interface BadgeState {
   annotating: { tabId: number; count: number } | null;
 }
 
+interface BadgeSnapshot {
+  bg?: string;
+  fg?: string;
+  text: string;
+  title: string;
+}
+
 const msg = (key: string, sub?: string | string[]) => chrome.i18n.getMessage(key, sub) || key;
 
-export async function applyToolbarBadge(state: BadgeState): Promise<void> {
+let lastBadge: BadgeSnapshot | null = null;
+
+/** Clears the cached toolbar badge snapshot (for test isolation). */
+export function resetToolbarBadgeCache(): void {
+  lastBadge = null;
+}
+
+function computeBadge(state: BadgeState): BadgeSnapshot {
   if (state.waitingApproval) {
-    await chrome.action.setBadgeBackgroundColor({ color: "#2563eb" }).catch(() => undefined);
-    await chrome.action.setBadgeTextColor({ color: "#ffffff" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ text: "WAIT" }).catch(() => undefined);
-    await chrome.action
-      .setTitle({ title: msg("badgeWaiting", [state.waitingApproval.agentName, state.waitingApproval.label]) })
-      .catch(() => undefined);
-    return;
+    return {
+      bg: "#2563eb",
+      fg: "#ffffff",
+      text: "WAIT",
+      title: msg("badgeWaiting", [state.waitingApproval.agentName, state.waitingApproval.label]),
+    };
   }
   if (state.annotating) {
-    const label = state.annotating.count > 0 ? String(state.annotating.count) : "PIN";
-    await chrome.action.setBadgeBackgroundColor({ color: "#e04f33" }).catch(() => undefined);
-    await chrome.action.setBadgeTextColor({ color: "#ffffff" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ text: label }).catch(() => undefined);
-    await chrome.action.setTitle({ title: msg("badgeAnnotating") }).catch(() => undefined);
-    return;
+    return {
+      bg: "#e04f33",
+      fg: "#ffffff",
+      text: state.annotating.count > 0 ? String(state.annotating.count) : "PIN",
+      title: msg("badgeAnnotating"),
+    };
   }
   if (state.workingAgent) {
-    await chrome.action.setBadgeText({ text: "" }).catch(() => undefined);
-    await chrome.action.setTitle({ title: msg("agentWorking", state.workingAgent) }).catch(() => undefined);
-    return;
+    return { text: "", title: msg("agentWorking", state.workingAgent) };
   }
   if (state.agentAllowed) {
-    await chrome.action.setBadgeText({ text: "" }).catch(() => undefined);
-    await chrome.action.setTitle({ title: msg("agentAllowed") }).catch(() => undefined);
-    return;
+    return { text: "", title: msg("agentAllowed") };
   }
-  await chrome.action.setBadgeText({ text: "" }).catch(() => undefined);
-  await chrome.action.setTitle({ title: msg("actionTitle") }).catch(() => undefined);
+  return { text: "", title: msg("actionTitle") };
+}
+
+export async function applyToolbarBadge(state: BadgeState): Promise<void> {
+  const next = computeBadge(state);
+  const prev = lastBadge;
+  let failed = false;
+  const run = (call: () => Promise<void>): Promise<void> => {
+    try {
+      return Promise.resolve(call()).catch(() => {
+        failed = true;
+      });
+    } catch {
+      failed = true;
+      return Promise.resolve();
+    }
+  };
+  const tasks: Promise<void>[] = [];
+  if (next.bg !== undefined && next.bg !== prev?.bg) {
+    const color = next.bg;
+    tasks.push(run(() => chrome.action.setBadgeBackgroundColor({ color })));
+  }
+  if (next.fg !== undefined && next.fg !== prev?.fg) {
+    const color = next.fg;
+    tasks.push(run(() => chrome.action.setBadgeTextColor({ color })));
+  }
+  if (next.text !== prev?.text) {
+    const text = next.text;
+    tasks.push(run(() => chrome.action.setBadgeText({ text })));
+  }
+  if (next.title !== prev?.title) {
+    const title = next.title;
+    tasks.push(run(() => chrome.action.setTitle({ title })));
+  }
+  if (tasks.length === 0) return;
+  lastBadge = {
+    bg: next.bg ?? prev?.bg,
+    fg: next.fg ?? prev?.fg,
+    text: next.text,
+    title: next.title,
+  };
+  await Promise.all(tasks);
+  if (failed) lastBadge = null;
 }
 
 async function canNotify(): Promise<boolean> {
