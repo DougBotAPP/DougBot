@@ -12,7 +12,7 @@ import { SheetTitle } from "../shared/PromptForm";
 import { overLimit, TextArea, type TextLimit } from "../shared/TextArea";
 import { LiveWave, RecordingDot } from "./LiveWave";
 import { dictateRecording } from "./outbox";
-import { METER_MS, meterLevel, pushLevel } from "./player-rules";
+import { ANSWER_METER_MS, meterLevel, pushLevel } from "./player-rules";
 import { askMicrophone, RECORDING, removeFile } from "./recording";
 import { useVoiceAllowed } from "./useVoiceAllowed";
 
@@ -51,6 +51,7 @@ export function AnswerForm({
   const [busy, setBusy] = useState(false);
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
+  const lastSecRef = useRef(0);
   /** Send was asked while it recorded or wrote the words down: they go as soon as they are here. */
   const [goes, setGoes] = useState(false);
   const now = useRef({ text, goes, phase: "idle" as Phase, mounted: true, ms: 0 });
@@ -142,6 +143,7 @@ export function AnswerForm({
       if (!granted || !now.current.mounted) return setPhase("idle");
       levels.value = [];
       now.current.ms = 0;
+      lastSecRef.current = 0;
       setSeconds(0);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
       await recorder.prepareToRecordAsync();
@@ -158,12 +160,16 @@ export function AnswerForm({
             return void latest.current.finish();
           now.current.ms = status.durationMillis;
           levels.value = pushLevel(levels.value, meterLevel(status.metering));
-          setSeconds(Math.floor(status.durationMillis / 1000));
+          const sec = Math.floor(status.durationMillis / 1000);
+          if (sec !== lastSecRef.current) {
+            lastSecRef.current = sec;
+            setSeconds(sec);
+          }
         } catch (error) {
           showCaught("answer.tick", error);
           void latest.current.finish();
         }
-      }, METER_MS);
+      }, ANSWER_METER_MS);
     } catch {
       await stop();
       setPhase("idle");

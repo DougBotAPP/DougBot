@@ -1,5 +1,6 @@
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Dimensions, PixelRatio, type ScaledSize, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glass } from "@/ui/Glass";
 import { IconButton, usePlateEdge } from "@/ui/IconButton";
@@ -15,6 +16,23 @@ import { useWhere } from "./useWhere";
 const GAP = 10;
 const PAD = 4;
 
+const readFontScale = () => PixelRatio.getFontScale();
+
+function subscribeFontScale(onStoreChange: () => void): () => void {
+  let last = readFontScale();
+  const sub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+    const next = window.fontScale || readFontScale();
+    if (next === last) return;
+    last = next;
+    onStoreChange();
+  });
+  return () => sub.remove();
+}
+
+function useSystemFontScale(): number {
+  return useSyncExternalStore(subscribeFontScale, readFontScale, readFontScale);
+}
+
 /**
  * The places at the foot of an iPhone Duo's left page, under the left thumb (docs/adr/doug-0237-big-screens.md): the
  * phone's floating bar and its round search, as wide as that page alone, so none of them lies across the fold.
@@ -24,7 +42,7 @@ export function BookBar() {
   const safe = useSafeAreaInsets();
   const edge = usePlateEdge();
   const { width } = usePane();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useSystemFontScale();
   const places = useTabPlaces();
   const here = useWhere((w) => w.place);
   const go = useGoToPlace(true);

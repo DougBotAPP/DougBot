@@ -1,7 +1,15 @@
 import { BlurView } from "expo-blur";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { LogoMark, useTheme } from "@/ui";
+import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { useSimpleMode } from "@/ui/simple-mode";
+
+/** Whether the privacy curtain mounts a live `BlurView` on this platform (opaque solid fill on Android when live blur is disabled). */
+export function privacyCurtainUsesBlur(simple: boolean, os: string, version: string | number): boolean {
+  if (simple) return false;
+  if (os === "android") return androidLiveBlurEnabled(os, version);
+  return true;
+}
 
 /**
  * Full-screen privacy shield shown while the app is inactive or in the OS app switcher
@@ -10,12 +18,13 @@ import { useSimpleMode } from "@/ui/simple-mode";
 export function PrivacyCurtain() {
   const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
+  const useBlur = privacyCurtainUsesBlur(simple, Platform.OS, Platform.Version);
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="auto" importantForAccessibility="yes">
-      {simple ? (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} />
-      ) : (
+      {useBlur ? (
         <BlurView intensity={85} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} />
       )}
       <View
         style={[
