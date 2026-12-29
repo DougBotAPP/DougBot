@@ -13,7 +13,7 @@ export interface PrecompressedStaticOptions {
 }
 
 const DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
-const ENCODING_ORDER: readonly SupportedEncoding[] = ["br", "zstd", "gzip"];
+const ENCODING_ORDER: readonly SupportedEncoding[] = ["zstd", "br", "gzip"];
 const ENCODING_EXT: Record<SupportedEncoding, string> = {
   zstd: ".zst",
   br: ".br",
@@ -110,7 +110,7 @@ export function pickEncoding<T extends string>(header: string | undefined, avail
   return best;
 }
 
-/** Return accepted encodings from `ENCODING_ORDER` grouped into descending `q`-weight tiers (`br -> zstd -> gzip` tie-break). */
+/** Return accepted encodings from `ENCODING_ORDER` grouped into descending `q`-weight tiers (`zstd -> br -> gzip` tie-break). */
 function acceptedEncodingTiers(header: string | undefined): SupportedEncoding[][] {
   if (!header) return [];
   const parsed = parseAcceptEncoding(header);

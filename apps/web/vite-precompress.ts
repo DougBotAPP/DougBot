@@ -8,7 +8,12 @@ import type { Plugin } from "vite";
 const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 const zstd = promisify(zstdCompress);
-const ZSTD_BUILD_LEVEL = 17;
+/** Cold large chunks (locale bundles, docs, deferred CSS) use faster Brotli; hot boot chunks keep higher density. */
+const LARGE_ASSET_BYTES = 320 * 1024;
+const ZSTD_BUILD_LEVEL = 9;
+const BROTLI_HOT_QUALITY = 8;
+const BROTLI_COLD_QUALITY = 6;
+const GZIP_BUILD_LEVEL = 6;
 /** Bound concurrent compression workers so zstd + brotli use available cores without spiking RAM. */
 const PRECOMPRESS_CONCURRENCY = Math.min(8, Math.max(4, availableParallelism()));
 
@@ -20,15 +25,20 @@ export const MIN_BYTES = 1024;
 export async function compressFile(file: string) {
   const bytes = await readFile(file);
   if (bytes.length < MIN_BYTES) return;
+  const html = file.endsWith(".html");
+  const large = bytes.length >= LARGE_ASSET_BYTES;
+  // Entry HTML documents (index.html, .landing/*.html) are small and uncached first-byte payloads; keep max Brotli density.
+  const brotliQuality = html ? constants.BROTLI_MAX_QUALITY : large ? BROTLI_COLD_QUALITY : BROTLI_HOT_QUALITY;
   const [zst, br, gzipped] = await Promise.all([
     zstd(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_BUILD_LEVEL } }),
     brotli(bytes, {
       params: {
-        [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+        [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+        [constants.BROTLI_PARAM_QUALITY]: brotliQuality,
         [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
       },
     }),
-    gz(bytes, { level: constants.Z_BEST_COMPRESSION }),
+    gz(bytes, { level: GZIP_BUILD_LEVEL }),
   ]);
   if (zst.length < bytes.length) await writeFile(`${file}.zst`, zst);
   if (br.length < bytes.length) await writeFile(`${file}.br`, br);

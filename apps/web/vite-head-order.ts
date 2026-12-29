@@ -4,6 +4,8 @@ const HEAD_RE = /(<head\b[^>]*>)([\s\S]*?)(<\/head>)/i;
 const NOSCRIPT_RE = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const STYLESHEET_RE = /[ \t]*<link\b(?=[^>]*\brel=(?:"stylesheet"|'stylesheet'|stylesheet\b))[^>]*>[ \t]*\r?\n?/gi;
 const MODULEPRELOAD_RE = /<link\b(?=[^>]*\brel=(?:"modulepreload"|'modulepreload'|modulepreload\b))[^>]*>/gi;
+const CRITICAL_BOOT_MODULEPRELOAD_RE =
+  /\bhref=(?:"|')?[^"'\s>]*\/(?:main|rolldown-runtime|modulepreload-polyfill|preload-helper|vendor-react|vendor-tanstack|vendor-i18n|app-initial|boot-shared)(?:-[^"'\s>]+)?\.js\b/i;
 const ANCHOR_RE = /<script\b[^>]*>|<link\b[^>]*\brel=(?:"modulepreload"|'modulepreload')/gi;
 
 function withFetchPriority(tag: string, priority: "high" | "low"): string {
@@ -17,8 +19,9 @@ function isPrintDeferredStylesheet(tag: string): boolean {
 
 /**
  * Places built `<link rel="stylesheet">` tags ahead of `<link rel="modulepreload">` and `<script>` blocks (right
- * after the tiny theme script, if present) while keeping their relative cascade order intact, and marks stylesheets
- * `fetchpriority="high"` vs `fetchpriority="low"` on module scripts and preloads so CSS is never starved on slow links.
+ * after the tiny theme script, if present) while keeping their relative cascade order intact. Render-blocking
+ * stylesheets get `fetchpriority="high"`, deferred `media="print"` stylesheets and non-critical modulepreloads get
+ * `fetchpriority="low"`, and critical boot chunks keep default browser priority so CSS leads without starving boot JS.
  */
 export function prioritizeHeadStylesheets(html: string): string {
   const headMatch = HEAD_RE.exec(html);
@@ -37,7 +40,9 @@ export function prioritizeHeadStylesheets(html: string): string {
       links.push(withFetchPriority(trimmed, isPrintDeferredStylesheet(trimmed) ? "low" : "high"));
       return "";
     })
-    .replace(MODULEPRELOAD_RE, (tag) => withFetchPriority(tag, "low"));
+    .replace(MODULEPRELOAD_RE, (tag) =>
+      CRITICAL_BOOT_MODULEPRELOAD_RE.test(tag) ? tag : withFetchPriority(tag, "low"),
+    );
   if (links.length === 0) return html;
 
   let insertAt = -1;

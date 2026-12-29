@@ -28,9 +28,14 @@ export function windowStart({ keys, limit, kept, focus = [] }: WindowStartInput)
   let start = atRest;
   for (const f of focus)
     if (f.index >= 0 && f.index < atRest) start = Math.min(start, Math.max(0, f.index - Math.max(0, f.before)));
-  if (kept !== null) {
-    const at = keys.indexOf(kept);
-    if (at >= 0 && at < start) start = at;
+  if (start > 0 && kept !== null && keys[start] !== kept) {
+    // Scan backward from `start - 1`: appended rows leave `kept` just before `start`, avoiding a full O(N) prefix scan.
+    for (let i = start - 1; i >= 0; i--) {
+      if (keys[i] === kept) {
+        start = i;
+        break;
+      }
+    }
   }
   return start;
 }
