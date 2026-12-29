@@ -1,3 +1,4 @@
+import { readFile, stat } from "node:fs/promises";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { agentMailRelayServing } from "@dougbot/config";
@@ -796,13 +797,39 @@ export function createApp(options: AppOptions) {
     const spa = createPrecompressedStatic({ root: options.webDir, path: "index.html" });
     const isApi = (path: string) => path.startsWith("/api/");
     const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
+    /** Reads a static text file once per (mtime, size) revision, avoiding repeated disk reads on hot routes. */
+    const createTextFileCache = (filePath: string) => {
+      let cached: { stamp: string; text: string } | null = null;
+      let pending: { stamp: string; promise: Promise<string | null> } | null = null;
+      return async (): Promise<string | null> => {
+        const info = await stat(filePath).catch(() => null);
+        if (!info?.isFile()) {
+          cached = null;
+          return null;
+        }
+        const stamp = `${info.mtimeMs}:${info.size}`;
+        if (cached?.stamp === stamp) return cached.text;
+        if (pending?.stamp === stamp) return pending.promise;
+        const promise = readFile(filePath, "utf8")
+          .then((text) => {
+            cached = { stamp, text };
+            return text;
+          })
+          .catch(() => null)
+          .finally(() => {
+            if (pending?.promise === promise) pending = null;
+          });
+        pending = { stamp, promise };
+        return promise;
+      };
+    };
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
-    const setupFile = join(options.webDir, "install", "setup.js");
+    const readSetupScript = createTextFileCache(join(options.webDir, "install", "setup.js"));
     app.get("/install/setup.js", async (c) => {
-      const file = Bun.file(setupFile);
-      if (!(await file.exists())) return c.text("Not found", 404);
-      return c.body(await file.text(), 200, {
+      const text = await readSetupScript();
+      if (text === null) return c.text("Not found", 404);
+      return c.body(text, 200, {
         "content-type": "text/javascript; charset=utf-8",
         "cache-control": "no-cache",
       });
@@ -861,6 +888,7 @@ export function createApp(options: AppOptions) {
         c.res.headers.set("cache-control", "no-cache");
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
+      else c.res.headers.set("cache-control", "public, max-age=86400, stale-while-revalidate=604800");
     });
     // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
     // would send the file as built.
@@ -899,18 +927,17 @@ export function createApp(options: AppOptions) {
     // with the item's title and description where a chat app reads its preview. Anything amiss is the plain page.
     if (options.services) {
       const { db, config, adapters, extras } = options.services;
-      const indexFile = join(options.webDir, "index.html");
+      const readIndexHtml = createTextFileCache(join(options.webDir, "index.html"));
       app.get("/s/:shareId", async (c, next) => {
         const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
         if (!(await adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) return next();
         const shareId = c.req.param("shareId");
         const feed = marketplaceFeedSourceOf(config, extras?.marketplaceFeedFetch);
-        const [item, file] = [
-          await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null),
-          Bun.file(indexFile),
-        ];
-        if (!item || !(await file.exists())) return next();
-        const html = withSharedPreview(await file.text(), {
+        const item = await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null);
+        if (!item) return next();
+        const indexHtml = await readIndexHtml();
+        if (indexHtml === null) return next();
+        const html = withSharedPreview(indexHtml, {
           title: item.authorName ? `${item.name} · ${item.authorName}` : item.name,
           description: previewLine(item.summary || item.description || item.bot?.role || ""),
           url: shareUrl(config.PUBLIC_URL, shareId),
