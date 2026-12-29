@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, or, schema, sql } from "@dougbot/db";
 import { openPersonAgentDm } from "./dms";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
@@ -13,29 +13,25 @@ const { agents, organizationMembers, users } = schema;
  * workspace's owner. Null when none is a member any more.
  */
 export async function loopPersonOf(db: Database, orgId: string, agentId: string, behind: string | null) {
-  const [agent] = await db
-    .select({ owner: agents.ownerUserId })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  const member = async (userId: string | null | undefined) => {
-    if (!userId) return null;
-    const [row] = await db
-      .select({ userId: organizationMembers.userId, locale: users.locale })
-      .from(organizationMembers)
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-    return row ?? null;
-  };
-  const found = (await member(agent?.owner)) ?? (await member(behind));
-  if (found) return found;
-  const [owner] = await db
+  const ownerSubquery = sql`(select ${agents.ownerUserId} from ${agents} where ${agents.orgId} = ${orgId} and ${agents.id} = ${agentId} limit 1)`;
+  const cond = behind
+    ? or(
+        sql`${organizationMembers.userId} = ${ownerSubquery}`,
+        eq(organizationMembers.userId, behind),
+        eq(organizationMembers.role, "owner"),
+      )
+    : or(sql`${organizationMembers.userId} = ${ownerSubquery}`, eq(organizationMembers.role, "owner"));
+  const priority = behind
+    ? sql<number>`case when ${organizationMembers.userId} = ${ownerSubquery} then 0 when ${organizationMembers.userId} = ${behind} then 1 else 2 end`
+    : sql<number>`case when ${organizationMembers.userId} = ${ownerSubquery} then 0 else 2 end`;
+  const [found] = await db
     .select({ userId: organizationMembers.userId, locale: users.locale })
     .from(organizationMembers)
     .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
-    .orderBy(asc(organizationMembers.createdAt))
+    .where(and(eq(organizationMembers.orgId, orgId), cond))
+    .orderBy(priority, asc(organizationMembers.createdAt))
     .limit(1);
-  return owner ?? null;
+  return found ?? null;
 }
 
 export interface NewVersionUp {

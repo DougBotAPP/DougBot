@@ -35,12 +35,33 @@ export const dropProgressLine = (runId: string) => void lines.delete(runId);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const STEP_GIST_KEYS = [
+  "CommandLine",
+  "command",
+  "cmd",
+  "Path",
+  "path",
+  "file_path",
+  "AbsolutePath",
+  "query",
+  "url",
+  "Url",
+] as const;
+
 /** One step as the cheap model reads it: the tool and the gist of its input (a command, a path, a query). */
 export function stepGist(call: { name: string; input: unknown }): string {
-  const input = isRecord(call.input) ? call.input : {};
-  const keys = ["CommandLine", "command", "cmd", "Path", "path", "file_path", "AbsolutePath", "query", "url", "Url"];
-  const value = keys.map((k) => input[k]).find((v) => typeof v === "string" && v.trim());
-  const gist = typeof value === "string" ? redactCredentials(value) : "";
+  const input = isRecord(call.input) ? call.input : null;
+  let value: string | undefined;
+  if (input) {
+    for (const k of STEP_GIST_KEYS) {
+      const v = input[k];
+      if (typeof v === "string" && v.trim()) {
+        value = v;
+        break;
+      }
+    }
+  }
+  const gist = value !== undefined ? redactCredentials(value) : "";
   return oneLine(gist ? `${call.name}: ${gist}` : call.name, 200);
 }
 
@@ -78,6 +99,8 @@ export function createProgressLine(
   let lastWords = now();
   let lastLine = Number.NEGATIVE_INFINITY;
   let asking = false;
+  let closed = false;
+  let inflight: AbortController | null = null;
   const steps: string[] = [];
   let taken = 0;
   let takenAtLine = 0;
@@ -85,6 +108,7 @@ export function createProgressLine(
     /** The agent wrote: its words are the step line now. */
     wrote() {
       lastWords = now();
+      inflight?.abort();
       lines.delete(run.id);
     },
     step(call: { name: string; input: unknown }) {
@@ -94,19 +118,23 @@ export function createProgressLine(
     },
     async tick(): Promise<string | null> {
       const at = now();
-      if (asking || taken === takenAtLine || at - lastWords < quietMs || at - lastLine < everyMs) return null;
+      if (closed || asking || taken === takenAtLine || at - lastWords < quietMs || at - lastLine < everyMs) return null;
       asking = true;
       lastLine = at;
       takenAtLine = taken;
       const abort = new AbortController();
+      inflight = abort;
       const timer = setTimeout(() => abort.abort(), deps.timeoutMs ?? PROGRESS_TIMEOUT_MS);
+      timer.unref?.();
       try {
+        const model = await deps.resolveModel(run.orgId);
+        if (closed || abort.signal.aborted) return null;
         const result = await deps.gateway.complete({
           orgId: run.orgId,
           agentId: run.agentId,
           runId: run.id,
           kind: "router",
-          model: await deps.resolveModel(run.orgId),
+          model,
           system: SYSTEM(agentName),
           messages: [
             {
@@ -118,23 +146,26 @@ export function createProgressLine(
           effort: "low",
           signal: abort.signal,
         });
-        // Words written meanwhile stand; an empty or runaway answer says nothing.
+        // Words written meanwhile or close() win; an empty or runaway answer says nothing.
         const line = oneLine(
           redactCredentials(result.text.trim().replace(/^["'“”]+|["'“”.]+$/g, "")),
           PROGRESS_LINE_MAX,
         );
-        if (!line || lastWords > at) return null;
+        if (closed || !line || lastWords > at) return null;
         lines.set(run.id, line);
         return line;
       } catch {
         return null;
       } finally {
         clearTimeout(timer);
+        if (inflight === abort) inflight = null;
         asking = false;
       }
     },
-    /** The run ended here: its line goes. */
+    /** The run ended here: abort any in-flight line and prevent late writes. */
     close() {
+      closed = true;
+      inflight?.abort();
       lines.delete(run.id);
     },
   };

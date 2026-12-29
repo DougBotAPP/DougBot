@@ -13,7 +13,7 @@ import { connectOverHttp, type McpSession } from "../connectors/mcp";
 import { GOOGLE_CALENDAR_SCOPE } from "../connectors/native/google/oauth";
 import { presetForServer } from "../connectors/presets";
 import { zonedParts, zonedTimeForward } from "../cron";
-import { freshGrantedKeys, grantKey, hasScope, isAllowed, toolAccess } from "../tools/scopes";
+import { freshGrantedKeys, grantKey, isAllowed, toolAccess } from "../tools/scopes";
 
 /**
  * The Agenda card reads the Google Calendar of the workspace's Google Calendar connection (ADR 0107: through Composio),
@@ -117,10 +117,13 @@ export function dayBounds(at: Date, zone: string, days = 0): { from: Date; to: D
  * (ADR 0099 addendum 2026-11-15), and a card is read by more than them.
  */
 export async function calendarConnection(db: Database, orgId: string, agentId: string) {
-  const all = (await activeConnections(db, orgId))
+  const [connections, granted] = await Promise.all([
+    activeConnections(db, orgId),
+    freshGrantedKeys(db, orgId, agentId),
+  ]);
+  const all = connections
     .filter((c) => !c.ownerUserId && c.status === "active")
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const granted = await freshGrantedKeys(db, orgId, agentId);
   for (const c of all) {
     if (c.connector !== "google-workspace") continue;
     if (c.oauthScopes !== null && !c.oauthScopes.split(/[\s,]+/).includes(GOOGLE_CALENDAR_SCOPE)) continue;
@@ -138,10 +141,7 @@ export async function calendarConnection(db: Database, orgId: string, agentId: s
   }
   for (const c of all) {
     if (presetForServer(c.serverUrl)?.id !== "google-calendar") continue;
-    if (
-      granted.has(grantKey(c.id, customScope(c.id, "read"))) ||
-      (await hasScope(db, orgId, agentId, c.id, customScope(c.id, "read")))
-    ) {
+    if (granted.has(grantKey(c.id, customScope(c.id, "read")))) {
       return c;
     }
   }
@@ -217,10 +217,16 @@ export async function calendarReader(
         await session.close().catch(() => undefined);
       }
     };
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const events = await Promise.race([
       read().catch(() => null),
-      new Promise<null>((done) => setTimeout(() => done(null), CALENDAR_READ_MS)),
-    ]);
+      new Promise<null>((done) => {
+        timer = setTimeout(() => done(null), CALENDAR_READ_MS);
+        timer.unref?.();
+      }),
+    ]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    });
     if (!events) throw new Error("calendar_unavailable");
     return events;
   };

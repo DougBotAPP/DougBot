@@ -57,6 +57,7 @@ export async function checkCondition(
   },
 ): Promise<ConditionResult> {
   const placeholder = input.image ? `screen_${randomUUID()}` : null;
+  const changed = changesText(input.changes);
   const answers = await input.judge.ask({
     orgId: input.orgId,
     agentId: input.agentId,
@@ -66,7 +67,7 @@ export async function checkCondition(
       condition: input.condition.trim(),
       screen: {
         address: input.observation.url,
-        ...(changesText(input.changes) ? { what_just_changed: changesText(input.changes) } : {}),
+        ...(changed ? { what_just_changed: changed } : {}),
         text: screenText(input.observation),
         ...(placeholder ? { screenshot: placeholder } : {}),
       },

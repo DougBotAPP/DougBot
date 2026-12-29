@@ -84,14 +84,34 @@ function screenPageRef(page: PageRef): { page: PageRef; reports: HiddenInstructi
   };
 }
 
+type ScreenedPageRef = { page: PageRef; reports: HiddenInstructions[]; hiddenHosts: string[] };
+
+const screenedPageCache = new WeakMap<object, ScreenedPageRef | null>();
+
+function screenedPageRefOf(meta: Record<string, unknown> | null | undefined): ScreenedPageRef | null {
+  const raw = meta?.page;
+  if (!raw || typeof raw !== "object") return null;
+  const cached = screenedPageCache.get(raw);
+  if (cached !== undefined) return cached;
+  const sent = pageRefOf(meta);
+  if (!sent) {
+    screenedPageCache.set(raw, null);
+    return null;
+  }
+  const { page, reports } = screenPageRef(sent);
+  const hiddenHosts = mergeHiddenHosts(
+    [],
+    reports.flatMap((r) => (r.detected && r.host ? [r.host] : [])),
+  );
+  const result: ScreenedPageRef = { page, reports, hiddenHosts };
+  screenedPageCache.set(raw, result);
+  return result;
+}
+
 /** The sites of the page a message was sent with, when it hid instructions for agents. */
 export function hiddenInPageRef(meta: Record<string, unknown> | null | undefined): string[] {
-  const page = pageRefOf(meta);
-  if (!page) return [];
-  return mergeHiddenHosts(
-    [],
-    screenPageRef(page).reports.flatMap((r) => (r.detected && r.host ? [r.host] : [])),
-  );
+  const screened = screenedPageRefOf(meta);
+  return screened ? [...screened.hiddenHosts] : [];
 }
 
 function formatAnnotationDom(a: PageAnnotation): string {
@@ -132,9 +152,9 @@ function formatAnnotationDom(a: PageAnnotation): string {
  * inside its own `untrustedBlock`.
  */
 export function pageRefLine(meta: Record<string, unknown> | null | undefined): string {
-  const sent = pageRefOf(meta);
-  if (!sent) return "";
-  const { page, reports } = screenPageRef(sent);
+  const screened = screenedPageRefOf(meta);
+  if (!screened) return "";
+  const { page, reports } = screened;
   const cue = reports.some((r) => r.detected) ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
   const head = untrustedBlock("the page's address and title", `${page.url}\n${page.title}`, PAGE_LIMITS.url + 400);
   const selection = page.selection

@@ -240,7 +240,7 @@ export function parseVideoTimeline(raw: unknown): VideoTimelineProject {
     throw bad("not JSON");
   }
   if (text === undefined) throw bad("empty");
-  if (new TextEncoder().encode(text).byteLength > TIMELINE_MAX_BYTES) {
+  if (Buffer.byteLength(text, "utf8") > TIMELINE_MAX_BYTES) {
     throw bad(`larger than ${Math.round(TIMELINE_MAX_BYTES / 1000)} KB`);
   }
   const parsed = Project.safeParse(raw);

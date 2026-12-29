@@ -17,10 +17,12 @@
  */
 import { and, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { runAuthorityById, UUID } from "../authority";
+import { memoizedRunRead } from "../cache";
 import { ValidationError } from "../errors";
 import { can, getMembership } from "../organizations";
 import { routineCreatorOf } from "../requester";
 import { rightHandAwayRun } from "../right-hand";
+import { onceInListing } from "../tools/listing-memo";
 import { VAULT_LIMITS, type VaultAccess, type VaultRun, type VaultScope } from "./service";
 
 const { agents, orgRoles, organizationMembers } = schema;
@@ -111,23 +113,27 @@ export interface VaultRunPerson {
  * it (`routineCreatorOf`), else nobody. A person counts only while an active member (a blocked account or one who
  * left counts as nobody).
  */
-export async function vaultPersonOfRun(db: Executor, run: VaultRun): Promise<VaultRunPerson> {
-  const authority = await runAuthorityById(db, run.orgId, run.runId);
-  const routineId = authority.kind === "person" ? null : (authority.brief?.routineId ?? null);
-  const candidate = authority.personId ?? routineCreatorOf(authority);
-  const nobody = { personId: null, roleIds: [], manages: false, routineId };
-  if (!candidate) return nobody;
-  // One right hand answers everyone, and others read its reply in a channel: a person's own things and the team
-  // items of their audience only in their own DM with it (ADR 0137).
-  if (await rightHandAwayRun(db, run)) return nobody;
-  const membership = await getMembership(db, candidate, run.orgId);
-  if (!membership) return nobody;
-  return {
-    personId: candidate,
-    roleIds: membership.roleIds,
-    manages: can(membership, "manage_credentials"),
-    routineId,
+export function vaultPersonOfRun(db: Executor, run: VaultRun): Promise<VaultRunPerson> {
+  const load = async (): Promise<VaultRunPerson> => {
+    const authority = await runAuthorityById(db, run.orgId, run.runId);
+    const routineId = authority.kind === "person" ? null : (authority.brief?.routineId ?? null);
+    const candidate = authority.personId ?? routineCreatorOf(authority);
+    const nobody = { personId: null, roleIds: [], manages: false, routineId };
+    if (!candidate) return nobody;
+    // One right hand answers everyone, and others read its reply in a channel: a person's own things and the team
+    // items of their audience only in their own DM with it (ADR 0137).
+    const [away, membership] = await Promise.all([rightHandAwayRun(db, run), getMembership(db, candidate, run.orgId)]);
+    if (away || !membership) return nobody;
+    return {
+      personId: candidate,
+      roleIds: membership.roleIds,
+      manages: can(membership, "manage_credentials"),
+      routineId,
+    };
   };
+  if ("rollback" in db) return load();
+  const key = `vaultPerson:${run.orgId}:${run.agentId}:${run.runId}`;
+  return onceInListing(key, () => memoizedRunRead(key, load));
 }
 
 /** The agent check every item has: shared with all agents, or with this one. */
@@ -180,41 +186,49 @@ export async function cleanAccess(
     throw new ValidationError(`At most ${VAULT_LIMITS.agents} agents`, "vault.agents_invalid");
   if (agentIds.some((id) => !UUID.test(id)))
     throw new ValidationError("Every agent must be one of the workspace's", "vault.agents_invalid");
-  if (agentIds.length > 0) {
-    const known = await db
-      .select({ id: agents.id })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), isNull(agents.deletedAt)));
-    if (known.length !== agentIds.length)
-      throw new ValidationError("Every agent must be one of the workspace's", "vault.agents_invalid");
-  }
+  const everyone = scope !== "personal" && given.everyone === true;
+  let roleIds = scope === "personal" || everyone ? [] : unique(given.roleIds ?? []);
+  let userIds = scope === "personal" || everyone ? [] : unique(given.userIds ?? []);
+  const needRoles = roleIds.length > 0 && roleIds.length <= VAULT_LIMITS.roles && !roleIds.some((id) => !UUID.test(id));
+  const needUsers = userIds.length > 0 && userIds.length <= VAULT_LIMITS.people;
+  const [knownAgents, knownRoles, members] = await Promise.all([
+    agentIds.length > 0
+      ? db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), isNull(agents.deletedAt)))
+      : Promise.resolve(null),
+    needRoles
+      ? db
+          .select({ id: orgRoles.id })
+          .from(orgRoles)
+          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, roleIds)))
+      : Promise.resolve(null),
+    needUsers
+      ? db
+          .select({ userId: organizationMembers.userId })
+          .from(organizationMembers)
+          .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, userIds)))
+      : Promise.resolve(null),
+  ]);
+  if (knownAgents && knownAgents.length !== agentIds.length)
+    throw new ValidationError("Every agent must be one of the workspace's", "vault.agents_invalid");
   if (scope === "personal") {
     return { audienceEveryone: false, audienceRoleIds: [], audienceUserIds: [], allAgents: given.allAgents, agentIds };
   }
-  const everyone = given.everyone === true;
-  let roleIds = everyone ? [] : unique(given.roleIds ?? []);
-  let userIds = everyone ? [] : unique(given.userIds ?? []);
   if (roleIds.length > VAULT_LIMITS.roles)
     throw new ValidationError(`At most ${VAULT_LIMITS.roles} roles`, "vault.audience_invalid");
   if (userIds.length > VAULT_LIMITS.people)
     throw new ValidationError(`At most ${VAULT_LIMITS.people} people`, "vault.audience_invalid");
   if (roleIds.some((id) => !UUID.test(id)))
     throw new ValidationError("Every role must be one of the workspace's", "vault.audience_invalid");
-  if (roleIds.length > 0) {
+  if (knownRoles) {
     // `everyone` is the "everyone" switch, not a role to pick.
-    const known = await db
-      .select({ id: orgRoles.id })
-      .from(orgRoles)
-      .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, roleIds)));
-    if (known.length !== roleIds.length)
+    if (knownRoles.length !== roleIds.length)
       throw new ValidationError("Every role must be one of the workspace's", "vault.audience_invalid");
-    roleIds = known.map((r) => r.id).sort();
+    roleIds = knownRoles.map((r) => r.id).sort();
   }
-  if (userIds.length > 0) {
-    const members = await db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, userIds)));
+  if (members) {
     const known = new Set(members.map((m) => m.userId));
     userIds = userIds.filter((id) => known.has(id));
   }

@@ -142,7 +142,10 @@ export function createT3CodeToolSource(deps: T3CodeToolSourceDeps): ToolSource {
 
   async function resolveTarget(ctx: ToolContext): Promise<ResolvedTarget> {
     if (!hub) throw new Error("Connected computers are not available on this server.");
-    const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+    const [agent, requesterUserId] = await Promise.all([
+      getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+      personBehindCall(ctx),
+    ]);
     if (!agent || isRightHand(agent) || !isT3CoderAgent(agent)) {
       throw new Error("T3 Code orchestration tools are only available to coding agents.");
     }
@@ -158,7 +161,6 @@ export function createT3CodeToolSource(deps: T3CodeToolSourceDeps): ToolSource {
         `The runner on "${status.name}" (protocol ${status.protocol}) needs to be updated to protocol ${T3_CODE_PROTOCOL}+ for T3 Code orchestration.`,
       );
     }
-    const requesterUserId = await personBehindCall(ctx);
     const [agentScope, accounts] = await Promise.all([
       machineScope(hub, ctx, machineId),
       authorizedT3Accounts(ctx.db, {
@@ -853,15 +855,15 @@ export function createT3CodeToolSource(deps: T3CodeToolSourceDeps): ToolSource {
       if (!hub) return [];
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       if (!agent || isRightHand(agent) || !isT3CoderAgent(agent)) return [];
-      const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
+      const [keys, status] = await Promise.all([
+        grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+        toolMachineId(ctx.db, agent).then((id) => (id ? hub.status(id) : null)),
+      ]);
       const allowed =
         keys.has(grantKey(null, SANDBOX_SCOPE)) ||
         T3_TOOL_NAMES.some((n) => keys.has(grantKey(null, toolAllowScope(n))));
-      if (!allowed) return [];
-      const machineId = await toolMachineId(ctx.db, agent);
-      if (!machineId) return [];
-      const status = await hub.status(machineId);
-      if (!status || status.orgId !== ctx.orgId || !status.online || status.protocol < T3_CODE_PROTOCOL) return [];
+      if (!allowed || !status || status.orgId !== ctx.orgId || !status.online || status.protocol < T3_CODE_PROTOCOL)
+        return [];
       return definitions;
     },
   };

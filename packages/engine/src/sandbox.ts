@@ -6,7 +6,7 @@ import {
   workspacePath,
 } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
-import { getAgent, getAgentCached } from "./agents";
+import { getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -169,7 +169,11 @@ export async function withSandbox<T>(
   fn: (computer: ComputerHandle) => Promise<T>,
   options: { allowPaused?: boolean; computer?: string; label?: string } = {},
 ): Promise<T> {
-  const [agent, mission] = await Promise.all([getAgentCached(deps.db, ctx.orgId, ctx.agentId), missionOfRun(ctx)]);
+  const [agent, mission, settings] = await Promise.all([
+    getAgentCached(deps.db, ctx.orgId, ctx.agentId),
+    missionOfRun(ctx),
+    getSandboxSettings(deps.db, ctx.orgId),
+  ]);
   const asked = options.computer?.trim();
   if (asked) {
     if (mission) {
@@ -178,7 +182,7 @@ export async function withSandbox<T>(
         throw new SandboxUnavailableError(
           "In a mission's thread the work runs on the mission's computer: leave `computer` out.",
         );
-    } else return withTargetComputer(deps, ctx, asked, agent, fn, options);
+    } else return withTargetComputer(deps, ctx, asked, agent, settings, fn, options);
   }
   // In a mission's thread the work runs on the mission's computer (ADR 0029), never on another one.
   if (mission) {
@@ -189,13 +193,14 @@ export async function withSandbox<T>(
       deps,
       ctx,
       { machineId: mission.machineId, handle: agent?.handle ?? "agent", name: agent?.name },
+      settings,
       fn,
       options,
     );
   }
   const machineId = await toolMachineId(deps.db, agent);
   if (agent && machineId) {
-    return withMachine(deps, ctx, { machineId, handle: agent.handle, name: agent.name }, fn, options);
+    return withMachine(deps, ctx, { machineId, handle: agent.handle, name: agent.name }, settings, fn, options);
   }
   if (isRightHand(agent)) throw new SandboxUnavailableError(NO_HOME_MESSAGE);
   const preparing = await computerPreparing(deps, ctx.orgId);
@@ -212,10 +217,10 @@ async function withTargetComputer<T>(
   ctx: ToolContext,
   asked: string,
   agent: { handle: string; name: string; machineId?: string | null } | null,
+  settings: SandboxSettings,
   fn: (computer: ComputerHandle) => Promise<T>,
   options: { allowPaused?: boolean; label?: string },
 ): Promise<T> {
-  const settings = await getSandboxSettings(deps.db, ctx.orgId);
   if (!settings.enabled)
     throw new SandboxUnavailableError("The agents' computers are turned off for this organization.");
   const hub = deps.machines?.hub;
@@ -262,10 +267,10 @@ async function withMachine<T>(
   deps: SandboxDeps,
   ctx: ToolContext,
   { machineId, handle, name }: { machineId: string; handle: string; name?: string },
+  settings: SandboxSettings,
   fn: (computer: ComputerHandle) => Promise<T>,
   options: { allowPaused?: boolean } = {},
 ): Promise<T> {
-  const settings = await getSandboxSettings(deps.db, ctx.orgId);
   if (!settings.enabled)
     throw new SandboxUnavailableError("The agents' computers are turned off for this organization.");
   const machines = deps.machines;
@@ -371,8 +376,10 @@ export interface AgentComputerView {
 
 /** The agent's owner or who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17). */
 export async function requireComputerManager(db: Database, actorId: string, orgId: string, agentId: string) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgentCached(db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!managesAgent(agent, actorId, membership) && agent.ownerUserId !== actorId) {
     throw new ForbiddenError("Only an admin or the agent's owner can manage its computer");
@@ -416,20 +423,61 @@ export function truncateOutput(text: string, max: number) {
   return `${cutText(text, head)}\n[… ${text.length - max} characters cut …]\n${cutTextEnd(text, tail)}`;
 }
 
+/** Non-allocating check whether `text.slice(start, end).trim()` is non-empty. */
+function hasNonSpace(text: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const c = text.charCodeAt(i);
+    if (c > 0x20 && c !== 0xa0 && c !== 0xfeff) {
+      if (c < 0x80) return true;
+      if (text.slice(i, end).trim().length > 0) return true;
+      return false;
+    }
+  }
+  return false;
+}
+
 /** Stack traces and build warnings often repeat as a whole. Try a bounded
  * number of line boundaries and require byte-for-byte identical blocks. */
-function repeatedBlock(text: string, start: number, line: string) {
+function repeatedBlock(
+  text: string,
+  start: number,
+  lineLen: number,
+  firstCode: number,
+  midOffset: number,
+  midCode: number,
+  prevCode: number,
+  cachedLine?: string,
+) {
   const limit = Math.min(start + 4096, start + Math.floor((text.length - start) / 3));
-  let next = start + line.length;
+  let next = start + lineLen;
+  let line = cachedLine;
   for (let lines = 2; lines <= 24 && next < limit; lines++) {
     next = text.indexOf("\n", next) + 1;
     if (!next || next > limit) break;
+    // Fast char-code guards (start, mid, end of first line) reject >99% of non-matching positions without slicing.
+    if (
+      text.charCodeAt(next) !== firstCode ||
+      text.charCodeAt(next + lineLen - 2) !== prevCode ||
+      text.charCodeAt(next + lineLen - 1) !== 10 ||
+      text.charCodeAt(next + midOffset) !== midCode
+    ) {
+      continue;
+    }
+    const blockLen = next - start;
+    if (
+      text.charCodeAt(next + blockLen) !== firstCode ||
+      text.charCodeAt(next + blockLen - 1) !== 10 ||
+      text.charCodeAt(next + 2 * blockLen - 1) !== 10
+    ) {
+      continue;
+    }
+    line ??= text.slice(start, start + lineLen);
     if (!text.startsWith(line, next)) continue;
     const block = text.slice(start, next);
-    if (!text.startsWith(block, next) || !text.startsWith(block, next + block.length) || !block.trim()) continue;
-    let end = next + 2 * block.length;
-    while (text.startsWith(block, end)) end += block.length;
-    if (end - next >= 128) return { lines, next, end, repeats: (end - next) / block.length };
+    if (!text.startsWith(block, next) || !text.startsWith(block, next + blockLen)) continue;
+    let end = next + 2 * blockLen;
+    while (text.charCodeAt(end) === firstCode && text.startsWith(block, end)) end += blockLen;
+    if (end - next >= 128) return { lines, next, end, repeats: (end - next) / blockLen };
   }
 }
 
@@ -451,21 +499,38 @@ export function foldLog(text: string, failuresOnly = false) {
   let start = 0;
   let copied = 0;
   let out = "";
-  while (start < text.length) {
+  const len = text.length;
+  while (start < len) {
     const nl = text.indexOf("\n", start);
     if (nl < 0) break;
-    const line = text.slice(start, nl + 1);
+    const lineLen = nl + 1 - start;
     let end = nl + 1;
-    while (text.startsWith(line, end)) end += line.length;
-    const repeats = (end - nl - 1) / line.length;
-    if (repeats >= 2 && end - nl - 1 >= 128 && line.trim()) {
+    let line: string | undefined;
+    const firstCode = text.charCodeAt(start);
+    const nonBlank = hasNonSpace(text, start, nl);
+    const prevCode = lineLen >= 2 ? text.charCodeAt(nl - 1) : 10;
+    const midOffset = lineLen >> 1;
+    const midCode = text.charCodeAt(start + midOffset);
+    if (
+      nonBlank &&
+      end + lineLen <= len &&
+      text.charCodeAt(end) === firstCode &&
+      text.charCodeAt(end + lineLen - 2) === prevCode &&
+      text.charCodeAt(end + lineLen - 1) === 10 &&
+      text.charCodeAt(end + midOffset) === midCode
+    ) {
+      line = text.slice(start, nl + 1);
+      while (text.charCodeAt(end) === firstCode && text.startsWith(line, end)) end += lineLen;
+    }
+    const repeats = (end - nl - 1) / lineLen;
+    if (repeats >= 2 && end - nl - 1 >= 128 && nonBlank) {
       out +=
-        failuresOnly && warningBlock(line)
+        failuresOnly && warningBlock(line ?? text.slice(start, nl + 1))
           ? text.slice(copied, start)
           : `${text.slice(copied, nl + 1)}[previous line repeated ${repeats} more times]\n`;
       copied = end;
-    } else if (line.length <= 4096 && text.length - end >= 128) {
-      const block = repeatedBlock(text, start, line);
+    } else if (nonBlank && lineLen <= 4096 && len - end >= 128) {
+      const block = repeatedBlock(text, start, lineLen, firstCode, midOffset, midCode, prevCode, line);
       if (block) {
         out +=
           failuresOnly && warningBlock(text.slice(start, block.next))
@@ -477,7 +542,7 @@ export function foldLog(text: string, failuresOnly = false) {
     }
     start = end;
   }
-  return out + text.slice(copied);
+  return copied === 0 ? text : out + text.slice(copied);
 }
 
 export function logOutput(text: string, max: number) {

@@ -74,12 +74,14 @@ export async function recordVaultUse(
 ): Promise<void> {
   if (!UUID.test(itemId)) return;
   const { db } = deps;
-  const [item] = await db
-    .select({ id: vaultItems.id, kind: vaultItems.kind, title: vaultItems.title })
-    .from(vaultItems)
-    .where(and(eq(vaultItems.orgId, run.orgId), eq(vaultItems.id, itemId)));
+  const [[item], person] = await Promise.all([
+    db
+      .select({ id: vaultItems.id, kind: vaultItems.kind, title: vaultItems.title })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.orgId, run.orgId), eq(vaultItems.id, itemId))),
+    vaultPersonOfRun(db, run),
+  ]);
   if (!item) return;
-  const person = await vaultPersonOfRun(db, run);
   const origin = use.origin ? vaultOrigin(use.origin) : null;
   const now = vaultNow(deps);
   await db.transaction(async (tx) => {

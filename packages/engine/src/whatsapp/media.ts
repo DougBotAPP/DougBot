@@ -126,10 +126,15 @@ export async function completeAudioRaw(
   const existingWave = raw ? whatsappWaveOf(raw) : null;
   let seconds = existingMedia?.seconds ?? known?.seconds ?? null;
   let waveform = known?.waveform ?? null;
-  if ((!existingWave || seconds === null) && (!waveform || seconds === null) && tools && path) {
-    const measured = await probeAudioFacts(tools, path);
-    seconds ??= measured.seconds;
-    waveform ??= measured.waveform;
+  const needSeconds = seconds === null;
+  const needWave = !existingWave && !waveform;
+  if ((needSeconds || needWave) && tools && path) {
+    const [measuredSeconds, measuredWave] = await Promise.all([
+      needSeconds ? probeAudioSeconds(tools, path) : null,
+      needWave ? tools.waveform(path).catch(() => null) : null,
+    ]);
+    if (needSeconds) seconds = measuredSeconds;
+    if (needWave) waveform = measuredWave;
   }
   return { raw: withAudioMetadata(raw, { seconds, waveform }), seconds };
 }

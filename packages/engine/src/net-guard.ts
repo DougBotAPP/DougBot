@@ -1,8 +1,10 @@
 import { lookup } from "node:dns/promises";
-import type { request as httpsRequest } from "node:https";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { OutboundAddressError } from "@dougbot/adapters";
 import { ValidationError } from "./errors";
+
+const UTF8 = new TextEncoder();
 
 /** Resolves a host name to its addresses (injected in tests). */
 export type ResolveHost = (host: string) => Promise<string[]>;
@@ -71,23 +73,37 @@ export function isBlockedAddress(address: string): boolean {
   return true; // not an IP at all
 }
 
+let cachedPrivateServersRaw: string | undefined;
+let cachedPrivateServerOrigins: Set<string> = new Set();
+
+function allowedPrivateServerOrigins(): Set<string> {
+  const raw = process.env.MCP_PRIVATE_SERVERS ?? "";
+  if (raw === cachedPrivateServersRaw) return cachedPrivateServerOrigins;
+  const origins = new Set<string>();
+  if (raw) {
+    for (const entry of raw.split(",")) {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      try {
+        origins.add(new URL(trimmed).origin);
+      } catch {
+        // Ignore malformed entries.
+      }
+    }
+  }
+  cachedPrivateServersRaw = raw;
+  cachedPrivateServerOrigins = origins;
+  return origins;
+}
+
 /**
  * Internal MCP servers this server's admin lets connectors reach (`MCP_PRIVATE_SERVERS`, comma-separated origins such
  * as `http://host.docker.internal:8977`): the exact origin only, never a user or password. Unset: none, as before.
  */
 export function privateServerAllowed(url: URL): boolean {
   if (url.username || url.password) return false;
-  return (process.env.MCP_PRIVATE_SERVERS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .some((allowed) => {
-      try {
-        return new URL(allowed).origin === url.origin;
-      } catch {
-        return false;
-      }
-    });
+  const origins = allowedPrivateServerOrigins();
+  return origins.size > 0 && origins.has(url.origin);
 }
 
 /**
@@ -211,7 +227,6 @@ export async function fetchPublicDocument(
     resolve?: (host: string) => Promise<{ address: string; family: number }[]>;
   },
 ): Promise<PublicDocument> {
-  const { request } = await import("node:https");
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("not_https");
   const host = url.hostname.toLowerCase();
   if (!isPublicHostName(host)) throw new Error("host_forbidden");
@@ -228,7 +243,7 @@ export async function fetchPublicDocument(
       clearTimeout(timer);
       reject(error);
     };
-    const req = request(
+    const req = httpsRequest(
       {
         protocol: "https:",
         hostname: host,
@@ -285,8 +300,8 @@ const internalName = (host: string) =>
 function bodyBytes(body: RequestInit["body"]): Uint8Array | Blob | null {
   if (body === undefined || body === null) return null;
   if (body instanceof Blob) return body;
-  if (typeof body === "string") return new TextEncoder().encode(body);
-  if (body instanceof URLSearchParams) return new TextEncoder().encode(body.toString());
+  if (typeof body === "string") return UTF8.encode(body);
+  if (body instanceof URLSearchParams) return UTF8.encode(body.toString());
   if (body instanceof Uint8Array) return body;
   if (body instanceof ArrayBuffer) return new Uint8Array(body);
   throw new TypeError("This request body isn't supported here");
@@ -355,7 +370,7 @@ export function publicHttpsFetch(
     if (body) headers["content-length"] = String(body instanceof Blob ? body.size : body.byteLength);
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
-    const send = options.request ?? (await import("node:https")).request;
+    const send = options.request ?? httpsRequest;
     return new Promise<Response>((resolveResponse, reject) => {
       const req = send(
         {
@@ -389,7 +404,7 @@ export function publicHttpsFetch(
             start(controller) {
               res.on("data", (chunk: Buffer) => {
                 if (left) return;
-                controller.enqueue(new Uint8Array(chunk));
+                controller.enqueue(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
                 if ((controller.desiredSize ?? 0) <= 0) res.pause();
               });
               res.on("end", () => {

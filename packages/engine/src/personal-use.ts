@@ -1,6 +1,6 @@
 import { and, type Database, eq, inArray, isNull, like, ne, not, schema } from "@dougbot/db";
-import { getAgent } from "./agents";
-import { namesLabel, namesOf } from "./approvals";
+import { getAgentCached } from "./agents";
+import { namesLabel } from "./approvals";
 import { keptFor } from "./audience";
 import { accountablePerson, type RunAuthority, runChain, steeredByOthers } from "./authority";
 import { cachesEnabled, hasOrgResource } from "./cache";
@@ -8,6 +8,7 @@ import { auditLabel } from "./connectors/personal";
 import { getMembership } from "./organizations";
 import { routineCreatorOf } from "./requester";
 import { isRightHandId, rightHandReader } from "./right-hand";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
 import { vaultPersonOfRun } from "./vault/access";
 
@@ -26,8 +27,9 @@ export async function ownerApprovers(
   personal = false,
 ) {
   const [member] = await db
-    .select({ id: schema.organizationMembers.userId })
+    .select({ id: schema.organizationMembers.userId, name: schema.users.name })
     .from(schema.organizationMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
     .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, ownerId)));
   if (!member) return { ok: true as const, approvers: null };
   const own = requestedBy === ownerId;
@@ -35,7 +37,7 @@ export async function ownerApprovers(
     ok: true as const,
     approvers: {
       userIds: [ownerId],
-      label: namesLabel(await namesOf(db, [ownerId])),
+      label: namesLabel(member.name ? [member.name] : []),
       requestedBy: own ? null : requestedBy,
       requesterDecides: false,
       ...(own && !personal ? {} : { required: true }),
@@ -56,12 +58,16 @@ type RunRef = Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">;
  * their own DM with it. Once someone else's words reached the run (`othersSpoke`) it serves nobody for the rest of it:
  * `joined` is then the person it served until that moment. `person` null: nobody.
  */
-async function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joined: string | null }> {
-  if (!ctx.runId) return { person: null, joined: null };
-  const { personId } = await vaultPersonOfRun(ctx.db, { orgId: ctx.orgId, agentId: ctx.agentId, runId: ctx.runId });
-  if (personId && (await othersSpoke(ctx.db, ctx.orgId, personId, ctx.runId)))
-    return { person: null, joined: personId };
-  return { person: personId, joined: null };
+function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joined: string | null }> {
+  if (!ctx.runId) return Promise.resolve({ person: null, joined: null });
+  const runId = ctx.runId;
+  const load = async () => {
+    const { personId } = await vaultPersonOfRun(ctx.db, { orgId: ctx.orgId, agentId: ctx.agentId, runId });
+    if (personId && (await othersSpoke(ctx.db, ctx.orgId, personId, runId))) return { person: null, joined: personId };
+    return { person: personId, joined: null };
+  };
+  if ("rollback" in ctx.db) return load();
+  return onceInListing(`ownerOnlyUse:${ctx.orgId}:${ctx.agentId}:${runId}`, load);
 }
 
 /**
@@ -70,8 +76,11 @@ async function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joine
  */
 async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
   const runIds = (await runChain(db, orgId, runId))?.runIds ?? [runId];
-  if (await steeredByOthers(db, orgId, personId, runIds)) return true;
-  return answeredByOthers(db, orgId, personId, runIds);
+  const [steered, answered] = await Promise.all([
+    steeredByOthers(db, orgId, personId, runIds),
+    answeredByOthers(db, orgId, personId, runIds),
+  ]);
+  return steered || answered;
 }
 
 export async function answeredByOthers(db: Database, orgId: string, personId: string, runIds: string[]) {
@@ -162,8 +171,11 @@ export async function personalUseCheck(
   }
   const person = personOfRun(authority);
   if (!person) return (ownerId) => !ownerId || options.nobody;
-  const agent = await getAgent(ctx.db, ctx.orgId, ctx.agentId);
-  const roleIds = (await getMembership(ctx.db, person, ctx.orgId))?.roleIds ?? [];
+  const [agent, membership] = await Promise.all([
+    getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+    getMembership(ctx.db, person, ctx.orgId),
+  ]);
+  const roleIds = membership?.roleIds ?? [];
   const direct = !!agent && keptFor(agent, person, roleIds);
   return (ownerId) => !ownerId || direct || ownerId === person;
 }

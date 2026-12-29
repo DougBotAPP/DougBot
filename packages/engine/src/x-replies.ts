@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { createAgent, freeHandle, getAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
+import { createAgent, freeHandle, getAgentCached, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { AGENT_LOOK, setAgentAppearance } from "./appearance";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -51,15 +51,14 @@ async function agentOf(db: Database, orgId: string) {
     .from(organizationSettings)
     .where(eq(organizationSettings.orgId, orgId));
   if (!row?.id) return null;
-  const agent = await getAgent(db, orgId, row.id);
+  const agent = await getAgentCached(db, orgId, row.id);
   return agent && !agent.archivedAt ? agent : null;
 }
 
 /** Whether the workspace answers replies on X, and with which agent. Any member reads it (the extension asks). */
 export async function getXReplies(db: Database, userId: string, orgId: string): Promise<XRepliesView> {
-  const membership = await getMembership(db, userId, orgId);
+  const [membership, agent] = await Promise.all([getMembership(db, userId, orgId), agentOf(db, orgId)]);
   if (!membership) throw new NotFoundError("Organization not found");
-  const agent = await agentOf(db, orgId);
   return {
     agent: agent ? { id: agent.id, name: agent.name, handle: agent.handle } : null,
     handles: [...X_REPLY_HANDLES],
@@ -77,53 +76,61 @@ export async function setUpXReplies(
   orgId: string,
   options: { pubsub?: PubSub } = {},
 ): Promise<XRepliesView> {
-  await requirePermission(db, actorId, orgId, "create_agents");
-  if (!(await agentOf(db, orgId))) {
-    const taken = await takenHandles(db, orgId);
-    const agent = await createAgent(
-      db,
-      actorId,
-      orgId,
-      {
-        name: X_AGENT.name,
-        handle: taken.has(X_AGENT.handle) ? freeHandle(X_AGENT.handle, taken) : X_AGENT.handle,
-        role: X_AGENT.role,
-        instructions: X_AGENT.instructions,
-      },
-      NEW_AGENT_DEFAULTS,
-      { pubsub: options.pubsub },
-    );
-    await setAgentAppearance(
-      db,
-      actorId,
-      orgId,
-      agent.id,
-      { color: "violet", eyes: AGENT_LOOK.eyes[0] },
-      { pubsub: options.pubsub },
-    ).catch(() => undefined);
-    if (agent.machineId) await publishMachineAgentsChanged(options.pubsub, orgId);
-    await db
-      .insert(organizationSettings)
-      .values({ orgId, xRepliesAgentId: agent.id })
-      .onConflictDoUpdate({
-        target: organizationSettings.orgId,
-        set: { xRepliesAgentId: agent.id, updatedAt: new Date() },
-      });
-    await recordAudit(db, {
-      orgId,
-      ...actingFor(actorId),
-      action: "organization.x_replies",
-      target: { type: "agent", id: agent.id },
-      details: { on: true },
-    });
+  const [, existing] = await Promise.all([requirePermission(db, actorId, orgId, "create_agents"), agentOf(db, orgId)]);
+  if (existing) {
+    return {
+      agent: { id: existing.id, name: existing.name, handle: existing.handle },
+      handles: [...X_REPLY_HANDLES],
+      canSetUp: true,
+    };
   }
-  return getXReplies(db, actorId, orgId);
+  const taken = await takenHandles(db, orgId);
+  const agent = await createAgent(
+    db,
+    actorId,
+    orgId,
+    {
+      name: X_AGENT.name,
+      handle: taken.has(X_AGENT.handle) ? freeHandle(X_AGENT.handle, taken) : X_AGENT.handle,
+      role: X_AGENT.role,
+      instructions: X_AGENT.instructions,
+    },
+    NEW_AGENT_DEFAULTS,
+    { pubsub: options.pubsub },
+  );
+  await setAgentAppearance(
+    db,
+    actorId,
+    orgId,
+    agent.id,
+    { color: "violet", eyes: AGENT_LOOK.eyes[0] },
+    { pubsub: options.pubsub },
+  ).catch(() => undefined);
+  if (agent.machineId) await publishMachineAgentsChanged(options.pubsub, orgId);
+  await db
+    .insert(organizationSettings)
+    .values({ orgId, xRepliesAgentId: agent.id })
+    .onConflictDoUpdate({
+      target: organizationSettings.orgId,
+      set: { xRepliesAgentId: agent.id, updatedAt: new Date() },
+    });
+  await recordAudit(db, {
+    orgId,
+    ...actingFor(actorId),
+    action: "organization.x_replies",
+    target: { type: "agent", id: agent.id },
+    details: { on: true },
+  });
+  return {
+    agent: { id: agent.id, name: agent.name, handle: agent.handle },
+    handles: [...X_REPLY_HANDLES],
+    canSetUp: true,
+  };
 }
 
 /** Turns replies on X off: the extension stops sending them here. The agent and its conversations stay. */
 export async function turnOffXReplies(db: Database, actorId: string, orgId: string): Promise<XRepliesView> {
-  await requirePermission(db, actorId, orgId, "create_agents");
-  const agent = await agentOf(db, orgId);
+  const [, agent] = await Promise.all([requirePermission(db, actorId, orgId, "create_agents"), agentOf(db, orgId)]);
   if (agent) {
     await db
       .update(organizationSettings)
@@ -137,5 +144,9 @@ export async function turnOffXReplies(db: Database, actorId: string, orgId: stri
       details: { on: false },
     });
   }
-  return getXReplies(db, actorId, orgId);
+  return {
+    agent: null,
+    handles: [...X_REPLY_HANDLES],
+    canSetUp: true,
+  };
 }
