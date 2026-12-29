@@ -78,9 +78,15 @@ export interface IphoneSetupOptions {
   fixer?: () => XcodeFixer;
   /** Tests: the folder Xcode is looked for in (default `/Applications`). */
   apps?: string;
+  /** Short TTL for cached `check()` probes (default `IPHONE_CHECK_TTL_MS`). */
+  checkTtlMs?: number;
+  /** Tests: clock source (default `Date.now`). */
+  now?: () => number;
 }
 
 const CHECK_MS = 15_000;
+/** Short cache on `check()` probes (invalidated on `start()`, `fixXcode()`, and download finish). */
+export const IPHONE_CHECK_TTL_MS = 3_000;
 /** The window asks every 2 s: the Apple look (up to a dozen tool runs) is kept this long. */
 const LOOK_MS = 5000;
 
@@ -89,9 +95,12 @@ export class IphoneSetup {
   private download: Platform | null = null;
   private child: ChildProcess | null = null;
   private look: { at: number; value: Promise<AppleLook> } | null = null;
+  private cached: { at: number; value: ControlIphoneSetup; fixState: string | undefined } | null = null;
+  private inFlight: Promise<ControlIphoneSetup> | null = null;
   private readonly env: NodeJS.ProcessEnv;
   private readonly platform: NodeJS.Platform;
   private readonly dirs: string[];
+  private readonly checkTtlMs: number;
 
   constructor(private readonly opts: IphoneSetupOptions) {
     this.env = opts.env ?? process.env;
@@ -100,6 +109,27 @@ export class IphoneSetup {
       ...(this.env.PATH ?? "").split(path.delimiter),
       ...(opts.dirs ?? extraToolDirs(opts.home ?? os.homedir())),
     ];
+    this.checkTtlMs = opts.checkTtlMs ?? IPHONE_CHECK_TTL_MS;
+  }
+
+  private now(): number {
+    return (this.opts.now ?? Date.now)();
+  }
+
+  private invalidate(): void {
+    this.cached = null;
+  }
+
+  /** Overlays live in-memory download progress and fixer state onto a probed snapshot without spawning tools. */
+  private withLiveState(base: ControlIphoneSetup): ControlIphoneSetup {
+    const fix = this.opts.fixer?.().state();
+    const { fix: _prevFix, ...rest } = base;
+    const platform = this.download?.state === "downloading" ? this.download : rest.platform;
+    return {
+      ...rest,
+      platform,
+      ...(fix ? { fix } : {}),
+    };
   }
 
   private find(name: string) {
@@ -115,35 +145,70 @@ export class IphoneSetup {
 
   async check(): Promise<ControlIphoneSetup> {
     if (this.platform !== "darwin") return { xcode: null, platform: { state: "missing" }, account: null };
-    const [xcode, account] = await Promise.all([this.xcode(), this.account()]);
     const fix = this.opts.fixer?.().state();
+    if (this.cached && this.now() - this.cached.at < this.checkTtlMs) {
+      if (!(this.cached.fixState !== fix?.state && fix?.state === "done")) {
+        return this.withLiveState(this.cached.value);
+      }
+      this.cached = null;
+    }
+    if (this.inFlight) return this.inFlight.then((res) => this.withLiveState(res));
+    const probe = this.probe().finally(() => {
+      if (this.inFlight === probe) this.inFlight = null;
+    });
+    this.inFlight = probe;
+    return this.withLiveState(await probe);
+  }
+
+  private async probe(): Promise<ControlIphoneSetup> {
+    const [xcodeInfo, account] = await Promise.all([this.xcode(), this.account()]);
+    const xcode = xcodeInfo.version;
+    const fix = this.opts.fixer?.().state();
+    let result: ControlIphoneSetup;
     if (!xcode) {
-      const blocked = await xcodeBlocked({
-        env: this.env,
-        platform: this.platform,
-        dirs: this.dirs,
-        ...(this.opts.apps ? { apps: this.opts.apps } : {}),
-      });
-      return {
+      const blocked = xcodeInfo.selected
+        ? await xcodeBlocked(
+            {
+              env: this.env,
+              platform: this.platform,
+              dirs: this.dirs,
+              ...(this.opts.apps ? { apps: this.opts.apps } : {}),
+            },
+            {
+              selected: xcodeInfo.selected,
+              ...(xcodeInfo.xcodebuildResult ? { xcodebuildResult: xcodeInfo.xcodebuildResult } : {}),
+            },
+          )
+        : undefined;
+      result = {
         xcode,
         platform: { state: "missing" },
         ...account,
         ...(blocked ? { xcodeBlocked: blocked } : {}),
         ...(fix ? { fix } : {}),
       };
+    } else if (this.download?.state === "downloading") {
+      const sdkOut = (await this.out("xcrun", ["--sdk", "iphoneos", "--show-sdk-version"]))?.trim() ?? "";
+      const step = { ...account, ...(/^\d+(\.\d+)+$/.test(sdkOut) ? { sdk: sdkOut } : {}), ...(fix ? { fix } : {}) };
+      result = { xcode, platform: this.download, ...step };
+    } else {
+      const [sdkRaw, runtimes] = await Promise.all([
+        this.out("xcrun", ["--sdk", "iphoneos", "--show-sdk-version"]),
+        this.out("xcrun", ["simctl", "list", "runtimes", "-j"]),
+      ]);
+      const sdkOut = sdkRaw?.trim() ?? "";
+      const step = { ...account, ...(/^\d+(\.\d+)+$/.test(sdkOut) ? { sdk: sdkOut } : {}), ...(fix ? { fix } : {}) };
+      let version: string | null = null;
+      try {
+        version = runtimes ? parseIosRuntime(JSON.parse(runtimes)) : null;
+      } catch {
+        // not JSON: an Xcode mid-update
+      }
+      const platform: Platform = version ? { state: "installed", version } : (this.download ?? { state: "missing" });
+      result = { xcode, platform, ...step };
     }
-    const sdkOut = (await this.out("xcrun", ["--sdk", "iphoneos", "--show-sdk-version"]))?.trim() ?? "";
-    const step = { ...account, ...(/^\d+(\.\d+)+$/.test(sdkOut) ? { sdk: sdkOut } : {}), ...(fix ? { fix } : {}) };
-    if (this.download?.state === "downloading") return { xcode, platform: this.download, ...step };
-    const runtimes = await this.out("xcrun", ["simctl", "list", "runtimes", "-j"]);
-    let version: string | null = null;
-    try {
-      version = runtimes ? parseIosRuntime(JSON.parse(runtimes)) : null;
-    } catch {
-      // not JSON: an Xcode mid-update
-    }
-    const platform: Platform = version ? { state: "installed", version } : (this.download ?? { state: "missing" });
-    return { xcode, platform, ...step };
+    this.cached = { at: this.now(), value: result, fixState: fix?.state };
+    return result;
   }
 
   /** Fixes Xcode here (`select`: in use, license, first launch; `update`: an iPhone's newer iOS), or stops the fix. */
@@ -153,32 +218,44 @@ export class IphoneSetup {
       if (action === "start") fixer.start(kind);
       else fixer.cancel();
     }
+    this.invalidate();
     return this.check();
   }
 
   /** Without the developer tools, macOS answers xcodebuild with an install dialog: xcode-select is asked first. */
-  private async xcode() {
-    if ((await this.out("xcode-select", ["-p"])) === null) return null;
-    return parseXcodeVersion((await this.out("xcodebuild", ["-version"])) ?? "");
+  private async xcode(): Promise<{
+    version: string | null;
+    selected: string;
+    xcodebuildResult?: { code: number | null; stdout: Buffer; stderr: string };
+  }> {
+    const selected = (await this.out("xcode-select", ["-p"]))?.trim() ?? "";
+    if (!selected) return { version: null, selected: "" };
+    const xcodebuild = this.find("xcodebuild");
+    if (!xcodebuild) return { version: null, selected };
+    const xcodebuildResult = await runTool(xcodebuild, ["-version"], { timeoutMs: CHECK_MS, env: this.env });
+    const version = xcodebuildResult.code === 0 ? parseXcodeVersion(xcodebuildResult.stdout.toString("utf8")) : null;
+    return { version, selected, xcodebuildResult };
   }
 
   private async account() {
-    if (!this.look || Date.now() - this.look.at > LOOK_MS) {
+    if (!this.look || this.now() - this.look.at > LOOK_MS) {
       const value = appleLook({ env: this.env, log: this.opts.log, bin: (name) => this.find(name) }).catch(
         (): AppleLook => ({ teams: [], account: "none" }),
       );
-      this.look = { at: Date.now(), value };
+      this.look = { at: this.now(), value };
     }
     return accountOf(await this.look.value);
   }
 
   /** Starts the iOS platform's download when Xcode is here and lacks it; answers where it stands. */
   async start(): Promise<ControlIphoneSetup> {
+    this.invalidate();
     const now = await this.check();
     const xcodebuild = this.find("xcodebuild");
     if (!now.xcode || !xcodebuild || now.platform.state === "installed" || now.platform.state === "downloading")
       return now;
     this.download = { state: "downloading", percent: null };
+    this.invalidate();
     let last = "";
     let child: ChildProcess;
     try {
@@ -189,6 +266,7 @@ export class IphoneSetup {
       });
     } catch (err) {
       this.download = { state: "failed", message: err instanceof Error ? err.message : String(err) };
+      this.invalidate();
       return { ...now, platform: this.download };
     }
     this.child = child;
@@ -207,6 +285,7 @@ export class IphoneSetup {
       if (this.child !== child) return;
       this.child = null;
       this.download = code === 0 ? null : { state: "failed", message: last || "The download stopped" };
+      this.invalidate();
       this.opts.log(`iphone: iOS platform download ${code === 0 ? "done" : `failed: ${last}`}`);
     };
     events.on("error", (err: Error) => {

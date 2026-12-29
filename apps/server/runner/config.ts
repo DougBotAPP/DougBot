@@ -429,6 +429,8 @@ export function updateConfig(mutate: (c: StoredConfig) => StoredConfig, home = r
 
 export const CONFIG_DEBOUNCE_MS = 200;
 export const CONFIG_POLL_MS = 2000;
+/** Slow fallback poll when `fs.watch` is active (only catches missed events on network mounts). */
+export const CONFIG_WATCH_POLL_MS = 30_000;
 
 /**
  * Calls `onChange(text)` when `config.json` changes (written by a terminal
@@ -440,7 +442,7 @@ export const CONFIG_POLL_MS = 2000;
 export function watchConfig(
   home: string,
   onChange: (text: string | null) => void,
-  opts: { debounceMs?: number; pollMs?: number } = {},
+  opts: { debounceMs?: number; pollMs?: number; watch?: typeof watch } = {},
 ): () => void {
   const file = configPath(home);
   const stamp = () => {
@@ -474,26 +476,34 @@ export function watchConfig(
     timer = setTimeout(check, opts.debounceMs ?? CONFIG_DEBOUNCE_MS);
     timer.unref?.();
   };
+  let poll: ReturnType<typeof setInterval> | null = null;
+  const startPoll = (ms: number) => {
+    if (poll) clearInterval(poll);
+    if (stopped) return;
+    poll = setInterval(check, ms);
+    poll.unref?.();
+  };
   let watcher: ReturnType<typeof watch> | null = null;
+  const watchDir = opts.watch ?? watch;
   try {
     mkdirSync(home, { recursive: true, mode: 0o700 });
-    watcher = watch(home, { persistent: false }, (_event, name) => {
+    watcher = watchDir(home, { persistent: false }, (_event, name) => {
       if (!name || String(name) === "config.json") soon();
     });
-    // A watcher that dies (the folder was removed) falls back to the poll below.
+    // A watcher that dies (the folder was removed) drops back to the 2 s poll immediately.
     (watcher as unknown as { on?: (event: "error", fn: () => void) => void }).on?.("error", () => {
       watcher?.close();
       watcher = null;
+      if (opts.pollMs === undefined) startPoll(CONFIG_POLL_MS);
     });
   } catch {
     watcher = null;
   }
-  const poll = setInterval(soon, opts.pollMs ?? CONFIG_POLL_MS);
-  poll.unref?.();
+  startPoll(opts.pollMs ?? (watcher ? CONFIG_WATCH_POLL_MS : CONFIG_POLL_MS));
   return () => {
     stopped = true;
     if (timer) clearTimeout(timer);
-    clearInterval(poll);
+    if (poll) clearInterval(poll);
     watcher?.close();
   };
 }

@@ -2,15 +2,11 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type AgentScope, DESKTOP_SIZE } from "@dougbot/adapters/machine-protocol";
-import BROWSER_BASE64 from "./assets/desktop-browser.png.b64" with { type: "text" };
-import FILES_BASE64 from "./assets/desktop-files.png.b64" with { type: "text" };
-import MARK_BASE64 from "./assets/desktop-mark.png.b64" with { type: "text" };
-import TERMINAL_BASE64 from "./assets/desktop-terminal.png.b64" with { type: "text" };
-import WALLPAPER_BASE64 from "./assets/desktop-wallpaper.png.b64" with { type: "text" };
-import KEEPER_SOURCE from "./desktop-keeper.py" with { type: "text" };
-import { type WallpaperBot, wallpaperSvg } from "./desktop-wallpaper";
-import { shQuote } from "./install-script";
+import type { WallpaperBot } from "./desktop-wallpaper";
 import { xmlEscape, xmlUnescape } from "./xml";
+
+/** Quotes a value for POSIX sh (single quotes; a `'` becomes `'\''`). */
+const shQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 
 /**
  * The agents' desktops' own look (ADR 0058 §15), in the DougBot identity: its wallpaper (the stage, the team behind
@@ -163,20 +159,26 @@ export const WAIT_WM_CLASS = "agentes-wait";
 export const NOTE_WM_CLASS = "agentes-note";
 export const NOTE_ICON = "dialog-warning";
 
-/**
- * 1280×900, the exact desktop size: shown 1:1, its signature centered on the dock's line below maximized windows. The
- * images are base64 text (`assets/*.png.b64`, written next to the PNGs by docs/design/desktop/render.sh): Bun's
- * text loader inlines them in the one-file runner, and would mangle a PNG's bytes.
- */
-const WALLPAPER = Buffer.from(WALLPAPER_BASE64, "base64");
-/** The favicon at the dock's icon size: the Doug close up, the same mark as the wallpaper's signature. */
-const MARK = Buffer.from(MARK_BASE64, "base64");
-/** Browser's, Files' and Terminal's icons at the dock's icon size, by their file's name in the look's folder. */
-const APP_ICONS = {
-  "browser.png": Buffer.from(BROWSER_BASE64, "base64"),
-  "files.png": Buffer.from(FILES_BASE64, "base64"),
-  "terminal.png": Buffer.from(TERMINAL_BASE64, "base64"),
-};
+type AppIconFile = "browser.png" | "files.png" | "terminal.png";
+
+let lookAssetsCache: typeof import("./desktop-look-assets") | null = null;
+function lookAssets(): typeof import("./desktop-look-assets") {
+  if (!lookAssetsCache) {
+    lookAssetsCache = require("./desktop-look-assets") as typeof import("./desktop-look-assets");
+  }
+  return lookAssetsCache;
+}
+
+let wallpaperSvgCache: typeof import("./desktop-wallpaper").wallpaperSvg | null = null;
+function renderWallpaperSvg(
+  agent: Parameters<typeof import("./desktop-wallpaper").wallpaperSvg>[0],
+  name: string,
+): string {
+  if (!wallpaperSvgCache) {
+    wallpaperSvgCache = (require("./desktop-wallpaper") as typeof import("./desktop-wallpaper")).wallpaperSvg;
+  }
+  return wallpaperSvgCache(agent, name);
+}
 
 /** The light on the identity's dark glass: the dock's frame, its lines and what a pointer lights. */
 const LIGHT = "255, 255, 255";
@@ -218,7 +220,7 @@ export const execArg = (arg: string) =>
  * An icon of the look's own, by its file: a desktop entry's Icon is a name in the icon theme or a file's absolute
  * path, a string value where `\` is escaped.
  */
-const ownIcon = (home: string, file: keyof typeof APP_ICONS) => `${home}/${LOOK_DIR}/${file}`.replace(/\\/g, "\\\\");
+const ownIcon = (home: string, file: AppIconFile) => `${home}/${LOOK_DIR}/${file}`.replace(/\\/g, "\\\\");
 
 /** A desktop entry's Icon: a theme's name as it is, a file's path with its `\` escaped. */
 const iconValue = (icon: string) => icon.replace(/\\/g, "\\\\");
@@ -684,6 +686,7 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
           `.config/xfce4/panel/launcher-${l.plugin}/${l.file}`,
           desktopEntry(apps[i] as DockApp),
         ]);
+  const assets = lookAssets();
   const files: [string, string | Buffer][] = [
     [`${XFCONF}/xfce4-panel.xml`, panel(home, o.dock, coding)],
     [`${XFCONF}/xfce4-desktop.xml`, backdrop(home, o.svg ? "wallpaper.svg" : "wallpaper.png")],
@@ -708,14 +711,14 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
       hidden(name),
     ]),
     ...(bash ? [[BASHRC, bashrc(desktopName(o.agent))] as [string, string]] : []),
-    [KEEPER_FILE, KEEPER_SOURCE],
+    [KEEPER_FILE, assets.KEEPER_SOURCE],
     [KEEPER_SETTINGS, keeperSettings()],
     [KEEPER_AUTOSTART, keeperAutostart(home)],
     o.svg
-      ? [`${LOOK_DIR}/wallpaper.svg`, wallpaperSvg({ ...o.agent, ...o.bot }, desktopName(o.agent))]
-      : [`${LOOK_DIR}/wallpaper.png`, WALLPAPER],
-    [`${LOOK_DIR}/mark.png`, MARK],
-    ...Object.entries(APP_ICONS).map(([name, data]): [string, Buffer] => [`${LOOK_DIR}/${name}`, data]),
+      ? [`${LOOK_DIR}/wallpaper.svg`, renderWallpaperSvg({ ...o.agent, ...o.bot }, desktopName(o.agent))]
+      : [`${LOOK_DIR}/wallpaper.png`, assets.WALLPAPER],
+    [`${LOOK_DIR}/mark.png`, assets.MARK],
+    ...Object.entries(assets.APP_ICONS).map(([name, data]): [string, Buffer] => [`${LOOK_DIR}/${name}`, data]),
   ];
   return files.map(([file, data]) => ({ path: file, data: Buffer.isBuffer(data) ? data : Buffer.from(data) }));
 }

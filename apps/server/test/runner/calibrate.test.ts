@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CALIBRATION_RESULT_MAX, type CalibrationLimits } from "@dougbot/adapters/machine-protocol";
@@ -182,3 +183,141 @@ test("in system mode root answers unsupported: it measures nobody's work", async
   );
   expect(reply).toMatchObject({ calibration: { state: "unsupported", area: "video" } });
 });
+
+const HAS_PYTHON = spawnSync("python3", ["--version"]).status === 0;
+const CALIBRATE_SCRIPTS = path.join(import.meta.dir, "..", "..", "runner", "calibrate", "scripts");
+
+test.if(HAS_PYTHON)(
+  "calibration Python scripts: dedupe + metadata probe, tiled 64 KiB text, lru_cache, and lazy JSON scan",
+  () => {
+    const py = `
+import itertools, json, os, shutil, sys, tempfile, zlib
+sys.path.insert(0, ${JSON.stringify(CALIBRATE_SCRIPTS)})
+import ia_local, medir, calibrar
+
+# 1. ia_local: _dedupe_pythons collapses symlinks to the same interpreter
+d = tempfile.mkdtemp(prefix="cal-py-test-")
+try:
+    sym = os.path.join(d, "py-link")
+    os.symlink(sys.executable, sym)
+    deduped = ia_local._dedupe_pythons([None, "/nonexistent/py", sym, sys.executable])
+    assert deduped == [sym], f"expected [sym], got {deduped}"
+
+    # Fake mlx_lm with dist-info metadata whose __init__.py raises if imported!
+    pkg_meta = os.path.join(d, "site-meta")
+    os.makedirs(os.path.join(pkg_meta, "mlx_lm"))
+    open(os.path.join(pkg_meta, "mlx_lm", "__init__.py"), "w").write("raise RuntimeError('must not import mlx_lm')\\n")
+    os.makedirs(os.path.join(pkg_meta, "mlx_lm-0.24.1.dist-info"))
+    open(os.path.join(pkg_meta, "mlx_lm-0.24.1.dist-info", "METADATA"), "w").write("Metadata-Version: 2.1\\nName: mlx-lm\\nVersion: 0.24.1\\n")
+    os.makedirs(os.path.join(pkg_meta, "mlx_whisper"))
+    open(os.path.join(pkg_meta, "mlx_whisper", "__init__.py"), "w").write("raise RuntimeError('must not import mlx_whisper')\\n")
+    old_pp = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = pkg_meta
+    orig_ollama = ia_local.modelos_ollama
+    ia_local.modelos_ollama = lambda: (None, [])
+    try:
+        det = ia_local.detectar(python=sym)
+        assert det["mlx_lm"]["python"] == sym and det["mlx_lm"]["versao"] == "0.24.1", det
+        assert det["mlx_whisper"]["python"] is not None, det
+        assert ia_local.python_com_mlx(sym) == (sym, "0.24.1")
+        assert ia_local.python_com_whisper(sym) == sym
+    finally:
+        ia_local.modelos_ollama = orig_ollama
+        if old_pp is None: os.environ.pop("PYTHONPATH", None)
+        else: os.environ["PYTHONPATH"] = old_pp
+
+    # Fallback: mlx_lm without dist-info imports mlx_lm.__version__
+    pkg_nometa = os.path.join(d, "site-nometa")
+    os.makedirs(os.path.join(pkg_nometa, "mlx_lm"))
+    open(os.path.join(pkg_nometa, "mlx_lm", "__init__.py"), "w").write("__version__ = '0.9.9'\\n")
+    os.environ["PYTHONPATH"] = pkg_nometa
+    try:
+        assert ia_local.python_com_mlx(sym) == (sym, "0.9.9")
+    finally:
+        if old_pp is None: os.environ.pop("PYTHONPATH", None)
+        else: os.environ["PYTHONPATH"] = old_pp
+
+    # 2. medir: tiled 64 KiB _texto_compressivel maintains length, determinism, and ~2.36x zlib ratio
+    buf = medir._texto_compressivel(6 * medir.MIB)
+    assert len(buf) == 6 * medir.MIB
+    assert buf == medir._texto_compressivel(6 * medir.MIB)
+    ratio = len(buf) / len(zlib.compress(buf, 6))
+    assert 2.2 <= ratio <= 2.6, f"unexpected zlib ratio: {ratio}"
+
+    # tem_ferramentas_dev is lru_cached (only 1 executar call across 3 invocations)
+    orig_exec = medir.executar
+    calls = []
+    def mock_exec(cmd, timeout=60, ambiente=None):
+        calls.append(cmd)
+        if cmd[0] == "xcode-select":
+            return (0, d + "\\n", "")
+        if cmd[0] == "sysctl":
+            return (0, "hw.model: Mac15,6\\nmachdep.cpu.brand_string: Apple M3 Pro\\nhw.optional.arm64: 1\\nhw.memsize: 19327352832\\nhw.physicalcpu: 12\\nhw.logicalcpu: 12\\nhw.nperflevels: 2\\nhw.perflevel0.name: Performance\\nhw.perflevel0.physicalcpu: 6\\nhw.perflevel1.name: Efficiency\\nhw.perflevel1.physicalcpu: 6\\n", "")
+        if cmd[0] == "sw_vers":
+            return (0, "24A335\\n", "")
+        if cmd[0] == "system_profiler":
+            return (0, '{"SPDisplaysDataType":[{"sppci_model":"Apple M3 Pro","sppci_cores":"18"}]}', "")
+        if cmd[0] == "pmset":
+            return (0, "Now drawing from 'AC Power'\\n powermode 0\\nCPU_Speed_Limit = 100\\n", "")
+        return (1, "", "")
+    medir.executar = mock_exec
+    medir.tem_ferramentas_dev.cache_clear()
+    try:
+        medir.tem_ferramentas_dev()
+        medir.tem_ferramentas_dev()
+        medir.tem_ferramentas_dev()
+        assert len([c for c in calls if c[0] == "xcode-select"]) == 1, calls
+        calls.clear()
+        sis = medir.medir_sistema()
+        assert sis["modelo"] == "Mac15,6" and sis["cpu"]["nucleos_rapidos"] == 6 and len(sis["cpu"]["niveis"]) == 2
+        assert len([c for c in calls if c[0] == "sysctl"]) == 1, calls
+        eng = medir.medir_energia()
+        assert eng["fonte"] == "tomada" and eng["limite_velocidade_cpu_pct"] == 100
+    finally:
+        medir.executar = orig_exec
+        medir.tem_ferramentas_dev.cache_clear()
+
+    # 3. calibrar: lazy iter_medicoes parses only 2 JSON files across 60 stored runs
+    med_dir = os.path.join(d, "medicoes")
+    os.makedirs(med_dir)
+    for i in range(60):
+        m = {
+            "esquema": 2,
+            "quando": f"2026-10-{(i // 24) + 1:02d}T{i % 24:02d}:00:00+00:00",
+            "rotulo": f"r{i}",
+            "sistema": {"modelo": "Mac15,6", "chip": "Apple M3 Pro", "memoria_bytes": 18 * 1024**3, "memoria_gib": 18.0, "cpu": {"nucleos": 12, "nucleos_rapidos": 6}},
+            "energia": {"fonte": "tomada", "modo_agora": "pouca_energia" if i == 58 else "automatico"},
+            "cpu": {"escala": [{"threads": 1, "fp": {"valor": 100.0}, "inteiro": {"valor": 500.0}}]},
+        }
+        p = os.path.join(med_dir, f"2026-10-{(i // 24) + 1:02d}_{i % 24:02d}0000.json")
+        with open(p, "w") as f:
+            json.dump(m, f)
+        os.utime(p, (1700000000 + i * 60, 1700000000 + i * 60))
+    orig_dir, orig_ler = calibrar.PASTA_MEDICOES, calibrar.ler_json
+    parses = []
+    def counting_ler(c, padrao=None):
+        parses.append(c)
+        return orig_ler(c, padrao)
+    calibrar.PASTA_MEDICOES = med_dir
+    calibrar.ler_json = counting_ler
+    try:
+        it = calibrar.iter_medicoes()
+        vistas = []
+        c, m = next((x for x in it if (vistas.append(x) or True) and calibrar.tem_medidas(x[1])), (None, None))
+        other = calibrar.outra_medicao(m, c, medicoes=itertools.chain(vistas, it))
+        assert other is not None and other["rotulo"] == "r58"
+        assert len(parses) == 2, f"expected 2 JSON parses, got {len(parses)}"
+    finally:
+        calibrar.PASTA_MEDICOES = orig_dir
+        calibrar.ler_json = orig_ler
+finally:
+    shutil.rmtree(d, ignore_errors=True)
+print("OK")
+`;
+    const run = spawnSync("python3", ["-c", py], { encoding: "utf8", timeout: 30_000 });
+    if (run.status !== 0) {
+      throw new Error(`Python calibration test failed:\nSTDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}`);
+    }
+    expect(run.stdout.trim()).toBe("OK");
+  },
+);

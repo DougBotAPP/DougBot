@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { RunnerToolchains } from "@dougbot/adapters/machine-protocol";
-import { appleToolchains, cachedToolchains, probeToolchains } from "../../runner/toolchains";
+import { APPLE_LOOK_BACKOFF_MS, appleToolchains, cachedToolchains, probeToolchains } from "../../runner/toolchains";
 import { removeDirs, tempDir } from "./helpers";
 
 const dirs: string[] = [];
@@ -193,4 +193,88 @@ test("the full look finds a tool the hello didn't carry: the whole list goes out
   await cache.lookApple();
   expect(sent).toHaveLength(1);
   cache.stop();
+});
+
+test("appleToolchains reuses xcode-select and xcodebuild results with zero duplicate spawns when Xcode is blocked", async () => {
+  const c = computer([]);
+  const logFile = path.join(c.root, "spawns.log");
+  const app = path.join(c.root, "Applications");
+  mkdirSync(path.join(app, "Xcode.app"), { recursive: true });
+  const mk = (name: string, body: string) =>
+    writeFileSync(path.join(c.root, "bin", name), `#!/bin/sh\necho "${name} $*" >> "${logFile}"\n${body}\n`, {
+      mode: 0o755,
+    });
+  mk("xcode-select", "echo /Applications/Xcode.app/Contents/Developer");
+  mk("xcodebuild", 'echo "You have not agreed to the Xcode license agreements." >&2; exit 69');
+  mk("xcrun", "exit 69");
+
+  const res = await appleToolchains({
+    env: c.env,
+    platform: "darwin",
+    home: c.root,
+    dirs: [],
+    apps: app,
+    teams: async () => ({ teams: [], account: "none" }),
+  });
+  expect(res).toMatchObject({ xcode: undefined, xcodeBlocked: "license" });
+  const lines = readFileSync(logFile, "utf8").trim().split("\n");
+  expect(lines.filter((l) => l.startsWith("xcode-select "))).toHaveLength(1);
+  expect(lines.filter((l) => l.startsWith("xcodebuild "))).toHaveLength(1);
+});
+
+test("cachedToolchains backs off Apple looks (60 s → 5 m → 15 m) once configured and unchanged, resetting on change", async () => {
+  expect(APPLE_LOOK_BACKOFF_MS).toEqual([60_000, 300_000, 900_000]);
+  const c = computer([]);
+  const file = path.join(c.root, "toolchains.json");
+  const ready: RunnerToolchains = {
+    git: "2.50.1",
+    xcode: "26.3",
+    xcodeSdk: "26.2",
+    appleTeam: "Demo Team (Personal Team)",
+    appleAccount: "team",
+  };
+  writeFileSync(file, JSON.stringify(ready));
+
+  const delays: number[] = [];
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const fakeTimer = { unref: () => {} } as unknown as ReturnType<typeof setTimeout>;
+  let appleData = {
+    xcode: "26.3",
+    xcodeSdk: "26.2",
+    appleTeam: "Demo Team (Personal Team)",
+    appleAccount: "team" as const,
+  };
+
+  try {
+    globalThis.setTimeout = ((_fn: () => void, ms?: number) => {
+      delays.push(ms ?? 0);
+      return fakeTimer;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = (() => {}) as typeof clearTimeout;
+
+    const cache = cachedToolchains(file, async () => ready, {
+      look: async () => appleData,
+      onChange: () => true,
+    });
+    await cache.look();
+    // Initial schedule starts at 60 s.
+    expect(delays.at(-1)).toBe(60_000);
+    // Unchanged & configured -> steps up 60 s → 5 m → 15 m and stays at 15 m.
+    await cache.lookApple();
+    expect(delays.at(-1)).toBe(300_000);
+    await cache.lookApple();
+    expect(delays.at(-1)).toBe(900_000);
+    await cache.lookApple();
+    expect(delays.at(-1)).toBe(900_000);
+
+    // Any change resets immediately back to 60 s.
+    appleData = { ...appleData, xcode: "26.4" };
+    await cache.lookApple();
+    expect(delays.at(-1)).toBe(60_000);
+    cache.stop();
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
 });

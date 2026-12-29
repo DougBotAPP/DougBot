@@ -10,19 +10,6 @@ import {
   isCalibrationArea,
   isCalibrationMode,
 } from "@dougbot/adapters/machine-protocol";
-import AREAS from "./calibrate/dados/areas.json" with { type: "text" };
-import CALIBRATION from "./calibrate/dados/calibracao.json" with { type: "text" };
-import REFERENCES from "./calibrate/dados/referencias.json" with { type: "text" };
-import PANEL from "./calibrate/modelo/painel.html" with { type: "text" };
-import APPLY_PY from "./calibrate/scripts/aplicar.py" with { type: "text" };
-import CALIBRATE_PY from "./calibrate/scripts/calibrar.py" with { type: "text" };
-import ESTIMATE_PY from "./calibrate/scripts/estimar.py" with { type: "text" };
-import GPU_M from "./calibrate/scripts/gpu_metal.m" with { type: "text" };
-import LOCAL_AI_PY from "./calibrate/scripts/ia_local.py" with { type: "text" };
-import MEASURE_PY from "./calibrate/scripts/medir.py" with { type: "text" };
-import CORE_C from "./calibrate/scripts/nucleo.c" with { type: "text" };
-import PANEL_PY from "./calibrate/scripts/painel.py" with { type: "text" };
-import RECOMMEND_PY from "./calibrate/scripts/recomendar.py" with { type: "text" };
 import { killTree, onProgramExit } from "./exec";
 import { type ChildProcess, spawn, spawnSync } from "./spawn";
 
@@ -35,23 +22,14 @@ import { type ChildProcess, spawn, spawnSync } from "./spawn";
  * what needs that, they only describe.
  */
 
-/** The files the scripts read, at the paths they read them from. */
-const FILES: Record<string, string> = {
-  "scripts/calibrar.py": CALIBRATE_PY,
-  "scripts/medir.py": MEASURE_PY,
-  "scripts/estimar.py": ESTIMATE_PY,
-  "scripts/recomendar.py": RECOMMEND_PY,
-  "scripts/ia_local.py": LOCAL_AI_PY,
-  "scripts/painel.py": PANEL_PY,
-  "scripts/aplicar.py": APPLY_PY,
-  "scripts/nucleo.c": CORE_C,
-  "scripts/gpu_metal.m": GPU_M,
-  "dados/areas.json": String(AREAS),
-  "dados/calibracao.json": String(CALIBRATION),
-  "dados/referencias.json": String(REFERENCES),
-  // Bun types an `.html` import as a page bundle; `type: "text"` makes it the file's text.
-  "modelo/painel.html": String(PANEL as unknown),
-};
+let calibrateFilesCache: Record<string, string> | null = null;
+/** The files the scripts read, loaded on demand so non-calibrating runners pay zero boot cost for them. */
+function defaultFiles(): Record<string, string> {
+  if (!calibrateFilesCache) {
+    calibrateFilesCache = (require("./calibrate-files") as typeof import("./calibrate-files")).CALIBRATE_FILES;
+  }
+  return calibrateFilesCache;
+}
 
 /** How long each length may run before it is stopped: twice its longest expected time, and some. */
 export const CALIBRATION_RUN_MS: Record<CalibrationMode, number> = {
@@ -61,7 +39,7 @@ export const CALIBRATION_RUN_MS: Record<CalibrationMode, number> = {
 };
 
 /** Writes the scripts under `root` (one folder per version of them) and answers that folder. */
-export function writeScripts(root: string, files: Record<string, string> = FILES): string {
+export function writeScripts(root: string, files: Record<string, string> = defaultFiles()): string {
   const hash = createHash("sha256");
   for (const [name, text] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b)))
     hash.update(name).update("\0").update(text).update("\0");

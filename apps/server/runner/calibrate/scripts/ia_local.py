@@ -21,6 +21,7 @@ Uso:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import glob
 import json
 import os
@@ -145,7 +146,100 @@ def tamanho_pasta(caminho):
 # ---------------------------------------------------------------------------
 # mlx-lm
 # ---------------------------------------------------------------------------
-def python_com_mlx(preferido=None):
+_SONDA_PY = (
+    "import importlib.metadata, importlib.util, json\n"
+    "spec_mlx = importlib.util.find_spec('mlx_lm')\n"
+    "mlx = spec_mlx is not None and spec_mlx.origin is not None\n"
+    "ver = None\n"
+    "if mlx:\n"
+    "    for dist in ('mlx-lm', 'mlx_lm'):\n"
+    "        try:\n"
+    "            ver = importlib.metadata.version(dist)\n"
+    "            break\n"
+    "        except Exception:\n"
+    "            pass\n"
+    "    if ver is None:\n"
+    "        try:\n"
+    "            import mlx_lm\n"
+    "            ver = getattr(mlx_lm, '__version__', '') or ''\n"
+    "        except Exception:\n"
+    "            mlx = False\n"
+    "spec_w = importlib.util.find_spec('mlx_whisper')\n"
+    "whisper = spec_w is not None and spec_w.origin is not None\n"
+    "print(json.dumps({'mlx': mlx, 'ver': ver, 'whisper': whisper}))\n"
+)
+
+
+def _dedupe_pythons(candidatos):
+    """Remove caminhos ausentes e duplicatas que apontam para o mesmo interpretador."""
+    vistos = set()
+    unicos = []
+    for py in candidatos:
+        if not py or not os.path.exists(py):
+            continue
+        try:
+            real = os.path.realpath(py)
+        except OSError:
+            real = py
+        if real in vistos:
+            continue
+        vistos.add(real)
+        unicos.append(py)
+    return unicos
+
+
+def _sondar_em_processo():
+    """Sonda mlx_lm e mlx_whisper no próprio interpretador sem abrir subprocesso."""
+    import importlib.metadata
+    import importlib.util
+    spec_mlx = importlib.util.find_spec("mlx_lm")
+    mlx = spec_mlx is not None and spec_mlx.origin is not None
+    ver = None
+    if mlx:
+        for dist in ("mlx-lm", "mlx_lm"):
+            try:
+                ver = importlib.metadata.version(dist)
+                break
+            except Exception:
+                pass
+        if ver is None:
+            # Sem metadata: deixa o subprocesso importar para não carregar MLX neste processo.
+            return None
+    spec_w = importlib.util.find_spec("mlx_whisper")
+    whisper = spec_w is not None and spec_w.origin is not None
+    return {"mlx": mlx, "ver": ver, "whisper": whisper}
+
+
+def _mesmo_interpretador(py):
+    if sys.flags.isolated or sys.flags.no_site or os.environ.get("PYTHONPATH"):
+        return False
+    try:
+        return os.path.realpath(py) == os.path.realpath(sys.executable)
+    except OSError:
+        return False
+
+
+def _sondar_python(py, timeout=60):
+    """Verifica mlx_lm (versão via metadata sem importar) e mlx_whisper em 1 subprocesso."""
+    if _mesmo_interpretador(py):
+        local = _sondar_em_processo()
+        if local is not None:
+            return local
+    try:
+        r = subprocess.run([py, "-c", _SONDA_PY],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        d = json.loads(r.stdout.decode("utf-8", "replace").strip())
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _candidatos_mlx(preferido=None):
     candidatos = [preferido, os.environ.get("CALIBRAR_MAC_PYTHON_MLX"), sys.executable,
                   shutil.which("python3")]
     gerador = shutil.which("mlx_lm.generate")
@@ -157,16 +251,14 @@ def python_com_mlx(preferido=None):
                 candidatos.insert(0, primeira[2:].split()[0])
         except OSError:
             pass
-    for py in candidatos:
-        if not py or not os.path.exists(py):
-            continue
-        try:
-            r = subprocess.run([py, "-c", "import mlx_lm; print(mlx_lm.__version__)"],
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-        if r.returncode == 0:
-            return py, r.stdout.decode().strip()
+    return candidatos
+
+
+def python_com_mlx(preferido=None):
+    for py in _dedupe_pythons(_candidatos_mlx(preferido)):
+        sonda = _sondar_python(py, timeout=60)
+        if sonda and sonda.get("mlx"):
+            return py, (sonda.get("ver") or "").strip()
     return None, None
 
 
@@ -278,7 +370,7 @@ TEXTO_FALADO = (
 )
 
 
-def python_com_whisper(preferido=None):
+def _candidatos_whisper(preferido=None):
     candidatos = [preferido, os.environ.get("CALIBRAR_MAC_PYTHON_WHISPER")]
     executavel = shutil.which("mlx_whisper")
     if executavel:
@@ -290,15 +382,13 @@ def python_com_whisper(preferido=None):
         except OSError:
             pass
     candidatos += [sys.executable, shutil.which("python3")]
-    for py in candidatos:
-        if not py or not os.path.exists(py):
-            continue
-        try:
-            r = subprocess.run([py, "-c", "import mlx_whisper"], stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=120)
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-        if r.returncode == 0:
+    return candidatos
+
+
+def python_com_whisper(preferido=None):
+    for py in _dedupe_pythons(_candidatos_whisper(preferido)):
+        sonda = _sondar_python(py, timeout=120)
+        if sonda and sonda.get("whisper"):
             return py
     return None
 
@@ -425,9 +515,43 @@ def medir_ollama(base, modelo, tokens_prompt=2000, tokens_saida=200, reps=3, tem
 # Entrada
 # ---------------------------------------------------------------------------
 def detectar(python=None, pasta_modelos=None):
-    py, versao = python_com_mlx(python)
-    base, lista_ollama = modelos_ollama()
-    py_fala = python_com_whisper()
+    cands_mlx = _dedupe_pythons(_candidatos_mlx(python))
+    cands_whisper = _dedupe_pythons(_candidatos_whisper())
+
+    def sondar_pythons():
+        cache = {}
+
+        def sondar(py):
+            try:
+                chave = os.path.realpath(py)
+            except OSError:
+                chave = py
+            if chave not in cache:
+                cache[chave] = _sondar_python(py, timeout=60)
+            return cache[chave]
+
+        py_mlx, versao = None, None
+        for py in cands_mlx:
+            s = sondar(py)
+            if s and s.get("mlx"):
+                py_mlx, versao = py, (s.get("ver") or "").strip()
+                break
+
+        py_fala = None
+        for py in cands_whisper:
+            s = sondar(py)
+            if s and s.get("whisper"):
+                py_fala = py
+                break
+
+        return py_mlx, versao, py_fala
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_ollama = pool.submit(modelos_ollama)
+        fut_py = pool.submit(sondar_pythons)
+        py, versao, py_fala = fut_py.result()
+        base, lista_ollama = fut_ollama.result()
+
     return {
         "mlx_lm": {"python": py, "versao": versao,
                    "modelos": modelos_mlx(pasta_modelos) if py else []},

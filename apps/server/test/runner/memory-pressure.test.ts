@@ -5,7 +5,10 @@ import {
   MEMORY_COOLDOWN_MS,
   MEMORY_CRITICAL_MIN_BYTES,
   MEMORY_LOW_MIN_BYTES,
+  MEMORY_POLL_BACKOFF_MS,
+  MEMORY_POLL_MS,
   MemoryPressureMonitor,
+  memoryLowFloor,
   memoryPressureLevel,
   parseLinuxMemory,
 } from "../../runner/memory-pressure";
@@ -161,4 +164,66 @@ test("macOS async vm_stat populates O(1) cache without blocking; Windows stays a
   expect(win.effectiveMemAvailable()).toBeNull();
   expect(await win.sampleNow()).toBeNull();
   expect(win.level).toBe("ok");
+});
+
+test("adaptive backoff steps 5 s → 15 s → 30 s → 60 s with >= 2x lowFloor headroom and snaps to 5 s on dip", async () => {
+  expect(MEMORY_POLL_BACKOFF_MS).toEqual([5_000, 15_000, 30_000, 60_000]);
+  // 8 GiB Mac: lowFloor = max(768 MiB, 12% of 8 GiB = 983 MiB) = 983 MiB; 2x lowFloor = 1966 MiB.
+  const total = 8 * GIB;
+  expect(memoryLowFloor(total)).toBe(Math.round(total * 0.12));
+  let vmOut = vmStatText(4000, 500, 0); // 4500 MiB >> 2x lowFloor -> plenty of headroom
+
+  const mon = new MemoryPressureMonitor({
+    platform: "darwin",
+    totalMem: () => total,
+    vmStat: async () => vmOut,
+  });
+  monitors.push(mon);
+
+  expect(mon.pollIntervalMs).toBe(5_000);
+  await mon.sampleNow();
+  expect(mon.pollIntervalMs).toBe(15_000);
+  await mon.sampleNow();
+  expect(mon.pollIntervalMs).toBe(30_000);
+  await mon.sampleNow();
+  expect(mon.pollIntervalMs).toBe(60_000);
+  await mon.sampleNow();
+  expect(mon.pollIntervalMs).toBe(60_000);
+
+  // Dip below 2x lowFloor (still level "ok", e.g. 1500 MiB < 1966 MiB) snaps immediately back to 5 s!
+  vmOut = vmStatText(1500, 0, 0);
+  const dipped = await mon.sampleNow();
+  expect(dipped?.level).toBe("ok");
+  expect(mon.pollIntervalMs).toBe(MEMORY_POLL_MS);
+
+  // Explicit pollMs disables adaptive backoff and stays pinned.
+  const fixed = new MemoryPressureMonitor({
+    platform: "darwin",
+    pollMs: 1_234,
+    totalMem: () => total,
+    vmStat: async () => vmStatText(4000, 500, 0),
+  });
+  monitors.push(fixed);
+  await fixed.sampleNow();
+  await fixed.sampleNow();
+  expect(fixed.pollIntervalMs).toBe(1_234);
+});
+
+test("Linux sampler skips reading memory.current and memory.stat when memory.max is missing or unlimited", async () => {
+  const dir = tempDir("mem-skip-");
+  dirs.push(dir);
+  const meminfoFile = path.join(dir, "meminfo");
+  const cgroupDir = path.join(dir, "agents.slice");
+  mkdirSync(cgroupDir, { recursive: true });
+  writeFileSync(meminfoFile, meminfoText(16 * 1024, 10 * 1024));
+  writeFileSync(path.join(cgroupDir, "memory.max"), "max\n");
+  // Place directories at memory.current / memory.stat — reading them would fail if attempted,
+  // yet unlimited memory.max must short-circuit cleanly without needing them.
+  mkdirSync(path.join(cgroupDir, "memory.current"));
+  mkdirSync(path.join(cgroupDir, "memory.stat"));
+
+  const mon = new MemoryPressureMonitor({ platform: "linux", meminfoFile, cgroupDir });
+  monitors.push(mon);
+  expect(mon.effectiveMemAvailable()).toBe(10 * GIB);
+  expect((await mon.sampleNow())?.availableBytes).toBe(10 * GIB);
 });

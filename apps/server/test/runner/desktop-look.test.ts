@@ -1115,3 +1115,17 @@ test.if(posix)(
     expect(readFileSync(marker, "utf8")).toBe(`${lookId(home, look())}\n`);
   },
 );
+
+test("importing desktop-look stays lightweight: wallpaper avatar kit and PNG assets stay lazy until lookFiles runs", () => {
+  const lookModule = path.join(import.meta.dir, "..", "..", "runner", "desktop-look.ts");
+  const script = `
+    await import(${JSON.stringify(lookModule)});
+    const loaded = Object.keys(require.cache);
+    const hasWallpaper = loaded.some((k) => k.includes("desktop-wallpaper") || k.includes("dougbot-avatares"));
+    const hasAssets = loaded.some((k) => k.includes("desktop-look-assets"));
+    console.log(JSON.stringify({ hasWallpaper, hasAssets }));
+  `;
+  const run = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 10_000 });
+  expect(run.status).toBe(0);
+  expect(JSON.parse(run.stdout.trim())).toEqual({ hasWallpaper: false, hasAssets: false });
+});
