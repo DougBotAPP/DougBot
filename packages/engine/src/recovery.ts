@@ -10,7 +10,7 @@ import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
 import { getMessage, insertMessage, messageView } from "./messages";
-import { enqueue } from "./outbox";
+import { type EnqueueInput, enqueue, enqueueMany } from "./outbox";
 import { closeRoutineRun } from "./routine-ledger";
 import { releaseInbox } from "./run-inbox";
 import { type RunPlanItem, runPlanFromStep } from "./run-plan";
@@ -139,8 +139,9 @@ export async function recoverStaleRuns(
       ),
     )
     .limit(100);
+  const requeueJobs: EnqueueInput[] = [];
   for (const run of lost) {
-    await enqueue(db, {
+    requeueJobs.push({
       orgId: run.orgId,
       kind: "agent_run.execute",
       payload: { runId: run.id },
@@ -169,7 +170,7 @@ export async function recoverStaleRuns(
     )
     .limit(100);
   for (const run of overdue) {
-    await enqueue(db, {
+    requeueJobs.push({
       orgId: run.orgId,
       kind: "agent_run.execute",
       payload: { runId: run.id, wait: run.waitId },
@@ -178,6 +179,7 @@ export async function recoverStaleRuns(
     });
     out.requeued.push(run.id);
   }
+  if (requeueJobs.length > 0) await enqueueMany(db, requeueJobs);
   return out;
 }
 

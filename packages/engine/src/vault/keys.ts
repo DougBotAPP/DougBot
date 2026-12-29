@@ -4,7 +4,7 @@
  * in the scope is left as it is unless the person asked to replace it, and then only its value changes: its access
  * and its note stay. Values are sealed before the transaction and appear in no audit row, use, event or error.
  */
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ConflictError, ValidationError } from "../errors";
@@ -19,7 +19,7 @@ import {
   teamNeedsPermission,
   vaultViewer,
 } from "./items";
-import { sealItemValue } from "./seal";
+import { type SealedItemColumns, sealItemValue } from "./seal";
 import {
   VAULT_LIMITS,
   type VaultDeps,
@@ -67,14 +67,14 @@ export async function importVaultKeys(
 
   const now = vaultNow(deps);
   const added: (typeof vaultItems.$inferInsert)[] = [];
-  const replaced: { item: ItemRow; set: Partial<typeof vaultItems.$inferInsert> }[] = [];
+  const replaced: { item: ItemRow; sealed: SealedItemColumns; keyHint: string | null }[] = [];
   let skipped = 0;
   for (const [keyName, { secret, replace }] of wanted) {
     const item = saved.get(keyName);
     if (item && !replace) skipped++;
     else if (item) {
       const sealed = await sealItemValue(deps, item, item.secretVersion + 1, secret);
-      replaced.push({ item, set: { ...sealed, keyHint: keyHintOf(secret), previousSecrets: [], updatedAt: now } });
+      replaced.push({ item, sealed, keyHint: keyHintOf(secret) });
     } else {
       const id = Bun.randomUUIDv7();
       added.push({
@@ -99,19 +99,40 @@ export async function importVaultKeys(
   await assertRoom(db, orgId, added.length);
   await db.transaction(async (tx) => {
     if (added.length > 0) await tx.insert(vaultItems).values(added);
-    for (const { item, set } of replaced) {
-      const [done] = await tx
-        .update(vaultItems)
-        .set(set)
-        .where(
-          and(
-            eq(vaultItems.orgId, orgId),
-            eq(vaultItems.id, item.id),
-            eq(vaultItems.secretVersion, item.secretVersion),
-          ),
-        )
-        .returning({ id: vaultItems.id });
-      if (!done) throw new ConflictError("Some keys changed meanwhile. Import again.", "vault.changed_meanwhile");
+    for (let i = 0; i < replaced.length; i += 500) {
+      const chunk = replaced.slice(i, i + 500).map(({ item, sealed, keyHint }) => ({
+        id: item.id,
+        expected_ver: item.secretVersion,
+        secret_ciphertext: sealed.secretCiphertext,
+        wrapped_data_key: sealed.wrappedDataKey,
+        kek_id: sealed.kekId,
+        secret_version: sealed.secretVersion,
+        key_hint: keyHint,
+      }));
+      const done = rowsOf<{ id: string }>(
+        await tx.execute(sql`update ${vaultItems} as vi
+          set secret_ciphertext = v.secret_ciphertext,
+              wrapped_data_key = v.wrapped_data_key,
+              kek_id = v.kek_id,
+              secret_version = v.secret_version,
+              key_hint = v.key_hint,
+              previous_secrets = '[]'::jsonb,
+              updated_at = ${now.toISOString()}::timestamptz
+          from jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) as v(
+            id uuid,
+            expected_ver integer,
+            secret_ciphertext text,
+            wrapped_data_key text,
+            kek_id text,
+            secret_version integer,
+            key_hint text
+          )
+          where vi.org_id = ${orgId}::uuid and vi.id = v.id and vi.secret_version = v.expected_ver
+          returning vi.id`),
+      );
+      if (done.length !== chunk.length) {
+        throw new ConflictError("Some keys changed meanwhile. Import again.", "vault.changed_meanwhile");
+      }
     }
     await tx
       .insert(vaultUses)

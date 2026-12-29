@@ -176,6 +176,8 @@ export const auditLog = pgTable(
     index().on(t.orgId, t.actorType, t.actorId, t.id),
     uniqueIndex("audit_log_org_seq").on(t.orgId, t.seq),
     index("audit_log_operation").on(t.orgId, t.operationId),
+    // Boot-time lookup of `audit.annotated` rows without scanning the whole audit log.
+    index("audit_log_annotated_org_idx").on(t.orgId).where(sql`${t.action} = 'audit.annotated'`),
   ],
 );
 

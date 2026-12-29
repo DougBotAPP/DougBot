@@ -2,8 +2,8 @@ import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, asc, count, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { isIdHandle } from "@dougbot/ui/names";
 import { createAgent, freeHandle, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "../agents";
-import { editsAgent, isPlaybook, seesAgentDetails } from "../audience";
-import { recordAudit } from "../audit";
+import { ACCESS_COLUMNS, editsAgent, isPlaybook, seesAgentDetails } from "../audience";
+import { recordAudit, recordAuditBatch } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { type ContextItem, insertContextItem, looksLikeSecret } from "../context/items";
@@ -1231,14 +1231,25 @@ export async function importMarketplaceSkill(
   const targetIds = [...new Set(input.agentIds ?? [])];
 
   // Validate every requested target agent up front so partial writes never occur.
-  for (const agentId of targetIds) {
-    const [agent] = await db
-      .select()
+  if (targetIds.length > 0) {
+    const foundAgents = await db
+      .select({ id: agents.id, ...ACCESS_COLUMNS })
       .from(agents)
-      .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId), isNull(agents.deletedAt), isNull(agents.archivedAt)));
-    if (!agent) throw new NotFoundError("Agent not found");
-    if (!editsAgent(agent, actorId, membership)) {
-      throw new ForbiddenError("Only who can edit the agent changes its skills");
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          inArray(agents.id, targetIds),
+          isNull(agents.deletedAt),
+          isNull(agents.archivedAt),
+        ),
+      );
+    const byId = new Map(foundAgents.map((a) => [a.id, a]));
+    for (const agentId of targetIds) {
+      const agent = byId.get(agentId);
+      if (!agent) throw new NotFoundError("Agent not found");
+      if (!editsAgent(agent, actorId, membership)) {
+        throw new ForbiddenError("Only who can edit the agent changes its skills");
+      }
     }
   }
 
@@ -1344,31 +1355,42 @@ export async function importMarketplaceSkill(
   const assignedAgentIds: string[] = [];
   const alreadyAssignedAgentIds: string[] = [];
 
-  for (const agentId of targetIds) {
-    const [current] = created
-      ? []
-      : await db
-          .select({ enabled: agentSkills.enabled })
-          .from(agentSkills)
-          .where(and(eq(agentSkills.agentId, agentId), eq(agentSkills.skillId, detail.id)));
-
-    if (!created && current?.enabled === true) {
-      alreadyAssignedAgentIds.push(agentId);
-      continue;
+  if (targetIds.length > 0) {
+    const alreadyEnabled = new Set<string>();
+    if (!created) {
+      const existing = await db
+        .select({ agentId: agentSkills.agentId })
+        .from(agentSkills)
+        .where(
+          and(
+            eq(agentSkills.skillId, detail.id),
+            inArray(agentSkills.agentId, targetIds),
+            eq(agentSkills.enabled, true),
+          ),
+        );
+      for (const row of existing) alreadyEnabled.add(row.agentId);
     }
-
-    await db
-      .insert(agentSkills)
-      .values({ orgId, agentId, skillId: detail.id, enabled: true })
-      .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
-    assignedAgentIds.push(agentId);
-    await recordAudit(db, {
-      orgId,
-      ...actingFor(actorId),
-      action: "agent.skills_changed",
-      target: { type: "agent", id: agentId },
-      details: { skills: [{ skillId: detail.id, enabled: true }], via: "marketplace", itemId: item.itemId },
-    });
+    for (const agentId of targetIds) {
+      if (alreadyEnabled.has(agentId)) alreadyAssignedAgentIds.push(agentId);
+      else assignedAgentIds.push(agentId);
+    }
+    if (assignedAgentIds.length > 0) {
+      await db
+        .insert(agentSkills)
+        .values(assignedAgentIds.map((agentId) => ({ orgId, agentId, skillId: detail.id, enabled: true })))
+        .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
+      const actor = actingFor(actorId);
+      await recordAuditBatch(
+        db,
+        orgId,
+        assignedAgentIds.map((agentId) => ({
+          ...actor,
+          action: "agent.skills_changed",
+          target: { type: "agent", id: agentId },
+          details: { skills: [{ skillId: detail.id, enabled: true }], via: "marketplace", itemId: item.itemId },
+        })),
+      );
+    }
   }
 
   const [install] = await db

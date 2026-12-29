@@ -20,6 +20,7 @@ import {
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { UUID } from "../authority";
+import { pMap } from "../concurrency";
 import { SealedValueError } from "../crypto";
 import { ConflictError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
@@ -429,7 +430,8 @@ export async function releaseVaultKeys(
   }
   const person = await vaultPersonOfRun(deps.db, run);
   const state = await keysNamed(deps.db, run.orgId, wanted);
-  const out: { name: string; value: string; itemId: string }[] = [];
+  // Resolve and validate metadata synchronously before fetching values so refusals stay deterministic.
+  const resolved: { name: string; item: ItemRow; connection: ConnectionRow | undefined; source: string }[] = [];
   for (const name of wanted) {
     const keys = state.items.filter((item) => item.keyName === name);
     const access = (item: ItemRow) =>
@@ -452,9 +454,13 @@ export async function releaseVaultKeys(
     }
     const connection = connectionOf(state, item);
     const source = connection ? sourceNameOf(deps.sources, connection.kind) : "the Vault";
-    out.push({ name, value: await valueForRun(deps, item, connection, source), itemId: item.id });
+    resolved.push({ name, item, connection, source });
   }
-  return out;
+  return pMap(resolved, 6, async ({ name, item, connection, source }) => ({
+    name,
+    value: await valueForRun(deps, item, connection, source),
+    itemId: item.id,
+  }));
 }
 
 /** The agent's audit line for an item it changed. */

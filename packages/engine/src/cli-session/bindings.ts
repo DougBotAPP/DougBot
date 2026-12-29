@@ -1,5 +1,5 @@
 import { and, desc, type Executor, eq, gt, inArray, lt, ne, or, schema, sql } from "@dougbot/db";
-import { queueReviewIfDue } from "./review";
+import { queueReviewsIfDue } from "./review";
 
 export type AgentCliSession = typeof schema.agentCliSessions.$inferSelect;
 
@@ -298,6 +298,6 @@ export async function unloadIdleSessions(db: Executor, now = new Date(), idleMs 
     .where(and(eq(agentCliSessions.state, "live"), lt(agentCliSessions.lastTurnAt, new Date(now.getTime() - idleMs))))
     .returning();
   // Gone idle: a review of what it did, when it did enough (§6).
-  for (const row of rows) await queueReviewIfDue(db, row, true);
+  await queueReviewsIfDue(db, rows, true);
   return rows;
 }

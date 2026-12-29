@@ -1,6 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import { TtlCache } from "../cache";
+import { pMap } from "../concurrency";
 import { bodyOf } from "./http";
 import {
   BLOCK_ROWS,
@@ -134,13 +135,20 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
       const at = state.offsets[first] as number;
       const end = state.offsets[last + 1] as number;
       const bytes = await get(`${rel}/${uf}.bin`, signal, end - at, [at, end - 1]);
-      for (let b = first; b <= last; b++) {
-        const start = (state.offsets[b] as number) - at;
-        const block = await unzip(bytes.subarray(start, (state.offsets[b + 1] as number) - at), {
-          maxOutputLength: BLOCK_BYTES.whole,
-        });
-        const read = JSON.parse(block.toString("utf8")) as IndexRow[];
-        if (!Array.isArray(read) || read.length > BLOCK_ROWS) throw new Error("a block that isn't one");
+      const missing: number[] = [];
+      for (let b = first; b <= last; b++) if (!held.has(b)) missing.push(b);
+      const decoded = await Promise.all(
+        missing.map(async (b) => {
+          const start = (state.offsets[b] as number) - at;
+          const block = await unzip(bytes.subarray(start, (state.offsets[b + 1] as number) - at), {
+            maxOutputLength: BLOCK_BYTES.whole,
+          });
+          const read = JSON.parse(block.toString("utf8")) as IndexRow[];
+          if (!Array.isArray(read) || read.length > BLOCK_ROWS) throw new Error("a block that isn't one");
+          return [b, read] as const;
+        }),
+      );
+      for (const [b, read] of decoded) {
         held.set(b, read);
         if (last - first < 12) blocks.set(key(b), read);
       }
@@ -172,14 +180,15 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
         const [start, ...groups] = city;
         let at = start;
         let total = 0;
-        const lists: IndexRow[][] = [];
+        const ranges: [number, number][] = [];
         for (const [cnae, count, keep] of groups) {
           if (q.activities.includes(cnae)) {
             total += count;
-            lists.push(await rows(rel.release, q.uf, state, at, at + keep, signal));
+            ranges.push([at, at + keep]);
           }
           at += keep;
         }
+        const lists = await pMap(ranges, 6, ([a, b]) => rows(rel.release, q.uf, state, a, b, signal));
         const district = plain(q.district ?? "");
         const wanted = (r: IndexRow) =>
           (!district || plain(r[4]).includes(district)) && (!q.openedAfter || r[2] >= q.openedAfter * 100);
@@ -212,9 +221,10 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
         }
         const whole = !at.activities?.length;
         if (whole && from - start > NAME_ROWS_MAX) return [];
+        const slices = whole ? [[start, from] as [number, number]] : parts;
+        const lists = await pMap(slices, 6, ([a, b]) => rows(rel.release, at.uf, state, a, b, signal));
         const out: IndexedCompany[] = [];
-        for (const [a, b] of whole ? [[start, from] as [number, number]] : parts)
-          for (const r of await rows(rel.release, at.uf, state, a, b, signal)) if (match(r)) out.push(companyOf(r));
+        for (const list of lists) for (const r of list) if (match(r)) out.push(companyOf(r));
         // The closest name first: the fewest words besides the ones asked.
         return out.sort((x, y) => x.name.length - y.name.length).slice(0, 10);
       }, signal),

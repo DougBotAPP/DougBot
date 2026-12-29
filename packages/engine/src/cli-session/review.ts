@@ -1,7 +1,7 @@
 import { and, asc, desc, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import { LEARN_JOB } from "../context/learn";
 import { memoryReviewSettingsOf } from "../context/memory-review";
-import { enqueue } from "../outbox";
+import { type EnqueueInput, enqueue, enqueueMany } from "../outbox";
 import type { AgentCliSession } from "./bindings";
 
 /**
@@ -24,15 +24,22 @@ type Pace = Pick<AgentCliSession, "id" | "orgId" | "turns" | "reviewedTurns">;
 export const reviewDue = (b: Pace, idle: boolean) =>
   b.turns - b.reviewedTurns >= (idle ? REVIEW_IDLE_TURNS : REVIEW_EVERY_TURNS);
 
+const reviewJob = (b: Pace): EnqueueInput => ({
+  orgId: b.orgId,
+  kind: CLI_REVIEW_JOB,
+  payload: { bindingId: b.id },
+  dedupeKey: `${CLI_REVIEW_JOB}:${b.id}:${b.turns}`,
+});
+
 /** Queues the session's review when it is due (once per turn count). */
 export async function queueReviewIfDue(db: Executor, b: Pace, idle: boolean): Promise<boolean> {
   if (!reviewDue(b, idle)) return false;
-  return enqueue(db, {
-    orgId: b.orgId,
-    kind: CLI_REVIEW_JOB,
-    payload: { bindingId: b.id },
-    dedupeKey: `${CLI_REVIEW_JOB}:${b.id}:${b.turns}`,
-  });
+  return enqueue(db, reviewJob(b));
+}
+
+/** Queues reviews for every due session in one bulk insert (once per turn count). */
+export function queueReviewsIfDue(db: Executor, bindings: readonly Pace[], idle: boolean): Promise<number> {
+  return enqueueMany(db, bindings.filter((b) => reviewDue(b, idle)).map(reviewJob));
 }
 
 /** The job: the learning of the session's latest finished runs, queued; its turns marked reviewed. */
@@ -65,16 +72,15 @@ export async function reviewCliSession(db: Executor, input: { orgId: string; bin
     )
     .orderBy(desc(agentRuns.createdAt))
     .limit(REVIEW_RUNS);
-  let queued = 0;
-  for (const r of runs) {
-    const added = await enqueue(db, {
+  const queued = await enqueueMany(
+    db,
+    runs.map((r) => ({
       orgId: b.orgId,
       kind: LEARN_JOB,
       payload: { runId: r.id, signal: "code" },
       dedupeKey: `${LEARN_JOB}:${r.id}`,
-    });
-    if (added) queued++;
-  }
+    })),
+  );
   await db
     .update(agentCliSessions)
     .set({ reviewedTurns: b.turns })

@@ -156,11 +156,16 @@ async function buildVisibilityContext(
 
   const specialIds = channelRows.filter((c) => c.kind === "task" || c.kind === "file").map((c) => c.id);
   const specialChannelReadable = new Map<string, boolean>();
-  for (const chId of specialIds) {
-    const [res] = rowsOf<{ ok: boolean | string }>(
-      await deps.db.execute(sql`select ${channelReaderSql(sql`${chId}::uuid`, sql`${userId}::text`)} as ok`),
+  if (specialIds.length > 0) {
+    const res = rowsOf<{ id: string; ok: boolean | string }>(
+      await deps.db.execute(sql`select c.id, ${channelReaderSql(sql`c.id`, sql`${userId}::text`)} as ok
+        from ${channels} c
+        where c.org_id = ${orgId}::uuid and c.id = any(array[${sql.join(
+          specialIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}]::uuid[])`),
     );
-    specialChannelReadable.set(chId, res?.ok === true || String(res?.ok) === "t");
+    for (const r of res) specialChannelReadable.set(r.id, r.ok === true || String(r.ok) === "t");
   }
 
   return {
