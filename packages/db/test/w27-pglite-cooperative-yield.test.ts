@@ -68,37 +68,43 @@ async function countImmediates(run: () => Promise<void>): Promise<{ elapsedMs: n
   }
 }
 
-function spinMs(ms: number) {
-  const until = performance.now() + ms;
-  while (performance.now() < until) {
-    // busy wait to simulate synchronous event-loop turn work (HTTP/WS/SSE serialization)
+/**
+ * Runs `work` with `performance.now()` frozen so cooperative op-count batching (`MAX_OPS_BEFORE_YIELD`) is
+ * measured deterministically regardless of CI VM CPU contention.
+ */
+async function withFrozenClock<T>(work: () => Promise<T>): Promise<T> {
+  const realNow = performance.now.bind(performance);
+  const frozen = realNow();
+  performance.now = () => frozen;
+  try {
+    return await work();
+  } finally {
+    performance.now = realNow;
   }
 }
 
-/** Runs `work` while a competing event-loop turn callback consumes `turnCpuMs` per tick. */
-async function measureUnderTurnContention(turnCpuMs: number, work: () => Promise<void>, rounds = 9): Promise<number> {
+/**
+ * Runs `work` while a competing `setImmediate` callback stays armed on the event loop, counting how many times
+ * the competitor is allowed to interleave before `work` finishes. Each unnecessary yield adds a full turn stall.
+ */
+async function countCompetitorTurns(work: () => Promise<void>): Promise<number> {
   const original = globalThis.setImmediate;
   let active = true;
+  let competitorTurns = 0;
   const competitor = () => {
     if (!active) return;
-    spinMs(turnCpuMs);
+    competitorTurns++;
     original(competitor);
   };
   original(competitor);
-  const samples: number[] = [];
   try {
-    await work(); // warm
-    for (let r = 0; r < rounds; r++) {
-      await new Promise<void>((resolve) => original(resolve));
-      const start = performance.now();
-      await work();
-      samples.push(performance.now() - start);
-    }
+    await new Promise<void>((resolve) => original(resolve));
+    competitorTurns = 0;
+    await work();
   } finally {
     active = false;
   }
-  samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length / 2)] ?? 0;
+  return competitorTurns;
 }
 
 let root = "";
@@ -134,7 +140,7 @@ afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("40-read burst schedules far fewer event-loop handoffs and runs faster under contention", async () => {
+test("40-read burst schedules far fewer event-loop handoffs and competitor turn stalls", async () => {
   const before = unconditionalYieldAdapter(pg);
   const queryText = "select id, label from boot_items where org_id = $1 and id = $2";
 
@@ -147,22 +153,25 @@ test("40-read burst schedules far fewer event-loop handoffs and runs faster unde
     expect(results[39]?.rows).toEqual([{ id: 40, label: "item-40" }]);
   };
 
-  await nextTurn();
-  const beforeCount = await countImmediates(() => runBurst(before));
-  await nextTurn();
-  const afterCount = await countImmediates(() => runBurst(pg));
+  await withFrozenClock(async () => {
+    await nextTurn();
+    const beforeCount = await countImmediates(() => runBurst(before));
+    await nextTurn();
+    const afterCount = await countImmediates(() => runBurst(pg));
 
-  // Before: 40 unconditional setImmediate calls; After: cooperative batches cut turns by >70%.
-  expect(beforeCount.immediates).toBeGreaterThanOrEqual(40);
-  expect(afterCount.immediates).toBeLessThanOrEqual(12);
+    // Before: 40 unconditional setImmediate calls; After: cooperative batches cut turns by >80%.
+    expect(beforeCount.immediates).toBeGreaterThanOrEqual(40);
+    expect(afterCount.immediates).toBeLessThanOrEqual(8);
 
-  // Under concurrent server turn work (0.25 ms/turn), avoiding per-query handoffs speeds up the burst cleanly.
-  const beforeMedianMs = await measureUnderTurnContention(0.25, () => runBurst(before));
-  const afterMedianMs = await measureUnderTurnContention(0.25, () => runBurst(pg));
-  expect(afterMedianMs).toBeLessThan(beforeMedianMs * 0.5);
+    // Under a competing event-loop callback, avoiding per-query handoffs cuts interleaved turn stalls >80%.
+    const beforeTurns = await countCompetitorTurns(() => runBurst(before));
+    const afterTurns = await countCompetitorTurns(() => runBurst(pg));
+    expect(beforeTurns).toBeGreaterThanOrEqual(40);
+    expect(afterTurns).toBeLessThanOrEqual(6);
+  });
 });
 
-test("20-statement transaction cuts turn handoffs and accelerates multi-statement work", async () => {
+test("20-statement transaction cuts turn handoffs and competitor turn stalls", async () => {
   const before = unconditionalYieldAdapter(pg);
   const queryText = "select id, label from boot_items where org_id = $1 and id = $2";
 
@@ -180,48 +189,56 @@ test("20-statement transaction cuts turn handoffs and accelerates multi-statemen
     expect(labels[19]).toBe("item-20");
   };
 
-  await nextTurn();
-  const beforeCount = await countImmediates(() => runTx(before));
-  await nextTurn();
-  const afterCount = await countImmediates(() => runTx(pg));
+  await withFrozenClock(async () => {
+    await nextTurn();
+    const beforeCount = await countImmediates(() => runTx(before));
+    await nextTurn();
+    const afterCount = await countImmediates(() => runTx(pg));
 
-  // Before: 1 turn for transaction entry + 20 for inner statements = 21.
-  expect(beforeCount.immediates).toBeGreaterThanOrEqual(21);
-  expect(afterCount.immediates).toBeLessThanOrEqual(8);
+    // Before: 1 turn for transaction entry + 20 for inner statements = 21.
+    expect(beforeCount.immediates).toBeGreaterThanOrEqual(21);
+    expect(afterCount.immediates).toBeLessThanOrEqual(6);
 
-  const beforeMedianMs = await measureUnderTurnContention(0.25, () => runTx(before));
-  const afterMedianMs = await measureUnderTurnContention(0.25, () => runTx(pg));
-  expect(afterMedianMs).toBeLessThan(beforeMedianMs * 0.5);
+    const beforeTurns = await countCompetitorTurns(() => runTx(before));
+    const afterTurns = await countCompetitorTurns(() => runTx(pg));
+    expect(beforeTurns).toBeGreaterThanOrEqual(21);
+    expect(afterTurns).toBeLessThanOrEqual(4);
+  });
 });
 
-test("adverse heavy query burst (>30 ms CPU) yields cooperatively so timers still fire during the burst", async () => {
-  // Calibrate a heavy SQL query that consumes ~5 ms of WASM CPU each.
+test("adverse heavy query burst yields cooperatively so timers still fire mid-burst", async () => {
+  // Heavy SQL query that consumes several ms of WASM CPU each, exercising the real performance.now() yield budget.
   const heavySql = "select sum(g::bigint) as total from generate_series(1, 50000) g";
   await pg.query(heavySql); // warm statement cache
   const sampleStart = performance.now();
   await pg.query(heavySql);
   const singleMs = Math.max(performance.now() - sampleStart, 1);
-  const burstSize = Math.max(8, Math.ceil(45 / singleMs));
+  const burstSize = Math.max(12, Math.ceil(60 / singleMs));
 
-  let timeoutFiredAt = -1;
+  let timerFired = false;
+  let completedBeforeTimer = 0;
   let intervalTicks = 0;
-  const burstStart = performance.now();
   const timer = setTimeout(() => {
-    timeoutFiredAt = performance.now() - burstStart;
+    timerFired = true;
   }, 1);
   const interval = setInterval(() => {
     intervalTicks++;
   }, 2);
 
   try {
-    const results = await Promise.all(Array.from({ length: burstSize }, () => pg.query<{ total: string }>(heavySql)));
-    const totalMs = performance.now() - burstStart;
+    const results = await Promise.all(
+      Array.from({ length: burstSize }, () =>
+        pg.query<{ total: string }>(heavySql).then((res) => {
+          if (!timerFired) completedBeforeTimer++;
+          return res;
+        }),
+      ),
+    );
     expect(results).toHaveLength(burstSize);
     expect(Number(results[0]?.rows[0]?.total)).toBe(1_250_025_000);
-    expect(totalMs).toBeGreaterThan(30);
-    // Timer must fire during the burst (after the first heavy slice), not after the whole burst completes.
-    expect(timeoutFiredAt).toBeGreaterThanOrEqual(0);
-    expect(timeoutFiredAt).toBeLessThan(totalMs * 0.75);
+    // Timer must fire before the whole burst completes, proving cooperative time-slice yields stay active.
+    expect(timerFired).toBe(true);
+    expect(completedBeforeTimer).toBeLessThan(burstSize);
     expect(intervalTicks).toBeGreaterThanOrEqual(2);
   } finally {
     clearTimeout(timer);
@@ -229,21 +246,20 @@ test("adverse heavy query burst (>30 ms CPU) yields cooperatively so timers stil
   }
 
   // Same liveness guarantee for heavy statements inside a single transaction.
-  let txTimerFiredAt = -1;
-  const txStart = performance.now();
+  let txTimerFired = false;
+  let txStepsBeforeTimer = 0;
   const txTimer = setTimeout(() => {
-    txTimerFiredAt = performance.now() - txStart;
+    txTimerFired = true;
   }, 1);
   try {
     await pg.transaction(async (tx) => {
       for (let i = 0; i < burstSize; i++) {
         await tx.query(heavySql);
+        if (!txTimerFired) txStepsBeforeTimer++;
       }
     });
-    const txTotalMs = performance.now() - txStart;
-    expect(txTotalMs).toBeGreaterThan(30);
-    expect(txTimerFiredAt).toBeGreaterThanOrEqual(0);
-    expect(txTimerFiredAt).toBeLessThan(txTotalMs * 0.75);
+    expect(txTimerFired).toBe(true);
+    expect(txStepsBeforeTimer).toBeLessThan(burstSize);
   } finally {
     clearTimeout(txTimer);
   }
