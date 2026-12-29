@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 RATE = 16_000
@@ -32,6 +33,8 @@ MAX_BODY = 25 * 1024 * 1024 + 64 * 1024
 # Parakeet TDT 0.6B v3's languages, as Whisper names them.
 PARAKEET = frozenset("bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk".split())
 MODELS = "/models"
+# Micro-batch size for multi-chunk Parakeet transcription (falls back gracefully to single-item calls).
+SPEECH_BATCH = max(1, int(os.environ.get("SPEECH_BATCH") or "4"))
 
 
 def env(name, default, kind=int):
@@ -56,20 +59,43 @@ def form_fields(content_type, body):
     return fields
 
 
+def is_streamable(audio):
+    """Formats ffmpeg decodes sequentially from stdin without seeking (Ogg, WebM/Matroska, FLAC, WAV)."""
+    head = bytes(audio[:12])
+    if len(head) < 4:
+        return False
+    if head[:4] in (b"OggS", b"\x1aE\xdf\xa3", b"fLaC"):
+        return True
+    return len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WAVE"
+
+
+def _ffmpeg_decode(src, data=None):
+    command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1", "-i", src, "-map", "0:a:0"]
+    command += ["-t", str(MAX_SECONDS + 1), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "pipe:1"]
+    try:
+        return subprocess.run(command, input=data, capture_output=True, timeout=60, check=False)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def decode(audio):
-    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. From a file, not a pipe: an MP4 may
-    keep its index at the end."""
+    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. Streamable formats go over pipe:0
+    with no tempfile; MP4/M4A (whose index may sit at the end) or any failed pipe decode falls back to a tempfile."""
     import numpy as np
+
+    if is_streamable(audio):
+        run = _ffmpeg_decode("pipe:0", data=audio)
+        if run is None:
+            return None
+        if run.returncode == 0 and run.stdout:
+            return np.frombuffer(run.stdout, np.float32).copy()
 
     with tempfile.NamedTemporaryFile() as file:
         file.write(audio)
         file.flush()
-        command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1", "-i", file.name, "-map", "0:a:0"]
-        command += ["-t", str(MAX_SECONDS + 1), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "pipe:1"]
-        try:
-            run = subprocess.run(command, capture_output=True, timeout=60, check=False)
-        except subprocess.TimeoutExpired:
-            return None
+        run = _ffmpeg_decode(file.name)
+    if run is None:
+        return None
     return np.frombuffer(run.stdout, np.float32).copy() if run.returncode == 0 and run.stdout else None
 
 
@@ -96,31 +122,52 @@ class Models:
         import onnxruntime as rt
         from onnx_asr.preprocessors.numpy_preprocessor import WhisperPreprocessorNumpy
 
-        options = rt.SessionOptions()
-        options.intra_op_num_threads = threads
-        options.inter_op_num_threads = 1
-        # The machine is shared: idle threads sleep instead of spinning, and a note's memory goes back when it ends.
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        options.enable_cpu_mem_arena = False
+        def make_options():
+            options = rt.SessionOptions()
+            options.intra_op_num_threads = threads
+            options.inter_op_num_threads = 1
+            # The machine is shared: idle threads sleep instead of spinning, and a note's memory goes back when it ends.
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            options.enable_cpu_mem_arena = False
+            return options
+
         cpu = ["CPUExecutionProvider"]
         self.np = np
-        self.parakeet = onnx_asr.load_model(
-            "nemo-parakeet-tdt-0.6b-v3", f"{MODELS}/parakeet", quantization="int8", sess_options=options, providers=cpu
-        )
-        self.features = WhisperPreprocessorNumpy("whisper80")
-        self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
-        self.decoder = rt.InferenceSession(f"{MODELS}/whisper/decoder_model_int8.onnx", options, providers=cpu)
-        with open(f"{MODELS}/whisper/added_tokens.json", encoding="utf-8") as file:
-            tokens = json.load(file)
-        self.start = tokens["<|startoftranscript|>"]
-        # Whisper's language tokens sit between these two.
-        languages = sorted((i, token[2:-2]) for token, i in tokens.items() if self.start < i < tokens["<|translate|>"])
-        self.ids = np.array([i for i, _ in languages])
-        self.codes = [code for _, code in languages]
+        self.batch = max(1, SPEECH_BATCH)
         # A second of silence through both: a model that doesn't load or run stops the server here, not a recording.
         silence = np.zeros(RATE, np.float32)
-        self.guess(silence)
-        self.words(silence)
+
+        def load_parakeet():
+            self.parakeet = onnx_asr.load_model(
+                "nemo-parakeet-tdt-0.6b-v3",
+                f"{MODELS}/parakeet",
+                quantization="int8",
+                sess_options=make_options(),
+                providers=cpu,
+            )
+            self.words(silence)
+
+        def load_whisper():
+            self.features = WhisperPreprocessorNumpy("whisper80")
+            options = make_options()
+            self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
+            self.decoder = rt.InferenceSession(f"{MODELS}/whisper/decoder_model_int8.onnx", options, providers=cpu)
+            with open(f"{MODELS}/whisper/added_tokens.json", encoding="utf-8") as file:
+                tokens = json.load(file)
+            self.start = tokens["<|startoftranscript|>"]
+            # Whisper's language tokens sit between these two.
+            languages = sorted(
+                (i, token[2:-2]) for token, i in tokens.items() if self.start < i < tokens["<|translate|>"]
+            )
+            self.ids = np.array([i for i, _ in languages])
+            self.codes = [code for _, code in languages]
+            self.guess(silence)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            parakeet_future = pool.submit(load_parakeet)
+            whisper_future = pool.submit(load_whisper)
+            parakeet_future.result()
+            whisper_future.result()
 
     decode = staticmethod(decode)
 
@@ -140,7 +187,30 @@ class Models:
         return dict(zip(self.codes, (shares / shares.sum()).tolist(), strict=True))
 
     def words(self, samples):
-        return " ".join(text.strip() for text in map(self.parakeet.recognize, pieces(samples)) if text.strip())
+        chunks = pieces(samples)
+        batch_size = max(1, getattr(self, "batch", SPEECH_BATCH))
+        if len(chunks) <= 1 or batch_size <= 1:
+            texts = [self.parakeet.recognize(chunk) for chunk in chunks]
+        else:
+            texts = []
+            for i in range(0, len(chunks), batch_size):
+                batch = chunks[i : i + batch_size]
+                if len(batch) == 1:
+                    texts.append(self.parakeet.recognize(batch[0]))
+                    continue
+                try:
+                    out = self.parakeet.recognize(batch)
+                    if (
+                        isinstance(out, (list, tuple))
+                        and len(out) == len(batch)
+                        and all(isinstance(text, str) for text in out)
+                    ):
+                        texts.extend(out)
+                        continue
+                except Exception:
+                    pass
+                texts.extend(self.parakeet.recognize(chunk) for chunk in batch)
+        return " ".join(text.strip() for text in texts if text.strip())
 
 
 class Gate:
@@ -218,24 +288,43 @@ class Speech:
             self.gate.leave()
 
 
+class SpeechHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "agentes-speech"
+    protocol_version = "HTTP/1.1"
+    # Avoid 40 ms Nagle + Delayed-ACK stalls when end_headers() and body write() run back-to-back over HTTP/1.1.
+    disable_nagle_algorithm = True
     # A client that stops sending halfway frees its thread.
     timeout = 30
 
     def log_message(self, *args):
         pass
 
-    def send(self, status, body=None, headers=()):
+    def _has_unread_body(self):
+        if self.headers.get("Transfer-Encoding"):
+            return True
+        length = self.headers.get("Content-Length", "")
+        return bool(length and length != "0")
+
+    def send(self, status, body=None, headers=(), close=False):
         data = b"" if body is None else json.dumps(body).encode()
+        if close:
+            self.close_connection = True
         self.send_response(status)
         for name, value in headers:
             self.send_header(name, value)
         if body is not None:
             self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
+        if status != 204:
+            self.send_header("Content-Length", str(len(data)))
+        if close:
+            self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(data)
+        if data:
+            self.wfile.write(data)
 
     def do_GET(self):
         if self.path != "/health":
@@ -247,19 +336,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         speech = self.server.speech
         if self.path not in ("/v1/audio/transcriptions", "/v1/warm"):
-            return self.send(*failure(404, "not_found", "Not found"))
+            return self.send(*failure(404, "not_found", "Not found"), close=True)
         given = self.headers.get("Authorization", "").encode("latin-1")
         if speech.key and not hmac.compare_digest(given, f"Bearer {speech.key}".encode()):
-            return self.send(*failure(401, "invalid_api_key", "Wrong or missing key"))
+            return self.send(*failure(401, "invalid_api_key", "Wrong or missing key"), close=True)
         if self.path == "/v1/warm":
             # The models stay loaded: there is nothing to warm.
-            return self.send(204)
+            return self.send(204, close=self._has_unread_body())
         length = self.headers.get("Content-Length", "")
         if not length.isdigit():
-            return self.send(*failure(411, "length_required", "Send the body with its Content-Length"))
-        if int(length) > MAX_BODY:
-            return self.send(*failure(413, "too_large", "The recording is too large"))
-        fields = form_fields(self.headers.get("Content-Type", ""), self.rfile.read(int(length)))
+            return self.send(*failure(411, "length_required", "Send the body with its Content-Length"), close=True)
+        size = int(length)
+        if size > MAX_BODY:
+            return self.send(*failure(413, "too_large", "The recording is too large"), close=True)
+        raw = self.rfile.read(size)
+        if len(raw) < size:
+            return self.send(*failure(400, "incomplete_body", "The request body ended early"), close=True)
+        fields = form_fields(self.headers.get("Content-Type", ""), raw)
         if not fields.get("file"):
             return self.send(*failure(400, "no_file", "Send the recording in the field file"))
         if fields.get("response_format", b"json") != b"json":
@@ -285,7 +378,8 @@ def main():
     workers = env("SPEECH_WORKERS", 2)
     gate = Gate(workers, env("SPEECH_QUEUE", 4), env("SPEECH_WAIT_SECONDS", 3, float))
     speech = Speech(None, gate, env("SPEECH_LANGUAGE_MIN", 0.7, float), os.environ.get("SPEECH_API_KEY", ""))
-    server = ThreadingHTTPServer(("", 8000), Handler)
+    server = SpeechHTTPServer(("", 8000), Handler)
+    server.daemon_threads = True
     server.speech = speech
     # As PID 1 without an init, Python would ignore SIGTERM.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

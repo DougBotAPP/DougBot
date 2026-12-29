@@ -1013,6 +1013,7 @@ class Desktop:
     def __init__(self):
         self.x = None
         self.a11y = None
+        self._gdk = None
         self.tools = {t: shutil.which(t) for t in TOOLS}
         self.session_env = None
         self.shots = None
@@ -1302,13 +1303,38 @@ class Desktop:
                     break
         return self.session_env
 
-    def capture(self, req):
-        """A JPEG of the screen or a region of it (scrot), from a 0700 folder of the helper's own."""
-        x = self.display()
-        quality = req.get("quality", 70)
-        if not is_int(quality, 30, 95):
-            raise bad("capture: quality 30 to 95")
-        region = clamp_region(req["region"], x.screen) if req.get("region") is not None else None
+    def _gdk_capture(self, x0, y0, w, h, quality):
+        """In-memory X11 capture via Gdk 3.0 + GdkPixbuf; returns JPEG bytes or None to fall back to scrot."""
+        if self._gdk is False:
+            return None
+        try:
+            if self._gdk is None:
+                import gi
+
+                gi.require_version("Gdk", "3.0")
+                gi.require_version("GdkPixbuf", "2.0")
+                from gi.repository import Gdk, GdkPixbuf  # noqa: F401
+
+                root = Gdk.get_default_root_window()
+                if root is None:
+                    self._gdk = False
+                    return None
+                self._gdk = (Gdk, root)
+            Gdk, root = self._gdk
+            pixbuf = Gdk.pixbuf_get_from_window(root, x0, y0, w, h)
+            if pixbuf is None:
+                return None
+            ok, data = pixbuf.save_to_bufferv("jpeg", ["quality"], [str(quality)])
+            if not ok or not data:
+                return None
+            return bytes(data)
+        except Exception:
+            if self._gdk is None:
+                self._gdk = False
+            return None
+
+    def _scrot_capture(self, region, quality):
+        """Subprocess scrot fallback using a 0700 folder of the helper's own."""
         if not self.tools["scrot"]:
             raise HelperError("unavailable", "scrot isn't installed")
         if self.shots is None:
@@ -1322,14 +1348,29 @@ class Desktop:
             if r.returncode != 0:
                 raise HelperError("failed", "scrot: %s" % first_line(r.stderr))
             with open(path, "rb") as f:
-                data = f.read()
+                return f.read()
         except subprocess.TimeoutExpired:
             raise HelperError("failed", "scrot didn't finish in time")
         finally:
             if os.path.exists(path):
                 os.unlink(path)
-        size = (region["width"], region["height"]) if region else tuple(x.screen)
-        return {"jpeg": base64.b64encode(data).decode("ascii"), "width": size[0], "height": size[1], "region": region}
+
+    def capture(self, req):
+        """A JPEG of the screen or a region of it (in-memory GdkPixbuf fast-path with scrot fallback)."""
+        x = self.display()
+        quality = req.get("quality", 70)
+        if not is_int(quality, 30, 95):
+            raise bad("capture: quality 30 to 95")
+        region = clamp_region(req["region"], x.screen) if req.get("region") is not None else None
+        x0, y0, w, h = (
+            (region["x"], region["y"], region["width"], region["height"])
+            if region
+            else (0, 0, x.screen[0], x.screen[1])
+        )
+        data = self._gdk_capture(x0, y0, w, h, quality)
+        if data is None:
+            data = self._scrot_capture(region, quality)
+        return {"jpeg": base64.b64encode(data).decode("ascii"), "width": w, "height": h, "region": region}
 
     def apps(self, _req=None):
         """The apps a person could start from the menu."""
@@ -1375,6 +1416,7 @@ def handle(desktop, line):
     except Exception as e:
         if desktop.x is not None and isinstance(e, desktop.x.error.ConnectionClosedError):
             desktop.x = None
+            desktop._gdk = None
             return {"id": rid, "ok": False, "code": "unavailable", "error": "the desktop's display is gone"}
         return {"id": rid, "ok": False, "code": "internal", "error": "%s: %s" % (type(e).__name__, first_line(e))}
 

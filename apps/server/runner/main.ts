@@ -7,6 +7,7 @@
  */
 
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import * as nodeModule from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -124,6 +125,17 @@ import { runTaskWrapper } from "./tasks";
 import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalsOptions } from "./terminal";
 import { probeToolchains, TOOLCHAINS_FILE } from "./toolchains";
 import { runWorker } from "./worker";
+
+// Enable Node's persistent V8 bytecode compile cache (with per-UID fallback on shared Linux /tmp).
+if (process.env.NODE_DISABLE_COMPILE_CACHE !== "1") {
+  try {
+    const res = nodeModule.enableCompileCache?.();
+    if (res?.status === 0 && !process.env.NODE_COMPILE_CACHE) {
+      const uid = typeof process.getuid === "function" ? String(process.getuid()) : "user";
+      nodeModule.enableCompileCache?.(path.join(os.tmpdir(), `dougbot-compile-cache-${uid}`));
+    }
+  } catch {}
+}
 
 const HELP = `dougbot-runner ${RUNNER_VERSION}: connects this computer to DougBot${RUNNER_COMMAND === "dougbot-runner" ? "" : ` (${RUNNER_COMMAND} is the same command)`}
 
